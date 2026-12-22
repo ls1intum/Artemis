@@ -15,11 +15,18 @@ import (
 // pdfOf renders the golden request after a change and returns the path of the PDF.
 func pdfOf(t *testing.T, change func(document map[string]any)) string {
 	t.Helper()
+	return renderRequest(t, func(request map[string]any) {
+		change(request["document"].(map[string]any))
+	})
+}
+
+func renderRequest(t *testing.T, change func(request map[string]any)) string {
+	t.Helper()
 	var request map[string]any
 	if err := json.Unmarshal(golden(t), &request); err != nil {
 		t.Fatal(err)
 	}
-	change(request["document"].(map[string]any))
+	change(request)
 	body, _ := json.Marshal(request)
 	response := post(testServer(t), "application/json", body)
 	if response.Code != http.StatusOK {
@@ -60,6 +67,39 @@ func withoutResults(document map[string]any) {
 	}
 }
 
+func TestScoresUseTheCoursePrecision(t *testing.T) {
+	for _, test := range []struct {
+		digits                     int
+		lang                       string
+		points, percentage         float64
+		wantPoints, wantPercentage string
+	}{
+		{0, "en", 2.5, 50.49, "3", "50"},
+		{1, "de", 2.45, 49.98, "2,5", "50"},
+		{2, "en", 1.005, 20.105, "1.01", "20.11"},
+		{3, "en", 2.499, 49.98, "2.499", "49.98"},
+		{4, "en", 2.49995, 49.99984, "2.5", "49.9998"},
+		{5, "de", 2.49999, 49.9998, "2,49999", "49,9998"},
+	} {
+		t.Run(fmt.Sprint(test.digits), func(t *testing.T) {
+			text := layoutOf(t, func(document map[string]any) {
+				document["exam"].(map[string]any)["accuracyOfScores"] = test.digits
+				document["meta"].(map[string]any)["language"] = test.lang
+				result := document["result"].(map[string]any)
+				result["achievedPoints"] = test.points
+				result["maxPoints"] = 5
+				result["achievedScore"] = test.percentage
+			})
+			cover := strings.Split(text, "\f")[0]
+			for _, want := range []string{test.wantPoints + " / 5", test.wantPercentage + " %"} {
+				if !strings.Contains(cover, want) {
+					t.Errorf("missing %q on the cover:\n%s", want, cover)
+				}
+			}
+		})
+	}
+}
+
 // Every exercise starts on a page of its own, and the list on the first page names that page and links to it, also before the results are published.
 func TestTheListOfExercisesLeadsToTheirPages(t *testing.T) {
 	for name, change := range map[string]func(map[string]any){"published": func(map[string]any) {}, "unpublished": withoutResults} {
@@ -97,32 +137,50 @@ func TestTheListOfExercisesLeadsToTheirPages(t *testing.T) {
 	}
 }
 
-// Before the results are published, a quiz has no columns about results, because they would be empty.
+// A student sees the submitted answers in both cases, with a notice only if the assessment is missing after publication.
 func TestAQuizWithoutEvaluationHasNoResultColumns(t *testing.T) {
 	columns := []string{"Accepted solutions", "Correct items"}
 	published := layoutOf(t, func(map[string]any) {})
-	unpublished := layoutOf(t, func(document map[string]any) {
-		for _, exercise := range document["exercises"].([]any) {
-			submission, _ := exercise.(map[string]any)["submission"].(map[string]any)
-			answers, _ := submission["answers"].([]any)
-			for _, answer := range answers {
-				for _, parts := range []string{"options", "spots", "dropLocations"} {
-					list, _ := answer.(map[string]any)[parts].([]any)
-					for _, part := range list {
-						for _, field := range []string{"correct", "invalid", "acceptedSolutions", "correctItems"} {
-							delete(part.(map[string]any), field)
-						}
-					}
-				}
-			}
-		}
-	})
 	for _, column := range columns {
 		if !strings.Contains(published, column) {
 			t.Errorf("the published quiz has no column %q", column)
 		}
-		if strings.Contains(unpublished, column) {
-			t.Errorf("the unpublished quiz has the column %q", column)
+	}
+	for _, state := range []string{"HIDDEN", "MISSING"} {
+		t.Run(state, func(t *testing.T) {
+			text := layoutOf(t, func(document map[string]any) {
+				for _, exercise := range document["exercises"].([]any) {
+					submission, _ := exercise.(map[string]any)["submission"].(map[string]any)
+					if submission["kind"] == "quiz" {
+						submission["resultState"] = state
+						removeEvaluation(submission["answers"].([]any))
+					}
+				}
+			})
+			for _, column := range columns {
+				if strings.Contains(text, column) {
+					t.Errorf("unexpected column %q", column)
+				}
+			}
+			if strings.Contains(text, "No assessment is available for this quiz submission") != (state == "MISSING") {
+				t.Errorf("incorrect missing assessment notice for %s", state)
+			}
+		})
+	}
+}
+
+func removeEvaluation(answers []any) {
+	for _, answer := range answers {
+		question := answer.(map[string]any)
+		delete(question, "achievedPoints")
+		delete(question, "explanation")
+		for _, parts := range []string{"options", "spots", "dropLocations"} {
+			list, _ := question[parts].([]any)
+			for _, part := range list {
+				for _, field := range []string{"correct", "invalid", "acceptedSolutions", "correctItems"} {
+					delete(part.(map[string]any), field)
+				}
+			}
 		}
 	}
 }

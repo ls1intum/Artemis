@@ -1,5 +1,10 @@
 package de.tum.cit.aet.artemis.exam.service.summary;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
+import org.apache.pdfbox.pdfparser.PDFParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -71,8 +76,8 @@ public class ExamSummaryPdfRendererService {
             var response = restClient.post().uri(url + "/render").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_PDF).body(requestJson).retrieve()
                     .toEntity(byte[].class);
             byte[] pdf = response.getBody();
-            if (pdf == null || pdf.length == 0) {
-                throw new InternalServerErrorException("The exam PDF renderer returned an empty document");
+            if (!MediaType.APPLICATION_PDF.includes(response.getHeaders().getContentType()) || pdf == null || !isValidPdf(pdf)) {
+                throw new InternalServerErrorException("The exam PDF renderer returned an invalid document");
             }
             return new RenderedPdf(pdf, replacedGlyphs(response.getHeaders().getFirst(REPLACED_GLYPHS_HEADER)));
         }
@@ -82,6 +87,20 @@ public class ExamSummaryPdfRendererService {
         catch (ResourceAccessException error) {
             log.warn("The exam PDF renderer cannot be reached: {}", error.getMessage());
             throw new ServiceUnavailableException("The exam PDF renderer is not available", ExamSummaryPdfService.RETRY_AFTER_SECONDS);
+        }
+    }
+
+    // A successful HTTP status is not enough for a download or a permanent archive entry. Disable PDFBox's repair of truncated documents.
+    private static boolean isValidPdf(byte[] pdf) {
+        if (pdf.length < 5 || !new String(pdf, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")) {
+            return false;
+        }
+        try (var source = new RandomAccessReadBuffer(pdf); var document = new PDFParser(source).parse(false)) {
+            return document.getNumberOfPages() > 0;
+        }
+        catch (IOException | RuntimeException error) {
+            // Parser diagnostics may contain part of the exam.
+            return false;
         }
     }
 

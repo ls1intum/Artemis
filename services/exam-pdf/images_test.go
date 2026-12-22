@@ -4,14 +4,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -70,8 +68,9 @@ func webp(chunks ...[]byte) string {
 }
 
 func TestWritesUploadedPicturesAsFilesOfTheirRealFormat(t *testing.T) {
-	canvas := chunk("VP8X", 0, 0, 0, 0, 99, 0, 0, 49, 0, 0)
-	frame := chunk("VP8L", 0x2f, 99, 0x40, 0x0c, 0)
+	// A single red pixel, encoded with cwebp -lossless.
+	canvas := chunk("VP8X", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+	frame := chunk("VP8L", 0x2f, 0, 0, 0, 0, 7, 0x10, 0xfd, 0x8f, 0xfe, 7, 0x22, 0xa2, 0xff, 1)
 	hugeFrame := chunk("VP8L", 0x2f, 0xff, 0xff, 0xff, 0x0f)
 	jpegBytes := decoded(encoded(t, "jpeg", func(out *bytes.Buffer) error { return jpeg.Encode(out, picture(), nil) }))
 	sof := bytes.Index(jpegBytes, []byte{0xff, 0xc0})
@@ -94,6 +93,9 @@ func TestWritesUploadedPicturesAsFilesOfTheirRealFormat(t *testing.T) {
 		"gif":                      {encoded(t, "gif", func(out *bytes.Buffer) error { return gif.Encode(out, picture(), nil) }), ".png"},
 		"webp":                     {webp(canvas, frame), ".webp"},
 		"webp without a canvas":    {webp(frame), ".webp"},
+		"webp without pixel data":  {webp(chunk("VP8L", 0x2f, 0, 0, 0, 0)), ""},
+		"truncated png":            {asData(pngBytes[:len(pngBytes)*2/3]), ""},
+		"truncated jpeg":           {asData(jpegBytes[:len(jpegBytes)-10]), ""},
 		"webp with a larger frame": {webp(canvas, hugeFrame), ""},
 		"webp with two frames":     {webp(canvas, frame, hugeFrame), ""},
 		"webp without a frame":     {webp(canvas), ""},
@@ -156,6 +158,9 @@ func TestKeepsNoReferenceOutOfADrawing(t *testing.T) {
 		"absolute path":      {svg(`<image href = "/etc/passwd"/>`), svg(`<image href = "#"/>`)},
 		"link of a diagram":  {svg(`<a href="https://example.org"><text>x</text></a>`), svg(`<a href="#"><text>x</text></a>`)},
 		"entity":             {"<!DOCTYPE svg [<!ENTITY a SYSTEM \"file:///etc/passwd\">]>" + plain, ""},
+		"trailing comment":   {plain + "<!-- end -->", plain + "<!-- end -->"},
+		"two drawings":       {plain + plain, ""},
+		"truncated drawing":  {strings.TrimSuffix(plain, "</svg>"), ""},
 		"not an svg":         {"<html></html>", ""},
 		"empty":              {"", ""},
 	} {
@@ -198,24 +203,20 @@ func TestPicturesInsideOfDrawingsCount(t *testing.T) {
 	}
 }
 
-// A damaged file whose header is fine is noticed only by the compiler. The document is printed without its pictures then.
-func TestADamagedPictureDoesNotStopTheDocument(t *testing.T) {
-	s := testServer(t)
-	var request map[string]any
-	if err := json.Unmarshal(golden(t), &request); err != nil {
-		t.Fatal(err)
+// A PNG with an intact header but incomplete pixels must not cost the student the diagram in a different exercise.
+func TestADamagedPictureKeepsTheOtherDiagrams(t *testing.T) {
+	file := renderRequest(t, func(request map[string]any) {
+		images := request["images"].(map[string]any)
+		raw := decoded(pngPicture(t))
+		images["t0"] = asData(raw[:len(raw)*2/3])
+		// This label exists only in the SVG, so alternative text cannot satisfy the assertion.
+		images["t1"] = strings.ReplaceAll(images["t1"].(string), "borrows", "keptSVG")
+	})
+	text := outputOf(t, "pdftotext", "-layout", file, "-")
+	if !strings.Contains(text, "[Image: A small pattern]") {
+		t.Error("the missing PNG has no alternative text")
 	}
-	valid := pngPicture(t)
-	raw, _ := base64.StdEncoding.DecodeString(valid[len("data:image/png;base64,"):])
-	images := request["images"].(map[string]any)
-	for key := range images {
-		images[key] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw[:len(raw)*2/3])
-	}
-	body, _ := json.Marshal(request)
-
-	response := post(s, "application/json", body)
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", response.Code, response.Body.String())
+	if !strings.Contains(text, "keptSVG") {
+		t.Error("the unrelated PlantUML diagram is missing")
 	}
 }

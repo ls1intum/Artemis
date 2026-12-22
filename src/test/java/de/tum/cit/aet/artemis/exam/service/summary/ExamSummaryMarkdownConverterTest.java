@@ -275,7 +275,7 @@ class ExamSummaryMarkdownConverterTest {
         var source = convert(markdown);
 
         assertThat(drawn).hasSize(3);
-        assertThat(contentOfFirstParagraph(drawn.subList(1, 2))).containsExactly(new ImageDTO("t0", null));
+        assertThat(contentOfFirstParagraph(drawn.subList(1, 2))).containsExactly(new ImageDTO("t0", diagram.replace("<testid>1</testid>", "1")));
         var code = (CodeBlockDTO) source.get(1);
         assertThat(code.language()).isEqualTo("plantuml");
         assertThat(code.lines()).extracting(CodeLineDTO::text).startsWith("@startuml", "class A", "").endsWith("@enduml");

@@ -146,9 +146,9 @@ func TestRejectsWhatIsNotARenderRequest(t *testing.T) {
 		{"wrong content type", "text/plain", valid, http.StatusUnsupportedMediaType},
 		{"not json", "application/json", []byte("{"), http.StatusBadRequest},
 		{"an array", "application/json", []byte("[]"), http.StatusBadRequest},
-		{"wrong version", "application/json", []byte(`{"schemaVersion":2,"createdAtEpochSeconds":0,"labels":{},"document":{}}`), http.StatusBadRequest},
+		{"wrong version", "application/json", []byte(`{"schemaVersion":1,"createdAtEpochSeconds":0,"labels":{},"document":{}}`), http.StatusBadRequest},
 		{"no version", "application/json", []byte(`{"createdAtEpochSeconds":0,"labels":{},"document":{}}`), http.StatusBadRequest},
-		{"no document", "application/json", []byte(`{"schemaVersion":1,"createdAtEpochSeconds":0,"labels":{}}`), http.StatusBadRequest},
+		{"no document", "application/json", []byte(`{"schemaVersion":2,"createdAtEpochSeconds":0,"labels":{}}`), http.StatusBadRequest},
 		{"trailing data", "application/json", append(append([]byte{}, valid...), []byte(`{}`)...), http.StatusBadRequest},
 	}
 	for _, c := range cases {
@@ -184,13 +184,22 @@ func TestAnswersBusyWhenNoSlotIsFree(t *testing.T) {
 
 func TestAFailingRenderDoesNotEchoTheRequest(t *testing.T) {
 	s := testServer(t)
+	attempts := 0
+	s.logf = func(format string, args ...any) {
+		if strings.HasPrefix(format, "typst failed") {
+			attempts++
+		}
+	}
 	secret := "SECRET-NAME-4711"
-	body := []byte(`{"schemaVersion":1,"createdAtEpochSeconds":0,"labels":{},"document":{"student":{"name":"` + secret + `"}}}`)
+	body := []byte(`{"schemaVersion":2,"createdAtEpochSeconds":0,"labels":{},"images":{"t0":"` + pngPicture(t) + `"},"document":{"student":{"name":"` + secret + `"}}}`)
 
 	response := post(s, "application/json", body)
 
 	if response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status %d: %s", response.Code, response.Body.String())
+	}
+	if attempts != 1 {
+		t.Errorf("Typst ran %d times, expected one attempt", attempts)
 	}
 	if strings.Contains(response.Body.String(), secret) {
 		t.Error("the response quotes the request")

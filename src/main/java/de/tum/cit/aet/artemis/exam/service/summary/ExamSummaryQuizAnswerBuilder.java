@@ -7,6 +7,7 @@ import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.AnswerOptionDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragItemDTO;
@@ -37,7 +38,7 @@ import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 /**
  * Builds the answers of the quiz questions for the exam summary document.
  * <p>
- * What reveals a solution (correctness, accepted solutions, explanations and the points of an answer) is only written if {@code resultsVisible} is true. The check is made here
+ * What reveals a solution (correctness, accepted solutions, explanations and the points of an answer) is only written for a visible quiz result. The check is made here
  * and not left to the caller's data, because the loaded questions can hold the solution even for a student whose results are not published.
  * Not a Spring bean; it is a part of {@link ExamSummaryDocumentService}.
  */
@@ -46,7 +47,8 @@ final class ExamSummaryQuizAnswerBuilder {
     private ExamSummaryQuizAnswerBuilder() {
     }
 
-    static QuizSubmissionDetailsDTO build(QuizExercise quizExercise, QuizSubmission submission, boolean resultsVisible) {
+    static QuizSubmissionDetailsDTO build(QuizExercise quizExercise, QuizSubmission submission, ExamSummaryQuizResult resultState) {
+        boolean resultsVisible = resultState == ExamSummaryQuizResult.VISIBLE;
         List<QuizAnswerDTO> answers = new ArrayList<>();
         for (QuizQuestion question : quizExercise.getQuizQuestions()) {
             SubmittedAnswer answer = submission.getSubmittedAnswerForQuestion(question);
@@ -59,7 +61,7 @@ final class ExamSummaryQuizAnswerBuilder {
                 }
             }
         }
-        return new QuizSubmissionDetailsDTO(answers);
+        return new QuizSubmissionDetailsDTO(answers, resultState);
     }
 
     private static MultipleChoiceAnswerDTO buildMultipleChoice(MultipleChoiceQuestion question, @Nullable MultipleChoiceSubmittedAnswer answer, boolean resultsVisible) {
@@ -71,7 +73,7 @@ final class ExamSummaryQuizAnswerBuilder {
         }
         boolean answered = options.stream().anyMatch(AnswerOptionDTO::selected);
         return new MultipleChoiceAnswerDTO(titleOf(question), question.getText(), question.getHint(), explanationOf(question, resultsVisible), question.getPoints(),
-                pointsOf(answer, resultsVisible), question.getScoringType(), isInvalid(question), question.isSingleChoice(), answered, options);
+                pointsOf(answer, resultsVisible), question.getScoringType(), resultsVisible && isInvalid(question), question.isSingleChoice(), answered, options);
     }
 
     private static ShortAnswerAnswerDTO buildShortAnswer(ShortAnswerQuestion question, @Nullable ShortAnswerSubmittedAnswer answer, boolean resultsVisible) {
@@ -91,7 +93,7 @@ final class ExamSummaryQuizAnswerBuilder {
                     resultsVisible && Boolean.TRUE.equals(spot.isInvalid())));
         }
         return new ShortAnswerAnswerDTO(titleOf(question), question.getText(), question.getHint(), explanationOf(question, resultsVisible), question.getPoints(),
-                pointsOf(answer, resultsVisible), question.getScoringType(), isInvalid(question), answered, spots);
+                pointsOf(answer, resultsVisible), question.getScoringType(), resultsVisible && isInvalid(question), answered, spots);
     }
 
     private static List<String> acceptedSolutions(ShortAnswerQuestion question, ShortAnswerSpot spot) {
@@ -123,7 +125,7 @@ final class ExamSummaryQuizAnswerBuilder {
             dropLocations.add(new DropLocationDTO(i + 1, placed == null ? null : items.indexOf(placed) + 1, correct, correctItems, invalid));
         }
         return new DragAndDropAnswerDTO(titleOf(question), question.getText(), question.getHint(), explanationOf(question, resultsVisible), question.getPoints(),
-                pointsOf(answer, resultsVisible), question.getScoringType(), isInvalid(question), answered, dragItems, dropLocations);
+                pointsOf(answer, resultsVisible), question.getScoringType(), resultsVisible && isInvalid(question), answered, dragItems, dropLocations);
     }
 
     /** The rule of the scoring strategies: a location can accept several items, has to stay empty if it accepts none, and an invalid item is always correct. */

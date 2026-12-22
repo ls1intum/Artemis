@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -90,18 +91,18 @@ public class ExamSummaryPictureService {
     /**
      * Draws the answers of a student exam.
      *
-     * @param studentExam    the student exam after the document was assembled, whose exercises carry the submissions
-     * @param resultsVisible whether the drawings may show what is correct
+     * @param studentExam      the student exam after the document was assembled, whose exercises carry the submissions
+     * @param evaluatedQuizIds quizzes whose drawings may show what is correct
      * @return the pictures of the document, to which the markdown texts add theirs
      */
-    public ExamSummaryPictures drawAnswers(StudentExam studentExam, boolean resultsVisible) {
+    public ExamSummaryPictures drawAnswers(StudentExam studentExam, Set<Long> evaluatedQuizIds) {
         var pictures = new CollectedPictures();
         for (Exercise exercise : studentExam.getExercises()) {
             if (exercise instanceof ModelingExercise) {
                 drawModel(exercise, pictures);
             }
             else if (exercise instanceof QuizExercise quizExercise) {
-                drawDragAndDropAnswers(quizExercise, resultsVisible, pictures);
+                drawDragAndDropAnswers(quizExercise, evaluatedQuizIds.contains(quizExercise.getId()), pictures);
             }
         }
         return pictures;

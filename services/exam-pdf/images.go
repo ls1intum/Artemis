@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/xml"
 	"image"
 	"image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	_ "golang.org/x/image/webp"
 )
 
 // The pictures of a request are SVG documents that Artemis drew, and files that were uploaded to Artemis, as data: addresses. A file is untrusted: its format is read from its
@@ -74,7 +78,7 @@ func takeImages(root map[string]any) map[string][]byte {
 // selfContainedSVG returns the drawing without references to anything but a part of itself ("#id") or an embedded picture that is accepted, for example without the links of a
 // diagram. An embedded drawing is refused, because its own references would not be seen here. Typst refuses paths outside of its root and the container has no network, but a drawing has no reason to try. A document type or an entity is refused.
 func selfContainedSVG(svg string, accept func(size int) bool) (string, bool) {
-	if !svgStartOfImage.MatchString(svg) || svgDeclaration.MatchString(svg) {
+	if !svgStartOfImage.MatchString(svg) || svgDeclaration.MatchString(svg) || !completeDrawing(svg) {
 		return "", false
 	}
 	return svgReference.ReplaceAllStringFunc(svg, func(reference string) string {
@@ -88,6 +92,29 @@ func selfContainedSVG(svg string, accept func(size int) bool) (string, bool) {
 		}
 		return match[1] + `"#"`
 	}), true
+}
+
+// completeDrawing checks for one complete root element. Comments and processing instructions can surround the drawing.
+func completeDrawing(svg string) bool {
+	decoder := xml.NewDecoder(strings.NewReader(svg))
+	found := false
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return err == io.EOF && found
+		}
+		switch element := token.(type) {
+		case xml.StartElement:
+			if found || element.Name.Local != "svg" || decoder.Skip() != nil {
+				return false
+			}
+			found = true
+		case xml.CharData:
+			if len(bytes.TrimSpace(element)) != 0 {
+				return false
+			}
+		}
+	}
 }
 
 // rasterImage decodes a data: address and returns the bytes and the extension of the real format, or no extension if it is not a supported picture or not accepted.
@@ -123,6 +150,9 @@ func rasterImage(value string, accept func(size int) bool) ([]byte, string) {
 			return nil, ""
 		}
 		extension = "png"
+	} else if _, _, err := image.Decode(bytes.NewReader(content)); err != nil {
+		// A valid header does not guarantee that the pixel data can be decoded. Discard only this picture.
+		return nil, ""
 	}
 	return content, extension
 }
@@ -182,7 +212,7 @@ func jpegFrames(content []byte) int {
 // webpSize reads the size of the frame of a WebP file, or nothing if the file is animated or its frame does not have the size that the file declares. The standard library has
 // no decoder for the format.
 func webpSize(content []byte) (width, height int) {
-	if len(content) < 20 || string(content[8:12]) != "WEBP" {
+	if len(content) < 20 || int(binary.LittleEndian.Uint32(content[4:8])) != len(content)-8 || string(content[8:12]) != "WEBP" {
 		return 0, 0
 	}
 	canvasWidth, canvasHeight, frames := 0, 0, 0
@@ -194,7 +224,7 @@ func webpSize(content []byte) (width, height int) {
 		}
 		data = data[:length]
 		switch kind := string(rest[:4]); {
-		case kind == "VP8X" && length >= 10:
+		case kind == "VP8X" && length == 10 && canvasWidth == 0:
 			canvasWidth = 1 + int(uint32(data[4])|uint32(data[5])<<8|uint32(data[6])<<16)
 			canvasHeight = 1 + int(uint32(data[7])|uint32(data[8])<<8|uint32(data[9])<<16)
 		case kind == "VP8L" && length >= 5 && data[0] == 0x2f:

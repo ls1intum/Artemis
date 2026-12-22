@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FileUploadSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ModelingSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ProgrammingSubmissionDetailsDTO;
@@ -48,7 +49,7 @@ class ExamSummarySubmissionDetailsBuilderTest {
         var exercise = new ModelingExercise();
         exercise.setDiagramType(DiagramType.ClassDiagram);
 
-        var details = (ModelingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(exercise, null, submission, null, true, List.of());
+        var details = (ModelingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(exercise, null, submission, null, ExamSummaryQuizResult.VISIBLE, List.of());
 
         assertThat(details).isNotNull();
         assertThat(details.explanationText()).isEqualTo("my explanation");
@@ -67,8 +68,10 @@ class ExamSummarySubmissionDetailsBuilderTest {
         result.setPassedTestCaseCount(7);
         result.setCodeIssueCount(2);
 
-        var visible = (ProgrammingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new ProgrammingExercise(), null, submission, result, true, List.of());
-        var hidden = (ProgrammingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new ProgrammingExercise(), null, submission, null, false, List.of());
+        var visible = (ProgrammingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new ProgrammingExercise(), null, submission, result,
+                ExamSummaryQuizResult.VISIBLE, List.of());
+        var hidden = (ProgrammingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new ProgrammingExercise(), null, submission, null, ExamSummaryQuizResult.HIDDEN,
+                List.of());
 
         assertThat(visible.commitHash()).isEqualTo("0123456789abcdef0123456789abcdef01234567");
         assertThat(visible.submissionDate()).isNotNull();
@@ -88,7 +91,7 @@ class ExamSummarySubmissionDetailsBuilderTest {
         var submission = ParticipationFactory.generateFileUploadSubmissionWithFile(true, "/api/core/files/file-upload-exercises/1/2/report.pdf");
         submission.setId(2L);
 
-        var details = (FileUploadSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(exercise, null, submission, null, true, List.of());
+        var details = (FileUploadSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(exercise, null, submission, null, ExamSummaryQuizResult.VISIBLE, List.of());
 
         assertThat(details.fileName()).isEqualTo("report.pdf");
         assertThat(details.extension()).isEqualTo("PDF");
@@ -110,7 +113,7 @@ class ExamSummarySubmissionDetailsBuilderTest {
             Path file = new FileSystemLocation.FileUploadSubmission(1L, 2L, "report.pdf").path();
             FileUtils.writeStringToFile(file.toFile(), "my report", StandardCharsets.UTF_8);
 
-            var details = (FileUploadSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(exercise, null, submission, null, true, List.of());
+            var details = (FileUploadSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(exercise, null, submission, null, ExamSummaryQuizResult.VISIBLE, List.of());
 
             assertThat(details.fileName()).isEqualTo("report.pdf");
             assertThat(details.sizeBytes()).isEqualTo("my report".length());
@@ -126,7 +129,7 @@ class ExamSummarySubmissionDetailsBuilderTest {
         var submission = new FileUploadSubmission();
         submission.setSubmitted(true);
 
-        var details = ExamSummarySubmissionDetailsBuilder.build(new FileUploadExercise(), null, submission, null, true, List.of());
+        var details = ExamSummarySubmissionDetailsBuilder.build(new FileUploadExercise(), null, submission, null, ExamSummaryQuizResult.VISIBLE, List.of());
 
         assertThat(details).isEqualTo(new FileUploadSubmissionDetailsDTO(null, null, null, null, null));
     }
@@ -137,7 +140,8 @@ class ExamSummarySubmissionDetailsBuilderTest {
         participation.setRepositoryUri("https://artemis.example.org/git/EXAM/exam-student1.git");
         ProgrammingSubmission submission = ParticipationFactory.generateProgrammingSubmission(true);
 
-        var details = (ProgrammingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new ProgrammingExercise(), participation, submission, null, true, List.of());
+        var details = (ProgrammingSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new ProgrammingExercise(), participation, submission, null,
+                ExamSummaryQuizResult.VISIBLE, List.of());
 
         assertThat(details.repositoryUri()).isEqualTo("https://artemis.example.org/git/EXAM/exam-student1.git");
     }
@@ -147,7 +151,7 @@ class ExamSummarySubmissionDetailsBuilderTest {
         var quiz = new QuizExercise();
         QuizExerciseFactory.addQuestionsToQuizExercise(quiz);
 
-        var details = (QuizSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(quiz, null, new QuizSubmission(), null, true, List.of());
+        var details = (QuizSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(quiz, null, new QuizSubmission(), null, ExamSummaryQuizResult.VISIBLE, List.of());
 
         assertThat(details.answers()).hasSameSizeAs(quiz.getQuizQuestions());
     }
@@ -157,7 +161,7 @@ class ExamSummarySubmissionDetailsBuilderTest {
         String text = "a".repeat(ExamSummaryTextLimiter.MAX_ANSWER_LENGTH) + "the end";
         var submission = ParticipationFactory.generateTextSubmission(text, null, true);
 
-        var details = (TextSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new TextExercise(), null, submission, null, true, List.of());
+        var details = (TextSubmissionDetailsDTO) ExamSummarySubmissionDetailsBuilder.build(new TextExercise(), null, submission, null, ExamSummaryQuizResult.VISIBLE, List.of());
 
         assertThat(details.text()).hasSize(ExamSummaryTextLimiter.MAX_ANSWER_LENGTH);
         assertThat(details.characterCount()).isEqualTo(text.length());

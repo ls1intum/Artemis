@@ -38,7 +38,7 @@ class ExamSummaryHasherTest {
     private static ExamSummaryDocumentDTO document() {
         var meta = new MetaDTO(GENERATED_AT, "1", "en", "Europe/Berlin", ExamSummaryViewProfile.STUDENT);
         var exam = new ExamInfoDTO(1L, 2L, "Final exam", "IN2000", "Introduction to Informatics", "Prof. Example", ExamMode.REAL, Instant.parse("2026-12-01T08:00:00Z"),
-                Instant.parse("2026-12-01T10:00:00Z"), 7200, 180, null, null);
+                Instant.parse("2026-12-01T10:00:00Z"), 7200, 180, null, null, 3);
         var student = new StudentInfoDTO(3L, "Ada Lovelace", "ada", "01234567", false, true, 7200, Instant.parse("2026-12-01T08:01:00Z"), Instant.parse("2026-12-01T09:59:00Z"));
         var feedback = new FeedbackSummaryDTO(ExamSummaryFeedbackKind.REVIEW, "Clarity", "Well explained", 2.0, null, true, null, null, null);
         var exercise = new ExerciseSummaryDTO(4L, 1, "Group A", "Essay", ExerciseType.TEXT, null, 10.0, 0.0, false, "Write an essay", 8.0, 80.0,

@@ -18,7 +18,7 @@ import (
 )
 
 // schemaVersion is the version of the render request this build understands. Artemis writes the same number, see ExamSummaryRenderRequestDTO.
-const schemaVersion = 1
+const schemaVersion = 2
 
 type server struct {
 	cfg    config
@@ -200,7 +200,7 @@ func (s *server) smokeTest() error {
 		"schemaVersion": schemaVersion, "createdAtEpochSeconds": 0, "contentHash": "0000000000000000", "labels": map[string]any{},
 		"document": map[string]any{
 			"meta":      map[string]any{"generatedAt": "2000-01-01T00:00:00", "rendererVersion": "0", "language": "en", "timeZone": "UTC", "viewProfile": "STUDENT"},
-			"exam":      map[string]any{"examId": 1, "courseId": 1, "title": "Smoke test", "courseTitle": "Smoke test", "examMode": "REAL"},
+			"exam":      map[string]any{"examId": 1, "courseId": 1, "accuracyOfScores": 1, "title": "Smoke test", "courseTitle": "Smoke test", "examMode": "REAL"},
 			"student":   map[string]any{"studentExamId": 1, "name": "Smoke", "login": "smoke", "testRun": false, "submitted": true},
 			"exercises": []any{},
 		},

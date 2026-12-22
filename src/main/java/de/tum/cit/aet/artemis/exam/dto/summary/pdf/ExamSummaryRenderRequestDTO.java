@@ -27,5 +27,5 @@ public record ExamSummaryRenderRequestDTO(int schemaVersion, long createdAtEpoch
         Map<String, ExamSummaryMarkdownDTO> markdown, Map<String, String> images) {
 
     /** The version of the wire format. */
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 }

@@ -1,8 +1,14 @@
 package de.tum.cit.aet.artemis.exam.service.summary;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 
 import de.tum.cit.aet.artemis.assessment.domain.BonusStrategy;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
@@ -11,6 +17,7 @@ import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.AnswerOptionDTO;
@@ -72,11 +79,22 @@ final class ExamSummarySampleDocument {
     private ExamSummarySampleDocument() {
     }
 
+    static byte[] pdf() {
+        try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            document.addPage(new PDPage());
+            document.save(output);
+            return output.toByteArray();
+        }
+        catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
     static ExamSummaryDocumentDTO create() {
-        var meta = new MetaDTO(Instant.parse("2026-12-19T13:05:00Z"), "1", "en", "Europe/Berlin", ExamSummaryViewProfile.STUDENT);
+        var meta = new MetaDTO(Instant.parse("2026-12-19T13:05:00Z"), ExamSummaryDocumentService.RENDERER_VERSION, "en", "Europe/Berlin", ExamSummaryViewProfile.STUDENT);
         var exam = new ExamInfoDTO(7L, 3L, "Introduction to Software Engineering: Final Exam", "IN0006", "Software Engineering", "Prof. Dr. Ada Lovelace", ExamMode.REAL,
                 Instant.parse("2026-12-18T08:00:00Z"), Instant.parse("2026-12-18T10:00:00Z"), 7200, 300, Instant.parse("2026-12-20T08:00:00Z"),
-                Instant.parse("2026-12-22T17:00:00Z"));
+                Instant.parse("2026-12-22T17:00:00Z"), 3);
         var student = new StudentInfoDTO(42L, "Zo\u00EB M\u00FCller-\u041F\u0435\u0442\u0440\u043E\u0432\u0430", "ge42abc", "03712345", false, true, 7200,
                 Instant.parse("2026-12-18T08:01:10Z"), Instant.parse("2026-12-18T09:58:30Z"));
 
@@ -195,6 +213,6 @@ final class ExamSummarySampleDocument {
                 List.of(new DropLocationDTO(1, 1, true, List.of(1, 2), false), new DropLocationDTO(2, 3, false, List.of(2), false),
                         new DropLocationDTO(3, null, true, List.of(), false)));
         return exercise(5, "Quiz: design principles", ExerciseType.QUIZ, 10.0, 7.5, null, List.of(),
-                new QuizSubmissionDetailsDTO(List.of(multipleChoice, shortAnswer, dragAndDrop)));
+                new QuizSubmissionDetailsDTO(List.of(multipleChoice, shortAnswer, dragAndDrop), ExamSummaryQuizResult.VISIBLE));
     }
 }

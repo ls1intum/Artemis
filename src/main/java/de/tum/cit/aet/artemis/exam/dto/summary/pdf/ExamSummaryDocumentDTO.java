@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
@@ -68,11 +69,12 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param gracePeriodSeconds     the grace period after the end of the working time
      * @param studentReviewStartDate the start of the student review period, if set
      * @param studentReviewEndDate   the end of the student review period, if set
+     * @param accuracyOfScores       the course setting for decimal places in scores
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamInfoDTO(long examId, long courseId, String title, @Nullable String moduleNumber, String courseTitle, @Nullable String examiner, ExamMode examMode,
             @Nullable Instant startDate, @Nullable Instant endDate, @Nullable Integer workingTimeSeconds, @Nullable Integer gracePeriodSeconds,
-            @Nullable Instant studentReviewStartDate, @Nullable Instant studentReviewEndDate) {
+            @Nullable Instant studentReviewStartDate, @Nullable Instant studentReviewEndDate, int accuracyOfScores) {
     }
 
     /**
@@ -289,10 +291,11 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     }
 
     /**
-     * @param answers one entry per question of the quiz in the order of the quiz, also for unanswered questions
+     * @param answers     one entry per question of the quiz in the order of the quiz, also for unanswered questions
+     * @param resultState whether to show the evaluation, a missing result notice or neither
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record QuizSubmissionDetailsDTO(List<QuizAnswerDTO> answers) implements SubmissionDetailsDTO {
+    public record QuizSubmissionDetailsDTO(List<QuizAnswerDTO> answers, ExamSummaryQuizResult resultState) implements SubmissionDetailsDTO {
     }
 
     /** The answer to one quiz question. Fields that reveal the solution are null unless the results are visible to the profile. */

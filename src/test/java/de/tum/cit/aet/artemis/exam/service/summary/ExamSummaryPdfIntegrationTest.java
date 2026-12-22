@@ -58,7 +58,7 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
 
     private static final String SUBMISSION_TEXT = "my answer about unique-needle-text";
 
-    private static final byte[] PDF = "%PDF-1.7 test".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] PDF = ExamSummarySampleDocument.pdf();
 
     @Autowired
     private MockRestClientServers mockRestClientServers;
@@ -335,6 +335,25 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
     void archive_containsTheDocumentOfEveryStudentExam(@TempDir Path directory) {
         var studentExam = createStudentExam(true);
         var sent = expectRender();
+
+        assertThat(writeArchive(directory)).isEmpty();
+        assertThat(directory.resolve("student-exams").resolve(exam.getId() + "-" + studentExam.getId() + "-" + student.getLogin() + ".pdf")).hasBinaryContent(PDF);
+        assertThat(directory.resolve("student-exams/manifest.csv")).content().contains(student.getLogin());
+        assertThat(sent.get()).contains("\"viewProfile\":\"INSTRUCTOR\"").contains("unique-needle-feedback");
+    }
+
+    @Test
+    void archive_reportsInvalidPdfWithoutWritingAFileOrManifestEntry(@TempDir Path directory) {
+        var studentExam = createStudentExam(true);
+        renderer.expect(requestTo("http://localhost:8078/render")).andRespond(withSuccess("%PDF-1.7\ntruncated", MediaType.APPLICATION_PDF));
+
+        assertThat(writeArchive(directory)).singleElement().asString().contains("student exam " + studentExam.getId() + " is missing");
+        assertThat(directory.resolve("student-exams")).isDirectoryContaining("glob:**/manifest.csv").isDirectoryNotContaining("glob:**/*.pdf");
+        assertThat(directory.resolve("student-exams/manifest.csv")).content().doesNotContain(student.getLogin());
+        renderer.verify();
+    }
+
+    private List<String> writeArchive(Path directory) {
         List<String> errors = new ArrayList<>();
         // as in the thread of the archive: no user is signed in
         SecurityUtils.setAuthorizationObject();
@@ -345,10 +364,6 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
         finally {
             SecurityContextHolder.clearContext();
         }
-
-        assertThat(errors).isEmpty();
-        assertThat(directory.resolve("student-exams").resolve(exam.getId() + "-" + studentExam.getId() + "-" + student.getLogin() + ".pdf")).hasBinaryContent(PDF);
-        assertThat(directory.resolve("student-exams/manifest.csv")).content().contains(student.getLogin());
-        assertThat(sent.get()).contains("\"viewProfile\":\"INSTRUCTOR\"").contains("unique-needle-feedback");
+        return errors;
     }
 }

@@ -16,10 +16,10 @@ Artemis prints the summary of a student exam on the server. It collects the cont
 | 3 | `ExamSummaryHasher` | Computes the content hash, which leaves out the time of the export |
 | 4 | `ExamSummaryPictureService` | Draws modeling diagrams, PlantUML diagrams and drag and drop answers, and reads images that were uploaded to this server |
 | 5 | `ExamSummaryRenderRequestService` | Converts markdown to a tree and adds the labels in the language of the document |
-| 6 | `ExamSummaryPdfRendererService` | Sends the `ExamSummaryRenderRequestDTO` to the renderer |
+| 6 | `ExamSummaryPdfRendererService` | Sends the `ExamSummaryRenderRequestDTO` and checks the response type, PDF header and document structure with PDFBox |
 | 7 | `services/exam-pdf` | Checks the request, limits the pictures and compiles `template/exam-summary.typ` |
 
-`ExamSummaryArchiveService` uses the same steps for every student exam of an [archive](/instructor/course-management/exports#archives).
+`ExamSummaryArchiveService` uses the same steps for every student exam of an [archive](/instructor/course-management/exports#archives). If validation fails, the archive reports the missing PDF and skips its file and manifest entry.
 
 ## Rules
 
@@ -27,8 +27,9 @@ Artemis prints the summary of a student exam on the server. It collects the cont
 - **Text is data.** Text of students and instructors never becomes HTML or Typst markup. The template inserts it as a value.
 - **Nothing is loaded from an address.** An image of another server is printed as its alternative text.
 - **Nothing is lost silently.** A text over a limit of `ExamSummaryTextLimiter` ends with the number of omitted characters and the hash of the full text.
-- **A verdict needs an assessment.** Without a grade the document does not say whether the student passed, and a short answer that was not assessed yet is neither correct nor wrong.
-- **Pictures are optional.** Everything that a picture shows is also in the document as text, and a picture that cannot be drawn does not stop the export.
+- **Scores use the course precision.** The template rounds earned points and percentages to `accuracyOfScores` decimal places. Maximum points and grade boundaries retain their configured values.
+- **A verdict needs an assessment.** Without a grade the document does not say whether the student passed. After results are published, a student whose quiz has no completed assessment sees their answers and a notice. The PDF omits solutions and correctness marks, including those in drag and drop drawings.
+- **Pictures are checked individually.** The renderer omits an unreadable picture and keeps the remaining diagrams. Typst runs once per request. A compilation error fails the export.
 
 ## Run the renderer locally
 

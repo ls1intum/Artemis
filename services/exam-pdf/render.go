@@ -57,10 +57,7 @@ func (c *capture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// render returns the PDF of one request.
-//
-// A picture is an addition to a text that is printed in any case, and an uploaded file can be damaged in a way that only the compiler notices. A document that fails with
-// pictures is therefore rendered once more without them, and the template prints the alternative texts.
+// render validates each picture separately and compiles the document once.
 func (s *server) render(ctx context.Context, request *job) ([]byte, error) {
 	select {
 	case s.slots <- struct{}{}:
@@ -80,14 +77,7 @@ func (s *server) render(ctx context.Context, request *job) ([]byte, error) {
 		covers = s.glyphs.covers
 	}
 	request.replaced = sanitize(request.root, covers)
-	pdf, err := s.compile(runCtx, request)
-	if _, hasImages := request.root["images"]; hasImages && errors.Is(err, errRenderFailed) {
-		s.logf("rendering again without the pictures")
-		delete(request.root, "images")
-		request.files = nil
-		pdf, err = s.compile(runCtx, request)
-	}
-	return pdf, err
+	return s.compile(runCtx, request)
 }
 
 // compile runs the template against one request.

@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -19,8 +20,11 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.exam.config.ExamPdfEnabled;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseSummaryDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamAccessService;
@@ -154,7 +158,10 @@ public class ExamSummaryPdfService {
         long start = System.currentTimeMillis();
         var document = documentService.assemble(studentExam, profile, locale, zone);
         String contentHash = documentService.contentHash(document);
-        var pictures = pictureService.drawAnswers(studentExam, document.result() != null);
+        var evaluatedQuizIds = document.exercises().stream()
+                .filter(exercise -> exercise.submission() instanceof QuizSubmissionDetailsDTO quiz && quiz.resultState() == ExamSummaryQuizResult.VISIBLE)
+                .map(ExerciseSummaryDTO::exerciseId).collect(Collectors.toSet());
+        var pictures = pictureService.drawAnswers(studentExam, evaluatedQuizIds);
         byte[] request = renderRequestService.toJson(renderRequestService.build(document, contentHash, pictures));
         log.info("Prepared the {} summary PDF of student exam {} in {}ms ({} bytes)", profile, studentExam.getId(), System.currentTimeMillis() - start, request.length);
         return new PreparedDocument(request, fileName(document.exam().title(), document.student().login()), contentHash, document.meta().generatedAt());

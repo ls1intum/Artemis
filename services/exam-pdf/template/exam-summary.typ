@@ -30,13 +30,14 @@
 
 #let num(x) = {
   if x == none { return "–" }
-  let s = str(calc.round(x, digits: 2))
+  let s = str(x)
   if is-de { s.replace(".", ",") } else { s }
 }
 
-#let pct(x) = if x == none { "–" } else { num(x) + " %" }
+/// Round earned values like RoundingUtil (decimal HALF_UP). Keep configured maxima and grade boundaries exact.
+#let score(x) = if x == none { "–" } else { num(float(calc.round(decimal(str(x)), digits: doc.exam.accuracyOfScores))) }
 
-#let points(x) = if x == none { "–" } else { num(x) }
+#let pct(x) = if x == none { "–" } else { score(x) + " %" }
 
 /// A local timestamp "2026-12-19T14:05:00" as "19.12.2026, 14:05" or "2026-12-19 14:05".
 #let when(s) = {
@@ -266,7 +267,7 @@
     ).join(h(12pt))
   }
   if result == none { student } else {
-    let achieved = points(get(result, "achievedPoints")) + " / " + points(get(result, "maxPoints"))
+    let achieved = score(get(result, "achievedPoints")) + " / " + num(get(result, "maxPoints"))
     let grade = get(result, "grade")
     // without a grading scale, the points are the result
     let (label, value) = if grade != none { (t("result.grade"), grade) } else { (t("result.points"), achieved) }
@@ -348,21 +349,21 @@
     link(exercise-label(r.position), context str(counter(page).at(exercise-label(r.position)).first())),
   )).flatten())
 
-#let points-of(r, ..achieved) = achieved.pos().join() + points(get(r, "maxPoints")) + if get(r, "bonusPoints", default: 0) > 0 { " (+" + points(r.bonusPoints) + ")" } else { "" }
+#let points-of(r, ..achieved) = achieved.pos().join() + num(get(r, "maxPoints")) + if get(r, "bonusPoints", default: 0) > 0 { " (+" + num(r.bonusPoints) + ")" } else { "" }
 
 #if result == none {
   heading(level: 1)[#t("result.exercises")]
   outline-of-exercises(doc.exercises, (t("result.col.type"), t("exercise.maxPoints")), r => (t("exerciseType." + r.type), points-of(r)))
 } else {
   let details = ()
-  if get(result, "maxBonusPoints", default: 0) > 0 { details.push((t("result.maxBonusPoints"), points(result.maxBonusPoints))) }
+  if get(result, "maxBonusPoints", default: 0) > 0 { details.push((t("result.maxBonusPoints"), num(result.maxBonusPoints))) }
   if get(result, "gradeBeforeBonus") != none { details.push((t("result.gradeBeforeBonus"), breakable(result.gradeBeforeBonus))) }
   let bonus = get(result, "bonus")
   if bonus != none {
     details += (
       (t("result.bonusSource"), breakable(get(bonus, "bonusFromTitle", default: "–"))),
       (t("result.bonusGrade"), breakable(get(bonus, "bonusGrade", default: "–"))),
-      (t("result.finalPoints"), points(get(bonus, "finalPoints"))),
+      (t("result.finalPoints"), score(get(bonus, "finalPoints"))),
       (t("result.finalGrade"), breakable(get(bonus, "finalGrade", default: "–"))),
     )
   }
@@ -374,7 +375,7 @@
   heading(level: 1)[#t("result.exercises")]
   outline-of-exercises(get(result, "exercises", default: ()), (t("result.col.type"), t("result.col.points"), t("result.col.percentage")), r => (
     t("exerciseType." + r.type),
-    points-of(r, points(get(r, "achievedPoints")) + " / "),
+    points-of(r, score(get(r, "achievedPoints")) + " / "),
     pct(get(r, "percentage")),
   ))
 
@@ -414,7 +415,7 @@
         #let title = (
           if get(f, "number") != none { feedback-number(f.number) },
           if f.kind != "REVIEW" or get(f, "text") != none { strong(feedback-title(f)) },
-          if get(f, "credits") != none { text(fill: muted)[#points(f.credits) #t("exercise.pointsShort")] },
+          if get(f, "credits") != none { text(fill: muted)[#score(f.credits) #t("exercise.pointsShort")] },
           if get(f, "reference") != none { text(fill: muted, size: 0.9em)[(#lines(f.reference))] },
         ).filter(part => part != none)
         // many comments of assessors have no title, and an empty line in its place looks like a missing text
@@ -480,7 +481,7 @@
 }
 
 #let quiz-meta(a) = {
-  text(fill: muted)[#if get(a, "achievedPoints") != none [#points(a.achievedPoints) / ]#points(a.maxPoints) #t("exercise.pointsShort")#if get(a, "scoringType") != none [ · #if get(a, "singleChoice", default: false) { t("quiz.singleChoice") } else { t("quiz.scoring." + a.scoringType) }]]
+  text(fill: muted)[#if get(a, "achievedPoints") != none [#score(a.achievedPoints) / ]#num(a.maxPoints) #t("exercise.pointsShort")#if get(a, "scoringType") != none [ · #if get(a, "singleChoice", default: false) { t("quiz.singleChoice") } else { t("quiz.scoring." + a.scoringType) }]]
   if get(a, "invalid", default: false) { block(above: 4pt, below: 2pt, text(fill: bad-color)[#t("quiz.invalidQuestion")]) }
 }
 
@@ -488,6 +489,7 @@
 #let evaluated(parts) = parts.any(p => get(p, "correct") != none or get(p, "invalid", default: false))
 
 #let render-quiz(ex, sub) = {
+  if sub.resultState == "MISSING" { block(above: 6pt, strong(t("quiz.missingResult"))) }
   for (i, a) in get(sub, "answers", default: ()).enumerate() {
     let key = "e" + str(ex.exerciseId) + ".q" + str(i)
     block(width: 100%, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, above: 8pt, below: 0pt)[
@@ -548,11 +550,11 @@
   let facts = (t("exerciseType." + ex.type),)
   if get(ex, "groupTitle") != none { facts.push(breakable(ex.groupTitle)) }
   if get(ex, "difficulty") != none { facts.push(t("difficulty." + ex.difficulty)) }
-  facts.push(t("exercise.maxPoints") + ": " + points(get(ex, "maxPoints")) + if get(ex, "bonusPoints", default: 0) > 0 { " (+" + points(ex.bonusPoints) + " " + t("exercise.bonus") + ")" } else { "" })
+  facts.push(t("exercise.maxPoints") + ": " + num(get(ex, "maxPoints")) + if get(ex, "bonusPoints", default: 0) > 0 { " (+" + num(ex.bonusPoints) + " " + t("exercise.bonus") + ")" } else { "" })
   text(fill: muted)[#facts.join("  ·  ")]
   if get(ex, "achievedPoints") != none {
     v(2pt)
-    strong[#t("exercise.achieved"): #points(ex.achievedPoints) / #points(get(ex, "maxPoints")) (#pct(get(ex, "percentage")))]
+    strong[#t("exercise.achieved"): #score(ex.achievedPoints) / #num(get(ex, "maxPoints")) (#pct(get(ex, "percentage")))]
     if get(ex, "resultCompletedAt") != none { text(fill: muted)[ · #t("exercise.assessed") #when(ex.resultCompletedAt)] }
   }
 

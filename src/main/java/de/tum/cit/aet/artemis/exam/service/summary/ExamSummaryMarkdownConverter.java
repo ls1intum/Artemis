@@ -198,10 +198,11 @@ final class ExamSummaryMarkdownConverter {
         return PLANTUML_PATTERN.matcher(markdown).replaceAll(match -> {
             String diagram = restoreCode(match.group());
             String key = context.pictures().plantUml(diagram, context.testResults());
+            String source = PlantUmlTaskColorResolver.stripTestIdWrappers(diagram);
             if (key != null) {
-                return "\n\n" + insert(diagram, new ImageDTO(key, null)) + "\n\n";
+                return "\n\n" + insert(diagram, new ImageDTO(key, source)) + "\n\n";
             }
-            maskedCode.add(SOURCE_FENCE + "plantuml\n" + PlantUmlTaskColorResolver.stripTestIdWrappers(diagram) + "\n" + SOURCE_FENCE);
+            maskedCode.add(SOURCE_FENCE + "plantuml\n" + source + "\n" + SOURCE_FENCE);
             return "\n\n" + CODE_MASK + (maskedCode.size() - 1) + CODE_MASK + "\n\n";
         });
     }

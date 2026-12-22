@@ -1,7 +1,7 @@
 {
-  "schemaVersion" : 1,
+  "schemaVersion" : 2,
   "createdAtEpochSeconds" : 1797685500,
-  "contentHash" : "f502a7fe8a9c0c3e0b19930ab86e4a37963ff734f2de71f43414cf68a79aeb3a",
+  "contentHash" : "7d54de1aa1a89c35e1dbd3ba6c40913f5be9d6a9bbd405dca944dec3bc5e2f14",
   "labels" : {
     "complaint.accepted" : "Accepted",
     "complaint.pending" : "No response yet.",
@@ -131,6 +131,7 @@
     "quiz.invalidQuestion" : "This question was declared invalid. All students receive full points.",
     "quiz.item" : "Item",
     "quiz.missed" : "Correct, not selected",
+    "quiz.missingResult" : "No assessment is available for this quiz submission. Please inform your instructor.",
     "quiz.pictureAlt" : "Drawing of the drag and drop answer, which the tables below list, to the question",
     "quiz.pictureItem" : "(picture)",
     "quiz.scoring.ALL_OR_NOTHING" : "All or nothing",
@@ -184,7 +185,7 @@
   "document" : {
     "meta" : {
       "generatedAt" : "2026-12-19T14:05:00",
-      "rendererVersion" : "1",
+      "rendererVersion" : "2",
       "language" : "en",
       "timeZone" : "Europe/Berlin",
       "viewProfile" : "STUDENT"
@@ -202,7 +203,8 @@
       "workingTimeSeconds" : 7200,
       "gracePeriodSeconds" : 300,
       "studentReviewStartDate" : "2026-12-20T09:00:00",
-      "studentReviewEndDate" : "2026-12-22T18:00:00"
+      "studentReviewEndDate" : "2026-12-22T18:00:00",
+      "accuracyOfScores" : 3
     },
     "student" : {
       "studentExamId" : 42,
@@ -603,7 +605,8 @@
             "correct" : true,
             "invalid" : false
           } ]
-        } ]
+        } ],
+        "resultState" : "VISIBLE"
       }
     } ]
   },
@@ -838,7 +841,8 @@
         "type" : "paragraph",
         "content" : [ {
           "type" : "image",
-          "key" : "t1"
+          "key" : "t1",
+          "alt" : "@startuml\nclass Book\nclass Member\n@enduml"
         } ]
       } ]
     },

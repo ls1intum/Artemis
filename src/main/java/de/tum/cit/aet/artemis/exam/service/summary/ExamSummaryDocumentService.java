@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO;
@@ -90,7 +91,7 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 public class ExamSummaryDocumentService {
 
     /** The version of the document layout. Increase it with every change of the content or order of the document, it is part of the content hash. */
-    public static final String RENDERER_VERSION = "1";
+    public static final String RENDERER_VERSION = "2";
 
     private final ExamService examService;
 
@@ -145,6 +146,8 @@ public class ExamSummaryDocumentService {
     public ExamSummaryDocumentDTO assemble(StudentExam studentExam, ExamSummaryViewProfile profile, Locale locale, ZoneId zone) {
         boolean instructorCopy = profile == ExamSummaryViewProfile.INSTRUCTOR;
         boolean resultsVisible = instructorCopy || studentExam.isTestRun() || studentExam.areResultsPublishedYet();
+        // As in the on-screen quiz summary, a missing assessment matters once the publication date has passed.
+        boolean requireQuizAssessment = !instructorCopy && !studentExam.isTestRun() && studentExam.getExam().resultsPublished();
 
         StudentExamWithGradeDTO grades = null;
         if (resultsVisible) {
@@ -166,7 +169,7 @@ public class ExamSummaryDocumentService {
         var resultOverview = grades == null ? null : buildResultOverview(exam, course, exercises, grades);
         var exerciseSummaries = new ArrayList<ExerciseSummaryDTO>();
         for (int i = 0; i < exercises.size(); i++) {
-            exerciseSummaries.add(buildExercise(i + 1, exercises.get(i), grades, profile, resultsVisible, course));
+            exerciseSummaries.add(buildExercise(i + 1, exercises.get(i), grades, profile, requireQuizAssessment, course));
         }
 
         var meta = new MetaDTO(generatedAt, RENDERER_VERSION, locale.getLanguage(), zone.getId(), profile);
@@ -226,7 +229,7 @@ public class ExamSummaryDocumentService {
         String courseTitle = StringUtils.isBlank(exam.getCourseName()) ? course.getTitle() : exam.getCourseName();
         return new ExamInfoDTO(exam.getId(), course.getId(), exam.getTitle(), exam.getModuleNumber(), courseTitle, exam.getExaminer(), exam.getExamMode(),
                 toInstant(exam.getStartDate()), toInstant(exam.getEndDate()), exam.getWorkingTime(), exam.getGracePeriod(), toInstant(exam.getExamStudentReviewStart()),
-                toInstant(exam.getExamStudentReviewEnd()));
+                toInstant(exam.getExamStudentReviewEnd()), course.getAccuracyOfScores());
     }
 
     private static StudentInfoDTO buildStudentInfo(StudentExam studentExam) {
@@ -281,8 +284,8 @@ public class ExamSummaryDocumentService {
                 .toList();
     }
 
-    private ExerciseSummaryDTO buildExercise(int position, Exercise exercise, @Nullable StudentExamWithGradeDTO grades, ExamSummaryViewProfile profile, boolean resultsVisible,
-            Course course) {
+    private ExerciseSummaryDTO buildExercise(int position, Exercise exercise, @Nullable StudentExamWithGradeDTO grades, ExamSummaryViewProfile profile,
+            boolean requireQuizAssessment, Course course) {
         StudentParticipation participation = exercise.getStudentParticipations().stream().findFirst().orElse(null);
         Submission submission = participation == null ? null : participation.findLatestSubmission().orElse(null);
         boolean notSubmitted = submission == null || !Boolean.TRUE.equals(submission.isSubmitted());
@@ -293,7 +296,8 @@ public class ExamSummaryDocumentService {
         Result visibleResult = null;
         PrintedFeedback feedback = PrintedFeedback.NONE;
         ComplaintSummaryDTO complaint = null;
-        if (resultsVisible && grades != null) {
+        var quizResult = ExamSummaryQuizResult.HIDDEN;
+        if (grades != null) {
             achievedPoints = grades.achievedPointsPerExercise() == null ? null : grades.achievedPointsPerExercise().get(exercise.getId());
             percentage = percentage(exercise, grades.studentResult(), course);
             // only a completed, grade relevant result may be printed; the masked graph holds no other result unless the profile may see it
@@ -305,9 +309,10 @@ public class ExamSummaryDocumentService {
                 feedback = loadVisibleFeedback(visibleResult, exercise, submission, profile);
                 complaint = loadComplaint(submission);
             }
+            quizResult = requireQuizAssessment && visibleResult == null ? ExamSummaryQuizResult.MISSING : ExamSummaryQuizResult.VISIBLE;
         }
         SubmissionDetailsDTO details = notSubmitted ? null
-                : ExamSummarySubmissionDetailsBuilder.build(exercise, participation, submission, visibleResult, resultsVisible, feedback.segments());
+                : ExamSummarySubmissionDetailsBuilder.build(exercise, participation, submission, visibleResult, quizResult, feedback.segments());
         return new ExerciseSummaryDTO(exercise.getId(), position, exercise.getExerciseGroup() == null ? null : exercise.getExerciseGroup().getTitle(), exercise.getTitle(),
                 exercise.getExerciseType(), exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), notSubmitted, exercise.getProblemStatement(),
                 achievedPoints, percentage, completedAt, feedback.items(), feedback.omitted(), details, complaint);

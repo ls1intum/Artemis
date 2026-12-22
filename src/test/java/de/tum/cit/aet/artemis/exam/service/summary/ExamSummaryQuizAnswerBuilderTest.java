@@ -6,7 +6,10 @@ import java.util.LinkedHashSet;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.AnswerOptionDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DropLocationDTO;
@@ -51,9 +54,10 @@ class ExamSummaryQuizAnswerBuilderTest {
         return submission;
     }
 
-    @Test
-    void build_resultsNotVisible_revealsNoSolutionAndNoPoints() {
-        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, submissionWithAnswers(true), false);
+    @ParameterizedTest
+    @EnumSource(value = ExamSummaryQuizResult.class, names = { "HIDDEN", "MISSING" })
+    void build_resultsNotVisible_revealsNoSolutionAndNoPoints(ExamSummaryQuizResult resultState) {
+        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, submissionWithAnswers(true), resultState);
 
         assertThat(details.answers()).hasSize(3);
         for (var answer : details.answers()) {
@@ -84,7 +88,7 @@ class ExamSummaryQuizAnswerBuilderTest {
 
     @Test
     void build_resultsVisible_correctAnswerIsMarkedCorrect() {
-        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, submissionWithAnswers(true), true);
+        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, submissionWithAnswers(true), ExamSummaryQuizResult.VISIBLE);
 
         for (var answer : details.answers()) {
             switch (answer) {
@@ -108,7 +112,7 @@ class ExamSummaryQuizAnswerBuilderTest {
 
     @Test
     void build_resultsVisible_wrongAnswerIsMarkedWrong() {
-        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, submissionWithAnswers(false), true);
+        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, submissionWithAnswers(false), ExamSummaryQuizResult.VISIBLE);
 
         for (var answer : details.answers()) {
             switch (answer) {
@@ -125,7 +129,7 @@ class ExamSummaryQuizAnswerBuilderTest {
         submission.getSubmittedAnswers().stream().filter(ShortAnswerSubmittedAnswer.class::isInstance).map(ShortAnswerSubmittedAnswer.class::cast)
                 .forEach(answer -> answer.getSubmittedTexts().forEach(text -> text.setIsCorrect(null)));
 
-        var shortAnswer = ExamSummaryQuizAnswerBuilder.build(quiz, submission, true).answers().stream().filter(ShortAnswerAnswerDTO.class::isInstance)
+        var shortAnswer = ExamSummaryQuizAnswerBuilder.build(quiz, submission, ExamSummaryQuizResult.VISIBLE).answers().stream().filter(ShortAnswerAnswerDTO.class::isInstance)
                 .map(ShortAnswerAnswerDTO.class::cast).findFirst().orElseThrow();
 
         assertThat(shortAnswer.spots()).extracting(ShortAnswerSpotDTO::correct).containsOnlyNulls();
@@ -134,7 +138,7 @@ class ExamSummaryQuizAnswerBuilderTest {
 
     @Test
     void build_unansweredQuestions_arePrintedAsUnanswered() {
-        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, new QuizSubmission(), true);
+        QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, new QuizSubmission(), ExamSummaryQuizResult.VISIBLE);
 
         assertThat(details.answers()).hasSize(3);
         for (var answer : details.answers()) {
@@ -157,8 +161,8 @@ class ExamSummaryQuizAnswerBuilderTest {
     }
 
     private DragAndDropAnswerDTO dragAndDropAnswer(QuizSubmission submission, boolean resultsVisible) {
-        return ExamSummaryQuizAnswerBuilder.build(quiz, submission, resultsVisible).answers().stream().filter(DragAndDropAnswerDTO.class::isInstance)
-                .map(DragAndDropAnswerDTO.class::cast).findFirst().orElseThrow();
+        return ExamSummaryQuizAnswerBuilder.build(quiz, submission, resultsVisible ? ExamSummaryQuizResult.VISIBLE : ExamSummaryQuizResult.HIDDEN).answers().stream()
+                .filter(DragAndDropAnswerDTO.class::isInstance).map(DragAndDropAnswerDTO.class::cast).findFirst().orElseThrow();
     }
 
     private DragAndDropQuestion dragAndDropQuestion() {
@@ -199,7 +203,7 @@ class ExamSummaryQuizAnswerBuilderTest {
 
         var visible = dragAndDropAnswer(submission, true);
         var hidden = dragAndDropAnswer(submission, false);
-        var options = ExamSummaryQuizAnswerBuilder.build(quiz, submission, true).answers().stream().filter(MultipleChoiceAnswerDTO.class::isInstance)
+        var options = ExamSummaryQuizAnswerBuilder.build(quiz, submission, ExamSummaryQuizResult.VISIBLE).answers().stream().filter(MultipleChoiceAnswerDTO.class::isInstance)
                 .map(MultipleChoiceAnswerDTO.class::cast).findFirst().orElseThrow().options();
 
         assertThat(visible.invalid()).isTrue();

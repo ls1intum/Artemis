@@ -25,9 +25,11 @@ import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
@@ -80,6 +82,9 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private CourseTestRepository courseRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -171,12 +176,15 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void assemble_publishedResults_containsTheNumbersOfTheGradeSummary() throws Exception {
+        exam.getCourse().setAccuracyOfScores(3);
+        courseRepository.save(exam.getCourse());
         StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
         var gradeSummary = request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/grade-summary",
                 HttpStatus.OK, StudentExamWithGradeDTO.class);
 
         var document = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
 
+        assertThat(document.exam().accuracyOfScores()).isEqualTo(3);
         assertThat(document.notices()).isEmpty();
         assertThat(document.student().login()).isEqualTo(student.getLogin());
         assertThat(document.student().submitted()).isTrue();
@@ -292,12 +300,31 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         };
     }
 
-    /** The questions reach a student without solutions before the results are published. An instructor copy made of them would call every correct answer wrong. */
     @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
-    void assemble_correctQuizAnswersBeforePublication_areCorrectForInstructorsAndNotJudgedForStudents() {
-        exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
-        examRepository.save(exam);
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_publishedQuizWithNoCompletedResult_keepsAnswersWithoutJudgingThem() {
+        var studentExam = createStudentExamWithQuizAnswers(false);
+
+        var document = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
+        var quiz = (QuizSubmissionDetailsDTO) document.exercises().getFirst().submission();
+
+        assertThat(document.result()).isNotNull();
+        assertThat(quiz.resultState()).isEqualTo(ExamSummaryQuizResult.MISSING);
+        assertThat(quiz.answers()).hasSize(3).allSatisfy(answer -> assertThat(verdicts(answer)).isNotEmpty().containsOnlyNulls());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_publishedQuizWithCompletedResult_showsTheEvaluation() {
+        var studentExam = createStudentExamWithQuizAnswers(true);
+
+        var quiz = (QuizSubmissionDetailsDTO) assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst().submission();
+
+        assertThat(quiz.resultState()).isEqualTo(ExamSummaryQuizResult.VISIBLE);
+        assertThat(quiz.answers()).hasSize(3).allSatisfy(answer -> assertThat(verdicts(answer)).isNotEmpty().containsOnly(true));
+    }
+
+    private StudentExam createStudentExamWithQuizAnswers(boolean assessed) {
         QuizExercise quiz = quizExerciseRepository.save(QuizExerciseFactory.createQuizForExam(textExercise.getExerciseGroup()));
         StudentExam studentExam = createStudentExam(true);
         studentExam.setExercises(new ArrayList<>(List.of(quiz)));
@@ -306,14 +333,30 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         submission.setSubmitted(true);
         submission.setSubmissionDate(ZonedDateTime.now().minusHours(1));
         quiz.getQuizQuestions().forEach(question -> submission.addSubmittedAnswers(QuizExerciseFactory.generateSubmittedAnswerFor(question, true)));
-        // the exam was assessed, but the results are not published
+        // Even a submission that carries correctness flags may have no completed result.
         submission.getSubmittedAnswers().stream().filter(ShortAnswerSubmittedAnswer.class::isInstance).map(ShortAnswerSubmittedAnswer.class::cast)
                 .forEach(answer -> answer.getSubmittedTexts().forEach(text -> text.setIsCorrect(true)));
         participationUtilService.addSubmission(quiz, submission, student.getLogin());
+        if (assessed) {
+            var result = participationUtilService.generateResultWithScore(submission, instructor, 100.0);
+            resultTestRepository.save(result);
+        }
+        return studentExam;
+    }
+
+    /** The questions reach a student without solutions before the results are published. An instructor copy made of them would call every correct answer wrong. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void assemble_correctQuizAnswersBeforePublication_areCorrectForInstructorsAndNotJudgedForStudents() {
+        exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
+        examRepository.save(exam);
+        var studentExam = createStudentExamWithQuizAnswers(false);
 
         var forInstructor = (QuizSubmissionDetailsDTO) assemble(studentExam, ExamSummaryViewProfile.INSTRUCTOR).exercises().getFirst().submission();
         var forStudent = (QuizSubmissionDetailsDTO) assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst().submission();
 
+        assertThat(forInstructor.resultState()).isEqualTo(ExamSummaryQuizResult.VISIBLE);
+        assertThat(forStudent.resultState()).isEqualTo(ExamSummaryQuizResult.HIDDEN);
         assertThat(forInstructor.answers()).hasSize(3).allSatisfy(answer -> assertThat(verdicts(answer)).isNotEmpty().containsOnly(true));
         assertThat(forStudent.answers()).hasSize(3).allSatisfy(answer -> assertThat(verdicts(answer)).isNotEmpty().containsOnlyNulls());
     }

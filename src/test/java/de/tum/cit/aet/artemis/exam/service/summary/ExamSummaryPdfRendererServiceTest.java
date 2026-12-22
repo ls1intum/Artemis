@@ -11,9 +11,13 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -25,9 +29,9 @@ import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 
 class ExamSummaryPdfRendererServiceTest {
 
-    private static final byte[] REQUEST = "{\"schemaVersion\":1}".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] REQUEST = "{\"schemaVersion\":2}".getBytes(StandardCharsets.UTF_8);
 
-    private static final byte[] PDF = "%PDF-1.7 content".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] PDF = ExamSummarySampleDocument.pdf();
 
     private MockRestServiceServer server;
 
@@ -64,6 +68,25 @@ class ExamSummaryPdfRendererServiceTest {
         server.expect(requestTo("http://exam-pdf:8080/render")).andRespond(withSuccess(new byte[0], MediaType.APPLICATION_PDF));
 
         assertThatThrownBy(() -> service.render(REQUEST)).isInstanceOf(InternalServerErrorException.class);
+    }
+
+    @Test
+    void render_rejectsIncorrectContentTypeEvenForAValidPdf() {
+        server.expect(requestTo("http://exam-pdf:8080/render")).andRespond(withSuccess(PDF, MediaType.TEXT_HTML));
+
+        assertThatThrownBy(() -> service.render(REQUEST)).isInstanceOf(InternalServerErrorException.class);
+    }
+
+    private static Stream<byte[]> invalidDocuments() {
+        return Stream.of("<html>private</html>".getBytes(StandardCharsets.UTF_8), "%PDF-1.7\nprivate\n%%EOF".getBytes(StandardCharsets.UTF_8), Arrays.copyOf(PDF, PDF.length - 10));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidDocuments")
+    void render_rejectsHtmlMalformedAndTruncatedPdfsWithoutRevealingTheirContents(byte[] invalid) {
+        server.expect(requestTo("http://exam-pdf:8080/render")).andRespond(withSuccess(invalid, MediaType.APPLICATION_PDF));
+
+        assertThatThrownBy(() -> service.render(REQUEST)).isInstanceOf(InternalServerErrorException.class).hasMessageNotContaining("private");
     }
 
     @Test

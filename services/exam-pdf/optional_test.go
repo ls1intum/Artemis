@@ -10,7 +10,7 @@ import (
 )
 
 // neverEmpty are the keys that Artemis always writes: values of enums, hashes, and what the service or Artemis itself sets.
-var neverEmpty = []string{"kind", "type", "sha256", "language", "viewProfile", "generatedAt", "timeZone", "rendererVersion", "examMode", "included", "status", "login", "exercises"}
+var neverEmpty = []string{"kind", "type", "sha256", "language", "viewProfile", "generatedAt", "timeZone", "rendererVersion", "resultState", "examMode", "included", "status", "login", "exercises"}
 
 // emptyPaths collects the paths of all texts and lists below a value. The elements of a list share a path, and the kind of an object is part of it.
 func emptyPaths(value any, path string, found map[string]bool) {

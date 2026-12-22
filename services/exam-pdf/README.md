@@ -8,8 +8,8 @@ Renders the exam summary of one student exam to a tagged PDF (PDF/UA-1). Artemis
   Typst runs per request in its own directory with `--root`, an empty environment and a timeout.
 - **No character lost silently.** A character that no bundled font can display would fail the PDF/UA export, so the service replaces it with U+FFFD, counts it
   (`replacedGlyphs`, response header `X-Replaced-Glyphs`), and the document says so.
-- **Pictures are optional.** The request carries them as SVG or as `data:` address (PNG, JPEG, GIF, WebP). The service checks format and size, removes references to anything
-  outside of an SVG, and renders the document without pictures if one of them cannot be printed.
+- **Pictures are checked individually.** The service checks the XML of SVG drawings, removes external references and decodes each PNG, JPEG, GIF or WebP within the pixel limits.
+  An unreadable picture is omitted and its alternative text remains available. Typst runs once per render request. A compilation failure returns `422`.
 - **Deterministic.** The same request yields the same file; the creation date is `createdAtEpochSeconds`.
 
 ## API

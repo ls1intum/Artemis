@@ -98,7 +98,7 @@ class ExamSummaryPictureServiceTest {
         when(apollon.convertModelToSvg("broken")).thenThrow(new IOException("down"));
         when(apollon.convertModelToSvg("fine")).thenReturn("<svg/>");
 
-        var images = service.drawAnswers(examOf(modelingExercise(1, "broken"), modelingExercise(2, "fine")), true).images();
+        var images = service.drawAnswers(examOf(modelingExercise(1, "broken"), modelingExercise(2, "fine")), Set.of()).images();
 
         assertThat(images).containsOnlyKeys("e2.diagram").containsEntry("e2.diagram", "<svg/>");
     }
@@ -107,7 +107,7 @@ class ExamSummaryPictureServiceTest {
     void drawAnswers_aConverterThatDoesNotAnswer_isNotAskedForTheNextDiagrams() throws IOException {
         when(apollon.convertModelToSvg(anyString())).thenThrow(new IOException("no answer", new ResourceAccessException("Read timed out")));
 
-        var images = service.drawAnswers(examOf(modelingExercise(1, "first"), modelingExercise(2, "second")), true).images();
+        var images = service.drawAnswers(examOf(modelingExercise(1, "first"), modelingExercise(2, "second")), Set.of()).images();
 
         assertThat(images).isEmpty();
         verify(apollon, times(1)).convertModelToSvg(anyString());
@@ -118,7 +118,7 @@ class ExamSummaryPictureServiceTest {
         var exercise = modelingExercise(1, "{}");
         exercise.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow().setSubmitted(false);
 
-        assertThat(service.drawAnswers(examOf(exercise), true).images()).isEmpty();
+        assertThat(service.drawAnswers(examOf(exercise), Set.of()).images()).isEmpty();
         verify(apollon, never()).convertModelToSvg(anyString());
     }
 
@@ -126,7 +126,7 @@ class ExamSummaryPictureServiceTest {
     void drawAnswers_withoutTheApollonConverter_hasNoDiagram() {
         service = new ExamSummaryPictureService(Optional.empty(), rendering, dragAndDrop);
 
-        assertThat(service.drawAnswers(examOf(modelingExercise(1, "{}")), true).images()).isEmpty();
+        assertThat(service.drawAnswers(examOf(modelingExercise(1, "{}")), Set.of()).images()).isEmpty();
     }
 
     @Test
@@ -134,7 +134,7 @@ class ExamSummaryPictureServiceTest {
         var text = new TextExercise();
         text.setId(3L);
 
-        assertThat(service.drawAnswers(examOf(modelingExercise(1, " "), modelingExercise(2, null), text), true).images()).isEmpty();
+        assertThat(service.drawAnswers(examOf(modelingExercise(1, " "), modelingExercise(2, null), text), Set.of()).images()).isEmpty();
         verify(apollon, never()).convertModelToSvg(anyString());
     }
 
@@ -143,7 +143,7 @@ class ExamSummaryPictureServiceTest {
         when(dragAndDrop.drawAnswerAsPng(any(), any(), eq(false))).thenReturn(new byte[] { 1, 2, 3 });
         var quiz = quizExercise(5, true);
 
-        var images = service.drawAnswers(examOf(quiz), false).images();
+        var images = service.drawAnswers(examOf(quiz), Set.of()).images();
 
         // the factory puts the drag and drop question second
         assertThat(images).containsOnlyKeys("e5.q1.picture").containsEntry("e5.q1.picture", "data:image/png;base64,AQID");
@@ -151,8 +151,18 @@ class ExamSummaryPictureServiceTest {
     }
 
     @Test
+    void drawAnswers_onlyMarksTheAssessedQuizInTheSameExam() throws IOException {
+        when(dragAndDrop.drawAnswerAsPng(any(), any(), eq(true))).thenReturn(new byte[] { 1 });
+        when(dragAndDrop.drawAnswerAsPng(any(), any(), eq(false))).thenReturn(new byte[] { 2 });
+
+        var images = service.drawAnswers(examOf(quizExercise(5, true), quizExercise(6, true)), Set.of(5L)).images();
+
+        assertThat(images).containsEntry("e5.q1.picture", "data:image/png;base64,AQ==").containsEntry("e6.q1.picture", "data:image/png;base64,Ag==");
+    }
+
+    @Test
     void drawAnswers_aQuizThatWasNotSubmitted_isNotDrawn() throws IOException {
-        assertThat(service.drawAnswers(examOf(quizExercise(5, false)), true).images()).isEmpty();
+        assertThat(service.drawAnswers(examOf(quizExercise(5, false)), Set.of(5L)).images()).isEmpty();
         verify(dragAndDrop, never()).drawAnswerAsPng(any(), any(), eq(true));
     }
 
@@ -160,13 +170,13 @@ class ExamSummaryPictureServiceTest {
     void drawAnswers_aMissingBackground_leavesThePictureOut() throws IOException {
         when(dragAndDrop.drawAnswerAsPng(any(), any(), eq(true))).thenThrow(new IOException("no background"));
 
-        assertThat(service.drawAnswers(examOf(quizExercise(5, true)), true).images()).isEmpty();
+        assertThat(service.drawAnswers(examOf(quizExercise(5, true)), Set.of(5L)).images()).isEmpty();
     }
 
     @Test
     void markdownImage_usedTwice_isReadOnceAndAMissingOneIsNotTriedAgain() {
         when(rendering.readMarkdownImage(eq("/own.png"), anyLong())).thenReturn(new MarkdownImage("image/png", new byte[] { 1, 2, 3 }));
-        var pictures = service.drawAnswers(examOf(), true);
+        var pictures = service.drawAnswers(examOf(), Set.of());
 
         String key = pictures.markdownImage("/own.png");
 
@@ -181,7 +191,7 @@ class ExamSummaryPictureServiceTest {
     @Test
     void plantUml_thatCannotBeDrawn_hasNoKey() {
         when(rendering.renderPlantUml("good", Map.of(), false)).thenReturn("<svg/>");
-        var pictures = service.drawAnswers(examOf(), true);
+        var pictures = service.drawAnswers(examOf(), Set.of());
 
         assertThat(pictures.plantUml("good", Map.of())).isNotNull();
         assertThat(pictures.plantUml("bad", Map.of())).isNull();
@@ -191,7 +201,7 @@ class ExamSummaryPictureServiceTest {
     void pictures_stopAtTheLimits() {
         when(rendering.readMarkdownImage(anyString(), anyLong())).thenReturn(new MarkdownImage("image/png", new byte[] { 1 }));
         when(rendering.renderPlantUml("huge", null, false)).thenReturn("x".repeat(ExamSummaryPictureService.MAX_TOTAL_LENGTH + 1));
-        var pictures = service.drawAnswers(examOf(), true);
+        var pictures = service.drawAnswers(examOf(), Set.of());
 
         assertThat(pictures.plantUml("huge", null)).isNull();
         for (int i = 0; i < ExamSummaryPictureService.MAX_PICTURES + 5; i++) {

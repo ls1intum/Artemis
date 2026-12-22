@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryQuizResult;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FileUploadSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ModelingSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ProgrammingSubmissionDetailsDTO;
@@ -50,17 +51,17 @@ final class ExamSummarySubmissionDetailsBuilder {
     }
 
     /**
-     * @param exercise       the exercise of the submission
-     * @param participation  the participation of the student
-     * @param submission     the latest submission, which was submitted
-     * @param visibleResult  the completed result the profile may see, null if there is none or it is not visible
-     * @param resultsVisible whether results, solutions and correctness may be part of the document
-     * @param segments       the parts of a text answer that feedback refers to, see {@link ExamSummaryFeedbackBuilder}
+     * @param exercise      the exercise of the submission
+     * @param participation the participation of the student
+     * @param submission    the latest submission, which was submitted
+     * @param visibleResult the completed result the profile may see, null if there is none or it is not visible
+     * @param quizResult    whether this quiz submission may show solutions and correctness
+     * @param segments      the parts of a text answer that feedback refers to, see {@link ExamSummaryFeedbackBuilder}
      * @return the content of the submission, null for an exercise type that has none
      */
     @Nullable
     static SubmissionDetailsDTO build(Exercise exercise, @Nullable StudentParticipation participation, Submission submission, @Nullable Result visibleResult,
-            boolean resultsVisible, List<TextSegmentDTO> segments) {
+            ExamSummaryQuizResult quizResult, List<TextSegmentDTO> segments) {
         if (submission instanceof TextSubmission textSubmission) {
             String text = textSubmission.getText();
             var limited = ExamSummaryTextLimiter.limit(text, ExamSummaryTextLimiter.MAX_ANSWER_LENGTH);
@@ -82,7 +83,7 @@ final class ExamSummarySubmissionDetailsBuilder {
                     explanation.truncation());
         }
         if (submission instanceof QuizSubmission quizSubmission && exercise instanceof QuizExercise quizExercise) {
-            return ExamSummaryQuizAnswerBuilder.build(quizExercise, quizSubmission, resultsVisible);
+            return ExamSummaryQuizAnswerBuilder.build(quizExercise, quizSubmission, quizResult);
         }
         return null;
     }
