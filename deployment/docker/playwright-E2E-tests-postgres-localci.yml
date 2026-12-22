@@ -4,8 +4,10 @@
 
 include:
     - plantuml.yml
+    - exam-pdf.yml
 
 services:
+
     postgres:
         extends:
             file: ./postgres.yml
@@ -16,8 +18,11 @@ services:
         extends:
             file: ./artemis.yml
             service: artemis-app
+        networks: [artemis, documents]
         user: 0:0
         depends_on:
+            artemis-app-exam-pdf:
+                condition: service_healthy
             artemis-app-plantuml:
                 condition: service_healthy
             postgres:
@@ -25,6 +30,7 @@ services:
         ports:
           - "8080:8080"
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/postgres.env
             - ./artemis/config/playwright.env
             - ./artemis/config/playwright-local.env
