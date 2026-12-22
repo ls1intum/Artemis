@@ -31,7 +31,7 @@ test('a deployment uses the publication format and Dockerfile of the requested G
     const dedicated = commit();
     assert.deepEqual(warArtifact(legacy, dir), { name: 'Artemis.war', legacyFilename: 'Artemis-10.8.war' });
     assert.equal(warArtifact(dedicated, dir).name, 'Artemis-role-wars');
-    assert.deepEqual(deployImages(legacy, dir), { file: 'docker/artemis/Dockerfile', build: [{ image: 'artemis', args: '' }], verify: ['artemis'] });
+    assert.deepEqual(deployImages(legacy, dir), { file: 'docker/artemis/Dockerfile', build: [{ image: 'artemis', args: '' }], verify: ['artemis'], examPdf: false });
     assert.equal(deployImages(moved, dir).file, 'deployment/docker/artemis/Dockerfile');
     assert.deepEqual(deployImages(dedicated, dir).verify, ['artemis-core', 'artemis-buildagent']);
     assert.equal(deployImages(dedicated, dir).build.length, 4);
@@ -44,6 +44,13 @@ test('a deployment uses the publication format and Dockerfile of the requested G
     assert.equal(sameTestServerConfiguration(dedicated, projectionChanged, dir), false);
     writeFileSync(join(dir, 'deployment/docker/broker.yml'), 'services: {}\n');
     assert.equal(sameTestServerConfiguration(projectionChanged, commit(), dir), false);
+    writeFileSync(join(dir, 'deployment/docker/exam-pdf.yml'), 'services: {}\n');
+    writeFileSync(join(dir, 'deployment/docker/test-server-mysql.yml'), 'include:\n    - exam-pdf.yml\n');
+    const withRenderer = commit();
+    assert.equal(deployImages(withRenderer, dir).examPdf, true);
+    assert.equal(deployImages(dedicated, dir).examPdf, false);
+    writeFileSync(join(dir, 'deployment/docker/exam-pdf.yml'), 'services: { changed: {} }\n');
+    assert.equal(sameTestServerConfiguration(withRenderer, commit(), dir), false);
     // A branch with the new Compose files but an old Dockerfile cannot publish a mislabeled image.
     writeFileSync(join(dir, 'deployment/docker/artemis/Dockerfile'), 'FROM busybox\n');
     assert.throws(() => deployImages(commit(), dir), /Incomplete test-server topology/);

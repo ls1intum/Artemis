@@ -418,24 +418,8 @@ public class StudentExamResource {
         // 1st: Get the studentExam from the database
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
 
-        // 2nd: Check equal users and access permissions
-        if (!user.equals(studentExam.getUser())) {
-            throw new AccessForbiddenException("Current user is not the user of the requested student exam");
-        }
-        studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, user, studentExam.isTestRun(), false);
-        studentExamAccessService.validateExamRequestParametersElseThrow(studentExam, examId, courseId);
-
-        // 3rd: check that the studentExam has been submitted, otherwise /student-exams/{studentExamId}/conduction should be used
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
-            throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
-        }
-
-        // 3.5th: if the instructor configured a summary publication date, students may only access the summary (incl. exam questions and the PDF export)
-        // from that date onwards. Genuine test runs retain immediate access.
-        boolean summaryAccessAlwaysAllowed = studentExam.isTestRun();
-        if (!summaryAccessAlwaysAllowed && !studentExam.getExam().isExamSummaryPublished()) {
-            throw new AccessForbiddenException("The summary of this student exam is not available yet");
-        }
+        // 2nd: Check equal users, access permissions, that the exam was submitted and that its summary is published
+        studentExamAccessService.checkOwnerSummaryAccessElseThrow(courseId, examId, studentExam, user);
 
         // 4th: Reload the Quiz-Exercises
         examService.loadQuizExercisesForStudentExam(studentExam);

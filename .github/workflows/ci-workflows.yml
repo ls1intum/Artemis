@@ -52,7 +52,7 @@ jobs:
       - name: Validate artifact selection, rollback and test-server topologies
         run: |
           shellcheck deployment/docker/prepare-test-server-agent.sh
-          node --test .github/scripts/deployment-artifacts.test.mjs deployment/docker/test-server-roles.test.mjs
+          node --test .github/scripts/deployment-artifacts.test.mjs deployment/docker/test-server-roles.test.mjs deployment/docker/compose-stacks.test.mjs
 
   # The test templates are copied verbatim into every new exercise's test repository, so their
   # unit test lives under supporting_scripts/ instead of next to them.

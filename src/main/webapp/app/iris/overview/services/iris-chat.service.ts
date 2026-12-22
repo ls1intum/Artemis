@@ -343,13 +343,14 @@ export class IrisChatService implements OnDestroy {
      *
      * If the user has selected a different context via the dropdown since the last send
      * ({@link IrisChatContextService.pending}), it is included in the request body so the server applies the
-     * context switch atomically (CTXSWAP marker first, then the user message) in one round trip.
+     * context switch and then saves the user message in one round trip.
      *
      * @param message to be created
      * @param uncommittedFiles optional map of uncommitted file changes (path to content)
      * @param context optional list of context objects providing information about what the user is viewing
+     * @returns 'contextChanged' when the server rejected the draft before saving it, otherwise undefined
      */
-    public sendMessage(message: string, uncommittedFiles: { [path: string]: string } = {}, context?: IrisMessageContextDTO[]): Observable<undefined> {
+    public sendMessage(message: string, uncommittedFiles: { [path: string]: string } = {}, context?: IrisMessageContextDTO[]): Observable<'contextChanged' | undefined> {
         if (!this.sessionId) {
             // Surface this instead of failing silently: onSend() clears the textarea regardless of the
             // outcome, so a swallowed error drops the user's message without telling them anything.
@@ -400,7 +401,8 @@ export class IrisChatService implements OnDestroy {
                 if (this.stateGeneration !== generation || this.sessionId !== requestSessionId) return of(undefined);
                 this.closePendingRunGeneration();
                 this.handleSendHttpError(error);
-                return of(undefined);
+                // Other failures can happen after the message is saved. Restoring those drafts risks sending a duplicate.
+                return of(error.status === 409 && error.error?.errorKey === 'irisContextChanged' ? ('contextChanged' as const) : undefined);
             }),
         );
     }

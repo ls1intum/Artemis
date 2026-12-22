@@ -110,6 +110,7 @@ import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithoutQuestionsDTO;
+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 
@@ -142,6 +143,9 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     @Autowired
 
     private TeamRepository teamRepository;
+
+    @Autowired
+    private QuizQuestionRepository quizQuestionRepository;
 
     @Autowired
     private ExerciseVariantGroupRepository exerciseVariantGroupRepository;
@@ -305,6 +309,35 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         QuizExercise reloadedQuiz = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId(), OK, QuizExercise.class);
         assertThat(textDragItem(reloadedQuiz).getText()).isEqualTo(expectedStatus == OK ? text : originalText);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void omittedQuestionsStayAbsentWhenSerializingADetachedQuiz() throws Exception {
+        var quiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        var detached = quizExerciseTestRepository.findByIdElseThrow(quiz.getId());
+        assertThat(detached.quizQuestionsIfLoaded()).isNull();
+        assertThat(objectMapper.writeValueAsString(detached)).doesNotContain("\"quizQuestions\"");
+        assertThat(detached.quizQuestionsIfLoaded()).isNull();
+        var loaded = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quiz.getId());
+        assertThat(loaded.quizQuestionsIfLoaded()).containsExactlyElementsOf(quiz.getQuizQuestions());
+        assertThat(objectMapper.writeValueAsString(loaded)).contains("\"quizQuestions\"").doesNotContain("\"sortOrder\"");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reorderQuestionsPreservesIdsAndBulkLoadOrder() throws Exception {
+        var quiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        var reordered = quiz.getQuizQuestions().reversed();
+        assertThat(reordered).hasSizeGreaterThan(1);
+        var ids = reordered.stream().map(QuizQuestion::getId).toList();
+        quiz.setQuizQuestions(reordered);
+
+        updateQuizExerciseWithFiles(quiz, List.of(), OK);
+
+        var reloaded = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quiz.getId());
+        assertThat(reloaded.getQuizQuestions()).extracting(QuizQuestion::getId).containsExactlyElementsOf(ids);
+        assertThat(quizQuestionRepository.findAllByExerciseIds(Set.of(quiz.getId()))).extracting(QuizQuestion::getId).containsExactlyElementsOf(ids);
     }
 
     @ParameterizedTest
@@ -676,7 +709,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         // Create a new question to add
         MultipleChoiceQuestion newQuestion = QuizExerciseFactory.createMultipleChoiceQuestion();
         newQuestion.setTitle("New MC Question");
-        quizExercise.getQuizQuestions().add(newQuestion);
+        quizExercise.addQuestion(newQuestion);
 
         QuizExercise updatedQuizExercise = updateQuizExerciseWithFiles(quizExercise, List.of(), OK, null);
 
@@ -712,7 +745,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         // Attempt to add a new question after start
         MultipleChoiceQuestion newQuestion = QuizExerciseFactory.createMultipleChoiceQuestion();
-        quizExercise.getQuizQuestions().add(newQuestion);
+        quizExercise.addQuestion(newQuestion);
 
         updateQuizExerciseWithFiles(quizExercise, List.of(), HttpStatus.FORBIDDEN, null);
     }
@@ -1033,8 +1066,9 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
             newMapping.setSolution(newSolution);
             newMapping.setSpot(shortAnswerQuestion.getSpots().getFirst());
             shortAnswerQuestion.addCorrectMapping(newMapping);
-            quizExercise.getQuizQuestions().remove(2);
-            quizExercise.getQuizQuestions().add(shortAnswerQuestion);
+            var questions = new ArrayList<>(quizExercise.getQuizQuestions());
+            questions.set(2, shortAnswerQuestion);
+            quizExercise.setQuizQuestions(questions);
         }
         // PUT Request with the newly modified quizExercise
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
