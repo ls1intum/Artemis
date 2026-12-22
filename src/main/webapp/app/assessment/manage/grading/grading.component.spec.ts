@@ -829,6 +829,20 @@ describe('GradingComponent', () => {
             expect(comp.existingGradingScale()).toBe(true);
         });
 
+        it('should not send a course presentation score with the grading scale of an exam', () => {
+            comp.existingGradingScale.set(true);
+            comp.isExam.set(true);
+            comp.exam.set(exam);
+            comp.maxPoints.set(100);
+            const gradingSystemUpdateForExamMock = vi.spyOn(gradingScaleApi, 'updateGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(comp.gradingScale)));
+
+            comp.save();
+
+            const update = gradingSystemUpdateForExamMock.mock.calls[0][2];
+            expect(update.examMaxPoints).toBe(100);
+            expect(update.coursePresentationScore).toBeUndefined();
+        });
+
         it('should handle find response correctly', () => {
             comp.handleFindResponse(toGradingScaleResponse(comp.gradingScale));
 

@@ -10483,6 +10483,7 @@ components:
         login: {type: string}
         name: {type: string}
         ineligibility: {$ref: '#/components/schemas/ExternalSubmissionIneligibility'}
+      required: [login]
     ExternalSubmissionIneligibility:
       type: string
       enum: [NOT_IN_COURSE, NO_STUDENT_EXAM, EXERCISE_NOT_IN_STUDENT_EXAM, RESULT_ALREADY_EXISTS]

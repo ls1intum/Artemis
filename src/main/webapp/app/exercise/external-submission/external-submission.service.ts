@@ -1,20 +1,18 @@
 import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import dayjs from 'dayjs/esm';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { map } from 'rxjs/operators';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { PageableResult, toPageableResult } from 'app/foundation/pagination/pageable-table';
-import { ExternalSubmissionCandidate } from 'app/exercise/external-submission/external-submission-candidate.model';
+import { ResultApi } from 'app/openapi/api/result-api';
+import type { ExternalSubmissionCandidate } from 'app/openapi/model/external-submission-candidate';
 
-/**
- * Keeps the candidate search on HttpClient: it skips the global error alert, and the generated method takes no HttpContext.
- */
 @Service()
 export class ExternalSubmissionService {
-    private http = inject(HttpClient);
+    private readonly resultApi = inject(ResultApi);
 
     /**
      * Searches the students of the exercise's course that match the search term, each flagged with the reason they cannot receive an external result, if any.
@@ -25,12 +23,8 @@ export class ExternalSubmissionService {
      * @param pageSize   number of students per page
      */
     searchCandidates(exercise: Exercise, searchTerm: string, page: number, pageSize: number): Observable<PageableResult<ExternalSubmissionCandidate>> {
-        return this.http
-            .get<ExternalSubmissionCandidate[]>(`api/assessment/exercises/${exercise.id}/external-submission-candidates`, {
-                params: { searchTerm, page, pageSize },
-                observe: 'response',
-                context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true),
-            })
+        return this.resultApi
+            .searchExternalSubmissionCandidates(exercise.id!, searchTerm, page, pageSize, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
             .pipe(map(toPageableResult));
     }
 
