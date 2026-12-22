@@ -1496,7 +1496,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!title) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.undefined')];
         }
-        if (this.isTitleTooShort()) {
+        if (title.length < MINIMUM_TITLE_LENGTH) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.minlength', { min: MINIMUM_TITLE_LENGTH })];
         }
         if (!EXERCISE_TITLE_NAME_REGEX.test(title)) {
@@ -1511,18 +1511,14 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return [];
     }
 
-    private isTitleTooShort(): boolean {
-        const title = this.programmingExercise.title;
-        return !!title && title.length < MINIMUM_TITLE_LENGTH;
-    }
-
     private validateExerciseChannelName(): ProgrammingFormProblem[] {
         return this.programmingExercise.channelName === '' ? [createProblem(PROGRAMMING_FORM_INPUTS.channelName, 'artemisApp.exercise.form.channelName.empty')] : [];
     }
 
     private validateExerciseShortName(): ProgrammingFormProblem[] {
-        if (this.isTitleTooShort() && !this.exerciseInfoComponent()?.shortNameField()) {
-            // A short name without a field follows the title, which has to be corrected first.
+        const isTitleTooShort = (this.programmingExercise.title?.length ?? 0) < MINIMUM_TITLE_LENGTH;
+        if (isTitleTooShort && !this.programmingExercise.id && !this.exerciseInfoComponent()?.shortNameField()) {
+            // The short name of a new exercise follows the title while it has no field, so the title has to be corrected first.
             return [];
         }
         const shortName = this.programmingExercise.shortName;

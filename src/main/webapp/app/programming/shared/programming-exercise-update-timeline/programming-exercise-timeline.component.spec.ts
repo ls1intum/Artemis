@@ -561,6 +561,24 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(component.assessmentDueDate()).toEqual(afterDueDate);
     });
 
+    it('shows the assessment due date of an import only with a due date, but keeps it and the option', () => {
+        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+        exercise.assessmentDueDate = afterDueDate;
+        activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
+        createTestComponent();
+        expect(itemLabels()).toContain('assessmentDueDate');
+
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        expect(itemLabels()).not.toContain('assessmentDueDate');
+        expect(component.assessmentDueDate()).toEqual(afterDueDate);
+        expect(fixture.nativeElement.querySelector('#manualAssessmentEnabled').disabled).toBe(false);
+
+        component.dueDate.set(nextDueDate);
+        fixture.detectChanges();
+        expect(itemLabels()).toContain('assessmentDueDate');
+    });
+
     it('clears the assessment due date with automatic assessment', () => {
         exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
         createTestComponent();

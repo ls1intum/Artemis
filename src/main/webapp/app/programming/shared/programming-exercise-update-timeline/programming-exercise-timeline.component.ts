@@ -84,9 +84,7 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
     });
     isSemiAutomaticAssessmentToggleVisible = computed(() => this.isDisplayed(ProgrammingExerciseInputField.ASSESSMENT_DUE_DATE));
     isSemiAutomaticAssessmentToggleEnabled = computed(() => this.isExamMode() || this.isImport() || !!this.dueDate());
-    isDatePickerForSemiAutomaticAssessmentDueDateVisible = computed(
-        () => !this.isExamMode() && this.isSemiAutomaticAssessmentToggleEnabled() && this.assessmentType() === AssessmentType.SEMI_AUTOMATIC,
-    );
+    isDatePickerForSemiAutomaticAssessmentDueDateVisible = computed(() => !this.isExamMode() && !!this.dueDate() && this.assessmentType() === AssessmentType.SEMI_AUTOMATIC);
 
     timelineItems = computed<TimelineItem[]>(() => this.computeTimelineItems());
 

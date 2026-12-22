@@ -3986,7 +3986,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('does not show the short name of a new exercise in the simple mode, because it follows the title', async () => {
             await setUp('new', new ProgrammingExercise(formCourse, undefined), true);
-            expect(comp.getProblems().map((problem) => problem.setting)).toContain(ProgrammingExerciseInputField.SHORT_NAME);
+            expect(comp.getProblems().map((problem) => problem.setting)).not.toContain(ProgrammingExerciseInputField.SHORT_NAME);
             expect(comp.isEditFieldDisplayedRecord().shortName).toBe(false);
             comp.selectMode(false);
             comp.selectMode(true);
@@ -4281,6 +4281,14 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 await open(path, title, true);
                 expect(reasons()).toEqual([tooShort]);
                 expect(fixture.nativeElement.querySelector('#field_shortName')).toBeNull();
+            });
+
+            it('is the only reason in the simple mode while it is empty', async () => {
+                await open('new', '', true);
+                expect(reasons()).toEqual([['artemisApp.exercise.form.title.undefined', {}, 'field_title']]);
+                comp.selectMode(false);
+                await update();
+                expect(reasons().map(([, , elementId]) => elementId)).toEqual(['field_title', 'field_shortName']);
             });
 
             it('is reported next to the short name that the advanced mode shows', async () => {
