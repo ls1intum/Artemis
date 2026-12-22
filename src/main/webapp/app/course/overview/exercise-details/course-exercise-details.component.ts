@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { Subscription, combineLatest } from 'rxjs';
 import { filter, skip } from 'rxjs/operators';
@@ -34,10 +34,8 @@ import { TeamService } from 'app/exercise/team/team.service';
 import { LiveQuizParticipationStatus, QuizExercise, QuizStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
-import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { Submission, getAllResultsOfAllSubmissions, getFirstResultWithComplaintFromResults, getNewestResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
-import { Complaint } from 'app/assessment/shared/entities/complaint.model';
 import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
@@ -88,7 +86,6 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     private alertService = inject(AlertService);
     private teamService = inject(TeamService);
     private quizExerciseService = inject(QuizExerciseService);
-    private complaintService = inject(ComplaintService);
     private artemisMarkdown = inject(ArtemisMarkdownService);
     private readonly scienceService = inject(ScienceService);
     private irisSettingsService = inject(IrisSettingsService);
@@ -221,12 +218,12 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     }
 
     // Read-only signal accessors for state only modified internally
-    private readonly _resultWithComplaint = signal<Result | undefined>(undefined);
-    readonly resultWithComplaint = this._resultWithComplaint.asReadonly();
+    private readonly gradedResults = computed(() => getAllResultsOfAllSubmissions(this.gradedStudentParticipation()?.submissions));
+    readonly resultWithComplaint = computed(() => getFirstResultWithComplaintFromResults(this.gradedResults()));
 
     /** Derived from the graded submissions, so that the details panel also offers the rating and the complaint for an assessment arriving over the websocket. */
     readonly latestRatedResult = computed(() =>
-        getAllResultsOfAllSubmissions(this.gradedStudentParticipation()?.submissions)
+        this.gradedResults()
             .filter((result: Result) => result.rated)
             .sort(this.resultSortFunction)
             .last(),
@@ -234,14 +231,11 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
 
     /** The assessment the student can rate. Unlike a complaint, a rating does not need a rated result: the assessment of a late submission has none. */
     readonly latestTutorAssessment = computed(() =>
-        getAllResultsOfAllSubmissions(this.gradedStudentParticipation()?.submissions)
+        this.gradedResults()
             .filter((result: Result) => !!result.completionDate && (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC))
             .sort(this.resultSortFunction)
             .last(),
     );
-
-    private readonly _complaint = signal<Complaint | undefined>(undefined);
-    readonly complaint = this._complaint.asReadonly();
 
     private readonly _showMoreResults = signal(false);
     readonly showMoreResults = this._showMoreResults.asReadonly();
@@ -410,11 +404,6 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
         // practice participation in the URL with the graded one, and the redirect is what the mode is then read back
         // from. The locally known participations already contain the practice one right after it was started.
         this.syncModeWithRoutedParticipation();
-        this._resultWithComplaint.set(
-            getFirstResultWithComplaintFromResults(
-                this.gradedStudentParticipation()?.submissions?.flatMap((submission) => (submission.results ?? []).filter((result): result is Result => result !== undefined)),
-            ),
-        );
         this.exerciseService.getExerciseDetails(this.exerciseId).subscribe((exerciseResponse: HttpResponse<ExerciseDetailsType>) => {
             this.handleNewExercise(exerciseResponse.body!);
             if (!this.gradedStudentParticipation() && this.practiceStudentParticipation()) {
@@ -423,7 +412,6 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
             // Re-evaluated now that the participations are known: before the response the routed id could not be
             // matched to one of them yet.
             this.syncModeWithRoutedParticipation();
-            this.loadComplaint();
         });
     }
 
@@ -853,28 +841,6 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Loads and stores the complaint if any exists.
-     */
-    loadComplaint(): void {
-        const graded = this.gradedStudentParticipation();
-        const sorted = this._sortedHistoryResults();
-        if (!graded?.submissions?.[0] || !sorted?.length) {
-            return;
-        }
-        this.complaintService.findBySubmissionId(graded.submissions[0].id!).subscribe({
-            next: (res) => {
-                if (!res.body) {
-                    return;
-                }
-                this._complaint.set(this.complaintService.convertComplaintFromServer(res.body, this.resultWithComplaint()));
-            },
-            error: (err: HttpErrorResponse) => {
-                this.onError(err.message);
-            },
-        });
-    }
-
-    /**
      * Returns the status of the exercise if it is a quiz exercise or undefined otherwise.
      */
     get quizExerciseStatus(): QuizStatus | undefined {
@@ -882,10 +848,6 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
             return this.quizExerciseService.getStatus(this.exercise);
         }
         return undefined;
-    }
-
-    private onError(error: string) {
-        this.alertService.error(error);
     }
 
     toggleShowMoreResults() {

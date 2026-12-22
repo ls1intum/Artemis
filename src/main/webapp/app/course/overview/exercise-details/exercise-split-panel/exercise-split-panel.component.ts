@@ -253,21 +253,21 @@ export class ExerciseSplitPanelComponent {
     private readonly submissionResult = computed(() => this._submissionComponent()?.displayedResult?.());
 
     readonly assessmentToRate = computed(() => {
-        const displayed = this.submissionResult();
-        if (!displayed) {
-            return this.latestTutorAssessment();
+        // A programming result can be automatic even if an earlier submission was assessed by a tutor.
+        const result = this.exercise().type === ExerciseType.PROGRAMMING ? this.latestRatedResult() : (this.submissionResult() ?? this.latestTutorAssessment());
+        if (!result?.completionDate) {
+            return undefined;
         }
-        const isTutorAssessment = displayed.assessmentType === AssessmentType.MANUAL || displayed.assessmentType === AssessmentType.SEMI_AUTOMATIC;
-        return isTutorAssessment && displayed.completionDate ? displayed : undefined;
+        return result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC ? result : undefined;
     });
 
-    /** A late assessment can be rated, but the student cannot complain about it. */
+    /** An unrated assessment needs the exercise’s explicit opt-in for complaints. */
     readonly resultToComplainAbout = computed(() => {
         if (!this.submissionResult()) {
             return this.resultWithComplaint() ?? this.latestRatedResult();
         }
         const assessment = this.assessmentToRate();
-        return assessment?.rated ? assessment : undefined;
+        return assessment?.rated || this.exercise().allowComplaintsForAutomaticAssessments ? assessment : undefined;
     });
 
     readonly showRating = computed(() => this.detailsOfferAssessmentResponses() && !!this.gradedStudentParticipation() && !!this.assessmentToRate());

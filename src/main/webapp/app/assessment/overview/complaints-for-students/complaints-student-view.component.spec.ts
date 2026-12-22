@@ -730,6 +730,19 @@ describe('ComplaintsStudentViewComponent', () => {
         expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
     });
 
+    it('does not attach a different result’s complaint to the selected assessment', () => {
+        const otherComplaint = { id: 4, result: { id: 80 } } as ComplaintDTO;
+        vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: otherComplaint } as EntityResponseType));
+        const convert = vi.spyOn(complaintService, 'convertComplaintFromServer');
+        fixture.componentRef.setInput('exercise', courseExercise);
+        fixture.componentRef.setInput('participation', participation);
+        fixture.componentRef.setInput('result', result);
+        fixture.detectChanges();
+
+        expect(convert).not.toHaveBeenCalled();
+        expect(component.complaint()).toBeUndefined();
+    });
+
     it('should ignore the complaint of the previous result when it arrives after the result changed', () => {
         const lateResponse = new Subject<EntityResponseType>();
         vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValueOnce(lateResponse).mockReturnValue(of());
