@@ -97,6 +97,12 @@ final class AresTestCases {
     /** Marks a parameter type that a single-type import resolves in {@link TestSignature#importMarkedText()}. */
     static final char IMPORT_MARK = '!';
 
+    /** Marks an import in {@link TestSignature#importMarkedText()} as a single-static one, which may import a field or a method instead of a type. */
+    static final String STATIC_MARK = "static ";
+
+    /** Separates the members in {@link TestSignature#importMarkedText()} that several single-static imports of the same simple name import. */
+    static final String STATIC_SEPARATOR = "&";
+
     /** The name of an explicit receiver parameter, e.g. {@code runs(SortingTest this)}, which is no formal parameter and so no part of the signature. */
     private static final Pattern RECEIVER_PARAMETER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})this\\s*+$");
 
@@ -257,7 +263,7 @@ final class AresTestCases {
      */
     static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index, AresTestSources.RepositoryTypes repositoryTypes) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
-        Map<String, String> imported = importedTypes(masked);
+        ImportedTypes imported = ImportedTypes.of(masked);
         List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
         TypeVariableScopes typeVariableScopes = TypeVariableScopes.in(masked, index);
         MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
@@ -282,7 +288,7 @@ final class AresTestCases {
      */
     static Map<Integer, TestSignature> methodSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
-        Map<String, String> imported = importedTypes(masked);
+        ImportedTypes imported = ImportedTypes.of(masked);
         List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
         TypeVariableScopes typeVariableScopes = TypeVariableScopes.in(masked, index);
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
@@ -431,7 +437,7 @@ final class AresTestCases {
      * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int)}
      * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
      */
-    private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method, Map<String, String> imported, List<String> wildcardImports,
+    private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method, ImportedTypes imported, List<String> wildcardImports,
             TypeVariableScopes typeVariableScopes) {
         int close = index.closingBracket(method.end() - 1);
         String parameters = masked.substring(method.end(), close < 0 ? masked.length() : close);
@@ -474,7 +480,7 @@ final class AresTestCases {
                 return erasures.of(simpleName, importedNames, true);
             }
             String resolved = resolve.apply(simpleName);
-            return resolved != null ? IMPORT_MARK + simpleName + "=" + resolved + IMPORT_MARK : null;
+            return resolved != null ? IMPORT_MARK + simpleName + "=" + imported.marked(simpleName) + IMPORT_MARK : null;
         };
         String importMarkedText = method.group(1) + "(" + parameterTypes(parameters, new TypeNames(markImports, names.isPackage())) + ")";
         return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames), wildcardImports, importMarkedText);
@@ -513,7 +519,7 @@ final class AresTestCases {
      * @return the matches of {@link #TEST_ANNOTATION} that are test annotations, and the uses of the composed ones, in the order of the source
      */
     private static List<MatchResult> testAnnotations(String masked, JavaSourceIndex index, AresTestSources.RepositoryTypes repositoryTypes) {
-        Map<String, String> imported = importedTypes(masked);
+        ImportedTypes imported = ImportedTypes.of(masked);
         Set<String> composedTests = repositoryTypes.composedTests();
         // A type of the package of the file shadows a test annotation that only a wildcard import provides, e.g. a de.example.Test (JLS 6.4.1).
         String packagePrefix = Objects.toString(AresTestSources.packageName(masked), "");
@@ -533,7 +539,7 @@ final class AresTestCases {
      * @param declaredInPackage whether the package of the file declares a type of a simple name
      * @return whether the annotation names the test annotation of its name, see {@link #testAnnotations}
      */
-    private static boolean namesTestAnnotation(MatchResult annotation, JavaSourceIndex index, Map<String, String> imported, Predicate<String> declaredInPackage) {
+    private static boolean namesTestAnnotation(MatchResult annotation, JavaSourceIndex index, ImportedTypes imported, Predicate<String> declaredInPackage) {
         String name = annotation.group(2);
         String qualifier = WHITESPACE.matcher(annotation.group(1)).replaceAll("");
         String expected = TEST_ANNOTATION_PACKAGES.get(name) + "." + name;
@@ -543,7 +549,8 @@ final class AresTestCases {
         if (index.isShadowedAt(name, annotation.start())) {
             return false;
         }
-        return imported.containsKey(name) ? imported.get(name).equals(expected) : !declaredInPackage.test(name);
+        String importedType = imported.get(name);
+        return importedType != null ? importedType.equals(expected) : !declaredInPackage.test(name);
     }
 
     /**
@@ -583,7 +590,7 @@ final class AresTestCases {
      * @param offset        where the method is declared
      * @param typeVariables the type variables in scope at the method
      */
-    private record Erasures(JavaSourceIndex index, List<Map<String, String>> bounds, Set<Integer> headers, int offset, Map<String, String> imported, Set<String> typeVariables) {
+    private record Erasures(JavaSourceIndex index, List<Map<String, String>> bounds, Set<Integer> headers, int offset, ImportedTypes imported, Set<String> typeVariables) {
 
         /**
          * The erasure of a type variable where the method is declared: its leftmost bound, qualified like a parameter type, or {@code java.lang.Object}
@@ -632,7 +639,7 @@ final class AresTestCases {
             String resolved = importedType(index, firstName, offset, imported, inScope);
             if (resolved != null) {
                 importedNames.add(firstName);
-                return markImports ? IMPORT_MARK + firstName + "=" + resolved + IMPORT_MARK + rest : resolved + rest;
+                return markImports ? IMPORT_MARK + firstName + "=" + imported.marked(firstName) + IMPORT_MARK + rest : resolved + rest;
             }
             // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
             boolean qualified = bound.length() > firstName.length();
@@ -647,7 +654,10 @@ final class AresTestCases {
         private String headerErasureOf(String bound, String firstName, Set<String> inScope, boolean markImports) {
             String resolved = inScope.contains(firstName) ? null : imported.get(firstName);
             if (resolved != null) {
-                return resolved + bound.substring(firstName.length());
+                String rest = bound.substring(firstName.length());
+                // A static import may import a field or a method, which only the repository tells, so it is marked, with the mark of the header.
+                return markImports && imported.isStatic(firstName) ? "" + IMPORT_MARK + HEADER_TYPE + firstName + "=" + imported.marked(firstName) + IMPORT_MARK + rest
+                        : resolved + rest;
             }
             // A package name stays as it is written; another name, e.g. Number of java.lang or a type of the package, is resolved without member types.
             boolean qualified = bound.length() > firstName.length();
@@ -701,23 +711,11 @@ final class AresTestCases {
      * @return the type a single-type import gives the simple name where the method at the offset is declared; null if a type the file declares there, e.g. a
      *         member type, or a type variable shadows the import, or if there is no import
      */
-    private static @Nullable String importedType(JavaSourceIndex index, String simpleName, int offset, Map<String, String> imported, Set<String> typeVariables) {
+    private static @Nullable String importedType(JavaSourceIndex index, String simpleName, int offset, ImportedTypes imported, Set<String> typeVariables) {
         if (typeVariables.contains(simpleName) || index.isShadowedAt(simpleName, offset)) {
             return null;
         }
         return imported.get(simpleName);
-    }
-
-    /**
-     * @return the types the single-type imports and the single-static imports of the masked source name, by their simple names
-     */
-    private static Map<String, String> importedTypes(String masked) {
-        Map<String, String> imported = new HashMap<>();
-        // A single-static import may import a member type, e.g. import static example.Markers.Test, which binds the simple name as well.
-        for (String type : AresPolicyAnnotations.singleTypeImports(masked)) {
-            imported.putIfAbsent(type.substring(type.lastIndexOf('.') + 1), type);
-        }
-        return imported;
     }
 
     /**

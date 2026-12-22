@@ -874,7 +874,7 @@ describe('SandboxPolicyEditorComponent', () => {
         editFirstPolicy();
         const pending = new Subject<SandboxPolicySaveResult>();
         api.savePolicies.mockReturnValueOnce(pending);
-        handlers.save();
+        save();
         expect(comp.isSaving()).toBe(true);
 
         // The card settles on the configuration of a change that someone else committed meanwhile, e.g. a change of the Ares version.
@@ -885,19 +885,21 @@ describe('SandboxPolicyEditorComponent', () => {
         // The save is refused because of that change, and its changes stay.
         pending.error(new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } }));
         fixture.detectChanges();
-        expect(comp.banner()?.kind).toBe('failed');
+        expect(comp.banner()?.kind).toBe('conflict');
         expect(comp.totalChanges()).toBeGreaterThan(0);
-        expect(api.getPolicies).toHaveBeenCalledOnce();
+        // The conflict was looked up, but the editor is still based on the policies it loaded.
+        expect(comp.loaded()?.baseCommitHash).not.toBe('d'.repeat(40));
 
+        api.getPolicies.mockClear();
         api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
         handlers.discard();
         fixture.detectChanges();
-        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(api.getPolicies).toHaveBeenCalledOnce();
         expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
 
         editFirstPolicy();
         answerSaves();
-        handlers.save();
+        save();
         expect(sent().baseCommitHash).toBe('d'.repeat(40));
     });
 
@@ -906,7 +908,7 @@ describe('SandboxPolicyEditorComponent', () => {
         editFirstPolicy();
         const pending = new Subject<SandboxPolicySaveResult>();
         api.savePolicies.mockReturnValueOnce(pending);
-        handlers.save();
+        save();
 
         fixture.componentRef.setInput('configuration', configured('3.3.0'));
         fixture.detectChanges();
