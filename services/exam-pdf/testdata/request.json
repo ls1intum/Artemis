@@ -147,6 +147,7 @@
     "result.bonusGradeKey" : "Grade key of the bonus source",
     "result.bonusSource" : "Bonus source",
     "result.col.number" : "#",
+    "result.col.page" : "Page",
     "result.col.percentage" : "Percentage",
     "result.col.points" : "Points",
     "result.col.title" : "Exercise",

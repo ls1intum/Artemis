@@ -2,19 +2,19 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// layoutOf renders the golden request after a change and returns the text of the pages as it is laid out.
-func layoutOf(t *testing.T, change func(document map[string]any)) string {
+// pdfOf renders the golden request after a change and returns the path of the PDF.
+func pdfOf(t *testing.T, change func(document map[string]any)) string {
 	t.Helper()
-	if _, err := exec.LookPath("pdftotext"); err != nil {
-		t.Skip("pdftotext is not installed")
-	}
 	var request map[string]any
 	if err := json.Unmarshal(golden(t), &request); err != nil {
 		t.Fatal(err)
@@ -29,29 +29,71 @@ func layoutOf(t *testing.T, change func(document map[string]any)) string {
 	if err := os.WriteFile(file, response.Body.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	text, err := exec.Command("pdftotext", "-layout", file, "-").Output()
+	return file
+}
+
+// outputOf runs a tool of poppler and returns what it prints.
+func outputOf(t *testing.T, tool string, args ...string) string {
+	t.Helper()
+	if _, err := exec.LookPath(tool); err != nil {
+		t.Skip(tool + " is not installed")
+	}
+	output, err := exec.Command(tool, args...).Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(text)
+	return string(output)
 }
 
-// The header of an exercise must never be the last thing on a page, wherever the exercise before it ends.
-func TestTheHeaderOfAnExerciseStaysWithItsContent(t *testing.T) {
-	for lines := 1; lines <= 60; lines += 2 {
-		text := layoutOf(t, func(document map[string]any) {
-			first := document["exercises"].([]any)[0].(map[string]any)
-			submission := first["submission"].(map[string]any)
-			submission["text"] = strings.Repeat("line\n", lines)
-			delete(submission, "segments")
-		})
-		for number, page := range strings.Split(text, "\f") {
-			title := strings.LastIndex(page, "2. Sorting: complexity and code")
-			// the first page lists the exercises in a table
-			if number > 0 && title >= 0 && !strings.Contains(page[title:], "Implement mergeSort") {
-				t.Fatalf("with %d lines before it, the header of the exercise is alone on page %d", lines, number+1)
-			}
+// layoutOf renders the golden request after a change and returns the text of the pages as it is laid out.
+func layoutOf(t *testing.T, change func(document map[string]any)) string {
+	t.Helper()
+	return outputOf(t, "pdftotext", "-layout", pdfOf(t, change), "-")
+}
+
+func withoutResults(document map[string]any) {
+	delete(document, "result")
+	for _, exercise := range document["exercises"].([]any) {
+		for _, field := range []string{"achievedPoints", "percentage", "resultCompletedAt", "feedback", "complaint"} {
+			delete(exercise.(map[string]any), field)
 		}
+	}
+}
+
+// Every exercise starts on a page of its own, and the list on the first page names that page and links to it, also before the results are published.
+func TestTheListOfExercisesLeadsToTheirPages(t *testing.T) {
+	for name, change := range map[string]func(map[string]any){"published": func(map[string]any) {}, "unpublished": withoutResults} {
+		t.Run(name, func(t *testing.T) {
+			var exercises []any
+			file := pdfOf(t, func(document map[string]any) {
+				change(document)
+				exercises = document["exercises"].([]any)
+			})
+			pages := strings.Split(outputOf(t, "pdftotext", "-layout", file, "-"), "\f")
+			links := outputOf(t, "pdftohtml", "-xml", "-i", "-stdout", file)
+			for number, exercise := range exercises {
+				title := exercise.(map[string]any)["title"].(string)
+				heading := fmt.Sprintf("%d. %s", number+1, title)
+				start := slices.IndexFunc(pages, func(page string) bool {
+					lines := strings.Split(strings.TrimSpace(page), "\n")
+					// the first line is the header of the page
+					body := strings.TrimSpace(strings.Join(lines[1:], "\n"))
+					return strings.HasPrefix(body, heading)
+				}) + 1
+				if start == 0 {
+					t.Errorf("%q does not start a page", heading)
+					continue
+				}
+				if !regexp.MustCompile(`(?m)^\s*` + fmt.Sprint(number+1) + `\s+` + regexp.QuoteMeta(title) + `.*\s` + fmt.Sprint(start) + `$`).MatchString(pages[0]) {
+					t.Errorf("the first page does not name page %d for %q", start, title)
+				}
+				for _, text := range []string{title, fmt.Sprint(start)} {
+					if !regexp.MustCompile(`<a href="[^"]*#` + fmt.Sprint(start) + `">` + regexp.QuoteMeta(text) + `</a>`).MatchString(links) {
+						t.Errorf("%q is no link to page %d", text, start)
+					}
+				}
+			}
+		})
 	}
 }
 

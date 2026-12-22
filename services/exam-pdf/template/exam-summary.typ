@@ -247,7 +247,41 @@
 
 #text(size: 13pt, weight: "semibold")[#breakable(str-of(doc.exam, "title"))]
 
-#v(2pt)
+#let result = get(doc, "result")
+
+/// Whose exam this is and how it ended, large enough to find at a glance. The grade is the final one, with the bonus.
+#block(width: 100%, fill: panel, stroke: 0.5pt + line-color, inset: 12pt, radius: 3pt, above: 12pt, below: 14pt, {
+  let fact(label, value) = [#text(fill: muted)[#label:] #value]
+  let student = {
+    text(fill: muted)[#t("student.name")]
+    linebreak()
+    text(size: 20pt, weight: "bold", breakable(str-of(doc.student, "name")))
+    linebreak()
+    (
+      ..if get(doc.student, "registrationNumber") != none { (fact(t("student.registrationNumber"), strong(breakable(doc.student.registrationNumber))),) } else { () },
+      fact(t("student.login"), breakable(doc.student.login)),
+    ).join(h(12pt))
+  }
+  if result == none { student } else {
+    let achieved = points(get(result, "achievedPoints")) + " / " + points(get(result, "maxPoints"))
+    let grade = get(result, "grade")
+    // without a grading scale, the points are the result
+    let (label, value) = if grade != none { (t("result.grade"), grade) } else { (t("result.points"), achieved) }
+    grid(columns: (3fr, 2fr), column-gutter: 12pt, align: (left, right), student, {
+      text(fill: muted)[#label]
+      linebreak()
+      // the name of a grade can be a sentence
+      text(size: if value.clusters().len() <= 12 { 20pt } else { 12pt }, weight: "bold", breakable(value))
+      linebreak()
+      (
+        ..if grade != none { (fact(t("result.points"), achieved),) } else { () },
+        pct(get(result, "achievedScore")),
+        ..if get(result, "passed") != none { (fact(t("result.passed"), if result.passed { t("result.passedYes") } else { t("result.passedNo") }),) } else { () },
+      ).join(h(8pt))
+    })
+  }
+})
+
 #key-value((
   ..if get(doc.exam, "courseTitle") != none { ((t("exam.course"), breakable(doc.exam.courseTitle)),) } else { () },
   ..if get(doc.exam, "moduleNumber") != none { ((t("exam.module"), breakable(doc.exam.moduleNumber)),) } else { () },
@@ -267,9 +301,6 @@
 #v(2pt)
 
 #key-value((
-  (t("student.name"), breakable(str-of(doc.student, "name"))),
-  (t("student.login"), breakable(doc.student.login)),
-  ..if get(doc.student, "registrationNumber") != none { ((t("student.registrationNumber"), breakable(doc.student.registrationNumber)),) } else { () },
   (t("student.studentExamId"), str(doc.student.studentExamId)),
   (t("student.started"), when(get(doc.student, "startedDate"))),
   (t("student.submitted"), if doc.student.submitted { when(get(doc.student, "submissionDate")) } else { t("student.notSubmitted") }),
@@ -299,49 +330,58 @@
     if g.passing { t("gradeKey.passing") } else { t("gradeKey.failing") },
   )).flatten())
 
-#let result = get(doc, "result")
-#if result != none {
-  heading(level: 1)[#t("result.title")]
-  let summary = ()
-  summary.push((t("result.points"), points(get(result, "achievedPoints")) + " / " + points(get(result, "maxPoints"))))
-  if get(result, "maxBonusPoints", default: 0) > 0 { summary.push((t("result.maxBonusPoints"), points(result.maxBonusPoints))) }
-  summary.push((t("result.score"), pct(get(result, "achievedScore"))))
-  if get(result, "grade") != none { summary.push((t("result.grade"), strong(breakable(result.grade)))) }
-  if get(result, "passed") != none { summary.push((t("result.passed"), if result.passed { t("result.passedYes") } else { t("result.passedNo") })) }
-  if get(result, "gradeBeforeBonus") != none { summary.push((t("result.gradeBeforeBonus"), breakable(result.gradeBeforeBonus))) }
-  key-value(summary)
+/// Where an exercise starts.
+#let exercise-label(position) = label("exercise-" + str(position))
 
+/// The exercises with the pages they start on. The titles and the page numbers are links, because the document can have many pages.
+#let outline-of-exercises(rows, columns, cells) = table(
+  columns: (auto, 1fr) + (auto,) * (columns.len() + 1), align: (right, left, left) + (right,) * columns.len(), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 4pt),
+  table.header(..(t("result.col.number"), t("result.col.title"), ..columns, t("result.col.page")).map(strong)),
+  ..rows.map(r => (
+    str(r.position),
+    link(exercise-label(r.position), breakable(str-of(r, "title"))) + if get(r, "included", default: "INCLUDED_COMPLETELY") != "INCLUDED_COMPLETELY" { text(fill: muted, size: 0.9em)[ (#t("included." + r.included))] },
+    ..cells(r),
+    link(exercise-label(r.position), context str(counter(page).at(exercise-label(r.position)).first())),
+  )).flatten())
+
+#let points-of(r, ..achieved) = achieved.pos().join() + points(get(r, "maxPoints")) + if get(r, "bonusPoints", default: 0) > 0 { " (+" + points(r.bonusPoints) + ")" } else { "" }
+
+#if result == none {
+  heading(level: 1)[#t("result.exercises")]
+  outline-of-exercises(doc.exercises, (t("result.col.type"), t("exercise.maxPoints")), r => (t("exerciseType." + r.type), points-of(r)))
+} else {
+  let details = ()
+  if get(result, "maxBonusPoints", default: 0) > 0 { details.push((t("result.maxBonusPoints"), points(result.maxBonusPoints))) }
+  if get(result, "gradeBeforeBonus") != none { details.push((t("result.gradeBeforeBonus"), breakable(result.gradeBeforeBonus))) }
   let bonus = get(result, "bonus")
   if bonus != none {
-    v(4pt)
-    key-value((
+    details += (
       (t("result.bonusSource"), breakable(get(bonus, "bonusFromTitle", default: "–"))),
       (t("result.bonusGrade"), breakable(get(bonus, "bonusGrade", default: "–"))),
       (t("result.finalPoints"), points(get(bonus, "finalPoints"))),
       (t("result.finalGrade"), breakable(get(bonus, "finalGrade", default: "–"))),
-    ))
+    )
+  }
+  if details.len() > 0 {
+    heading(level: 1)[#t("result.title")]
+    key-value(details)
   }
 
-  heading(level: 2)[#t("result.exercises")]
-  let rows = get(result, "exercises", default: ())
-  table(columns: (auto, 1fr, auto, auto, auto), align: (right, left, left, right, right), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 4pt),
-    table.header(..(t("result.col.number"), t("result.col.title"), t("result.col.type"), t("result.col.points"), t("result.col.percentage")).map(strong)),
-    ..rows.map(r => (
-      str(r.position),
-      breakable(str-of(r, "title")) + if r.included != "INCLUDED_COMPLETELY" { text(fill: muted, size: 0.9em)[ (#t("included." + r.included))] },
-      t("exerciseType." + r.type),
-      points(get(r, "achievedPoints")) + " / " + points(get(r, "maxPoints")) + if get(r, "bonusPoints", default: 0) > 0 { " (+" + points(r.bonusPoints) + ")" } else { "" },
-      pct(get(r, "percentage")),
-    )).flatten())
+  heading(level: 1)[#t("result.exercises")]
+  outline-of-exercises(get(result, "exercises", default: ()), (t("result.col.type"), t("result.col.points"), t("result.col.percentage")), r => (
+    t("exerciseType." + r.type),
+    points-of(r, points(get(r, "achievedPoints")) + " / "),
+    pct(get(r, "percentage")),
+  ))
 
   let gradeKey = get(result, "gradeKey", default: ())
   if gradeKey.len() > 0 {
-    heading(level: 2)[#t("result.gradeKey")]
+    heading(level: 1)[#t("result.gradeKey")]
     grade-key(gradeKey)
   }
   let bonusGradeKey = get(result, "bonusGradeKey", default: ())
   if bonusGradeKey.len() > 0 {
-    heading(level: 2)[#t("result.bonusGradeKey")]
+    heading(level: 1)[#t("result.bonusGradeKey")]
     grade-key(bonusGradeKey)
   }
 }
@@ -498,24 +538,20 @@
   }
 }
 
-#pagebreak(weak: true)
-
 #for ex in doc.exercises {
   let sub = get(ex, "submission")
-  heading(level: 1)[#str(ex.position). #breakable(str-of(ex, "title"))]
+  pagebreak(weak: true)
+  [#heading(level: 1)[#str(ex.position). #breakable(str-of(ex, "title"))] #exercise-label(ex.position)]
   let facts = (t("exerciseType." + ex.type),)
   if get(ex, "groupTitle") != none { facts.push(breakable(ex.groupTitle)) }
   if get(ex, "difficulty") != none { facts.push(t("difficulty." + ex.difficulty)) }
   facts.push(t("exercise.maxPoints") + ": " + points(get(ex, "maxPoints")) + if get(ex, "bonusPoints", default: 0) > 0 { " (+" + points(ex.bonusPoints) + " " + t("exercise.bonus") + ")" } else { "" })
-  // the heading, the facts and the points stay on the page of what follows
-  block(sticky: true, {
-    text(fill: muted)[#facts.join("  ·  ")]
-    if get(ex, "achievedPoints") != none {
-      v(2pt)
-      strong[#t("exercise.achieved"): #points(ex.achievedPoints) / #points(get(ex, "maxPoints")) (#pct(get(ex, "percentage")))]
-      if get(ex, "resultCompletedAt") != none { text(fill: muted)[ · #t("exercise.assessed") #when(ex.resultCompletedAt)] }
-    }
-  })
+  text(fill: muted)[#facts.join("  ·  ")]
+  if get(ex, "achievedPoints") != none {
+    v(2pt)
+    strong[#t("exercise.achieved"): #points(ex.achievedPoints) / #points(get(ex, "maxPoints")) (#pct(get(ex, "percentage")))]
+    if get(ex, "resultCompletedAt") != none { text(fill: muted)[ · #t("exercise.assessed") #when(ex.resultCompletedAt)] }
+  }
 
   let problem = markdown("e" + str(ex.exerciseId) + ".problem")
   if problem != none {
