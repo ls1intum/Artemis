@@ -226,7 +226,7 @@ jobs:
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
               # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.0 chown -R "$(id -u):$(id -g)" /output
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.1 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -358,7 +358,7 @@ jobs:
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
               # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.0 chown -R "$(id -u):$(id -g)" /output
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.1 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -498,7 +498,7 @@ jobs:
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
               # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.0 chown -R "$(id -u):$(id -g)" /output
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.1 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -530,7 +530,7 @@ jobs:
           DEFAULT_BRANCH: ${{ inputs.base_branch }}
         run: |
           set -Eeuo pipefail
-          # compile:tests already prepared assets and UI sources; reuse them in every mode.
+          # compile:tests already prepared the assets; reuse them in every mode.
           if [ "$RUN_ALL_TESTS" = "true" ]; then
             pnpm run test:ci:affected --full --prebuilt
           elif git fetch --no-tags origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"; then

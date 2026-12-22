@@ -16,25 +16,13 @@ export class GitExerciseParticipation {
         student: UserCredentials,
         submission: any,
         commitMessage: string,
-        cloneMethod: GitCloneMethod = GitCloneMethod.https,
+        cloneMethod: GitCloneMethod = GitCloneMethod.httpsWithToken,
         sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ecdsa,
     ) {
         await programmingExerciseOverview.openCloneMenu(cloneMethod);
-        let repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);
+        const repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);
         await programmingExerciseOverview.closeCloneMenu();
 
-        if (cloneMethod === GitCloneMethod.https) {
-            // Force username + password into the URL userinfo deterministically. The scraped clone URL may
-            // already carry a VCS-access-token userinfo: the code button embeds `login:token@` whenever the
-            // "with token" toggle is (or was) active, and under the popover's async re-render the plain-HTTPS
-            // URL is occasionally read mid-toggle. A naive `replace(username, username:password)` would then
-            // mangle the credential into `login:password:token@`, so the password clone sends a token, which
-            // LocalVC rejects as "Invalid password". Overwriting the whole userinfo guarantees password auth.
-            const parsedUrl = new URL(repoUrl);
-            parsedUrl.username = student.username!;
-            parsedUrl.password = student.password!;
-            repoUrl = parsedUrl.toString();
-        }
         // Mask the embedded credentials when logging the clone URL.
         console.log(`Cloning repository from ${repoUrl.replace(/\/\/[^@/]*@/, '//<credentials>@')}`);
         const urlParts = repoUrl.split('/');

@@ -16,7 +16,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { CourseIngestionDashboardService } from 'app/admin/course-ingestion-dashboard/course-ingestion-dashboard.service';
-import { IngestionCoverage, IngestionCoverageStatusEnum } from 'app/openapi/model/ingestion-coverage';
+import { IngestionCoverage } from 'app/openapi/model/ingestion-coverage';
+import { IngestionCoverageStatus } from 'app/openapi/model/ingestion-coverage-status';
 
 /** The metadata entity types, in the order shown under the "Entity metadata" column group. */
 const METADATA_TYPES = ['exercise', 'lecture', 'lecture_unit', 'exam', 'faq', 'channel', 'course'] as const;
@@ -37,7 +38,7 @@ const SORT_CONFIG: Record<SortMode, { storedField: string; liveField: string; de
 };
 
 /** The semantic text colour for each coverage status; used for both the status dot and its label. */
-const STATUS_CLASS: Record<IngestionCoverageStatusEnum, string> = {
+const STATUS_CLASS: Record<IngestionCoverageStatus, string> = {
     COMPLETE: 'text-state-success',
     INCOMPLETE: 'text-state-danger',
     EMPTY: 'text-muted-color',
@@ -130,7 +131,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
     readonly pageSize = signal(20);
     readonly sortMode = signal<SortMode>('name');
     readonly sortDirection = signal<SortDirection>('asc');
-    readonly statusFilter = signal<IngestionCoverageStatusEnum | undefined>(undefined);
+    readonly statusFilter = signal<IngestionCoverageStatus | undefined>(undefined);
     readonly activeFilter = signal<boolean | undefined>(undefined);
     readonly search = signal('');
 
@@ -231,7 +232,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
     }
 
     protected onStatusChange(value: string | undefined): void {
-        this.statusFilter.set(value ? (value as IngestionCoverageStatusEnum) : undefined);
+        this.statusFilter.set(value ? (value as IngestionCoverageStatus) : undefined);
         this.page.set(0);
         this.load();
     }
@@ -304,7 +305,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
         return index === 0 || index === METADATA_TYPES.length ? GROUP_DIVIDER : '';
     }
 
-    protected statusClass(status: IngestionCoverageStatusEnum): string {
+    protected statusClass(status: IngestionCoverageStatus): string {
         return STATUS_CLASS[status];
     }
 }

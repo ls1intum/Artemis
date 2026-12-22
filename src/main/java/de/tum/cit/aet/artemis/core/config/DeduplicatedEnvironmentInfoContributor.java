@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.core.config;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.OIDC_INFO_KEY;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
@@ -44,6 +45,10 @@ import org.springframework.stereotype.Component;
  * replacement must be registered on every node type that serves {@code /management/info}. That includes standalone build-agent nodes (profiles {@code buildagent} without
  * {@code core}, e.g. {@code SPRING_PROFILES_ACTIVE=prod,buildagent}); without covering them, their endpoint would lose the entire {@code info.*} namespace instead of
  * merely deduplicating it. A node running both {@code core} and {@code buildagent} still registers the bean exactly once.
+ * <p>
+ * <b>The OIDC block.</b> {@code info.oidc} is left out. When it is set only by {@code INFO_OIDC_BUTTONLABEL}, as on Docker deployments without a YAML file, there
+ * is no camelCase spelling to fall back to, and clients such as the iOS app require {@code buttonLabel}. The OIDC info contributor in the account module writes the
+ * block instead.
  *
  * @see "src/main/resources/config/application.yml (management.info.env.enabled)"
  */
@@ -61,7 +66,8 @@ public class DeduplicatedEnvironmentInfoContributor implements InfoContributor {
     @Override
     public void contribute(Info.Builder builder) {
         Bindable<Map<String, Object>> target = Bindable.mapOf(String.class, Object.class);
-        Map<String, Object> info = Binder.get(environment).bind("info", target).orElseGet(LinkedHashMap::new);
+        Map<String, Object> info = new LinkedHashMap<>(Binder.get(environment).bind("info", target).orElseGet(LinkedHashMap::new));
+        info.remove(OIDC_INFO_KEY);
         deduplicateCaseVariants(info).forEach(builder::withDetail);
     }
 

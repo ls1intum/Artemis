@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,10 @@ import org.springframework.util.MultiValueMap;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.node.ObjectNode;
 
+import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
+import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
@@ -39,6 +43,7 @@ import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseVersionMetadataDTO
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ProgrammingExerciseSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionTestRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseVersionUtilService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -76,6 +81,9 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
 
     @Autowired
     private ExerciseVersionTestRepository exerciseVersionRepository;
+
+    @Autowired
+    private GradingCriterionRepository gradingCriterionRepository;
 
     private Course course;
 
@@ -385,6 +393,25 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         assertThat(newVersion.getId()).isNotEqualTo(originalVersion.getId());
         assertThat(newVersion.getExerciseSnapshot()).usingRecursiveComparison().withEqualsForType(zonedDateTimeBiPredicate, ZonedDateTime.class)
                 .isNotEqualTo(originalVersion.getExerciseSnapshot());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateProgrammingExercise_removeInstructionOfKeptCriterion() throws Exception {
+        GradingCriterion criterion = ExerciseFactory.generateGradingCriterion("criterion");
+        criterion.setStructuredGradingInstructions(ExerciseFactory.generateGradingInstructions(criterion, 2, 0));
+        criterion.setExercise(programmingExercise);
+        gradingCriterionRepository.save(criterion);
+        Set<GradingCriterion> storedCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
+        programmingExercise.setGradingCriteria(storedCriteria);
+        Set<GradingInstruction> instructions = storedCriteria.iterator().next().getStructuredGradingInstructions();
+        instructions.remove(instructions.iterator().next());
+
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=true",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExercise.class, HttpStatus.OK);
+
+        assertThat(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId()).iterator().next().getStructuredGradingInstructions())
+                .extracting(GradingInstruction::getId).containsExactlyElementsOf(instructions.stream().map(GradingInstruction::getId).toList());
     }
 
     @Test
