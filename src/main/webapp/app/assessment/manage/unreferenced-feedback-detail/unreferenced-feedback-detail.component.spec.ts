@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
+import { By } from '@angular/platform-browser';
+import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
@@ -30,6 +32,7 @@ describe('Unreferenced Feedback Detail Component', () => {
             .then(() => {
                 fixture = TestBed.createComponent(UnreferencedFeedbackDetailComponent);
                 comp = fixture.componentInstance;
+                fixture.componentRef.setInput('readOnly', false);
                 feedbackService = TestBed.inject(FeedbackService);
                 sgiService = TestBed.inject(StructuredGradingCriterionService);
             });
@@ -41,6 +44,16 @@ describe('Unreferenced Feedback Detail Component', () => {
         fixture.componentRef.setInput('readOnly', false);
 
         expect(() => fixture.detectChanges()).not.toThrow();
+    });
+
+    it('hands the score accuracy of the course to the points rounding of the feedback card', () => {
+        fixture.componentRef.setInput('feedback', { id: 1, detailText: 'some feedback' } as Feedback);
+        fixture.componentRef.setInput('resultId', 1);
+        fixture.componentRef.setInput('course', { accuracyOfScores: 2 });
+        fixture.detectChanges();
+
+        const card = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
+        expect(card.scoreAccuracy()).toBe(2);
     });
 
     it('should call getLongFeedbackText on init if feedback has long text', async () => {
@@ -88,6 +101,7 @@ describe('Unreferenced Feedback Detail Component', () => {
         const serviceSpy = vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((currentFeedback) => {
             currentFeedback.gradingInstruction = instruction;
             currentFeedback.credits = instruction.credits;
+            return true;
         });
 
         // Spy on the component's output to verify it emits the change
@@ -100,6 +114,25 @@ describe('Unreferenced Feedback Detail Component', () => {
 
         // Verify the component emitted the feedback change
         expect(emitSpy).toHaveBeenCalledOnce();
+    });
+
+    it('stops read-only drops without changing feedback or emitting events', () => {
+        const feedback = { id: 1, detailText: 'Original', credits: 1.5 } as Feedback;
+        fixture.componentRef.setInput('feedback', feedback);
+        fixture.componentRef.setInput('readOnly', true);
+        const update = vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent');
+        const change = vi.spyOn(comp.onFeedbackChange, 'emit');
+        const deletion = vi.spyOn(comp.onFeedbackDelete, 'emit');
+        const event = new Event('drop', { bubbles: true });
+        const stop = vi.spyOn(event, 'stopPropagation');
+
+        comp.updateFeedbackOnDrop(event);
+
+        expect(stop).toHaveBeenCalledOnce();
+        expect(update).not.toHaveBeenCalled();
+        expect(comp.feedback()).toEqual({ id: 1, detailText: 'Original', credits: 1.5 });
+        expect(change).not.toHaveBeenCalled();
+        expect(deletion).not.toHaveBeenCalled();
     });
 
     it('should mark an accepted suggestion as adapted when a grading instruction is dropped onto it', () => {
@@ -115,6 +148,7 @@ describe('Unreferenced Feedback Detail Component', () => {
         vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((currentFeedback) => {
             currentFeedback.gradingInstruction = instruction;
             currentFeedback.credits = instruction.credits;
+            return true;
         });
         const emitSpy = vi.spyOn(comp.onFeedbackChange, 'emit');
 

@@ -340,6 +340,45 @@ describe('Message editor editing transactions', () => {
         expect(changed).toHaveBeenLastCalledWith('Hello [user]Anna(anna)[/user]');
     });
 
+    describe('removing an attached image', () => {
+        const image = '![grafik.png](/api/core/files/conversation/1/grafik.png)';
+
+        it.each([
+            ['trailing after text', `Hello ${image}`, 'Hello'],
+            ['alone in the message', image, ''],
+            ['leading before text', `${image} tail`, 'tail'],
+        ])('selects a clicked image that is %s and removes it with a single deletion', (_position, message, expected) => {
+            editor.load(message);
+            expect(editor.selectReference(root.querySelector('img'))).toBe(true);
+            expect(root.querySelector('[data-message-selected]')?.getAttribute('data-reference-type')).toBe('image');
+            expect(changed).not.toHaveBeenCalledWith(expected);
+            expect(editor.deleteItem(true)).toBe(true);
+            expect(root.querySelector('[data-message-reference]')).toBeNull();
+            expect(changed).toHaveBeenLastCalledWith(expected);
+            editor.undo();
+            expect(changed).toHaveBeenLastCalledWith(message);
+        });
+
+        it('reports a selection of exactly one reference, but neither text nor a link', () => {
+            editor.load(`Hello ${image} [a link](https://example.com)`);
+            const range = document.createRange();
+            expect(editor.selectsReference(range)).toBe(false);
+            editor.selectReference(root.querySelector('img'));
+            expect(editor.selectsReference(window.getSelection()!.getRangeAt(0))).toBe(true);
+            range.selectNode(root.querySelector('a')!);
+            expect(editor.selectsReference(range)).toBe(false);
+            range.selectNodeContents(root.querySelector('p')!);
+            expect(editor.selectsReference(range)).toBe(false);
+        });
+
+        it('ignores a click outside of any reference', () => {
+            editor.load(`Hello ${image}`);
+            expect(editor.selectReference(root.querySelector('p'))).toBe(false);
+            expect(editor.selectReference(document.body)).toBe(false);
+            expect(root.querySelector('[data-message-selected]')).toBeNull();
+        });
+    });
+
     it('supports forward deletion and whole-link selection', () => {
         editor.load('[Guide](https://example.org) after');
         select(root.querySelector('p')!, 0);
@@ -365,6 +404,18 @@ describe('Message editor editing transactions', () => {
         expect(root.querySelector('[data-message-reference]')?.textContent).toBe('@Anna');
     });
 
+    it('drops a highlight that no longer matches the selection', () => {
+        editor.load('Read [Guide](https://example.org) next');
+        const paragraph = root.querySelector('p')!;
+        select(paragraph.lastChild!, 1);
+        editor.deleteItem(true);
+        expect(root.querySelector('a[data-message-selected]')).not.toBeNull();
+
+        editor.syncItemHighlight(undefined);
+
+        expect(root.querySelector('[data-message-selected]')).toBeNull();
+    });
+
     it('preserves text on both sides when deleting a link from after its separating space', () => {
         editor.load('Read [Guide](https://example.org) next');
         const paragraph = root.querySelector('p')!;
@@ -372,6 +423,11 @@ describe('Message editor editing transactions', () => {
         expect(editor.deleteItem(true)).toBe(true);
         expect(window.getSelection()!.toString()).toBe('Guide');
         expect(root.querySelector('[data-message-selected]')?.tagName).toBe('A');
+        // a selected link is an item whose highlight stays, but it is no reference with a remove button and no text to format apart from its label
+        const selected = window.getSelection()!.getRangeAt(0);
+        editor.syncItemHighlight(selected);
+        expect(root.querySelector('a[data-message-selected]')).not.toBeNull();
+        expect(editor.selectsReference(selected)).toBe(false);
         expect(editor.deleteItem(true)).toBe(true);
         expect(root.textContent).toBe('Read next');
         expect(changed).toHaveBeenLastCalledWith('Read next');

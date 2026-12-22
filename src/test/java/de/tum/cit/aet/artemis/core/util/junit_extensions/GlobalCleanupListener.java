@@ -8,6 +8,8 @@ import org.junit.platform.launcher.TestExecutionListener;
 import org.junit.platform.launcher.TestIdentifier;
 import org.junit.platform.launcher.TestPlan;
 
+import de.tum.cit.aet.artemis.core.util.RepeatedQueryReport;
+import de.tum.cit.aet.artemis.core.util.junit_parallel_logging.ParallelConsoleAppender;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 
 /**
@@ -55,6 +57,7 @@ public class GlobalCleanupListener implements TestExecutionListener {
     @Override
     public void testPlanExecutionFinished(TestPlan testPlan) {
         TestBucketTiming.printSummary();
+        ParallelConsoleAppender.printToConsole(RepeatedQueryReport.RUN.finish());
         RepositoryExportTestUtil.safeDeleteDirectory(Path.of("local", "server-integration-test"));
         RepositoryExportTestUtil.safeDeleteDirectory(Path.of("local", "server-integration-test-independent-batch"));
         // The failed build logs of the remaining contexts. Their roots are not removed here, but this store has to be, because it is keyed by submission id and those restart

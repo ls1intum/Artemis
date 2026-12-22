@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.util.HttpRequestUtils.getPeerIpAddress;
+import static de.tum.cit.aet.artemis.localci.service.BuildJobCloneTokenService.CLONE_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_LENGTH;
 import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.extractUsernameAndPassword;
@@ -25,8 +26,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
@@ -50,6 +49,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCPasswordNotSupportedException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.UsernameAndPassword;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -73,7 +73,7 @@ import inet.ipaddr.IPAddress;
  * <p>
  * The parts that do not decide who may access a repository live in their own services: {@link LocalVCRepositoryResolverService} finds repositories on disk,
  * {@link LocalVCBuildAgentAuthenticationService} recognises build agents, {@link LocalVCAccessLogRecorderService} writes the access log, {@link LocalVCPushProcessingService}
- * handles what a push leads to, and {@link PasswordAuthenticationNoticeService} tells users who authenticate with a password to switch.
+ * handles what a push leads to.
  */
 @Lazy
 @Service
@@ -86,8 +86,6 @@ public class LocalVCServletService {
     private static final Logger log = LoggerFactory.getLogger(LocalVCServletService.class);
 
     private static final String AUTHENTICATION_MECHANISM_REQUEST_ATTRIBUTE = "artemis.authenticationMechanism";
-
-    private final AuthenticationManager authenticationManager;
 
     private final UserRepository userRepository;
 
@@ -120,8 +118,6 @@ public class LocalVCServletService {
 
     private final LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService;
 
-    private final PasswordAuthenticationNoticeService passwordAuthenticationNoticeService;
-
     private final BuildAgentNetworkPolicy buildAgentNetworkPolicy;
 
     private final LocalVCAgentTokenService agentTokenService;
@@ -130,17 +126,15 @@ public class LocalVCServletService {
 
     private final long maxTestsAndSolutionRepositorySizeMb;
 
-    public LocalVCServletService(AuthenticationManager authenticationManager, UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository,
+    public LocalVCServletService(UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, RepositoryAccessService repositoryAccessService,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, AuxiliaryRepositoryService auxiliaryRepositoryService,
             Optional<VcsAccessLogService> vcsAccessLogService, StudentGitTokenRepository studentGitTokenRepository, StaffGitTokenRepository staffGitTokenRepository,
             AuthorizationCheckService authorizationCheckService, RateLimitService rateLimitService, UserVcsAccessTokenService userVcsAccessTokenService,
             LocalVCRepositoryResolverService repositoryResolver, LocalVCAccessLogRecorderService accessLogRecorder,
-            LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService, PasswordAuthenticationNoticeService passwordAuthenticationNoticeService,
-            BuildAgentNetworkPolicy buildAgentNetworkPolicy, LocalVCAgentTokenService agentTokenService,
+            LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService, BuildAgentNetworkPolicy buildAgentNetworkPolicy, LocalVCAgentTokenService agentTokenService,
             @Value("${artemis.version-control.max-repository-size-mb:20}") long maxRepositorySizeMb,
             @Value("${artemis.version-control.max-tests-and-solution-repository-size-mb:50}") long maxTestsAndSolutionRepositorySizeMb) {
-        this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
@@ -156,7 +150,6 @@ public class LocalVCServletService {
         this.repositoryResolver = repositoryResolver;
         this.accessLogRecorder = accessLogRecorder;
         this.buildAgentAuthenticationService = buildAgentAuthenticationService;
-        this.passwordAuthenticationNoticeService = passwordAuthenticationNoticeService;
         this.buildAgentNetworkPolicy = buildAgentNetworkPolicy;
         this.agentTokenService = agentTokenService;
         this.maxRepositorySizeMb = maxRepositorySizeMb;
@@ -172,8 +165,7 @@ public class LocalVCServletService {
      * @throws LocalVCForbiddenException If the user is not allowed to access the repository, e.g. because offline IDE usage is not allowed or the due date has passed.
      * @throws LocalVCInternalException  If an internal error occurs, e.g. because the LocalVCRepositoryUri could not be created.
      */
-    public void authenticateAndAuthorizeGitRequest(HttpServletRequest request, RepositoryActionType repositoryAction)
-            throws LocalVCAuthException, LocalVCForbiddenException, AuthenticationException {
+    public void authenticateAndAuthorizeGitRequest(HttpServletRequest request, RepositoryActionType repositoryAction) throws LocalVCAuthException, LocalVCForbiddenException {
 
         long timeNanoStart = System.nanoTime();
 
@@ -199,9 +191,9 @@ public class LocalVCServletService {
             return;
         }
 
-        // The initial handshake request of an operation (/info/refs) spends one token before its credentials are checked. A correct password gives it back in authenticateUser.
-        // The data transfer requests (git-upload-pack, git-receive-pack) reuse the credentials of the handshake, so they spend
-        // nothing here. A data transfer request that carries a password is charged in authenticateUser instead and gets the token back when the password is correct.
+        // The initial handshake request of an operation (/info/refs) spends one token before its credentials are checked, and an accepted agent token gives it back in
+        // authenticateUser. The data transfer requests (git-upload-pack, git-receive-pack) reuse the credentials of the handshake, so they spend nothing here. A data transfer
+        // request that carries a credential nothing accepts is charged in authenticateUser instead.
         if (isHandshakeRequest(request)) {
             spendAuthenticationRateLimit(request);
         }
@@ -226,9 +218,9 @@ public class LocalVCServletService {
         try {
             authenticated = authenticateUser(request, authorizationHeader, exercise, localVCRepositoryUri, participationForRepository);
         }
-        catch (LocalVCAuthException | AuthenticationException e) {
+        catch (LocalVCAuthException e) {
             // A request without a password is the first request of an operation, because git waits to be asked, and is no attempt. Every other rejection of the credentials is.
-            if (!(e instanceof LocalVCAuthException authException && authException.isExpectedDuringHandshake())) {
+            if (!e.isExpectedDuringHandshake()) {
                 accessLogRecorder.recordFailedAuthenticationHTTPS(request, localVCRepositoryUri, exercise.exerciseId(), repositoryAction);
             }
             throw e;
@@ -264,10 +256,6 @@ public class LocalVCServletService {
         }
 
         request.setAttribute(AUTHORIZED_EXERCISE_ATTRIBUTE, exercise);
-
-        if (authenticated.mechanism() == AuthenticationMechanism.PASSWORD) {
-            passwordAuthenticationNoticeService.sendPasswordAuthenticationEmail(user, exercise);
-        }
 
         log.debug("Authorizing user {} for repository {} took {}", user.getLogin(), localVCRepositoryUri, TimeLogUtil.formatDurationFrom(timeNanoStart));
     }
@@ -319,17 +307,17 @@ public class LocalVCServletService {
 
     /**
      * Authenticates a user based on the provided authorization header for a specific programming exercise/repository.
-     * Authentication is tried with: 1) user VCS access token, 2) user participation VCS access token 3) password
+     * Authentication is tried with: 1) agent token, 2) personal VCS access token, 3) participation token of a student, 4) repository token of course staff.
+     * An account password is never accepted and is answered with {@link LocalVCPasswordNotSupportedException}.
      *
      * @param authorizationHeader  the authorization header containing authentication credentials
      * @param exercise             the projected exercise the user is attempting to access
      * @param localVCRepositoryUri the URI of the local version control repository the user is attempting to access
      * @return the authenticated {@link User} if authentication is successful
-     * @throws LocalVCAuthException    if an error occurs during authentication with the local version control system
-     * @throws AuthenticationException if the authentication credentials are invalid or authentication fails
+     * @throws LocalVCAuthException if the credentials are missing or invalid, or the account is not active
      */
     private AuthenticatedUser authenticateUser(HttpServletRequest request, String authorizationHeader, GitRepositoryAccessDTO exercise, LocalVCRepositoryUri localVCRepositoryUri,
-            Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException, AuthenticationException {
+            Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException {
 
         UsernameAndPassword usernameAndPassword = extractUsernameAndPassword(authorizationHeader);
         String username = usernameAndPassword.username();
@@ -340,7 +328,8 @@ public class LocalVCServletService {
         // Without the roles, each of them falls back to its own EXISTS query; without the authorities, each of them also
         // re-reads the whole user row through AuthorizationCheckService#loadUserIfNeeded, because User#authorities is
         // lazy. That is eight extra queries on the single hottest path of an exam, all answerable from this one load.
-        User user = userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(username).orElseThrow(LocalVCAuthException::new);
+        // Whether the login exists or is active never shows in the answer: a refusal depends on the credential alone, see refusal().
+        User user = userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(username).orElseThrow(() -> refusal(request, passwordOrToken, "Unknown user"));
 
         try {
             SecurityUtils.checkUsernameAndPasswordValidity(username, passwordOrToken);
@@ -348,29 +337,26 @@ public class LocalVCServletService {
         catch (AccessForbiddenException | AuthenticationException e) {
             // Git clients routinely send a request with an empty password (e.g. before a credential helper supplies one or when only the username is baked into the remote URL).
             // That is expected probing noise rather than a genuine failed login attempt, so log it at debug to keep the production logs focused on real credential issues.
-            boolean missingPassword = passwordOrToken.isEmpty();
-            if (missingPassword) {
+            if (passwordOrToken.isEmpty()) {
                 log.debug("Login attempt for user {} without a password; no credentials provided", username);
+                throw new LocalVCAuthException(e.getMessage(), true);
             }
-            else {
-                log.warn("Failed login attempt for user {} due to issue: {}", username, e.getMessage());
-            }
-            throw new LocalVCAuthException(e.getMessage(), missingPassword);
+            log.warn("Failed login attempt for user {} due to issue: {}", username, e.getMessage());
+            throw refusal(request, passwordOrToken, e.getMessage());
         }
 
         // Account state is checked here, before any credential is compared, because it has to hold for every credential
-        // type. Only the password fall-through below goes through the authenticationManager, which checks `activated`
-        // itself; the three token branches return the user directly, so without this a deactivated or soft-deleted user
+        // type. The token branches below return the user directly, so without this a deactivated or soft-deleted user
         // kept full repository access through any token they had been issued earlier.
         if (!user.getActivated() || user.isDeleted()) {
             log.warn("Git authentication attempt for user {} whose account is deactivated or deleted", username);
-            throw new LocalVCAuthException("Account is not active");
+            throw refusal(request, passwordOrToken, "Account is not active");
         }
 
-        // An agent token of a coding agent. It is never tried as a password or compared with the other tokens.
+        // An agent token of a coding agent. It is never compared with the other tokens.
         if (LocalVCAgentTokenService.isAgentToken(passwordOrToken)) {
-            // As for a password: the handshake request was charged before, a data transfer request is charged here, so that a guessed token costs the same as a guessed
-            // password on either request, and the token is given back once the credential is accepted.
+            // The handshake request was charged before, a data transfer request is charged here, so that a guessed token costs the same on either request, and the token is
+            // given back once the credential is accepted.
             if (!isHandshakeRequest(request)) {
                 spendAuthenticationRateLimit(request);
             }
@@ -396,20 +382,44 @@ public class LocalVCServletService {
             return new AuthenticatedUser(user, AuthenticationMechanism.STAFF_GIT_TOKEN);
         }
 
-        // if the user does not have an access token or used a password, we try to authenticate the user with it
-        // Try to authenticate the user based on the configured options, this can include sending the data to an external system (e.g. LDAP) or using internal authentication.
-        // The handshake request was already charged one token before its credentials were looked at. A data transfer request that skips the handshake and sends a password
-        // spends one token before the password is checked, so that parallel requests cannot all pass a budget check first. Either token is given back when the password is
-        // correct, so a regular clone or push is not charged for its several requests, and it can complete even where the allowance is a single token.
-        boolean dataTransferRequest = !isHandshakeRequest(request);
-        if (dataTransferRequest) {
+        // Nothing else authenticates a git client over HTTPS. In particular the account password is not looked up any more, whether it belongs to the Artemis database or to an
+        // external directory such as LDAP.
+        throw refusal(request, passwordOrToken, "Invalid access token");
+    }
+
+    /**
+     * Builds the refusal of a credential that was not accepted. It depends on the credential alone and never on the account: a login that does not exist, a deactivated one and
+     * an active one are refused in the same way and are charged the same, so that the answer does not show which logins exist. Its timing can differ.
+     * <p>
+     * A credential that is shaped like a password is told what to use instead. A request that skips the handshake was not charged yet, and a refused credential is never given
+     * back, so guessing tokens costs the same on either request.
+     *
+     * @param request         the refused request
+     * @param passwordOrToken the credential the git client sent
+     * @param reason          why the credential was refused, which is logged and kept in the exception and never sent to the git client
+     * @return the exception to throw
+     */
+    private LocalVCAuthException refusal(HttpServletRequest request, String passwordOrToken, String reason) {
+        if (passwordOrToken.isEmpty()) {
+            return new LocalVCAuthException(reason);
+        }
+        if (!isHandshakeRequest(request)) {
             spendAuthenticationRateLimit(request);
         }
-        UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(username, passwordOrToken);
-        authenticationManager.authenticate(authenticationToken);
-        rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
+        return looksLikeAccountPassword(passwordOrToken) ? new LocalVCPasswordNotSupportedException(reason) : new LocalVCAuthException(reason);
+    }
 
-        return new AuthenticatedUser(user, AuthenticationMechanism.PASSWORD);
+    /**
+     * Whether a credential is not shaped like a token, so that its owner most likely typed the account password. This is the rule that the access log uses to record the
+     * mechanism {@link AuthenticationMechanism#PASSWORD}.
+     * <p>
+     * A mistyped or revoked token still has the prefix of a token and is answered with a plain refusal, instead of telling its owner that passwords are gone.
+     *
+     * @param passwordOrToken the credential the git client sent
+     * @return true if the credential has neither the prefix of a repository token, nor that of an agent token, nor that of the clone token of a build job
+     */
+    static boolean looksLikeAccountPassword(String passwordOrToken) {
+        return !passwordOrToken.startsWith(GIT_TOKEN_PREFIX) && !LocalVCAgentTokenService.isAgentToken(passwordOrToken) && !passwordOrToken.startsWith(CLONE_TOKEN_PREFIX);
     }
 
     private static boolean isHandshakeRequest(HttpServletRequest request) {

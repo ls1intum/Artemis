@@ -38,7 +38,6 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.SliceUtil;
-import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localci.service.FinishedBuildJobMapper;
@@ -298,10 +297,8 @@ public class AdminBuildJobQueueResource {
         log.debug("REST request to get a page of finished build jobs with build status {}, build agent address {}, start date {} and end date {}", search.buildStatus(),
                 search.buildAgentAddress(), search.startDate(), search.endDate());
 
-        Slice<BuildJob> buildJobPage = localCIBuildJobQueueService.getFilteredFinishedBuildJobs(search, null);
-
-        Slice<FinishedBuildJobDTO> finishedBuildJobDTOs = FinishedBuildJobMapper.fromBuildJobsSlice(buildJobPage);
-        HttpHeaders headers = SliceUtil.generateSliceHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), buildJobPage);
+        Slice<FinishedBuildJobDTO> finishedBuildJobDTOs = localCIBuildJobQueueService.getFilteredFinishedBuildJobs(search, null);
+        HttpHeaders headers = SliceUtil.generateSliceHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), finishedBuildJobDTOs);
         return new ResponseEntity<>(finishedBuildJobDTOs.getContent(), headers, HttpStatus.OK);
     }
 

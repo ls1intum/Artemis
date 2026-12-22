@@ -153,6 +153,24 @@ class InternalAuthenticationIntegrationTest extends AbstractSpringIntegrationJen
     }
 
     /**
+     * An administrator can switch an internal account to external, and the password hash stays in the database. The filter for internal accounts is then the only thing that keeps
+     * the old password from signing in, because no other provider checks a password.
+     */
+    @Test
+    @WithAnonymousUser
+    void testExternalAccountCannotAuthenticateWithItsOldPassword() throws Exception {
+        student.setInternal(false);
+        userTestRepository.save(student);
+
+        assertThat(artemisInternalAuthenticationProvider.authenticate(new UsernamePasswordAuthenticationToken(USERNAME, USER_PASSWORD))).isNull();
+        assertThat(artemisInternalAuthenticationProvider.authenticate(new UsernamePasswordAuthenticationToken(student.getEmail(), USER_PASSWORD))).isNull();
+
+        MockHttpServletResponse response = request.postWithoutResponseBody("/api/core/public/authenticate", loginVM(USERNAME, USER_PASSWORD), HttpStatus.UNAUTHORIZED,
+                browserHeaders());
+        assertThat(response.getCookie("jwt")).isNull();
+    }
+
+    /**
      * The wrong passwords of one login name are counted whatever the client address: once its budget is used up, further logins for it are answered with 429, also with the
      * correct password and with another spelling of the name, while other accounts are not affected.
      */
@@ -442,7 +460,7 @@ class InternalAuthenticationIntegrationTest extends AbstractSpringIntegrationJen
         var authentication = new UsernamePasswordAuthenticationToken("nonexistent@example.com", USER_PASSWORD);
         var result = artemisInternalAuthenticationProvider.authenticate(authentication);
 
-        // Should return null for non-existent internal user (allows fallback to LDAP)
+        // Should return null for a login without an internal account
         assertThat(result).isNull();
     }
 
@@ -486,19 +504,6 @@ class InternalAuthenticationIntegrationTest extends AbstractSpringIntegrationJen
         // AuthenticationServiceException reads as "the service broke" and reached the caller as a 500. The message
         // deliberately no longer names the account.
         assertThatThrownBy(() -> artemisInternalAuthenticationProvider.authenticate(authentication)).isInstanceOf(BadCredentialsException.class);
-    }
-
-    @Test
-    void testGetUsernameForEmail() {
-        var username = artemisInternalAuthenticationProvider.getUsernameForEmail(student.getEmail());
-        assertThat(username).isPresent();
-        assertThat(username.get()).isEqualTo(student.getLogin());
-    }
-
-    @Test
-    void testGetUsernameForNonExistentEmail() {
-        var username = artemisInternalAuthenticationProvider.getUsernameForEmail("nonexistent@example.com");
-        assertThat(username).isEmpty();
     }
 
     @Test

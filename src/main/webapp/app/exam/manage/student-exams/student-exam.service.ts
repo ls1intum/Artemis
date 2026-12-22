@@ -4,6 +4,8 @@ import { Observable, tap } from 'rxjs';
 import { AccountService } from 'app/core/auth/account.service';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { StudentExamDTO, StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
+import { connectExercisesToExam } from 'app/exam/shared/connect-exercises-to-exam.util';
+import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
 type EntityResponseType = HttpResponse<StudentExamDTO>;
 
@@ -21,9 +23,32 @@ export class StudentExamService {
      * @param studentExamId The id of the student exam to get.
      */
     find(courseId: number, examId: number, studentExamId: number): Observable<HttpResponse<StudentExamWithGradeDTO>> {
-        return this.http
-            .get<StudentExamWithGradeDTO>(`${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}`, { observe: 'response' })
-            .pipe(tap((res: HttpResponse<StudentExamWithGradeDTO>) => this.processStudentExam(res?.body?.studentExam)));
+        return this.http.get<StudentExamWithGradeDTO>(`${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}`, { observe: 'response' }).pipe(
+            tap((res: HttpResponse<StudentExamWithGradeDTO>) => {
+                const studentExam = res?.body?.studentExam;
+                this.processStudentExam(studentExam);
+                if (studentExam) {
+                    connectExercisesToExam(studentExam);
+                }
+                this.setAccessRightsForExercises(studentExam);
+            }),
+        );
+    }
+
+    /**
+     * The exercises of a student exam come without the access rights of their course, so they get those of the course of the exam, which
+     * {@link processStudentExam} set. The instructor's summary of the student exam needs them to decide whether it may follow the results of the exercises.
+     */
+    private setAccessRightsForExercises(studentExam?: StudentExam) {
+        const course = studentExam?.exam?.course;
+        if (!course) {
+            return;
+        }
+        studentExam.exercises?.forEach((exercise) => {
+            exercise.isAtLeastTutor = course.isAtLeastTutor;
+            exercise.isAtLeastEditor = course.isAtLeastEditor;
+            exercise.isAtLeastInstructor = course.isAtLeastInstructor;
+        });
     }
 
     /**
