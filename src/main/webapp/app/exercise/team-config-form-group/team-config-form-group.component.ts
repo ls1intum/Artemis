@@ -1,13 +1,15 @@
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
-import { AfterViewChecked, Component, OnDestroy, OnInit, input, output, signal, viewChild } from '@angular/core';
+import { AfterViewChecked, Component, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { Exercise, ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
 import { FormsModule, NgModel } from '@angular/forms';
 import { Subject, Subscription } from 'rxjs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { ModePickerComponent } from 'app/exercise/mode-picker/mode-picker.component';
+import { TranslateService } from '@ngx-translate/core';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { KeyValuePipe } from '@angular/common';
 import { RemoveKeysPipe } from 'app/foundation/pipes/remove-keys.pipe';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -16,9 +18,12 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
     selector: 'jhi-team-config-form-group',
     templateUrl: './team-config-form-group.component.html',
     styleUrls: ['./team-config-form-group.component.css'],
-    imports: [TumAetUiInputDirective, TranslateDirective, HelpIconComponent, ModePickerComponent, FormsModule, KeyValuePipe, RemoveKeysPipe],
+    imports: [TumAetUiInputDirective, TumAetUiSelectButtonComponent, TranslateDirective, ArtemisTranslatePipe, HelpIconComponent, FormsModule, KeyValuePipe, RemoveKeysPipe],
 })
 export class TeamConfigFormGroupComponent implements AfterViewChecked, OnDestroy, OnInit {
+    private readonly translateService = inject(TranslateService);
+    private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
+
     readonly INDIVIDUAL = ExerciseMode.INDIVIDUAL;
     readonly TEAM = ExerciseMode.TEAM;
 
@@ -48,18 +53,13 @@ export class TeamConfigFormGroupComponent implements AfterViewChecked, OnDestroy
         // No copy: the signal is declared with `equal: () => false`, so re-setting the same reference emits.
         this._config.set(this._config());
     }
-    readonly modePickerOptions: ModePickerOption<ExerciseMode>[] = [
-        {
-            value: ExerciseMode.INDIVIDUAL,
-            labelKey: 'artemisApp.exercise.modes.individual',
-            severity: 'secondary',
-        },
-        {
-            value: ExerciseMode.TEAM,
-            labelKey: 'artemisApp.exercise.modes.team',
-            severity: 'info',
-        },
-    ];
+    protected readonly modeOptions = computed(() => {
+        this.currentLocale();
+        return [ExerciseMode.INDIVIDUAL, ExerciseMode.TEAM].map((value) => ({
+            value,
+            label: this.translateService.instant('artemisApp.exercise.modes.' + value.toLowerCase()) as string,
+        }));
+    });
 
     inputFieldSubscriptions: (Subscription | undefined)[] = [];
 
@@ -97,6 +97,10 @@ export class TeamConfigFormGroupComponent implements AfterViewChecked, OnDestroy
         // Should be disabled if exercise is present (-> edit menu), but not if menu is shown during import
         // (old exercise id is present). Should also not be present for exam exercises.
         return (!this.isImport() && Boolean(this.exercise().id)) || !!this.exercise().exerciseGroup;
+    }
+
+    protected onModeChosen(mode: unknown) {
+        this.onExerciseModeChange(mode as ExerciseMode);
     }
 
     /**

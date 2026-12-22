@@ -1,18 +1,41 @@
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { Component, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { TranslateService } from '@ngx-translate/core';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { DifficultyLevel, Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
+
+/** The select button needs a value for every option, so "no difficulty" has one that never reaches the exercise. */
+const NO_DIFFICULTY = 'NONE';
 
 @Component({
     selector: 'jhi-difficulty-picker',
     templateUrl: './difficulty-picker.component.html',
-    imports: [TumAetUiButtonDirective, TranslateDirective],
+    imports: [FormsModule, TumAetUiSelectButtonComponent, ArtemisTranslatePipe],
 })
 export class DifficultyPickerComponent {
-    readonly DifficultyLevel = DifficultyLevel;
+    private readonly translateService = inject(TranslateService);
+    private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
+
+    protected readonly NO_DIFFICULTY = NO_DIFFICULTY;
 
     readonly exercise = input<Exercise>(undefined!);
     readonly ngModelChange = output();
+
+    protected readonly options = computed(() => {
+        this.currentLocale();
+        return [
+            { value: NO_DIFFICULTY, labelKey: 'noDifficulty' },
+            { value: DifficultyLevel.EASY, labelKey: 'easy' },
+            { value: DifficultyLevel.MEDIUM, labelKey: 'medium' },
+            { value: DifficultyLevel.HARD, labelKey: 'hard' },
+        ].map(({ value, labelKey }) => ({ value, label: this.translateService.instant('artemisApp.exercise.' + labelKey) as string }));
+    });
+
+    protected onChoose(value: unknown) {
+        this.setDifficulty(value === NO_DIFFICULTY ? undefined : (value as DifficultyLevel));
+    }
 
     /**
      * Sets the difficulty level of an exercise and emits the changes to the parent component to notice changes

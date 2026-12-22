@@ -200,8 +200,8 @@
             "pointsError": "Must be a number between 1 and 9999.",
             "bonusPoints": "Bonus Points",
             "bonusPointsError": "Must be a number between 0 and 9999.",
-            "includedInOverallScoreCourseLabel": "Include this exercise in the course score calculation",
-            "includedInOverallScoreExamLabel": "Include this exercise in the exam score calculation",
+            "includedInOverallScoreCourseLabel": "Counts toward the course score",
+            "includedInOverallScoreExamLabel": "Counts toward the exam score",
             "includedInOverallScore": "Included in Score",
             "includedCompletely": "Included",
             "categoriesTooltip": "You can define up to three categories per exercise (Enter category and press ENTER, or use commas to separate multiple values). You are free in defining them, though it might be best to use them consistently. They will be visible to students.",
@@ -217,6 +217,12 @@
             "importAction": "Import",
             "difficulty": "Difficulty",
             "noLevel": "No Level",
+            "noDifficulty": "None",
+            "scoreOption": {
+                "included": "Included",
+                "bonus": "Bonus",
+                "optional": "Optional"
+            },
             "easy": "Easy",
             "medium": "Medium",
             "hard": "Hard",

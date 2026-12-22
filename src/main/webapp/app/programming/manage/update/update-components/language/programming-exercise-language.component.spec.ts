@@ -213,9 +213,9 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     });
 
     describe('project type picker', () => {
-        const getProjectTypeButtons = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('jhi-mode-picker button'));
+        const getProjectTypeButtons = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('#field_projectType button'));
 
-        const setUp = (isImport: boolean) => {
+        const setUp = (isImport: boolean, configOverrides: Partial<ProgrammingExerciseCreationConfig> = {}) => {
             const exercise = new ProgrammingExercise(undefined, undefined);
             exercise.programmingLanguage = ProgrammingLanguage.JAVA;
             exercise.buildConfig = new ProgrammingExerciseBuildConfig();
@@ -229,6 +229,8 @@ describe('ProgrammingExerciseLanguageComponent', () => {
                         { value: ProjectType.PLAIN_GRADLE, label: 'Gradle', btnClass: 'btn-primary' },
                         { value: ProjectType.MAVEN_BLACKBOX, label: 'Blackbox', btnClass: 'btn-primary' },
                     ],
+                    selectedProjectType: ProjectType.PLAIN_GRADLE,
+                    ...configOverrides,
                 }),
             );
             fixture.detectChanges();
@@ -244,6 +246,48 @@ describe('ProgrammingExerciseLanguageComponent', () => {
             setUp(true);
             expect(getProjectTypeButtons()).toHaveLength(2);
             expect(getProjectTypeButtons().every((button) => button.disabled)).toBe(true);
+        });
+
+        /** NgModel writes in a microtask after the first render, which the second pass then shows. */
+        const showWrittenValue = async () => {
+            await fixture.whenStable();
+            fixture.detectChanges();
+        };
+        const pressed = () => getProjectTypeButtons().map((button) => button.getAttribute('aria-pressed'));
+
+        it('should report only a project type that the user chooses', async () => {
+            const onProjectTypeChange = vi.fn((projectType: ProjectType) => projectType);
+            setUp(false, { onProjectTypeChange });
+            await showWrittenValue();
+            expect(fixture.nativeElement.querySelector('tumaet-ui-select-button#field_projectType [data-testid="picker-option"]')).not.toBeNull();
+            expect(pressed()).toEqual(['true', 'false']);
+            expect(onProjectTypeChange).not.toHaveBeenCalled();
+
+            getProjectTypeButtons()[1].click();
+
+            expect(onProjectTypeChange).toHaveBeenCalledExactlyOnceWith(ProjectType.MAVEN_BLACKBOX);
+        });
+
+        it('should keep showing the previous project type when the change is refused', async () => {
+            setUp(false, { onProjectTypeChange: () => ProjectType.PLAIN_GRADLE });
+            await showWrittenValue();
+
+            getProjectTypeButtons()[1].click();
+            await fixture.whenStable();
+
+            expect(pressed()).toEqual(['true', 'false']);
+        });
+
+        it('should show the project types of a newly selected language', async () => {
+            setUp(false);
+            await fixture.whenStable();
+            // The parent hands over the same config object and only replaces the options on it.
+            comp.programmingExerciseCreationConfig().modePickerOptions = [{ value: ProjectType.FACT, label: 'FACT' }];
+            fixture.componentRef.setInput('allowOnlineIde', false);
+            fixture.componentRef.setInput('isImport', true);
+            await fixture.whenStable();
+
+            expect(getProjectTypeButtons().map((button) => button.textContent?.trim())).toEqual(['FACT']);
         });
 
         it('should not offer the with dependencies option when using an external import', () => {

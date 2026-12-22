@@ -27,14 +27,22 @@
         <div class="mb-4 mt-2">
             @if (isEditFieldDisplayedRecord().projectType) {
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.projectType" for="field_projectType"> </label>
-                <jhi-mode-picker
-                    required
-                    [options]="programmingExerciseCreationConfig().modePickerOptions ?? []"
-                    [value]="programmingExerciseCreationConfig().selectedProjectType"
-                    (valueChange)="programmingExerciseCreationConfig().onProjectTypeChange($event!)"
-                    [disabled]="projectIdentityLocked"
-                    name="projectType"
+                <ng-template #projectTypeOption let-item>
+                    <span data-testid="picker-option">{{ item.label }}</span>
+                </ng-template>
+                <tumaet-ui-select-button
+                    #projectType="ngModel"
+                    size="small"
+                    optionValue="value"
                     id="field_projectType"
+                    [attr.aria-label]="'artemisApp.programmingExercise.projectType' | artemisTranslate"
+                    [options]="projectTypeOptions"
+                    [allowEmpty]="false"
+                    [disabled]="projectIdentityLocked"
+                    [itemTemplate]="projectTypeOption"
+                    [ngModel]="programmingExerciseCreationConfig().selectedProjectType"
+                    [ngModelOptions]="{ standalone: true }"
+                    (changed)="onProjectTypeChosen($event, projectType)"
                 />
             }
             @if (

@@ -200,8 +200,8 @@
             "pointsError": "Muss eine Zahl zwischen 1 und 9999 sein.",
             "bonusPoints": "Bonuspunkte",
             "bonusPointsError": "Muss eine Zahl zwischen 0 und 9999 sein.",
-            "includedInOverallScoreCourseLabel": "Diese Aufgabe bei der Berechnung des Kursergebnisses einbeziehen",
-            "includedInOverallScoreExamLabel": "Diese Aufgabe bei der Berechnung des Klausurergebnisses einbeziehen",
+            "includedInOverallScoreCourseLabel": "Zählt zum Kursergebnis",
+            "includedInOverallScoreExamLabel": "Zählt zum Klausurergebnis",
             "includedInOverallScore": "Miteinbezogen in Ergebnis",
             "includedCompletely": "Miteinbezogen",
             "categoriesTooltip": "Du kannst bis zu drei Kategorien pro Aufgabe definieren (Kategorie eingeben und ENTER drücken, oder Kommas nutzen, um mehrere Werte zu trennen). Du bist frei in der Wahl, allerdings wird empfohlen, die gewählten Bezeichnungen konsistent zu nutzen, da sie auch für Studierende sichtbar sind.",
@@ -217,6 +217,12 @@
             "importAction": "Importieren",
             "difficulty": "Schwierigkeit",
             "noLevel": "Keine Angabe",
+            "noDifficulty": "Keine",
+            "scoreOption": {
+                "included": "Ja",
+                "bonus": "Bonus",
+                "optional": "Optional"
+            },
             "easy": "Leicht",
             "medium": "Mittel",
             "hard": "Schwer",

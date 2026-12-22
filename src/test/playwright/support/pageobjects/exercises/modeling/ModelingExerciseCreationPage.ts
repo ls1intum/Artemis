@@ -40,7 +40,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
         return await responsePromise;
     }
 
-    async includeInOverallScore(selection: string = 'No') {
+    async includeInOverallScore(selection: string = 'Optional') {
         await this.page.locator('[data-testid="modeling-includeInScore-picker"]').getByTestId('picker-option').filter({ hasText: selection }).click({ force: true });
     }
 
@@ -79,7 +79,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
         } else if (options.easy) {
             await difficultyBar.getByTestId('picker-option').filter({ hasText: 'Easy' }).click();
         } else {
-            await difficultyBar.getByTestId('picker-option').filter({ hasText: 'No Level' }).click();
+            await difficultyBar.getByTestId('picker-option').filter({ hasText: 'None' }).click();
         }
     }
 }

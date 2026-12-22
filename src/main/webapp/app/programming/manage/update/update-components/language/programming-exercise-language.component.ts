@@ -9,7 +9,8 @@ import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/progr
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { FormsModule, NgModel } from '@angular/forms';
-import { ModePickerComponent } from 'app/exercise/mode-picker/mode-picker.component';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
 import { Subject, Subscription } from 'rxjs';
 import { ProgrammingExerciseTheiaComponent } from 'app/programming/manage/update/update-components/theia/programming-exercise-theia.component';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
@@ -28,7 +29,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     imports: [
         TranslateDirective,
         FormsModule,
-        ModePickerComponent,
         HelpIconComponent,
         FaIconComponent,
         ProgrammingExerciseTheiaComponent,
@@ -38,6 +38,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
+        TumAetUiSelectButtonComponent,
         TumAetUiSelectComponent,
     ],
 })
@@ -66,6 +67,22 @@ export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, A
             label: this.translateService.instant('artemisApp.ProgrammingLanguage.' + language) as string,
         }));
     });
+
+    private projectTypeOptionsCache?: { source: ModePickerOption<ProjectType>[]; locale: string; options: { value: ProjectType; label: string }[] };
+
+    /**
+     * The entries of the project type control, labelled in the current language. This is a getter and not a computed signal
+     * because the parent replaces the options on the same creation config object, which no signal notices.
+     */
+    get projectTypeOptions() {
+        const source = this.programmingExerciseCreationConfig().modePickerOptions ?? [];
+        const locale = this.currentLocale();
+        if (this.projectTypeOptionsCache?.source !== source || this.projectTypeOptionsCache.locale !== locale) {
+            const options = source.map(({ value, label, labelKey }) => ({ value, label: label ?? (this.translateService.instant(labelKey!) as string) }));
+            this.projectTypeOptionsCache = { source, locale, options };
+        }
+        return this.projectTypeOptionsCache.options;
+    }
 
     readonly selectLanguageField = viewChild<NgModel>('select');
     readonly packageNameField = viewChild<NgModel>('packageName');
@@ -102,6 +119,11 @@ export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, A
         for (const subscription of this.fieldSubscriptions) {
             subscription?.unsubscribe();
         }
+    }
+
+    /** The change can be refused, so the control is set to the project type that is in effect afterwards. */
+    protected onProjectTypeChosen(projectType: unknown, model: NgModel) {
+        model.control.setValue(this.programmingExerciseCreationConfig().onProjectTypeChange(projectType as ProjectType));
     }
 
     calculateFormValid() {

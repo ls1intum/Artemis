@@ -265,7 +265,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     readonly difficultyOptions = computed(() => {
         this.currentLocale();
         return [
-            { label: this.translateService.instant('artemisApp.exercise.noLevel'), value: null, colorClass: undefined },
+            { label: this.translateService.instant('artemisApp.exercise.noDifficulty'), value: null, colorClass: undefined },
             { label: this.translateService.instant('artemisApp.exercise.easy'), value: DifficultyLevel.EASY, colorClass: 'easy' },
             { label: this.translateService.instant('artemisApp.exercise.medium'), value: DifficultyLevel.MEDIUM, colorClass: 'medium' },
             { label: this.translateService.instant('artemisApp.exercise.hard'), value: DifficultyLevel.HARD, colorClass: 'hard' },

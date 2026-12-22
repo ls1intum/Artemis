@@ -159,3 +159,45 @@ describe('Team Config Form Group Component', () => {
         expect(component.changeExerciseModeDisabled).toBe(false);
     });
 });
+
+describe('Team Config Form Group Component mode choice', () => {
+    let fixture: ComponentFixture<TeamConfigFormGroupComponent>;
+    let exercise: Exercise;
+    let emitted: Exercise[];
+
+    beforeEach(() => {
+        TestBed.configureTestingModule({
+            providers: [{ provide: TranslateService, useClass: MockTranslateService }],
+        });
+        fixture = TestBed.createComponent(TeamConfigFormGroupComponent);
+        exercise = new ProgrammingExercise(undefined, undefined);
+        exercise.mode = ExerciseMode.INDIVIDUAL;
+        fixture.componentRef.setInput('exercise', exercise);
+        emitted = [];
+        fixture.componentInstance.exerciseChange.subscribe((changed) => emitted.push(changed));
+    });
+
+    const buttons = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('[data-testid="team-mode-options"] tumaet-ui-select-button button'));
+
+    it('is a segmented control that reports only what the user chooses', async () => {
+        await fixture.whenStable();
+        expect(buttons().map((button) => button.querySelector('[data-testid="picker-option"]')?.textContent?.trim())).toEqual([
+            'artemisApp.exercise.modes.individual',
+            'artemisApp.exercise.modes.team',
+        ]);
+        expect(buttons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+        expect(emitted).toEqual([]);
+
+        buttons()[1].click();
+
+        expect(exercise.mode).toBe(ExerciseMode.TEAM);
+        expect(exercise.teamAssignmentConfig).toBeDefined();
+        expect(emitted).toHaveLength(1);
+    });
+
+    it('cannot be changed for an existing exercise', async () => {
+        exercise.id = 1;
+        await fixture.whenStable();
+        expect(buttons().map((button) => button.disabled)).toEqual([true, true]);
+    });
+});

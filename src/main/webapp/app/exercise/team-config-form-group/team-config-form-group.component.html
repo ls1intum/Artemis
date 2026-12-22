@@ -7,7 +7,21 @@
                     <jhi-help-icon text="artemisApp.exercise.modeTooltip" />
                 </div>
                 <div>
-                    <jhi-mode-picker [options]="modePickerOptions" [value]="exercise.mode" (valueChange)="onExerciseModeChange($event!)" [disabled]="changeExerciseModeDisabled" />
+                    <ng-template #modeOption let-item>
+                        <span data-testid="picker-option">{{ item.label }}</span>
+                    </ng-template>
+                    <tumaet-ui-select-button
+                        size="small"
+                        optionValue="value"
+                        [attr.aria-label]="'artemisApp.exercise.participation' | artemisTranslate"
+                        [options]="modeOptions()"
+                        [allowEmpty]="false"
+                        [disabled]="changeExerciseModeDisabled"
+                        [itemTemplate]="modeOption"
+                        [ngModel]="exercise.mode"
+                        [ngModelOptions]="{ standalone: true }"
+                        (changed)="onModeChosen($event)"
+                    />
                 </div>
             </div>
             @if (exercise.mode === TEAM) {
