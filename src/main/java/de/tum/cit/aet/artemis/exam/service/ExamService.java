@@ -787,7 +787,23 @@ public class ExamService {
      * @return the student exam result with points and grade
      */
     public StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience) {
-        loadQuizExercisesForStudentExam(studentExam);
+        return getStudentExamGradesForSummary(studentExam, accessingUserIsAtLeastInstructor, audience, studentExam.shouldRevealQuizSolutions());
+    }
+
+    /**
+     * Returns the grades of a student exam for a document that only instructors may read. The quiz questions of the student exam keep their solutions, also before the results
+     * are published, so the student exam must not be sent to a student.
+     *
+     * @param studentExam the persisted attempt whose access the caller has checked
+     * @return the student exam result with points and grade
+     */
+    public StudentExamWithGradeDTO getStudentExamGradesForInstructorDocument(StudentExam studentExam) {
+        return getStudentExamGradesForSummary(studentExam, true, ExamReadAudience.INSTRUCTOR, true);
+    }
+
+    private StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience,
+            boolean revealQuizSolutions) {
+        loadQuizExercisesForStudentExam(studentExam, revealQuizSolutions);
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
         if (!Boolean.TRUE.equals(studentExam.isSubmitted()) && !accessToSummaryAlwaysAllowed) {
@@ -847,6 +863,11 @@ public class ExamService {
      * @param studentExam the studentExam for which to load exercises
      */
     public void loadQuizExercisesForStudentExam(StudentExam studentExam) {
+        // filter quiz solutions unless they may be revealed: see StudentExam#shouldRevealQuizSolutions
+        loadQuizExercisesForStudentExam(studentExam, studentExam.shouldRevealQuizSolutions());
+    }
+
+    private void loadQuizExercisesForStudentExam(StudentExam studentExam, boolean revealQuizSolutions) {
         Set<Long> quizExerciseIds = studentExam.getExercises().stream().filter(QuizExercise.class::isInstance).map(DomainObject::getId).collect(Collectors.toSet());
         if (quizExerciseIds.isEmpty()) {
             return;
@@ -863,8 +884,7 @@ public class ExamService {
                 if (quizExercise == null) {
                     throw new EntityNotFoundException("QuizExercise", exercise.getId());
                 }
-                // filter quiz solutions unless they may be revealed: see StudentExam#shouldRevealQuizSolutions
-                if (!studentExam.shouldRevealQuizSolutions()) {
+                if (!revealQuizSolutions) {
                     quizExercise.filterForStudentsDuringQuiz();
                 }
                 studentExam.getExercises().set(i, quizExercise);

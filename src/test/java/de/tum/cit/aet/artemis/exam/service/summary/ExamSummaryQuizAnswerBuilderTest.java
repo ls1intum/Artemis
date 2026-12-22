@@ -120,6 +120,19 @@ class ExamSummaryQuizAnswerBuilderTest {
     }
 
     @Test
+    void build_aShortAnswerThatWasNotAssessedYet_hasNoVerdict() {
+        var submission = submissionWithAnswers(true);
+        submission.getSubmittedAnswers().stream().filter(ShortAnswerSubmittedAnswer.class::isInstance).map(ShortAnswerSubmittedAnswer.class::cast)
+                .forEach(answer -> answer.getSubmittedTexts().forEach(text -> text.setIsCorrect(null)));
+
+        var shortAnswer = ExamSummaryQuizAnswerBuilder.build(quiz, submission, true).answers().stream().filter(ShortAnswerAnswerDTO.class::isInstance)
+                .map(ShortAnswerAnswerDTO.class::cast).findFirst().orElseThrow();
+
+        assertThat(shortAnswer.spots()).extracting(ShortAnswerSpotDTO::correct).containsOnlyNulls();
+        assertThat(shortAnswer.spots()).allSatisfy(spot -> assertThat(spot.acceptedSolutions()).contains(spot.submittedText()));
+    }
+
+    @Test
     void build_unansweredQuestions_arePrintedAsUnanswered() {
         QuizSubmissionDetailsDTO details = ExamSummaryQuizAnswerBuilder.build(quiz, new QuizSubmission(), true);
 

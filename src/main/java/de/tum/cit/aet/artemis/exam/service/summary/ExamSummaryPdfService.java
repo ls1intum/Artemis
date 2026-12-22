@@ -123,7 +123,7 @@ public class ExamSummaryPdfService {
 
         acquireSlot();
         try {
-            return render(studentExam, profile, locale, zone);
+            return print(prepare(studentExam, profile, locale, zone));
         }
         finally {
             slots.release();
@@ -131,24 +131,48 @@ public class ExamSummaryPdfService {
     }
 
     /**
-     * Renders the summary of a student exam. The caller has checked who may read it.
+     * A document that only has to be printed.
      *
-     * @param studentExam the student exam with its exercises and participations
+     * @param request     the render request
+     * @param fileName    the name of the file for the reader
+     * @param contentHash the hash of the content
+     * @param generatedAt when the data was read
+     */
+    record PreparedDocument(byte[] request, String fileName, String contentHash, Instant generatedAt) {
+    }
+
+    /**
+     * Reads the summary of a student exam and draws its pictures. The caller has checked who may read it.
+     *
+     * @param studentExam the student exam with its exercises and participations, which is changed, see {@link ExamSummaryDocumentService#assemble}
      * @param profile     whom the document is written for
      * @param locale      the language of the document
      * @param zone        the time zone the timestamps of the document are printed in
-     * @return the PDF
-     * @throws ServiceUnavailableException if the renderer has no capacity at the moment
+     * @return the document, which can be printed several times
      */
-    Download render(StudentExam studentExam, ExamSummaryViewProfile profile, Locale locale, ZoneId zone) {
+    PreparedDocument prepare(StudentExam studentExam, ExamSummaryViewProfile profile, Locale locale, ZoneId zone) {
         long start = System.currentTimeMillis();
         var document = documentService.assemble(studentExam, profile, locale, zone);
         String contentHash = documentService.contentHash(document);
         var pictures = pictureService.drawAnswers(studentExam, document.result() != null);
-        var rendered = rendererService.render(renderRequestService.toJson(renderRequestService.build(document, contentHash, pictures)));
-        log.info("Rendered the {} summary PDF of student exam {} in {}ms ({} bytes, {} replaced characters)", profile, studentExam.getId(), System.currentTimeMillis() - start,
-                rendered.content().length, rendered.replacedGlyphs());
-        return new Download(rendered.content(), fileName(document.exam().title(), document.student().login()), contentHash, document.meta().generatedAt());
+        byte[] request = renderRequestService.toJson(renderRequestService.build(document, contentHash, pictures));
+        log.info("Prepared the {} summary PDF of student exam {} in {}ms ({} bytes)", profile, studentExam.getId(), System.currentTimeMillis() - start, request.length);
+        return new PreparedDocument(request, fileName(document.exam().title(), document.student().login()), contentHash, document.meta().generatedAt());
+    }
+
+    /**
+     * Prints a document.
+     *
+     * @param document the document
+     * @return the PDF
+     * @throws ServiceUnavailableException if the renderer has no capacity at the moment
+     */
+    Download print(PreparedDocument document) {
+        long start = System.currentTimeMillis();
+        var rendered = rendererService.render(document.request());
+        log.info("Rendered the summary PDF {} in {}ms ({} bytes, {} replaced characters)", document.contentHash(), System.currentTimeMillis() - start, rendered.content().length,
+                rendered.replacedGlyphs());
+        return new Download(rendered.content(), document.fileName(), document.contentHash(), document.generatedAt());
     }
 
     private ExamSummaryViewProfile checkAccessAndChooseProfile(long courseId, long examId, StudentExam studentExam, User user) {

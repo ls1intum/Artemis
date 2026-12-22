@@ -99,9 +99,9 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param achievedPoints   the overall achieved points, null while a result is still pending
      * @param achievedScore    the overall score in percent, null while a result is still pending
      * @param gradeType        the grade type of the grading scale, null without grading scale
-     * @param grade            the overall grade
-     * @param gradeBeforeBonus the grade of the first correction, if it differs because of a bonus
-     * @param passed           whether the student passed
+     * @param grade            the final grade, which includes the bonus if there is one
+     * @param gradeBeforeBonus the grade without the bonus, null if no bonus was applied
+     * @param passed           whether the final grade is a passing grade, null without a grade
      * @param bonus            the bonus source and its effect, if any
      * @param exercises        one row per exercise
      * @param gradeKey         the grade key, ascending by lower bound
@@ -351,7 +351,7 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     /**
      * @param spotNumber        the number of the spot in the question text
      * @param submittedText     what the student wrote, null if the spot is empty
-     * @param correct           whether the text is correct, only with visible results
+     * @param correct           whether the text is correct, only with visible results and after the assessment of the quiz
      * @param acceptedSolutions the accepted solutions of the spot, only with visible results
      * @param invalid           whether the spot was declared invalid, only with visible results
      */

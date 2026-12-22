@@ -20,6 +20,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.ResourceAccessException;
 
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -74,6 +75,7 @@ class ExamSummaryPictureServiceTest {
     private static ModelingExercise modelingExercise(long id, String model) {
         var submission = new ModelingSubmission();
         submission.setModel(model);
+        submission.setSubmitted(true);
         return withSubmission(new ModelingExercise(), id, submission);
     }
 
@@ -99,6 +101,25 @@ class ExamSummaryPictureServiceTest {
         var images = service.drawAnswers(examOf(modelingExercise(1, "broken"), modelingExercise(2, "fine")), true).images();
 
         assertThat(images).containsOnlyKeys("e2.diagram").containsEntry("e2.diagram", "<svg/>");
+    }
+
+    @Test
+    void drawAnswers_aConverterThatDoesNotAnswer_isNotAskedForTheNextDiagrams() throws IOException {
+        when(apollon.convertModelToSvg(anyString())).thenThrow(new IOException("no answer", new ResourceAccessException("Read timed out")));
+
+        var images = service.drawAnswers(examOf(modelingExercise(1, "first"), modelingExercise(2, "second")), true).images();
+
+        assertThat(images).isEmpty();
+        verify(apollon, times(1)).convertModelToSvg(anyString());
+    }
+
+    @Test
+    void drawAnswers_aModelThatWasNotSubmitted_isNotDrawn() throws IOException {
+        var exercise = modelingExercise(1, "{}");
+        exercise.getStudentParticipations().iterator().next().findLatestSubmission().orElseThrow().setSubmitted(false);
+
+        assertThat(service.drawAnswers(examOf(exercise), true).images()).isEmpty();
+        verify(apollon, never()).convertModelToSvg(anyString());
     }
 
     @Test

@@ -27,6 +27,7 @@ Artemis prints the summary of a student exam on the server. It collects the cont
 - **Text is data.** Text of students and instructors never becomes HTML or Typst markup. The template inserts it as a value.
 - **Nothing is loaded from an address.** An image of another server is printed as its alternative text.
 - **Nothing is lost silently.** A text over a limit of `ExamSummaryTextLimiter` ends with the number of omitted characters and the hash of the full text.
+- **A verdict needs an assessment.** Without a grade the document does not say whether the student passed, and a short answer that was not assessed yet is neither correct nor wrong.
 - **Pictures are optional.** Everything that a picture shows is also in the document as text, and a picture that cannot be drawn does not stop the export.
 
 ## Run the renderer locally

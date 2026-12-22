@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.service.summary.ExamSummaryPdfService.Download;
+import de.tum.cit.aet.artemis.exam.service.summary.ExamSummaryPdfService.PreparedDocument;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 
 /**
@@ -87,6 +88,8 @@ class ExamSummaryArchiveServiceTest {
         when(repository.findIdsForSummaryArchive(7L)).thenReturn(ids);
     }
 
+    private static final PreparedDocument PREPARED = new PreparedDocument(new byte[] { 1 }, "ignored.pdf", "abc123", Instant.parse("2026-12-19T13:05:00Z"));
+
     private static Download download() {
         return new Download("%PDF".getBytes(StandardCharsets.UTF_8), "ignored.pdf", "abc123", Instant.parse("2026-12-19T13:05:00Z"));
     }
@@ -98,7 +101,8 @@ class ExamSummaryArchiveServiceTest {
     @Test
     void writeSummaries_writesOneInstructorDocumentPerStudentExamAndAManifest() throws IOException {
         studentExams(12);
-        when(pdfService.render(any(), eq(ExamSummaryViewProfile.INSTRUCTOR), eq(Locale.GERMAN), eq(ZONE))).thenReturn(download());
+        when(pdfService.prepare(any(), eq(ExamSummaryViewProfile.INSTRUCTOR), eq(Locale.GERMAN), eq(ZONE))).thenReturn(PREPARED);
+        when(pdfService.print(PREPARED)).thenReturn(download());
 
         write();
 
@@ -112,19 +116,20 @@ class ExamSummaryArchiveServiceTest {
     @Test
     void writeSummaries_aBusyRenderer_isTriedAgain() {
         studentExams(1);
-        when(pdfService.render(any(), any(), any(), any())).thenThrow(new ServiceUnavailableException("busy")).thenThrow(new ServiceUnavailableException("busy"))
-                .thenReturn(download());
+        when(pdfService.print(any())).thenThrow(new ServiceUnavailableException("busy")).thenThrow(new ServiceUnavailableException("busy")).thenReturn(download());
 
         write();
 
         assertThat(errors).isEmpty();
         assertThat(directory.resolve("student-exams/7-1-ge1.pdf")).exists();
+        // the data is read and the pictures are drawn only once
+        verify(pdfService, times(1)).prepare(any(), any(), any(), any());
     }
 
     @Test
     void writeSummaries_aDocumentThatFails_isReportedAndDoesNotStopTheOthers() throws IOException {
         studentExams(3);
-        when(pdfService.render(any(), any(), any(), any())).thenReturn(download()).thenThrow(new InternalServerErrorException("secret text")).thenReturn(download());
+        when(pdfService.print(any())).thenReturn(download()).thenThrow(new InternalServerErrorException("secret text")).thenReturn(download());
 
         write();
 
@@ -136,7 +141,7 @@ class ExamSummaryArchiveServiceTest {
     @Test
     void writeSummaries_aRendererThatIsDown_isNotAskedForEveryStudent() {
         studentExams(50);
-        when(pdfService.render(any(), any(), any(), any())).thenThrow(new ServiceUnavailableException("down"));
+        when(pdfService.print(any())).thenThrow(new ServiceUnavailableException("down"));
 
         write();
 

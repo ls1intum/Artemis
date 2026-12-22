@@ -195,7 +195,7 @@ Students download the summary of their exam as a PDF that the exam PDF renderer 
 
 #### Start the renderer
 
-The Compose stacks for production and test servers in `deployment/docker` start the renderer and enable the export. In your own setup, run the image `ghcr.io/ls1intum/artemis-exam-pdf` with the same tag as Artemis, or include `deployment/docker/exam-pdf.yml` and add the network `documents` to the Artemis service. In the Helm chart, set `examPdf.enabled` to `true`. The image listens on port 8080, needs a writable `/tmp` (an in-memory volume is enough), and runs without capabilities on a read-only file system. It uses up to two CPUs and one gigabyte for two documents at a time.
+The Compose stacks for production and test servers in `deployment/docker` start the renderer and enable the export. `ARTEMIS_DOCKER_TAG` selects the version of Artemis and of the renderer, by default `latest`. To run without the renderer, set `ARTEMIS_EXAMPDF_ENABLED="false"` in `artemis/config/prod.env`. In your own setup, run the image `ghcr.io/ls1intum/artemis-exam-pdf` with the same tag as Artemis, or include `deployment/docker/exam-pdf.yml` and add the network `documents` to the Artemis service. In the Helm chart, set `examPdf.enabled` to `true`. The image listens on port 8080, needs a writable `/tmp` (an in-memory volume is enough), and runs without capabilities on a read-only file system. It uses up to two CPUs and one gigabyte for two documents at a time.
 
 The renderer must only be reachable for Artemis. Put it in a network without internet access (the Compose file does) and do not publish its port.
 
@@ -214,7 +214,7 @@ An Artemis node renders at most four documents at the same time and the renderer
 
 #### Diagrams
 
-The diagram of a modeling exercise is printed as a drawing if the [Apollon converter](#apollon-service) is enabled and can export SVG. Without it the document lists the classes, attributes and relations as text.
+The diagram of a modeling exercise is printed as a drawing if the [Apollon converter](#apollon-service) is enabled and can export SVG. Without it the document lists the classes, attributes and relations as text. Artemis waits at most 30 seconds for a drawing. If the converter does not answer, the documents of the next minute are printed without drawings, so an exam archive does not wait for it once per student.
 
 #### Exam archives
 

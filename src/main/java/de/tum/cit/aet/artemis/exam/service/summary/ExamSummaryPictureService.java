@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -14,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
 
 import de.tum.cit.aet.artemis.exam.config.ExamPdfEnabled;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
@@ -56,7 +59,12 @@ public class ExamSummaryPictureService {
     /** The largest uploaded image that is printed. */
     private static final long MAX_IMAGE_BYTES = 5_000_000;
 
+    /** How long diagrams are left out after Apollon did not answer, so that an archive does not wait for the timeout for every student. */
+    private static final Duration APOLLON_PAUSE = Duration.ofMinutes(1);
+
     private final Optional<ModelingApollonApi> modelingApollonApi;
+
+    private volatile Instant apollonPausedUntil = Instant.MIN;
 
     private final ProblemStatementRenderingService problemStatementRenderingService;
 
@@ -100,14 +108,18 @@ public class ExamSummaryPictureService {
     }
 
     private void drawModel(Exercise exercise, CollectedPictures pictures) {
-        if (modelingApollonApi.isEmpty() || !(latestSubmissionOf(exercise) instanceof ModelingSubmission submission) || submission.getModel() == null
-                || submission.getModel().isBlank()) {
+        // an answer that was not submitted is not printed
+        if (modelingApollonApi.isEmpty() || !(latestSubmissionOf(exercise) instanceof ModelingSubmission submission) || !Boolean.TRUE.equals(submission.isSubmitted())
+                || submission.getModel() == null || submission.getModel().isBlank() || Instant.now().isBefore(apollonPausedUntil)) {
             return;
         }
         try {
             pictures.add(diagramKey(exercise.getId()), modelingApollonApi.get().convertModelToSvg(submission.getModel()));
         }
         catch (IOException | RuntimeException error) {
+            if (error.getCause() instanceof ResourceAccessException) {
+                apollonPausedUntil = Instant.now().plus(APOLLON_PAUSE);
+            }
             log.warn("The diagram of exercise {} cannot be drawn for the summary PDF: {}", exercise.getId(), error.getMessage());
         }
     }

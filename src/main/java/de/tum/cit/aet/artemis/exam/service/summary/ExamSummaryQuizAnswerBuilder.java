@@ -84,7 +84,8 @@ final class ExamSummaryQuizAnswerBuilder {
                             .orElse(null);
             String submittedText = submitted == null || submitted.getText() == null || submitted.getText().isBlank() ? null : submitted.getText();
             answered |= submittedText != null;
-            Boolean correct = resultsVisible && submitted != null ? Boolean.TRUE.equals(submitted.isIsCorrect()) : null;
+            // the scoring stores whether a text is correct, so there is no verdict before the quiz was assessed
+            Boolean correct = resultsVisible && submitted != null ? submitted.isIsCorrect() : null;
             List<String> accepted = resultsVisible ? acceptedSolutions(question, spot) : List.of();
             spots.add(new ShortAnswerSpotDTO(spot.getSpotNr() == null ? 0 : spot.getSpotNr(), submittedText, correct, accepted,
                     resultsVisible && Boolean.TRUE.equals(spot.isInvalid())));

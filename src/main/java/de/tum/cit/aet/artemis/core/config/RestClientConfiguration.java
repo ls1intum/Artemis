@@ -49,6 +49,8 @@ public class RestClientConfiguration {
     // A render waits at most 2 seconds for a free slot of the renderer and the renderer gives it 60 seconds, so a call that takes longer is lost.
     private static final int EXAM_PDF_READ_TIMEOUT = 75 * 1000;
 
+    private static final int APOLLON_READ_TIMEOUT = 30_000;
+
     private static final int VERY_SHORT_CONNECTION_TIMEOUT = 1000;
 
     private static final int VERY_SHORT_READ_TIMEOUT = 1000;
@@ -106,7 +108,7 @@ public class RestClientConfiguration {
     // ---- Apollon
 
     /**
-     * The client for the conversion calls to Apollon, without a timeout.
+     * The client for the conversion calls to Apollon. A conversion takes about a second, so a service that does not answer must not keep the caller waiting.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client for the Apollon conversion service
@@ -114,7 +116,7 @@ public class RestClientConfiguration {
     @Bean
     @Conditional(ApollonEnabled.class)
     public RestClient apollonRestClient(RestClient.Builder restClientBuilder) {
-        return configured(restClientBuilder, 0, 0).build();
+        return configured(restClientBuilder, SHORT_CONNECTION_TIMEOUT, APOLLON_READ_TIMEOUT).build();
     }
 
     /**

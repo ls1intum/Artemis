@@ -32,7 +32,14 @@ import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DropLocationDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MultipleChoiceAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSubmissionDetailsDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerSpotDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.TextSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
@@ -49,6 +56,11 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedAnswer;
+import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
+import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -97,6 +109,9 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
 
     @Autowired
     private ProgrammingExerciseTestCaseTestRepository testCaseRepository;
+
+    @Autowired
+    private QuizExerciseTestRepository quizExerciseRepository;
 
     private User student;
 
@@ -264,6 +279,42 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         var exercise = document.exercises().getFirst();
         assertThat(exercise.achievedPoints()).isNotNull();
         assertThat(exercise.feedback()).hasSize(1);
+    }
+
+    /** Whether each part of the answer counts as correct: an option if it was selected exactly when it is correct. */
+    private static List<Boolean> verdicts(QuizAnswerDTO answer) {
+        return switch (answer) {
+            case MultipleChoiceAnswerDTO choice ->
+                choice.options().stream().map(option -> option.correct() == null ? null : Boolean.valueOf(option.correct() == option.selected())).toList();
+            case ShortAnswerAnswerDTO shortAnswer -> shortAnswer.spots().stream().map(ShortAnswerSpotDTO::correct).toList();
+            case DragAndDropAnswerDTO dragAndDrop -> dragAndDrop.dropLocations().stream().map(DropLocationDTO::correct).toList();
+        };
+    }
+
+    /** The questions reach a student without solutions before the results are published. An instructor copy made of them would call every correct answer wrong. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void assemble_correctQuizAnswersBeforePublication_areCorrectForInstructorsAndNotJudgedForStudents() {
+        exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
+        examRepository.save(exam);
+        QuizExercise quiz = quizExerciseRepository.save(QuizExerciseFactory.createQuizForExam(textExercise.getExerciseGroup()));
+        StudentExam studentExam = createStudentExam(true);
+        studentExam.setExercises(new ArrayList<>(List.of(quiz)));
+        studentExamRepository.save(studentExam);
+        var submission = new QuizSubmission();
+        submission.setSubmitted(true);
+        submission.setSubmissionDate(ZonedDateTime.now().minusHours(1));
+        quiz.getQuizQuestions().forEach(question -> submission.addSubmittedAnswers(QuizExerciseFactory.generateSubmittedAnswerFor(question, true)));
+        // the exam was assessed, but the results are not published
+        submission.getSubmittedAnswers().stream().filter(ShortAnswerSubmittedAnswer.class::isInstance).map(ShortAnswerSubmittedAnswer.class::cast)
+                .forEach(answer -> answer.getSubmittedTexts().forEach(text -> text.setIsCorrect(true)));
+        participationUtilService.addSubmission(quiz, submission, student.getLogin());
+
+        var forInstructor = (QuizSubmissionDetailsDTO) assemble(studentExam, ExamSummaryViewProfile.INSTRUCTOR).exercises().getFirst().submission();
+        var forStudent = (QuizSubmissionDetailsDTO) assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst().submission();
+
+        assertThat(forInstructor.answers()).hasSize(3).allSatisfy(answer -> assertThat(verdicts(answer)).isNotEmpty().containsOnly(true));
+        assertThat(forStudent.answers()).hasSize(3).allSatisfy(answer -> assertThat(verdicts(answer)).isNotEmpty().containsOnlyNulls());
     }
 
     @Test

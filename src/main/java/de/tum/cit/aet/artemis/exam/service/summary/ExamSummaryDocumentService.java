@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
@@ -65,6 +66,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
+import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextBlock;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
@@ -146,11 +148,12 @@ public class ExamSummaryDocumentService {
         StudentExamWithGradeDTO grades = null;
         if (resultsVisible) {
             // loads the quiz questions and attaches the masked participations, submissions and results itself
-            grades = examService.getStudentExamGradesForSummary(studentExam, instructorCopy, audienceOf(profile));
+            grades = instructorCopy ? examService.getStudentExamGradesForInstructorDocument(studentExam)
+                    : examService.getStudentExamGradesForSummary(studentExam, false, ExamReadAudience.STUDENT);
         }
         else {
             examService.loadQuizExercisesForStudentExam(studentExam);
-            examService.fetchParticipationsSubmissionsAndResultsForExam(studentExam, audienceOf(profile));
+            examService.fetchParticipationsSubmissionsAndResultsForExam(studentExam, ExamReadAudience.STUDENT);
         }
         // the data has been read, from here on only the document is built
         Instant generatedAt = Instant.now();
@@ -166,7 +169,7 @@ public class ExamSummaryDocumentService {
         }
 
         var meta = new MetaDTO(generatedAt, RENDERER_VERSION, locale.getLanguage(), zone.getId(), profile);
-        return new ExamSummaryDocumentDTO(meta, buildExamInfo(exam, course), buildStudentInfo(studentExam), buildNotices(studentExam, profile, resultsVisible), resultOverview,
+        return new ExamSummaryDocumentDTO(meta, buildExamInfo(exam, course), buildStudentInfo(studentExam), buildNotices(studentExam, profile, exercises, grades), resultOverview,
                 exerciseSummaries);
     }
 
@@ -180,11 +183,8 @@ public class ExamSummaryDocumentService {
         return hasher.contentHash(document);
     }
 
-    private static ExamReadAudience audienceOf(ExamSummaryViewProfile profile) {
-        return profile == ExamSummaryViewProfile.INSTRUCTOR ? ExamReadAudience.INSTRUCTOR : ExamReadAudience.STUDENT;
-    }
-
-    private static List<ExamSummaryNotice> buildNotices(StudentExam studentExam, ExamSummaryViewProfile profile, boolean resultsVisible) {
+    private static List<ExamSummaryNotice> buildNotices(StudentExam studentExam, ExamSummaryViewProfile profile, List<Exercise> exercises,
+            @Nullable StudentExamWithGradeDTO grades) {
         var notices = new ArrayList<ExamSummaryNotice>();
         if (studentExam.isTestRun()) {
             notices.add(ExamSummaryNotice.TEST_RUN);
@@ -195,10 +195,29 @@ public class ExamSummaryDocumentService {
         if (profile == ExamSummaryViewProfile.INSTRUCTOR && !studentExam.isTestRun() && !studentExam.areResultsPublishedYet()) {
             notices.add(ExamSummaryNotice.INSTRUCTOR_COPY);
         }
-        if (!resultsVisible) {
+        if (grades == null) {
             notices.add(ExamSummaryNotice.RESULTS_NOT_PUBLISHED);
+            return notices;
+        }
+        // the hints of the summary on the screen: a practice exam only counts what is assessed automatically
+        if (!studentExam.getExamMode().isReal() && exercises.stream().anyMatch(ExamSummaryDocumentService::isManuallyAssessed)) {
+            notices.add(ExamSummaryNotice.PARTIAL_PRACTICE_RESULT);
+        }
+        if (grades.pendingExerciseIds() != null && !grades.pendingExerciseIds().isEmpty()) {
+            notices.add(ExamSummaryNotice.AUTOMATIC_RESULTS_PENDING);
+        }
+        if (grades.studentResult().gradeWithBonus() != null && grades.studentResult().gradeWithBonus().pending()) {
+            notices.add(ExamSummaryNotice.BONUS_PENDING);
         }
         return notices;
+    }
+
+    private static boolean isManuallyAssessed(Exercise exercise) {
+        return switch (exercise) {
+            case QuizExercise ignored -> false;
+            case ProgrammingExercise programmingExercise -> programmingExercise.getAssessmentType() != null && programmingExercise.getAssessmentType() != AssessmentType.AUTOMATIC;
+            default -> true;
+        };
     }
 
     private static ExamInfoDTO buildExamInfo(Exam exam, Course course) {
@@ -227,12 +246,23 @@ public class ExamSummaryDocumentService {
                     exercise.getBonusPoints(), achievedPoints, percentage(achievedPoints, exercise.getMaxPoints(), course)));
         }
 
-        // the grade of the first correction is only printed if the bonus changed the grade
-        String gradeBeforeBonus = studentResult.gradeWithBonus() != null ? studentResult.overallGradeInFirstCorrection() : null;
+        // the result holds the grade before the bonus, and the bonus the final grade
+        String gradeWithoutBonus = blankToNull(studentResult.overallGrade());
+        String gradeWithBonus = studentResult.gradeWithBonus() == null ? null : blankToNull(studentResult.gradeWithBonus().finalGrade());
+        String grade = gradeWithBonus == null ? gradeWithoutBonus : gradeWithBonus;
         var gradingScale = gradingScaleRepository.findByExamId(exam.getId());
+        Boolean passed = null;
+        if (gradeWithBonus != null) {
+            // a final grade that is not a step of the scale, for example of a continuous bonus, has no verdict of its own
+            passed = gradingScale.flatMap(scale -> scale.getGradeSteps().stream().filter(step -> gradeWithBonus.equals(step.getGradeName())).findFirst())
+                    .map(GradeStep::getIsPassingGrade).orElse(null);
+        }
+        else if (gradeWithoutBonus != null) {
+            passed = studentResult.hasPassed();
+        }
         return new ResultOverviewDTO(grades.maxPoints(), grades.maxBonusPoints(), studentResult.overallPointsAchieved(), studentResult.overallScoreAchieved(), grades.gradeType(),
-                blankToNull(studentResult.overallGrade()), blankToNull(gradeBeforeBonus), studentResult.hasPassed(), studentResult.gradeWithBonus(), rows,
-                gradingScale.map(scale -> buildGradeKey(scale, studentResult.overallGrade())).orElse(List.of()), buildBonusGradeKey(exam, studentResult.gradeWithBonus()));
+                grade, gradeWithBonus == null ? null : gradeWithoutBonus, passed, studentResult.gradeWithBonus(), rows,
+                gradingScale.map(scale -> buildGradeKey(scale, grade)).orElse(List.of()), buildBonusGradeKey(exam, studentResult.gradeWithBonus()));
     }
 
     private List<GradeKeyRowDTO> buildBonusGradeKey(Exam exam, @Nullable BonusResultDTO bonus) {

@@ -85,8 +85,14 @@
     "modeling.outlineTruncated" : "The diagram has more elements than are listed here.",
     "modeling.sha256" : "Model SHA-256",
     "modeling.type" : "Diagram type",
+    "notice.AUTOMATIC_RESULTS_PENDING.text" : "The total points and the grade are missing until the automatic assessment has finished.",
+    "notice.AUTOMATIC_RESULTS_PENDING.title" : "Assessment running.",
+    "notice.BONUS_PENDING.text" : "The source of the bonus is still being assessed. The grade does not include the bonus yet.",
+    "notice.BONUS_PENDING.title" : "Bonus pending.",
     "notice.INSTRUCTOR_COPY.text" : "This copy contains results that are not published to students yet.",
     "notice.INSTRUCTOR_COPY.title" : "Instructor copy.",
+    "notice.PARTIAL_PRACTICE_RESULT.text" : "The points and the grade only include exercises that are assessed automatically.",
+    "notice.PARTIAL_PRACTICE_RESULT.title" : "Partial result.",
     "notice.RESULTS_NOT_PUBLISHED.text" : "This document contains no scores, feedback or quiz solutions yet.",
     "notice.RESULTS_NOT_PUBLISHED.title" : "Results not published.",
     "notice.TEST_RUN.text" : "This is a test run of an instructor.",
@@ -961,8 +967,8 @@
   },
   "images" : {
     "t0" : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAMAAAC/Wk/yAAAABlBMVEX///8+iswoieW+AAAAIElEQVR42mNghAIGKMDJH1WIVyHRCkYVUhR+o+mRKIUA3AUCASp8yuIAAAAASUVORK5CYII=",
-    "e50.q2.picture" : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAMAAAC/Wk/yAAAABlBMVEX///8+iswoieW+AAAAIElEQVR42mNghAIGKMDJH1WIVyHRCkYVUhR+o+mRKIUA3AUCASp8yuIAAAAASUVORK5CYII=",
+    "t1" : "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"160\" viewBox=\"0 0 420 160\">\n<rect x=\"10\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"80\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Book</text>\n<line x1=\"10\" y1=\"50\" x2=\"150\" y2=\"50\" stroke=\"#333333\"/>\n<text x=\"20\" y=\"70\" font-family=\"Inter\" font-size=\"12\">title: String</text>\n<rect x=\"270\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"340\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Member</text>\n<line x1=\"150\" y1=\"65\" x2=\"270\" y2=\"65\" stroke=\"#333333\"/>\n<text x=\"210\" y=\"58\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"11\">borrows</text>\n</svg>",
     "e30.diagram" : "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"160\" viewBox=\"0 0 420 160\">\n<rect x=\"10\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"80\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Book</text>\n<line x1=\"10\" y1=\"50\" x2=\"150\" y2=\"50\" stroke=\"#333333\"/>\n<text x=\"20\" y=\"70\" font-family=\"Inter\" font-size=\"12\">title: String</text>\n<rect x=\"270\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"340\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Member</text>\n<line x1=\"150\" y1=\"65\" x2=\"270\" y2=\"65\" stroke=\"#333333\"/>\n<text x=\"210\" y=\"58\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"11\">borrows</text>\n</svg>",
-    "t1" : "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"160\" viewBox=\"0 0 420 160\">\n<rect x=\"10\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"80\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Book</text>\n<line x1=\"10\" y1=\"50\" x2=\"150\" y2=\"50\" stroke=\"#333333\"/>\n<text x=\"20\" y=\"70\" font-family=\"Inter\" font-size=\"12\">title: String</text>\n<rect x=\"270\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"340\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Member</text>\n<line x1=\"150\" y1=\"65\" x2=\"270\" y2=\"65\" stroke=\"#333333\"/>\n<text x=\"210\" y=\"58\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"11\">borrows</text>\n</svg>"
+    "e50.q2.picture" : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAMAAAC/Wk/yAAAABlBMVEX///8+iswoieW+AAAAIElEQVR42mNghAIGKMDJH1WIVyHRCkYVUhR+o+mRKIUA3AUCASp8yuIAAAAASUVORK5CYII="
   }
 }
