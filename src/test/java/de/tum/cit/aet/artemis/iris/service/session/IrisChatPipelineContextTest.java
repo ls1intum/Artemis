@@ -7,7 +7,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -444,6 +446,10 @@ class IrisChatPipelineContextTest {
         ArgumentCaptor<List<IrisMessage>> histories = ArgumentCaptor.captor();
         verify(dtoService, atLeastOnce()).toPyrisMessageDTOList(histories.capture());
         assertThat(histories.getAllValues()).extracting(List::getLast).containsExactly(first, second);
+        // Each run's callback anchor is its own message, so the first answer completes its own reservation.
+        var runs = inOrder(pipelines);
+        runs.verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), eq(first.getId()), any());
+        runs.verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), eq(second.getId()), any());
     }
 
     @Test

@@ -447,7 +447,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(new NewResultEvent(result)).join();
 
         verify(irisChatSessionService, times(2)).handleNewResultEvent(any(NewResultEvent.class));
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), isNull(), any());
+        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -461,7 +461,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(new NewResultEvent(result)).join();
 
         verify(irisChatSessionService, times(1)).handleNewResultEvent(any(NewResultEvent.class));
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), isNull(), any());
+        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -477,7 +477,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(event).join();
 
         verify(irisChatSessionService, times(1)).handleNewResultEvent(event);
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), isNull(), any());
+        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -492,7 +492,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         pyrisEventService.trigger(event).join();
 
         verify(irisChatSessionService, times(1)).handleNewResultEvent(event);
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), isNull(), any());
+        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -507,7 +507,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         var event = new NewResultEvent(result);
 
         verify(irisChatSessionService, after(2000).never()).handleNewResultEvent(event);
-        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), isNull(), isNull(), any());
+        verify(pyrisPipelineService, after(2000).never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
