@@ -280,6 +280,13 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
             """)
     List<Long> findConversationIdsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
 
+    @Query("""
+            SELECT cp.user.id
+            FROM ConversationParticipant cp
+            WHERE cp.conversation.id = :conversationId
+            """)
+    Set<Long> findUserIdsByConversationId(@Param("conversationId") long conversationId);
+
     /**
      * Counts how many of the given conversations the user may read.
      * <p>

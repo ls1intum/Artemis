@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
+import de.tum.cit.aet.artemis.core.dto.UserCourseAccessDTO;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
 import de.tum.cit.aet.artemis.core.dto.UserRoleDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.UserPageableSearchDTO;
@@ -323,7 +324,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             """)
     Set<User> findAllWithAuthoritiesByCourseIdAndRole(@Param("courseId") long courseId, @Param("role") CourseRole role);
 
-    @Query("""
+    String COURSE_NOTIFICATION_RECIPIENTS = """
             SELECT DISTINCT new de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary (
                 user.id,
                 user.login,
@@ -343,9 +344,17 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 JOIN user.courseRoles memberRole ON memberRole.course.id = :courseId
                 LEFT JOIN ConversationParticipant cp ON cp.user = user AND cp.conversation.id = :conversationId
             WHERE user.deleted = FALSE
-            """)
+            """;
+
+    @Query(COURSE_NOTIFICATION_RECIPIENTS)
     Set<ConversationNotificationRecipientSummary> findAllNotificationRecipientsInCourseForConversation(@Param("conversationId") long conversationId,
             @Param("courseId") long courseId);
+
+    @Query(COURSE_NOTIFICATION_RECIPIENTS + """
+                AND user.id IN :userIds
+            """)
+    Set<ConversationNotificationRecipientSummary> findThreadNotificationRecipients(@Param("conversationId") long conversationId, @Param("courseId") long courseId,
+            @Param("userIds") Set<Long> userIds);
 
     /**
      * Like {@link #findAllNotificationRecipientsInCourseForConversation} but restricted to course staff
@@ -1737,6 +1746,13 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             )
             """)
     boolean existsByLoginInCourseWithMinRole(@Param("login") String login, @Param("courseId") long courseId, @Param("roles") Collection<CourseRole> roles);
+
+    @Query("""
+            SELECT u.id, u.login, EXISTS (SELECT 1 FROM UserCourseRole r WHERE r.user = u AND r.course.id = :courseId AND r.role IN :roles)
+            FROM User u
+            WHERE u.login = :login
+            """)
+    Optional<UserCourseAccessDTO> findCourseAccessByLogin(@Param("login") String login, @Param("courseId") long courseId, @Param("roles") Collection<CourseRole> roles);
 
     default boolean isAtLeastStudentInCourse(String login, long courseId) {
         return existsByLoginInCourseWithMinRole(login, courseId, CourseRole.valuesAtLeast(CourseRole.STUDENT));

@@ -255,7 +255,7 @@ public class CourseManagementResource {
         log.debug("REST request to get all locked submissions for course : {}", courseId);
         User user = userRepository.getUserWithAuthorities();
 
-        List<Submission> submissions = submissionService.getLockedSubmissions(courseId);
+        List<Submission> submissions = submissionService.getLockedSubmissions(courseId, user);
         for (Submission submission : submissions) {
             submissionService.hideDetails(submission, user);
         }

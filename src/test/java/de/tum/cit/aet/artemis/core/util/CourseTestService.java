@@ -1564,7 +1564,7 @@ public class CourseTestService {
     public void testGetAllCoursesForDashboardWithoutParticipations() throws Exception {
         List<Course> coursesCreated = courseUtilService.createEnrolledCoursesWithExercisesAndLecturesAndLectureUnits(userPrefix, false, false, NUMBER_OF_TUTORS);
         Course activeCourse = coursesCreated.getFirst();
-        for (Exercise exercise : exerciseRepo.findByCourseIds(Set.of(activeCourse.getId()))) {
+        for (Exercise exercise : exerciseRepo.findByCourseIdIn(Set.of(activeCourse.getId()))) {
             exercise.setGradingInstructions("Grading instructions for tutors");
             if (exercise instanceof TextExercise textExercise) {
                 textExercise.setExampleSolution("Example solution of the text exercise");

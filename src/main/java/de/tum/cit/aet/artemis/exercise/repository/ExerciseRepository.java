@@ -181,14 +181,18 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Long> findStartedQuizExerciseIdsForCourseOverview(@Param("quizExerciseIds") Set<Long> quizExerciseIds, @Param("studentId") long studentId,
             @Param("calculationTime") ZonedDateTime calculationTime);
 
+    // The dashboard already has the courses. Keep their ids, without repeating a course row per exercise.
+    @EntityGraph(attributePaths = "exerciseVariantGroup")
+    Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
+
     @Query("""
-            SELECT e
+            SELECT CASE WHEN eg.id IS NOT NULL THEN exam.course.id ELSE e.course.id END
             FROM Exercise e
-                LEFT JOIN FETCH e.course
-                LEFT JOIN FETCH e.exerciseVariantGroup
-            WHERE e.course.id IN :courseIds
+                LEFT JOIN e.exerciseGroup eg
+                LEFT JOIN eg.exam exam
+            WHERE e.id = :exerciseId
             """)
-    Set<Exercise> findByCourseIds(@Param("courseIds") Set<Long> courseIds);
+    Optional<Long> findCourseIdByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT e

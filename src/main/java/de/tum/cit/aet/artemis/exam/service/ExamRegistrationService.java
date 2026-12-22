@@ -242,7 +242,7 @@ public class ExamRegistrationService {
      * @return <code>true</code> if the user is registered for the exam, false if this is not the case or the exam does not exist
      */
     public boolean isCurrentUserRegisteredForExam(Long examId) {
-        return isUserRegisteredForExam(examId, userRepository.getUser().getId());
+        return isUserRegisteredForExam(examId, userRepository.getUserIdElseThrow());
     }
 
     /**
