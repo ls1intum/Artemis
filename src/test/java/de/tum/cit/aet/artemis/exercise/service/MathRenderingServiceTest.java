@@ -1,0 +1,71 @@
+package de.tum.cit.aet.artemis.exercise.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
+
+class MathRenderingServiceTest {
+
+    private static final Formula X = new Formula("x", false);
+
+    private MockRestServiceServer server;
+    private MathRenderingService service;
+
+    @BeforeEach
+    void setUp() {
+        var builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        service = new MathRenderingService(builder.build(), JsonObjectMapper.get(), "http://math:8080");
+    }
+
+    @Test
+    void render_deduplicatesAndRestoresOriginalOrder() {
+        server.expect(requestTo("http://math:8080/v1/render")).andExpect(content().json("""
+                {"theme":"dark","items":[{"id":0,"source":"x","display":false},{"id":1,"source":"x","display":true}]}
+                """, org.springframework.test.json.JsonCompareMode.STRICT)).andRespond(withSuccess("""
+                        {"rendererVersion":"ratex-0.1.16+fonts.1+svg.1","items":[{"id":1,"error":"UNSUPPORTED_COMMAND"},
+                        {"id":0,"svg":"<svg xmlns='http://www.w3.org/2000/svg'><path d='M1 0L2 3'/></svg>","widthEm":1,"heightEm":1,"depthEm":0.2}]}
+                        """, MediaType.APPLICATION_JSON));
+        var results = service.render(List.of(X, new Formula("x", true), X), true);
+        assertThat(results.getFirst().svg()).contains("<path");
+        assertThat(results.get(1).error()).isEqualTo("UNSUPPORTED_COMMAND");
+        assertThat(results.getLast()).isEqualTo(results.getFirst());
+        server.verify();
+    }
+
+    @Test
+    void render_skipsEmptyAndOversizedInput() {
+        assertThat(service.render(List.of(), true)).isEmpty();
+        assertThat(service.render(List.of(new Formula("ä".repeat(4097), false)), false).getFirst().error()).isEqualTo("LIMIT");
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "[]", "[{\"id\":2,\"error\":\"LIMIT\"}]", "[{\"id\":0,\"error\":\"LIMIT\"},{\"id\":0,\"error\":\"LIMIT\"}]",
+            "[{\"id\":0,\"svg\":\"<svg/>\",\"widthEm\":0,\"heightEm\":1,\"depthEm\":0}]", "[{\"id\":0,\"svg\":\"<script/>\",\"widthEm\":1,\"heightEm\":1,\"depthEm\":0}]" })
+    void render_rejectsBrokenResponses(String items) {
+        server.expect(requestTo("http://math:8080/v1/render")).andRespond(withSuccess("{\"rendererVersion\":\"ratex-0.1.16+fonts.1+svg.1\",\"items\":" + items + "}", MediaType.APPLICATION_JSON));
+        assertThat(service.render(List.of(X), false).getFirst().error()).isEqualTo("UNAVAILABLE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "<script/>", "<path onclick='alert(1)'/>", "<path style='color:red'/>", "<use href='a'/>", "<path fill='url(http://example.org)'/>",
+            "<path d='NaN'/>", "<image/>", "<!DOCTYPE svg>", "<path d='M0 0'/> </svg><svg>" })
+    void rejectsActiveOrInvalidGeometry(String body) {
+        assertThat(MathSvgValidator.valid("<svg xmlns='http://www.w3.org/2000/svg'>" + body + "</svg>")).isFalse();
+    }
+}

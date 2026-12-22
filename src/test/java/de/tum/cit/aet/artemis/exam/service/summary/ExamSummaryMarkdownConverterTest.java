@@ -355,6 +355,6 @@ class ExamSummaryMarkdownConverterTest {
     @Test
     void convert_multilineAligned_preservesSource() {
         String body = "\\begin{aligned}\na &= b+c \\\\\nd &= e\n\\end{aligned}";
-        assertThat(contentOfFirstParagraph(convert("$$\n" + body + "\n$$"))).containsExactly(new FormulaDTO(body, true));
+        assertThat(contentOfFirstParagraph(convert("$$\n" + body + "\n$$"))).containsExactly(new FormulaDTO(body, true, null));
     }
 }

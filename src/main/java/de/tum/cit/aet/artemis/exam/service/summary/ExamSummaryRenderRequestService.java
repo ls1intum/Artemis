@@ -12,6 +12,7 @@ import java.util.ResourceBundle;
 import java.util.TimeZone;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -21,6 +22,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
@@ -32,7 +34,10 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSu
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryRenderRequestDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryRenderRequestDTO.MathSizeDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
+import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.exercise.service.MathRenderingService;
 
 /**
  * Builds the request for the exam PDF renderer service from a document and writes it as JSON.
@@ -62,7 +67,14 @@ public class ExamSummaryRenderRequestService {
 
     private final List<String> labelKeys;
 
-    public ExamSummaryRenderRequestService(MessageSource messageSource, JsonMapper jsonMapper) {
+    private final MathRenderingService mathRenderingService;
+
+    private final boolean renderMath;
+
+    public ExamSummaryRenderRequestService(MessageSource messageSource, JsonMapper jsonMapper, MathRenderingService mathRenderingService,
+            @Value("${artemis.math-renderer.pdf-enabled:false}") boolean renderMath) {
+        this.mathRenderingService = mathRenderingService;
+        this.renderMath = renderMath;
         this.messageSource = messageSource;
         this.jsonMapper = jsonMapper.rebuild().withConfigOverride(Instant.class, override -> override.setFormat(LOCAL_TIMESTAMP)).build();
         this.labelKeys = ResourceBundle.getBundle("i18n.messages", Locale.ENGLISH).keySet().stream().filter(key -> key.startsWith(LABEL_PREFIX)).sorted().toList();
@@ -83,9 +95,25 @@ public class ExamSummaryRenderRequestService {
             labels.put(key.substring(LABEL_PREFIX.length()), messageSource.getMessage(key, null, key, locale));
         }
         // the markdown texts add the pictures they refer to
-        var markdown = markdownOf(document, pictures);
-        return new ExamSummaryRenderRequestDTO(ExamSummaryRenderRequestDTO.SCHEMA_VERSION, document.meta().generatedAt().getEpochSecond(), contentHash, labels, document, markdown,
-                pictures.images());
+        var formulas = new LinkedHashMap<Formula, String>();
+        var markdown = markdownOf(document, pictures, renderMath ? formulas : null);
+        var images = new LinkedHashMap<>(pictures.images());
+        var sizes = new LinkedHashMap<String, MathSizeDTO>();
+        if (!formulas.isEmpty()) {
+            var results = mathRenderingService.render(List.copyOf(formulas.keySet()), false).iterator();
+            for (String key : formulas.values()) {
+                var result = results.next();
+                if ("UNAVAILABLE".equals(result.error())) {
+                    throw new ServiceUnavailableException("Math rendering is temporarily unavailable", 5);
+                }
+                if (result.svg() != null) {
+                    images.put(key, result.svg());
+                    sizes.put(key, new MathSizeDTO(result.widthEm(), result.heightEm(), result.depthEm()));
+                }
+            }
+        }
+        int version = formulas.isEmpty() ? 2 : ExamSummaryRenderRequestDTO.SCHEMA_VERSION;
+        return new ExamSummaryRenderRequestDTO(version, document.meta().generatedAt().getEpochSecond(), contentHash, labels, document, markdown, images, sizes);
     }
 
     /**
@@ -96,15 +124,19 @@ public class ExamSummaryRenderRequestService {
      */
     public byte[] toJson(ExamSummaryRenderRequestDTO request) {
         var timeZone = TimeZone.getTimeZone(ZoneId.of(request.document().meta().timeZone()));
-        return jsonMapper.writer().with(timeZone).writeValueAsBytes(request);
+        byte[] json = jsonMapper.writer().with(timeZone).writeValueAsBytes(request);
+        if (json.length > 32 * 1024 * 1024) {
+            throw new IllegalArgumentException("Exam PDF request exceeds the renderer limit");
+        }
+        return json;
     }
 
-    private static Map<String, ExamSummaryMarkdownDTO> markdownOf(ExamSummaryDocumentDTO document, ExamSummaryPictures pictures) {
-        var plain = new ExamSummaryMarkdownContext(pictures);
+    private static Map<String, ExamSummaryMarkdownDTO> markdownOf(ExamSummaryDocumentDTO document, ExamSummaryPictures pictures, @Nullable Map<Formula, String> formulas) {
+        var plain = new ExamSummaryMarkdownContext(pictures, null, null, formulas);
         var markdown = new LinkedHashMap<String, ExamSummaryMarkdownDTO>();
         for (ExerciseSummaryDTO exercise : document.exercises()) {
             String prefix = "e" + exercise.exerciseId();
-            put(markdown, prefix + ".problem", exercise.problemStatement(), new ExamSummaryMarkdownContext(pictures, testResultsOf(exercise), null));
+            put(markdown, prefix + ".problem", exercise.problemStatement(), new ExamSummaryMarkdownContext(pictures, testResultsOf(exercise), null, formulas));
             if (exercise.submission() instanceof QuizSubmissionDetailsDTO quiz) {
                 List<QuizAnswerDTO> answers = quiz.answers();
                 for (int i = 0; i < answers.size(); i++) {
@@ -142,7 +174,7 @@ public class ExamSummaryRenderRequestService {
             case ShortAnswerAnswerDTO sa -> {
                 var spots = new HashMap<Integer, String>();
                 sa.spots().forEach(spot -> spots.put(spot.spotNumber(), spot.submittedText()));
-                putTexts(markdown, prefix, sa.text(), sa.hint(), sa.explanation(), new ExamSummaryMarkdownContext(context.pictures(), null, spots), context);
+                putTexts(markdown, prefix, sa.text(), sa.hint(), sa.explanation(), new ExamSummaryMarkdownContext(context.pictures(), null, spots, context.formulas()), context);
             }
             case DragAndDropAnswerDTO dnd -> putTexts(markdown, prefix, dnd.text(), dnd.hint(), dnd.explanation(), context, context);
         }

@@ -180,13 +180,15 @@ public record ExamSummaryMarkdownDTO(List<BlockDTO> blocks, @Nullable Truncation
     }
 
     /**
-     * The renderer prints the source of the formula. Typesetting it is a decision of its own, see the issue.
+     * The source also serves as the alternative text for accessible PDF output.
+     *
+     * @param key optional reference to a document-local formula image
      *
      * @param source  the LaTeX source
      * @param display whether the formula stands on a line of its own
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record FormulaDTO(String source, boolean display) implements InlineDTO {
+    public record FormulaDTO(String source, boolean display, @Nullable String key) implements InlineDTO {
     }
 
     /** A line break inside a paragraph. */

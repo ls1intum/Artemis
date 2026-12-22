@@ -2,6 +2,11 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,6 +15,11 @@ import java.nio.file.Path;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.exercise.service.MathRenderingService;
+import de.tum.cit.aet.artemis.exercise.service.MathRenderingService.Outcome;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -73,6 +83,27 @@ class ExamSummaryRenderRequestContractTest extends AbstractSpringIntegrationInde
         assertThat(german.labels()).containsEntry("title", "Klausur\u00FCbersicht");
         assertThat(german.labels().keySet()).isEqualTo(english.labels().keySet());
         assertThat(german.labels().values()).noneMatch(value -> value.startsWith("exam.summaryPdf."));
+    }
+
+    @Autowired
+    private MessageSource messages;
+
+    @Test
+    void pdf_rendersVisibleMathOnlyAndKeepsPicturesAndContentHash() {
+        var math = mock(MathRenderingService.class);
+        var writer = new ExamSummaryRenderRequestService(messages, jsonMapper, math, true);
+        String svg = "<svg xmlns='http://www.w3.org/2000/svg'><path d='M1 0L2 3'/></svg>";
+        var formulas = List.of(new Formula("O(n \\log n)", false), new Formula("\\sum_{i=1}^{n} x_i", true));
+        when(math.render(formulas, false)).thenReturn(List.of(new Outcome(svg, 1, 2, 0.3, null), new Outcome(null, 0, 0, 0, "LIMIT")));
+        var pictures = ExamSummarySampleDocument.pictures();
+        var request = writer.build(ExamSummarySampleDocument.create(), "hash", pictures);
+        assertThat(request.schemaVersion()).isEqualTo(3);
+        assertThat(request.contentHash()).isEqualTo("hash");
+        assertThat(request.images()).containsAllEntriesOf(pictures.images()).containsEntry("math-0", svg).doesNotContainKey("math-1");
+        assertThat(request.math().get("math-0").depthEm()).isEqualTo(0.3);
+        assertThat(pictures.images()).doesNotContainKey("math-0");
+        when(math.render(formulas, false)).thenReturn(List.of(new Outcome(null, 0, 0, 0, "UNAVAILABLE")));
+        assertThatThrownBy(() -> writer.build(ExamSummarySampleDocument.create(), "hash", pictures)).isInstanceOf(ServiceUnavailableException.class);
     }
 
     private static ExamSummaryDocumentDTO withLanguage(String language) {

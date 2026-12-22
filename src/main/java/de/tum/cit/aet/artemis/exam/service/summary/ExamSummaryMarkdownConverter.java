@@ -420,7 +420,7 @@ final class ExamSummaryMarkdownConverter {
         for (Segment segment : MathFormulaExtractor.splitAtFormulas(withNul(text), formulas)) {
             switch (segment) {
                 case Segment.Text part -> inlines.add(new TextDTO(part.text()));
-                case Segment.FormulaAt part -> inlines.add(new FormulaDTO(part.formula().latex(), part.formula().displayMode()));
+                case Segment.FormulaAt part -> inlines.add(new FormulaDTO(part.formula().latex(), part.formula().displayMode(), context.register(part.formula())));
             }
         }
     }

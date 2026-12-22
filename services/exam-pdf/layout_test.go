@@ -218,6 +218,12 @@ func TestFormulaUsesItsOwnImageOrKeepsTheSource(t *testing.T) {
 			map[string]any{"type": "formula", "display": false, "key": "math-1", "source": "missingFormula"},
 		}}}}
 	})
+	structure := outputOf(t, "pdfinfo", "-struct-text", pdf)
+	for _, alt := range []string{"inlineFormula", "displayFormula"} {
+		if !strings.Contains(structure, "Figure [\""+alt+"\"]") {
+			t.Errorf("missing tagged formula with alt %s", alt)
+		}
+	}
 	text := outputOf(t, "pdftotext", pdf, "-")
 	if !strings.Contains(text, "missingFormula") || strings.Contains(text, "inlineFormula") || strings.Contains(text, "displayFormula") {
 		t.Errorf("wrong formula rendering in %s", text)

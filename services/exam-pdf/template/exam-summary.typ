@@ -107,12 +107,12 @@
   let math = req.at("math", default: (:))
   if key != none and key in images and key in math and type(images.at(key)) == str {
     let size = math.at(key)
-    layout(space => {
-      let scale = calc.min(1, space.width / (size.widthEm * 1em), 18cm / (size.heightEm * 1em))
+    box(layout(space => {
+      let scale = calc.min(1, space.width / (size.widthEm * text.size), 18cm / (size.heightEm * text.size))
       let eq = image(bytes(images.at(key)), format: "svg", alt: n.source, width: size.widthEm * scale * 1em)
       if n.display { box(width: 100%, align(center, eq)) }
       else { box(baseline: size.depthEm * scale * 1em, eq) }
-    })
+    }))
   } else {
     let delimiter = if n.display { "$$" } else { "$" }
     text(font: mono, size: 0.92em, fill: luma(40), raw(delimiter + breakable(str-of(n, "source")) + delimiter))
