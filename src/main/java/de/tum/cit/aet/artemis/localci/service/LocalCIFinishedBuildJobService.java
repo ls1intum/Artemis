@@ -13,9 +13,11 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildResult;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 /** Records a finished build job in the database and announces it to the build overview. */
@@ -45,7 +47,7 @@ public class LocalCIFinishedBuildJobService {
      */
     @Nullable
     BuildJob saveFinishedBuildJob(BuildJobQueueItem queueItem, BuildStatus buildStatus, @Nullable Result result) {
-        return saveFinishedBuildJob(queueItem, buildStatus, result, false, false);
+        return saveFinishedBuildJob(queueItem, buildStatus, result, false, null);
     }
 
     /**
@@ -55,14 +57,19 @@ public class LocalCIFinishedBuildJobService {
      * @param buildStatus the status of the build job
      * @param result      the result the job is linked to, or null if it is not linked to one
      * @param buildFailed whether the container failed to build
-     * @param cleanRun    whether the container's build script exited cleanly and reported no failed test
+     * @param report      the merged container report, or null if none was merged
      * @return the saved build job, or null if it could not be saved
      */
     @Nullable
-    BuildJob saveFinishedBuildJob(BuildJobQueueItem queueItem, BuildStatus buildStatus, @Nullable Result result, boolean buildFailed, boolean cleanRun) {
+    BuildJob saveFinishedBuildJob(BuildJobQueueItem queueItem, BuildStatus buildStatus, @Nullable Result result, boolean buildFailed, @Nullable BuildResult report) {
         try {
             BuildJob buildJob = new BuildJob(queueItem, buildStatus, result, buildFailed);
-            buildJob.setCleanRun(cleanRun);
+            if (report != null) {
+                buildJob.setCleanRun(Integer.valueOf(0).equals(report.buildScriptExitCode()) && report.jobs().stream().allMatch(job -> job.failedTests().isEmpty()));
+                if (buildJob.getRepositoryType() == RepositoryType.SOLUTION) {
+                    buildJob.setReportedRevisions(report.assignmentRepoCommitHash(), report.testsRepoCommitHash());
+                }
+            }
             buildJobRepository.findByBuildJobId(queueItem.id()).ifPresent(existingBuildJob -> buildJob.setId(existingBuildJob.getId()));
             BuildJob savedBuildJob = buildJobRepository.save(buildJob);
 

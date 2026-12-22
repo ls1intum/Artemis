@@ -397,6 +397,15 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
+    void updateAssessmentAfterComplaint_withoutAnyResult_returnsBadRequest() throws Exception {
+        ProgrammingSubmission submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, ParticipationFactory.generateProgrammingSubmission(true),
+                TEST_PREFIX + "student3");
+        var update = new ProgrammingAssessmentUpdateDTO(List.of(), null, null);
+        request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint", update, Result.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
     void updateAssessmentAfterComplaint_automaticAssessment_forbidden() throws Exception {
         programmingExercise.setAssessmentType(AssessmentType.AUTOMATIC);
         programmingExerciseRepository.save(programmingExercise);

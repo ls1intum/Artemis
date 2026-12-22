@@ -533,26 +533,33 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         ProgrammingSubmission completeSubmission = submissionOf(participation, "0000000000000000000000000000000000000006");
         ProgrammingSubmission openSubmission = submissionOf(participation, "0000000000000000000000000000000000000007");
 
-        // both containers of the first group merged and their jobs finished minutes ago, but nothing finalized the result;
+        // both containers of the first group merged and their jobs finished days ago, but nothing finalized the result;
         // the first container reported one of the exercise's test cases, so the finalized result carries a score
         String completeCommit = completeSubmission.getCommitHash();
         var passingJob = new LocalCIJobDTO(List.of(), List.of(new LocalCITestJobDTO("testClass[SortStrategy]", List.of())));
         BuildResult resultA = new BuildResult(null, completeCommit, completeCommit, true, ZonedDateTime.now(), List.of(passingJob), null, null, false, 0);
         Result aggregatedResult = programmingExerciseGradingService.appendContainerResult(participation, resultA, true, "container_a", null, null).result();
         saveFinishedJob(buildJobFor("sweep-0", "sweep", participation, completeCommit, "container_a"), BuildStatus.SUCCESSFUL, aggregatedResult,
-                ZonedDateTime.now().minusMinutes(5));
+                ZonedDateTime.now().minusDays(2).minusMinutes(5));
         BuildResult resultB = new BuildResult(null, completeCommit, completeCommit, true, ZonedDateTime.now(), List.of(), null, null, false, 0);
         Result aggregatedResultAgain = programmingExerciseGradingService.appendContainerResult(participation, resultB, false, "container_b", aggregatedResult.getId(), null)
                 .result();
         saveFinishedJob(buildJobFor("sweep-1", "sweep", participation, completeCommit, "container_b"), BuildStatus.SUCCESSFUL, aggregatedResultAgain,
-                ZonedDateTime.now().minusMinutes(4));
+                ZonedDateTime.now().minusDays(2).minusMinutes(4));
 
         // the second group's first container merged just as long ago, but its sibling is still queued
         String openCommit = openSubmission.getCommitHash();
         BuildResult openResult = new BuildResult(null, openCommit, openCommit, true, ZonedDateTime.now(), List.of(), null, null, false, 0);
         Result openAggregate = programmingExerciseGradingService.appendContainerResult(participation, openResult, false, "container_a", null, null).result();
-        saveFinishedJob(buildJobFor("open-0", "open", participation, openCommit, "container_a"), BuildStatus.SUCCESSFUL, openAggregate, ZonedDateTime.now().minusMinutes(5));
-        buildJobRepository.save(new BuildJob(buildJobFor("open-1", "open", participation, openCommit, "container_b"), BuildStatus.QUEUED, null));
+        saveFinishedJob(buildJobFor("open-0", "open", participation, openCommit, "container_a"), BuildStatus.SUCCESSFUL, openAggregate,
+                ZonedDateTime.now().minusDays(2).minusMinutes(5));
+        saveGroupJob("open-1", "open", participation, openCommit, BuildStatus.QUEUED, null, false, ZonedDateTime.now().minusDays(2), 0);
+
+        ZonedDateTime retentionCutoff = ZonedDateTime.now().minusDays(1);
+        List<Long> completeJobIds = buildJobRepository.findAllByBuildGroupId("sweep").stream().map(BuildJob::getId).toList();
+        List<Long> openJobIds = buildJobRepository.findAllByBuildGroupId("open").stream().map(BuildJob::getId).toList();
+        assertThat(buildJobRepository.findAllIdsBeforeDate(retentionCutoff)).as("cleanup retains every sibling until recovery").doesNotContainAnyElementsOf(completeJobIds)
+                .doesNotContainAnyElementsOf(openJobIds);
 
         assertThat(sweep()).as("one complete group with an in-progress result").isEqualTo(1);
 
@@ -561,6 +568,7 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
                 .isBefore(ZonedDateTime.now().minusMinutes(3));
         assertThat(finalizedResult.getScore()).as("scored over the merged feedback").isGreaterThan(0.0);
         assertThat(resultRepository.findById(openAggregate.getId()).orElseThrow().getCompletionDate()).as("a group with a queued container is not complete").isNull();
+        assertThat(buildJobRepository.findAllIdsBeforeDate(retentionCutoff)).containsAll(completeJobIds).doesNotContainAnyElementsOf(openJobIds);
         assertThat(sweep()).as("nothing left to finalize").isZero();
     }
 
@@ -953,7 +961,7 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         saveGroupJob("candidate-running-0", "candidate-running", participation, commitHash, BuildStatus.SUCCESSFUL, runningResult, false, now.minusMinutes(30), 0);
         saveGroupJob("candidate-running-1", "candidate-running", participation, commitHash, BuildStatus.BUILDING, null, false, now.minusMinutes(30), 0);
 
-        List<String> candidates = buildJobRepository.findBuildGroupsWithResultInProgressAndNoRunningJob(LocalCIBuildGroupService.FINISHED_BUILD_STATUSES, now.minusHours(1), now,
+        List<String> candidates = buildJobRepository.findBuildGroupsWithResultInProgressAndNoRunningJob(LocalCIBuildGroupService.FINISHED_BUILD_STATUSES, now,
                 PageRequest.of(0, 50));
 
         assertThat(candidates).containsSubsequence("candidate-older", "candidate-newer").doesNotContain("candidate-running");
@@ -1265,6 +1273,7 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
 
     private void saveFinishedJob(BuildJobQueueItem queueItem, BuildStatus buildStatus, Result result, ZonedDateTime completionDate) {
         BuildJob buildJob = new BuildJob(queueItem, buildStatus, result);
+        buildJob.setBuildSubmissionDate(completionDate.minusMinutes(1));
         buildJob.setBuildCompletionDate(completionDate);
         buildJobRepository.save(buildJob);
     }

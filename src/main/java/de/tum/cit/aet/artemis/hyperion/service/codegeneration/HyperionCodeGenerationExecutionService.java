@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionConsistencyCheckService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionProgrammingExerciseContextRendererService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionReviewCommentContextRendererService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -161,6 +162,8 @@ public class HyperionCodeGenerationExecutionService {
 
     private final FinishedResultRepository finishedResultRepository;
 
+    private final BuildJobRepository buildJobRepository;
+
     private final ContinuousIntegrationTriggerService continuousIntegrationTriggerService;
 
     private final ProgrammingExerciseParticipationService programmingExerciseParticipationService;
@@ -178,12 +181,12 @@ public class HyperionCodeGenerationExecutionService {
     public HyperionCodeGenerationExecutionService(@Value("${artemis.version-control.default-branch:main}") String defaultBranch, GitService gitService,
             RepositoryService repositoryService, SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository,
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository, ProgrammingSubmissionRepository programmingSubmissionRepository,
-            BuildLogEntryService buildLogEntryService, FinishedResultRepository finishedResultRepository, ContinuousIntegrationTriggerService continuousIntegrationTriggerService,
-            ProgrammingExerciseParticipationService programmingExerciseParticipationService, HyperionProgrammingExerciseContextRendererService repositoryStructureService,
-            HyperionSolutionRepositoryService solutionStrategy, HyperionTemplateRepositoryService templateStrategy, HyperionTestRepositoryService testStrategy,
-            ProgrammingSubmissionService programmingSubmissionService, HyperionConsistencyCheckService consistencyCheckService,
-            HyperionReviewCommentContextRendererService reviewCommentContextRendererService, ExerciseVersionService exerciseVersionService,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, GenerationLiveSaveService liveSaves) {
+            BuildLogEntryService buildLogEntryService, FinishedResultRepository finishedResultRepository, BuildJobRepository buildJobRepository,
+            ContinuousIntegrationTriggerService continuousIntegrationTriggerService, ProgrammingExerciseParticipationService programmingExerciseParticipationService,
+            HyperionProgrammingExerciseContextRendererService repositoryStructureService, HyperionSolutionRepositoryService solutionStrategy,
+            HyperionTemplateRepositoryService templateStrategy, HyperionTestRepositoryService testStrategy, ProgrammingSubmissionService programmingSubmissionService,
+            HyperionConsistencyCheckService consistencyCheckService, HyperionReviewCommentContextRendererService reviewCommentContextRendererService,
+            ExerciseVersionService exerciseVersionService, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, GenerationLiveSaveService liveSaves) {
         this.liveSaves = liveSaves;
         this.defaultBranch = defaultBranch;
         this.gitService = gitService;
@@ -193,6 +196,7 @@ public class HyperionCodeGenerationExecutionService {
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.buildLogEntryService = buildLogEntryService;
         this.finishedResultRepository = finishedResultRepository;
+        this.buildJobRepository = buildJobRepository;
         this.continuousIntegrationTriggerService = continuousIntegrationTriggerService;
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.repositoryStructureService = repositoryStructureService;
@@ -835,8 +839,10 @@ public class HyperionCodeGenerationExecutionService {
             return false;
         }
         return switch (repositoryType) {
-            case TEMPLATE -> isExactScore(result, 0.0) && result.getTestCaseCount() != null && result.getTestCaseCount() > 0;
-            case SOLUTION -> isExactScore(result, 100.0);
+            // A working template should fail its tests. Its success flag cannot distinguish that from a lost container.
+            case TEMPLATE -> isExactScore(result, 0.0) && result.getTestCaseCount() != null && result.getTestCaseCount() > 0
+                    && buildJobRepository.findResultIdsOfBuildGroupsWithFailedContainer(List.of(result.getId())).isEmpty();
+            case SOLUTION -> isExactScore(result, 100.0) && Boolean.TRUE.equals(result.isSuccessful());
             case TESTS -> Boolean.TRUE.equals(result.isSuccessful());
             default -> false;
         };

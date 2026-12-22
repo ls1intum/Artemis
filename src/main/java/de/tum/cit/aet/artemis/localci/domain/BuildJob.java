@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -78,6 +79,17 @@ public class BuildJob extends DomainObject {
 
     @Column(name = "commit_hash")
     private String commitHash;
+
+    // The trigger commit identifies at most one repository. A recovered solution build needs both reported revisions.
+    @JsonIgnore
+    @Nullable
+    @Column(name = "reported_solution_commit_hash")
+    private String reportedSolutionCommitHash;
+
+    @JsonIgnore
+    @Nullable
+    @Column(name = "reported_tests_commit_hash")
+    private String reportedTestsCommitHash;
 
     @Column(name = "retry_count")
     private int retryCount;
@@ -278,6 +290,22 @@ public class BuildJob extends DomainObject {
 
     public void setCommitHash(String commitHash) {
         this.commitHash = commitHash;
+    }
+
+    @Nullable
+    public String getReportedSolutionCommitHash() {
+        return reportedSolutionCommitHash;
+    }
+
+    @Nullable
+    public String getReportedTestsCommitHash() {
+        return reportedTestsCommitHash;
+    }
+
+    public void setReportedRevisions(@Nullable String solutionCommitHash, @Nullable String testsCommitHash) {
+        // Never truncate an invalid agent report to a potentially valid revision, or let it prevent saving the job.
+        this.reportedSolutionCommitHash = solutionCommitHash != null && solutionCommitHash.length() <= 64 ? solutionCommitHash : null;
+        this.reportedTestsCommitHash = testsCommitHash != null && testsCommitHash.length() <= 64 ? testsCommitHash : null;
     }
 
     public int getRetryCount() {

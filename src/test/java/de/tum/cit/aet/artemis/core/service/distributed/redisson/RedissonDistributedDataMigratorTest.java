@@ -348,20 +348,22 @@ class RedissonDistributedDataMigratorTest {
         redissonClient.getQueue(keyFor(2, "buildResultQueue")).add("result-1");
         redissonClient.getQueue(keyFor(2, "deferredBuildResultQueue")).add("result-2");
         redissonClient.getMap(keyFor(2, "features")).put("Science", Boolean.FALSE);
-        // the maps the live Iris services read when a Pyris callback of a run in flight arrives
-        List<String> irisMaps = List.of("pyris-job-map-v2", "pyris-chat-job-client-id-map", "pyris-chat-material-version-map", "pyris-global-search-material-version-map");
-        for (String irisMap : irisMaps) {
-            redissonClient.getMapCache(keyFor(2, irisMap)).put("run-1", irisMap + "-value", 1, TimeUnit.HOURS);
+        // Iris callbacks and the retained Hyperion replay data have no durable fallback.
+        List<String> expiringMaps = List.of("pyris-job-map-v2", "pyris-chat-job-client-id-map", "pyris-chat-material-version-map", "pyris-global-search-material-version-map",
+                "hyperion-exercise-generation-artifacts", "hyperion-exercise-generation-transcripts", "hyperion-exercise-generation-file-changes",
+                "hyperion-exercise-generation-usage");
+        for (String mapName : expiringMaps) {
+            redissonClient.getMapCache(keyFor(2, mapName)).put("run-1", mapName + "-value", 1, TimeUnit.HOURS);
         }
 
         migrationServiceFor(3).migrateToCurrentVersion();
 
         assertThat(redissonClient.getMap(keyFor(3, "features")).get("Science")).isEqualTo(Boolean.FALSE);
-        for (String irisMap : irisMaps) {
-            RMapCache<Object, Object> migrated = redissonClient.getMapCache(keyFor(3, irisMap));
-            assertThat(migrated.get("run-1")).as(irisMap).isEqualTo(irisMap + "-value");
+        for (String mapName : expiringMaps) {
+            RMapCache<Object, Object> migrated = redissonClient.getMapCache(keyFor(3, mapName));
+            assertThat(migrated.get("run-1")).as(mapName).isEqualTo(mapName + "-value");
             // carried over with the lifetime it had left, so an abandoned run still expires
-            assertThat(migrated.remainTimeToLive("run-1")).as(irisMap).isPositive().isLessThanOrEqualTo(Duration.ofHours(1).toMillis());
+            assertThat(migrated.remainTimeToLive("run-1")).as(mapName).isPositive().isLessThanOrEqualTo(Duration.ofHours(1).toMillis());
         }
         assertThat(redissonClient.getPriorityQueue(keyFor(3, "buildJobQueue"))).isEmpty();
         assertThat(redissonClient.getMap(keyFor(3, "processingJobs"))).isEmpty();

@@ -100,7 +100,6 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
      * left the retry window, so groups still waiting for a retry do not keep them out of the page.
      *
      * @param finishedStatuses the statuses in which a job counts as finished
-     * @param submittedSince   only groups submitted at or after this date
      * @param completedBefore  only groups with a linked job that finished before this date
      * @param pageable         limits the number of groups
      * @return the ids of the build groups, oldest first
@@ -112,7 +111,6 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
                 AND b.result IS NOT NULL
                 AND b.result.completionDate IS NULL
                 AND b.result.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
-                AND b.buildSubmissionDate >= :submittedSince
                 AND b.buildCompletionDate < :completedBefore
                 AND NOT EXISTS (
                     SELECT o
@@ -121,10 +119,10 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
                         AND o.buildStatus NOT IN :finishedStatuses
                         AND o.buildStatus <> de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.MISSING)
             GROUP BY b.buildGroupId
-            ORDER BY MIN(b.buildSubmissionDate) ASC
+            ORDER BY MIN(b.buildSubmissionDate) ASC, b.buildGroupId ASC
             """)
     List<String> findBuildGroupsWithResultInProgressAndNoRunningJob(@Param("finishedStatuses") Collection<BuildStatus> finishedStatuses,
-            @Param("submittedSince") ZonedDateTime submittedSince, @Param("completedBefore") ZonedDateTime completedBefore, Pageable pageable);
+            @Param("completedBefore") ZonedDateTime completedBefore, Pageable pageable);
 
     /**
      * Finds the exercise of a build group, which all of its jobs share.
@@ -262,6 +260,19 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     void relinkJobsOfResult(@Param("resultId") long resultId, @Param("newResult") Result newResult);
 
     /**
+     * Commits the new job links only if the aggregate is deleted. Otherwise the next finalization finds it through the original links.
+     *
+     * @param aggregateId     the aggregate to replace
+     * @param assessment      the assessment that received its feedback
+     * @param deleteAggregate deletes the aggregate and its dependent data
+     */
+    @Transactional
+    default void relinkJobsAndDeleteAggregate(long aggregateId, Result assessment, Runnable deleteAggregate) {
+        relinkJobsOfResult(aggregateId, assessment);
+        deleteAggregate.run();
+    }
+
+    /**
      * Checks whether a job of the participation that builds the given commit was submitted after the given date. A null
      * commit matches the jobs triggered without one, such as a solution build after a push to an auxiliary repository.
      *
@@ -298,7 +309,8 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     List<BuildJob> findWithDataByBuildGroupId(String buildGroupId);
 
     /**
-     * Retrieves all build job ids that were submitted before the given date.
+     * Retrieves expired jobs except those of groups whose automatic result is still in progress. Keep even the
+     * unlinked siblings since the sweep needs the whole group to distinguish a complete build from a lost container.
      *
      * @param date the date before which build jobs should be deleted
      * @return a set of ids of build jobs submitted before the date
@@ -307,6 +319,13 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             SELECT b.id
             FROM BuildJob b
             WHERE b.buildSubmissionDate < :date
+                AND NOT EXISTS (
+                    SELECT sibling.id
+                    FROM BuildJob sibling
+                        JOIN sibling.result r
+                    WHERE sibling.buildGroupId = b.buildGroupId
+                        AND r.completionDate IS NULL
+                        AND r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC)
             """)
     Set<Long> findAllIdsBeforeDate(@Param("date") ZonedDateTime date);
 

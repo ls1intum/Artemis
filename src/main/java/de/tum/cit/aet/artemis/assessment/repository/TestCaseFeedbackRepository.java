@@ -114,6 +114,21 @@ public interface TestCaseFeedbackRepository extends ArtemisJpaRepository<TestCas
     void deleteByResultId(@Param("resultId") long resultId);
 
     /**
+     * Appends a container's feedback, replacing earlier reports in the same transaction so a failed insert preserves them.
+     *
+     * @param resultId            the aggregate receiving the feedback
+     * @param replacedTestCaseIds test cases whose earlier reports must be removed
+     * @param feedbacks           new and replacement reports for the aggregate
+     */
+    @Transactional
+    default void appendContainerFeedback(long resultId, Set<Long> replacedTestCaseIds, Collection<TestCaseFeedback> feedbacks) {
+        if (!replacedTestCaseIds.isEmpty()) {
+            deleteByResultIdAndTestCaseIdIn(resultId, replacedTestCaseIds);
+        }
+        saveAll(feedbacks);
+    }
+
+    /**
      * Deletes the feedback a result carries for the given test cases.
      *
      * @param resultId    the id of the result

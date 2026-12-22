@@ -111,7 +111,10 @@ public class ProgrammingAssessmentResource extends AssessmentResource {
         // The result the complaint is about, not the latest one: a rebuild of the submission adds an automatic result that
         // stays the latest while its build is running. Without a complaint the latest result is passed, which the check
         // in the service then rejects.
-        Result complainedResult = Objects.requireNonNullElseGet(programmingSubmission.getResultWithComplaint(), programmingSubmission::getLatestResult);
+        Result complainedResult = programmingSubmission.getResultWithComplaint();
+        if (complainedResult == null) {
+            complainedResult = programmingSubmission.getLatestResult();
+        }
         if (complainedResult != null) {
             complainedResult.setSubmission(programmingSubmission);
         }

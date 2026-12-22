@@ -134,7 +134,12 @@ public final class DistributedDataSchema {
     public static final List<CarriedOverStructure> V2_TO_V3_STRUCTURES = List.of(new CarriedOverStructure("features", StructureKind.MAP),
             new CarriedOverStructure("pyris-job-map-v2", StructureKind.EXPIRING_MAP), new CarriedOverStructure("pyris-chat-job-client-id-map", StructureKind.EXPIRING_MAP),
             new CarriedOverStructure("pyris-chat-material-version-map", StructureKind.EXPIRING_MAP),
-            new CarriedOverStructure("pyris-global-search-material-version-map", StructureKind.EXPIRING_MAP));
+            new CarriedOverStructure("pyris-global-search-material-version-map", StructureKind.EXPIRING_MAP),
+            // Completed Hyperion runs can still hold unsaved work. These replay maps have the same wire format in v2 and v3.
+            new CarriedOverStructure("hyperion-exercise-generation-artifacts", StructureKind.EXPIRING_MAP),
+            new CarriedOverStructure("hyperion-exercise-generation-transcripts", StructureKind.EXPIRING_MAP),
+            new CarriedOverStructure("hyperion-exercise-generation-file-changes", StructureKind.EXPIRING_MAP),
+            new CarriedOverStructure("hyperion-exercise-generation-usage", StructureKind.EXPIRING_MAP));
 
     private DistributedDataSchema() {
     }

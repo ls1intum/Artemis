@@ -1341,10 +1341,11 @@ public class ParticipationService {
             buildFailed = progSubmission.isBuildFailed();
         }
 
+        // A draft manual assessment still needs the instructor's confirmation before a rebuild, even while a new build is running.
         Boolean lastResultIsManual = null;
         if (latestSubmission != null && !latestSubmission.getResults().isEmpty()) {
-            Result latestResult = latestSubmission.getResults().stream().filter(r -> r.getId() != null && r.getCompletionDate() != null)
-                    .max(Comparator.comparingLong(DomainObject::getId)).orElse(null);
+            Result latestResult = latestSubmission.getResults().stream().filter(r -> r.getId() != null && !r.isBuildInProgress()).max(Comparator.comparingLong(DomainObject::getId))
+                    .orElse(null);
             if (latestResult != null && latestResult.getAssessmentType() != null) {
                 lastResultIsManual = latestResult.getAssessmentType() != AssessmentType.AUTOMATIC && latestResult.getAssessmentType() != AssessmentType.AUTOMATIC_ATHENA;
             }

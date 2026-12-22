@@ -97,10 +97,10 @@ public class BuildLogEntryService {
      */
     public List<BuildLogEntry> saveBuildLogs(List<BuildLogEntry> buildLogs, ProgrammingSubmission programmingSubmission, Result result) {
         ZonedDateTime retentionTime = result.getCompletionDate() != null ? result.getCompletionDate() : programmingSubmission.getSubmissionDate();
-        return saveBuildLogs(buildLogs, programmingSubmission, result, retentionTime);
+        return saveBuildLogs(buildLogs, programmingSubmission, result, retentionTime).orElseGet(List::of);
     }
 
-    private List<BuildLogEntry> saveBuildLogs(List<BuildLogEntry> buildLogs, ProgrammingSubmission programmingSubmission, Result result, ZonedDateTime retentionTime) {
+    private Optional<List<BuildLogEntry>> saveBuildLogs(List<BuildLogEntry> buildLogs, ProgrammingSubmission programmingSubmission, Result result, ZonedDateTime retentionTime) {
         List<BuildLogEntry> stored;
         try {
             stored = failedBuildLogService.saveBuildLogs(exerciseIdOf(programmingSubmission), programmingSubmission.getId(), result.getId(), retentionTime, buildLogs);
@@ -109,13 +109,13 @@ public class BuildLogEntryService {
             // A build result must not fail because its logs could not be written, and the rows below are deliberately left alone: a submission that still has them keeps
             // showing the logs of its previous build, which is more use than the nothing it would otherwise be left with.
             log.error("Could not store the build logs of submission {}; any rows it still has are kept", programmingSubmission.getId(), e);
-            return List.of();
+            return Optional.empty();
         }
 
         // Only now that the result file exists. Rows of a build that predates the file store are removed rather than left behind, so that a submission is never represented in
         // both stores and the read below never has to decide which of the two is newer. Once the table has drained this is a delete that matches nothing.
         buildLogEntryRepository.deleteByProgrammingSubmissionId(programmingSubmission.getId());
-        return stored;
+        return Optional.of(stored);
     }
 
     /**
@@ -152,26 +152,25 @@ public class BuildLogEntryService {
     }
 
     /**
-     * Moves the logs of a multi-container build from its aggregated result to the tutor's assessment its feedback was
-     * merged into, before the aggregate is deleted.
+     * Copies the logs of a multi-container build to the tutor's assessment. The caller removes the source after the
+     * aggregate has been deleted, so that a failed merge can be retried.
      *
      * @param programmingSubmission submission shared by the aggregate and the assessment
-     * @param aggregatedResult      the aggregated result of the build, whose file is removed
+     * @param aggregatedResult      the aggregated result of the build
      * @param manualResult          the assessment the build's feedback was merged into
      * @param buildFailed           whether a container of the build failed to build
+     * @return false if the assessment's file could not be written, true if it was written or no transfer was needed
+     * @throws UncheckedIOException if the source file could not be read
      */
-    public void moveContainerBuildLogs(ProgrammingSubmission programmingSubmission, Result aggregatedResult, Result manualResult, boolean buildFailed) {
-        long exerciseId = aggregatedResult.getExerciseId();
-        if (buildFailed) {
-            // retained from this build's completion, which the assessment's own dates do not reflect
-            ZonedDateTime retentionTime = aggregatedResult.getCompletionDate() != null ? aggregatedResult.getCompletionDate() : ZonedDateTime.now(ZoneId.systemDefault());
-            failedBuildLogService.getBuildLogs(exerciseId, programmingSubmission.getId(), aggregatedResult.getId())
-                    .ifPresent(buildLogs -> saveBuildLogs(buildLogs, programmingSubmission, manualResult, retentionTime));
-        }
-        else {
+    public boolean copyContainerBuildLogs(ProgrammingSubmission programmingSubmission, Result aggregatedResult, Result manualResult, boolean buildFailed) {
+        if (!buildFailed) {
             deleteBuildLogsOfSucceededResult(programmingSubmission, manualResult);
+            return true;
         }
-        failedBuildLogService.deleteBuildLogs(exerciseId, programmingSubmission.getId(), aggregatedResult.getId());
+        // Retain from this build's completion, which the assessment's own dates do not reflect.
+        ZonedDateTime retentionTime = aggregatedResult.getCompletionDate() != null ? aggregatedResult.getCompletionDate() : ZonedDateTime.now(ZoneId.systemDefault());
+        var logs = failedBuildLogService.readBuildLogsForUpdate(aggregatedResult.getExerciseId(), programmingSubmission.getId(), aggregatedResult.getId());
+        return logs.isEmpty() || saveBuildLogs(logs.get(), programmingSubmission, manualResult, retentionTime).isPresent();
     }
 
     /**

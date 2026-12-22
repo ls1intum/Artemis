@@ -237,11 +237,15 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
         var requestedParticipation = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK,
                 ProgrammingExerciseStudentParticipation.class);
+        Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
         if (expectLastCreatedResult) {
-            Set<Result> results = participationUtilService.getResultsForParticipation(requestedParticipation);
-            assertThat(results).hasSize(1);
-            var requestedResult = results.iterator().next();
-            assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
+            assertThat(results).singleElement().satisfies(requestedResult -> {
+                assertThat(requestedResult.getId()).isEqualTo(result.getId());
+                assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
+            });
+        }
+        else {
+            assertThat(results).isEmpty();
         }
     }
 

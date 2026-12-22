@@ -566,7 +566,7 @@ public class ProgrammingExerciseFeedbackCreationService {
      * deactivates the active ones that no container reported, and broadcasts the change. Where test discovery is
      * coordinated with Hyperion (see {@link #extractTestCasesFromResultAndBroadcastUpdates(BuildResultNotification, ProgrammingExercise, boolean)}),
      * it runs only for a build of the current revisions and completes the synchronization a save expects; a build whose
-     * revisions are unknown, as when the sweep finalizes it, then leaves the test cases as they are.
+     * revisions are unknown or inconsistent then leaves the test cases as they are.
      *
      * @param presentTestCaseNames the names of the test cases the merged build result reported
      * @param exercise             the solution's programming exercise

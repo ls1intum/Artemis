@@ -56,8 +56,10 @@ public class LocalCIBuildGroupService {
 
     private static final int COMPLETED_GROUPS_PER_SWEEP = 50;
 
-    /** How far back the sweep looks: a group is closed within minutes, or within the missing-job retry window once it lost a container. */
-    private static final Duration SWEEP_LOOKBACK = Duration.ofDays(1);
+    private static final int MAX_LINK_ATTEMPTS = 3;
+
+    // A local scheduling hint only. Every node can start at the oldest group and rechecks candidates under the group lock.
+    private volatile int nextSweepPage;
 
     private final ProgrammingExerciseGradingService programmingExerciseGradingService;
 
@@ -115,8 +117,11 @@ public class LocalCIBuildGroupService {
      */
     int finalizeCompletedBuildGroups(int maxMissingJobRetries, ZonedDateTime missingJobsRetriedSince, FinalizedBuildGroupHandler onFinalized) {
         ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
-        List<String> buildGroupIds = buildJobRepository.findBuildGroupsWithResultInProgressAndNoRunningJob(FINISHED_BUILD_STATUSES, now.minus(SWEEP_LOOKBACK),
-                now.minus(COMPLETED_GROUP_GRACE_PERIOD), PageRequest.of(0, COMPLETED_GROUPS_PER_SWEEP));
+        int page = nextSweepPage;
+        List<String> buildGroupIds = buildJobRepository.findBuildGroupsWithResultInProgressAndNoRunningJob(FINISHED_BUILD_STATUSES, now.minus(COMPLETED_GROUP_GRACE_PERIOD),
+                PageRequest.of(page, COMPLETED_GROUPS_PER_SWEEP));
+        // A full page of blocked or repeatedly failing groups must not starve later ones. Wrap around as groups leave the list.
+        nextSweepPage = buildGroupIds.size() == COMPLETED_GROUPS_PER_SWEEP ? page + 1 : 0;
         int finalizedGroups = 0;
         for (String buildGroupId : buildGroupIds) {
             try {
@@ -199,8 +204,7 @@ public class LocalCIBuildGroupService {
             // their number is that count.
             ZonedDateTime completionDate = jobs.stream().map(BuildJob::getBuildCompletionDate).filter(Objects::nonNull).max(Comparator.naturalOrder())
                     .orElseGet(ZonedDateTime::now);
-            // the sweep has no container result, so the revisions the build ran are unknown
-            Result finalizedResult = finalizeIfGroupComplete(jobs, jobs.size(), participation, completionDate, null);
+            Result finalizedResult = finalizeIfGroupComplete(jobs, jobs.size(), participation, completionDate);
             if (finalizedResult == null) {
                 return false;
             }
@@ -278,9 +282,6 @@ public class LocalCIBuildGroupService {
         try {
             // Append, link and finalize each commit on their own, as Artemis keeps transactions out of services.
             LinkedContainer linked = null;
-            // A container whose result could not be merged is missing from the merged result, which a student must be
-            // able to tell apart from tests that failed, so it counts as failed to build unless its result was merged.
-            boolean unmergedContainerFailed = true;
             try {
                 // A job that has already finished, because the sweep closed it as lost or its result arrived twice, is not
                 // merged: that would change a result that was already reported or deleted.
@@ -292,14 +293,13 @@ public class LocalCIBuildGroupService {
                 }
                 linked = appendAndLinkContainer(participation, buildJob, buildGroup, effectiveBuildResult, buildStatus, testsExpected, aggregationLocks);
                 if (linked != null) {
-                    Result finalizedResult = finalizeIfGroupComplete(buildGroupId, expectedContainerCount, participation, effectiveBuildResult.buildRunDate(),
-                            effectiveBuildResult);
+                    if (linked.job() == null) {
+                        // No terminal job was saved. Leave the job to missing-job recovery.
+                        return new ContainerOutcome(linked.appendedResult(), null, false);
+                    }
+                    Result finalizedResult = finalizeIfGroupComplete(buildGroupId, expectedContainerCount, participation, effectiveBuildResult.buildRunDate());
                     return new ContainerOutcome(finalizedResult != null ? finalizedResult : linked.appendedResult(), linked.job(), finalizedResult != null);
                 }
-            }
-            catch (UnlinkedContainerException e) {
-                log.error("Could not save the build job of container {} of build job {} after its result was merged", buildGroup.containerName(), buildJob.id(), e);
-                unmergedContainerFailed = e.containerFailed();
             }
             catch (RuntimeException e) {
                 log.error("Could not merge the result of container {} of build job {}", buildGroup.containerName(), buildJob.id(), e);
@@ -307,7 +307,7 @@ public class LocalCIBuildGroupService {
             if (linked != null) {
                 return finalizeAfterAFailedFinalization(linked, buildJob, buildGroup, effectiveBuildResult, participation);
             }
-            return recordUnmergedContainer(buildJob, buildGroup, effectiveBuildResult, participation, unmergedContainerFailed);
+            return recordUnmergedContainer(buildJob, buildGroup, effectiveBuildResult, participation);
         }
         finally {
             aggregationLocks.unlock(buildGroupId);
@@ -341,12 +341,15 @@ public class LocalCIBuildGroupService {
             if (appended == null) {
                 return null;
             }
-            BuildJob linkedJob = finishedBuildJobService.saveFinishedBuildJob(buildJob, buildStatus, appended.result(), appended.containerFailed(), ranClean(buildResult));
-            if (linkedJob == null) {
-                // Without the link the group's count stays one short, so the recovery records the job instead.
-                throw new UnlinkedContainerException(buildGroup.containerName(), appended.containerFailed());
+            // Keep every attempt, including the usual fallback save, under the lock. A sibling must find the same
+            // aggregate and cleanup must not discard it between attempts.
+            for (int attempt = 0; attempt < MAX_LINK_ATTEMPTS; attempt++) {
+                BuildJob linkedJob = finishedBuildJobService.saveFinishedBuildJob(buildJob, buildStatus, appended.result(), appended.containerFailed(), buildResult);
+                if (linkedJob != null) {
+                    return new LinkedContainer(appended.result(), linkedJob);
+                }
             }
-            return new LinkedContainer(appended.result(), linkedJob);
+            return new LinkedContainer(appended.result(), null);
         }
         finally {
             if (participationLock != null) {
@@ -364,7 +367,7 @@ public class LocalCIBuildGroupService {
             BuildResult buildResult, ProgrammingExerciseParticipation participation) {
         Result finalizedResult = null;
         try {
-            finalizedResult = finalizeIfGroupComplete(buildGroup.buildGroupId(), buildGroup.expectedContainerCount(), participation, buildResult.buildRunDate(), buildResult);
+            finalizedResult = finalizeIfGroupComplete(buildGroup.buildGroupId(), buildGroup.expectedContainerCount(), participation, buildResult.buildRunDate());
         }
         catch (RuntimeException e) {
             log.error("Could not finalize build group {} after container {} of build job {} merged; the group's aggregated result stays in progress", buildGroup.buildGroupId(),
@@ -376,64 +379,43 @@ public class LocalCIBuildGroupService {
     /**
      * The merge failed: records the job as finished anyway, without a link, so the group's count still advances and, if this
      * was the last container, the siblings' aggregate is finalized now, as failed.
-     *
-     * @param containerFailed whether the container counts as failed to build, which marks the merged result's submission as a
-     *                            failed build: true unless the container's result was merged and only its job could not be saved
      */
     private ContainerOutcome recordUnmergedContainer(BuildJobQueueItem buildJob, BuildJobQueueItem.BuildGroupMembership buildGroup, BuildResult buildResult,
-            ProgrammingExerciseParticipation participation, boolean containerFailed) {
-        BuildJob savedContainerJob = finishedBuildJobService.saveFinishedBuildJob(buildJob, BuildStatus.ERROR, null, containerFailed, false);
+            ProgrammingExerciseParticipation participation) {
+        BuildJob savedContainerJob = finishedBuildJobService.saveFinishedBuildJob(buildJob, BuildStatus.ERROR, null, true, null);
         List<BuildJob> jobs = buildJobRepository.findAllByBuildGroupId(buildGroup.buildGroupId());
         // While a sibling is still running, the student is not told that the result could not be processed: the group
         // reports its result, which shows this container as failed, or its failure once its last container has finished.
         boolean groupComplete = jobs.stream().filter(job -> FINISHED_BUILD_STATUSES.contains(job.getBuildStatus())).count() >= buildGroup.expectedContainerCount();
-        Result finalizedResult = finalizeIfGroupComplete(jobs, buildGroup.expectedContainerCount(), participation, buildResult.buildRunDate(), buildResult);
+        Result finalizedResult = finalizeIfGroupComplete(jobs, buildGroup.expectedContainerCount(), participation, buildResult.buildRunDate());
         return new ContainerOutcome(finalizedResult, savedContainerJob, finalizedResult != null, groupComplete);
     }
 
-    /** a container whose result was appended to the aggregated result, and its job linked to that */
-    private record LinkedContainer(Result appendedResult, BuildJob job) {
-    }
-
-    /** A container's result was merged, but its job could not be saved, so the job is not linked to the merged result. */
-    private static final class UnlinkedContainerException extends IllegalStateException {
-
-        private final boolean containerFailed;
-
-        private UnlinkedContainerException(String containerName, boolean containerFailed) {
-            super("the build job of container " + containerName + " could not be saved after its result was merged");
-            this.containerFailed = containerFailed;
-        }
-
-        /** @return whether the merged container failed to build */
-        boolean containerFailed() {
-            return containerFailed;
-        }
+    /** The appended result and the job linked to it, or a null job if every save failed. */
+    private record LinkedContainer(Result appendedResult, @Nullable BuildJob job) {
     }
 
     private Long findAggregatedResultId(String buildGroupId) {
         return buildJobRepository.findResultIdsOfBuildGroup(buildGroupId, PageRequest.of(0, 1)).stream().findFirst().orElse(null);
     }
 
-    private Result finalizeIfGroupComplete(String buildGroupId, int expectedContainerCount, ProgrammingExerciseParticipation participation, ZonedDateTime completionDate,
-            BuildResult lastContainerResult) {
-        return finalizeIfGroupComplete(buildJobRepository.findAllByBuildGroupId(buildGroupId), expectedContainerCount, participation, completionDate, lastContainerResult);
+    private Result finalizeIfGroupComplete(String buildGroupId, int expectedContainerCount, ProgrammingExerciseParticipation participation, ZonedDateTime completionDate) {
+        return finalizeIfGroupComplete(buildJobRepository.findAllByBuildGroupId(buildGroupId), expectedContainerCount, participation, completionDate);
     }
 
-    /**
-     * Whether a container's build script exited cleanly and reported no failed test, the per-container part of what a
-     * build needs to complete a test case synchronization (see ProgrammingExerciseFeedbackCreationService).
-     */
-    private static boolean ranClean(BuildResult buildResult) {
-        return Integer.valueOf(0).equals(buildResult.buildScriptExitCode()) && buildResult.jobs().stream().allMatch(job -> job.failedTests().isEmpty());
+    /** Both the last container and the sweep may acknowledge only the revisions every solution container reported. */
+    private static @Nullable MergedBuildRun mergedBuildRun(List<BuildJob> jobs) {
+        String solution = jobs.getFirst().getReportedSolutionCommitHash();
+        String tests = jobs.getFirst().getReportedTestsCommitHash();
+        if (solution == null || tests == null
+                || jobs.stream().anyMatch(job -> !solution.equals(job.getReportedSolutionCommitHash()) || !tests.equals(job.getReportedTestsCommitHash()))) {
+            return null;
+        }
+        return new MergedBuildRun(solution, tests, jobs.stream().allMatch(BuildJob::isCleanRun));
     }
 
-    /**
-     * Finalizes the aggregated result of a build group once every job of the group has finished. The last container's
-     * result gives the revisions the build ran; the sweep has none.
-     */
-    private Result finalizeIfGroupComplete(List<BuildJob> jobs, int expectedContainerCount, ProgrammingExerciseParticipation participation, ZonedDateTime completionDate,
-            @Nullable BuildResult lastContainerResult) {
+    /** Finalizes the aggregated result of a build group once every job of the group has finished. */
+    private Result finalizeIfGroupComplete(List<BuildJob> jobs, int expectedContainerCount, ProgrammingExerciseParticipation participation, ZonedDateTime completionDate) {
         long finishedContainers = jobs.stream().filter(job -> FINISHED_BUILD_STATUSES.contains(job.getBuildStatus())).count();
         if (finishedContainers < expectedContainerCount) {
             return null;
@@ -446,8 +428,7 @@ public class LocalCIBuildGroupService {
         // job can be SUCCESSFUL, which the status check alone would miss.
         boolean allJobsSucceeded = jobs.stream().allMatch(job -> job.getBuildStatus() == BuildStatus.SUCCESSFUL && job.getResult() != null);
         boolean anyContainerFailedToBuild = jobs.stream().anyMatch(BuildJob::isBuildFailed);
-        MergedBuildRun mergedBuildRun = lastContainerResult == null ? null
-                : new MergedBuildRun(lastContainerResult.assignmentRepoCommitHash(), lastContainerResult.testsRepoCommitHash(), jobs.stream().allMatch(BuildJob::isCleanRun));
+        MergedBuildRun mergedBuildRun = mergedBuildRun(jobs);
         // the finalization deletes the abandoned aggregates of the submission, which needs the participation's lock
         DistributedMap<String, Boolean> aggregationLocks = distributedDataAccessService.getResultAggregationLockMap();
         String participationLock = participationLockKey(participation.getId());

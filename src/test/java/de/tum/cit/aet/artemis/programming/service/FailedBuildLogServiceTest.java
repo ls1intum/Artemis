@@ -161,6 +161,19 @@ class FailedBuildLogServiceTest {
     }
 
     @Test
+    void shouldNotOverwriteUnreadableSiblingLogs() throws IOException {
+        // Invalid UTF-8 makes a read fail even when the process has permission to replace the file.
+        Files.createDirectories(submissionPath());
+        byte[] unreadable = { (byte) 0x80 };
+        Path file = Files.write(submissionPath().resolve(RESULT_ID + ".log"), unreadable);
+
+        assertThatExceptionOfType(UncheckedIOException.class).isThrownBy(
+                () -> failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "instructor_tests", List.of(new BuildLogEntry(TIME, "timed out"))));
+
+        assertThat(Files.readAllBytes(file)).isEqualTo(unreadable);
+    }
+
+    @Test
     void shouldReplaceTheLinesOfAContainerThatReportsAgain() {
         // a container retried after its agent was lost reports a second time; its first report must not show twice
         failedBuildLogService.appendBuildLogs(EXERCISE_ID, SUBMISSION_ID, RESULT_ID, TIME, "student_tests", List.of(new BuildLogEntry(TIME, "first attempt")));

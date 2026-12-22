@@ -152,12 +152,12 @@ public class FailedBuildLogService {
      * @param containerName the container the logs came from
      * @param buildLogs     the container's entries to store
      * @return the container's entries as they were stored
-     * @throws UncheckedIOException if the logs could not be written
+     * @throws UncheckedIOException if the existing logs could not be read or the combined logs could not be written
      */
     public List<BuildLogEntry> appendBuildLogs(long exerciseId, long submissionId, long resultId, ZonedDateTime retentionTime, String containerName,
             List<BuildLogEntry> buildLogs) {
-        List<BuildLogEntry> combined = new ArrayList<>(readBuildLogs(pathFor(exerciseId, submissionId, resultId), submissionId, resultId).orElse(List.of()).stream()
-                .filter(entry -> !containerName.equals(entry.getContainerName())).toList());
+        List<BuildLogEntry> combined = new ArrayList<>(
+                readBuildLogsForUpdate(exerciseId, submissionId, resultId).orElse(List.of()).stream().filter(entry -> !containerName.equals(entry.getContainerName())).toList());
         List<BuildLogEntry> containerLogs = new ArrayList<>();
         for (BuildLogEntry entry : buildLogs) {
             BuildLogEntry labeled = new BuildLogEntry(entry.getTime(), entry.getLog());
@@ -194,7 +194,13 @@ public class FailedBuildLogService {
      *         for the logs of a build that predates this store.
      */
     public Optional<List<BuildLogEntry>> getBuildLogs(long exerciseId, long submissionId, long resultId) {
-        return readBuildLogs(pathFor(exerciseId, submissionId, resultId), submissionId, resultId);
+        try {
+            return readBuildLogsForUpdate(exerciseId, submissionId, resultId);
+        }
+        catch (UncheckedIOException e) {
+            log.error("Could not read the failed build logs of result {} of submission {}", resultId, submissionId, e);
+            return Optional.empty();
+        }
     }
 
     /**
@@ -207,13 +213,11 @@ public class FailedBuildLogService {
     public Optional<List<BuildLogEntry>> getLatestBuildLogs(long exerciseId, long submissionId) {
         Path submissionPath = submissionPathFor(exerciseId, submissionId);
         long latestResultId = Long.MIN_VALUE;
-        Path latestLogPath = null;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(submissionPath, "*" + LOG_SUFFIX)) {
             for (Path file : files) {
                 Optional<Long> resultId = resultIdOf(file);
                 if (resultId.isPresent() && resultId.get() > latestResultId) {
                     latestResultId = resultId.get();
-                    latestLogPath = file;
                 }
             }
         }
@@ -225,14 +229,14 @@ public class FailedBuildLogService {
             return Optional.empty();
         }
 
-        return latestLogPath == null ? Optional.empty() : readBuildLogs(latestLogPath, submissionId, latestResultId);
+        return latestResultId == Long.MIN_VALUE ? Optional.empty() : getBuildLogs(exerciseId, submissionId, latestResultId);
     }
 
-    private Optional<List<BuildLogEntry>> readBuildLogs(Path logPath, long submissionId, long resultId) {
-        if (!Files.isRegularFile(logPath)) {
-            return Optional.empty();
-        }
-
+    /**
+     * Only a missing file permits a writer to start from an empty aggregate. An unreadable file may still contain sibling logs.
+     */
+    Optional<List<BuildLogEntry>> readBuildLogsForUpdate(long exerciseId, long submissionId, long resultId) {
+        Path logPath = pathFor(exerciseId, submissionId, resultId);
         List<BuildLogEntry> entries = new ArrayList<>();
         try {
             List<String> lines = Files.readAllLines(logPath, StandardCharsets.UTF_8);
@@ -240,9 +244,11 @@ public class FailedBuildLogService {
                 parseLine(line, submissionId, resultId).ifPresent(entries::add);
             }
         }
-        catch (IOException e) {
-            log.error("Could not read the failed build logs of result {} of submission {} from {}", resultId, submissionId, logPath, e);
+        catch (NoSuchFileException e) {
             return Optional.empty();
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException("Could not read the failed build logs of result " + resultId + " from " + logPath, e);
         }
 
         // The wire contract of participations/{id}/buildlogs keeps an id per entry for the out-of-repo IntelliJ plugin. A file has no row ids, so the position in the file

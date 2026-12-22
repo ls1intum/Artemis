@@ -24,7 +24,7 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 class BuildJobQueueItemTest {
 
     private static BuildJobQueueItem jobWithMembership(BuildJobQueueItem.BuildGroupMembership buildGroup) {
-        var jobTimingInfo = new JobTimingInfo(ZonedDateTime.now().minusMinutes(1), null, null, null, 15);
+        var jobTimingInfo = new JobTimingInfo(ZonedDateTime.parse("2026-01-15T12:00:00Z"), null, null, null, 15);
         var repositoryInfo = new RepositoryInfo("slug", RepositoryType.USER, RepositoryType.USER, "https://example.com/assignment.git", "https://example.com/tests.git",
                 "https://example.com/solution.git", new String[] {}, new String[] {});
         var buildConfig = new BuildConfig("script", "image", "commit", "assignmentCommit", "testCommit", "main", ProgrammingLanguage.JAVA, ProjectType.MAVEN_MAVEN, false, false,

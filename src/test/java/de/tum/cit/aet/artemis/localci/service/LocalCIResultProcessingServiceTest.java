@@ -1030,31 +1030,61 @@ class LocalCIResultProcessingServiceTest {
     /** Its result was merged, so whether it failed to build is the container's own verdict, not the failed save. */
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
-    void aContainerWhoseJobCannotBeSavedAfterItsMergeIsRecordedAsFailed(boolean containerFailed) {
+    void aFailedJobSaveRetriesTheLinkToTheFirstAggregateUnderTheParticipationLock(boolean containerFailed) {
         // the link's save fails, the recovery's save succeeds
         withQueuedResult(new ResultQueueItem(buildResult, containerJob("group-1", 2, "container_a"), List.of(), null));
         withParticipation();
         lenient().when(buildJobRepository.findByBuildJobId(anyString())).thenReturn(Optional.empty());
-        when(buildJobRepository.save(any(BuildJob.class))).thenThrow(new IllegalStateException("connection lost")).thenAnswer(invocation -> invocation.getArgument(0));
         when(distributedDataAccessService.getResultAggregationLockMap()).thenReturn(aggregationLocks);
         when(buildJobRepository.findResultIdsOfBuildGroup(eq("group-1"), any(Pageable.class))).thenReturn(List.of());
         Result aggregatedResult = new Result();
         aggregatedResult.setId(7L);
         when(programmingExerciseGradingService.appendContainerResult(any(), any(BuildResult.class), anyBoolean(), eq("container_a"), isNull(), any()))
                 .thenReturn(new AppendedContainerResult(aggregatedResult, containerFailed));
-        // the recovery records the job without a link, and the group of two is not complete with it alone
-        when(buildJobRepository.findAllByBuildGroupId("group-1")).thenReturn(List.of(new BuildJob(containerJob("group-1", 2, "container_a"), BuildStatus.ERROR, null)));
+        List<BuildJob> recordedJobs = new ArrayList<>();
+        when(buildJobRepository.findAllByBuildGroupId("group-1")).thenReturn(recordedJobs);
+        when(buildJobRepository.save(any(BuildJob.class))).thenThrow(new IllegalStateException("connection lost")).thenAnswer(invocation -> {
+            BuildJob retried = invocation.getArgument(0);
+            recordedJobs.add(retried);
+            return retried;
+        });
 
         resultProcessingService.processResultAsync();
 
-        // the failed link, then the recovery: recorded as failed and without a link
-        ArgumentCaptor<BuildJob> saved = ArgumentCaptor.captor();
-        verify(buildJobRepository, times(2)).save(saved.capture());
-        BuildJob recorded = saved.getAllValues().getLast();
-        assertThat(recorded.getBuildStatus()).isEqualTo(BuildStatus.ERROR);
-        assertThat(recorded.getResult()).isNull();
+        String participationLock = LocalCIBuildGroupService.participationLockKey(PARTICIPATION_ID);
+        InOrder order = inOrder(aggregationLocks, buildJobRepository);
+        order.verify(aggregationLocks).lock(participationLock);
+        order.verify(buildJobRepository, times(2)).save(any(BuildJob.class));
+        order.verify(aggregationLocks).unlock(participationLock);
+        assertThat(recordedJobs).hasSize(1);
+        BuildJob recorded = recordedJobs.getFirst();
+        assertThat(recorded.getBuildStatus()).isEqualTo(BuildStatus.SUCCESSFUL);
+        assertThat(recorded.getResult()).isSameAs(aggregatedResult);
         assertThat(recorded.isBuildFailed()).as("the verdict of the merged container").isEqualTo(containerFailed);
         verify(programmingExerciseGradingService, never()).finalizeContainerResult(anyLong(), any(), anyBoolean(), anyBoolean(), any(), any());
+        verify(aggregationLocks).unlock("group-1");
+    }
+
+    @Test
+    void repeatedLinkFailuresNeverFallBackToSavingWithoutTheContainerReport() {
+        withQueuedResult(new ResultQueueItem(buildResult, containerJob("group-1", 2, "container_a"), List.of(), null));
+        withParticipation();
+        when(distributedDataAccessService.getResultAggregationLockMap()).thenReturn(aggregationLocks);
+        Result aggregate = new Result();
+        aggregate.setId(7L);
+        when(programmingExerciseGradingService.appendContainerResult(any(), any(), anyBoolean(), eq("container_a"), isNull(), any()))
+                .thenReturn(new AppendedContainerResult(aggregate, true));
+        when(buildJobRepository.save(any(BuildJob.class))).thenThrow(new IllegalStateException("connection lost"));
+
+        resultProcessingService.processResultAsync();
+
+        ArgumentCaptor<BuildJob> attempts = ArgumentCaptor.captor();
+        verify(buildJobRepository, times(3)).save(attempts.capture());
+        assertThat(attempts.getAllValues()).allSatisfy(job -> {
+            assertThat(job.getResult()).isSameAs(aggregate);
+            assertThat(job.isBuildFailed()).isTrue();
+        });
+        verify(programmingMessagingService, never()).notifyUserAboutNewResult(any(), any());
         verify(aggregationLocks).unlock("group-1");
     }
 
@@ -1153,8 +1183,7 @@ class LocalCIResultProcessingServiceTest {
     }
 
     private void withBuildGroupFoundByTheSweep() {
-        when(buildJobRepository.findBuildGroupsWithResultInProgressAndNoRunningJob(any(), any(ZonedDateTime.class), any(ZonedDateTime.class), any(Pageable.class)))
-                .thenReturn(List.of("group-1"));
+        when(buildJobRepository.findBuildGroupsWithResultInProgressAndNoRunningJob(any(), any(ZonedDateTime.class), any(Pageable.class))).thenReturn(List.of("group-1"));
         lenient().when(buildJobRepository.findExerciseIdOfBuildGroup("group-1")).thenReturn(EXERCISE_ID);
     }
 
@@ -1331,14 +1360,57 @@ class LocalCIResultProcessingServiceTest {
         verify(programmingMessagingService).notifyUserAboutNewResult(finalizedResult, participation);
     }
 
+    private SolutionProgrammingExerciseParticipation withSolutionParticipation() {
+        var solution = new SolutionProgrammingExerciseParticipation();
+        solution.setId(PARTICIPATION_ID);
+        solution.setProgrammingExercise(exercise);
+        when(participationRepository.findWithProgrammingExerciseById(PARTICIPATION_ID)).thenReturn(Optional.of(solution));
+        return solution;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void theSweepReplaysTheReportedRevisionsOnlyIfAllSolutionContainersAgree(boolean matchingRevisions) {
+        ZonedDateTime completionDate = ZonedDateTime.now().minusMinutes(5);
+        withACompleteGroupInProgress(containerJob(RepositoryType.SOLUTION, RepositoryType.SOLUTION, "group-1", 2, "container_b"), completionDate);
+        var solution = withSolutionParticipation();
+        List<BuildJob> jobs = buildJobRepository.findAllByBuildGroupId("group-1");
+        jobs.forEach(job -> {
+            job.setReportedRevisions("solution-commit", "tests-commit");
+            job.setCleanRun(true);
+        });
+        if (!matchingRevisions) {
+            jobs.getFirst().setReportedRevisions("solution-commit", "different-tests");
+        }
+        Result finalizedResult = new Result();
+        finalizedResult.setCompletionDate(completionDate);
+        MergedBuildRun expected = matchingRevisions ? new MergedBuildRun("solution-commit", "tests-commit", true) : null;
+        when(programmingExerciseGradingService.finalizeContainerResult(eq(7L), eq(solution), eq(true), eq(false), eq(completionDate), eq(expected))).thenReturn(finalizedResult);
+
+        assertThat(sweep()).isOne();
+
+        verify(programmingMessagingService).notifyUserAboutNewResult(finalizedResult, solution);
+    }
+
+    @Test
+    void theSweepAdvancesPastAFullPageOfBlockedGroupsAndWrapsAround() {
+        when(buildJobRepository.findBuildGroupsWithResultInProgressAndNoRunningJob(any(), any(), any(Pageable.class)))
+                .thenAnswer(invocation -> Collections.nCopies(invocation.<Pageable>getArgument(2).getPageNumber() == 0 ? 50 : 1, "blocked"));
+
+        assertThat(sweep()).isZero();
+        assertThat(sweep()).isZero();
+        assertThat(sweep()).isZero();
+
+        ArgumentCaptor<Pageable> pages = ArgumentCaptor.captor();
+        verify(buildJobRepository, times(3)).findBuildGroupsWithResultInProgressAndNoRunningJob(any(), any(), pages.capture());
+        assertThat(pages.getAllValues()).extracting(Pageable::getPageNumber).containsExactly(0, 1, 0);
+    }
+
     @Test
     void theSweepRebuildsTheTemplateAfterASolutionBuildOfATestsPush() {
         ZonedDateTime completionDate = ZonedDateTime.now().minusMinutes(5);
         withACompleteGroupInProgress(containerJob(RepositoryType.SOLUTION, RepositoryType.TESTS, "group-1", 2, "container_b"), completionDate);
-        var solutionParticipation = new SolutionProgrammingExerciseParticipation();
-        solutionParticipation.setId(PARTICIPATION_ID);
-        solutionParticipation.setProgrammingExercise(exercise);
-        when(participationRepository.findWithProgrammingExerciseById(PARTICIPATION_ID)).thenReturn(Optional.of(solutionParticipation));
+        var solutionParticipation = withSolutionParticipation();
         Result finalizedResult = new Result();
         finalizedResult.setCompletionDate(completionDate);
         when(programmingExerciseGradingService.finalizeContainerResult(eq(7L), eq(solutionParticipation), eq(true), eq(false), eq(completionDate), any()))
@@ -1357,10 +1429,7 @@ class LocalCIResultProcessingServiceTest {
         ZonedDateTime completionDate = ZonedDateTime.now().minusMinutes(5);
         withACompleteGroupInProgress(containerJob(RepositoryType.SOLUTION, RepositoryType.AUXILIARY, "group-1", 2, "container_b"), completionDate);
         buildJobRepository.findAllByBuildGroupId("group-1").forEach(job -> job.setCommitHash(null));
-        var solutionParticipation = new SolutionProgrammingExerciseParticipation();
-        solutionParticipation.setId(PARTICIPATION_ID);
-        solutionParticipation.setProgrammingExercise(exercise);
-        when(participationRepository.findWithProgrammingExerciseById(PARTICIPATION_ID)).thenReturn(Optional.of(solutionParticipation));
+        var solutionParticipation = withSolutionParticipation();
         ProgrammingSubmission testSubmission = new ProgrammingSubmission();
         testSubmission.setType(SubmissionType.TEST);
         testSubmission.setCommitHash("test-commit");
@@ -1581,8 +1650,8 @@ class LocalCIResultProcessingServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void theLastContainerFinalizesWithWhetherEveryContainerOfTheGroupRanClean(boolean siblingRanClean) {
-        withQueuedResult(new ResultQueueItem(buildResult, containerJob("group-1", 2, "container_b"), List.of(), null));
-        withParticipation();
+        withQueuedResult(new ResultQueueItem(buildResult, containerJob(RepositoryType.SOLUTION, RepositoryType.SOLUTION, "group-1", 2, "container_b"), List.of(), null));
+        withSolutionParticipation();
         List<BuildJob> savedJobs = new ArrayList<>();
         lenient().when(buildJobRepository.findByBuildJobId(anyString())).thenReturn(Optional.empty());
         when(buildJobRepository.save(any(BuildJob.class))).thenAnswer(invocation -> {
@@ -1600,6 +1669,7 @@ class LocalCIResultProcessingServiceTest {
         when(buildResult.assignmentRepoCommitHash()).thenReturn("solution-commit");
         when(buildResult.testsRepoCommitHash()).thenReturn("tests-commit");
         BuildJob sibling = new BuildJob(containerJob("group-1", 2, "container_a"), BuildStatus.SUCCESSFUL, aggregatedResult);
+        sibling.setReportedRevisions("solution-commit", "tests-commit");
         sibling.setCleanRun(siblingRanClean);
         when(buildJobRepository.findAllByBuildGroupId("group-1")).thenAnswer(_ -> Stream.concat(Stream.of(sibling), savedJobs.stream()).toList());
         Result finalizedResult = new Result();

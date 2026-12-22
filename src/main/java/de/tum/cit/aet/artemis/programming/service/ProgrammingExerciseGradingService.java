@@ -368,9 +368,7 @@ public class ProgrammingExerciseGradingService {
             // Scored only in finalizeContainerResult: scoring a partial result would mark the tests of unfinished
             // containers as not executed. The rows are inserted directly; saving the aggregate would re-read every
             // earlier row through its cascade.
-            List<TestCaseFeedback> newTestCaseFeedbacks = selectNewTestCaseFeedback(parsed.result().getTestCaseFeedbacks(), aggregatedResultId);
-            newTestCaseFeedbacks.forEach(feedback -> feedback.setResult(aggregatedResult));
-            testCaseFeedbackRepository.saveAll(newTestCaseFeedbacks);
+            appendTestCaseFeedback(parsed.result().getTestCaseFeedbacks(), aggregatedResult, aggregatedResultId == null);
             // static code analysis feedback carries no test case and is appended as reported
             List<ScaFeedback> newScaFeedbacks = List.copyOf(parsed.result().getScaFeedbacks());
             newScaFeedbacks.forEach(feedback -> feedback.setResult(aggregatedResult));
@@ -393,34 +391,30 @@ public class ProgrammingExerciseGradingService {
     }
 
     /**
-     * Selects the container's test-case feedback to append, keeping one feedback per test case: a setup phase shared by
+     * Appends the container's test-case feedback, keeping one feedback per test case: a setup phase shared by
      * several containers reports the same test case in each, and the scoring zeroes a result with duplicate test cases. A
      * failed feedback replaces one that did not fail, so the outcome does not depend on the order the containers finish in.
      *
      * @param containerFeedbacks the test-case feedback the container reported
-     * @param aggregatedResultId the id of the result the earlier containers merged into, or null for the first container
-     * @return the feedback to append; the stored feedback it replaces is already deleted
+     * @param aggregatedResult   the result shared by all containers
+     * @param firstContainer     whether the aggregate was just created and has no stored feedback
      */
-    private List<TestCaseFeedback> selectNewTestCaseFeedback(Collection<TestCaseFeedback> containerFeedbacks, @Nullable Long aggregatedResultId) {
+    private void appendTestCaseFeedback(Collection<TestCaseFeedback> containerFeedbacks, Result aggregatedResult, boolean firstContainer) {
         Map<Long, TestCaseFeedback> reported = new LinkedHashMap<>();
         for (TestCaseFeedback feedback : containerFeedbacks) {
             reported.merge(feedback.getTestCase().getId(), feedback, (first, later) -> isFailed(later) && !isFailed(first) ? later : first);
         }
-        if (aggregatedResultId == null) {
-            return List.copyOf(reported.values());
-        }
-        Set<Long> storedTestCaseIds = testCaseFeedbackRepository.findTestCaseIdsByResultId(aggregatedResultId);
+        long aggregatedResultId = aggregatedResult.getId();
+        Set<Long> storedTestCaseIds = firstContainer ? Set.of() : testCaseFeedbackRepository.findTestCaseIdsByResultId(aggregatedResultId);
         Set<Long> replacedTestCaseIds = reported.entrySet().stream().filter(entry -> storedTestCaseIds.contains(entry.getKey()) && isFailed(entry.getValue()))
                 .map(Map.Entry::getKey).collect(Collectors.toCollection(HashSet::new));
         if (!replacedTestCaseIds.isEmpty()) {
             // a stored feedback that failed as well stays, as the first of two equal outcomes
             replacedTestCaseIds.removeAll(testCaseFeedbackRepository.findFailedTestCaseIdsByResultId(aggregatedResultId));
         }
-        if (!replacedTestCaseIds.isEmpty()) {
-            testCaseFeedbackRepository.deleteByResultIdAndTestCaseIdIn(aggregatedResultId, replacedTestCaseIds);
-        }
-        return reported.entrySet().stream().filter(entry -> !storedTestCaseIds.contains(entry.getKey()) || replacedTestCaseIds.contains(entry.getKey())).map(Map.Entry::getValue)
-                .toList();
+        reported.keySet().removeIf(id -> storedTestCaseIds.contains(id) && !replacedTestCaseIds.contains(id));
+        reported.values().forEach(feedback -> feedback.setResult(aggregatedResult));
+        testCaseFeedbackRepository.appendContainerFeedback(aggregatedResultId, replacedTestCaseIds, reported.values());
     }
 
     private static boolean isFailed(TestCaseFeedback feedback) {
@@ -510,7 +504,7 @@ public class ProgrammingExerciseGradingService {
      * @param allJobsSucceeded          whether every container's build job finished with a successful job status and merged its result
      * @param anyContainerFailedToBuild whether a container of the build failed to build, as recorded on the group's build jobs
      * @param completionDate            the completion date to set on the finalized result
-     * @param mergedBuildRun            how the build ran, from its jobs and its last container's report, or null if unknown
+     * @param mergedBuildRun            how the build ran, from the container reports recorded on its jobs, or null if unknown
      * @return the finalized result, or the tutor's assessment its feedback was merged into
      */
     public Result finalizeContainerResult(long resultId, ProgrammingExerciseParticipation participation, boolean allJobsSucceeded, boolean anyContainerFailedToBuild,
@@ -518,8 +512,7 @@ public class ProgrammingExerciseGradingService {
         Result aggregatedResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(resultId);
         hydrateTypedFeedback(aggregatedResult);
         if (aggregatedResult.isManual()) {
-            // The group's jobs already link to the assessment its feedback was merged into: an earlier finalization got as
-            // far as the relink below and failed afterwards. The assessment is not scored again.
+            // A previous finalization already merged this build into the assessment. Do not score it again.
             return aggregatedResult;
         }
         boolean isStudentParticipation = !(participation instanceof SolutionProgrammingExerciseParticipation)
@@ -557,15 +550,14 @@ public class ProgrammingExerciseGradingService {
         }
         aggregatedResult.setCompletionDate(completionDate);
 
-        Optional<Result> mergedIntoManualResult = Optional.empty();
         if (isStudentParticipation && aggregatedResult.getSubmission() instanceof ProgrammingSubmission programmingSubmission) {
             // The latest manual result: the aggregate of an overlapping build of the same commit can be newer than the assessment.
             Result latestManualResult = resultsOfSubmission.stream().filter(Result::isManual).findFirst().orElse(null);
-            mergedIntoManualResult = applyStudentResultPolicies(participation, aggregatedResult, programmingSubmission, latestManualResult);
-        }
-        if (mergedIntoManualResult.isPresent()) {
-            replaceAggregateWithAssessment(aggregatedResult, mergedIntoManualResult.get(), anyContainerFailedToBuild);
-            return mergedIntoManualResult.get();
+            var mergedIntoManualResult = applyStudentResultPolicies(participation, aggregatedResult, programmingSubmission, latestManualResult);
+            if (mergedIntoManualResult.isPresent()) {
+                replaceAggregateWithAssessment(programmingSubmission, aggregatedResult, mergedIntoManualResult.get(), anyContainerFailedToBuild);
+                return mergedIntoManualResult.get();
+            }
         }
         // Saved after the policies: the lock-repository policy marks the result unrated without saving it. The scored
         // instance is returned instead of save's merged copy, see insertNewFeedback.
@@ -576,18 +568,19 @@ public class ProgrammingExerciseGradingService {
 
     /**
      * Deletes the aggregate of a build merged into a tutor's assessment, which it would otherwise hide as the newest
-     * result. The build's logs and jobs move to the assessment first, since the delete clears the jobs' links.
+     * result. Keep the aggregate logs and job links available for a retry until the database changes commit.
      *
+     * @param submission       the submission shared by the aggregate and the assessment
      * @param aggregatedResult the aggregated result of the build
      * @param manualResult     the assessment the build's feedback was merged into
      * @param buildFailed      whether a container of the build failed to build
      */
-    private void replaceAggregateWithAssessment(Result aggregatedResult, Result manualResult, boolean buildFailed) {
-        if (aggregatedResult.getSubmission() instanceof ProgrammingSubmission submission) {
-            buildLogService.moveContainerBuildLogs(submission, aggregatedResult, manualResult, buildFailed);
+    private void replaceAggregateWithAssessment(ProgrammingSubmission submission, Result aggregatedResult, Result manualResult, boolean buildFailed) {
+        if (!buildLogService.copyContainerBuildLogs(submission, aggregatedResult, manualResult, buildFailed)) {
+            throw new IllegalStateException("Could not transfer the build logs of aggregate " + aggregatedResult.getId() + " to assessment " + manualResult.getId());
         }
-        buildJobRepository.relinkJobsOfResult(aggregatedResult.getId(), manualResult);
-        resultService.deleteResult(aggregatedResult, true);
+        buildJobRepository.relinkJobsAndDeleteAggregate(aggregatedResult.getId(), manualResult, () -> resultService.deleteResult(aggregatedResult, true));
+        buildLogService.deleteContainerBuildLogs(submission, aggregatedResult);
     }
 
     private void reconcileTestCasesOfMergedSolutionBuild(Result aggregatedResult, ProgrammingExercise exercise, @Nullable MergedBuildRun mergedBuildRun) {

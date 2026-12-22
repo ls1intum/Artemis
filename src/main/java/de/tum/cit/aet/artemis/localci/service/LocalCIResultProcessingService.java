@@ -372,8 +372,9 @@ public class LocalCIResultProcessingService {
             if (buildStatus == BuildStatus.FAILED) {
                 log.error("Error while processing build job: {}", buildJob, buildException);
             }
-            // Save the build job to the database, unless the container path already saved it linked to the aggregated result.
-            if (savedBuildJob == null) {
+            // A merged container already attempted every save under its group lock. An unlocked fallback would
+            // lose the container's verdict and reported revisions, and could race a sibling opening another aggregate.
+            if (savedBuildJob == null && (buildJob.buildGroup() == null || result == null)) {
                 savedBuildJob = finishedBuildJobService.saveFinishedBuildJob(buildJob, buildStatus, result);
             }
             if (buildException == null && programmingExerciseParticipation != null) {

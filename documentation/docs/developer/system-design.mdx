@@ -288,9 +288,12 @@ Aggregated results that are still in progress although no running job will compl
 
 A container can be lost, for example when its build agent crashes, or the finalization can fail after the last container reported.
 To recover from this, the `LocalCIMissingJobService` periodically calls the `finalizeCompletedBuildGroups` method of the `LocalCIResultProcessingService`, which lets the `LocalCIBuildGroupService` finalize the build groups whose result is still in progress although none of their jobs is queued or running.
+Recovery scans unfinished groups in batches regardless of their age. The cleanup task keeps all jobs of a group until its result is finalized or discarded.
 A lost job is retried like the job of a single-container build: the retry runs the whole build again as a new group, and the group of the lost job is closed once the job is no longer retried.
 
 The `build_job` table stores the build group of a job (`build_group_id`), whether its container failed to build (`build_failed`), and whether its build script exited without errors and reported no failed test (`clean_run`).
+Each solution container also records the revisions it built in `reported_solution_commit_hash` and `reported_tests_commit_hash`.
+After a restart, recovery can complete Hyperion synchronization only if every container reported the same pair of revisions and both revisions are still current.
 
 ### Build Agent
 
