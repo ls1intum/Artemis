@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-22
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -195,7 +195,7 @@ Students download the summary of their exam as a PDF that the exam PDF renderer 
 
 #### Start the renderer
 
-Run the image `ghcr.io/ls1intum/artemis-exam-pdf` next to Artemis, or use `deployment/docker/exam-pdf.yml`. The image listens on port 8080, needs a writable `/tmp` (an in-memory volume is enough), and runs without capabilities on a read-only file system. It uses up to two CPUs and one gigabyte for two documents at a time.
+The Compose stacks for production and test servers in `deployment/docker` start the renderer and enable the export. In your own setup, run the image `ghcr.io/ls1intum/artemis-exam-pdf` with the same tag as Artemis, or include `deployment/docker/exam-pdf.yml` and add the network `documents` to the Artemis service. In the Helm chart, set `examPdf.enabled` to `true`. The image listens on port 8080, needs a writable `/tmp` (an in-memory volume is enough), and runs without capabilities on a read-only file system. It uses up to two CPUs and one gigabyte for two documents at a time.
 
 The renderer must only be reachable for Artemis. Put it in a network without internet access (the Compose file does) and do not publish its port.
 
@@ -210,7 +210,23 @@ artemis:
         url: http://exam-pdf:8080
 ```
 
-An Artemis node renders at most four documents at the same time and the renderer two, and a student whose request does not fit is asked to try again. The health page shows the renderer with its Typst version; an unreachable renderer reports `DEGRADED` and does not affect the rest of Artemis.
+An Artemis node renders at most four documents at the same time and the renderer two, and a student whose request does not fit is asked to try again. A user can export ten documents per minute, see [Rate Limiting](/admin/production-setup/security#rate-limiting). The health page shows the renderer with its Typst version; an unreachable renderer reports `DEGRADED` and does not affect the rest of Artemis.
+
+#### Diagrams
+
+The diagram of a modeling exercise is printed as a drawing if the [Apollon converter](#apollon-service) is enabled and can export SVG. Without it the document lists the classes, attributes and relations as text.
+
+#### Exam archives
+
+With the renderer enabled, the [archive of an exam or course](/instructor/course-management/exports#archives) contains the summary of every student exam. The documents are rendered one after the other. Rendering takes a fraction of a second for an exam of average size, and Artemis needs additional time to load each student exam. The archive runs in the background, reports its progress and waits when the renderer is busy. It skips the remaining documents of an exam and reports this if the renderer is not available for three student exams in a row.
+
+A document in an archive has no reader whose time zone is known. Set the zone of your institution:
+
+```yaml
+artemis:
+    exam-pdf:
+        archive-time-zone: Europe/Berlin # default: UTC
+```
 
 ### Hermes Service
 

@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -199,6 +199,15 @@ Restore the backup taken in step 4 of the upgrade procedure if the cause cannot 
 ## Version-Specific Migration Steps
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
+
+### 10.11: The PDF Export of Exam Summaries Needs a Service
+
+**Export PDF** on the summary of an exam no longer uses the print function of the browser. The server creates the document with the exam PDF renderer, a service that runs next to Artemis. Without the service, Artemis does not show the button. Nothing else depends on it.
+
+- **Docker Compose stacks of this repository** start the renderer and enable the export. They need Docker Compose 2.20 or later.
+- **Every other installation** has to run the renderer and set `artemis.exam-pdf.enabled` and `artemis.exam-pdf.url`, see [Exam PDF Renderer](/admin/extensions-setup#exam-pdf-renderer).
+
+With the renderer enabled, the archives of exams and courses also contain the summary of every student exam. This makes them larger and lets an archive take longer.
 
 ### 10.10: Check for Duplicate Student Exams Before Upgrading
 

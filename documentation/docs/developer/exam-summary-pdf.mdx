@@ -1,0 +1,59 @@
+---
+id: exam-summary-pdf
+title: Exam Summary PDF
+sidebar_label: Exam Summary PDF
+last_reviewed: 2026-12-22
+---
+
+Artemis prints the summary of a student exam on the server. It collects the content in a document model, and the exam PDF renderer in `services/exam-pdf` turns that model into a PDF with [Typst](https://typst.app). For the setup on a server, see [Exam PDF Renderer](/admin/extensions-setup#exam-pdf-renderer).
+
+## From the student exam to the PDF
+
+| Step | Class or file | Task |
+| --- | --- | --- |
+| 1 | `ExamSummaryPdfResource` | Checks who may export, limits the requests per user, and answers with the file and the content hash as `ETag` |
+| 2 | `ExamSummaryDocumentService` | Builds the `ExamSummaryDocumentDTO` with the visibility rules of the summary on the screen |
+| 3 | `ExamSummaryHasher` | Computes the content hash, which leaves out the time of the export |
+| 4 | `ExamSummaryPictureService` | Draws modeling diagrams, PlantUML diagrams and drag and drop answers, and reads images that were uploaded to this server |
+| 5 | `ExamSummaryRenderRequestService` | Converts markdown to a tree and adds the labels in the language of the document |
+| 6 | `ExamSummaryPdfRendererService` | Sends the `ExamSummaryRenderRequestDTO` to the renderer |
+| 7 | `services/exam-pdf` | Checks the request, limits the pictures and compiles `template/exam-summary.typ` |
+
+`ExamSummaryArchiveService` uses the same steps for every student exam of an [archive](/instructor/course-management/exports#archives).
+
+## Rules
+
+- **Visibility is decided in step 2 only.** What a student may not see is not in the document model, so no later step can print it. The view profile comes from the role of the user and never from the request.
+- **Text is data.** Text of students and instructors never becomes HTML or Typst markup. The template inserts it as a value.
+- **Nothing is loaded from an address.** An image of another server is printed as its alternative text.
+- **Nothing is lost silently.** A text over a limit of `ExamSummaryTextLimiter` ends with the number of omitted characters and the hash of the full text.
+- **Pictures are optional.** Everything that a picture shows is also in the document as text, and a picture that cannot be drawn does not stop the export.
+
+## Run the renderer locally
+
+```bash
+docker compose --env-file .env -f deployment/docker/exam-pdf-local.yml up -d --build
+```
+
+The renderer listens on `http://localhost:8078`, which is the default of `artemis.exam-pdf.url`. Set `artemis.exam-pdf.enabled` to `true` in your local configuration and restart the server.
+
+## Change the document
+
+1. Change `ExamSummaryDocumentDTO` and the class that fills it.
+2. Add the content to `ExamSummarySampleDocument`, the sample that both sides test.
+3. Add new labels as `exam.summaryPdf.*` to the three `messages*.properties` files, and print the content in `exam-summary.typ`.
+4. Update the reference request and run the tests of both sides. The renderer needs Go and Typst, see its `README.md`.
+
+```bash
+UPDATE_GOLDEN=1 ./gradlew test --tests '*ExamSummaryRenderRequestContractTest' -x webapp
+cd services/exam-pdf && go test ./...
+```
+
+A field that the renderer does not know yet must be optional, because Artemis and the renderer can be updated at different times. Increase `schemaVersion` when an old renderer would print a wrong document.
+
+## Add an exercise type
+
+1. Add a record for the submission to `ExamSummaryDocumentDTO.SubmissionDetailsDTO` with a `kind` of its own.
+2. Fill it in `ExamSummarySubmissionDetailsBuilder`. Leave out solutions unless the results are visible.
+3. Print the `kind` in `exam-summary.typ`.
+4. Add the type to the sample document, the labels and the tests as described above.
