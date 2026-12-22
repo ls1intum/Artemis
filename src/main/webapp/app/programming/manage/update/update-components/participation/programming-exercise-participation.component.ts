@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
@@ -35,7 +35,6 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
     host: { class: 'contents' },
 })
 export class ProgrammingExerciseParticipationComponent {
-    protected readonly ProjectType = ProjectType;
     protected readonly faQuestionCircle = faQuestionCircle;
 
     readonly programmingExercise = input.required<ProgrammingExercise>();
@@ -53,5 +52,9 @@ export class ProgrammingExerciseParticipationComponent {
         return !!(participationMode || allowOfflineIde || allowOnlineIde);
     });
 
+    private readonly onlineIdeSettings = viewChild(ProgrammingExerciseTheiaComponent);
+    readonly areOnlineIdeImagesLoading = computed(() => !!this.onlineIdeSettings()?.loading());
+
+    protected readonly isOnlineCodeEditorDisplayed = computed(() => this.projectType() !== ProjectType.XCODE && !!this.isEditFieldDisplayedRecord().allowOnlineCodeEditor);
     protected readonly ideSelectionAlertKey = computed(() => `artemisApp.programmingExercise.allowOnlineEditor.${this.onlineIdeAvailable() ? 'alert' : 'alertNoTheia'}`);
 }

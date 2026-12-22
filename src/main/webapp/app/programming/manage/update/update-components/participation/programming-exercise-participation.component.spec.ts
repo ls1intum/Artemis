@@ -96,6 +96,16 @@ describe('ProgrammingExerciseParticipationComponent', () => {
         expect(byId('field_allowOnlineEditor')).toBeNull();
     });
 
+    it('names the group of the options only while it has one', () => {
+        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { participationMode: true });
+        fixture.detectChanges();
+        expect(section().hidden).toBe(false);
+        expect(byId('where-students-work')).toBeNull();
+        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { participationMode: true, allowOfflineIde: true });
+        fixture.detectChanges();
+        expect(byId('where-students-work')).not.toBeNull();
+    });
+
     describe('student branches', () => {
         beforeEach(() => fixture.detectChanges());
 

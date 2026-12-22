@@ -69,6 +69,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             includeExerciseInCourseScoreCalculation: true,
             points: true,
             bonusPoints: true,
+            maxStaticCodeAnalysisPenalty: true,
             submissionPolicy: true,
             timeline: true,
             assessmentInstructions: true,

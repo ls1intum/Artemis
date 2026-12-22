@@ -66,7 +66,7 @@
                 }
             </div>
         }
-        @if (staticCodeAnalysisEnabled()) {
+        @if (staticCodeAnalysisEnabled() && isEditFieldDisplayedRecord().maxStaticCodeAnalysisPenalty) {
             <div class="mb-4 min-w-0">
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.maxStaticCodeAnalysisPenalty.title" for="field_maxPenalty"></label>
                 <fa-icon
@@ -104,7 +104,6 @@
     @let exercise = programmingExercise();
     <jhi-programming-exercise-assessment-options
         [isExamMode]="programmingExerciseCreationConfig().isExamMode"
-        [isImport]="programmingExerciseCreationConfig().isImportFromExistingExercise"
         [assessmentType]="assessmentType()"
         [dueDate]="dueDate()"
         [complaintsInCourseEnabled]="exercise.course?.complaintsEnabled ?? false"

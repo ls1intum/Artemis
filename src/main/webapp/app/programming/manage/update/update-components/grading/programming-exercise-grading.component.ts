@@ -146,8 +146,9 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
         // Bonus points are only entered (and the field only rendered) when the exercise is INCLUDED_COMPLETELY,
         // so its validity must not block the form in the other modes (the field is hidden via [hidden]).
         const bonusPointsValidOrHidden = this.bonusPointsField()?.valid || programmingExercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY;
-        const maxPenaltyValidOrDisabled = this.maxPenaltyField()?.valid || !programmingExercise.staticCodeAnalysisEnabled;
-        const scoreFieldsValid = this.maxScoreField()?.valid && bonusPointsValidOrHidden && maxPenaltyValidOrDisabled;
+        // The simple mode has no field for the penalty unless its value is invalid.
+        const maxPenaltyValidOrHidden = this.maxPenaltyField()?.valid !== false || !programmingExercise.staticCodeAnalysisEnabled;
+        const scoreFieldsValid = this.maxScoreField()?.valid && bonusPointsValidOrHidden && maxPenaltyValidOrHidden;
         const submissionPolicy = this.submissionPolicyUpdateComponent();
         this.formValidity.set(Boolean(scoreFieldsValid && !submissionPolicy?.invalid));
         // The policy counts as invalid until its form exists, which must not open the fold.

@@ -64,6 +64,9 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
 
     isLocalCIEnabled = this.profileService.isProfileActive(PROFILE_LOCALCI);
 
+    /** The date for running the tests again that disappeared with the due date while the simple mode hid it. It returns with the next due date. */
+    private hiddenRunTestsDate?: Dayjs;
+
     private previousAutomaticAfterDueDatePreviewRequest: AutomaticAfterDueDatePreviewRequest | undefined = undefined;
     private automaticAfterDueDatePreviewRequests = new Subject<AutomaticAfterDueDatePreviewRequest>();
 
@@ -92,7 +95,14 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
                 return;
             }
             if (!this.isEnablingToRunTestsAfterDueDateToggleEnabled()) {
+                if (!this.isDisplayed(ProgrammingExerciseInputField.RUN_TESTS_AFTER_DUE_DATE)) {
+                    this.hiddenRunTestsDate = this.buildAndTestStudentSubmissionsAfterDueDate() ?? this.hiddenRunTestsDate;
+                }
                 this.isDatePickerForRunningTestsAfterDueDateVisible.set(false);
+            } else if (this.hiddenRunTestsDate) {
+                this.buildAndTestStudentSubmissionsAfterDueDate.set(this.hiddenRunTestsDate);
+                this.isDatePickerForRunningTestsAfterDueDateVisible.set(true);
+                this.hiddenRunTestsDate = undefined;
             }
             if (!this.isDatePickerForRunningTestsAfterDueDateVisible()) {
                 this.buildAndTestStudentSubmissionsAfterDueDate.set(undefined);

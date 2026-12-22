@@ -8,7 +8,7 @@ import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tu
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
 import { ActivatedRoute, Params } from '@angular/router';
-import { ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, afterEveryRender, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
@@ -196,8 +196,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return this.programmingExercise?.id ? 'edit' : 'create';
     }
 
-    private buildTimeWindowKeptVisible = false;
-    /** Settings with a value that blocks saving. The simple mode shows them although it normally hides them, so that they can be corrected. */
+    /**
+     * Settings with a value that blocks saving. The simple mode shows them although it normally hides them, so that they can be corrected. Once shown for that reason,
+     * they stay until the mode is switched, so that they do not disappear while the user corrects them.
+     */
     private readonly settingsKeptVisible = signal<ReadonlySet<ProgrammingExerciseInputField>>(new Set());
     protected readonly shortNameValid = signal(false);
     private displayedBuildSettings?: DisplayedBuildSettings;
@@ -399,6 +401,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     public modePickerOptions?: ModePickerOption<ProjectType>[] = [];
 
     constructor() {
+        afterEveryRender(() => this.revealInvalidSettings());
         this.generationActivity.connect({ exerciseId: this.generationExerciseId, refreshingEditor: this.generationReloading });
         this.generationActivity.generationCompleted.pipe(takeUntilDestroyed()).subscribe((event) => {
             if (event.liveExerciseChanged !== false) this.refreshAfterGeneration();
@@ -734,7 +737,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.theiaEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA));
         this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
         this.defineSupportedProgrammingLanguages();
-        this.keepInvalidSettingsVisible();
     }
 
     ngOnDestroy() {
@@ -1235,18 +1237,36 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     selectMode(simple: boolean): void {
-        this.keepInvalidSettingsVisible();
+        this.settingsKeptVisible.set(new Set(this.getInvalidSettings(this.getProblems())));
         if (simple !== this.preferredSimpleMode()) {
             this.preferredSimpleMode.set(simple);
             this.localStorageService.store(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, simple);
         }
     }
 
-    private keepInvalidSettingsVisible(): void {
-        const settings = this.getProblems().map((problem) => problem.setting);
-        // The simple mode derives the short name of a new exercise from the title. The General section shows the field itself while a title does not yield one.
-        const shownSettings = this.programmingExercise.id ? settings : settings.filter((setting) => setting !== ProgrammingExerciseInputField.SHORT_NAME);
-        this.settingsKeptVisible.set(new Set(shownSettings));
+    /** A setting can become invalid without a change of its own, for example with a date or when the images of the online IDE do not arrive. */
+    private revealInvalidSettings(): void {
+        if (!this.isSimpleMode()) {
+            return;
+        }
+        // Until the fields of the Grading section have their first values, the form reports an entry of the policy that no named check knows. A hidden policy has no entry.
+        const problems = this.getProblems().filter(({ setting, reason }) => setting !== ProgrammingExerciseInputField.SUBMISSION_POLICY || !!reason.field);
+        const hiddenSettings = this.getInvalidSettings(problems).filter((setting) => !this.isEditFieldDisplayedRecord()[setting]);
+        if (hiddenSettings.length) {
+            this.settingsKeptVisible.update((settings) => new Set([...settings, ...hiddenSettings]));
+        }
+    }
+
+    /** The settings of the problems that only the user can correct. */
+    private getInvalidSettings(problems: ProgrammingFormProblem[]): ProgrammingExerciseInputField[] {
+        const { SHORT_NAME, ALLOW_ONLINE_IDE } = ProgrammingExerciseInputField;
+        const settings = problems.map((problem) => problem.setting);
+        return settings.filter((setting) => {
+            // The simple mode derives the short name of a new exercise from the title. The General section shows the field itself while a title does not yield one.
+            const isDerived = setting === SHORT_NAME && !this.programmingExercise.id;
+            const isLoading = setting === ALLOW_ONLINE_IDE && this.participationComponent()?.areOnlineIdeImagesLoading();
+            return !isDerived && !isLoading;
+        });
     }
 
     /** Lets the form footer check the form again when the reasons it displays block a click. */
@@ -1397,17 +1417,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     /**
      * Whether the build time window is edited in the form. It is a setting of the advanced mode, because it is needed rarely, and the simple mode does not show it. The only
-     * exception is a window that a date change in the simple mode invalidates: that blocks saving, so the fields have to be reachable to fix it. Once shown for that reason,
-     * they stay visible for the rest of the editing session, so that clearing the last date to replace it does not remove them.
+     * exception is a window that a date change in the simple mode invalidates, see {@link revealInvalidSettings}.
      */
     isBuildTimeWindowDisplayed(): boolean {
-        if (this.isExamMode()) {
-            return false;
-        }
-        if (this.programmingExercise.buildConfig?.advancedSettings?.buildTimeWindow && this.getBuildTimeWindowError() !== undefined) {
-            this.buildTimeWindowKeptVisible = true;
-        }
-        return this.isEditFieldDisplayedRecord().buildTimeWindow || this.buildTimeWindowKeptVisible;
+        return !this.isExamMode() && !!this.isEditFieldDisplayedRecord().buildTimeWindow;
     }
 
     /**

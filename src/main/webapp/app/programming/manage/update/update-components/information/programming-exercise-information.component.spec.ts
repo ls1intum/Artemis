@@ -144,22 +144,84 @@ describe('ProgrammingExerciseInformationComponent', () => {
                 expect(shortName()).toBeNull();
             });
 
-            it.each(['Abc', '日本語の課題', '123 Sorting'])('is shown for the title %s, which yields none', async (title) => {
+            it('never appears while an ordinary title is typed', async () => {
+                const title = 'Sorting';
+                for (let length = 1; length <= title.length; length++) {
+                    await enterTitle(title.slice(0, length));
+                    expect(shortName(), title.slice(0, length)).toBeNull();
+                }
+                expect(comp.programmingExercise().shortName).toBe('Sorting');
+            });
+
+            it('derives a name from a title of three characters', async () => {
+                await enterTitle('Abc');
+                expect(comp.programmingExercise().shortName).toBe('Abc');
+                expect(shortName()).toBeNull();
+            });
+
+            it.each(['日本語', '日本語の課題', '123 Sorting'])('is shown for the title %s, which yields none', async (title) => {
                 await enterTitle(title);
                 expect(comp.programmingExercise().shortName).toBeUndefined();
                 expect(shortName()).not.toBeNull();
             });
 
-            it('keeps what the user enters until the title yields a short name', async () => {
-                await enterTitle('日本語の課題');
-                shortName()!.value = 'kadai';
+            const enterShortName = async (value: string) => {
+                shortName()!.value = value;
                 shortName()!.dispatchEvent(new Event('input'));
                 await fixture.whenStable();
-                await enterTitle('日本語の課題 1');
-                expect(comp.programmingExercise().shortName).toBe('kadai');
-                expect(shortName()!.value).toBe('kadai');
+            };
+            const leaveShortName = async () => {
+                shortName()!.dispatchEvent(new Event('blur'));
+                await fixture.whenStable();
+            };
+
+            // An unfinished or taken name is reported by the field and not changed silently.
+            it.each(['kadai', 'ka', 'ka-dai', 'taken'])('keeps the short name %s that the user enters when the title yields another one', async (name) => {
+                comp.alreadyUsedShortNames.set(new Set(['taken']));
+                await enterTitle('日本語の課題');
+                await enterShortName(name);
+                await leaveShortName();
+                for (const title of ['日本語の課題 1', '日本語の課題 Teil A', 'Sorting Lists']) {
+                    await enterTitle(title);
+                    expect(comp.programmingExercise().shortName).toBe(name);
+                    expect(shortName()!.value).toBe(name);
+                }
+            });
+
+            it('returns to the derived short name when the user leaves the field empty', async () => {
+                await enterTitle('日本語の課題');
+                await enterShortName('kadai');
                 await enterTitle('Sorting Lists');
+                await enterShortName('');
+                expect(shortName()).not.toBeNull();
+                await leaveShortName();
                 expect(comp.programmingExercise().shortName).toBe('SortingLists');
+                expect(shortName()).toBeNull();
+                await enterTitle('Sorting Numbers');
+                expect(comp.programmingExercise().shortName).toBe('SortingNumbers');
+            });
+
+            it('stays when the user leaves it empty and the title yields no short name', async () => {
+                await enterTitle('日本語の課題');
+                await enterShortName('kadai');
+                await enterShortName('');
+                await leaveShortName();
+                expect(comp.programmingExercise().shortName).toBeFalsy();
+                expect(shortName()).not.toBeNull();
+            });
+
+            it('hides a short name that was entered in the advanced mode', async () => {
+                fixture.componentRef.setInput('programmingExerciseCreationConfig', { ...programmingExerciseCreationConfigMock, shortNamePattern: /^[A-Za-z]+$/ });
+                fixture.componentRef.setInput('isSimpleMode', false);
+                fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: true });
+                await fixture.whenStable();
+                await enterShortName('advanced');
+                fixture.componentRef.setInput('isSimpleMode', true);
+                fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: false });
+                await fixture.whenStable();
+                expect(shortName()).toBeNull();
+                await enterTitle('Sorting Lists');
+                expect(comp.programmingExercise().shortName).toBe('advanced');
                 expect(shortName()).toBeNull();
             });
 

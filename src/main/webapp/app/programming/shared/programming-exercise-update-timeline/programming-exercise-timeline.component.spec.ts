@@ -122,6 +122,32 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(fixture.nativeElement.querySelector('#defineDateForRunningTestsAfterDueDate')).toBeNull();
     });
 
+    it('restores the hidden date for running the tests again with the next due date', () => {
+        createTestComponent();
+        setSimpleMode();
+
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
+        expect(itemLabels()).not.toContain('dateForRunningTestsAfterDueDate');
+
+        component.dueDate.set(nextDueDate.add(1, 'hour'));
+        fixture.detectChanges();
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(afterDueDate);
+        expect(itemLabels()).toContain('dateForRunningTestsAfterDueDate');
+    });
+
+    it('does not restore a date for running the tests again that was removed in the advanced mode', () => {
+        createTestComponent();
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        setSimpleMode();
+        component.dueDate.set(nextDueDate);
+        fixture.detectChanges();
+
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
+    });
+
     it('shows the hidden dates in the simple mode when their order is wrong', () => {
         exercise.startDate = dayjs().add(20, 'days');
         createTestComponent();

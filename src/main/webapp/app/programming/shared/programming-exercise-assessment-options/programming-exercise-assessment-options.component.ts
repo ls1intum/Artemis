@@ -21,7 +21,6 @@ export class ProgrammingExerciseAssessmentOptionsComponent {
     private readonly translateService = inject(TranslateService);
 
     readonly isExamMode = input.required<boolean>();
-    readonly isImport = input(false);
     readonly assessmentType = input<AssessmentType>();
     readonly dueDate = input<Dayjs>();
     readonly complaintsInCourseEnabled = input(false);
@@ -52,7 +51,7 @@ export class ProgrammingExerciseAssessmentOptionsComponent {
     }
 
     /**
-     * Applies a change of the test case visibility checkbox. Unchecking it for an imported exam exercise can leak
+     * Applies a change of the test case visibility checkbox, which only imports into exams have. Unchecking it can leak
      * feedback, so that change only takes effect after the user confirmed it; until then the checkbox stays checked.
      *
      * @param event the change the checkbox reported
@@ -60,7 +59,7 @@ export class ProgrammingExerciseAssessmentOptionsComponent {
      */
     onSetTestCaseVisibilityChange(event: TumAetUiCheckboxChangeEvent, checkbox: TumAetUiCheckboxComponent) {
         const newValue = event.checked;
-        if (!newValue && this.isImport() && this.isExamMode()) {
+        if (!newValue) {
             checkbox.checked.set(true);
             // The click already unchecked the native input, and the binding sees no change to write back, so check it
             // again here. Otherwise the box shows a tick while the input, and with it assistive technology, says unchecked.

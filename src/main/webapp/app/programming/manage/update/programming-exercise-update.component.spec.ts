@@ -69,7 +69,7 @@ import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-
 import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { InvalidTimelineItem } from 'app/shared-ui/timeline/timeline.component';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
-import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { ProgrammingExerciseTimelineComponent } from 'app/programming/shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
 import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
@@ -3162,6 +3162,64 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.buildConfig!.theiaImage).toBe('python-3');
         });
 
+        const participationInNavigation = () => comp.getFormSections().find(({ title }) => title === formSectionKey('participation'));
+
+        it('shows the online IDE in the simple mode when the new language has no image', async () => {
+            let images: Record<string, string> = { 'Java 17': 'java-17' };
+            await openWithTheia(() => images);
+            comp.selectMode(true);
+            await update();
+            expect(participationInNavigation()).toBeUndefined();
+            images = {};
+            await changeLanguage(ProgrammingLanguage.HASKELL);
+            expect(participationInNavigation()?.valid).toBe(false);
+            expect(section('participation')!.hidden).toBe(false);
+            expect(fixture.nativeElement.querySelector('jhi-programming-exercise-theia').hidden).toBe(false);
+
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await update();
+            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(participationInNavigation()?.valid).toBe(true);
+            expect(section('participation')!.hidden).toBe(false);
+            comp.selectMode(false);
+            comp.selectMode(true);
+            await update();
+            expect(participationInNavigation()).toBeUndefined();
+            expect(section('participation')!.hidden).toBe(true);
+        });
+
+        it.each([true, false])('shows the online IDE of an existing exercise in the simple mode when its images cannot be loaded (Theia available: %s)', async (available) => {
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => available && feature === MODULE_FEATURE_THEIA);
+            const images = new Subject<Record<string, string>>();
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockReturnValue(images);
+            const exercise = Object.assign(validExercise(), { id: 42, allowOnlineIde: true });
+            exercise.buildConfig!.theiaImage = 'java-17';
+            await setUp('edit', exercise, true);
+            expect(participationInNavigation()).toBeUndefined();
+            images.error(new Error('not available'));
+            await fixture.whenStable();
+            expect(participationInNavigation()?.valid).toBe(false);
+            expect(section('participation')!.hidden).toBe(false);
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await update();
+            expect(comp.getInvalidReasons()).toEqual([]);
+        });
+
+        it('does not show the online IDE in the simple mode while the images of the new language are loading', async () => {
+            await openWithTheia(() => ({ 'Java 17': 'java-17' }));
+            comp.selectMode(true);
+            const images = new Subject<Record<string, string>>();
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockReturnValue(images);
+            await changeLanguage(ProgrammingLanguage.PYTHON);
+            expect(comp.validOnlineIdeSelection()).toBe(false);
+            expect(section('participation')!.hidden).toBe(true);
+            images.next({ 'Python 3': 'python-3' });
+            images.complete();
+            await fixture.whenStable();
+            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(section('participation')!.hidden).toBe(true);
+        });
+
         it('does not keep the image of the previous language while the online IDE is switched off', async () => {
             await openWithTheia(() => ({ 'Java 17': 'java-17' }));
             fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
@@ -3384,6 +3442,37 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.getInvalidReasons()).toEqual([]);
         });
 
+        it.each(['new', 'edit'] as const)('shows only the settings of the simple mode while nothing is wrong (%s)', async (path) => {
+            await setUp(path, Object.assign(validExercise(), { id: path === 'edit' ? 42 : undefined }), true);
+            expect(comp.getProblems()).toEqual([]);
+            expect(comp.isEditFieldDisplayedRecord()).toEqual(IS_DISPLAYED_IN_SIMPLE_MODE);
+        });
+
+        it('hides the maximum penalty in the simple mode without blocking the form', async () => {
+            await setUp('edit', Object.assign(validExercise(), { id: 42, staticCodeAnalysisEnabled: true, maxStaticCodeAnalysisPenalty: 20 }), true);
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBeNull();
+            expect(comp.getProblems()).toEqual([]);
+            expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(false);
+            comp.selectMode(false);
+            await update();
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).not.toBeNull();
+            comp.selectMode(true);
+            await update();
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBeNull();
+            expect(comp.getProblems()).toEqual([]);
+        });
+
+        it('shows an invalid maximum penalty in the simple mode', async () => {
+            await setUp('edit', Object.assign(validExercise(), { id: 42, staticCodeAnalysisEnabled: true, maxStaticCodeAnalysisPenalty: -1 }), true);
+            const maxPenalty = fixture.nativeElement.querySelector('#field_maxPenalty') as HTMLInputElement;
+            expect(maxPenalty).not.toBeNull();
+            maxPenalty.value = '20';
+            maxPenalty.dispatchEvent(new Event('input'));
+            await update();
+            expect(comp.getProblems()).toEqual([]);
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBe(maxPenalty);
+        });
+
         it('keeps an invalid setting visible after switching to the simple mode', async () => {
             await setUp('new', validExercise());
             comp.programmingExercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy;
@@ -3426,7 +3515,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('shows the short name of a new exercise in the simple mode when the title does not yield one', async () => {
             const exercise = validExercise();
-            exercise.title = 'Abc';
+            exercise.title = '日本語の課題';
             exercise.shortName = undefined;
             await setUp('new', exercise, true);
             const shortName = () => fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement | null;
@@ -3485,6 +3574,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.getFormSections().map(({ title }) => title)).not.toContain(formSectionKey('schedule'));
             expect(section('grading')!.querySelector('#manualAssessmentEnabled')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-fold"]')).toBeNull();
+        });
+
+        it('offers the test case visibility and the complaints for an import into an exam', async () => {
+            await setUpExam('import', Object.assign(validExercise(), { id: 42, assessmentType: AssessmentType.AUTOMATIC }));
+            expect(comp.isExamMode()).toBe(true);
+            const complaints = section('grading')!.querySelector<HTMLInputElement>('#allowComplaintsForAutomaticAssessment')!;
+            expect(complaints.disabled).toBe(false);
+            complaints.click();
+            const visibility = section('grading')!.querySelector<HTMLInputElement>('#setTestCaseVisibilityToAfterDueDate-checkbox')!;
+            expect(visibility.checked).toBe(true);
+            visibility.click();
+            await update();
+            expect(comp.programmingExercise.allowComplaintsForAutomaticAssessments).toBe(true);
+            // Making the tests visible can leak feedback, so it waits for the confirmation.
+            expect(visibility.checked).toBe(true);
+            expect(comp.importOptions.setTestCaseVisibilityToAfterDueDate).toBe(true);
         });
 
         it('lists the problem of an exam date between the penalty and the submission policy', async () => {

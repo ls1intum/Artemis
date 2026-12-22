@@ -28,6 +28,8 @@ export class ProgrammingExerciseTheiaComponent {
     readonly programmingLanguage = input.required<ProgrammingLanguage | undefined>();
 
     readonly theiaImages = signal<object>({});
+    /** Whether the images are on their way. Until then a missing image is nothing the user can correct. */
+    readonly loading = signal(false);
     readonly experienceLevels = Object.values(OnlineIdeExperienceLevel);
 
     /** The entries of the image select: the name of each image the server offers for the language. */
@@ -84,11 +86,15 @@ export class ProgrammingExerciseTheiaComponent {
             return undefined;
         }
 
+        this.loading.set(true);
         return this.theiaService
             .getTheiaImages(language)
             .pipe(
-                // The form validates the image, which is a plain property of the exercise.
-                finalize(() => this.changeDetector.markForCheck()),
+                finalize(() => {
+                    this.loading.set(false);
+                    // The form validates the image, which is a plain property of the exercise.
+                    this.changeDetector.markForCheck();
+                }),
             )
             .subscribe({
                 next: (images) => {

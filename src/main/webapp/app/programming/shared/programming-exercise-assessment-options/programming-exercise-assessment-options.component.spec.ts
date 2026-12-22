@@ -134,7 +134,6 @@ describe('ProgrammingExerciseAssessmentOptionsComponent', () => {
 
     it('should show a confirmation dialog when unchecking setTestCaseVisibilityToAfterDueDate in exam mode during import', async () => {
         renderOptions();
-        fixture.componentRef.setInput('isImport', true);
         fixture.componentRef.setInput('isExamMode', true);
         fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
@@ -153,7 +152,6 @@ describe('ProgrammingExerciseAssessmentOptionsComponent', () => {
 
     it('should stay checked when the user cancels the setTestCaseVisibilityToAfterDueDate confirmation dialog', async () => {
         renderOptions();
-        fixture.componentRef.setInput('isImport', true);
         fixture.componentRef.setInput('isExamMode', true);
         fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
@@ -177,7 +175,6 @@ describe('ProgrammingExerciseAssessmentOptionsComponent', () => {
 
     it('should uncheck when the user confirms the setTestCaseVisibilityToAfterDueDate confirmation dialog', async () => {
         renderOptions();
-        fixture.componentRef.setInput('isImport', true);
         fixture.componentRef.setInput('isExamMode', true);
         fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
@@ -199,7 +196,6 @@ describe('ProgrammingExerciseAssessmentOptionsComponent', () => {
 
     it('should not show a confirmation dialog when checking setTestCaseVisibilityToAfterDueDate in exam mode during import', async () => {
         renderOptions();
-        fixture.componentRef.setInput('isImport', true);
         fixture.componentRef.setInput('isExamMode', true);
         fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', false);
