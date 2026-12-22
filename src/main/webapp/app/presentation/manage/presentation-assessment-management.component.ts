@@ -676,7 +676,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
                             this.selectedPresentationId.set(savedAssessment.id);
                         }
                         // The component is reused when another presentation is selected, so a late response must not leave that selection.
-                        if (!isUpdate && routeSelection === this.routeSelection()) {
+                        if (!isUpdate && routeSelection === this.routeSelection() && !this.router.currentNavigation()) {
                             this.navigateToPresentation(savedAssessment);
                         }
                     } else {
