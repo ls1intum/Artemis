@@ -45,7 +45,7 @@ class ApollonSvgConversionTest {
 
     @Test
     void convertModelToSvg_sendsTheModelAndReturnsTheDrawing() throws IOException {
-        server.expect(requestTo("http://apollon/api/converter/svg")).andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.model").value(MODEL))
+        server.expect(requestTo("http://apollon/api/converter/svg?embedFonts=false")).andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.model").value(MODEL))
                 .andRespond(withSuccess("<svg/>", SVG));
 
         assertThat(service.convertModelToSvg(MODEL)).isEqualTo("<svg/>");
@@ -54,8 +54,8 @@ class ApollonSvgConversionTest {
 
     @Test
     void convertModelToSvg_anEmptyOrHugeAnswer_isAnError() {
-        server.expect(requestTo("http://apollon/api/converter/svg")).andRespond(withSuccess(" ", SVG));
-        server.expect(requestTo("http://apollon/api/converter/svg")).andRespond(withSuccess("x".repeat(20_000_000), SVG));
+        server.expect(requestTo("http://apollon/api/converter/svg?embedFonts=false")).andRespond(withSuccess(" ", SVG));
+        server.expect(requestTo("http://apollon/api/converter/svg?embedFonts=false")).andRespond(withSuccess("x".repeat(20_000_000), SVG));
 
         assertThatThrownBy(() -> service.convertModelToSvg(MODEL)).isInstanceOf(IOException.class).hasMessageContaining("empty");
         assertThatThrownBy(() -> service.convertModelToSvg(MODEL)).isInstanceOf(IOException.class).hasMessageContaining("too large");
@@ -63,8 +63,8 @@ class ApollonSvgConversionTest {
 
     @Test
     void convertModelToSvg_aFailureOrTimeout_isAnErrorThatNamesTheCause() {
-        server.expect(requestTo("http://apollon/api/converter/svg")).andRespond(withServerError());
-        server.expect(requestTo("http://apollon/api/converter/svg")).andRespond(request -> {
+        server.expect(requestTo("http://apollon/api/converter/svg?embedFonts=false")).andRespond(withServerError());
+        server.expect(requestTo("http://apollon/api/converter/svg?embedFonts=false")).andRespond(request -> {
             throw new SocketTimeoutException("Read timed out");
         });
 

@@ -241,6 +241,12 @@ containers:
     securityContext:
       {{- toYaml $.Values.artemis.containerSecurityContext | nindent 6 }}
     env:
+      {{- if $.Values.apollon.enabled }}
+      - name: ARTEMIS_APOLLON_ENABLED
+        value: "true"
+      - name: ARTEMIS_APOLLON_CONVERSIONSERVICEURL
+        value: "http://{{ include "artemis.fullname" $ }}-apollon:8000"
+      {{- end }}
       - name: ARTEMIS_JAVA_OPTS
         value: {{ $.Values.artemis.javaOpts | quote }}
       - name: SPRING_PROFILES_ACTIVE

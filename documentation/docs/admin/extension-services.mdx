@@ -167,27 +167,54 @@ info:
 
 ### Apollon Service
 
-<a href="https://github.com/ls1intum/Apollon_converter">Apollon Converter</a> is needed to convert models from their JSON representation to PDF. Special configuration is required:
+Artemis can export modeling exercise example solutions and modeling submissions in a personal data export as PDFs.
+The converter does not authenticate requests. Restrict access to the Artemis cores and keep the service off public ingress.
+The private Go service converts Apollon v2, v3 and v4 models to SVG and searchable PDF. It reads older
+diagrams in memory without modifying saved submissions. It runs without a public Apollon site, database
+or broker and keeps no result cache.
+If conversion fails, personal data exports include the raw model instead.
 
-#### Enable Apollon
+#### Docker Compose
 
-Set the Apollon module-feature flag in your deployment-specific override (e.g. `application-prod.yml`, or the equivalent file mounted into your container — **not** the source-tree `src/main/resources/config/application-artemis.yml`, which would be ignored by a packaged or containerized deployment):
+For a single `artemis-app` core, add the converter overlay to the same Compose command used to deploy the server.
+For example, from `deployment/docker` with the usual database and nginx settings in your environment, run
+
+```bash
+docker compose -f artemis-prod-postgres.yml -f apollon.yml up -d
+```
+
+The overlay enables the integration, connects only the core and the converter to the internal network and
+publishes no port. The base URL is `http://apollon:8000`. Set `ARTEMIS_DOCKER_TAG` to select the matching
+converter image, or build `artemis-app-apollon` locally.
+
+#### Multiple cores and Kubernetes
+
+Run one or more replicas of `ghcr.io/ls1intum/artemis-apollon` on a private services host. Restrict its HTTP
+listener to the Artemis cores and use encrypted transport between machines, for example WireGuard.
+Set the converter base URL in the deployment override for each core. Omit the API suffix.
 
 ```yaml
 artemis:
     apollon:
         enabled: true
+        conversion-service-url: http://apollon:8000
 ```
 
-#### Configure API Endpoints
+Before setting `apollon.enabled=true` in the Artemis Helm chart, verify that your cluster encrypts traffic
+between nodes hosting core and converter pods. The chart uses HTTP for models and PDFs. Its NetworkPolicy
+controls access only. Helm cannot verify or enable transport encryption for your cluster.
+If you cannot verify encryption, leave the bundled converter disabled.
 
-The Apollon conversion service is running on a dedicated machine and is addressed via HTTP. Add its endpoint to the same active deployment-specific override used above:
+Select the converter image with `apollon.tag`.
+The chart creates a ClusterIP service and a NetworkPolicy that allows connections from this release's core pods
+and denies converter egress. Use a network plugin that enforces these policies.
 
-```yaml
-artemis:
-    apollon:
-        conversion-service-url: http://localhost:8080
-```
+#### Verification
+
+Check the Apollon entry under **Administration → Health**. In the management view of a modeling exercise
+with a solution diagram, choose **Export** in the solution section and open the downloaded PDF.
+The converter also supports internal SVG output. Keep all converter routes off the public reverse proxy.
+The [converter guide](https://github.com/ls1intum/Artemis/tree/develop/services/apollon) describes local tests and limits.
 
 ### Exam PDF Renderer
 
@@ -214,7 +241,7 @@ An Artemis node renders at most four documents at the same time and the renderer
 
 #### Diagrams
 
-The diagram of a modeling exercise is printed as a drawing if the [Apollon converter](#apollon-service) is enabled and can export SVG. Without it the document lists the classes, attributes and relations as text. Artemis waits at most 30 seconds for a drawing. If the converter does not answer, the documents of the next minute are printed without drawings, so an exam archive does not wait for it once per student.
+The diagram of a modeling exercise is printed as a drawing if the [Apollon converter](#apollon-service) is enabled and can export SVG. Without it the document lists the classes, attributes and relations as text. Artemis waits at most 45 seconds for a drawing. If the converter does not answer, the documents of the next minute are printed without drawings, so an exam archive does not wait for it once per student.
 
 #### Exam archives
 

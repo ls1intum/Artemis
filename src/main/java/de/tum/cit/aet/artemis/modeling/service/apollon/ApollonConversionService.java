@@ -64,7 +64,8 @@ public class ApollonConversionService {
     }
 
     /**
-     * Calls the remote Apollon conversion service to draw the given model as SVG.
+     * Calls the remote Apollon conversion service to draw the given model as SVG. The drawing names its fonts and does not contain them, because they are more than a hundred times
+     * larger than the drawing, and the exam PDF renderer has them.
      *
      * @param model the model to draw
      * @return the SVG document
@@ -73,8 +74,8 @@ public class ApollonConversionService {
     public String convertModelToSvg(String model) throws IOException {
         log.debug("Calling Remote Service to convert a model to SVG.");
         try {
-            String svg = restClient.post().uri(apollonConversionUrl + "/api/converter/svg").contentType(MediaType.APPLICATION_JSON).body(new ApollonModelDTO(model)).retrieve()
-                    .body(String.class);
+            String svg = restClient.post().uri(apollonConversionUrl + "/api/converter/svg?embedFonts=false").contentType(MediaType.APPLICATION_JSON)
+                    .body(new ApollonModelDTO(model)).retrieve().body(String.class);
             if (svg == null || svg.isBlank()) {
                 throw new IOException("Apollon conversion service returned an empty response body");
             }
