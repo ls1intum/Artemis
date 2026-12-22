@@ -164,7 +164,7 @@ class IrisUsageAlertServiceTest {
         }
         alertService.validateConfig();
         alertService.checkAlertThresholds();
-        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider);
+        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider, dashboardService, dashboardRepository);
         verify(emailService, never()).sendAlert(any());
     }
 
@@ -178,7 +178,7 @@ class IrisUsageAlertServiceTest {
             default -> throw new IllegalArgumentException(gate);
         }
         alertService.checkAlertThresholds();
-        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider, dashboardService);
+        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider, dashboardService, dashboardRepository);
         verify(emailService, never()).sendAlert(any());
     }
 
