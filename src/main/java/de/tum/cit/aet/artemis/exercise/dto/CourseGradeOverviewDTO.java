@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param students    students with at least one grade
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CourseGradeOverviewDTO(List<GradeDTO> gradeScores, Collection<StudentDTO> students) {
+public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores, Collection<StudentDTO> students) {
 
     /**
      * The page already knows each exercise's type and only receives rated grades.
@@ -25,7 +25,7 @@ public record CourseGradeOverviewDTO(List<GradeDTO> gradeScores, Collection<Stud
      * @param presentationScore presentation score, when recorded
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record GradeDTO(long userId, long exerciseId, double score, @Nullable Double presentationScore) {
+    public record CourseGradeOverviewRowDTO(long userId, long exerciseId, double score, @Nullable Double presentationScore) {
     }
 
     /**
@@ -35,7 +35,8 @@ public record CourseGradeOverviewDTO(List<GradeDTO> gradeScores, Collection<Stud
      * @return the fields required for statistics and exports
      */
     public static CourseGradeOverviewDTO of(CourseGradeInformationDTO information) {
-        var grades = information.gradeScores().stream().map(grade -> new GradeDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore())).toList();
+        var grades = information.gradeScores().stream().map(grade -> new CourseGradeOverviewRowDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore()))
+                .toList();
         return new CourseGradeOverviewDTO(grades, information.students());
     }
 }
