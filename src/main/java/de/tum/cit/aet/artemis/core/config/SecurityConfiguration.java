@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -47,9 +48,15 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.header.HeaderWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+
+import com.scalar.maven.core.ScalarHtmlRenderer;
+import com.scalar.maven.core.ScalarProperties;
 
 import de.tum.cit.aet.artemis.account.security.AgentTokenFilter;
 import de.tum.cit.aet.artemis.account.security.ArtemisInternalAuthenticationProvider;
@@ -291,7 +298,8 @@ public class SecurityConfiguration {
      * </p>
      *
      * <p>
-     * Scripts may come from the application itself and from the YouTube IFrame API. Only the inline scripts of the packaged client are allowed by hash.
+     * Scripts may come from the application itself and from the YouTube IFrame API. Only the inline scripts of the packaged client are allowed by hash, and on
+     * {@code /scalar} the one that starts the Scalar API reference, while it is switched on.
      * Event handler attributes are blocked. The VS Code callback page sets a separate policy with a per-response nonce.
      * There is no {@code 'unsafe-eval'} either, because the production client never calls {@code eval} or {@code new Function}; {@code 'wasm-unsafe-eval'} only
      * allows compiling WebAssembly, which the PDF viewer needs. {@code object-src 'none'} forbids plugin content, which the client does not use.
@@ -329,8 +337,7 @@ public class SecurityConfiguration {
             }
         }
         origins.addAll(configuredFrameAncestors());
-        String directives = inlineScriptSources.isEmpty() ? CSP_POLICY_DIRECTIVES
-                : CSP_POLICY_DIRECTIVES.replace("script-src 'self'", "script-src 'self' " + String.join(" ", inlineScriptSources));
+        String directives = allowScripts(CSP_POLICY_DIRECTIVES, inlineScriptSources);
         if (!origins.isEmpty()) {
             return directives + "; frame-ancestors 'self' " + String.join(" ", origins);
         }
@@ -338,10 +345,35 @@ public class SecurityConfiguration {
     }
 
     /**
+     * Adds hash sources of inline scripts to the {@code script-src} directive.
+     */
+    private static String allowScripts(String policy, List<String> scriptSources) {
+        return scriptSources.isEmpty() ? policy : policy.replace("script-src 'self'", "script-src 'self' " + String.join(" ", scriptSources));
+    }
+
+    /**
+     * Lets the page of the Scalar API reference run the inline script that starts it, by adding the hash of that script to the policy of {@code /scalar}. Every other path
+     * keeps the policy of the application.
+     * <p>
+     * Scalar renders the script from the {@code scalar.*} settings, so the hash is computed from the same rendering and follows a new setting or version. The script is the
+     * same for every request because {@code scalar.url} is set in {@code application.yml}: springdoc inserts the address of the request only for Scalar's default address.
+     *
+     * @param scalarProperties the settings the page is rendered from
+     * @return the writer that replaces the policy of the page
+     * @throws IOException if the page of the library cannot be read
+     */
+    private HeaderWriter scalarPagePolicyWriter(ScalarProperties scalarProperties) throws IOException {
+        List<String> scriptSources = IndexHtmlInlineScripts.hashSourcesOf(ScalarHtmlRenderer.render(scalarProperties));
+        return new DelegatingRequestMatcherHeaderWriter(PathPatternRequestMatcher.withDefaults().matcher("/scalar"),
+                (_, response) -> response.setHeader("Content-Security-Policy", allowScripts(currentContentSecurityPolicy(), scriptSources)));
+    }
+
+    /**
      * Writes the Content Security Policy of the response. The LTI platforms that may embed the client can change while the server is running, so the policy follows the
      * origins that the LTI configuration caches for a short time. The policy is built again only when those origins or the LTI module state change, so that a response
      * neither queries the database nor builds a string, and an origin that cannot be used is reported once per change instead of once per response.
-     * The OIDC callback runs in a separate filter chain. In this chain only the subsequent uploaded-file writer may override the policy.
+     * The OIDC callback runs in a separate filter chain. In this chain only the subsequent writers for uploaded files and for the page of
+     * the Scalar API reference may override the policy.
      */
     void writeContentSecurityPolicy(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Content-Security-Policy", currentContentSecurityPolicy());
@@ -413,13 +445,14 @@ public class SecurityConfiguration {
      * @param agentTokenService      Resolved when a request arrives for the same reason as the elevated access service: the service exists only
      *                                   when {@code artemis.agent-access.enabled} is true, and no request without an agent token needs it.
      *                                   A parameter of this method rather than of the constructor keeps the constructor within the dependency limit.
+     * @param scalarProperties       The settings of the Scalar API reference, which exist only when {@code scalar.enabled} is true.
      * @param monitoringAccessPolicy Decides which peer addresses may read {@code /management/prometheus}, from addresses and CIDR blocks.
      * @return The configured {@link SecurityFilterChain}.
      * @throws Exception If an error occurs during the configuration process.
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint, AccessDeniedHandler deniedHandler,
-            ObjectProvider<AgentTokenService> agentTokenService, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
+            ObjectProvider<AgentTokenService> agentTokenService, Optional<ScalarProperties> scalarProperties, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
         // @formatter:off
         http
             // Disables Spring Security's CSRF token protection. Note what does and does not make that safe here:
@@ -542,6 +575,11 @@ public class SecurityConfiguration {
             .with(securityConfigurerAdapter(), configurer -> configurer.configure(http));
 
         // @formatter:on
+
+        if (scalarEnabled) {
+            HeaderWriter scalarPagePolicyWriter = scalarPagePolicyWriter(scalarProperties.orElseThrow());
+            http.headers(headers -> headers.addHeaderWriter(scalarPagePolicyWriter));
+        }
 
         // Configure WebAuthn passkey if enabled
         if (moduleFeatureService.isPasskeyEnabled()) {
