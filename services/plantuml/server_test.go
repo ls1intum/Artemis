@@ -399,7 +399,7 @@ func TestPublicDiagramPolicy(t *testing.T) {
 			t.Errorf("private %s with inline image returned %d", path, w.Code)
 		}
 		// The preprocessor assembles these markers, so the submitted text does not contain them.
-		for _, assembled := range []string{"%chr(100)ata:", "%string(\"da\")ta:", "%substr(\"xdata:\", 1)", "da\\\nta:", "da\\\r\n  ta:", "%chr\\\n(100)ata:"} {
+		for _, assembled := range []string{"%chr(100)ata:", "%string(\"da\")ta:", "%substr(\"xdata:\", 1)", "da\\\nta:", "da\\\r\n  ta:", "da\\\rta:", "%\\\rchr(100)ata:", "%chr\\\n(100)ata:"} {
 			for _, source := range []string{
 				strings.Replace(withImage, "data:", assembled, 1),
 				"@startuml\nsprite $s " + assembled + "image/png;base64," + base64.StdEncoding.EncodeToString(pixel.Bytes()) + "\nrectangle \"<$s>\" as R\n@enduml",
@@ -408,6 +408,17 @@ func TestPublicDiagramPolicy(t *testing.T) {
 					t.Errorf("%s with an image assembled by %q returned %d, want 400", path, assembled, code)
 				}
 			}
+		}
+		for _, sprite := range []string{
+			"sprite $s [4x4/16] {\nFFFF\nFFFF\nFFFF\nFFFF\n}", "sprite s <svg viewBox=\"0 0 9 9\"><image href=\"&#100;ata:image/png;base64,AA\"/></svg>",
+			"  SPRITE s {\n<svg></svg>\n}", "spr\\\rite s <svg></svg>", "/' c '/ sprite s <svg></svg>",
+		} {
+			if code := public(path, "@startuml\n!pragma svgparser sax\n"+sprite+"\nclass Person\n@enduml"); code != http.StatusBadRequest {
+				t.Errorf("%s with %q returned %d, want 400", path, sprite, code)
+			}
+		}
+		if code := public(path, "@startuml\nsprite -> Player : moves\nPlayer --> sprite : hits [target]\n@enduml"); code != http.StatusOK {
+			t.Errorf("%s with a participant named sprite returned %d", path, code)
 		}
 		for _, directive := range []string{
 			"!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items",

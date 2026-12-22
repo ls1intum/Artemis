@@ -24,7 +24,7 @@ const (
 	maxRequestBytes = 64 << 10
 	maxImageBytes   = 4 << 20
 
-	publicImageMessage = "Public diagrams cannot contain image data URLs"
+	publicImageMessage = "Public diagrams cannot contain image data URLs or sprite definitions"
 )
 
 type renderRequest struct {
@@ -58,7 +58,10 @@ var (
 	blockComment     = regexp.MustCompile(`(?s)/'.*?'/`)
 	imageDataURL     = regexp.MustCompile(`(?i)data:image/`)
 	builtInFunction  = regexp.MustCompile(`%[A-Za-z_]\w*\s*\(`)
-	continuedLine    = regexp.MustCompile(`\\\r?\n\s*`)
+	// The renderer ends a line at \r as well.
+	continuedLine = regexp.MustCompile(`\\(?:\r\n|\r|\n)\s*`)
+	// A sprite definition embeds an image. An SVG sprite can even encode the data URL as XML entities.
+	spriteDefinition = regexp.MustCompile(`(?im)(?:^|\r|'/)[\s\v\p{Z}\x{FEFF}]*sprite[\s\p{Z}]+\$?[-.\w\p{L}/]+[\s\p{Z}]*(?:[<{\[]|data:)`)
 )
 
 func unsupportedDirective(source string) bool {
@@ -68,6 +71,25 @@ func unsupportedDirective(source string) bool {
 		}
 	}
 	return false
+}
+
+// publicSourceProblem explains why an anonymous request may not render the source, or returns an empty string.
+func publicSourceProblem(source string) string {
+	// Whether the renderer sees a comment depends on its position, and the preprocessor joins continued lines.
+	plain := blockComment.ReplaceAllString(source, "")
+	for _, text := range []string{source, plain, continuedLine.ReplaceAllString(source, ""), continuedLine.ReplaceAllString(plain, "")} {
+		switch {
+		case unsupportedDirective(text):
+			return "Only the directives !theme and !pragma are supported in a diagram"
+		case builtInFunction.MatchString(text):
+			// A function such as %chr could assemble an image that none of these checks sees.
+			return "Public diagrams cannot call preprocessor functions"
+		case imageDataURL.MatchString(text), spriteDefinition.MatchString(text):
+			// Even SVG output can decode an embedded raster before any output limit applies.
+			return publicImageMessage
+		}
+	}
+	return ""
 }
 
 func handler(pool *workerPool) http.Handler {
@@ -128,21 +150,8 @@ func handler(pool *workerPool) http.Handler {
 		run := pool.run
 		public := r.Header.Get("X-Artemis-Public-Render") == "1"
 		if public {
-			// Check both interpretations since the renderer recognizes comments based on their position.
-			plain := blockComment.ReplaceAllString(input.Source, "")
-			if unsupportedDirective(input.Source) || unsupportedDirective(plain) {
-				http.Error(w, "Only the directives !theme and !pragma are supported in a diagram", http.StatusBadRequest)
-				return
-			}
-			// The preprocessor joins continued lines and evaluates functions such as %chr, so either could hide an image.
-			joined := continuedLine.ReplaceAllString(plain, "")
-			if builtInFunction.MatchString(input.Source) || builtInFunction.MatchString(joined) {
-				http.Error(w, "Public diagrams cannot call preprocessor functions", http.StatusBadRequest)
-				return
-			}
-			// Even SVG output can decode an embedded raster before any output limit applies.
-			if imageDataURL.MatchString(input.Source) || imageDataURL.MatchString(joined) {
-				http.Error(w, publicImageMessage, http.StatusBadRequest)
+			if reason := publicSourceProblem(input.Source); reason != "" {
+				http.Error(w, reason, http.StatusBadRequest)
 				return
 			}
 			run = runPublic
