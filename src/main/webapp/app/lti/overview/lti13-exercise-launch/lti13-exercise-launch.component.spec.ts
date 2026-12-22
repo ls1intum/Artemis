@@ -201,6 +201,17 @@ describe('Lti13ExerciseLaunchComponent', () => {
         expect(sessionStorageService.retrieve('state')).toBeUndefined();
     });
 
+    it.each([undefined, { id: 3, login: 'lti_user' } as User])('stops the launch when the server refuses it without a body, user: %o', async (user) => {
+        vi.spyOn(accountService, 'identity').mockResolvedValue(user);
+
+        comp.ngOnInit();
+        TestBed.inject(HttpTestingController).expectOne('/api/lti/public/lti13/auth-login').flush(null, { status: 401, statusText: 'Unauthorized' });
+        await fixture.whenStable();
+
+        expect(comp.isLaunching()).toBe(false);
+        expect(navigateSpy).not.toHaveBeenCalled();
+    });
+
     it('should redirect user to target link after user logged in', async () => {
         vi.spyOn(comp, 'replaceWindowLocationWrapper').mockImplementation(() => {});
         vi.spyOn(comp, 'authenticateUserThenRedirect');

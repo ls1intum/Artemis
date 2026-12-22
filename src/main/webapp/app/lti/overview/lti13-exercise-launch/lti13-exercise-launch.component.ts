@@ -62,6 +62,11 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
     }
 
     authenticateUserThenRedirect(error: HttpErrorResponse): void {
+        // Without a body the server refused the launch, so signing in would not continue it.
+        if (!error.error) {
+            this.handleLtiLaunchError();
+            return;
+        }
         const loginName = error.headers.get('ltiSuccessLoginRequired');
         void this.accountService.identity().then((user) => {
             if (user) {
