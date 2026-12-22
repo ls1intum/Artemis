@@ -11,9 +11,9 @@
             </div>
         </div>
     }
-    <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-3">
+    <div class="mb-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
         @if (isEditFieldDisplayedRecord().points) {
-            <div class="mb-4 min-w-0" data-testid="points-field">
+            <div class="min-w-0" data-testid="points-field">
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.points" for="field_points"></label>
                 <span class="text-state-danger" aria-hidden="true">*</span>
                 <jhi-points-input
@@ -38,7 +38,7 @@
             </div>
         }
         @if (isEditFieldDisplayedRecord().bonusPoints) {
-            <div class="mb-4 min-w-0" [hidden]="programmingExercise().includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY">
+            <div class="min-w-0" [hidden]="programmingExercise().includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY">
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label>
                 @if (programmingExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY) {
                     <span class="text-state-danger" aria-hidden="true">*</span>
@@ -67,7 +67,7 @@
             </div>
         }
         @if (staticCodeAnalysisEnabled() && isEditFieldDisplayedRecord().maxStaticCodeAnalysisPenalty) {
-            <div class="mb-4 min-w-0">
+            <div class="min-w-0">
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.maxStaticCodeAnalysisPenalty.title" for="field_maxPenalty"></label>
                 <fa-icon
                     [icon]="faQuestionCircle"
@@ -113,67 +113,63 @@
         [(showTestNamesToStudents)]="exercise.showTestNamesToStudents"
         [(setTestCaseVisibilityToAfterDueDate)]="importOptions().setTestCaseVisibilityToAfterDueDate"
     />
-    <div class="flex flex-col gap-(--spacing-divider) empty:hidden">
-        @if (isEditFieldDisplayedRecord().submissionPolicy) {
-            <jhi-form-fold
-                titleKey="artemisApp.programmingExercise.submissionPolicy.title"
-                [summary]="
-                    'artemisApp.programmingExercise.submissionPolicy.' + submissionPolicyKeys[policyUpdate.selectedSubmissionPolicyType()] + '.optionLabel' | artemisTranslate
-                "
-                [invalid]="submissionPolicyInvalid()"
-                data-testid="submission-policy-fold"
-            >
-                <jhi-submission-policy-update
-                    #policyUpdate
-                    [editable]="!programmingExerciseCreationConfig().isEdit"
-                    [programmingExercise]="programmingExercise()"
-                    (submissionPolicyTypeChange)="calculateFormStatus()"
-                />
-                @if (programmingExerciseCreationConfig().isEdit) {
-                    <tumaet-ui-message severity="info" class="mt-1">
-                        <span jhiTranslate="artemisApp.programmingExercise.submissionPolicy.editInGradingInformation"></span>
-                        <a [href]="editPolicyUrl()">
-                            <span jhiTranslate="artemisApp.programmingExercise.submissionPolicy.goToGradingToEditInformation"></span>
-                        </a>
-                    </tumaet-ui-message>
-                }
-            </jhi-form-fold>
-        }
-        @if (isEditFieldDisplayedRecord().assessmentInstructions && assessmentType() === AssessmentType.SEMI_AUTOMATIC) {
-            <jhi-form-fold
-                titleKey="artemisApp.exercise.assessmentInstructions"
-                [summary]="'artemisApp.exercise.form.folds.' + (exercise.gradingInstructions || exercise.gradingCriteria?.length ? 'text' : 'none') | artemisTranslate"
-                [invalid]="gradingInstructionsInvalid()"
-                data-testid="assessment-instructions-fold"
-            >
-                <jhi-grading-instructions-details id="gradingInstructions" [exercise]="exercise" [editable]="editable()" (criteriaGenerated)="criteriaGenerated.emit()" />
-            </jhi-form-fold>
-        }
-        @if (isEditFieldDisplayedRecord().plagiarismControl && !programmingExerciseCreationConfig().isExamMode) {
-            <jhi-form-fold
-                titleKey="artemisApp.plagiarism.plagiarismControl"
-                [summary]="
-                    'artemisApp.exercise.form.folds.' + (plagiarismEnabled() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
-                        | artemisTranslate
-                "
-                [invalid]="!!plagiarismComponent()?.invalidControlNames()?.length"
-                data-testid="plagiarism-fold"
-            >
-                <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
-                    <jhi-exercise-update-plagiarism [exercise]="exercise" />
-                </jhi-feature-overlay>
-            </jhi-form-fold>
-        }
-        @if (isEditFieldDisplayedRecord().presentationScore) {
-            <!-- Only the content knows whether the course uses presentations. -->
-            <jhi-form-fold
-                titleKey="artemisApp.exercise.presentationScoreEnabled.title"
-                [summary]="'artemisApp.exercise.form.folds.' + (exercise.presentationScoreEnabled ? 'on' : 'off') | artemisTranslate"
-                [hidden]="!presentationScore.showPresentationScoreCheckbox()"
-                data-testid="presentation-fold"
-            >
-                <jhi-presentation-score-checkbox #presentationScore [exercise]="exercise" />
-            </jhi-form-fold>
-        }
-    </div>
+    @if (isEditFieldDisplayedRecord().submissionPolicy) {
+        <jhi-form-fold
+            titleKey="artemisApp.programmingExercise.submissionPolicy.title"
+            [summary]="'artemisApp.programmingExercise.submissionPolicy.' + submissionPolicyKeys[policyUpdate.selectedSubmissionPolicyType()] + '.optionLabel' | artemisTranslate"
+            [invalid]="submissionPolicyInvalid()"
+            data-testid="submission-policy-fold"
+        >
+            <jhi-submission-policy-update
+                #policyUpdate
+                [editable]="!programmingExerciseCreationConfig().isEdit"
+                [programmingExercise]="programmingExercise()"
+                (submissionPolicyTypeChange)="calculateFormStatus()"
+            />
+            @if (programmingExerciseCreationConfig().isEdit) {
+                <tumaet-ui-message severity="info" class="mt-1">
+                    <span jhiTranslate="artemisApp.programmingExercise.submissionPolicy.editInGradingInformation"></span>
+                    <a [href]="editPolicyUrl()">
+                        <span jhiTranslate="artemisApp.programmingExercise.submissionPolicy.goToGradingToEditInformation"></span>
+                    </a>
+                </tumaet-ui-message>
+            }
+        </jhi-form-fold>
+    }
+    @if (isEditFieldDisplayedRecord().assessmentInstructions && assessmentType() === AssessmentType.SEMI_AUTOMATIC) {
+        <jhi-form-fold
+            titleKey="artemisApp.exercise.assessmentInstructions"
+            [summary]="'artemisApp.exercise.form.folds.' + (exercise.gradingInstructions || exercise.gradingCriteria?.length ? 'text' : 'none') | artemisTranslate"
+            [invalid]="gradingInstructionsInvalid()"
+            data-testid="assessment-instructions-fold"
+        >
+            <jhi-grading-instructions-details id="gradingInstructions" [exercise]="exercise" [editable]="editable()" (criteriaGenerated)="criteriaGenerated.emit()" />
+        </jhi-form-fold>
+    }
+    @if (isEditFieldDisplayedRecord().plagiarismControl && !programmingExerciseCreationConfig().isExamMode) {
+        <jhi-form-fold
+            titleKey="artemisApp.plagiarism.plagiarismControl"
+            [summary]="
+                'artemisApp.exercise.form.folds.' + (plagiarismEnabled() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
+                    | artemisTranslate
+            "
+            [invalid]="!!plagiarismComponent()?.invalidControlNames()?.length"
+            data-testid="plagiarism-fold"
+        >
+            <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
+                <jhi-exercise-update-plagiarism [exercise]="exercise" />
+            </jhi-feature-overlay>
+        </jhi-form-fold>
+    }
+    @if (isEditFieldDisplayedRecord().presentationScore) {
+        <!-- Only the content knows whether the course uses presentations. -->
+        <jhi-form-fold
+            titleKey="artemisApp.exercise.presentationScoreEnabled.title"
+            [summary]="'artemisApp.exercise.form.folds.' + (exercise.presentationScoreEnabled ? 'on' : 'off') | artemisTranslate"
+            [hidden]="!presentationScore.showPresentationScoreCheckbox()"
+            data-testid="presentation-fold"
+        >
+            <jhi-presentation-score-checkbox #presentationScore [exercise]="exercise" />
+        </jhi-form-fold>
+    }
 </jhi-form-section>

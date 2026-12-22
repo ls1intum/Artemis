@@ -55,8 +55,8 @@
                     <label
                         [jhiTranslate]="editorMode.simple() ? 'artemisApp.fileUploadExercise.allowedFileFormats' : 'artemisApp.fileUploadExercise.filePattern'"
                         for="field_filePattern"
-                    ></label
-                    ><span class="text-state-danger" aria-hidden="true">*</span>
+                    ></label>
+                    <span class="text-state-danger" aria-hidden="true">*</span>
                     <jhi-help-icon text="artemisApp.fileUploadExercise.filePatternInfo" />
                     @if (editorMode.simple()) {
                         <div class="my-2 flex flex-wrap gap-1" role="group" [attr.aria-label]="'artemisApp.fileUploadExercise.allowedFileFormats' | artemisTranslate">
@@ -163,7 +163,8 @@
                 </div>
                 <div class="mb-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
                     <div class="min-w-0">
-                        <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label><span class="text-state-danger" aria-hidden="true">*</span>
+                        <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label>
+                        <span class="text-state-danger" aria-hidden="true">*</span>
                         <jhi-points-input
                             required
                             fluid
@@ -187,7 +188,8 @@
                 -->
                     @if (fileUploadExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY && (editorMode.advancedOpened() || editorMode.showBonus())) {
                         <div class="min-w-0" [hidden]="!editorMode.showBonus()">
-                            <label jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label><span class="text-state-danger" aria-hidden="true">*</span>
+                            <label jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label>
+                            <span class="text-state-danger" aria-hidden="true">*</span>
                             <jhi-points-input
                                 required
                                 fluid

@@ -32,7 +32,6 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     hideChannelNameLabel = input<boolean>(false);
     titleHelpIconText = input<string>();
     channelNameHelpIconText = input<string>('artemisApp.programmingExercise.channelNameTooltip');
-    emphasizeLabels = input<boolean>(false);
     minTitleLength = input<number>();
     maxTitleLength = input<number>();
     /** Localized validation messages supplied by the containing form, rendered with their corresponding input. */

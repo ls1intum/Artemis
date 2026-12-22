@@ -43,7 +43,7 @@ describe('FormSectionComponent', () => {
         const header: HTMLElement = fixture.nativeElement.querySelector('h3').parentElement;
         expect(header.querySelector('button')).not.toBeNull();
         expect(header.querySelector('input')).toBeNull();
-        expect(fixture.nativeElement.querySelector('section > input')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('.form-section-content > input')).not.toBeNull();
     });
 
     it('shows a help icon only with a help text', async () => {

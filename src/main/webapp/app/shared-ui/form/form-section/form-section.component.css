@@ -8,7 +8,8 @@
 }
 
 .form-section {
-    padding: 20px;
+    display: flow-root;
+    padding: 20px 20px 0;
     background: var(--module-bg);
     border-radius: 8px;
 }
@@ -27,6 +28,14 @@
     margin: 0;
     font-size: 18px;
     font-weight: 600;
+}
+
+/*
+ * The space at the end of the panel is a margin, not a padding: it collapses with the margin of the last field, so every section
+ * ends alike, whichever field is the last one that is shown.
+ */
+.form-section-content {
+    margin-bottom: 20px;
 }
 
 .form-section-actions {

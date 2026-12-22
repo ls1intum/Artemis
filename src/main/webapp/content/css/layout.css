@@ -173,6 +173,11 @@ jhi-form-fold + jhi-form-fold {
     margin-top: var(--spacing-divider);
 }
 
+/* No other field of a form has a mark while it is valid, so the points do without the green bar of `base.css`. The red one of an invalid value stays. */
+.form-page jhi-points-input.ng-valid[required] {
+    border-left: 0;
+}
+
 @container form-page (max-width: 40rem) {
     .form-page-panel {
         padding-inline: 14px;
