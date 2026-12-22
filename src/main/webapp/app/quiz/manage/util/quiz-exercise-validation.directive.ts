@@ -5,12 +5,14 @@ import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizQuestion, QuizQuestionType } from 'app/quiz/shared/entities/quiz-question.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
-import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { MAX_QUIZ_QUESTION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
 import { InvalidFlaggedQuestions, checkForInvalidFlaggedQuestions, computeQuizQuestionInvalidReason, isQuizQuestionValid } from 'app/quiz/shared/service/quiz-manage-util.service';
 import { DragAndDropQuestionUtil } from 'app/quiz/shared/service/drag-and-drop-question-util.service';
 import { ShortAnswerQuestionUtil } from 'app/quiz/shared/service/short-answer-question-util.service';
+
+const DURATION_FIELD: ValidationField = { labelKey: 'artemisApp.quizExercise.duration', elementId: 'quiz-duration-hours' };
 
 @Directive()
 export abstract class QuizExerciseValidationDirective {
@@ -151,6 +153,8 @@ export abstract class QuizExerciseValidationDirective {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizDuration',
                 translateValues: {},
+                // An exam sets the schedule, so the form of the quiz has no duration then.
+                field: this.isExamMode() ? undefined : DURATION_FIELD,
                 // isValidQuiz() accepts a quiz without any duration.
                 isRemark: this.quizExercise().duration !== 0,
             });

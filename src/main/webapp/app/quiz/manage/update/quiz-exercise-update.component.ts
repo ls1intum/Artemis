@@ -592,8 +592,14 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      */
     validateDate() {
         this.exerciseService.validateDate(this.quizExercise());
-        const dueDate = this.quizExercise().quizMode === QuizMode.SYNCHRONIZED ? undefined : this.quizExercise().dueDate;
+        const isSynchronized = this.quizExercise().quizMode === QuizMode.SYNCHRONIZED;
+        const dueDate = isSynchronized ? undefined : this.quizExercise().dueDate;
         this.quizExercise()?.quizBatches?.forEach((batch) => {
+            if (!isSynchronized && batch.id === undefined) {
+                // The start time that the user chose for a joint start. It has no field in the other modes and only stays for the way back.
+                batch.startTimeError = false;
+                return;
+            }
             // validate release < start and start + duration > due
             const startTime = dayjs(batch.startTime);
             const endTime = startTime.add(dayjs.duration(this.quizExercise().duration ?? 0, 'seconds'));

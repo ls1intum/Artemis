@@ -405,6 +405,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
             it.each([
                 ['a title that is already used', useTakenTitle, 'artemisApp.lecture.title', 'field_title'],
                 ['a missing channel name', () => type('field_channel_name', ''), 'artemisApp.lecture.channelName', 'field_channel_name'],
+                ['a missing duration', () => quiz({ duration: 0 }), 'artemisApp.quizExercise.duration', 'quiz-duration-hours'],
             ])('names the field for %s', async (_case, makeInvalid, label, elementId) => {
                 await open();
                 await makeInvalid();
@@ -413,12 +414,10 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
                 expect(scrollToFormField).toHaveBeenCalledExactlyOnceWith(elementId);
             });
 
-            it.each([
-                [{ quizQuestions: [], duration: 0 }, 'artemisApp.exercise.form.sections.questions'],
-                [{ duration: 0 }, 'artemisApp.exercise.form.sections.schedule'],
-            ])('leads to the topmost section for reasons without a field %o', async (changes, section) => {
+            it('leads to the topmost section for a reason without a field', async () => {
+                const section = 'artemisApp.exercise.form.sections.questions';
                 await open();
-                await quiz(changes);
+                await quiz({ quizQuestions: [], duration: 0 });
                 expect(hint()!.querySelector('button')!.textContent).toContain(section);
                 hint()!.querySelector('button')!.click();
                 expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith(section);

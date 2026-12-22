@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router } from '@angular/router';
@@ -275,6 +275,86 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             expect(comp.quizExercise().duration).toBe(600);
         });
 
+        describe('start time of a joint start that was not saved', () => {
+            const releaseDate = dayjs('2030-06-01T12:00:00');
+            const startTime = dayjs('2030-06-02T12:00:00');
+            const [together, inBatches, individually] = [0, 1, 2];
+            const pick = async (mode: number) => {
+                options()[mode].click();
+                await fixture.whenStable();
+                fixture.detectChanges();
+            };
+            const openForSaving = async (kind: 'create' | 'edit' | 'import') => {
+                const exercise = createExercise(QuizMode.SYNCHRONIZED);
+                if (kind === 'create') {
+                    exercise.id = undefined;
+                }
+                comp.isImport.set(kind === 'import');
+                comp.course = course;
+                comp.quizExercise.set(exercise);
+                comp.init();
+                fixture.detectChanges();
+                await fixture.whenStable();
+                Object.assign(comp.quizQuestionListEditComponent(), { fileMap: new Map() });
+                comp.scheduleQuizStart = true;
+                comp.onReleaseDateChange(releaseDate);
+                comp.onBatchStartTimeChange(comp.quizExercise().quizBatches![0], startTime);
+                await fixture.whenStable();
+                fixture.detectChanges();
+            };
+            const sent = async (kind: 'create' | 'edit' | 'import') => {
+                comp.save();
+                const request = TestBed.inject(HttpTestingController).expectOne(({ method }) => method === (kind === 'edit' ? 'PUT' : 'POST'));
+                return JSON.parse(await ((request.request.body as FormData).get('exercise') as Blob).text());
+            };
+
+            it.each([
+                ['create', inBatches, QuizMode.BATCHED],
+                ['create', individually, QuizMode.INDIVIDUAL],
+                ['import', inBatches, QuizMode.BATCHED],
+                ['import', individually, QuizMode.INDIVIDUAL],
+            ] as const)('is not sent with another mode (%s, option %s)', async (kind, mode, quizMode) => {
+                await openForSaving(kind);
+                await pick(mode);
+                expect(await sent(kind)).toMatchObject({ quizMode, quizBatches: [] });
+                expect(comp.quizExercise().quizBatches).toEqual([expect.objectContaining({ startTime })]);
+            });
+
+            it.each(['create', 'edit', 'import'] as const)('returns with the joint start and is sent then (%s)', async (kind) => {
+                await openForSaving(kind);
+                await pick(inBatches);
+                await pick(individually);
+                await pick(together);
+                expect(picker('quiz-batch-start-time-0').value()!.isSame(startTime)).toBe(true);
+                const { quizMode, quizBatches } = await sent(kind);
+                expect(quizMode).toBe(QuizMode.SYNCHRONIZED);
+                expect(quizBatches).toEqual([{ startTime: startTime.toJSON() }]);
+            });
+
+            it.each(['create', 'edit', 'import'] as const)('does not block saving with another mode (%s)', async (kind) => {
+                await openForSaving(kind);
+                comp.onReleaseDateChange(startTime.add(1, 'day'));
+                expect(comp.isSaveDisabled()).toBe(true);
+
+                await pick(inBatches);
+                expect(comp.saveBlockedReasons()).toEqual([]);
+                expect(comp.isSaveDisabled()).toBe(false);
+                expect((await sent(kind)).quizMode).toBe(QuizMode.BATCHED);
+
+                await pick(together);
+                expect(comp.hasErrorInQuizBatches()).toBe(true);
+            });
+
+            it('stays apart from a saved batch, which is still checked and sent', async () => {
+                await openForSaving('edit');
+                comp.quizExercise().quizBatches = [Object.assign(new QuizBatch(), { id: 7, startTime })];
+                await pick(inBatches);
+                expect((await sent('edit')).quizBatches).toEqual([{ id: 7, startTime: startTime.toJSON() }]);
+                comp.onReleaseDateChange(startTime.add(1, 'day'));
+                expect(comp.hasErrorInQuizBatches()).toBe(true);
+            });
+        });
+
         it('is named by its label', async () => {
             await open(QuizMode.INDIVIDUAL);
             const group = fixture.nativeElement.querySelector('#quizMode') as HTMLElement;
@@ -338,9 +418,8 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
 
         it('leads to the schedule for a batch without a field on the page', async () => {
             await open(QuizMode.BATCHED);
-            const batch = new QuizBatch();
-            batch.startTime = dayjs('2020-06-01T12:00:00');
-            comp.quizExercise().quizBatches = [batch];
+            const savedBatch = Object.assign(new QuizBatch(), { id: 7, startTime: dayjs('2020-06-01T12:00:00') });
+            comp.quizExercise().quizBatches = [savedBatch];
             comp.cacheValidation();
             await fixture.whenStable();
             expect(invalidSections()).toEqual(['schedule']);

@@ -444,7 +444,8 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.cacheValidation();
 
                 if (quizMode !== QuizMode.SYNCHRONIZED) {
-                    comp.quizExercise().quizBatches = [...(comp.quizExercise().quizBatches ?? []), new QuizBatch()];
+                    // Only a saved batch counts in these modes.
+                    comp.quizExercise().quizBatches = [Object.assign(new QuizBatch(), { id: 1 })];
                 }
 
                 const now = dayjs();
@@ -848,7 +849,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().releaseDate = now.subtract(1, 'hour');
                 comp.quizExercise().dueDate = now.add(6, 'days');
                 comp.quizExercise().duration = 7 * 24 * 60 * 60;
-                comp.quizExercise().quizBatches = [{ startTime: now } as QuizBatch];
+                comp.quizExercise().quizBatches = [{ id: 1, startTime: now } as QuizBatch];
 
                 comp.validateDate();
 
