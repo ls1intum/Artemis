@@ -4,7 +4,7 @@
     } @else if (readyKey(); as readyKey) {
         <span class="page-bottom-bar-optional min-w-0 truncate text-sm text-muted-color" data-testid="form-footer-hint" [jhiTranslate]="readyKey"></span>
     }
-    @if (!isCreation() && !isImport()) {
+    @if (hasNotification() && !isCreation() && !isImport()) {
         <jhi-exercise-update-notification
             class="min-w-16 max-w-80 flex-[1_1_12rem] [&_input]:w-full"
             [notificationText]="notificationText()"

@@ -50,14 +50,18 @@ export class FormFooterComponent {
     /** The sections of the form. The hint names the first invalid one if the first reason does not name its field. */
     sections = input<FormSectionStatus[]>([]);
     notificationText = input<string | undefined>();
+    /** Whether an existing entity can be saved with a message to the students. Only exercises have one. */
+    hasNotification = input(true);
     isImport = input<boolean>();
     isCreation = input<boolean>();
+    /** The text of the save button while something new is created. */
+    createKey = input('artemisApp.exercise.form.create');
 
     notificationTextChange = output<string>();
     save = output<void>();
     onCancel = output<void>();
 
-    saveTitle = computed<string>(() => (this.isImport() ? 'entity.action.import' : this.isCreation() ? 'artemisApp.exercise.form.create' : 'entity.action.save'));
+    saveTitle = computed<string>(() => (this.isImport() ? 'entity.action.import' : this.isCreation() ? this.createKey() : 'entity.action.save'));
 
     isSubmitDisabled = computed<boolean>(() => !!this.invalidReasons().length || this.isDisabled() || this.isSaving());
 
