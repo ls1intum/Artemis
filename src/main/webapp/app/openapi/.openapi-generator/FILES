@@ -102,6 +102,7 @@ model/checklist-analysis-response.ts
 model/checklist-section.ts
 model/code-generation-job-start.ts
 model/code-generation-request.ts
+model/compatibility-verdict.ts
 model/competency-exercise-link.ts
 model/competency-link.ts
 model/competency-progress-confidence-reason.ts
@@ -303,6 +304,7 @@ model/plagiarism-comparison-side.ts
 model/plagiarism-status.ts
 model/plagiarism-verdict.ts
 model/point-counter.ts
+model/policy-file-problem.ts
 model/prefix-configuration.ts
 model/presentation-assessment-instance-request.ts
 model/presentation-assessment-instance.ts
@@ -418,6 +420,7 @@ model/sandbox-configuration.ts
 model/sandbox-framework-version.ts
 model/sandbox-framework-versions.ts
 model/sandbox-policy-file.ts
+model/sandbox-status.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
 model/score.ts
@@ -519,6 +522,7 @@ model/tutorial-group-summary-schedule.ts
 model/tutorial-group-summary-session.ts
 model/tutorial-group-summary.ts
 model/type.ts
+model/unsupported-reason-type.ts
 model/update-quiz-exercise.ts
 model/user-name-and-login.ts
 model/user-name.ts
