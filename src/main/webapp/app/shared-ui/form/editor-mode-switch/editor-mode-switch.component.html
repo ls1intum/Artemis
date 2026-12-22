@@ -9,6 +9,7 @@
 <tumaet-ui-select-button
     size="small"
     optionValue="simple"
+    [attr.aria-label]="'artemisApp.exercise.form.mode.label' | artemisTranslate"
     [options]="options"
     [allowEmpty]="false"
     [disabled]="!!disabledReason()"

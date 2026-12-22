@@ -36,6 +36,14 @@ describe('EditorModeSwitchComponent', () => {
         expect(changes).toEqual([false]);
     });
 
+    it('names the group of the options', async () => {
+        fixture.componentRef.setInput('simple', true);
+        await fixture.whenStable();
+        const groups = fixture.nativeElement.querySelectorAll('[role="group"]');
+        expect(groups).toHaveLength(1);
+        expect(groups[0].getAttribute('aria-label')).toBe('artemisApp.exercise.form.mode.label');
+    });
+
     it('cannot be used while a reason prevents switching', async () => {
         fixture.componentRef.setInput('simple', false);
         fixture.componentRef.setInput('disabledReason', 'some.reason');

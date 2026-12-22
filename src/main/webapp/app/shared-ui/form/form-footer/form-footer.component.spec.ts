@@ -9,6 +9,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
@@ -66,6 +67,13 @@ describe('FormFooterComponent', () => {
         fixture.componentRef.setInput('isCreation', false);
 
         expect(comp.saveTitle()).toBe('entity.action.save');
+    });
+
+    it.each([true, false])('gives the save button the main color (import: %s)', (isImport) => {
+        fixture.componentRef.setInput('isImport', isImport);
+        fixture.detectChanges();
+        const saveButton = fixture.debugElement.query(By.css('#save-entity'));
+        expect(saveButton.injector.get(TumAetUiButtonDirective).severity()).toBe('primary');
     });
 
     it('should render the save button label from the resolved title', () => {

@@ -394,6 +394,7 @@
                     "readyToImport": "Bereit zum Importieren"
                 },
                 "mode": {
+                    "label": "Formularmodus",
                     "simple": "Einfach",
                     "advanced": "Erweitert",
                     "simpleName": "Einfacher Modus",

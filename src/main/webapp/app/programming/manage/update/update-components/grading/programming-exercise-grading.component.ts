@@ -7,6 +7,7 @@ import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
+import { assessmentInstructionsSummary } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { GradingInstructionsCheck } from 'app/exercise/course-exercise-editor/grading-instructions-check';
 import { Observable } from 'rxjs';
 import { FormsModule, NgModel } from '@angular/forms';
@@ -60,6 +61,7 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
 export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     protected readonly IncludedInOverallScore = IncludedInOverallScore;
     protected readonly AssessmentType = AssessmentType;
+    protected readonly assessmentInstructionsSummary = assessmentInstructionsSummary;
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly submissionPolicyKeys = { none: 'none', lock_repository: 'lockRepository', submission_penalty: 'submissionPenalty' };
 

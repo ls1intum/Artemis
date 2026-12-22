@@ -18,6 +18,14 @@ import { ExerciseValidationViewState, getBonusPointsInvalidReasons, getModeSecti
 
 type CourseAssignment = Exercise & { exampleSolution?: string };
 
+/** The translation key of the text that sums up the assessment instructions while they are folded. It takes the number of criteria as `count`. */
+export function assessmentInstructionsSummary(exercise: Exercise): string {
+    if (exercise.gradingCriteria?.length) {
+        return 'artemisApp.exercise.form.folds.criteria';
+    }
+    return exercise.gradingInstructions ? 'artemisApp.exercise.form.folds.text' : 'artemisApp.exercise.form.folds.none';
+}
+
 /** View state for course assignment editors. The persisted preference contains no exercise data. */
 export class CourseExerciseEditor {
     private readonly mode = new CourseExerciseEditorMode(() => this.exam());
@@ -98,12 +106,7 @@ export class CourseExerciseEditor {
         this.mode.select(simple);
     }
 
-    /** The translation key of the text that sums up the assessment instructions while they are folded. It takes the number of criteria as `count`. */
     assessmentInstructionsSummary(): string {
-        const exercise = this.exercise();
-        if (exercise.gradingCriteria?.length) {
-            return 'artemisApp.exercise.form.folds.criteria';
-        }
-        return exercise.gradingInstructions ? 'artemisApp.exercise.form.folds.text' : 'artemisApp.exercise.form.folds.none';
+        return assessmentInstructionsSummary(this.exercise());
     }
 }

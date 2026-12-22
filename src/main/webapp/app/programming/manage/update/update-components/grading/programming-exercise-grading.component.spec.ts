@@ -25,6 +25,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { Course } from 'app/course/shared/entities/course.model';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { MAX_PENALTY_PATTERN } from 'app/foundation/constants/input.constants';
 
 /**
@@ -533,6 +534,16 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.nativeElement.querySelector('#field_presentationScoreEnabled').click();
             await render();
             expect(summaries()).toEqual(['artemisApp.programmingExercise.submissionPolicy.lockRepository.optionLabel', text('text'), text('on'), text('on')]);
+        });
+
+        it('sums up the assessment instructions with the number of criteria', async () => {
+            exercise.gradingInstructions = 'Check the names';
+            exercise.gradingCriteria = [{ id: 1 }, { id: 2 }, { id: 3 }] as GradingCriterion[];
+            fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
+            const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            await render();
+            expect(foldComponent('assessment-instructions').summary()).toBe('artemisApp.exercise.form.folds.criteria');
+            expect(translate).toHaveBeenCalledWith('artemisApp.exercise.form.folds.criteria', { count: 3 });
         });
 
         it('opens only for a setting that has to be corrected', async () => {

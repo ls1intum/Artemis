@@ -140,7 +140,7 @@
     @if (isEditFieldDisplayedRecord().assessmentInstructions && assessmentType() === AssessmentType.SEMI_AUTOMATIC) {
         <jhi-form-fold
             titleKey="artemisApp.exercise.assessmentInstructions"
-            [summary]="'artemisApp.exercise.form.folds.' + (exercise.gradingInstructions || exercise.gradingCriteria?.length ? 'text' : 'none') | artemisTranslate"
+            [summary]="assessmentInstructionsSummary(exercise) | artemisTranslate: { count: exercise.gradingCriteria?.length }"
             [invalid]="gradingInstructionsInvalid()"
             data-testid="assessment-instructions-fold"
         >
