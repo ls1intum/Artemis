@@ -25,7 +25,7 @@ import { ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason } 
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { Subject, map, of, throwError } from 'rxjs';
+import { NEVER, Subject, map, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
@@ -1947,7 +1947,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.data = of({ programmingExercise });
 
             comp.ngOnInit();
-            expect(comp.programmingExercise.exerciseGroup).toBe(exerciseGroup);
+            expect(comp.programmingExercise.exerciseGroup).toEqual(exerciseGroup);
             expect(comp.programmingExercise.course).toBeUndefined();
             expect(comp.isImportFromExistingExercise).toBe(true);
             expect(comp.isExamMode()).toBe(true);
@@ -2049,6 +2049,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 programmingExercise.staticCodeAnalysisEnabled = scaActivatedOriginal;
                 programmingExercise.maxStaticCodeAnalysisPenalty = maxPenalty;
                 route.data = of({ programmingExercise });
+                // The exercise is replaced once the course arrives, which is after ngOnInit().
+                vi.spyOn(courseService, 'findForManagement').mockReturnValue(NEVER);
                 comp.ngOnInit();
                 fixture.detectChanges();
 
@@ -2083,6 +2085,38 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             },
         );
 
+        it.each([
+            { target: 'course', params: { courseId: 1 }, label: 'includedInOverallScoreCourseLabel' },
+            { target: 'exam', params: { courseId: 1, examId: 7, exerciseGroupId: 8 }, label: 'includedInOverallScoreExamLabel' },
+        ])('shows the sections the $target that arrives after the form', async ({ target, params, label }) => {
+            const courseResponse = new Subject<HttpResponse<Course>>();
+            const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+            route.params = of(params);
+            const source = getProgrammingExerciseForImport();
+            source.id = 42;
+            route.data = of({ programmingExercise: source });
+            await fixture.whenStable();
+            const grading = fixture.debugElement.query(By.directive(ProgrammingExerciseGradingComponent));
+            const statement = comp.programmingExercise.problemStatement;
+            comp.programmingExercise.title = 'Typed before the response';
+
+            courseResponse.next(new HttpResponse({ body: { id: 1, defaultProgrammingLanguage: ProgrammingLanguage.PYTHON } as Course }));
+            groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup }));
+            await fixture.whenStable();
+
+            expect(grading.nativeElement.textContent).toContain(label);
+            expect(grading.componentInstance.programmingExercise()).toBe(comp.programmingExercise);
+            expect(comp.programmingExercise.course?.id).toBe(target === 'course' ? 1 : undefined);
+            expect(comp.programmingExercise.exerciseGroup?.id).toBe(target === 'exam' ? 8 : undefined);
+            expect(comp.programmingExercise.title).toBe('Typed before the response');
+            // the imported exercise keeps its own language and statement
+            expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+            expect(comp.programmingExercise.problemStatement).toBe(statement);
+        });
+
         it('should load exercise categories on import', () => {
             const programmingExercise = getProgrammingExerciseForImport();
             route.data = of({ programmingExercise });
@@ -2110,7 +2144,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             // THEN
             expect(findSpy).toHaveBeenCalledWith(course.id);
             expect(comp.isExamMode()).toBe(false);
-            expect(comp.exerciseCategories).toBe(categories);
+            expect(comp.exerciseCategories).toEqual(categories);
+            expect(comp.exerciseCategories).toBe(comp.programmingExercise.categories);
             expect(comp.importOptions.setTestCaseVisibilityToAfterDueDate).toBe(false);
         });
 

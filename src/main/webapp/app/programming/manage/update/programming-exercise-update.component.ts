@@ -681,7 +681,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
                                 this.programmingExercise.exerciseGroup = res.body!;
                                 this.changeDetector.markForCheck();
-                                this.startWithDefaultLanguage(this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage);
+                                this.showCourseInSections();
+                                this.selectDefaultLanguage(this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage);
                             });
                             // we need the course id  to make the request to the server if it's an import from file
                             if (this.isImportFromFile || this.isExternalImport) {
@@ -694,7 +695,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                             this.courseService.findForManagement(this.courseId()).subscribe((res) => {
                                 this.programmingExercise.course = res.body!;
                                 this.changeDetector.markForCheck();
-                                this.startWithDefaultLanguage(this.programmingExercise.course.defaultProgrammingLanguage);
+                                this.showCourseInSections();
+                                this.selectDefaultLanguage(this.programmingExercise.course.defaultProgrammingLanguage);
                                 this.exerciseCategories = this.programmingExercise.categories || [];
 
                                 this.loadCourseExerciseCategories(this.programmingExercise.course.id);
@@ -848,6 +850,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 this.changeDetector.markForCheck();
                 // Set course to undefined if a normal exercise is imported
                 this.programmingExercise.course = undefined;
+                this.showCourseInSections();
             });
             this.isExamMode.set(true);
             this.importOptions.setTestCaseVisibilityToAfterDueDate = true;
@@ -857,6 +860,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 this.changeDetector.markForCheck();
                 // Set exerciseGroup to undefined if an exam exercise is imported
                 this.programmingExercise.exerciseGroup = undefined;
+                this.showCourseInSections();
             });
             this.isExamMode.set(false);
             this.importOptions.setTestCaseVisibilityToAfterDueDate = false;
@@ -1161,15 +1165,17 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     /**
-     * Shows the sections the course or exam of an exercise that is not saved yet, and selects the default language of the course for a new one.
-     * The course can arrive after the user started to work. An exercise from a file keeps its language.
+     * Shows the sections the course or exam of a new or imported exercise, because it can arrive after the form.
+     * It is set on the same exercise object, which the sections would not notice. An imported exercise has the id of its source.
      */
-    private startWithDefaultLanguage(language: ProgrammingLanguage | undefined) {
-        if (this.programmingExercise.id) {
-            return;
+    private showCourseInSections() {
+        if (!this.programmingExercise.id || this.importing()) {
+            this.programmingExercise = deepClone(this.programmingExercise);
         }
-        // The course was set on the same exercise object, which the sections would not notice.
-        this.programmingExercise = deepClone(this.programmingExercise);
+    }
+
+    /** Selects the default language of the course for a new exercise, unless the user already started to work. An imported exercise keeps its language. */
+    private selectDefaultLanguage(language: ProgrammingLanguage | undefined) {
         if (this.startsWithTemplate && language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
             this.setPackageNamePattern(language);
             this.selectedProgrammingLanguage = language;
