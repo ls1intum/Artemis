@@ -234,13 +234,8 @@ public class ExamDeletionService {
                     deleteExercises(exerciseGroup.getExercises(), deleteBaseReposBuildPlans, reporter, participationCounts);
 
                     reporter.stepStarted(EntityDeletionWeights.STEP_EXERCISE_GROUP);
-                    // Remove the exercise group by removing it from the list of exercise groups of the corresponding exam.
-                    // This is necessary as @OrderColumn (exercise_group_order) needs continuous values. Otherwise the client will
-                    // receive null values for the gaps in exam.getExerciseGroups().
                     Exam exam = examRepository.findByIdWithExerciseGroupsElseThrow(examId);
-                    List<ExerciseGroup> filteredExerciseGroups = exam.getExerciseGroups();
-                    filteredExerciseGroups.removeIf(exGroup -> exGroup.getId().equals(exerciseGroupId));
-                    exam.setExerciseGroups(filteredExerciseGroups);
+                    exam.getExerciseGroups().stream().filter(group -> group.getId().equals(exerciseGroupId)).findFirst().ifPresent(exam::removeExerciseGroup);
                     examRepository.save(exam);
                     reporter.finishCurrentStep();
                 });
