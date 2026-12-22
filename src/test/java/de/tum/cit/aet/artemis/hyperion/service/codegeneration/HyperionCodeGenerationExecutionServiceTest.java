@@ -36,7 +36,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.domain.ArtifactType;
 import de.tum.cit.aet.artemis.hyperion.domain.ConsistencyIssueCategory;
@@ -96,7 +96,7 @@ class HyperionCodeGenerationExecutionServiceTest {
     private BuildLogEntryService buildLogEntryService;
 
     @Mock
-    private ResultTestRepository resultRepository;
+    private FinishedResultRepository resultRepository;
 
     @Mock
     private ContinuousIntegrationTriggerService continuousIntegrationTriggerService;
@@ -971,6 +971,13 @@ class HyperionCodeGenerationExecutionServiceTest {
     }
 
     @Test
+    void fullSolutionScoreDoesNotHideAFailedContainer() {
+        Result result = new Result().score(100D).successful(false);
+        boolean reached = ReflectionTestUtils.invokeMethod(service, "hasReachedTargetResult", RepositoryType.SOLUTION, result);
+        assertThat(reached).isFalse();
+    }
+
+    @Test
     void waitForBuildResult_withFailedResult_returnsFailedOutcome() {
         SolutionProgrammingExerciseParticipation solutionParticipation = new SolutionProgrammingExerciseParticipation();
         solutionParticipation.setId(100L);
@@ -1007,6 +1014,17 @@ class HyperionCodeGenerationExecutionServiceTest {
 
         assertThat(ReflectionTestUtils.getField(outcome, "result")).isEqualTo(buildResult);
         assertThat(ReflectionTestUtils.getField(outcome, "state")).hasToString("SUCCESS");
+    }
+
+    @Test
+    void zeroTemplateScoreWithTestReportsDoesNotHideAFailedContainer() {
+        Result result = new Result().score(0D).successful(false);
+        result.setId(42L);
+        result.setTestCaseCount(3);
+        result.setBuildContainerFailed(true);
+
+        boolean reached = ReflectionTestUtils.invokeMethod(service, "hasReachedTargetResult", RepositoryType.TEMPLATE, result);
+        assertThat(reached).isFalse();
     }
 
     @Test

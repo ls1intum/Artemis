@@ -15,6 +15,7 @@ postgresql:
     password: exampleexampleexample
 redis:
   password: exampleexampleexample
+  jplagPassword: workerworkerworker
 broker:
   auth:
     password: exampleexampleexample
