@@ -2,8 +2,10 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -16,15 +18,24 @@ import org.jspecify.annotations.Nullable;
  */
 record ImportedTypes(Map<String, String> types, Map<String, Set<String>> staticMembers) {
 
+    /** A single-type import such as {@code import example.Test;}, whose first group is the type. */
+    private static final Pattern SINGLE_NON_STATIC_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + AresPolicyAnnotations.QUALIFIED_NAME + ")\\s*+;");
+
+    /** A single-static import such as {@code import static example.Markers.Test;}, whose first group is the imported member. */
+    private static final Pattern SINGLE_STATIC_IMPORT = Pattern
+            .compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + AresPolicyAnnotations.QUALIFIED_NAME + ")\\s*+;");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s++");
+
     /**
      * @param masked the masked content of a Java file
      * @return what its single-type imports and single-static imports import
      */
     static ImportedTypes of(String masked) {
         Map<String, String> types = new HashMap<>();
-        AresPolicyAnnotations.singleNonStaticImports(masked).forEach(type -> types.putIfAbsent(simpleNameOf(type), type));
+        importedNames(SINGLE_NON_STATIC_IMPORT, masked).forEach(type -> types.putIfAbsent(simpleNameOf(type), type));
         Map<String, Set<String>> staticMembers = new HashMap<>();
-        for (String member : AresPolicyAnnotations.singleStaticImports(masked)) {
+        for (String member : importedNames(SINGLE_STATIC_IMPORT, masked)) {
             String simpleName = simpleNameOf(member);
             if (!types.containsKey(simpleName)) {
                 staticMembers.computeIfAbsent(simpleName, _ -> new LinkedHashSet<>()).add(member);
@@ -49,6 +60,15 @@ record ImportedTypes(Map<String, String> types, Map<String, Set<String>> staticM
     String marked(String simpleName) {
         Set<String> members = staticMembers.get(simpleName);
         return members == null ? types.get(simpleName) : AresTestCases.STATIC_MARK + String.join(AresTestCases.STATIC_SEPARATOR, members);
+    }
+
+    /**
+     * @param importPattern the pattern of one kind of import, whose first group is the imported name
+     * @param masked        the masked content of a Java file
+     * @return the names its imports of that kind import, in the order of the source and without the whitespace Java allows around their dots
+     */
+    private static List<String> importedNames(Pattern importPattern, String masked) {
+        return importPattern.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
     }
 
     private static String simpleNameOf(String qualifiedName) {
