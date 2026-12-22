@@ -20,11 +20,12 @@ const (
 )
 
 const (
+	readLimit   = 10 * time.Second
 	queueWait   = 5 * time.Second
 	renderLimit = 10 * time.Second
-	// A shutdown lets admitted requests finish within the 30 seconds that
-	// Kubernetes grants by default.
-	shutdownLimit = queueWait + renderLimit + 5*time.Second
+	// A shutdown lets admitted requests finish, including their upload, within
+	// the 30 seconds that Kubernetes grants by default.
+	shutdownLimit = readLimit + queueWait + renderLimit + 3*time.Second
 )
 
 var errBusy = errors.New("renderer busy")
