@@ -45,6 +45,8 @@ api/lecture-transcription-resources.ts
 api/push-notification-resources.ts
 api/example-submission-resources.ts
 api/public-system-notification-resources.ts
+api/metis-exercise-config-resources.ts
+api/sandbox-resources.ts
 api/hyperion-code-generation-resources.ts
 api/global-notification-setting-resources.ts
 api/quiz-participation-resources.ts
@@ -53,6 +55,7 @@ api/athena-resources.ts
 api/tum-live-upload-resources.ts
 api/admin-hyperion-generation-monitoring-resources.ts
 api/quiz-exercise-resources.ts
+api/metis-question-review-resources.ts
 api/calendar-resources.ts
 api/lecture-unit-resources.ts
 api/complaint-resources.ts
@@ -68,9 +71,11 @@ api/tutor-participation-resources.ts
 api/quiz-statistics-resources.ts
 api/hyperion-exercise-variant-resources.ts
 api/user-course-notification-status-resources.ts
+api/metis-dashboard-resources.ts
 api/admin-system-notification-resources.ts
 api/hyperion-problem-statement-resources.ts
 api/long-feedback-text-resources.ts
+api/metis-student-check-resources.ts
 api/admin-hyperion-generation-resources.ts
 api/online-unit-resources.ts
 api/user-course-notification-setting-resources.ts

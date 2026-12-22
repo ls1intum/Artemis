@@ -39,5 +39,6 @@ export interface HighlightCardData {
     icon: IconDefinition;
     title: string;
     description: string;
+    link?: string;
     borderColor: string;
 }
