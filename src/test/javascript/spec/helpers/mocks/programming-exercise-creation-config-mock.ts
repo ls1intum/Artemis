@@ -34,7 +34,6 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
     },
     packageNamePattern: '',
     packageNameRequired: false,
-    problemStatementLoaded: false,
     projectTypes: [],
     recreateBuildPlanChange(): void {},
     recreateBuildPlans: false,
