@@ -2,7 +2,7 @@
     "artemisApp": {
         "featureUsage": {
             "title": "Feature usage",
-            "description": "How the features of Artemis were used in the selected period, grouped into product areas the way users know them. Counts come from the server itself, are aggregated per day and contain nothing about individual users. Features nobody used are listed too, because those are the ones worth a decision.",
+            "description": "How the features of Artemis were used in the selected period, compared with the period of the same length before it. Counts come from the server itself, are aggregated per day and contain nothing about individual users. Features nobody used are listed too, because those are the ones worth a decision.",
             "limitations": "The role is the caller's highest role in any course, not their role in the course the call touched. Git and background features have no caller and count as anonymous. WebSocket traffic is not counted, so features that mostly communicate over the websocket appear less used than they are.",
             "legend": {
                 "action": "the user did something, such as submitting, creating or generating",
@@ -19,22 +19,14 @@
             },
             "kpi": {
                 "usedFeatures": "Features used",
-                "ofAvailable": "of {{ count }} offered here",
-                "onlyAutomatic": "Only automatic or system calls",
-                "onlyAutomaticDetail": "called by pages or other systems, but nobody used them",
-                "unusedFeatures": "Unused",
-                "unusedDetail": "offered, but not a single call",
-                "noActions": "Viewed, no actions",
-                "noActionsDetail": "looked at, but never acted on",
-                "notAvailable": "Not offered here",
-                "retiredEndpoints": "{{ count }} endpoints no longer offered",
-                "uses": "Uses",
-                "usesDetail": "{{ actions }} actions, {{ views }} views, {{ automatic }} automatic and {{ system }} system calls",
-                "recordingSince": "Recording since"
+                "ofAvailable": "of {{ count }}",
+                "uses": "Uses (actions + views)",
+                "recordingSince": "Recording since",
+                "notUsed": "Not used"
             },
             "tab": {
+                "overview": "Overview",
                 "features": "Features",
-                "attention": "Needs attention",
                 "adoption": "Adoption",
                 "endpoints": "Endpoints"
             },
@@ -51,19 +43,22 @@
                 "errorRate": "Errors",
                 "meanDuration": "Mean (ms)",
                 "maxDuration": "Max (ms)",
-                "trend": "Show trend",
-                "modules": "Modules",
                 "endpoint": "Endpoint",
                 "interaction": "Counts as",
                 "calls": "Calls",
                 "setting": "Setting",
                 "enabledOn": "Enabled on",
-                "share": "Share"
+                "share": "Share",
+                "uses": "Uses",
+                "change": "vs. previous period",
+                "activity": "Use over time",
+                "previousUses": "Uses in the period before",
+                "automaticCalls": "Automatic calls"
             },
             "status": {
                 "USED": "Used",
-                "ONLY_AUTOMATIC": "Only automatic or system calls",
-                "UNUSED": "Unused",
+                "ONLY_AUTOMATIC": "Not used",
+                "UNUSED": "Not used",
                 "NOT_AVAILABLE": "Not offered here"
             },
             "interaction": {
@@ -77,22 +72,7 @@
                 "GIT": "Git",
                 "BACKGROUND": "Background"
             },
-            "attention": {
-                "onlyAutomatic": {
-                    "title": "Only automatic or system calls",
-                    "hint": "The server hears from these features because pages people open call them on their own, or because another system does, but nobody used them. Counted by calls alone, they looked like the busiest features."
-                },
-                "unused": {
-                    "title": "Unused",
-                    "hint": "Offered in this deployment, but not a single call in the period."
-                },
-                "noActions": {
-                    "title": "Viewed, no actions",
-                    "hint": "People look at what these features show, but never take the step they exist for. For a feature people mostly read this can be fine; for an authoring aid it usually is not."
-                },
-                "none": "None in this period."
-            },
-            "noActionsTag": "Viewed, no actions",
+            "noActionsTag": "Only viewed",
             "noActionsHint": "The feature has endpoints that act, and none of them was called in this period.",
             "adoptionTag": "Enabled in {{ count }} of {{ total }}",
             "featuresUsed": "{{ used }} of {{ available }} used",
@@ -111,12 +91,9 @@
             "noMatches": "No matching entries.",
             "noAdoptionData": "No adoption data available.",
             "trendTitle": "Daily trend",
-            "closeTrend": "Close",
             "sendDigest": "Send weekly email now",
             "digestSent": "The weekly feature usage email was sent.",
             "digestFailed": "The weekly feature usage email could not be sent. Check that the digest is enabled and a recipient is configured.",
-            "expandAll": "Expand all",
-            "collapseAll": "Collapse all",
             "catalog": {
                 "area": {
                     "COURSES": "Courses",
@@ -296,6 +273,10 @@
                     "PROGRAMMING_IMPORT_EXPORT": {
                         "name": "Import and export programming exercises",
                         "description": "Importing exercises, exporting them and downloading repositories."
+                    },
+                    "PROGRAMMING_SECURITY_FRAMEWORK": {
+                        "name": "Security framework",
+                        "description": "Activating and versioning the security framework policy of a programming exercise."
                     },
                     "QUIZ_LIVE": {
                         "name": "Live quiz",
@@ -733,6 +714,10 @@
                         "name": "Imprint and privacy statement",
                         "description": "Viewing and editing the imprint and the privacy statement."
                     },
+                    "EXERCISE_STATEMENT_STYLESHEET": {
+                        "name": "Exercise statement stylesheet",
+                        "description": "Viewing and editing the CSS file for exercise statements."
+                    },
                     "DEPENDENCIES": {
                         "name": "Dependencies and vulnerabilities",
                         "description": "The software bill of materials and known vulnerabilities."
@@ -754,6 +739,62 @@
                         "description": "Choosing the courses that collect research data, and exporting that data."
                     }
                 }
+            },
+            "scope": "Last {{ days }} days, compared with the {{ days }} days before",
+            "howToRead": {
+                "button": "How to read this page"
+            },
+            "statusFilter": {
+                "label": "Show features by use",
+                "ALL": "All",
+                "USED": "Used",
+                "NOT_USED": "Not used",
+                "ONLY_VIEWED": "Only viewed"
+            },
+            "change": {
+                "new": "new",
+                "increase": "increase",
+                "decrease": "decrease",
+                "previous": "Previous period: {{ count }}"
+            },
+            "detail": {
+                "adoption": "Switched on for",
+                "endpoints": "Endpoints behind this feature"
+            },
+            "usesBreakdown": "{{ actions }} actions and {{ views }} views",
+            "usesCount": "{{ count }} uses",
+            "trendLabel": "Use of {{ feature }} over the period",
+            "trendFailed": "The daily trend could not be loaded.",
+            "showTrend": "Show daily trend",
+            "groupByArea": "Group by area",
+            "scopeWithoutComparison": "Last {{ days }} days. The period before was not recorded in full, so nothing is compared",
+            "tag": {
+                "stopped": "Stopped",
+                "stoppedWas": "stopped, was {{ count }}",
+                "onlyAutomatic": "Only automatic",
+                "notUsed": "Not used",
+                "new": "New",
+                "errors": "{{ rate }}% errors"
+            },
+            "table": {
+                "notUsedSection": "Not used ({{ count }}): offered, but no action or view in this period",
+                "wasUses": "was {{ count }} uses in the period before",
+                "automaticCalls": "{{ count }} automatic calls"
+            },
+            "overview": {
+                "usesOverTime": "Uses over time",
+                "chartThisPeriod": "This period",
+                "chartPreviousPeriod": "Period before (dashed)",
+                "chartSummary": "Uses over time. {{ current }} in this period, {{ previous }} in the period before.",
+                "areas": "Areas",
+                "areasHint": "Features used of those offered, and the change in use",
+                "growing": "Growing most",
+                "declining": "Declining most",
+                "noChanges": "No change worth naming",
+                "notUsed": "Offered but not used",
+                "everythingUsed": "Every offered feature was used.",
+                "more": "+ {{ count }} more",
+                "chartSummaryWithoutComparison": "Uses over time. {{ current }} in this period."
             }
         }
     }

@@ -102,7 +102,6 @@ class PracticeQuizServiceTest {
         for (long i = 1; i <= 10; i++) {
             QuizQuestionPoolItem item = new QuizQuestionPoolItem();
             item.setId(i);
-            item.setCompetencyId(100L);
             item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
 
             GeneratedQuizAnswerOptionDTO opt1 = new GeneratedQuizAnswerOptionDTO("Option 1", true, "Hint 1", "Explanation 1");
@@ -121,8 +120,7 @@ class PracticeQuizServiceTest {
     }
 
     private void mockPoolForStart() {
-        List<QuizQuestionPoolCandidateDTO> candidates = poolItems.stream().map(item -> new QuizQuestionPoolCandidateDTO(item.getId(), item.getCompetencyId(), item.getDifficulty()))
-                .toList();
+        List<QuizQuestionPoolCandidateDTO> candidates = poolItems.stream().map(item -> new QuizQuestionPoolCandidateDTO(item.getId(), 100L, item.getDifficulty())).toList();
 
         when(quizQuestionPoolApi.getPracticeEligibleQuestionCandidates(course.getId())).thenReturn(candidates);
         lenient().when(quizQuestionPoolApi.findPracticeSessionItems(eq(course.getId()), anyCollection(), eq(false))).thenReturn(poolItems);

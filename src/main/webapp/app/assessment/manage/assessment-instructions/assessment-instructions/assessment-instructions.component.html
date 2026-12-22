@@ -18,7 +18,11 @@
                         />
                     }
                 </ng-container>
-                <jhi-structured-grading-instructions-assessment-layout [readonly]="readOnly()" [criteria]="gradingCriteriaValue" />
+                <jhi-structured-grading-instructions-assessment-layout
+                    [readonly]="readOnly()"
+                    [allowArming]="exercise().type !== ExerciseType.MODELING"
+                    [criteria]="gradingCriteriaValue"
+                />
             </jhi-expandable-section>
         }
     </div>
@@ -44,7 +48,7 @@
             />
         }
         @default {
-            <p class="markdown-preview" [innerHTML]="problemStatement()"></p>
+            <p jhiExerciseStatement class="markdown-preview" [innerHTML]="problemStatement()"></p>
         }
     }
 </jhi-expandable-section>

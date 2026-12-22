@@ -151,7 +151,24 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     /**
-     * Returns the highest-id result eligible for grading selection, excluding pending and failed Athena requests.
+     * Returns the latest result of the submission, leaving out the result of a running multi-container build (see {@link Result#isBuildInProgress()}): it holds only the
+     * feedback of the containers that have finished and no score yet.
+     *
+     * @return the latest result of a finished build or assessment, or {@code null} if none exists
+     */
+    @Nullable
+    @JsonIgnore
+    public Result getLatestFinishedResult() {
+        Result latestResult = results.stream().filter(Objects::nonNull).filter(result -> !result.isBuildInProgress()).max(BY_ID).orElse(null);
+        if (latestResult != null) {
+            latestResult.setSubmission(this);
+        }
+        return latestResult;
+    }
+
+    /**
+     * Returns the highest-id result eligible for grading selection, excluding programming Athena feedback, pending or failed Athena requests and the result of a
+     * running multi-container build (see {@link Result#isBuildInProgress()}), which holds only the feedback of the containers that have finished and no score yet.
      * Ordinary failed automatic results and manual drafts keep their existing ordering and publication checks in callers.
      * The complete result history remains available through {@link #getResults()} and {@link #getLatestResult()}.
      *
@@ -160,8 +177,7 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     @Nullable
     @JsonIgnore
     public Result getLatestGradingResult() {
-        Result latestResult = results.stream().filter(Objects::nonNull).filter(result -> !result.isAthenaBased() || Boolean.TRUE.equals(result.isSuccessful())).max(BY_ID)
-                .orElse(null);
+        Result latestResult = results.stream().filter(Objects::nonNull).filter(this::isGradeRelevantResult).max(BY_ID).orElse(null);
         if (latestResult != null) {
             latestResult.setSubmission(this);
         }
@@ -169,7 +185,7 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     /**
-     * Returns the most recent completed assessment or successfully generated Athena feedback.
+     * Returns the most recent completed official assessment, excluding programming Athena feedback.
      * This ignores draft results that might exist when an assessment lock was created but not
      * finished. Pending Athena requests use a future completion date as their lease, and failed requests have a
      * terminal timestamp too; neither is an assessed score.
@@ -179,15 +195,21 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     @Nullable
     @JsonIgnore
     public Result getLatestCompletedResult() {
-        Result latestResult = results.stream().filter(result -> result != null && result.getCompletionDate() != null)
-                .filter(result -> !result.isAthenaBased() || Boolean.TRUE.equals(result.isSuccessful())).max(Comparator.comparing(Result::getCompletionDate).thenComparing(BY_ID))
-                .orElse(null);
+        Result latestResult = results.stream().filter(result -> result != null && result.getCompletionDate() != null).filter(this::isGradeRelevantResult)
+                .max(Comparator.comparing(Result::getCompletionDate).thenComparing(BY_ID)).orElse(null);
 
         if (latestResult != null) {
             latestResult.setSubmission(this);
         }
 
         return latestResult;
+    }
+
+    private boolean isGradeRelevantResult(Result result) {
+        if (result.isBuildInProgress()) {
+            return false;
+        }
+        return !result.isAthenaBased() || (!(this instanceof ProgrammingSubmission) && Boolean.TRUE.equals(result.isSuccessful()));
     }
 
     /**

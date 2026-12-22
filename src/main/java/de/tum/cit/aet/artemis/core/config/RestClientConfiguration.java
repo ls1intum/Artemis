@@ -102,7 +102,7 @@ public class RestClientConfiguration {
     // ---- Apollon
 
     /**
-     * The client for the conversion calls to Apollon, without a timeout.
+     * Allow five seconds in the converter queue, thirty seconds for rendering and a margin for the transport.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client for the Apollon conversion service
@@ -110,11 +110,11 @@ public class RestClientConfiguration {
     @Bean
     @Conditional(ApollonEnabled.class)
     public RestClient apollonRestClient(RestClient.Builder restClientBuilder) {
-        return configured(restClientBuilder, 0, 0).build();
+        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, 45_000).build();
     }
 
     /**
-     * The client for the health check of Apollon, which must fail fast because it blocks the actuator health endpoint.
+     * The health check must fail fast because it blocks the actuator health endpoint.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client with short timeouts for the Apollon health check
@@ -122,7 +122,7 @@ public class RestClientConfiguration {
     @Bean
     @Conditional(ApollonEnabled.class)
     public RestClient shortTimeoutApollonRestClient(RestClient.Builder restClientBuilder) {
-        return withShortTimeout(restClientBuilder).build();
+        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, VERY_SHORT_READ_TIMEOUT).build();
     }
 
     // ---- Hermes

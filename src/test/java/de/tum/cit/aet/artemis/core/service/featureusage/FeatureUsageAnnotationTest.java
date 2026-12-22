@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
@@ -148,20 +149,22 @@ class FeatureUsageAnnotationTest extends AbstractArchitectureTest {
     }
 
     /**
-     * The weekly email names each product area it lists. The template looks the name up by a key built from the enum
-     * constant, which no compiler checks, so a new area without its message would reach an administrator as
+     * The weekly email names each product area and each feature it lists. The template looks the name up by a key built from the enum
+     * constant, which no compiler checks, so a new area or feature without its message would reach an administrator as
      * {@code ??email.featureUsageDigest.area.X??}.
      */
     @Test
-    void everyProductAreaShouldHaveAnEmailMessage() throws IOException {
+    void everyProductAreaAndFeatureShouldHaveAnEmailMessage() throws IOException {
         for (String bundle : List.of("messages.properties", "messages_en.properties", "messages_de.properties")) {
             Properties messages = new Properties();
             try (var reader = Files.newBufferedReader(Path.of(System.getProperty("user.dir")).resolve(MESSAGES).resolve(bundle), StandardCharsets.UTF_8)) {
                 messages.load(reader);
             }
-            Set<String> missing = Arrays.stream(ProductArea.values()).map(area -> "email.featureUsageDigest.area." + area.name())
+            Set<String> missing = Stream
+                    .concat(Arrays.stream(ProductArea.values()).map(area -> "email.featureUsageDigest.area." + area.name()),
+                            Arrays.stream(UserFeature.values()).map(feature -> "email.featureUsageDigest.feature." + feature.name()))
                     .filter(key -> messages.getProperty(key, "").isBlank()).collect(Collectors.toCollection(TreeSet::new));
-            assertThat(missing).as("product area names missing in %s", bundle).isEmpty();
+            assertThat(missing).as("product area and feature names missing in %s", bundle).isEmpty();
         }
     }
 

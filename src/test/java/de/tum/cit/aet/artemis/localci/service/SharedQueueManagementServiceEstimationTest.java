@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
+import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultQueueItem;
@@ -45,6 +47,7 @@ import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.api.queue.DistributedQueue;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.FinishedJobRow;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
@@ -117,14 +120,14 @@ class SharedQueueManagementServiceEstimationTest {
         return new BuildJobQueueItem(id, id, new BuildAgentDTO("agent", "127.0.0.1:5701", "agent"), participationId, 1L, 3L, 0, priority, BuildStatus.QUEUED,
                 new RepositoryInfo("repo", RepositoryType.USER, RepositoryType.USER, "assignment", "tests", "solution", new String[0], new String[0]),
                 new JobTimingInfo(submittedAt, null, null, null, estimatedDuration),
-                new BuildConfig(null, null, "commit", "commit", "commit", "main", null, null, false, false, List.of(), 0, null, null, null, null), null, null);
+                new BuildConfig(null, null, "commit", "commit", "commit", "main", null, null, false, false, List.of(), 0, null, null, null, null), null, null, null);
     }
 
     private static BuildJobQueueItem runningJob(String id, ZonedDateTime estimatedCompletionDate) {
         return new BuildJobQueueItem(id, id, new BuildAgentDTO("agent", "127.0.0.1:5701", "agent"), 99L, 1L, 3L, 0, 1, BuildStatus.BUILDING,
                 new RepositoryInfo("repo", RepositoryType.USER, RepositoryType.USER, "assignment", "tests", "solution", new String[0], new String[0]),
                 new JobTimingInfo(ZonedDateTime.now().minusMinutes(1), ZonedDateTime.now().minusMinutes(1), null, estimatedCompletionDate, 0),
-                new BuildConfig(null, null, "commit", "commit", "commit", "main", null, null, false, false, List.of(), 0, null, null, null, null), null, null);
+                new BuildConfig(null, null, "commit", "commit", "commit", "main", null, null, false, false, List.of(), 0, null, null, null, null), null, null, null);
     }
 
     private void withQueuedJobs(BuildJobQueueItem... jobs) {
@@ -264,10 +267,16 @@ class SharedQueueManagementServiceEstimationTest {
         return new FinishedBuildJobPageableSearchDTO(null, null, null, null, null, null, pageable);
     }
 
-    private static BuildJob buildJobWithId(long id) {
+    private static FinishedJobRow buildJobWithId(long id) {
         BuildJob buildJob = new BuildJob();
         buildJob.setId(id);
-        return buildJob;
+        buildJob.setBuildJobId(Long.toString(id));
+        buildJob.setParticipationId(1L);
+        buildJob.setExerciseId(1L);
+        buildJob.setCourseId(1L);
+        var row = mock(FinishedJobRow.class);
+        when(row.job()).thenReturn(buildJob);
+        return row;
     }
 
     @Test
@@ -276,11 +285,12 @@ class SharedQueueManagementServiceEstimationTest {
         // silently ignore the sorting the instructor asked for.
         when(buildJobRepository.findFinishedIdsByFilterCriteria(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new SliceImpl<>(List.of(3L, 1L, 2L), PageRequest.of(0, 20), false));
-        when(buildJobRepository.findWithDataByIdIn(List.of(3L, 1L, 2L))).thenReturn(List.of(buildJobWithId(1L), buildJobWithId(2L), buildJobWithId(3L)));
+        var rows = List.of(buildJobWithId(1L), buildJobWithId(2L), buildJobWithId(3L));
+        when(buildJobRepository.findWithDataByIdIn(List.of(3L, 1L, 2L))).thenReturn(rows);
 
-        Slice<BuildJob> page = sharedQueueManagementService.getFilteredFinishedBuildJobs(search(1, 20, SortingOrder.DESCENDING), null);
+        Slice<FinishedBuildJobDTO> page = sharedQueueManagementService.getFilteredFinishedBuildJobs(search(1, 20, SortingOrder.DESCENDING), null);
 
-        assertThat(page.getContent()).extracting(BuildJob::getId).containsExactly(3L, 1L, 2L);
+        assertThat(page.getContent()).extracting(FinishedBuildJobDTO::id).containsExactly("3", "1", "2");
     }
 
     @Test

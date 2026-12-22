@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -180,7 +181,7 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
     private void createPoolItem(Competency competency, TextUnit unit, int index) {
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setCourse(course);
-        item.setCompetencyId(competency.getId());
+        item.setCompetencyIds(Set.of(competency.getId()));
         item.setLectureUnitId(unit.getId());
         item.setLanguage(QuizQuestionGenerationLanguage.EN);
         item.setQuestionType(QuizQuestionGenerationType.MULTIPLE_CHOICE);

@@ -164,7 +164,7 @@ public class CustomAuditEventRepository implements AuditEventRepository {
     }
 
     /**
-     * @return whether the given audit event type represents a successful login (internal/LDAP, passkey, or SAML2)
+     * @return whether the given audit event type represents a successful login (password, passkey, or SAML2)
      */
     private static boolean isLoginSuccess(String eventType) {
         return AuditEventConstants.AUTHENTICATION_SUCCESS.equals(eventType) || AuditEventConstants.AUTHENTICATION_PASSKEY_SUCCESS.equals(eventType)

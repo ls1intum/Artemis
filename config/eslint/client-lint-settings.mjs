@@ -57,17 +57,26 @@ export const noDirectCloneDeepImports = [
 // the foundation/ and shared-ui/ blocks override the rule rather than extending it.
 export const noApollonModelValueImports = {
     name: '@tumaet/apollon',
-    importNames: ['importDiagram', 'readModelFromYDoc', 'writeModelToYDoc', 'hasModelInYDoc', 'clearModelFromYDoc', 'MODEL_DOC_ORIGIN'],
+    importNames: [
+        'importDiagram',
+        'UMLDiagramType',
+        'getAssessmentNameForArtemis',
+        'readModelFromYDoc',
+        'writeModelToYDoc',
+        'hasModelInYDoc',
+        'clearModelFromYDoc',
+        'MODEL_DOC_ORIGIN',
+    ],
     allowTypeImports: true,
     message:
         "Import the model helpers from '@tumaet/apollon/model': the root entry '@tumaet/apollon' is the whole modeling editor and loads about 1.3 MB of JavaScript with the importing chunk.",
 };
-// The entry points of TUM AET UI: one per component, listed in the `exports` of the package. A bundler that splits code per file loads everything that a
-// lazy route takes from the package root, so the client imports from the entry point of each component. Both rules follow the `exports`.
-const tumAetUiEntryPoints = Object.keys(JSON.parse(readFileSync(resolve(repositoryRoot, 'packages/tum-aet-ui/package.json'), 'utf8')).exports)
-    .filter((subpath) => subpath !== '.')
+// The entry points of TUM AET UI: one per component, listed in the `exports` of the installed package. A bundler that splits code per file loads everything
+// that a lazy route takes from the package root, so the client imports from the entry point of each component. Both rules follow the `exports`.
+const tumAetUiEntryPoints = Object.keys(JSON.parse(readFileSync(resolve(repositoryRoot, 'node_modules/@tumaet/ui-angular/package.json'), 'utf8')).exports)
+    .filter((subpath) => subpath !== '.' && subpath !== './package.json')
     .map((subpath) => `@tumaet/ui-angular/${subpath.slice(2)}`);
-export const tumAetUiConsumerImportPatterns = [
+const tumAetUiConsumerImportPatterns = [
     {
         regex: '^@tumaet/ui-angular$',
         message:
@@ -120,6 +129,7 @@ const migratedModules = [
     'presentation',
     'programming',
     'quiz',
+    'sandbox',
     'shared',
     'shared-ui',
     'sharing',

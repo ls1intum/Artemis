@@ -600,14 +600,14 @@ public class ExerciseService {
         List<Feedback> feedbackToBeDeleted = getFeedbackToBeDeletedAfterGradingInstructionUpdate(deleteFeedbackAfterGradingInstructionUpdate, gradingInstructions, exercise);
 
         // update the grading criteria to re-calculate the results considering the updated usage limits
-        gradingCriterionRepository.saveAll(exercise.getGradingCriteria());
+        List<GradingCriterion> savedCriteria = gradingCriterionRepository.saveAll(exercise.getGradingCriteria());
+        // The caller saves the exercise again. Hand it the saved criteria: the ones it holds still list the instructions this save
+        // deleted, which that save would load, and lack the ids of the instructions this save inserted, which it would insert again.
+        exercise.getGradingCriteria().clear();
+        exercise.getGradingCriteria().addAll(savedCriteria);
 
+        // This includes imported example results. Loading them again would reapply feedback changes to a stale copy.
         List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId());
-
-        // add example submission results that belong exercise
-        if (!exercise.getExampleSubmissions().isEmpty()) {
-            results.addAll(resultRepository.getResultForExampleSubmissions(exercise.getExampleSubmissions()));
-        }
 
         // programming results need their (lazy) typed automatic feedback for the score re-calculation below
         if (exercise instanceof ProgrammingExercise) {

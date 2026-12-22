@@ -17,7 +17,7 @@
             }
         },
         {
-            "files": ["src/main/webapp/tailwind.css", "packages/tum-aet-ui/tailwind.css", "packages/tum-aet-ui/tailwind-theme.css"],
+            "files": ["src/main/webapp/tailwind.css"],
             "rules": {
                 "at-rule-prelude-no-invalid": null,
                 "at-rule-no-unknown": [
@@ -39,7 +39,6 @@
                 "src/main/webapp/app/quiz/manage/apollon-diagrams/**/*.css",
                 "src/main/webapp/app/quiz/manage/question-reevaluation-actions/**/*.css",
                 "src/main/webapp/app/quiz/manage/statistics/question-statistics-chart/**/*.css",
-                "packages/tum-aet-ui/src/lib/**/*.css",
                 "src/main/webapp/app/account/**/*.css",
                 "src/main/webapp/app/admin/**/*.css",
                 "src/main/webapp/app/aiworker/**/*.css",
@@ -62,6 +61,7 @@
                 "src/main/webapp/app/plagiarism/**/*.css",
                 "src/main/webapp/app/presentation/**/*.css",
                 "src/main/webapp/app/quiz/**/*.css",
+                "src/main/webapp/app/sandbox/**/*.css",
                 "src/main/webapp/app/shared/**/*.css",
                 "src/main/webapp/app/shared-ui/**/*.css",
                 "src/main/webapp/app/sharing/**/*.css",
@@ -118,6 +118,7 @@
                 "src/main/webapp/app/plagiarism/**/*.css",
                 "src/main/webapp/app/presentation/**/*.css",
                 "src/main/webapp/app/quiz/**/*.css",
+                "src/main/webapp/app/sandbox/**/*.css",
                 "src/main/webapp/app/shared/**/*.css",
                 "src/main/webapp/app/shared-ui/**/*.css",
                 "src/main/webapp/app/sharing/**/*.css",

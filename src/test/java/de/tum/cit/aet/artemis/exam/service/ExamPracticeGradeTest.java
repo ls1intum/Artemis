@@ -528,8 +528,7 @@ class ExamPracticeGradeTest {
         var bonus = bonusFrom(sourceScale);
         when(userRepository.findByIdWithAuthoritiesElseThrow(1L)).thenReturn(attempt.getUser());
         org.mockito.Mockito.lenient().when(studentExamRepository.findWithExercisesByUserIdAndExamId(1L, 2L, false)).thenThrow(new IncorrectResultSizeDataAccessException(1, 4));
-        org.mockito.Mockito.lenient().when(studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndExamId(1L, 2L))
-                .thenReturn(List.of(previous, latest, unsubmitted, testRun));
+        org.mockito.Mockito.lenient().when(studentExamRepository.findSubmittedAttemptsForBonus(1L, 2L)).thenReturn(List.of(previous, latest, unsubmitted, testRun));
         org.mockito.Mockito.lenient().when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(latest));
         org.mockito.Mockito.lenient().doReturn(sourceGrade).when(examService).getStudentExamGradesForSummary(attempt.getUser(), latest, false);
         if (!pending) {
@@ -674,7 +673,7 @@ class ExamPracticeGradeTest {
         when(gradingScaleRepository.matchPercentageToGradeStep(anyDouble(), eq(sourceScale)))
                 .thenAnswer(invocation -> (double) invocation.getArgument(0) >= 50 ? earnedBonus : noBonus);
         when(userRepository.findByIdWithAuthoritiesElseThrow(1L)).thenReturn(attempt.getUser());
-        when(studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndExamId(1L, 2L)).thenReturn(List.of(sourceAttempt));
+        when(studentExamRepository.findSubmittedAttemptsForBonus(1L, 2L)).thenReturn(List.of(sourceAttempt));
         when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(sourceAttempt));
         org.mockito.Mockito.doReturn(sourceGrade).when(examService).getStudentExamGradesForSummary(attempt.getUser(), sourceAttempt, false);
         when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), anyDouble(), anyDouble())).thenAnswer(invocation -> new BonusService(null, gradingScaleRepository)
