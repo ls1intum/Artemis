@@ -256,9 +256,21 @@
             },
             "waitFor": "[data-testid=editor-mode-switch] button",
             "steps": [
-                { "fill": { "selector": "#field_title", "value": "Reflect on a design decision" } },
-                { "fill": { "selector": "#field_points", "value": "10" } },
-                { "click": "h3:has-text(\"General\")" }
+                {
+                    "fill": {
+                        "selector": "#field_title",
+                        "value": "Reflect on a design decision"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#field_points",
+                        "value": "10"
+                    }
+                },
+                {
+                    "click": "h3:has-text(\"General\")"
+                }
             ],
             "source": ["src/main/webapp/app/text"]
         },
@@ -286,9 +298,21 @@
             },
             "waitFor": "[data-testid=editor-mode-switch] button",
             "steps": [
-                { "fill": { "selector": "#field_title", "value": "Submit a component diagram" } },
-                { "fill": { "selector": "#field_points", "value": "10" } },
-                { "click": "h3:has-text(\"General\")" }
+                {
+                    "fill": {
+                        "selector": "#field_title",
+                        "value": "Submit a component diagram"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#field_points",
+                        "value": "10"
+                    }
+                },
+                {
+                    "click": "h3:has-text(\"General\")"
+                }
             ],
             "source": ["src/main/webapp/app/fileupload"]
         },
@@ -316,7 +340,14 @@
                 "width": 1440,
                 "height": 900
             },
-            "steps": [{ "click": "text=Add Multiple-Choice Question" }, { "hover": "[data-testid=\"quiz-save\"]" }],
+            "steps": [
+                {
+                    "click": "text=Add Multiple-Choice Question"
+                },
+                {
+                    "hover": "[data-testid=\"quiz-save\"]"
+                }
+            ],
             "clip": {
                 "x": 170,
                 "y": 720,
@@ -1229,7 +1260,11 @@
             "user": "instructor",
             "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/text-units/create",
             "waitFor": "text=Linked Competencies",
-            "steps": [{ "click": "[data-testid=competency-relevance-medium] input" }],
+            "steps": [
+                {
+                    "click": "[data-testid=competency-relevance-medium] input"
+                }
+            ],
             "selector": "jhi-competency-selection fieldset",
             "source": ["src/main/webapp/app/atlas/shared/competency-selection", "src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/competency.json"]
         },
@@ -1422,6 +1457,31 @@
             "selector": "[role=dialog][aria-label=\"Export Options:\"]"
         },
         {
+            "id": "exercise-form-hint",
+            "image": "instructor/exercises/assets/general/create-exercise-form-hint.png",
+            "pages": ["instructor/exercises/text-exercise.mdx", "instructor/exercises/modeling-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/text-exercises/new",
+            "viewport": {
+                "width": 900,
+                "height": 2000
+            },
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "waitFor": "jhi-form-fold:has-text(\"Competencies\")"
+                },
+                {
+                    "hover": "jhi-team-config-form-group jhi-help-icon"
+                }
+            ],
+            "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.participation\"]",
+            "padding": 84,
+            "source": ["src/main/webapp/app/exercise/team-config-form-group"]
+        },
+        {
             "id": "text-form-content",
             "image": "instructor/exercises/assets/text/create-form-content.png",
             "pages": ["instructor/exercises/text-exercise.mdx"],
@@ -1431,7 +1491,11 @@
                 "width": 1440,
                 "height": 3200
             },
-            "steps": [{ "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" }],
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                }
+            ],
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.problem\"]",
             "until": "section[aria-labelledby=\"artemisApp.exercise.form.sections.schedule\"]",
             "source": ["src/main/webapp/app/text"]
@@ -1447,8 +1511,12 @@
                 "height": 3200
             },
             "steps": [
-                { "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" },
-                { "click": "[data-testid=\"assessment-instructions-fold\"] button >> nth=0" }
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "click": "[data-testid=\"assessment-instructions-fold\"] button >> nth=0"
+                }
             ],
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.schedule\"]",
             "until": "jhi-form-footer",
@@ -1466,7 +1534,11 @@
                 "width": 1440,
                 "height": 3200
             },
-            "steps": [{ "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" }],
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                }
+            ],
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.problem\"]",
             "until": "section[aria-labelledby=\"artemisApp.exercise.form.sections.schedule\"]",
             "source": ["src/main/webapp/app/fileupload"]
@@ -1481,7 +1553,11 @@
                 "width": 1440,
                 "height": 3200
             },
-            "steps": [{ "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" }],
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                }
+            ],
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.schedule\"]",
             "until": "jhi-form-footer",
             "source": ["src/main/webapp/app/fileupload"],
@@ -1512,7 +1588,11 @@
                 "width": 1440,
                 "height": 3200
             },
-            "steps": [{ "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" }],
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                }
+            ],
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.schedule\"]",
             "until": "jhi-form-footer",
             "source": ["src/main/webapp/app/modeling"],
@@ -1530,10 +1610,21 @@
                 "height": 4000
             },
             "steps": [
-                { "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" },
-                { "click": "#field_programmingLanguage" },
-                { "click": "role=option[name=/^Java$/]" },
-                { "waitFor": "#field_projectType" }
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "click": "#field_programmingLanguage"
+                },
+                {
+                    "click": "role=option[name=/^Java$/]"
+                },
+                {
+                    "waitFor": "#field_projectType"
+                },
+                {
+                    "waitFor": "jhi-form-fold:has-text(\"Competencies\")"
+                }
             ],
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.language\"]",
             "until": "section[aria-labelledby=\"artemisApp.exercise.form.sections.build\"]",
@@ -1551,7 +1642,179 @@
             },
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.problem\"]",
             "until": "section[aria-labelledby=\"artemisApp.exercise.form.sections.language\"]",
-            "steps": [{ "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" }],
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                }
+            ],
+            "source": ["src/main/webapp/app/programming"]
+        },
+        {
+            "id": "programming-form-build",
+            "image": "instructor/exercises/assets/programming/create-form-version-control.png",
+            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/programming-exercises/new",
+            "viewport": {
+                "width": 1440,
+                "height": 6000
+            },
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "waitFor": "jhi-form-fold:has-text(\"Competencies\")"
+                }
+            ],
+            "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.build\"]",
+            "source": ["src/main/webapp/app/programming"]
+        },
+        {
+            "id": "programming-form-build-time-window",
+            "image": "instructor/exercises/assets/programming/create-form-build-time-window.png",
+            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/programming-exercises/new",
+            "viewport": {
+                "width": 1440,
+                "height": 6000
+            },
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "click": "[data-testid=\"build-time-window\"] button"
+                },
+                {
+                    "click": "[data-testid=\"build-time-window-add\"]"
+                },
+                {
+                    "fill": {
+                        "selector": "#build-time-window-start",
+                        "value": "22.11.2027 10:00"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#build-time-window-end",
+                        "value": "29.11.2027 10:00"
+                    }
+                },
+                {
+                    "click": "h1, h2, h3"
+                }
+            ],
+            "selector": "[data-testid=\"build-time-window\"]",
+            "source": ["src/main/webapp/app/programming"]
+        },
+        {
+            "id": "programming-form-participation",
+            "image": "instructor/exercises/assets/programming/create-form-mode.png",
+            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/programming-exercises/new",
+            "viewport": {
+                "width": 1440,
+                "height": 6000
+            },
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "waitFor": "jhi-form-fold:has-text(\"Competencies\")"
+                }
+            ],
+            "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.participation\"]",
+            "source": ["src/main/webapp/app/programming"]
+        },
+        {
+            "id": "programming-form-points-precision",
+            "image": "instructor/exercises/assets/programming/create-form-points-precision.png",
+            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/programming-exercises/new",
+            "viewport": {
+                "width": 1440,
+                "height": 6000
+            },
+            "steps": [
+                {
+                    "waitFor": "#field_points"
+                },
+                {
+                    "fill": {
+                        "selector": "#field_points",
+                        "value": "10.55"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#field_bonusPoints",
+                        "value": "1.25"
+                    }
+                }
+            ],
+            "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.grading\"]",
+            "source": ["src/main/webapp/app/programming"]
+        },
+        {
+            "id": "programming-submission-policy-penalty",
+            "image": "instructor/exercises/assets/programming/submission-policy-submission-penalty-form.png",
+            "pages": ["instructor/exercises/programming-exercise/grade-and-verify.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/programming-exercises/new",
+            "viewport": {
+                "width": 1440,
+                "height": 6000
+            },
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "click": "[data-testid=\"submission-policy-fold\"] button"
+                },
+                {
+                    "click": "#field_submissionPolicy"
+                },
+                {
+                    "click": "role=option[name=/Submission Penalty/]"
+                },
+                {
+                    "fill": {
+                        "selector": "#field_submissionLimit",
+                        "value": "3"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#field_submissionLimitExceededPenalty",
+                        "value": "1.5"
+                    }
+                }
+            ],
+            "selector": "[data-testid=\"submission-policy-fold\"]",
+            "source": ["src/main/webapp/app/programming"]
+        },
+        {
+            "id": "programming-import-options",
+            "image": "instructor/exercises/assets/programming/programming-import-options.png",
+            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/programming-exercises/import/{exercise:Sorting Algorithms in Java}",
+            "viewport": {
+                "width": 1440,
+                "height": 6000
+            },
+            "steps": [
+                {
+                    "waitFor": "#field_recreateBuildPlans"
+                }
+            ],
+            "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.build\"]",
             "source": ["src/main/webapp/app/programming"]
         },
         {
@@ -1566,7 +1829,11 @@
             },
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.schedule\"]",
             "until": "jhi-form-footer",
-            "steps": [{ "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" }],
+            "steps": [
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                }
+            ],
             "source": ["src/main/webapp/app/programming"],
             "threshold": 0.03,
             "note": "The dates of the demo course are relative to the day it was seeded."
@@ -2049,9 +2316,15 @@
                 "height": 3200
             },
             "steps": [
-                { "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")" },
-                { "click": "[data-testid=\"team-mode-options\"] button:has-text(\"Team\")" },
-                { "waitFor": "[data-testid=\"team-size-options\"]" }
+                {
+                    "click": "[data-testid=\"editor-mode-switch\"] button:has-text(\"Advanced\")"
+                },
+                {
+                    "click": "[data-testid=\"team-mode-options\"] button:has-text(\"Team\")"
+                },
+                {
+                    "waitFor": "[data-testid=\"team-size-options\"]"
+                }
             ],
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.participation\"]",
             "until": "section[aria-labelledby=\"artemisApp.exercise.form.sections.solution\"]",
