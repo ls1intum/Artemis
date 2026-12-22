@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
@@ -49,17 +50,34 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      * with "test" or "mock", in any letter case, are demos or trials of instructors and not real exams.
      *
      * @param courseIds the courses
-     * @return the number of real exams of these courses
+     * @return real exams, registrations and started attempts, excluding test runs, test users and deleted users
      */
     @Query("""
-            SELECT COUNT(e.id)
-            FROM Exam e
-            WHERE e.course.id IN :courseIds
-                AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                AND LOWER(e.title) NOT LIKE 'test%'
-                AND LOWER(e.title) NOT LIKE 'mock%'
+            WITH realExams AS (
+                SELECT e.id AS id
+                FROM Exam e
+                WHERE e.course.id IN :courseIds
+                    AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                    AND LOWER(e.title) NOT LIKE 'test%'
+                    AND LOWER(e.title) NOT LIKE 'mock%'
+            )
+            SELECT new de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO(
+                (SELECT COUNT(e.id) FROM realExams e),
+                (SELECT COUNT(eu.id)
+                    FROM ExamUser eu
+                    WHERE eu.exam.id IN (SELECT e.id FROM realExams e)
+                        AND eu.user.deleted = FALSE
+                        AND eu.user.isTestUser = FALSE),
+                (SELECT COUNT(se.id)
+                    FROM StudentExam se
+                    WHERE se.exam.id IN (SELECT e.id FROM realExams e)
+                        AND se.started = TRUE
+                        AND (se.testRun IS NULL OR se.testRun = FALSE)
+                        AND se.user.deleted = FALSE
+                        AND se.user.isTestUser = FALSE)
+            )
             """)
-    long countRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
+    ExamStatisticsDTO summarizeRealExams(@Param("courseIds") Set<Long> courseIds);
 
     /**
      * @param entityIds the ids to check

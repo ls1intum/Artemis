@@ -6,15 +6,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.ListUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,16 +23,17 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.admin.dto.BuildUsageDTO;
-import de.tum.cit.aet.artemis.admin.dto.CommunicationUsageDTO;
 import de.tum.cit.aet.artemis.admin.dto.PublicUsageStatisticsDTO;
 import de.tum.cit.aet.artemis.admin.dto.StudentSubmissionCountDTO;
+import de.tum.cit.aet.artemis.admin.dto.UsageCourseDTO;
+import de.tum.cit.aet.artemis.admin.dto.UsageExerciseDTO;
 import de.tum.cit.aet.artemis.admin.dto.UsageSemesterDTO;
 import de.tum.cit.aet.artemis.admin.repository.PublicUsageStatisticsRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyUsageStatisticsApi;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.exam.api.ExamUsageStatisticsApi;
+import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
-import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry;
 import de.tum.cit.aet.artemis.iris.api.IrisUsageStatisticsApi;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupUsageStatisticsApi;
 
@@ -122,34 +122,30 @@ public class PublicUsageStatisticsService {
     public PublicUsageStatisticsDTO getUsageStatistics() {
         Instant now = Instant.now();
         ZoneId zone = ZoneId.systemDefault();
-        List<UsageSemesterDTO> semesters = UsageSemester.lastSemesters(LocalDate.ofInstant(now, zone), NUMBER_OF_SEMESTERS).stream()
-                .map(semester -> computeSemester(semester, zone, now)).flatMap(Optional::stream).toList();
-        return new PublicUsageStatisticsDTO(now, semesters);
+        var semesters = UsageSemester.lastSemesters(LocalDate.ofInstant(now, zone), NUMBER_OF_SEMESTERS);
+        var courses = publicUsageStatisticsRepository.findRealCourses(semesters.getLast().start(zone), semesters.getFirst().end(zone), MIN_STUDENTS_PER_COURSE);
+        var coursesBySemester = courses.stream().collect(Collectors.groupingBy(course -> UsageSemester.containing(course.startDate().withZoneSameInstant(zone).toLocalDate())));
+        var published = semesters.stream().filter(semester -> coursesBySemester.getOrDefault(semester, List.of()).size() >= MIN_COURSES_PER_SEMESTER)
+                .map(semester -> computeSemester(semester, coursesBySemester.get(semester), zone, now)).toList();
+        return new PublicUsageStatisticsDTO(now, published);
     }
 
-    private Optional<UsageSemesterDTO> computeSemester(UsageSemester semester, ZoneId zone, Instant now) {
-        Set<Long> courseIds = publicUsageStatisticsRepository.findRealCourseIds(semester.start(zone), semester.end(zone), MIN_STUDENTS_PER_COURSE);
-        if (courseIds.size() < MIN_COURSES_PER_SEMESTER) {
-            return Optional.empty();
-        }
+    private UsageSemesterDTO computeSemester(UsageSemester semester, List<UsageCourseDTO> courses, ZoneId zone, Instant now) {
+        Set<Long> courseIds = courses.stream().map(UsageCourseDTO::courseId).collect(Collectors.toSet());
+        long enrollments = courses.stream().mapToLong(UsageCourseDTO::enrollments).sum();
         Set<Long> studentIds = publicUsageStatisticsRepository.findStudentIds(courseIds);
-        List<StudentSubmissionCountDTO> submissionCounts = countSubmissionsByStudent(publicUsageStatisticsRepository.findExerciseIdsOfCourses(courseIds));
-        // Only submissions of counted students and of teams are published, so the numbers never include staff, test users or deleted users.
-        var countedSubmissions = submissionCounts.stream().filter(count -> count.studentId() == null || studentIds.contains(count.studentId())).toList();
-        long activeStudents = countedSubmissions.stream().filter(count -> count.studentId() != null).count();
-        long submissions = countedSubmissions.stream().mapToLong(StudentSubmissionCountDTO::submissions).sum();
-        long lectures = publicUsageStatisticsRepository.countLectures(courseIds);
+        var exercises = publicUsageStatisticsRepository.findExercisesOfCourses(courseIds);
+        var submissions = countSubmissions(exercises.stream().map(UsageExerciseDTO::exerciseId).toList(), studentIds);
+        var staff = publicUsageStatisticsRepository.summarizeStaff(courseIds);
+        var lectures = publicUsageStatisticsRepository.summarizeLectures(courseIds);
         Long irisMessages = irisUsageStatisticsApi.map(api -> api.countMessagesInCourses(courseIds)).orElse(null);
         Long tutorialGroups = tutorialGroupUsageStatisticsApi.map(api -> api.countTutorialGroups(courseIds)).orElse(null);
-        Long exams = examUsageStatisticsApi.map(api -> api.countRealExams(courseIds)).orElse(null);
-        Long examRegistrations = examUsageStatisticsApi.map(api -> api.countRealExamRegistrations(courseIds)).orElse(null);
-        Long examParticipations = examUsageStatisticsApi.map(api -> api.countRealExamParticipations(courseIds)).orElse(null);
+        var examUsage = examUsageStatisticsApi.map(api -> api.summarizeRealExams(courseIds));
         Long competencies = competencyUsageStatisticsApi.map(api -> api.countCompetencies(courseIds)).orElse(null);
-        return Optional.of(new UsageSemesterDTO(semester.label(), courseIds.size(), studentIds.size(), publicUsageStatisticsRepository.countStudentEnrollments(courseIds),
-                publicUsageStatisticsRepository.countInstructors(courseIds), publicUsageStatisticsRepository.countTutors(courseIds), activeStudents, submissions, lectures,
-                publicUsageStatisticsRepository.countLectureUnits(courseIds), exercisesByType(publicUsageStatisticsRepository.countExercisesByType(courseIds)),
-                buildUsage(courseIds, semester, zone, now), communicationUsage(courseIds), irisMessages, tutorialGroups, exams, examRegistrations, examParticipations,
-                competencies));
+        return new UsageSemesterDTO(semester.label(), courseIds.size(), studentIds.size(), enrollments, staff.instructors(), staff.tutors(), submissions.activeStudents(),
+                submissions.total(), lectures.lectures(), lectures.lectureUnits(), exercisesByType(exercises), buildUsage(courseIds, semester, zone, now),
+                publicUsageStatisticsRepository.summarizeCommunication(courseIds), irisMessages, tutorialGroups, examUsage.map(ExamStatisticsDTO::exams).orElse(null),
+                examUsage.map(ExamStatisticsDTO::registrations).orElse(null), examUsage.map(ExamStatisticsDTO::participations).orElse(null), competencies);
     }
 
     /**
@@ -168,41 +164,41 @@ public class PublicUsageStatisticsService {
         return allBuildJobsStillExist ? publicUsageStatisticsRepository.summarizeFinishedBuildJobs(courseIds) : null;
     }
 
-    private CommunicationUsageDTO communicationUsage(Set<Long> courseIds) {
-        long reactions = publicUsageStatisticsRepository.countReactionsOnPosts(courseIds) + publicUsageStatisticsRepository.countReactionsOnAnswerPosts(courseIds);
-        return new CommunicationUsageDTO(publicUsageStatisticsRepository.countPosts(courseIds), publicUsageStatisticsRepository.countAnswerPosts(courseIds), reactions,
-                publicUsageStatisticsRepository.countAcceptedFaqs(courseIds));
+    private record SubmissionTotals(long activeStudents, long total) {
     }
 
     /**
-     * Counts the submissions in chunks of exercises, because every exercise id of an {@code IN} list is a bind parameter and a large instance can
-     * exceed the limit of the database driver. Each submission belongs to exactly one exercise, so summing the counts of the chunks per student is exact.
-     * The entry without student id (team submissions) is merged like any other.
-     *
-     * @param exerciseIds the exercises of the real courses
-     * @return one entry per student, plus one entry without student id for team submissions
+     * Chunk exercise ids to stay below the driver parameter limit. Each submission belongs to one chunk, but a student can appear in many.
+     * Teams contribute submissions without adding any individual active student.
      */
-    private List<StudentSubmissionCountDTO> countSubmissionsByStudent(Set<Long> exerciseIds) {
-        Map<Long, Long> submissionsByStudent = new HashMap<>();
-        for (List<Long> chunk : ListUtils.partition(new ArrayList<>(exerciseIds), EXERCISE_IDS_PER_QUERY)) {
-            publicUsageStatisticsRepository.countSubmissionsByStudent(new HashSet<>(chunk))
-                    .forEach(count -> submissionsByStudent.merge(count.studentId(), count.submissions(), Long::sum));
+    private SubmissionTotals countSubmissions(List<Long> exerciseIds, Set<Long> studentIds) {
+        Set<Long> activeStudents = new HashSet<>();
+        long total = 0;
+        for (List<Long> chunk : ListUtils.partition(exerciseIds, EXERCISE_IDS_PER_QUERY)) {
+            for (StudentSubmissionCountDTO count : publicUsageStatisticsRepository.countSubmissionsByStudent(chunk)) {
+                if (count.studentId() == null) {
+                    total += count.submissions();
+                }
+                else if (studentIds.contains(count.studentId())) {
+                    activeStudents.add(count.studentId());
+                    total += count.submissions();
+                }
+            }
         }
-        return submissionsByStudent.entrySet().stream().map(entry -> new StudentSubmissionCountDTO(entry.getKey(), entry.getValue())).toList();
+        return new SubmissionTotals(activeStudents.size(), total);
     }
 
     /**
-     * @param entries the counts per exercise type, types without exercises are missing
+     * @param exercises the course and exam exercises used to count submissions
      * @return a map with every exercise type, so that the client never has to guess which keys exist
      */
-    private static Map<String, Long> exercisesByType(Set<ExerciseTypeMetricsEntry> entries) {
+    private static Map<String, Long> exercisesByType(List<UsageExerciseDTO> exercises) {
         var counts = new EnumMap<ExerciseType, Long>(ExerciseType.class);
-        for (ExerciseType type : ExerciseType.values()) {
-            counts.put(type, 0L);
-        }
-        entries.forEach(entry -> counts.put(entry.exerciseType(), entry.value()));
+        exercises.forEach(exercise -> counts.merge(exercise.exerciseType(), 1L, Long::sum));
         var result = new LinkedHashMap<String, Long>();
-        counts.forEach((type, count) -> result.put(type.getValue(), count));
+        for (ExerciseType type : ExerciseType.values()) {
+            result.put(type.getValue(), counts.getOrDefault(type, 0L));
+        }
         return result;
     }
 }
