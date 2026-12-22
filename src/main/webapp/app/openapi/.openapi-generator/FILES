@@ -86,6 +86,7 @@ api/request-options.ts
 api/result-api.ts
 api/result-resources.ts
 api/sandbox-api.ts
+api/sandbox-resources.ts
 api/standardized-competency-api.ts
 api/standardized-competency-resources.ts
 api/text-unit-api.ts
