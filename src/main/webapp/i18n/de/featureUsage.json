@@ -280,7 +280,7 @@
                     },
                     "QUIZ_LIVE": {
                         "name": "Live-Quiz",
-                        "description": "Teilnahme an einem synchronisierten, gruppierten oder individuellen Quiz."
+                        "description": "Teilnahme an einem Quiz: alle gleichzeitig, in Gruppen oder einzeln."
                     },
                     "QUIZ_PRACTICE": {
                         "name": "Quiz üben",
