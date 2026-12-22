@@ -264,6 +264,28 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             );
         });
 
+        it('should ignore the template of a language that is no longer selected', async () => {
+            const javaTemplate = new Subject<string>();
+            const pythonTemplate = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => (language === ProgrammingLanguage.PYTHON ? pythonTemplate : javaTemplate));
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            creationFixture.componentInstance.onProgrammingLanguageChange(ProgrammingLanguage.PYTHON);
+            javaTemplate.next('# Java');
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            pythonTemplate.next('# Python template');
+            await creationFixture.whenStable();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Python template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+                `${'# Python template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
         it('should show an empty editor when the template cannot be loaded', async () => {
             const template = new Subject<string>();
             vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);

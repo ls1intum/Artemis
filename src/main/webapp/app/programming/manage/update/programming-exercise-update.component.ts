@@ -344,6 +344,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     formStatusSections = signal<FormSectionStatus[]>([]);
 
     inputFieldSubscriptions: (Subscription | undefined)[] = [];
+    private templateSubscription?: Subscription;
 
     public inProductionEnvironment = false;
 
@@ -735,6 +736,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         for (const subscription of this.inputFieldSubscriptions) {
             subscription?.unsubscribe();
         }
+        this.templateSubscription?.unsubscribe();
         this.confirmationService.close('hyperionSettingsReloadConfirmation');
         this.metadataSyncService.destroy();
         this.exerciseEditorSyncService.disconnect();
@@ -1286,7 +1288,9 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         ) {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
-        this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
+        // A slower response for the previous selection must not replace the template of the current one.
+        this.templateSubscription?.unsubscribe();
+        this.templateSubscription = this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
             next: (file) => {
                 this.programmingExercise.problemStatement = file;
                 this.problemStatementLoaded.set(true);
