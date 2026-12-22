@@ -8,6 +8,9 @@
 # For the prod-faithful Docker-image-based stack, use deployment/docker/playwright-E2E-tests-multi-node.yml.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml-local.yml
+
 services:
   redis:
     extends:
@@ -77,6 +80,7 @@ services:
         target: "/certs/priv_key.pem"
     networks:
       - artemis
+      - diagrams
 
 networks:
   artemis:
