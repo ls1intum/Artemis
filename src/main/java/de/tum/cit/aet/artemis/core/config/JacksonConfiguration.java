@@ -66,13 +66,13 @@ public class JacksonConfiguration {
      * Limits the size of JSON request bodies parsed by the auto-configured {@code JsonMapper}.
      * <p>
      * The document limit is deliberately generous while preventing unbounded input from exhausting server resources.
-     * The string limit preserves the online editor's existing 10 MiB file-size contract.
+     * Individual strings are limited to 2 Mi characters; the default nesting limit remains unchanged.
      *
      * @return the customizer applied to the auto-configured JsonFactory builder
      */
     @Bean
     public JsonFactoryBuilderCustomizer artemisStreamReadConstraintsCustomizer() {
-        return builder -> builder.streamReadConstraints(StreamReadConstraints.builder().maxDocumentLength(20L * 1024 * 1024).maxStringLength(10 * 1024 * 1024).build());
+        return builder -> builder.streamReadConstraints(StreamReadConstraints.builder().maxDocumentLength(20L * 1024 * 1024).maxStringLength(2 * 1024 * 1024).build());
     }
 
     /**

@@ -4,8 +4,8 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { catchError, concatMap, filter, finalize, map, reduce, switchMap, tap } from 'rxjs/operators';
-import { EMPTY, Observable, Subject, Subscription, firstValueFrom, from, of, throwError } from 'rxjs';
+import { catchError, finalize, map, switchMap, tap } from 'rxjs/operators';
+import { EMPTY, Observable, Subscription, of, throwError } from 'rxjs';
 import { isEmpty as _isEmpty } from 'lodash-es';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
@@ -23,29 +23,17 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getLocalRepositoryLink } from 'app/foundation/util/navigation.utils';
-import {
-    CodeEditorRepositoryFileService,
-    CodeEditorRepositoryService,
-    ConnectionError,
-    FileCommitError,
-    MAX_FILE_UPDATE_BATCH_SIZE_BYTES,
-    checkIfSubmissionIsError,
-} from 'app/programming/shared/code-editor/services/code-editor-repository.service';
+import { CodeEditorRepositoryFileService, CodeEditorRepositoryService, ConnectionError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CodeEditorConflictStateService } from 'app/programming/shared/code-editor/services/code-editor-conflict-state.service';
 import { CodeEditorSubmissionService } from 'app/programming/shared/code-editor/services/code-editor-submission.service';
 import { CommitState, EditorState, FileSubmission, FileSubmissionError, GitConflictState } from '../model/code-editor.model';
 import { CodeEditorConfirmRefreshModalComponent } from 'app/programming/shared/code-editor/actions/refresh-modal/code-editor-confirm-refresh-modal.component';
 import { CodeEditorResolveConflictModalComponent } from 'app/programming/shared/code-editor/actions/conflict-modal/code-editor-resolve-conflict-modal.component';
 
-type FileUpdate = { fileName: string; fileContent: string };
-
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
-
 /**
  * Whether the server refused a commit because the user committed too often within a short time. The files of such a request are saved nonetheless.
  */
 const isCommitLimitReached = (error: unknown): boolean => error instanceof HttpErrorResponse && error.status === 429;
-
 @Component({
     selector: 'jhi-code-editor-actions',
     templateUrl: './code-editor-actions.component.html',
@@ -73,7 +61,6 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
     }>();
     readonly disableActions = input(false);
     readonly disableAutoSave = input(false);
-    readonly getFilesOnDestroy = input<() => Record<string, string>>();
     readonly participation = input<Participation>();
 
     readonly editorState = model.required<EditorState>();
@@ -81,7 +68,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
 
     readonly isBuildingChange = output<boolean>();
     readonly onSavedFiles = output<{
-        [fileName: string]: string | null | undefined;
+        [fileName: string]: string | undefined;
     }>();
     readonly onRefreshFiles = output<void>();
     readonly onCommit = output<void>();
@@ -109,11 +96,6 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
     faExternalLink = faExternalLink;
 
     private previousEditorState: EditorState | undefined;
-    private saveInProgress = false;
-    private discardPending = false;
-    private saveFinished = new Subject<boolean>();
-    private destroyed = false;
-    private saveOnDestroy?: () => void;
 
     constructor() {
         effect(() => {
@@ -186,31 +168,9 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
         }
     }
 
-    /** Suspend retries until the router has committed or cancelled the requested discard. */
-    setDiscardPending(pending: boolean): void {
-        this.discardPending = pending;
-        if (pending) {
-            this.saveOnDestroy = undefined;
-        }
-    }
-
     ngOnDestroy(): void {
         clearInterval(this.autoSaveInterval);
-        this.destroyed = true;
-        if (!this.disableActions() && !this.discardPending) {
-            const files = this.getFilesOnDestroy()?.() ?? this.unsavedFiles();
-            const repositoryTarget = this.repositoryFileService.getRestResourceUrl();
-            const save = () =>
-                this.saveFiles(files, repositoryTarget)
-                    .pipe(catchError(() => EMPTY))
-                    .subscribe();
-            if (this.saveInProgress) {
-                // Inputs stop updating after destruction; retain the final snapshot and its repository.
-                this.saveOnDestroy = save;
-            } else {
-                save();
-            }
-        }
+        this.onSave();
 
         if (this.conflictStateSubscription) {
             this.conflictStateSubscription.unsubscribe();
@@ -283,166 +243,53 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
             .subscribe();
     }
 
-    /**
-     * Completes one save step before a repository switch: awaits the active save, or saves the unsaved files once.
-     * The unsavedFiles input reflects a completed save only after the parent's next change detection, so the caller
-     * refreshes the bindings and repeats this step until no unsaved files remain.
-     */
-    async saveBeforeSwitching(): Promise<void> {
-        if (this.saveInProgress) {
-            if (!(await firstValueFrom(this.saveFinished))) {
-                throw new Error('The pending save failed');
-            }
-        } else if (!_isEmpty(this.unsavedFiles())) {
-            await firstValueFrom(this.saveChangedFiles());
-        }
-    }
-
     saveChangedFiles(andCommit = false): Observable<FileSubmission | FileSubmissionError | undefined> {
-        if (this.disableActions() || this.saveInProgress || this.discardPending) {
+        if (this.disableActions()) {
             return EMPTY;
         }
-        return this.saveFiles(this.unsavedFiles(), this.repositoryFileService.getRestResourceUrl(), andCommit);
-    }
-
-    private saveFiles(unsavedFilesValue: Record<string, string>, repositoryTarget: string | undefined, andCommit = false): Observable<FileSubmission | undefined> {
+        const unsavedFilesValue = this.unsavedFiles();
         if (!_isEmpty(unsavedFilesValue)) {
-            if (!this.destroyed) {
-                this.editorState.set(EditorState.SAVING);
-            }
+            this.editorState.set(EditorState.SAVING);
             const unsavedFiles = Object.entries(unsavedFilesValue).map(([fileName, fileContent]) => ({ fileName, fileContent }));
-            const combinedSubmission: FileSubmission = Object.create(null);
-            const validFiles = unsavedFiles.filter(({ fileName, fileContent }) => {
-                if (new TextEncoder().encode(fileContent).length > MAX_FILE_SIZE_BYTES) {
-                    combinedSubmission[fileName] = `The file exceeds the size limit of ${MAX_FILE_SIZE_BYTES} bytes.`;
-                    return false;
-                }
-                return true;
-            });
-            const hasOversizedFiles = !_isEmpty(combinedSubmission);
-            const fileUpdateBatches = this.createFileUpdateBatches(validFiles);
-            let previousBatchReportedError = false;
-            let saveSucceeded = false;
-            let resultsReported = false;
-            const reportResults = (fileSubmission: FileSubmission) => {
-                resultsReported = true;
-                if (this.destroyed) {
-                    return;
-                }
-                const completedFiles = Object.fromEntries(
-                    Object.entries(fileSubmission).filter(([fileName, error]) => error || this.unsavedFiles()[fileName] === unsavedFilesValue[fileName]),
-                );
-                if (!_isEmpty(completedFiles)) {
-                    this.onSavedFiles.emit(completedFiles);
-                }
-            };
-            const saveFinished = (this.saveFinished = new Subject<boolean>());
-            this.saveInProgress = true;
-            const saveOperation = from(fileUpdateBatches).pipe(
-                concatMap((fileUpdateBatch, index) => {
-                    if (previousBatchReportedError) {
-                        return EMPTY;
-                    }
-                    return this.saveFileUpdateBatch(fileUpdateBatch, andCommit && !hasOversizedFiles && index === fileUpdateBatches.length - 1, repositoryTarget).pipe(
-                        tap((submission) => {
-                            previousBatchReportedError = Object.values(submission).some((error) => !!error);
-                        }),
-                    );
-                }),
-                reduce((submission, batchSubmission) => {
-                    for (const [fileName, error] of Object.entries(batchSubmission)) {
-                        submission[fileName] = error;
-                    }
-                    return submission;
-                }, combinedSubmission),
-                filter(() => this.repositoryFileService.getRestResourceUrl() === repositoryTarget),
-                tap((fileSubmission: FileSubmission) => {
-                    reportResults(fileSubmission);
-                    if (previousBatchReportedError || hasOversizedFiles) {
-                        throw new Error('At least one file could not be saved');
-                    }
-                    saveSucceeded = true;
-                }),
-                catchError((error: Error) => {
-                    if (this.destroyed || this.repositoryFileService.getRestResourceUrl() !== repositoryTarget) {
-                        return EMPTY;
-                    }
-                    if (error instanceof FileCommitError) {
-                        for (const [fileName, fileError] of Object.entries(error.submission)) {
-                            combinedSubmission[fileName] = fileError;
+            return this.repositoryFileService.updateFiles(unsavedFiles, andCommit).pipe(
+                tap((fileSubmission: FileSubmission | FileSubmissionError) => {
+                    if (!('error' in fileSubmission)) {
+                        const completedFiles = Object.fromEntries(
+                            Object.entries(fileSubmission).filter(([fileName, error]) => error || this.unsavedFiles()[fileName] === unsavedFilesValue[fileName]),
+                        );
+                        if (!_isEmpty(completedFiles)) {
+                            this.onSavedFiles.emit(completedFiles);
                         }
                     }
-                    if (!resultsReported) {
-                        reportResults(combinedSubmission);
+                }),
+                catchError((error: Error) => {
+                    if (andCommit && isCommitLimitReached(error)) {
+                        // The server saved the files and only refused the commit, so they are no longer unsaved; the commit reports the refusal
+                        const savedFiles = Object.fromEntries(
+                            Object.keys(unsavedFilesValue)
+                                .filter((fileName) => this.unsavedFiles()[fileName] === unsavedFilesValue[fileName])
+                                .map((fileName) => [fileName, undefined]),
+                        );
+                        if (!_isEmpty(savedFiles)) {
+                            this.onSavedFiles.emit(savedFiles);
+                        }
+                        return throwError(() => error);
                     }
-                    const hasUnsavedFiles = Object.entries(this.unsavedFiles()).some(
-                        ([fileName, content]) => !Object.hasOwn(combinedSubmission, fileName) || !!combinedSubmission[fileName] || content !== unsavedFilesValue[fileName],
-                    );
-                    this.editorState.set(hasUnsavedFiles ? EditorState.UNSAVED_CHANGES : EditorState.CLEAN);
-                    if (error instanceof FileCommitError && isCommitLimitReached(error.cause)) {
-                        return throwError(() => error.cause);
-                    }
+                    this.editorState.set(EditorState.UNSAVED_CHANGES);
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('saveFailed' + error.message);
                     } else {
                         this.onError.emit('saveFailed');
                     }
-                    return throwError(() => (error instanceof FileCommitError ? error.cause : error));
+                    return throwError(() => error);
                 }),
             );
-            return this.repositoryFileService
-                .runExclusive(() => saveOperation)
-                .pipe(
-                    finalize(() => {
-                        this.saveInProgress = false;
-                        saveFinished.next(saveSucceeded);
-                        saveFinished.complete();
-                        const saveOnDestroy = this.saveOnDestroy;
-                        this.saveOnDestroy = undefined;
-                        saveOnDestroy?.();
-                    }),
-                );
         }
         return of(undefined);
     }
 
-    private saveFileUpdateBatch(fileUpdateBatch: FileUpdate[], andCommit: boolean, repositoryTarget: string | undefined): Observable<FileSubmission> {
-        return this.repositoryFileService.updateFiles(fileUpdateBatch, andCommit, repositoryTarget).pipe(
-            map((fileSubmission) => {
-                if (checkIfSubmissionIsError(fileSubmission)) {
-                    throw new Error(fileSubmission.error);
-                }
-                return fileSubmission;
-            }),
-        );
-    }
-
-    private createFileUpdateBatches(fileUpdates: FileUpdate[]): FileUpdate[][] {
-        const encoder = new TextEncoder();
-        const batches: FileUpdate[][] = [];
-        let currentBatch: FileUpdate[] = [];
-        let currentBatchSize = 2; // JSON array brackets
-
-        for (const fileUpdate of fileUpdates) {
-            const serializedUpdateSize = encoder.encode(JSON.stringify(fileUpdate)).length;
-            const separatorSize = currentBatch.length > 0 ? 1 : 0;
-            if (currentBatch.length > 0 && currentBatchSize + separatorSize + serializedUpdateSize >= MAX_FILE_UPDATE_BATCH_SIZE_BYTES) {
-                batches.push(currentBatch);
-                currentBatch = [];
-                currentBatchSize = 2;
-            }
-            currentBatch.push(fileUpdate);
-            currentBatchSize += (currentBatch.length > 1 ? 1 : 0) + serializedUpdateSize;
-        }
-
-        if (currentBatch.length > 0) {
-            batches.push(currentBatch);
-        }
-        return batches;
-    }
-
     commit() {
-        if (this.disableActions() || this.saveInProgress || this.discardPending || this.commitState() === CommitState.COMMITTING) {
+        if (this.disableActions() || this.commitState() === CommitState.COMMITTING) {
             return;
         }
         of(undefined)

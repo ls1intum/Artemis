@@ -34,12 +34,7 @@ import { FileTypeService } from 'app/programming/shared/services/file-type.servi
 import { EditorPosition } from 'app/editor/monaco-editor/model/actions/monaco-editor.util';
 import { CodeEditorHeaderComponent } from 'app/programming/manage/code-editor/header/code-editor-header.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import {
-    CodeEditorRepositoryFileService,
-    ConnectionError,
-    FileCommitError,
-    checkIfSubmissionIsError,
-} from 'app/programming/shared/code-editor/services/code-editor-repository.service';
+import { CodeEditorRepositoryFileService, ConnectionError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CommitState, CreateFileChange, DeleteFileChange, EditorState, FileChange, FileType, RenameFileChange, RepositoryType } from '../model/code-editor.model';
 import { CodeEditorFileService } from 'app/programming/shared/code-editor/services/code-editor-file.service';
 import { ReviewCommentWidgetManager } from 'app/exercise/review/review-comment-widget-manager';
@@ -928,31 +923,22 @@ export class CodeEditorMonacoComponent implements OnDestroy {
         }
 
         const currentText = this.editor().getText();
-        const repositoryTarget = this.repositoryFileService.getRestResourceUrl();
-        const reportSavedFile = () => {
-            if (this.fileSession()[fileName]?.code === currentText) {
-                this.onSavedFiles.emit({ [fileName]: undefined });
-            }
-        };
         this.repositoryFileService
-            .runExclusive(() => this.repositoryFileService.updateFiles([{ fileName, fileContent: currentText }], true, repositoryTarget))
+            .updateFiles([{ fileName, fileContent: currentText }], true)
             .pipe(take(1))
             .subscribe({
                 next: (saveResult) => {
-                    if (this.repositoryFileService.getRestResourceUrl() !== repositoryTarget) return;
-                    if (checkIfSubmissionIsError(saveResult) || Object.values(saveResult).some((error) => !!error)) {
+                    if ('error' in saveResult) {
                         this.onError.emit('saveFailed');
                         return;
                     }
-                    reportSavedFile();
+                    if (this.fileSession()[fileName]?.code === currentText) {
+                        this.onSavedFiles.emit({ [fileName]: undefined });
+                    }
                     this.onInlineFixCommitted.emit();
                     this.exerciseReviewCommentService.markInlineFixAppliedInContext(commentId);
                 },
                 error: (error: Error) => {
-                    if (this.repositoryFileService.getRestResourceUrl() !== repositoryTarget) return;
-                    if (error instanceof FileCommitError && Object.hasOwn(error.submission, fileName) && !error.submission[fileName]) {
-                        reportSavedFile();
-                    }
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('saveFailed' + error.message);
                     } else {

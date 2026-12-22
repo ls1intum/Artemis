@@ -22,6 +22,49 @@ class AresTestSourcesTest {
     }
 
     @Test
+    void aMethodMarkerRegistersTheSandboxAndMakesTheTypeATestClass() {
+        AresTestSources.Summary summary = analyze("package de.example;\n" + JUPITER_IMPORT + """
+                class Helper {
+                }
+
+                class SortingTest {
+
+                    @PublicTest
+                    void sorts() {
+                    }
+                }
+                """);
+
+        assertThat(summary.problems()).isEmpty();
+        assertThat(AresTestSources.relevantType(summary)).hasValueSatisfying(type -> {
+            assertThat(type.qualifiedName()).isEqualTo("de.example.SortingTest");
+            assertThat(type.registersSandbox()).isTrue();
+            assertThat(type.containsTests()).isTrue();
+        });
+    }
+
+    @Test
+    void aClassMarkerAloneRegistersTheSandboxWithoutTests() {
+        AresTestSources.Summary summary = analyze("package de.example;\n\n@de.tum.cit.ase.ares.api.jupiter.Public\nclass SortingTest {\n}\n");
+
+        assertThat(AresTestSources.relevantType(summary)).hasValueSatisfying(type -> {
+            assertThat(type.registersSandbox()).isTrue();
+            assertThat(type.containsTests()).isFalse();
+        });
+    }
+
+    @Test
+    void aPolicyAloneMakesATypeRelevant() {
+        AresTestSources.Summary summary = analyze("package de.example;\n\n@de.tum.cit.ase.ares.api.Policy(\"SecurityPolicy.yaml\")\nclass SortingTest {\n}\n");
+
+        assertThat(AresTestSources.relevantType(summary)).hasValueSatisfying(type -> {
+            assertThat(type.policies()).hasSize(1);
+            assertThat(type.registersSandbox()).isFalse();
+            assertThat(type.containsTests()).isFalse();
+        });
+    }
+
+    @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsAFileWithVeryManyTestsQuickly() {
         // The imports and declarations are read once for the file, not again for every simple @Test.
@@ -120,6 +163,14 @@ class AresTestSourcesTest {
     }
 
     @Test
+    void aBodyThatIsNeverClosedRunsToTheEndOfTheFile() {
+        AresTestSources.Summary summary = analyze("package de.example;\n\nclass SortingTest {\n\n    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n");
+
+        assertThat(summary.problems()).isEmpty();
+        assertThat(AresTestSources.relevantType(summary)).hasValueSatisfying(type -> assertThat(type.containsTests()).isTrue());
+    }
+
+    @Test
     void aPolicyOnAnAnnotationTypeIsUnsupported() {
         AresTestSources.Summary summary = analyze("package de.example;\n\n@de.tum.cit.ase.ares.api.Policy(\"SecurityPolicy.yaml\")\n@interface Marker {\n}\n");
 
@@ -142,6 +193,14 @@ class AresTestSourcesTest {
             "class SortingTest {\n}\n{\n    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n}\n" })
     void testsAndMarkersInANestedTypeOrOutsideATypeAreUnsupported(String body) {
         assertThat(analyze("package de.example;\n" + JUPITER_IMPORT + "\n" + body).problems()).containsExactly(UnsupportedReasonType.TESTS_IN_NESTED_TYPE);
+    }
+
+    @Test
+    void aJUnitMarkerOutsideAnyTypeIsNoTest() {
+        AresTestSources.Summary summary = analyze("package de.example;\n\nclass SortingTest {\n}\n\n@org.junit.jupiter.api.Test\n");
+
+        assertThat(summary.problems()).isEmpty();
+        assertThat(AresTestSources.relevantType(summary)).isEmpty();
     }
 
     @ParameterizedTest
@@ -266,14 +325,6 @@ class AresTestSourcesTest {
             assertThat(type.qualifiedName()).isEqualTo("de.example.SortingTest");
             assertThat(type.containsTests()).isTrue();
         });
-    }
-
-    @Test
-    void aBodyThatIsNeverClosedRunsToTheEndOfTheFile() {
-        AresTestSources.Summary summary = analyze("package de.example;\n\nclass SortingTest {\n\n    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n");
-
-        assertThat(summary.problems()).isEmpty();
-        assertThat(summary.topLevelTypes()).singleElement().satisfies(type -> assertThat(type.containsTests()).isTrue());
     }
 
     @Test

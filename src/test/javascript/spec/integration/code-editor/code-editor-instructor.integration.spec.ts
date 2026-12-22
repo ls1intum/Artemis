@@ -401,7 +401,7 @@ describe('CodeEditorInstructorIntegration', () => {
         expect(comp.editableInstructions()!.participation()).toEqual(exercise.solutionParticipation);
     };
 
-    it('should be able to switch between the repos and update the child components accordingly', async () => {
+    it('should be able to switch between the repos and update the child components accordingly', () => {
         // @ts-ignore
         const exercise = {
             id: 1,
@@ -453,7 +453,6 @@ describe('CodeEditorInstructorIntegration', () => {
         (comp.router as MockRouter).setUrl('code-editor/SOLUTION/4');
         routeSubject.next({ exerciseId: 1, repositoryId: 4 });
 
-        await vi.waitFor(() => expect(setDomainSpy).toHaveBeenCalledTimes(2));
         containerFixture.changeDetectorRef.detectChanges();
 
         checkSolutionRepository(exercise);
