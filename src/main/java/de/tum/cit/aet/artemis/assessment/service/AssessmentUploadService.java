@@ -633,7 +633,7 @@ public class AssessmentUploadService {
                     typedFeedbackCopies.add(new AssessmentUploadResultService.TypedFeedbackCopy(manualResult, buildResult));
                     // The ordinary rows as well, not only the typed ones: a submission policy deduction lives here, and the editor copies these too.
                     buildResult.getFeedbacks().stream().map(feedbackService::copyFeedback).forEach(manualResult::addFeedback);
-                    manualResult.copyProgrammingExerciseCounters(buildResult);
+                    manualResult.copyProgrammingExerciseBuildOutcome(buildResult);
                 });
     }
 
