@@ -397,6 +397,30 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(emptied.replaceFirst(";agentJar = files\\(\\);", "agentJar = files();")))).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // The configuration or file collection is interpolated without its file, so the string shows its display name, e.g. "file collection".
+            "test { jvmArgs \"-javaagent:${configurations.aresAgent}\" }", //
+            "test { jvmArgs \"-javaagent:${configurations.aresAgent.path}\" }", //
+            "def agentJar = configurations.aresAgent\ntest { jvmArgs \"-javaagent:${agentJar}\" }", //
+            "def agentJar = configurations.aresAgent\ntest { jvmArgs \"-javaagent:$agentJar\" }", //
+            "def agentJar = files()\nagentJar.from(configurations.aresAgent.singleFile)\ntest { jvmArgs \"-javaagent:${agentJar}\" }", //
+            "def agentJar = objects.fileProperty()\nagentJar.set(configurations.aresAgent.singleFile)\ntest { jvmArgs \"-javaagent:${agentJar}\" }" })
+    void anInterpolationWithoutTheFileOfTheConfigurationIsNoAgent(String use) {
+        assertThat(AresAgentDetection.attachesAresAgent(gradle("dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n" + use + "\n"))).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "test { jvmArgs \"-javaagent:${configurations.aresAgent.asPath}\" }", //
+            "test { jvmArgs \"-javaagent:${configurations.aresAgent.getSingleFile().path}\" }", //
+            "def agentJar = configurations.aresAgent\ntest { jvmArgs \"-javaagent:${agentJar.singleFile}\" }", //
+            "def agentJar = configurations.aresAgent.singleFile\ntest { jvmArgs \"-javaagent:${agentJar}\" }", //
+            "def agentJar = configurations.aresAgent.singleFile\ntest { jvmArgs \"-javaagent:$agentJar\" }", //
+            "def agentJar = configurations.aresAgent.singleFile\ntest { jvmArgs \"-javaagent:${agentJar.absolutePath}\" }" })
+    void anInterpolationOfTheFileOfTheConfigurationIsTheAgent(String use) {
+        assertThat(AresAgentDetection.attachesAresAgent(gradle("dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n" + use + "\n"))).isTrue();
+    }
+
     @Test
     void recognizesAnAgentTakenFromTheConfigurationOfTheAresAgent() {
         String direct = "dependencies {\n    agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\ntest {\n    jvmArgs \"-javaagent:${configurations.agent.singleFile}\"\n}\n";
@@ -615,6 +639,22 @@ class AresAgentDetectionTest {
         // A space written as a reference separates the arguments.
         String spaced = "-Dexample=x&#32;-javaagent:${project.build.directory}/ares/ares-agent.jar";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, spaced)))).isTrue();
+    }
+
+    @Test
+    void aPluginWhoseArtifactAPropertyNamesMayReplaceTheAgentOfSurefire() throws IOException {
+        String maven = mavenTemplate();
+        int start = maven.lastIndexOf("<plugin>", maven.indexOf("<artifactId>maven-surefire-plugin</artifactId>"));
+        String surefire = maven.substring(start, maven.indexOf("</plugin>", start) + "</plugin>".length());
+        // The build manages the Surefire that attaches the agent and applies it by a property with a configuration that drops the managed one.
+        String applied = "<plugin><artifactId>${surefire.artifact}</artifactId><configuration combine.self=\"override\"><includes/></configuration></plugin>";
+        String byProperty = maven.replace(surefire, applied).replaceFirst("<build>",
+                Matcher.quoteReplacement("<build><pluginManagement><plugins>" + surefire + "</plugins></pluginManagement>"));
+
+        assertThat(AresAgentDetection
+                .attachesAresAgent(mavenBuild(byProperty.replaceFirst("<properties>", "<properties><surefire.artifact>maven-surefire-plugin</surefire.artifact>")))).isFalse();
+        // Another plugin with a name of its own does not matter.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(surefire, surefire + "<plugin><artifactId>maven-jar-plugin</artifactId></plugin>")))).isTrue();
     }
 
     @Test
