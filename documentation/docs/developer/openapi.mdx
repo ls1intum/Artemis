@@ -2,7 +2,7 @@
 id: openapi
 title: OpenAPI and API-driven Development
 sidebar_label: OpenAPI
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-22
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -84,7 +84,8 @@ A handler must not set a tag of its own, because the tag decides its API class.
 A handler name must also stand for one operation in its class. Overloads on different paths or HTTP methods, or a handler mapped to
 two paths, two HTTP methods or no HTTP method (springdoc documents such a handler for seven), would make springdoc number an id (`TutorialGroupFreePeriod_create_1`). Keep a legacy URL alias out
 with `springdoc.paths-to-exclude` in `gradle/openapi.gradle`. `OpenApiOperationIdArchitectureTest` fails on a shared API class
-and on such a clash in every pull request, and `pruneOpenApiSpec` fails on a numbered operation id when you regenerate.
+and on such a clash in every pull request. When you regenerate, `pruneOpenApiSpec` fails on a numbered operation id, and on an id
+without the prefix of its tag, which happens when another customizer sets the id.
 
 ## Quiz Specification Check
 
