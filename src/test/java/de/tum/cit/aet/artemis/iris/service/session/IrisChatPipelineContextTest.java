@@ -121,12 +121,12 @@ class IrisChatPipelineContextTest {
         reloaded.setMessages(List.of(accepted, concurrent, marker));
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(reloaded);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
         var dto = runChatPipeline(accepted.getId());
+        verify(pipelines).loadCourseWithParticipationOfStudent(course, 2L);
         assertThat(dto.lecture()).isNotNull();
         assertThat(dto.lecture().id()).isEqualTo(3L);
         verify(dtoService).toPyrisMessageDTOList(List.of(marker, accepted));
