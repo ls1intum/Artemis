@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.core.config;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -73,9 +75,17 @@ public class PackagedRepositoryVerifier {
     }
 
     private static Set<String> expectedRepositories(Path classes) throws IOException {
+        // Spring resolves composed annotations through the metadata reader's class loader. Keep this
+        // fallback isolated from the application context so only packaged classes can satisfy verification.
+        try (var loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, PackagedRepositoryVerifier.class.getClassLoader())) {
+            return scanRepositories(classes, loader);
+        }
+    }
+
+    private static Set<String> scanRepositories(Path classes, ClassLoader loader) throws IOException {
         // Follow application interfaces in the compilation output even if a whole hierarchy is absent from the WAR.
         // Resolve external superinterfaces from the packaged libraries. Never load a compiled application class into Spring.
-        var readers = new SimpleMetadataReaderFactory() {
+        var readers = new SimpleMetadataReaderFactory(loader) {
 
             @Override
             public MetadataReader getMetadataReader(String className) throws IOException {
@@ -92,8 +102,8 @@ public class PackagedRepositoryVerifier {
             for (Path path : paths.filter(p -> p.toString().endsWith(".class")).toList()) {
                 var reader = readers.getMetadataReader(new FileSystemResource(path));
                 var metadata = reader.getAnnotationMetadata();
-                if (metadata.isInterface() && !noRepositoryBean.match(reader, readers) && (repository.match(reader, readers) || definition.match(reader, readers))
-                        && !ldap.match(reader, readers)) {
+                if (metadata.isInterface() && !metadata.isAnnotation() && !noRepositoryBean.match(reader, readers)
+                        && (repository.match(reader, readers) || definition.match(reader, readers)) && !ldap.match(reader, readers)) {
                     expected.add(metadata.getClassName());
                 }
             }
