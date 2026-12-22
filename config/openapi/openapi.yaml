@@ -427,8 +427,10 @@ paths:
   /api/notification/courses/{courseId}/setting-specification:
     put:
       tags: [user-course-notification-setting]
-      description: Apply partial channel overrides for the current course member and
-        select custom preset 0
+      description: Select custom preset 0 for the current course member and set the
+        given channel flags. Changing from another preset first stores the flags of
+        that preset. An omitted flag keeps its stored value; if nothing is stored
+        for the notification type, it is stored as false
       operationId: setUserCourseNotificationSpecification
       parameters:
       - name: courseId
@@ -3825,6 +3827,8 @@ paths:
   /api/notification/courses/{courseId}:
     get:
       tags: [course-notification]
+      description: Get a page of the non-archived notifications of the current course
+        member, always ordered by descending notification id
       operationId: getCourseNotifications
       parameters:
       - name: courseId
@@ -3834,21 +3838,11 @@ paths:
       - name: page
         in: query
         description: Zero-based page index (0..N)
-        required: false
         schema: {type: integer, default: 0, minimum: 0}
       - name: size
         in: query
         description: The size of the page to be returned
-        required: false
         schema: {type: integer, default: 20, minimum: 1}
-      - name: sort
-        in: query
-        description: 'Sorting criteria in the format: property,(asc|desc). Default
-          sort order is ascending. Multiple sort criteria are supported.'
-        required: false
-        schema:
-          type: array
-          items: {type: string}
       responses:
         '200':
           description: Non-archived notifications, with nullable reconstruction entries
@@ -7085,15 +7079,12 @@ components:
           additionalProperties:
             type: object
             additionalProperties: false
-            description: Partial channel overrides; omitted or null values leave existing
-              flags unchanged
+            description: Channel flags to set. An omitted flag keeps its stored value;
+              if nothing is stored for the notification type, it is stored as false
             properties:
-              WEBAPP:
-                type: [boolean, 'null']
-              PUSH:
-                type: [boolean, 'null']
-              EMAIL:
-                type: [boolean, 'null']
+              WEBAPP: {type: boolean}
+              PUSH: {type: boolean}
+              EMAIL: {type: boolean}
           description: Notification type ids (decimal Short values) as JSON object
             keys
       required: [notificationTypeChannels]
@@ -8311,6 +8302,7 @@ components:
           description: Optional native app version; invalid nonnull values currently
             reach the generic server error handler
           pattern: ^\d+\.\d+\.\d+$
+      required: [deviceType, token]
     PushNotificationRegister:
       type: object
       properties:
@@ -11539,7 +11531,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NewAnswerCourseNotification:
       type: object
       properties:
@@ -11562,7 +11555,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NewMentionCourseNotification:
       type: object
       properties:
@@ -11585,7 +11579,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NewAnnouncementCourseNotification:
       type: object
       properties:
@@ -11608,7 +11603,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NewExerciseCourseNotification:
       type: object
       properties:
@@ -11631,7 +11627,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     ExerciseOpenForPracticeCourseNotification:
       type: object
       properties:
@@ -11654,7 +11651,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     ExerciseAssessedCourseNotification:
       type: object
       properties:
@@ -11677,7 +11675,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     ExerciseUpdatedCourseNotification:
       type: object
       properties:
@@ -11700,7 +11699,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     QuizExerciseStartedCourseNotification:
       type: object
       properties:
@@ -11723,7 +11723,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     AttachmentChangedCourseNotification:
       type: object
       properties:
@@ -11746,7 +11747,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NewManualFeedbackRequestCourseNotification:
       type: object
       properties:
@@ -11769,7 +11771,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     DuplicateTestCaseCourseNotification:
       type: object
       properties:
@@ -11792,7 +11795,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NewCpcPlagiarismCaseCourseNotification:
       type: object
       properties:
@@ -11815,7 +11819,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NewPlagiarismCaseCourseNotification:
       type: object
       properties:
@@ -11838,7 +11843,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     ProgrammingBuildRunUpdateCourseNotification:
       type: object
       properties:
@@ -11861,7 +11867,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     ProgrammingTestCasesChangedCourseNotification:
       type: object
       properties:
@@ -11884,7 +11891,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     PlagiarismCaseVerdictCourseNotification:
       type: object
       properties:
@@ -11907,7 +11915,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     ChannelDeletedCourseNotification:
       type: object
       properties:
@@ -11930,7 +11939,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     AddedToChannelCourseNotification:
       type: object
       properties:
@@ -11953,7 +11963,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     RemovedFromChannelCourseNotification:
       type: object
       properties:
@@ -11976,7 +11987,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     TutorialGroupAssignedCourseNotification:
       type: object
       properties:
@@ -11999,7 +12011,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     TutorialGroupDeletedCourseNotification:
       type: object
       properties:
@@ -12022,7 +12035,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     RegisteredToTutorialGroupCourseNotification:
       type: object
       properties:
@@ -12045,7 +12059,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     DeregisteredFromTutorialGroupCourseNotification:
       type: object
       properties:
@@ -12068,7 +12083,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     TutorialGroupUnassignedCourseNotification:
       type: object
       properties:
@@ -12091,7 +12107,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     IrisResponseNeedsReviewCourseNotification:
       type: object
       properties:
@@ -12114,7 +12131,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     AtlasCompetencyUpdateCourseNotification:
       type: object
       properties:
@@ -12137,7 +12155,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     IrisResponseCourseNotification:
       type: object
       properties:
@@ -12160,7 +12179,8 @@ components:
           description: Legacy flat compatibility values, including a nullable courseIconUrl;
             not a structured request payload
           readOnly: true
-      required: [courseId, notificationId, notificationType]
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NullableCourseNotification:
       discriminator:
         propertyName: notificationType

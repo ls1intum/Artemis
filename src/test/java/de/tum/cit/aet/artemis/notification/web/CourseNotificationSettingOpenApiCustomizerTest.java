@@ -37,7 +37,7 @@ class CourseNotificationSettingOpenApiCustomizerTest {
         var writeFlags = (Schema<?>) write.getAdditionalProperties();
         assertThat(writeFlags.getProperties()).containsOnlyKeys("EMAIL", "PUSH", "WEBAPP");
         assertThat(writeFlags.getRequired()).isNull();
-        assertThat(writeFlags.getProperties().get("EMAIL").getTypes()).containsExactlyInAnyOrder("boolean", "null");
+        assertThat(writeFlags.getProperties().get("EMAIL").getType()).isEqualTo("boolean");
         assertThat(writeFlags.getAdditionalProperties()).isEqualTo(false);
         assertThat(unrelated.getAdditionalProperties()).isNull();
         var presetFlags = (Schema<?>) preset.getAdditionalProperties();

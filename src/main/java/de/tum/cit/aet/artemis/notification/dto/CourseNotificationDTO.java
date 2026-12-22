@@ -27,8 +27,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseNotificationDTO(String notificationType, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long notificationId,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long courseId, @Nullable ZonedDateTime creationDate, @Nullable CourseNotificationCategory category,
-        @Nullable String courseTitle, @Nullable String courseIconUrl, @Nullable CourseNotificationPayloadDTO payload, @Nullable UserCourseNotificationStatusType status,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long courseId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ZonedDateTime creationDate,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) CourseNotificationCategory category, @Nullable String courseTitle, @Nullable String courseIconUrl,
+        @Nullable CourseNotificationPayloadDTO payload, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UserCourseNotificationStatusType status,
         @Nullable String relativeWebAppUrl) implements Serializable {
 
     public CourseNotificationDTO(String notificationType, long notificationId, long courseId, ZonedDateTime creationDate, CourseNotificationCategory category, String courseTitle,

@@ -10,10 +10,10 @@
 
 
 /**
- * Partial channel overrides; omitted or null values leave existing flags unchanged
+ * Channel flags to set. An omitted flag keeps its stored value; if nothing is stored for the notification type, it is stored as false
  */
 export interface CourseNotificationSettingSpecificationRequestNotificationTypeChannelsValue {
-    WEBAPP?: boolean | null;
-    PUSH?: boolean | null;
-    EMAIL?: boolean | null;
+    WEBAPP?: boolean;
+    PUSH?: boolean;
+    EMAIL?: boolean;
 }

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
 
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +28,9 @@ import de.tum.cit.aet.artemis.notification.service.CourseNotificationRegistrySer
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationSettingPresetRegistryService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
@@ -56,17 +58,21 @@ public class CourseNotificationResource {
     }
 
     /**
-     * GET /api/notification/courses/{courseId}: get all non-archived course notifications for the current user
+     * GET /api/notification/courses/{courseId}: get a page of the non-archived course notifications for the current user, always ordered by descending id
+     * <p>
+     * The specification lists only the page and the size, because a sort criterion cannot change the order.
      *
      * @param courseId the ID of the course
      * @param pageable the pagination information
      * @return the ResponseEntity with status 200 (OK) and the list of course notifications in body
      */
     @EnforceAtLeastStudentInCourse
-    @Operation(operationId = "getCourseNotifications")
+    @Operation(operationId = "getCourseNotifications", description = "Get a page of the non-archived notifications of the current course member, always ordered by descending notification id")
+    @Parameter(name = "page", in = ParameterIn.QUERY, description = "Zero-based page index (0..N)", schema = @Schema(type = "integer", defaultValue = "0", minimum = "0"))
+    @Parameter(name = "size", in = ParameterIn.QUERY, description = "The size of the page to be returned", schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))
     @ApiResponse(responseCode = "200", description = "Non-archived notifications, with nullable reconstruction entries and unchanged pagination totals")
     @GetMapping("{courseId}")
-    public ResponseEntity<CourseNotificationPageDTO> getCourseNotifications(@PathVariable Long courseId, @ParameterObject Pageable pageable) {
+    public ResponseEntity<CourseNotificationPageDTO> getCourseNotifications(@PathVariable Long courseId, @Parameter(hidden = true) Pageable pageable) {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
                 .body(CourseNotificationPageDTO.from(courseNotificationService.getCourseNotifications(pageable, courseId, userRepository.getUser().getId())));
     }

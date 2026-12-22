@@ -17,12 +17,12 @@ export interface DeregisteredFromTutorialGroupCourseNotification {
     notificationType: DeregisteredFromTutorialGroupCourseNotificationNotificationTypeEnum;
     notificationId: number;
     courseId: number;
-    creationDate?: string;
-    category?: CourseNotificationCategory;
+    creationDate: string;
+    category: CourseNotificationCategory;
     courseTitle?: string;
     courseIconUrl?: string;
     payload?: DeregisteredFromTutorialGroupPayload;
-    status?: UserCourseNotificationStatusType;
+    status: UserCourseNotificationStatusType;
     relativeWebAppUrl?: string;
     /** Legacy flat compatibility values, including a nullable courseIconUrl; not a structured request payload */
     parameters?: { [key: string]: CourseNotificationParameter | null; };

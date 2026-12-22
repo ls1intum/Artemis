@@ -49,7 +49,8 @@ class CourseNotificationOpenApiSchemaTest {
             assertThat(branch.getProperties().keySet()).containsExactlyInAnyOrderElementsOf(originalFields);
             Schema<?> discriminator = branch.getProperties().get("notificationType");
             assertThat(discriminator.getEnum()).isEqualTo(java.util.List.of(name));
-            assertThat(branch.getRequired()).contains("notificationType", "notificationId", "courseId").doesNotContain("payload", "courseTitle", "courseIconUrl");
+            assertThat(branch.getRequired()).contains("notificationType", "notificationId", "courseId", "creationDate", "category", "status").doesNotContain("payload",
+                    "courseTitle", "courseIconUrl");
             Schema<?> payload = branch.getProperties().get("payload");
             payloadRefs.add(payload.get$ref().substring("#/components/schemas/".length()));
             Schema<?> parameters = branch.getProperties().get("parameters");

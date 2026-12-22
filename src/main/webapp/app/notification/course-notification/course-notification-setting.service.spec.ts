@@ -59,9 +59,9 @@ describe('CourseNotificationSettingService', () => {
         request.flush(null, { status: 200, statusText: 'OK' });
     });
 
-    it('preserves partial, null and false flags in the actual generated specification request', () => {
+    it('preserves partial and false flags in the actual generated specification request', () => {
         const input: CourseNotificationSettingSpecificationRequest = {
-            notificationTypeChannels: { '1': { EMAIL: false, PUSH: null }, '2': { EMAIL: false, PUSH: false, WEBAPP: false }, '3': {} },
+            notificationTypeChannels: { '1': { EMAIL: false, PUSH: true }, '2': { EMAIL: false, PUSH: false, WEBAPP: false }, '3': {} },
         };
         let completed = false;
         TestBed.inject(UserCourseNotificationSettingApi)

@@ -160,14 +160,18 @@ describe('CourseNotificationService', () => {
             expect(service['courseNotificationPageMap'][123]).toBe(true);
         });
 
-        it('rejects a null item before committing any converted notification or altering count state', () => {
-            const page = wirePage([wireNotification(1), null, wireNotification(2)]);
-            expect(() => service['convertPageFromServer'](page)).toThrow('null entry');
-            expect(service['courseNotificationMap']).toEqual({});
-            expect(service['courseNotificationCountMap']).toEqual({});
-            expect(service['courseNotificationPageMap']).toEqual({});
-            expect(page.totalElements).toBe(3);
-            expect(page.content?.[1]).toBeNull();
+        it('reports a page with a null item as an unhandled error and stores or emits none of its notifications', () => {
+            service.updateNotificationCountMap(123, 3);
+            expect(service.getNextNotificationPage(123)).toBe(true);
+            const emitted: CourseNotification[][] = [];
+            service.getNotificationsForCourse$(123).subscribe((notifications) => emitted.push([...notifications]));
+            httpMock.expectOne('/api/notification/courses/123?page=0&size=10').flush(wirePage([wireNotification(1), null, wireNotification(2)]));
+            // RxJS reports an error thrown in a subscriber on a timer.
+            expect(() => vi.advanceTimersByTime(0)).toThrow('null entry');
+            expect(service['courseNotificationMap'][123]).toEqual([]);
+            expect(service['courseNotificationPageMap'][123]).toBeUndefined();
+            expect(service['courseNotificationCountMap'][123]).toBe(3);
+            expect(emitted).toHaveLength(1);
         });
     });
 

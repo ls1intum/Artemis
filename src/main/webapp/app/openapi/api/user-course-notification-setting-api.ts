@@ -48,7 +48,7 @@ export class UserCourseNotificationSettingApi {
 
     /**
      *
-     * Apply partial channel overrides for the current course member and select custom preset 0
+     * Select custom preset 0 for the current course member and set the given channel flags. Changing from another preset first stores the flags of that preset. An omitted flag keeps its stored value; if nothing is stored for the notification type, it is stored as false
      * @param courseId
      * @param courseNotificationSettingSpecificationRequest
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name

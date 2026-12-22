@@ -12,8 +12,8 @@ import type { PushNotificationApiType } from './push-notification-api-type';
 import type { PushNotificationDeviceType } from './push-notification-device-type';
 
 export interface PushNotificationRegisterBody {
-    token?: string;
-    deviceType?: PushNotificationDeviceType;
+    token: string;
+    deviceType: PushNotificationDeviceType;
     /** Omitted or null selects DEFAULT */
     apiType?: PushNotificationApiType | null;
     /** Optional native app version; invalid nonnull values currently reach the generic server error handler */

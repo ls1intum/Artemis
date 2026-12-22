@@ -104,7 +104,7 @@ public class UserCourseNotificationSettingResource {
      * @return the ResponseEntity with status 200 (OK)
      */
     @EnforceAtLeastStudentInCourse
-    @Operation(operationId = "setUserCourseNotificationSpecification", description = "Apply partial channel overrides for the current course member and select custom preset 0")
+    @Operation(operationId = "setUserCourseNotificationSpecification", description = "Select custom preset 0 for the current course member and set the given channel flags. Changing from another preset first stores the flags of that preset. An omitted flag keeps its stored value; if nothing is stored for the notification type, it is stored as false")
     @ApiResponse(responseCode = "200", description = "Specifications applied; empty response body", content = @Content)
     @PutMapping("{courseId}/setting-specification")
     public ResponseEntity<Void> setSettingSpecification(@PathVariable Long courseId, @RequestBody CourseNotificationSettingSpecificationRequestDTO notificationSpecifications) {

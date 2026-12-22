@@ -36,18 +36,16 @@ export class CourseNotificationApi {
 
     /**
      *
-     *
+     * Get a page of the non-archived notifications of the current course member, always ordered by descending notification id
      * @param courseId
      * @param page Zero-based page index (0..N)
      * @param size The size of the page to be returned
-     * @param sort Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getCourseNotifications(courseId: number, page?: number, size?: number, sort?: Array<string>, options?: import('./request-options').RequestOptions): Observable<CourseNotificationPage> {
+    getCourseNotifications(courseId: number, page?: number, size?: number, options?: import('./request-options').RequestOptions): Observable<CourseNotificationPage> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
-        appendQueryParam(queryParams, 'sort', sort);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/notification/courses/${courseId}${queryString ? `?${queryString}` : ''}`;
         return this.http.get<CourseNotificationPage>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });

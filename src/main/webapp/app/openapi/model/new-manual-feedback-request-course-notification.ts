@@ -17,12 +17,12 @@ export interface NewManualFeedbackRequestCourseNotification {
     notificationType: NewManualFeedbackRequestCourseNotificationNotificationTypeEnum;
     notificationId: number;
     courseId: number;
-    creationDate?: string;
-    category?: CourseNotificationCategory;
+    creationDate: string;
+    category: CourseNotificationCategory;
     courseTitle?: string;
     courseIconUrl?: string;
     payload?: NewManualFeedbackRequestPayload;
-    status?: UserCourseNotificationStatusType;
+    status: UserCourseNotificationStatusType;
     relativeWebAppUrl?: string;
     /** Legacy flat compatibility values, including a nullable courseIconUrl; not a structured request payload */
     parameters?: { [key: string]: CourseNotificationParameter | null; };

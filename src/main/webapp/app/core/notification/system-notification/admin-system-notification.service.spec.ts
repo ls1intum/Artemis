@@ -134,14 +134,18 @@ describe('AdminSystemNotificationService generated HTTP boundary', () => {
     });
 
     it('leaves ordered-date validation errors to the server and propagates the failed save', () => {
-        const model = notification();
+        const model = { ...notification(), id: 42 };
         model.expireDate = model.notificationDate;
         let result: HttpErrorResponse | undefined;
         service.update(model).subscribe({ error: (error: HttpErrorResponse) => (result = error) });
-        httpMock
-            .expectOne({ method: 'PUT', url: '/api/notification/admin/system-notifications' })
-            .flush({ message: 'error.systemNotificationNeedsNotificationBeforeExpiration' }, { status: 400, statusText: 'Bad Request' });
+        const request = httpMock.expectOne({ method: 'PUT', url: '/api/notification/admin/system-notifications' });
+        // Without the id of an existing notification the server rejects the update before it looks at the dates.
+        expect(request.request.body.id).toBe(42);
+        expect(request.request.body.expireDate).toBe(request.request.body.notificationDate);
+        const errorKey = 'systemNotificationNeedsNotificationBeforeExpiration';
+        request.flush({ entityName: 'systemNotification', errorKey, message: `error.${errorKey}`, params: 'systemNotification' }, { status: 400, statusText: 'Bad Request' });
         expect(result?.status).toBe(400);
+        expect(result?.error.errorKey).toBe(errorKey);
         expect(success).not.toHaveBeenCalled();
     });
 

@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.notification.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.LinkedHashSet;
 import java.util.List;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -43,16 +42,10 @@ public class CourseNotificationSettingOpenApiCustomizer implements OpenApiCustom
         channels.setAdditionalProperties(false);
         channels.setDescription(flags.description);
         for (NotificationChannelOption option : NotificationChannelOption.values()) {
-            Schema<?> flag = new BooleanSchema();
             if (flags == Flags.ALL) {
                 channels.addRequiredItem(option.name());
             }
-            else {
-                flag.setType(null);
-                // Ordered, so that every generation of the specification writes the two types in the same order.
-                flag.setTypes(new LinkedHashSet<>(List.of("boolean", "null")));
-            }
-            channels.addProperty(option.name(), flag);
+            channels.addProperty(option.name(), new BooleanSchema());
         }
         return channels;
     }
@@ -62,8 +55,8 @@ public class CourseNotificationSettingOpenApiCustomizer implements OpenApiCustom
 
         /** Responses carry every flag. */
         ALL("All effective channel flags"),
-        /** Partial writes carry only the flags to change. */
-        PARTIAL("Partial channel overrides; omitted or null values leave existing flags unchanged");
+        /** Partial writes carry only the flags to set. */
+        PARTIAL("Channel flags to set. An omitted flag keeps its stored value; if nothing is stored for the notification type, it is stored as false");
 
         private final String description;
 

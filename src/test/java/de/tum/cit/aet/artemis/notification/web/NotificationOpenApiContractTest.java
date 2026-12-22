@@ -169,7 +169,7 @@ class NotificationOpenApiContractTest {
         assertValue(input + ".required", containsInAnyOrder("notificationTypeChannels"));
         assertDoesNotExist(input + channels + ".required");
         assertValue(input + channels + ".additionalProperties", false);
-        assertValue(input + channels + ".properties.EMAIL.type", containsInAnyOrder("boolean", "null"));
+        assertValue(input + channels + ".properties.EMAIL.type", "boolean");
     }
 
     @Test
@@ -181,7 +181,7 @@ class NotificationOpenApiContractTest {
         String archive = "$.paths['/api/notification/courses/{courseId}/archive-all'].put";
 
         assertValue(feed + ".operationId", "getCourseNotifications");
-        assertValue(feed + ".parameters[*].name", containsInAnyOrder("courseId", "page", "size", "sort"));
+        assertValue(feed + ".parameters[*].name", containsInAnyOrder("courseId", "page", "size"));
         assertValue(feed + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/CourseNotificationPage");
         assertValue(info + ".operationId", "getCourseNotificationInfo");
         assertValue(info + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/CourseNotificationInfo");
@@ -222,6 +222,7 @@ class NotificationOpenApiContractTest {
         assertDoesNotExist(register + ".responses['401'].content");
         assertExists(register + ".responses['400']");
         assertExists(register + ".responses['500']");
+        assertValue(input + ".required", containsInAnyOrder("token", "deviceType"));
         assertEnumReference(input + ".properties.deviceType", "PushNotificationDeviceType", "FIREBASE", "APNS");
         assertNullableEnumReference(input + ".properties.apiType", "PushNotificationApiType");
         assertEnumReference("$.components.schemas.PushNotificationApiType", "PushNotificationApiType", "DEFAULT", "IOS_V2");
