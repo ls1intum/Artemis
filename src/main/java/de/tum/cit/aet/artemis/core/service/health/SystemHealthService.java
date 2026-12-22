@@ -130,7 +130,7 @@ public class SystemHealthService {
     /** The external systems that Artemis can work without. A failure of one of them degrades the system, it does not take it down. */
     private static final Set<String> OPTIONAL_SERVICES = Set.of("pyris", "athena", "weaviate", "hyperionGenerationCapacity", "hermes", "apollon", "plantuml", "sharing");
 
-    private static final Set<String> NODE_LOCAL_SERVICES = Set.of(DISK_SPACE, "websocketBroker", "ssl", "ping", "livenessState", "readinessState");
+    private static final Set<String> NODE_LOCAL_SERVICES = Set.of(DISK_SPACE, "websocketBroker", "plantuml", "ssl", "ping", "livenessState", "readinessState");
 
     /**
      * The group of every known service, in the order that the services are shown in. A service that is not listed here (a new indicator that nobody has assigned yet)

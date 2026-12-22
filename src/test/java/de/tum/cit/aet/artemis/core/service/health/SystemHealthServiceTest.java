@@ -574,6 +574,19 @@ class SystemHealthServiceTest {
     }
 
     @Test
+    void cachedHealthShowsTheRendererAddressAndStatusOfThisCore() throws Exception {
+        register("athena", Health.up().build());
+        register("plantuml", Health.status(ConnectorHealth.DEGRADED).withDetail(HealthDetails.URL, "http://localhost:8079").build());
+        storeSnapshot(NOW, dto("athena", "UP"), dto("plantuml", "UP"));
+
+        var renderer = find(service.getOverview(NOW.plusSeconds(1), false), "plantuml");
+
+        assertThat(renderer.status()).isEqualTo("DEGRADED");
+        assertThat(renderer.url()).isEqualTo("http://localhost:8079");
+        assertThat(renderer.history()).isEmpty();
+    }
+
+    @Test
     void aNodeLocalServiceInTheSnapshotOfAnotherNodeIsNotShown() throws Exception {
         register("diskSpace", Health.up().build());
         register("athena", Health.up().build());
