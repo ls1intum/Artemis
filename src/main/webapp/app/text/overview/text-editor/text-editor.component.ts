@@ -51,7 +51,7 @@ import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complain
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { UpperCasePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { onTextEditorTab } from 'app/foundation/util/text.utils';
 import { TranslateService } from '@ngx-translate/core';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -76,7 +76,7 @@ import { FeedbackService } from 'app/exercise/feedback/services/feedback.service
         FaIconComponent,
         UpperCasePipe,
         ArtemisTranslatePipe,
-        MarkdownDirective,
+        ProblemStatementDirective,
         TumAetUiTagComponent,
     ],
 })

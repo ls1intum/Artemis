@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import {
     ApplicationRef,
     ChangeDetectionStrategy,
@@ -62,6 +63,7 @@ import { setInputs } from 'app/foundation/util/set-inputs.util';
 export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestroy {
     private static nextInstanceId = 0;
 
+    private readonly statementRenderer = inject(ProblemStatementRenderService);
     private viewContainerRef = inject(ViewContainerRef);
     private resultApi = inject(ResultApi);
     private participationWebsocketService = inject(ParticipationWebsocketService);
@@ -93,6 +95,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     faFileAlt = faFileAlt;
 
     private problemStatement: string | undefined;
+    readonly liveExam = input(false);
+    private statementSubscription?: Subscription;
     private participationSubscription?: Subscription;
     private testCasesSubscription?: Subscription;
 
@@ -425,6 +429,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     }
 
     private renderMarkdown(): void {
+        this.statementSubscription?.unsubscribe();
         // Highlight differences between previous and current markdown
         const examExerciseUpdateHighlighterComponent = this.examExerciseUpdateHighlighterComponent();
         if (
@@ -443,12 +448,19 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             this.scheduleContentInjection(true);
         } else if (this.exercise()?.problemStatement?.trim()) {
             this.injectableContentForMarkdownCallbacks = [];
-            const renderedProblemStatement = htmlForMarkdown(this.exercise()!.problemStatement, this.markdownExtensions ?? []);
-            const markdownWithoutTasks = this.prepareTasks(renderedProblemStatement);
-            const markdownWithTableStyles = this.addStylesForTables(markdownWithoutTasks);
-            // Reviewed false positive (Sonar S6268): htmlForMarkdown sanitizes the rendered HTML with DOMPurify, the later steps only add classes and task markers.
-            this.renderedMarkdown.set(this.sanitizer.bypassSecurityTrustHtml(markdownWithTableStyles ?? markdownWithoutTasks)); // NOSONAR // nosemgrep
-            this.scheduleContentInjection(false);
+            const source = this.exercise()!.problemStatement!;
+            const render = this.statementRenderer.enabled(this.liveExam())
+                ? this.statementRenderer.render(source, this.latestResult, this.liveExam() ? this.exercise()?.id : undefined)
+                : of(undefined);
+            this.renderedMarkdown.set(undefined);
+            this.tasks.set([]);
+            this.statementSubscription = render.subscribe((html) => {
+                const markdownWithoutTasks = html === undefined ? this.prepareTasks(htmlForMarkdown(source, this.markdownExtensions ?? [])) : this.prepareServerTasks(html);
+                const markdownWithTableStyles = this.addStylesForTables(markdownWithoutTasks);
+                // Both paths use DOMPurify. The task anchors are constructed with DOM methods from numeric IDs.
+                this.renderedMarkdown.set(this.sanitizer.bypassSecurityTrustHtml(markdownWithTableStyles ?? markdownWithoutTasks)); // NOSONAR // nosemgrep
+                this.scheduleContentInjection(false);
+            });
         } else {
             // Clear the rendered markdown when problem statement is empty or whitespace-only
             this.renderedMarkdown.set(undefined);
@@ -502,6 +514,27 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             });
             return doc.body.innerHTML;
         }
+    }
+
+    /** Replace task status spans with the same Angular controls used for local rendering and the step wizard. */
+    private prepareServerTasks(html: string): string {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const tasks: TaskArray = [];
+        for (const marker of doc.querySelectorAll<HTMLElement>('.artemis-task[data-task-name][data-test-ids]')) {
+            const id = tasks.length;
+            const taskName = marker.dataset.taskName ?? '';
+            const testIds = (marker.dataset.testIds ?? '')
+                .split(',')
+                .filter((value) => /^\d+$/.test(value))
+                .map(Number);
+            tasks.push({ id, taskName, testIds, completeString: marker.outerHTML });
+            const anchor = doc.createElement('span');
+            anchor.className = `pe-${this.exercise()?.id}-task-${id} flex`;
+            anchor.textContent = '\u200b';
+            marker.replaceWith(anchor);
+        }
+        this.tasks.set(tasks);
+        return doc.body.innerHTML;
     }
 
     prepareTasks(problemStatementHtml: string) {
@@ -572,6 +605,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     // Effects and problemStatementUpdateSubject clean themselves up via DestroyRef / takeUntilDestroyed;
     // only manual rxjs subscriptions are unsubscribed below.
     ngOnDestroy() {
+        this.statementSubscription?.unsubscribe();
         // Destroy dynamically created task components
         this.destroyTaskComponents();
         if (this.participationSubscription) {

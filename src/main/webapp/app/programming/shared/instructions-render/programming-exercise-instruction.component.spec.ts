@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
@@ -8,7 +9,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
-import { Subscription, of, throwError } from 'rxjs';
+import { Subject, Subscription, of, throwError } from 'rxjs';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MockResultService } from 'test/helpers/mocks/service/mock-result.service';
@@ -130,6 +131,22 @@ describe('ProgrammingExerciseInstructionComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('keeps task anchors and discards late server previews', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        const old = new Subject<string>();
+        const current = new Subject<string>();
+        vi.spyOn(renderer, 'render').mockReturnValueOnce(old).mockReturnValueOnce(current);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'old' });
+        comp.updateMarkdown(true);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'current' });
+        comp.updateMarkdown(true);
+        current.next('<span class="artemis-task" data-test-ids="11,12" data-task-name="Add">ok</span>');
+        old.next('<span class="artemis-task" data-test-ids="8" data-task-name="Stale">bad</span>');
+        expect(internals(comp).tasks()).toHaveLength(1);
+        expect(internals(comp).tasks()[0]).toMatchObject({ id: 0, taskName: 'Add', testIds: [11, 12] });
     });
 
     it('makes each scrolling table keyboard-focusable with a localized accessible name', () => {
