@@ -2,7 +2,18 @@
 # Playwright setup for multi-node
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
+  artemis-app-jplag:
+    extends:
+      file: ./jplag.yml
+      service: artemis-app-jplag
+    depends_on:
+      redis:
+        condition: service_healthy
+
   artemis-app-node-1:
     &artemis-app-base
     image: ghcr.io/ls1intum/artemis:${ARTEMIS_DOCKER_TAG}
@@ -13,6 +24,8 @@ services:
     user: 0:0
     depends_on:
       &depends-on-base
+      artemis-app-plantuml:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:
