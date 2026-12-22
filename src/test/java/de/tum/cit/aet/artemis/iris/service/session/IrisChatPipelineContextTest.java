@@ -25,6 +25,8 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
@@ -97,6 +99,66 @@ class IrisChatPipelineContextTest {
         lecture.setCourse(course);
         session = new IrisChatSession(lecture, user);
         session.setId(4L);
+        var question = new IrisMessage();
+        question.setId(1L);
+        session.setMessages(List.of(question));
+    }
+
+    @Test
+    void aConcurrentSwitchDoesNotChangeTheLectureOrPromptOfAnAcceptedMessage() {
+        var marker = new IrisMessage();
+        marker.setId(8L);
+        var accepted = new IrisMessage();
+        accepted.setId(9L);
+        var concurrent = new IrisMessage();
+        concurrent.setId(10L);
+
+        // Another tab switched to course chat. The node that wrote the marker had a faster clock.
+        var reloaded = new IrisChatSession(course, user);
+        reloaded.setId(session.getId());
+        reloaded.setMessages(List.of(accepted, concurrent, marker));
+        when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(reloaded);
+        when(courses.findByIdElseThrow(1L)).thenReturn(course);
+        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
+        var lecture = new Lecture();
+        lecture.setId(3L);
+        when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
+
+        var dto = runChatPipeline(accepted.getId());
+        assertThat(dto.lecture()).isNotNull();
+        assertThat(dto.lecture().id()).isEqualTo(3L);
+        verify(dtoService).toPyrisMessageDTOList(List.of(marker, accepted));
+    }
+
+    @Test
+    void earlierMessagesKeepDisplayOrderAndLaterSendsCannotBecomeThePrompt() {
+        var firstByTime = new IrisMessage();
+        firstByTime.setId(7L);
+        var secondByTime = new IrisMessage();
+        secondByTime.setId(6L);
+        var prompt = new IrisMessage();
+        prompt.setId(8L);
+        var subsequentSend = new IrisMessage();
+        subsequentSend.setId(9L);
+
+        var transcript = new IrisChatTrigger(8L, "tab").historyThroughMessage(List.of(firstByTime, subsequentSend, secondByTime, prompt));
+        assertThat(transcript).containsExactly(firstByTime, secondByTime, prompt);
+    }
+
+    @Test
+    void onlyARetryIncludesSummariesAlreadySavedWhenItWasAccepted() {
+        var prompt = session.getMessages().getFirst();
+        var summary = new IrisMessage();
+        summary.setId(2L);
+        summary.setSender(IrisMessageSender.SUMMARY);
+        var laterSummary = new IrisMessage();
+        laterSummary.setId(3L);
+        laterSummary.setSender(IrisMessageSender.SUMMARY);
+        var history = List.of(laterSummary, prompt, summary);
+
+        assertThat(new IrisChatTrigger(1L, "tab").historyThroughMessage(history)).containsExactly(prompt);
+        assertThat(new IrisChatTrigger(1L, "tab", 2L).historyThroughMessage(history)).containsExactly(prompt, summary);
+        assertThatThrownBy(() -> new IrisChatTrigger(4L, "tab").historyThroughMessage(history)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -123,7 +185,7 @@ class IrisChatPipelineContextTest {
         List<IrisMessageContextDTO> context = List.of(slides, videoContext, onlySlides, onlyVideo, both, new IrisVideoContextDTO(99L, 0.0), new IrisSlidesContextDTO(99L, 1),
                 new IrisCombinedViewContextDTO(null, null), new IrisCombinedViewContextDTO(slides, videoContext),
                 new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(99L, 1), null), new IrisCombinedViewContextDTO(null, new IrisVideoContextDTO(99L, 0.0)));
-        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), context, "tab");
+        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), context, new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         var dto = builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -148,10 +210,10 @@ class IrisChatPipelineContextTest {
         lecture.setLectureUnits(List.of(released, unreleased));
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
-        assertThat(runChatPipeline().lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L);
+        assertThat(runChatPipeline(1L).lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L);
 
         when(authCheck.isAtLeastTeachingAssistantInCourse(course, user)).thenReturn(true);
-        assertThat(runChatPipeline().lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L, 6L);
+        assertThat(runChatPipeline(1L).lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L, 6L);
     }
 
     @Test
@@ -171,7 +233,7 @@ class IrisChatPipelineContextTest {
         lecture.setLectureUnits(List.of());
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
-        assertThat(runChatPipeline().course().exercises()).extracting(exercise -> exercise.id()).containsExactly(10L);
+        assertThat(runChatPipeline(1L).course().exercises()).extracting(exercise -> exercise.id()).containsExactly(10L);
     }
 
     @Test
@@ -181,6 +243,7 @@ class IrisChatPipelineContextTest {
         exercise.setCourse(course);
         var programmingSession = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
         programmingSession.setId(4L);
+        programmingSession.setMessages(session.getMessages());
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(programmingSession);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
         when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
@@ -189,7 +252,8 @@ class IrisChatPipelineContextTest {
         when(dtoService.toPyrisProgrammingExerciseMetadataDTO(exercise))
                 .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
 
-        service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab");
+        service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(),
+                new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -198,8 +262,8 @@ class IrisChatPipelineContextTest {
         verify(dtoService, never()).toPyrisProgrammingExerciseDTO(any());
     }
 
-    private PyrisChatPipelineExecutionDTO runChatPipeline() {
-        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab");
+    private PyrisChatPipelineExecutionDTO runChatPipeline(long messageId) {
+        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), new IrisChatTrigger(messageId, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines, atLeastOnce()).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         return builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
