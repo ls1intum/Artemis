@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.ExerciseResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
@@ -150,6 +151,25 @@ class ExamSummaryResultOverviewTest {
         assertThat(document.result().grade()).isNull();
         assertThat(document.result().passed()).isNull();
         assertThat(document.result().gradeKey()).isEmpty();
+    }
+
+    /** 11 of 13 tests give a score of 84.6 %, but the rounded 25.4 of 30 points are 84.7 %. */
+    @Test
+    void assemble_anExerciseWithRoundedPoints_printsTheScoreOfItsResult() {
+        var exercise = new TextExercise();
+        exercise.setId(7L);
+        exercise.setMaxPoints(30.0);
+        studentExam.setExercises(List.of(exercise));
+        var exerciseResult = new ExerciseResultDTO(7L, "Sorting", 30.0, 84.6, 25.4, true);
+        var result = new StudentResultDTO(1L, "Student", null, "student1", null, true, 25.4, 25.4, null, null, false, 0.0, null, Map.of(4L, exerciseResult), null, 100.0);
+        when(examService.getStudentExamGradesForSummary(any(), anyBoolean(), any()))
+                .thenReturn(new StudentExamWithGradeDTO(100.0, 0.0, GradeType.NONE, null, result, Map.of(7L, 25.4), List.of()));
+        studentExam.setTestRun(true);
+
+        var document = service.assemble(studentExam, ExamSummaryViewProfile.STUDENT, Locale.ENGLISH, ZoneOffset.UTC);
+
+        assertThat(document.result().exercises().getFirst().percentage()).isEqualTo(84.6);
+        assertThat(document.exercises().getFirst().percentage()).isEqualTo(84.6);
     }
 
     @Test

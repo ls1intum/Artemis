@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ComplaintSummaryDTO;
@@ -243,7 +244,7 @@ public class ExamSummaryDocumentService {
             Exercise exercise = exercises.get(i);
             Double achievedPoints = achievedPointsPerExercise.get(exercise.getId());
             rows.add(new ExerciseRowDTO(exercise.getId(), i + 1, exercise.getTitle(), exercise.getExerciseType(), exercise.getIncludedInOverallScore(), exercise.getMaxPoints(),
-                    exercise.getBonusPoints(), achievedPoints, percentage(achievedPoints, exercise.getMaxPoints(), course)));
+                    exercise.getBonusPoints(), achievedPoints, percentage(exercise, studentResult, course)));
         }
 
         // the result holds the grade before the bonus, and the bonus the final grade
@@ -294,7 +295,7 @@ public class ExamSummaryDocumentService {
         ComplaintSummaryDTO complaint = null;
         if (resultsVisible && grades != null) {
             achievedPoints = grades.achievedPointsPerExercise() == null ? null : grades.achievedPointsPerExercise().get(exercise.getId());
-            percentage = percentage(achievedPoints, exercise.getMaxPoints(), course);
+            percentage = percentage(exercise, grades.studentResult(), course);
             // only a completed, grade relevant result may be printed; the masked graph holds no other result unless the profile may see it
             visibleResult = submission == null ? null : submission.getLatestCompletedResult();
             if (visibleResult != null) {
@@ -377,12 +378,15 @@ public class ExamSummaryDocumentService {
         return texts;
     }
 
+    /** The score of the result, as the client shows it. The points are already rounded, so a percentage calculated from them can differ from it. */
     @Nullable
-    private static Double percentage(@Nullable Double achievedPoints, @Nullable Double maxPoints, Course course) {
-        if (achievedPoints == null || maxPoints == null || maxPoints <= 0) {
+    private static Double percentage(Exercise exercise, StudentResultDTO studentResult, Course course) {
+        var exerciseResults = studentResult.exerciseGroupIdToExerciseResult();
+        if (exerciseResults == null) {
             return null;
         }
-        return RoundingUtil.roundScoreSpecifiedByCourseSettings(achievedPoints / maxPoints * 100.0, course);
+        return exerciseResults.values().stream().filter(result -> exercise.getId().equals(result.exerciseId()) && result.achievedScore() != null).findFirst()
+                .map(result -> RoundingUtil.roundScoreSpecifiedByCourseSettings(result.achievedScore(), course)).orElse(null);
     }
 
     /** Without a grading scale the grade is the empty string, which the document leaves out like any other missing value. */
