@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeInformationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.CourseGradeOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -292,6 +293,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
     }
 
     private void testAllPreAuthorize() throws Exception {
+        request.get("/api/assessment/courses/" + courseId + "/grade-scores/overview", HttpStatus.FORBIDDEN, CourseGradeOverviewDTO.class);
         request.getList("/api/assessment/courses/" + courseId + "/course-scores", HttpStatus.FORBIDDEN, ScoreDTO.class);
         request.getList("/api/assessment/exams/" + idOfExam + "/exam-scores", HttpStatus.FORBIDDEN, ScoreDTO.class);
     }
@@ -488,6 +490,11 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         // 3 x text, 1 x quiz and 1 x programming should be included. Modeling should be excluded because it has a due date in the future
         assertThat(courseGradeScoreDTOS).hasSize(5);
 
+        var overview = request.get("/api/assessment/courses/" + course.getId() + "/grade-scores/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
+        assertThat(overview.students()).containsExactlyInAnyOrderElementsOf(courseGradeInformationDTO.students());
+        assertThat(overview.gradeScores()).containsExactlyInAnyOrderElementsOf(courseGradeScoreDTOS.stream()
+                .map(grade -> new CourseGradeOverviewDTO.GradeDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore())).toList());
+
         Map<Long, IdsMapValue> expectedValuesMap = new HashMap<>();
         expectedValuesMap.put(programmingParticipation.getId(), new IdsMapValue(programmingExercise.getId(), programmingParticipation.getParticipant().getId(), 100.00));
         expectedValuesMap.put(textParticipation.getId(), new IdsMapValue(textExercise.getId(), textParticipation.getParticipant().getId(), 100.00));
@@ -621,11 +628,16 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         // student1 (individual and team participation) and the former student2 stay, nobody from the teaching staff is returned
         assertThat(gradeInformation.gradeScores()).extracting(CourseGradeScoreDTO::userId).containsOnly(student1.getId(), student2.getId());
         assertThat(gradeInformation.students()).extracting(StudentDTO::id).containsExactlyInAnyOrder(student1.getId(), student2.getId());
+
+        var overview = request.get("/api/assessment/courses/" + courseId + "/grade-scores/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
+        assertThat(overview.gradeScores()).extracting(CourseGradeOverviewDTO.GradeDTO::userId).containsOnly(student1.getId(), student2.getId());
+        assertThat(overview.students()).extracting(StudentDTO::id).containsExactlyInAnyOrder(student1.getId(), student2.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor2", roles = "USER")
     void getAllParticipationsForCourse_noInstructorInCourse() throws Exception {
         request.get("/api/assessment/courses/" + course.getId() + "/grade-scores", HttpStatus.FORBIDDEN, CourseGradeInformationDTO.class);
+        request.get("/api/assessment/courses/" + course.getId() + "/grade-scores/overview", HttpStatus.FORBIDDEN, CourseGradeOverviewDTO.class);
     }
 }
