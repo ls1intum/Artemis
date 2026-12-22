@@ -279,6 +279,39 @@ func TestWorkerReplacedAfterLargeAllocation(t *testing.T) {
 	}
 }
 
+func TestPublicQueueLeavesCapacityForPrivateValidation(t *testing.T) {
+	pool := newPool(os.Args[0], 2)
+	defer pool.close()
+	h := handler(pool)
+	// Keep the workers busy until a burst on the nginx route reaches its queue limit.
+	first, second := <-pool.idle, <-pool.idle
+	ctx, cancel := context.WithCancel(context.Background())
+	count := cap(pool.admitted) + 1
+	replies := make(chan int, count)
+	for range count {
+		go func() {
+			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/render/svg", strings.NewReader(`{"source":"@startuml\nclass A\n@enduml"}`))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-Artemis-Public-Render", "1")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			replies <- w.Code
+		}()
+	}
+	status := <-replies
+	admitted := len(pool.admitted)
+	pool.idle <- first
+	pool.idle <- second
+	private := post(t, h, "/validate", sorting, false)
+	cancel()
+	for i := 1; i < count; i++ {
+		<-replies
+	}
+	if status != http.StatusServiceUnavailable || admitted > 1 || private.Code != http.StatusOK {
+		t.Fatalf("public overflow status %d, public jobs in shared pool %d, private status %d", status, admitted, private.Code)
+	}
+}
+
 func TestBoundedQueue(t *testing.T) {
 	p := newPool(os.Args[0], 1)
 	defer p.close()

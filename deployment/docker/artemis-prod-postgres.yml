@@ -11,8 +11,6 @@ services:
             file: ./artemis.yml
             service: artemis-app
         depends_on:
-            artemis-app-plantuml:
-                condition: service_healthy
             postgres:
                 condition: service_healthy
         restart: on-failure:3

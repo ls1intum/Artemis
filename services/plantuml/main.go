@@ -48,6 +48,25 @@ func message(status int, text string) response {
 func handler(pool *workerPool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	// Keep anonymous traffic outside the shared queue until one public job can run. Even a full public
+	// backlog can take only one of the two workers. Private requests can use both workers when available.
+	publicQueue := make(chan struct{}, 9)
+	publicActive := make(chan struct{}, 1)
+	runPublic := func(ctx context.Context, req job) (response, error) {
+		select {
+		case publicQueue <- struct{}{}:
+			defer func() { <-publicQueue }()
+		default:
+			return response{}, errBusy
+		}
+		select {
+		case publicActive <- struct{}{}:
+			defer func() { <-publicActive }()
+			return pool.run(ctx, req)
+		case <-ctx.Done():
+			return response{}, ctx.Err()
+		}
+	}
 	serve := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -81,7 +100,11 @@ func handler(pool *workerPool) http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), renderTimeout)
 		defer cancel()
-		res, err := pool.run(ctx, job{input.Source, input.Dark, r.URL.Path})
+		run := pool.run
+		if r.Header.Get("X-Artemis-Public-Render") == "1" {
+			run = runPublic
+		}
+		res, err := run(ctx, job{input.Source, input.Dark, r.URL.Path})
 		switch {
 		case errors.Is(err, errBusy):
 			w.Header().Set("Retry-After", "1")

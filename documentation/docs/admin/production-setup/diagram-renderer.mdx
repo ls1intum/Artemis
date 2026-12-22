@@ -2,7 +2,7 @@
 id: diagram-renderer
 title: Deploy the diagram renderer
 sidebar_label: Diagram renderer
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-22
 ---
 
 Artemis sends PlantUML diagram rendering and Hyperion problem-statement validation to a stateless Go service.
@@ -15,7 +15,8 @@ Artemis containers. The renderer image is `ghcr.io/ls1intum/artemis-plantuml`. S
 release or full `sha-<commit>` tag used for Artemis. CI also publishes a `pr-<number>` alias for internal pull requests
 and `latest` for the default branch, which is what `ARTEMIS_DOCKER_TAG` defaults to. The test-server workflow verifies
 both commit-tagged images before deployment. The remote deployment helper pre-pulls the `artemis-app-plantuml` service
-alongside the Artemis nodes.
+alongside the Artemis nodes. The production PostgreSQL and MySQL stacks let the core start while the renderer
+is unavailable. The health page reports the status of the configured route on the core answering the request.
 
 The renderer runs with a read-only filesystem as UID 65532. Its dedicated internal network connects only the
 services that call it. Each replica has a limit of two CPUs and 512 MiB of memory. The image contains the licenses and
@@ -151,6 +152,11 @@ use the render locations from `deployment/docker/nginx/artemis-server.conf` and 
 `deployment/docker/nginx/artemis-nginx.conf`. Point the proxy at your private renderer address and use a trusted private
 DNS resolver in place of Docker's resolver. The Helm Gateway routes to Artemis by default. An operator who enables
 public rendering there must apply the same exact-path, method, header and rate restrictions at the gateway.
+
+On each public route, discard incoming headers and set `X-Artemis-Public-Render` to `1`. Forward this marker through
+any private proxy between the gateway and the renderer. The supplied nginx configurations do both. The renderer
+admits one public job at a time to the shared pool and queues up to eight more separately. This keeps at least one
+worker available for private traffic. Internal calls can use both workers when no public job is running.
 
 The supplied nginx limit is 25 requests per second per virtual host with a burst of 100. Everyone in an exam hall can
 share one NAT address. Measure concurrent diagram loads on representative exercises and adjust the aggregate rate,
