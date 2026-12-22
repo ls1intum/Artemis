@@ -8,17 +8,20 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.TruncationDTO;
+import de.tum.cit.aet.artemis.exercise.service.ProblemStatementTask;
+
 /**
  * The tree a markdown text is converted to for the renderer service.
+ * <p>
+ * It carries structure and text only. The renderer reads it as data and lays it out with its own template, so no markup and no source code of the renderer is ever built from
+ * student or instructor text. Every node has a {@code type} that selects the template branch.
  *
- * @param blocks the blocks of the text, empty for a missing or blank text
- *                   <p>
- *                   It carries structure and text only. The renderer reads it as data and lays it out with its own template, so no markup and no source code of the renderer is
- *                   ever built from
- *                   student or instructor text. Every node has a {@code type} that selects the template branch.
+ * @param blocks     the blocks of the text, empty for a missing or blank text
+ * @param truncation what is left out of the text because it is too long, null if it is complete
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExamSummaryMarkdownDTO(List<BlockDTO> blocks) {
+public record ExamSummaryMarkdownDTO(List<BlockDTO> blocks, @Nullable TruncationDTO truncation) {
 
     /** A block of a markdown text. */
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
@@ -35,8 +38,9 @@ public record ExamSummaryMarkdownDTO(List<BlockDTO> blocks) {
             @JsonSubTypes.Type(value = EmphasisDTO.class, name = "emphasis"), @JsonSubTypes.Type(value = StrongDTO.class, name = "strong"),
             @JsonSubTypes.Type(value = StrikethroughDTO.class, name = "strikethrough"), @JsonSubTypes.Type(value = LinkDTO.class, name = "link"),
             @JsonSubTypes.Type(value = ImageDTO.class, name = "image"), @JsonSubTypes.Type(value = FormulaDTO.class, name = "formula"),
+            @JsonSubTypes.Type(value = TaskDTO.class, name = "task"), @JsonSubTypes.Type(value = SpotDTO.class, name = "spot"),
             @JsonSubTypes.Type(value = LineBreakDTO.class, name = "break") })
-    public sealed interface InlineDTO permits TextDTO, CodeSpanDTO, EmphasisDTO, StrongDTO, StrikethroughDTO, LinkDTO, ImageDTO, FormulaDTO, LineBreakDTO {
+    public sealed interface InlineDTO permits TextDTO, CodeSpanDTO, EmphasisDTO, StrongDTO, StrikethroughDTO, LinkDTO, ImageDTO, FormulaDTO, TaskDTO, SpotDTO, LineBreakDTO {
     }
 
     /** @param content the inline content */
@@ -58,9 +62,10 @@ public record ExamSummaryMarkdownDTO(List<BlockDTO> blocks) {
      * @param language     the info string of the fence, if any
      * @param lines        the display lines
      * @param omittedLines how many display lines were left out at the end because the listing is too long, 0 if none
+     * @param sha256       the SHA-256 of the full listing in hex if lines were left out, otherwise null
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record CodeBlockDTO(@Nullable String language, List<CodeLineDTO> lines, int omittedLines) implements BlockDTO {
+    public record CodeBlockDTO(@Nullable String language, List<CodeLineDTO> lines, int omittedLines, @Nullable String sha256) implements BlockDTO {
     }
 
     /**
@@ -143,11 +148,35 @@ public record ExamSummaryMarkdownDTO(List<BlockDTO> blocks) {
     }
 
     /**
-     * @param source the address as written; resolving it to the bytes of an image is a step of its own, the renderer never reads it
-     * @param alt    the alternative text
+     * A picture. The renderer never reads an address: it prints the picture under the key of the request, or the alternative text if there is none.
+     *
+     * @param key the key of the picture in the images of the render request, null if this server does not have it, for example for an image of another server
+     * @param alt the alternative text
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ImageDTO(String source, @Nullable String alt) implements InlineDTO {
+    public record ImageDTO(@Nullable String key, @Nullable String alt) implements InlineDTO {
+    }
+
+    /**
+     * A task of a problem statement with the status that the visible feedback gives it.
+     *
+     * @param name        the name of the task
+     * @param status      the status
+     * @param passedTests how many tests of the task passed
+     * @param totalTests  how many tests the task refers to
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record TaskDTO(String name, ProblemStatementTask.Status status, int passedTests, int totalTests) implements InlineDTO {
+    }
+
+    /**
+     * A spot of a short answer question with what the student wrote into it.
+     *
+     * @param number the number of the spot
+     * @param text   the submitted text, null if the spot is empty
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record SpotDTO(int number, @Nullable String text) implements InlineDTO {
     }
 
     /**

@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.LinkedHashSet;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +14,9 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.Multip
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerSpotDTO;
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
+import de.tum.cit.aet.artemis.quiz.domain.MultipleChoiceQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
@@ -70,7 +75,7 @@ class ExamSummaryQuizAnswerBuilderTest {
                     assertThat(dnd.explanation()).isNull();
                     assertThat(dnd.achievedPoints()).isNull();
                     assertThat(dnd.dropLocations()).extracting(DropLocationDTO::correct).containsOnlyNulls();
-                    assertThat(dnd.dropLocations()).extracting(DropLocationDTO::correctItem).containsOnlyNulls();
+                    assertThat(dnd.dropLocations()).flatExtracting(DropLocationDTO::correctItems).isEmpty();
                     assertThat(dnd.dropLocations()).extracting(DropLocationDTO::placedItem).doesNotContainNull();
                 }
             }
@@ -94,7 +99,7 @@ class ExamSummaryQuizAnswerBuilderTest {
                 }
                 case DragAndDropAnswerDTO dnd -> {
                     assertThat(dnd.dropLocations()).extracting(DropLocationDTO::correct).containsOnly(true);
-                    assertThat(dnd.dropLocations()).allSatisfy(location -> assertThat(location.placedItem()).isEqualTo(location.correctItem()));
+                    assertThat(dnd.dropLocations()).allSatisfy(location -> assertThat(location.placedItem()).isIn(location.correctItems()));
                     assertThat(dnd.dragItems()).extracting(item -> item.number()).containsExactly(1, 2, 3, 4);
                 }
             }
@@ -136,5 +141,60 @@ class ExamSummaryQuizAnswerBuilderTest {
                 }
             }
         }
+    }
+
+    private DragAndDropAnswerDTO dragAndDropAnswer(QuizSubmission submission, boolean resultsVisible) {
+        return ExamSummaryQuizAnswerBuilder.build(quiz, submission, resultsVisible).answers().stream().filter(DragAndDropAnswerDTO.class::isInstance)
+                .map(DragAndDropAnswerDTO.class::cast).findFirst().orElseThrow();
+    }
+
+    private DragAndDropQuestion dragAndDropQuestion() {
+        return quiz.getQuizQuestions().stream().filter(DragAndDropQuestion.class::isInstance).map(DragAndDropQuestion.class::cast).findFirst().orElseThrow();
+    }
+
+    /** The scoring accepts every item that is mapped to a location, so the document must not call the second one wrong. */
+    @Test
+    void build_aLocationWithTwoCorrectItems_acceptsBothAndListsBoth() {
+        var question = dragAndDropQuestion();
+        var submission = submissionWithAnswers(true);
+        var location = question.getDropLocations().getFirst();
+        var alreadyCorrect = question.getCorrectDragItemsForDropLocation(location).iterator().next();
+        var other = question.getDragItems().stream().filter(item -> !item.equals(alreadyCorrect)).findFirst().orElseThrow();
+        // the additional mapping comes first, so that the item of the student is not the first correct one
+        var additional = new DragAndDropMapping();
+        additional.setDropLocation(location);
+        additional.setDragItem(other);
+        var mappings = new LinkedHashSet<DragAndDropMapping>();
+        mappings.add(additional);
+        mappings.addAll(question.getCorrectMappings());
+        question.setCorrectMappings(mappings);
+
+        var printed = dragAndDropAnswer(submission, true).dropLocations().getFirst();
+
+        assertThat(printed.correct()).isTrue();
+        assertThat(printed.correctItems()).hasSize(2).contains(printed.placedItem());
+    }
+
+    @Test
+    void build_invalidElements_countAsCorrectAndAreMarkedOnlyWithVisibleResults() {
+        var question = dragAndDropQuestion();
+        var submission = submissionWithAnswers(false);
+        question.setInvalid(true);
+        question.getDropLocations().getFirst().setInvalid(true);
+        var multipleChoice = quiz.getQuizQuestions().stream().filter(MultipleChoiceQuestion.class::isInstance).map(MultipleChoiceQuestion.class::cast).findFirst().orElseThrow();
+        multipleChoice.getAnswerOptions().getFirst().setInvalid(true);
+
+        var visible = dragAndDropAnswer(submission, true);
+        var hidden = dragAndDropAnswer(submission, false);
+        var options = ExamSummaryQuizAnswerBuilder.build(quiz, submission, true).answers().stream().filter(MultipleChoiceAnswerDTO.class::isInstance)
+                .map(MultipleChoiceAnswerDTO.class::cast).findFirst().orElseThrow().options();
+
+        assertThat(visible.invalid()).isTrue();
+        assertThat(visible.dropLocations().getFirst().invalid()).isTrue();
+        assertThat(visible.dropLocations().getFirst().correct()).isTrue();
+        assertThat(visible.dropLocations().get(1).correct()).isFalse();
+        assertThat(hidden.dropLocations()).noneMatch(DropLocationDTO::invalid);
+        assertThat(options.getFirst().invalid()).isTrue();
+        assertThat(options.getFirst().correct()).isNull();
     }
 }

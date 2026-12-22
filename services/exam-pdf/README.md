@@ -8,6 +8,8 @@ Renders the exam summary of one student exam to a tagged PDF (PDF/UA-1). Artemis
   Typst runs per request in its own directory with `--root`, an empty environment and a timeout.
 - **No character lost silently.** A character that no bundled font can display would fail the PDF/UA export, so the service replaces it with U+FFFD, counts it
   (`replacedGlyphs`, response header `X-Replaced-Glyphs`), and the document says so.
+- **Pictures are optional.** The request carries them as SVG or as `data:` address (PNG, JPEG, GIF, WebP). The service checks format and size, removes references to anything
+  outside of an SVG, and renders the document without pictures if one of them cannot be printed.
 - **Deterministic.** The same request yields the same file; the creation date is `createdAtEpochSeconds`.
 
 ## API
@@ -43,7 +45,7 @@ docker build -t artemis-exam-pdf services/exam-pdf   # runs the tests with the r
 | `FONT_PATH` | `/fonts` | bundled fonts; if the directory does not exist, system fonts are used and no character is replaced |
 | `PACKAGE_PATH` | `/packages` | vendored Typst packages (none are used yet) |
 | `RENDER_CONCURRENCY` | `2` | parallel renders; further requests wait 2 s, then get `503` |
-| `MAX_REQUEST_MB`, `MAX_PDF_MB` | `16`, `64` | size limits |
+| `MAX_REQUEST_MB`, `MAX_PDF_MB` | `32`, `64` | size limits |
 | `RENDER_TIMEOUT_SECONDS` | `60` | per render |
 
 Third-party components and licences are in `notices/`; `assets.sh` pins every download by SHA-256.

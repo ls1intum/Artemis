@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSu
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerSpotDTO;
 import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
-import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
@@ -68,11 +66,12 @@ final class ExamSummaryQuizAnswerBuilder {
         var options = new ArrayList<AnswerOptionDTO>();
         for (AnswerOption option : question.getAnswerOptions()) {
             boolean selected = answer != null && answer.isSelected(option);
-            options.add(new AnswerOptionDTO(option.getText(), selected, resultsVisible ? Boolean.TRUE.equals(option.isIsCorrect()) : null));
+            boolean invalid = resultsVisible && Boolean.TRUE.equals(option.isInvalid());
+            options.add(new AnswerOptionDTO(option.getText(), selected, resultsVisible && !invalid ? Boolean.TRUE.equals(option.isIsCorrect()) : null, invalid));
         }
         boolean answered = options.stream().anyMatch(AnswerOptionDTO::selected);
         return new MultipleChoiceAnswerDTO(titleOf(question), question.getText(), question.getHint(), explanationOf(question, resultsVisible), question.getPoints(),
-                pointsOf(answer, resultsVisible), question.isSingleChoice(), answered, options);
+                pointsOf(answer, resultsVisible), question.getScoringType(), isInvalid(question), question.isSingleChoice(), answered, options);
     }
 
     private static ShortAnswerAnswerDTO buildShortAnswer(ShortAnswerQuestion question, @Nullable ShortAnswerSubmittedAnswer answer, boolean resultsVisible) {
@@ -87,10 +86,11 @@ final class ExamSummaryQuizAnswerBuilder {
             answered |= submittedText != null;
             Boolean correct = resultsVisible && submitted != null ? Boolean.TRUE.equals(submitted.isIsCorrect()) : null;
             List<String> accepted = resultsVisible ? acceptedSolutions(question, spot) : List.of();
-            spots.add(new ShortAnswerSpotDTO(spot.getSpotNr() == null ? 0 : spot.getSpotNr(), submittedText, correct, accepted));
+            spots.add(new ShortAnswerSpotDTO(spot.getSpotNr() == null ? 0 : spot.getSpotNr(), submittedText, correct, accepted,
+                    resultsVisible && Boolean.TRUE.equals(spot.isInvalid())));
         }
         return new ShortAnswerAnswerDTO(titleOf(question), question.getText(), question.getHint(), explanationOf(question, resultsVisible), question.getPoints(),
-                pointsOf(answer, resultsVisible), answered, spots);
+                pointsOf(answer, resultsVisible), question.getScoringType(), isInvalid(question), answered, spots);
     }
 
     private static List<String> acceptedSolutions(ShortAnswerQuestion question, ShortAnswerSpot spot) {
@@ -105,41 +105,36 @@ final class ExamSummaryQuizAnswerBuilder {
         var dragItems = new ArrayList<DragItemDTO>();
         for (int i = 0; i < items.size(); i++) {
             DragItem item = items.get(i);
-            dragItems.add(new DragItemDTO(i + 1, item.getText(), item.getPictureFilePath() != null));
+            dragItems.add(new DragItemDTO(i + 1, item.getText(), item.getPictureFilePath() != null, resultsVisible && Boolean.TRUE.equals(item.isInvalid())));
         }
 
         var dropLocations = new ArrayList<DropLocationDTO>();
         boolean answered = false;
-        for (int location = 0; location < locations.size(); location++) {
-            Integer placed = answer == null ? null : itemNumberAt(answer.getMappings(), location, items, locations);
+        for (int i = 0; i < locations.size(); i++) {
+            DropLocation location = locations.get(i);
+            DragItem placed = answer == null ? null : answer.getSelectedDragItemForDropLocation(location);
             answered |= placed != null;
-            Integer correctItem = resultsVisible ? itemNumberAt(question.getCorrectMappings(), location, items, locations) : null;
-            Boolean correct = resultsVisible ? placed != null && Objects.equals(placed, correctItem) : null;
-            dropLocations.add(new DropLocationDTO(location + 1, placed, correct, correctItem));
+            boolean invalid = resultsVisible && Boolean.TRUE.equals(location.isInvalid());
+            Boolean correct = resultsVisible ? invalid || isCorrect(question, location, placed) : null;
+            List<Integer> correctItems = resultsVisible
+                    ? question.getCorrectDragItemsForDropLocation(location).stream().map(item -> items.indexOf(item) + 1).filter(number -> number > 0).sorted().toList()
+                    : List.of();
+            dropLocations.add(new DropLocationDTO(i + 1, placed == null ? null : items.indexOf(placed) + 1, correct, correctItems, invalid));
         }
         return new DragAndDropAnswerDTO(titleOf(question), question.getText(), question.getHint(), explanationOf(question, resultsVisible), question.getPoints(),
-                pointsOf(answer, resultsVisible), answered, dragItems, dropLocations);
+                pointsOf(answer, resultsVisible), question.getScoringType(), isInvalid(question), answered, dragItems, dropLocations);
     }
 
-    /** The 1-based number of the drag item that the mappings place at the drop location, null if none. */
-    @Nullable
-    private static Integer itemNumberAt(Collection<DragAndDropMapping> mappings, int location, List<DragItem> items, List<DropLocation> locations) {
-        for (DragAndDropMapping mapping : mappings) {
-            int mappedLocation = indexOf(mapping.getDropLocationIndex(), mapping.getDropLocation(), locations);
-            if (mappedLocation == location) {
-                int item = indexOf(mapping.getDragItemIndex(), mapping.getDragItem(), items);
-                return item < 0 ? null : item + 1;
-            }
+    /** The rule of the scoring strategies: a location can accept several items, has to stay empty if it accepts none, and an invalid item is always correct. */
+    private static boolean isCorrect(DragAndDropQuestion question, DropLocation location, @Nullable DragItem placed) {
+        if (placed == null) {
+            return question.getCorrectDragItemsForDropLocation(location).isEmpty();
         }
-        return null;
+        return Boolean.TRUE.equals(placed.isInvalid()) || question.getCorrectDragItemsForDropLocation(location).contains(placed);
     }
 
-    /** The mapping holds the position of its element; if it does not, the element is looked up in the question's list. */
-    private static <T> int indexOf(@Nullable Integer index, @Nullable T element, List<T> elements) {
-        if (index != null) {
-            return index;
-        }
-        return element == null ? -1 : elements.indexOf(element);
+    private static boolean isInvalid(QuizQuestion question) {
+        return Boolean.TRUE.equals(question.isInvalid());
     }
 
     private static String titleOf(QuizQuestion question) {

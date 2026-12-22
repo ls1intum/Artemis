@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -40,10 +41,11 @@ final class ExamSummaryModelOutline {
      *
      * @param lines     one line per element and relationship, elements first
      * @param truncated whether the model has more elements and relationships than {@link #MAX_LINES}
+     * @param names     what a reader calls the elements and relationships, by the id with which feedback refers to them
      */
-    record Outline(List<String> lines, boolean truncated) {
+    record Outline(List<String> lines, boolean truncated, Map<String, String> names) {
 
-        static final Outline EMPTY = new Outline(List.of(), false);
+        static final Outline EMPTY = new Outline(List.of(), false, Map.of());
     }
 
     /** The containers of a stored model of any version; every other field is ignored. */
@@ -75,21 +77,25 @@ final class ExamSummaryModelOutline {
             return Outline.EMPTY;
         }
         var lines = new ArrayList<String>();
+        Map<String, String> namesById = new HashMap<>();
         if (stored.nodes() != null || stored.edges() != null) {
-            readNodesAndEdges(stored, lines);
+            readNodesAndEdges(stored, lines, namesById);
         }
         else {
-            readElementsAndRelationships(stored, lines);
+            readElementsAndRelationships(stored, lines, namesById);
         }
         boolean truncated = lines.size() > MAX_LINES;
-        return new Outline(List.copyOf(truncated ? lines.subList(0, MAX_LINES) : lines), truncated);
+        return new Outline(List.copyOf(truncated ? lines.subList(0, MAX_LINES) : lines), truncated, namesById);
     }
 
-    private static void readNodesAndEdges(StoredModel stored, List<String> lines) {
+    private static void readNodesAndEdges(StoredModel stored, List<String> lines, Map<String, String> namesById) {
         var nodes = entries(stored.nodes());
-        Map<String, String> namesById = new HashMap<>();
         for (var node : nodes) {
-            namesById.put(text(node, "id"), displayName(text(map(node.get("data")), "name"), text(node, "type")));
+            var data = map(node.get("data"));
+            namesById.put(text(node, "id"), displayName(text(data, "name"), text(node, "type")));
+            for (var member : Stream.of("attributes", "methods").flatMap(list -> entries(data.get(list)).stream()).toList()) {
+                namesById.put(text(member, "id"), displayName(text(member, "name"), ""));
+            }
         }
         for (var node : nodes) {
             var data = map(node.get("data"));
@@ -99,13 +105,14 @@ final class ExamSummaryModelOutline {
             lines.add(label(text(node, "type"), text(data, "name")) + members(members));
         }
         for (var edge : entries(stored.edges())) {
-            lines.add(relationship(namesById.get(text(edge, "source")), namesById.get(text(edge, "target")), text(edge, "type"), text(map(edge.get("data")), "label")));
+            String line = relationship(namesById.get(text(edge, "source")), namesById.get(text(edge, "target")), text(edge, "type"), text(map(edge.get("data")), "label"));
+            namesById.put(text(edge, "id"), line);
+            lines.add(line);
         }
     }
 
-    private static void readElementsAndRelationships(StoredModel stored, List<String> lines) {
+    private static void readElementsAndRelationships(StoredModel stored, List<String> lines, Map<String, String> namesById) {
         var elements = entries(stored.elements());
-        Map<String, String> namesById = new HashMap<>();
         Map<String, List<String>> membersByOwner = new HashMap<>();
         for (var element : elements) {
             namesById.put(text(element, "id"), displayName(text(element, "name"), text(element, "type")));
@@ -122,8 +129,10 @@ final class ExamSummaryModelOutline {
             }
         }
         for (var relationship : entries(stored.relationships())) {
-            lines.add(relationship(namesById.get(text(map(relationship.get("source")), "element")), namesById.get(text(map(relationship.get("target")), "element")),
-                    text(relationship, "type"), text(relationship, "name")));
+            String line = relationship(namesById.get(text(map(relationship.get("source")), "element")), namesById.get(text(map(relationship.get("target")), "element")),
+                    text(relationship, "type"), text(relationship, "name"));
+            namesById.put(text(relationship, "id"), line);
+            lines.add(line);
         }
     }
 

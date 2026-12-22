@@ -54,23 +54,29 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.LineBr
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.LinkDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ListDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ParagraphDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.SpotDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.StrikethroughDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.StrongDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TableCellDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TableDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TableRowDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TaskDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TextDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ThematicBreakDTO;
 import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor;
 import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
 import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Segment;
+import de.tum.cit.aet.artemis.exercise.service.PlantUmlTaskColorResolver;
+import de.tum.cit.aet.artemis.exercise.service.ProblemStatementTask;
 
 /**
  * Converts a markdown text of the exam summary into the tree the renderer service reads.
  * <p>
  * The conversion never produces markup and never keeps the original text's own structure characters: raw HTML becomes literal text or a code block, a link keeps its address
- * only for http and https, and an image keeps its source as an unresolved reference. It follows the markdown dialect of the client (CommonMark with tables and strikethrough, and
- * {@code $...$} and {@code $$...$$} formulas, extracted with the same {@link MathFormulaExtractor}).
+ * only for http and https, and an image becomes the key of a picture that the server supplies, or its alternative text. It follows the markdown dialect of the client (CommonMark
+ * with tables and strikethrough, and
+ * {@code $...$} and {@code $$...$$} formulas, extracted with the same {@link MathFormulaExtractor}), and it knows what Artemis adds to markdown: the tasks and PlantUML diagrams of
+ * a problem statement and the spots of a short answer question.
  * <p>
  * The tree is bounded where the input is not: nesting deeper than {@link #MAX_DEPTH} is flattened to text, and a code listing is cut at {@link #MAX_CODE_LINES} display lines with
  * the number of omitted lines. Long lines are cut into display lines of {@link #CODE_COLUMNS} characters, because the renderer cannot break a word without spaces and would
@@ -105,6 +111,18 @@ final class ExamSummaryMarkdownConverter {
     /** Delimits the placeholders of the masked code. */
     private static final char CODE_MASK = '\uFDD1';
 
+    /** Delimits the placeholders of what Artemis adds to markdown, see {@link Insertion}. */
+    private static final char INSERTION_MASK = '\uFDD2';
+
+    private static final Pattern INSERTION_PATTERN = Pattern.compile(INSERTION_MASK + "(\\d{1,9})" + INSERTION_MASK);
+
+    private static final Pattern PLANTUML_PATTERN = Pattern.compile("@startuml[\\s\\S]*?@enduml");
+
+    private static final Pattern SPOT_PATTERN = Pattern.compile("\\[-spot\\s*(\\d{1,9})]");
+
+    /** A fence that no diagram source contains. */
+    private static final String SOURCE_FENCE = "~".repeat(12);
+
     private static final List<Extension> EXTENSIONS = List.of(TablesExtension.create(), StrikethroughExtension.create());
 
     private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
@@ -113,24 +131,45 @@ final class ExamSummaryMarkdownConverter {
 
     private final List<String> maskedCode = new ArrayList<>();
 
-    private ExamSummaryMarkdownConverter() {
+    private final List<Insertion> insertions = new ArrayList<>();
+
+    private final ExamSummaryMarkdownContext context;
+
+    /**
+     * A node that stands for a part of the text that is not CommonMark. The parser sees a placeholder in its place.
+     *
+     * @param source the part as written, which is printed where only text is possible, for example in a code listing
+     * @param node   the node
+     */
+    private record Insertion(String source, InlineDTO node) {
+    }
+
+    private ExamSummaryMarkdownConverter(ExamSummaryMarkdownContext context) {
+        this.context = context;
     }
 
     /**
      * @param markdown the markdown text, may be null
+     * @param context  the pictures, test results and spots of the text
      * @return the tree of the text, without blocks for a null or blank text
      */
-    static ExamSummaryMarkdownDTO convert(@Nullable String markdown) {
+    static ExamSummaryMarkdownDTO convert(@Nullable String markdown, ExamSummaryMarkdownContext context) {
         if (markdown == null || markdown.isBlank()) {
-            return new ExamSummaryMarkdownDTO(List.of());
+            return new ExamSummaryMarkdownDTO(List.of(), null);
         }
-        return new ExamSummaryMarkdownDTO(new ExamSummaryMarkdownConverter().convertText(markdown));
+        var limited = ExamSummaryTextLimiter.limit(markdown, ExamSummaryTextLimiter.MAX_MARKDOWN_LENGTH);
+        return new ExamSummaryMarkdownDTO(new ExamSummaryMarkdownConverter(context).convertText(limited.text()), limited.truncation());
     }
 
     private List<BlockDTO> convertText(String markdown) {
-        // NUL and the two noncharacters delimit placeholders, so a text cannot bring its own
-        String source = markdown.replace('\u0000', '\uFFFD').replace(PARSER_SAFE_NUL, '\uFFFD').replace(CODE_MASK, '\uFFFD');
+        // NUL and the noncharacters delimit placeholders, so a text cannot bring its own
+        String source = markdown.replace('\u0000', '\uFFFD').replace(PARSER_SAFE_NUL, '\uFFFD').replace(CODE_MASK, '\uFFFD').replace(INSERTION_MASK, '\uFFFD');
         source = maskCode(source);
+        source = insertDiagrams(source);
+        source = insertTasks(source);
+        source = insertSpots(source);
+        // the server stores references to tests with a wrapper that no reader needs
+        source = ProblemStatementTask.TESTID_PATTERN.matcher(source).replaceAll("$1");
         source = MathFormulaExtractor.extract(MathFormulaExtractor.applyCompatibility(source), formulas);
         restoreCodeInFormulas();
         source = restoreCode(source).replace('\u0000', PARSER_SAFE_NUL);
@@ -147,6 +186,51 @@ final class ExamSummaryMarkdownConverter {
         }
         matcher.appendTail(masked);
         return masked.toString();
+    }
+
+    private String insert(String source, InlineDTO node) {
+        insertions.add(new Insertion(source, node));
+        return INSERTION_MASK + String.valueOf(insertions.size() - 1) + INSERTION_MASK;
+    }
+
+    /** A diagram becomes a picture in a paragraph of its own. One that cannot be drawn is printed as the source the author wrote, so that nothing is lost. */
+    private String insertDiagrams(String markdown) {
+        return PLANTUML_PATTERN.matcher(markdown).replaceAll(match -> {
+            String diagram = restoreCode(match.group());
+            String key = context.pictures().plantUml(diagram, context.testResults());
+            if (key != null) {
+                return "\n\n" + insert(diagram, new ImageDTO(key, null)) + "\n\n";
+            }
+            maskedCode.add(SOURCE_FENCE + "plantuml\n" + PlantUmlTaskColorResolver.stripTestIdWrappers(diagram) + "\n" + SOURCE_FENCE);
+            return "\n\n" + CODE_MASK + (maskedCode.size() - 1) + CODE_MASK + "\n\n";
+        });
+    }
+
+    private String insertTasks(String markdown) {
+        Matcher matcher = ProblemStatementTask.PATTERN.matcher(markdown);
+        StringBuilder result = new StringBuilder(markdown.length());
+        while (matcher.find()) {
+            var task = ProblemStatementTask.of(matcher, context.testResults());
+            matcher.appendReplacement(result,
+                    insert(restoreCode(matcher.group()), new TaskDTO(restoreCode(task.name()), task.status(), task.passedTests(), task.testIds().size())));
+        }
+        return matcher.appendTail(result).toString();
+    }
+
+    private String insertSpots(String markdown) {
+        var spots = context.spots();
+        if (spots == null) {
+            return markdown;
+        }
+        return SPOT_PATTERN.matcher(markdown).replaceAll(match -> {
+            int number = Integer.parseInt(match.group(1));
+            return insert(match.group(), new SpotDTO(number, spots.get(number)));
+        });
+    }
+
+    private String restoreInsertions(String text) {
+        return text.indexOf(INSERTION_MASK) < 0 ? text
+                : INSERTION_PATTERN.matcher(text).replaceAll(match -> Matcher.quoteReplacement(insertions.get(Integer.parseInt(match.group(1))).source()));
     }
 
     private String restoreCode(String text) {
@@ -176,7 +260,7 @@ final class ExamSummaryMarkdownConverter {
 
     /** A formula can enclose a masked code span; its source is printed as the author wrote it. */
     private void restoreCodeInFormulas() {
-        formulas.replaceAll(formula -> new Formula(restoreCode(formula.latex()), formula.displayMode()));
+        formulas.replaceAll(formula -> new Formula(restoreInsertions(restoreCode(formula.latex())), formula.displayMode()));
     }
 
     /** Puts back the NUL that the placeholders of the extractor hold. */
@@ -294,12 +378,12 @@ final class ExamSummaryMarkdownConverter {
             }
             switch (node) {
                 case Text text -> inlines.addAll(textWithFormulas(text.getLiteral()));
-                case Code code -> inlines.add(new CodeSpanDTO(MathFormulaExtractor.restoreAsSource(withNul(code.getLiteral()), formulas)));
+                case Code code -> inlines.add(new CodeSpanDTO(restoreInsertions(MathFormulaExtractor.restoreAsSource(withNul(code.getLiteral()), formulas))));
                 case Emphasis emphasis -> inlines.add(new EmphasisDTO(inlinesOf(emphasis, depth + 1)));
                 case StrongEmphasis strong -> inlines.add(new StrongDTO(inlinesOf(strong, depth + 1)));
                 case Strikethrough strikethrough -> inlines.add(new StrikethroughDTO(inlinesOf(strikethrough, depth + 1)));
                 case Link link -> inlines.add(new LinkDTO(printableDestination(link.getDestination()), inlinesOf(link, depth + 1)));
-                case Image image -> inlines.add(new ImageDTO(image.getDestination(), altTextOf(image)));
+                case Image image -> inlines.add(new ImageDTO(context.pictures().markdownImage(image.getDestination()), altTextOf(image)));
                 case HtmlInline html -> inlines.addAll(textWithFormulas(html.getLiteral()));
                 case SoftLineBreak ignored -> inlines.add(new TextDTO(" "));
                 case HardLineBreak ignored -> inlines.add(new LineBreakDTO());
@@ -316,13 +400,27 @@ final class ExamSummaryMarkdownConverter {
             return List.of();
         }
         List<InlineDTO> inlines = new ArrayList<>();
+        Matcher insertion = INSERTION_PATTERN.matcher(text);
+        int position = 0;
+        while (insertion.find()) {
+            addTextWithFormulas(inlines, text.substring(position, insertion.start()));
+            inlines.add(insertions.get(Integer.parseInt(insertion.group(1))).node());
+            position = insertion.end();
+        }
+        addTextWithFormulas(inlines, text.substring(position));
+        return inlines;
+    }
+
+    private void addTextWithFormulas(List<InlineDTO> inlines, String text) {
+        if (text.isEmpty()) {
+            return;
+        }
         for (Segment segment : MathFormulaExtractor.splitAtFormulas(withNul(text), formulas)) {
             switch (segment) {
                 case Segment.Text part -> inlines.add(new TextDTO(part.text()));
                 case Segment.FormulaAt part -> inlines.add(new FormulaDTO(part.formula().latex(), part.formula().displayMode()));
             }
         }
-        return inlines;
     }
 
     @Nullable
@@ -341,7 +439,7 @@ final class ExamSummaryMarkdownConverter {
     }
 
     private CodeBlockDTO codeBlock(@Nullable String literal, @Nullable String info) {
-        String code = MathFormulaExtractor.restoreAsSource(withNul(literal == null ? "" : literal), formulas);
+        String code = restoreInsertions(MathFormulaExtractor.restoreAsSource(withNul(literal == null ? "" : literal), formulas));
         String language = info == null || info.isBlank() ? null : WHITESPACE.split(info.trim(), 2)[0];
         List<CodeLineDTO> lines = new ArrayList<>();
         int omitted = 0;
@@ -362,7 +460,7 @@ final class ExamSummaryMarkdownConverter {
             }
             break;
         }
-        return new CodeBlockDTO(language, lines, omitted);
+        return new CodeBlockDTO(language, lines, omitted, omitted == 0 ? null : ExamSummaryTextLimiter.sha256(code));
     }
 
     /** Cuts one source line into lines of at most {@link #CODE_COLUMNS} characters; tabs become spaces so that the width holds. */

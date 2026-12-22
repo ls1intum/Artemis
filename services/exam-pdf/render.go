@@ -23,6 +23,14 @@ var (
 	errRenderFailed = errors.New("render failed")
 )
 
+// job is a checked request: the data of the template and the picture files next to it.
+type job struct {
+	root      map[string]any
+	files     map[string][]byte
+	createdAt int64
+	replaced  int
+}
+
 // config is read from the environment once.
 type config struct {
 	typst           string
@@ -49,11 +57,11 @@ func (c *capture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// render compiles the template against one request and returns the PDF.
+// render returns the PDF of one request.
 //
-// Typst runs in a directory of its own that holds the template and the request, and nothing else: --root keeps it from reading anything outside, the environment is empty,
-// the fonts are the bundled ones and the container has no network. The PDF is tagged and has to pass the PDF/UA-1 checks of the export.
-func (s *server) render(ctx context.Context, request []byte, createdAt int64) ([]byte, error) {
+// A picture is an addition to a text that is printed in any case, and an uploaded file can be damaged in a way that only the compiler notices. A document that fails with
+// pictures is therefore rendered once more without them, and the template prints the alternative texts.
+func (s *server) render(ctx context.Context, request *job) ([]byte, error) {
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -63,6 +71,27 @@ func (s *server) render(ctx context.Context, request []byte, createdAt int64) ([
 		return nil, ctx.Err()
 	}
 
+	runCtx, cancel := context.WithTimeout(ctx, s.cfg.renderTimeout)
+	defer cancel()
+	pdf, err := s.compile(runCtx, request)
+	if _, hasImages := request.root["images"]; hasImages && errors.Is(err, errRenderFailed) {
+		s.logf("rendering again without the pictures")
+		delete(request.root, "images")
+		request.files = nil
+		pdf, err = s.compile(runCtx, request)
+	}
+	return pdf, err
+}
+
+// compile runs the template against one request.
+//
+// Typst runs in a directory of its own that holds the template, the request and its pictures, and nothing else: --root keeps it from reading anything outside, the environment is empty,
+// the fonts are the bundled ones and the container has no network. The PDF is tagged and has to pass the PDF/UA-1 checks of the export.
+func (s *server) compile(ctx context.Context, request *job) ([]byte, error) {
+	data, err := encodeRequest(request.root)
+	if err != nil {
+		return nil, err
+	}
 	dir, err := os.MkdirTemp(s.cfg.tempDir, "render-")
 	if err != nil {
 		return nil, err
@@ -71,11 +100,16 @@ func (s *server) render(ctx context.Context, request []byte, createdAt int64) ([
 	if err := os.WriteFile(filepath.Join(dir, "exam-summary.typ"), template, 0o600); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "data.json"), request, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "data.json"), data, 0o600); err != nil {
 		return nil, err
 	}
+	for name, content := range request.files {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
+			return nil, err
+		}
+	}
 
-	args := []string{"compile", "--root", dir, "--pdf-standard", "ua-1", "--creation-timestamp", strconv.FormatInt(createdAt, 10), "--diagnostic-format", "short"}
+	args := []string{"compile", "--root", dir, "--pdf-standard", "ua-1", "--creation-timestamp", strconv.FormatInt(request.createdAt, 10), "--diagnostic-format", "short"}
 	if isDir(s.cfg.fontPath) {
 		args = append(args, "--font-path", s.cfg.fontPath, "--ignore-system-fonts")
 	}
@@ -84,17 +118,15 @@ func (s *server) render(ctx context.Context, request []byte, createdAt int64) ([
 	}
 	args = append(args, filepath.Join(dir, "exam-summary.typ"), filepath.Join(dir, "out.pdf"))
 
-	runCtx, cancel := context.WithTimeout(ctx, s.cfg.renderTimeout)
-	defer cancel()
-	command := exec.CommandContext(runCtx, s.cfg.typst, args...)
+	command := exec.CommandContext(ctx, s.cfg.typst, args...)
 	command.Dir = dir
 	command.Env = []string{"HOME=" + dir, "TMPDIR=" + dir}
 	command.WaitDelay = 2 * time.Second
 	stderr := &capture{limit: 4096}
 	command.Stderr = stderr
 	if err := command.Run(); err != nil {
-		if runCtx.Err() != nil {
-			return nil, runCtx.Err()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 		// the message can quote the text of the request, so it goes to the log of the service and not into the response
 		s.logf("typst failed: %v: %s", err, stderr.buffer.String())

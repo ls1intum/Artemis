@@ -89,7 +89,24 @@ func TestTextOfARequestIsPrintedAndNeverEvaluated(t *testing.T) {
 	}
 	exercises := request["document"].(map[string]any)["exercises"].([]any)
 	submission := exercises[0].(map[string]any)["submission"].(map[string]any)
-	submission["text"] = strings.Join(payloads, "\n")
+	// an answer is printed as a whole, or cut at the parts that the feedback refers to
+	for name, segments := range map[string]any{
+		"text":     nil,
+		"segments": []any{map[string]any{"text": strings.Join(payloads, "\n"), "feedbackNumber": 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			submission["text"] = strings.Join(payloads, "\n")
+			submission["segments"] = segments
+			if segments == nil {
+				delete(submission, "segments")
+			}
+			expectPrinted(t, s, request)
+		})
+	}
+}
+
+func expectPrinted(t *testing.T, s *server, request map[string]any) {
+	t.Helper()
 	body, _ := json.Marshal(request)
 
 	response := post(s, "application/json", body)

@@ -81,14 +81,14 @@ public class ExamSummaryPdfRendererService {
         }
         catch (ResourceAccessException error) {
             log.warn("The exam PDF renderer cannot be reached: {}", error.getMessage());
-            throw new ServiceUnavailableException("The exam PDF renderer is not available");
+            throw new ServiceUnavailableException("The exam PDF renderer is not available", ExamSummaryPdfService.RETRY_AFTER_SECONDS);
         }
     }
 
     private static RuntimeException translate(HttpStatusCode status, RestClientResponseException error) {
         if (status.value() == STATUS_BUSY || status.value() == STATUS_TIMEOUT) {
             log.warn("The exam PDF renderer is busy or timed out: {}", status.value());
-            return new ServiceUnavailableException("The exam PDF renderer is busy, try again in a moment");
+            return new ServiceUnavailableException("The exam PDF renderer is busy, try again in a moment", ExamSummaryPdfService.RETRY_AFTER_SECONDS);
         }
         // 4xx means that this server and the renderer disagree on the render request. Neither is a mistake of the user, and the body is not logged.
         log.error("The exam PDF renderer rejected a render request with status {}{}", status.value(), status.value() == STATUS_UNPROCESSABLE ? " (the template failed)" : "");

@@ -7,16 +7,28 @@ import (
 	"testing"
 )
 
+// clean decodes, sanitizes and encodes a request like the server does.
+func clean(t *testing.T, body []byte, covers func(rune) bool) ([]byte, int) {
+	t.Helper()
+	root, err := decodeRequest(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaced := sanitize(root, covers)
+	out, err := encodeRequest(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out, replaced
+}
+
 func latinOnly(r rune) bool { return r >= 0x20 && r < 0x250 }
 
 func TestReplacesWhatNoFontCanDisplayAndCountsIt(t *testing.T) {
 	body := []byte(`{"a":"caf\u00e9 \u65e5\u672c","n":[1.50,{"k":"x\u0000y"}],"price":10.0}`)
 
-	out, replaced, err := sanitize(body, latinOnly)
+	out, replaced := clean(t, body, latinOnly)
 
-	if err != nil {
-		t.Fatal(err)
-	}
 	if replaced != 3 {
 		t.Errorf("replaced %d, want 3 (two letters and a NUL)", replaced)
 	}
@@ -38,10 +50,10 @@ func TestReplacesWhatNoFontCanDisplayAndCountsIt(t *testing.T) {
 func TestNormalisesLineBreaksAndKeepsTabsAndFormatCharacters(t *testing.T) {
 	body := []byte(`{"a":"one\r\ntwo\rthree\tfour\u200bfive"}`)
 
-	out, replaced, err := sanitize(body, func(r rune) bool { return r < 0x250 || r == '\u200b' })
+	out, replaced := clean(t, body, func(r rune) bool { return r < 0x250 || r == '\u200b' })
 
-	if err != nil || replaced != 0 {
-		t.Fatalf("err %v replaced %d", err, replaced)
+	if replaced != 0 {
+		t.Fatalf("replaced %d", replaced)
 	}
 	var tree map[string]any
 	_ = json.Unmarshal(out, &tree)
@@ -51,10 +63,10 @@ func TestNormalisesLineBreaksAndKeepsTabsAndFormatCharacters(t *testing.T) {
 }
 
 func TestDoesNotEscapeHTMLCharacters(t *testing.T) {
-	out, _, err := sanitize([]byte(`{"a":"<b> & </b>"}`), latinOnly)
+	out, _ := clean(t, []byte(`{"a":"<b> & </b>"}`), latinOnly)
 
-	if err != nil || !strings.Contains(string(out), "<b> & </b>") {
-		t.Errorf("%v %s", err, out)
+	if !strings.Contains(string(out), "<b> & </b>") {
+		t.Errorf("%s", out)
 	}
 }
 
@@ -82,43 +94,5 @@ func TestBundledFontsCoverTheScriptsOfTheExams(t *testing.T) {
 		if c.covers(r) {
 			t.Errorf("%s (U+%04X) is covered, but nothing is expected to print it", name, r)
 		}
-	}
-}
-
-func TestKeepsOnlySelfContainedImages(t *testing.T) {
-	const plain = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>`
-	for name, tc := range map[string]struct {
-		svg  string
-		keep bool
-	}{
-		"plain":                {plain, true},
-		"with xml declaration": {"<?xml version=\"1.0\"?>\n" + plain, true},
-		"internal reference":   {`<svg xmlns="http://www.w3.org/2000/svg"><use href="#a"/></svg>`, true},
-		"embedded image":       {`<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>`, true},
-		"relative file":        {`<svg xmlns="http://www.w3.org/2000/svg"><image href="data.json"/></svg>`, false},
-		"parent directory":     {`<svg xmlns="http://www.w3.org/2000/svg"><image xlink:href='../x.png'/></svg>`, false},
-		"absolute path":        {`<svg xmlns="http://www.w3.org/2000/svg"><image href="/etc/passwd"/></svg>`, false},
-		"remote":               {`<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.org/a.png"/></svg>`, false},
-		"entity":               {"<!DOCTYPE svg [<!ENTITY a SYSTEM \"file:///etc/passwd\">]>" + plain, false},
-		"not an svg":           {"<html></html>", false},
-		"empty":                {"", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			body, _ := json.Marshal(map[string]any{"images": map[string]any{"e1.diagram": tc.svg}, "document": map[string]any{}})
-
-			out, _, err := sanitize(body, func(rune) bool { return true })
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got struct {
-				Images map[string]string `json:"images"`
-			}
-			if err := json.Unmarshal(out, &got); err != nil {
-				t.Fatal(err)
-			}
-			if _, kept := got.Images["e1.diagram"]; kept != tc.keep {
-				t.Errorf("kept = %v, want %v", kept, tc.keep)
-			}
-		})
 	}
 }

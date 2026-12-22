@@ -63,12 +63,12 @@ func (s *server) serveRender(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	prepared, createdAt, replaced, problem := s.prepare(body)
+	request, problem := s.prepare(body)
 	if problem != "" {
 		http.Error(w, problem, http.StatusBadRequest)
 		return
 	}
-	pdf, err := s.render(r.Context(), prepared, createdAt)
+	pdf, err := s.render(r.Context(), request)
 	switch {
 	case errors.Is(err, errBusy):
 		w.Header().Set("Retry-After", "2")
@@ -88,37 +88,33 @@ func (s *server) serveRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("X-Replaced-Glyphs", strconv.Itoa(replaced))
+	w.Header().Set("X-Replaced-Glyphs", strconv.Itoa(request.replaced))
 	w.Header().Set("Content-Length", strconv.Itoa(len(pdf)))
 	_, _ = w.Write(pdf)
 }
 
-// prepare checks the request and cleans its strings. A problem is described for the caller, and never quotes the request.
-func (s *server) prepare(body []byte) (prepared []byte, createdAt int64, replaced int, problem string) {
-	var head struct {
-		SchemaVersion         *int           `json:"schemaVersion"`
-		CreatedAtEpochSeconds *int64         `json:"createdAtEpochSeconds"`
-		Document              map[string]any `json:"document"`
-		Labels                map[string]any `json:"labels"`
+// prepare checks the request, takes the pictures out of it and cleans its strings. A problem is described for the caller, and never quotes the request.
+func (s *server) prepare(body []byte) (request *job, problem string) {
+	root, err := decodeRequest(body)
+	if err != nil {
+		return nil, "Expected a JSON object"
 	}
-	if err := json.Unmarshal(body, &head); err != nil {
-		return nil, 0, 0, "Expected a JSON object"
+	if version, ok := root["schemaVersion"].(json.Number); !ok || version.String() != strconv.Itoa(schemaVersion) {
+		return nil, "Unsupported schemaVersion, expected " + strconv.Itoa(schemaVersion)
 	}
-	if head.SchemaVersion == nil || *head.SchemaVersion != schemaVersion {
-		return nil, 0, 0, "Unsupported schemaVersion, expected " + strconv.Itoa(schemaVersion)
-	}
-	if head.CreatedAtEpochSeconds == nil || head.Document == nil || head.Labels == nil {
-		return nil, 0, 0, "Expected createdAtEpochSeconds, labels and document"
+	created, _ := root["createdAtEpochSeconds"].(json.Number)
+	createdAt, err := created.Int64()
+	_, hasDocument := root["document"].(map[string]any)
+	_, hasLabels := root["labels"].(map[string]any)
+	if err != nil || !hasDocument || !hasLabels {
+		return nil, "Expected createdAtEpochSeconds, labels and document"
 	}
 	covers := func(rune) bool { return true }
 	if s.glyphs != nil {
 		covers = s.glyphs.covers
 	}
-	prepared, replaced, err := sanitize(body, covers)
-	if err != nil {
-		return nil, 0, 0, "Expected a JSON object"
-	}
-	return prepared, *head.CreatedAtEpochSeconds, replaced, ""
+	files := takeImages(root)
+	return &job{root: root, files: files, createdAt: createdAt, replaced: sanitize(root, covers)}, ""
 }
 
 func envOr(name, fallback string) string {
@@ -142,7 +138,7 @@ func loadConfig() config {
 		packagePath:     envOr("PACKAGE_PATH", "/packages"),
 		tempDir:         envOr("RENDER_TMPDIR", os.TempDir()),
 		concurrency:     envInt("RENDER_CONCURRENCY", 2),
-		maxRequestBytes: int64(envInt("MAX_REQUEST_MB", 16)) << 20,
+		maxRequestBytes: int64(envInt("MAX_REQUEST_MB", 32)) << 20,
 		maxPDFBytes:     int64(envInt("MAX_PDF_MB", 64)) << 20,
 		renderTimeout:   time.Duration(envInt("RENDER_TIMEOUT_SECONDS", 60)) * time.Second,
 		queueTimeout:    2 * time.Second,
@@ -218,13 +214,13 @@ func (s *server) smokeTest() error {
 	if err != nil {
 		return err
 	}
-	prepared, createdAt, _, problem := s.prepare(body)
+	prepared, problem := s.prepare(body)
 	if problem != "" {
 		return errors.New(problem)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.renderTimeout)
 	defer cancel()
-	_, err = s.render(ctx, prepared, createdAt)
+	_, err = s.render(ctx, prepared)
 	return err
 }
 

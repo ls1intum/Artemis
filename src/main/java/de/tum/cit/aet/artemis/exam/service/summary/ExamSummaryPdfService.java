@@ -1,11 +1,13 @@
 package de.tum.cit.aet.artemis.exam.service.summary;
 
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.exam.config.ExamPdfEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
@@ -49,6 +52,9 @@ public class ExamSummaryPdfService {
 
     private static final long WAIT_FOR_A_SLOT_SECONDS = 5;
 
+    /** When a client that found no capacity should try again. */
+    static final int RETRY_AFTER_SECONDS = 5;
+
     private static final Pattern NOT_A_FILE_NAME_CHARACTER = Pattern.compile("[^a-z0-9]+");
 
     private static final Pattern EDGE_HYPHENS = Pattern.compile("^-+|-+$");
@@ -71,11 +77,11 @@ public class ExamSummaryPdfService {
 
     private final ExamSummaryPdfRendererService rendererService;
 
-    private final ExamSummaryDiagramService diagramService;
+    private final ExamSummaryPictureService pictureService;
 
     public ExamSummaryPdfService(UserRepository userRepository, StudentExamRepository studentExamRepository, StudentExamAccessService studentExamAccessService,
             ExamAccessService examAccessService, ExamSummaryDocumentService documentService, ExamSummaryRenderRequestService renderRequestService,
-            ExamSummaryPdfRendererService rendererService, ExamSummaryDiagramService diagramService) {
+            ExamSummaryPdfRendererService rendererService, ExamSummaryPictureService pictureService) {
         this.userRepository = userRepository;
         this.studentExamRepository = studentExamRepository;
         this.studentExamAccessService = studentExamAccessService;
@@ -83,16 +89,18 @@ public class ExamSummaryPdfService {
         this.documentService = documentService;
         this.renderRequestService = renderRequestService;
         this.rendererService = rendererService;
-        this.diagramService = diagramService;
+        this.pictureService = pictureService;
     }
 
     /**
      * A PDF to download.
      *
-     * @param content  the bytes of the PDF
-     * @param fileName a file name without special characters, ending in {@code .pdf}
+     * @param content     the bytes of the PDF
+     * @param fileName    a file name without special characters, ending in {@code .pdf}
+     * @param contentHash the content hash of the document
+     * @param generatedAt when the data of the document was read
      */
-    public record Download(byte[] content, String fileName) {
+    public record Download(byte[] content, String fileName, String contentHash, Instant generatedAt) {
     }
 
     /**
@@ -102,28 +110,45 @@ public class ExamSummaryPdfService {
      * @param examId        the exam in the request
      * @param studentExamId the student exam to print
      * @param zone          the time zone the timestamps of the document are printed in
+     * @param language      the language of the document, null for the language of the current user
      * @return the PDF
      * @throws ServiceUnavailableException if this node or the renderer has no capacity at the moment
      */
-    public Download render(long courseId, long examId, long studentExamId, ZoneId zone) {
+    public Download render(long courseId, long examId, long studentExamId, ZoneId zone, @Nullable Language language) {
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
         ExamSummaryViewProfile profile = checkAccessAndChooseProfile(courseId, examId, studentExam, user);
-        Locale locale = Locale.forLanguageTag(user.getLangKey() == null ? "en" : user.getLangKey());
+        String userLanguage = user.getLangKey() == null ? Language.ENGLISH.getShortName() : user.getLangKey();
+        Locale locale = Locale.forLanguageTag(language == null ? userLanguage : language.getShortName());
 
         acquireSlot();
         try {
-            long start = System.currentTimeMillis();
-            var document = documentService.assemble(studentExam, profile, locale, zone);
-            var request = renderRequestService.build(document, documentService.contentHash(document), diagramService.drawDiagrams(studentExam));
-            var rendered = rendererService.render(renderRequestService.toJson(request));
-            log.info("Rendered the {} summary PDF of student exam {} for user {} in {}ms ({} bytes, {} replaced characters)", profile, studentExamId, user.getLogin(),
-                    System.currentTimeMillis() - start, rendered.content().length, rendered.replacedGlyphs());
-            return new Download(rendered.content(), fileName(document.exam().title(), document.student().login()));
+            return render(studentExam, profile, locale, zone);
         }
         finally {
             slots.release();
         }
+    }
+
+    /**
+     * Renders the summary of a student exam. The caller has checked who may read it.
+     *
+     * @param studentExam the student exam with its exercises and participations
+     * @param profile     whom the document is written for
+     * @param locale      the language of the document
+     * @param zone        the time zone the timestamps of the document are printed in
+     * @return the PDF
+     * @throws ServiceUnavailableException if the renderer has no capacity at the moment
+     */
+    Download render(StudentExam studentExam, ExamSummaryViewProfile profile, Locale locale, ZoneId zone) {
+        long start = System.currentTimeMillis();
+        var document = documentService.assemble(studentExam, profile, locale, zone);
+        String contentHash = documentService.contentHash(document);
+        var pictures = pictureService.drawAnswers(studentExam, document.result() != null);
+        var rendered = rendererService.render(renderRequestService.toJson(renderRequestService.build(document, contentHash, pictures)));
+        log.info("Rendered the {} summary PDF of student exam {} in {}ms ({} bytes, {} replaced characters)", profile, studentExam.getId(), System.currentTimeMillis() - start,
+                rendered.content().length, rendered.replacedGlyphs());
+        return new Download(rendered.content(), fileName(document.exam().title(), document.student().login()), contentHash, document.meta().generatedAt());
     }
 
     private ExamSummaryViewProfile checkAccessAndChooseProfile(long courseId, long examId, StudentExam studentExam, User user) {
@@ -140,12 +165,12 @@ public class ExamSummaryPdfService {
     private void acquireSlot() {
         try {
             if (!slots.tryAcquire(WAIT_FOR_A_SLOT_SECONDS, TimeUnit.SECONDS)) {
-                throw new ServiceUnavailableException("Many PDF exports are running at the moment, try again in a moment");
+                throw new ServiceUnavailableException("Many PDF exports are running at the moment, try again in a moment", RETRY_AFTER_SECONDS);
             }
         }
         catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new ServiceUnavailableException("The PDF export was interrupted, try again");
+            throw new ServiceUnavailableException("The PDF export was interrupted, try again", RETRY_AFTER_SECONDS);
         }
     }
 

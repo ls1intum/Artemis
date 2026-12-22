@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -13,19 +16,23 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.TextSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
@@ -37,6 +44,11 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
+import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -79,6 +91,12 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
 
     @Autowired
     private ComplaintRepository complaintRepository;
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
+    @Autowired
+    private ProgrammingExerciseTestCaseTestRepository testCaseRepository;
 
     private User student;
 
@@ -163,7 +181,7 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         assertThat(exercise.resultCompletedAt()).isNotNull();
         assertThat(exercise.feedback()).hasSize(1);
         assertThat(exercise.feedback().getFirst().credits()).isEqualTo(2.0);
-        assertThat(exercise.submission()).isEqualTo(new TextSubmissionDetailsDTO(SUBMISSION_TEXT, "ENGLISH", 2, SUBMISSION_TEXT.length()));
+        assertThat(exercise.submission()).isEqualTo(new TextSubmissionDetailsDTO(SUBMISSION_TEXT, "ENGLISH", 2, SUBMISSION_TEXT.length(), List.of(), null));
     }
 
     @Test
@@ -275,7 +293,48 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         submissionRepository.save(submission);
 
         var changed = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
-        assertThat(changed.exercises().getFirst().submission()).isEqualTo(new TextSubmissionDetailsDTO(SUBMISSION_TEXT + " changed", "ENGLISH", 3, SUBMISSION_TEXT.length() + 8));
+        assertThat(changed.exercises().getFirst().submission())
+                .isEqualTo(new TextSubmissionDetailsDTO(SUBMISSION_TEXT + " changed", "ENGLISH", 3, SUBMISSION_TEXT.length() + 8, List.of(), null));
         assertThat(assembler.contentHash(changed)).isNotEqualTo(assembler.contentHash(first));
+    }
+
+    /** The automatic feedback is stored in tables of its own, so a document that reads only the feedback of the result prints a programming exercise without any test. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_programmingExercise_containsTestsAndCodeIssuesWithTheirFullMessages() {
+        ProgrammingExercise exercise = createProgrammingExercise();
+        StudentExam studentExam = createStudentExam(true);
+        studentExam.setExercises(new ArrayList<>(List.of(exercise)));
+        studentExamRepository.save(studentExam);
+        var submission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(exercise, ParticipationFactory.generateProgrammingSubmission(true),
+                student.getLogin(), instructor.getLogin(), AssessmentType.AUTOMATIC, true);
+        Result result = submission.getLatestResult();
+        var tests = testCaseRepository.findByExerciseId(exercise.getId()).stream().sorted(Comparator.comparing(ProgrammingExerciseTestCase::getTestName)).toList();
+        var visibleTests = tests.stream().filter(test -> test.getVisibility() == Visibility.ALWAYS).toList();
+        var hiddenTest = tests.getFirst();
+        hiddenTest.setVisibility(Visibility.NEVER);
+        testCaseRepository.save(hiddenTest);
+        String longMessage = "expected a sorted array ".repeat(100).strip();
+        participationUtilService.addTestCaseFeedbackToResult(result, visibleTests.getLast(), false, longMessage);
+        participationUtilService.addTestCaseFeedbackToResult(result, hiddenTest, false, "a hidden test");
+        participationUtilService.addScaFeedbackToResult(result, StaticCodeAnalysisTool.SPOTBUGS, "Bad Practice", "BAD_PRACTICE", "exposes its state");
+
+        var forStudent = assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst().feedback();
+        var forInstructor = assemble(studentExam, ExamSummaryViewProfile.INSTRUCTOR).exercises().getFirst().feedback();
+
+        assertThat(forStudent).extracting(FeedbackSummaryDTO::kind).containsExactly(ExamSummaryFeedbackKind.TEST, ExamSummaryFeedbackKind.CODE_ISSUE);
+        assertThat(forStudent.getFirst().detailText()).isEqualTo(longMessage);
+        assertThat(forStudent.getFirst().testCaseId()).isEqualTo(visibleTests.getLast().getId());
+        assertThat(forStudent.getFirst().text()).as("the exercise does not show the names of the tests").isNull();
+        assertThat(forStudent.getLast().detailText()).isEqualTo("exposes its state");
+        assertThat(forInstructor).extracting(FeedbackSummaryDTO::detailText).contains("a hidden test");
+        assertThat(forInstructor).filteredOn(item -> item.kind() == ExamSummaryFeedbackKind.TEST).extracting(FeedbackSummaryDTO::text).doesNotContainNull();
+    }
+
+    private ProgrammingExercise createProgrammingExercise() {
+        ProgrammingExercise exercise = programmingExerciseUtilService.addProgrammingExerciseToExam(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId()),
+                0);
+        programmingExerciseUtilService.addTestCasesToProgrammingExercise(exercise);
+        return exercise;
     }
 }

@@ -17,8 +17,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param labels                every text of the document that is not content, in the language of the document, by key
  * @param document              the document; its timestamps are local times in the zone of {@code document.meta.timeZone}
  * @param markdown              the markdown texts of the document as trees, by the key the template looks them up with, see {@code ExamSummaryRenderRequestService}
- * @param images                the drawings of the document as SVG, by the key the template looks them up with (for example {@code e30.diagram} for the model of exercise 30);
- *                                  the template shows a note for a drawing that is missing, and the service drops a drawing that refers to anything outside of itself
+ * @param images                the pictures of the document by the key the template looks them up with (for example {@code e30.diagram} for the model of exercise 30): an SVG
+ *                                  document, or a PNG, JPEG, GIF or WebP file as {@code data:} address in Base64. The service drops an SVG that refers to anything outside of
+ *                                  itself
+ *                                  and a file that is not what it says, and the template prints the alternative text for a picture that is missing
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExamSummaryRenderRequestDTO(int schemaVersion, long createdAtEpochSeconds, String contentHash, Map<String, String> labels, ExamSummaryDocumentDTO document,

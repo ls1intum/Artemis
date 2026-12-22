@@ -21,11 +21,15 @@ import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.service.ProblemStatementTask;
+import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
+import de.tum.cit.aet.artemis.quiz.domain.ScoringType;
 
 /**
  * The template of {@code services/exam-pdf} has no text of its own: it asks for labels by key. These tests keep the keys of the template and the message bundles in step, so that
@@ -75,6 +79,10 @@ class ExamSummaryLabelsTest {
             case "difficulty." -> withPrefix(prefix, Arrays.stream(DifficultyLevel.values()).map(Enum::name));
             case "exerciseType." -> withPrefix(prefix, Arrays.stream(ExerciseType.values()).map(ExerciseType::getValue));
             case "complaint.title." -> withPrefix(prefix, Arrays.stream(ComplaintType.values()).map(Enum::name));
+            case "feedback.kind." -> withPrefix(prefix, Arrays.stream(ExamSummaryFeedbackKind.values()).filter(kind -> kind != ExamSummaryFeedbackKind.REVIEW).map(Enum::name));
+            case "task." -> withPrefix(prefix, Arrays.stream(ProblemStatementTask.Status.values()).map(Enum::name));
+            case "diagramType." -> withPrefix(prefix, Arrays.stream(DiagramType.values()).map(Enum::name));
+            case "quiz.scoring." -> withPrefix(prefix, Arrays.stream(ScoringType.values()).map(Enum::name));
             case "notice." ->
                 Arrays.stream(ExamSummaryNotice.values()).flatMap(notice -> Stream.of("notice." + notice.name() + ".title", "notice." + notice.name() + ".text")).toList();
             default -> throw new AssertionError("The template completes the key prefix '" + prefix + "' with a value this test does not know. Add it to expand().");

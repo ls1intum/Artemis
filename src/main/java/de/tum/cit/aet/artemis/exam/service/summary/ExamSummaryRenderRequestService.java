@@ -3,10 +3,12 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,12 +28,14 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseSummaryDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MultipleChoiceAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryRenderRequestDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
 
 /**
  * Builds the request for the exam PDF renderer service from a document and writes it as JSON.
@@ -74,17 +78,19 @@ public class ExamSummaryRenderRequestService {
      *
      * @param document    the document
      * @param contentHash the content hash of the document
-     * @param images      the drawings of the document as SVG by image key, see {@link ExamSummaryDiagramService}
+     * @param pictures    the pictures of the document, see {@link ExamSummaryPictureService}
      * @return the request
      */
-    public ExamSummaryRenderRequestDTO build(ExamSummaryDocumentDTO document, String contentHash, Map<String, String> images) {
+    public ExamSummaryRenderRequestDTO build(ExamSummaryDocumentDTO document, String contentHash, ExamSummaryPictures pictures) {
         Locale locale = Locale.forLanguageTag(document.meta().language());
         var labels = new LinkedHashMap<String, String>();
         for (String key : labelKeys) {
             labels.put(key.substring(LABEL_PREFIX.length()), messageSource.getMessage(key, null, key, locale));
         }
-        return new ExamSummaryRenderRequestDTO(ExamSummaryRenderRequestDTO.SCHEMA_VERSION, document.meta().generatedAt().getEpochSecond(), contentHash, labels, document,
-                markdownOf(document), images);
+        // the markdown texts add the pictures they refer to
+        var markdown = markdownOf(document, pictures);
+        return new ExamSummaryRenderRequestDTO(ExamSummaryRenderRequestDTO.SCHEMA_VERSION, document.meta().generatedAt().getEpochSecond(), contentHash, labels, document, markdown,
+                pictures.images());
     }
 
     /**
@@ -104,42 +110,64 @@ public class ExamSummaryRenderRequestService {
         return jsonMapper.rebuild().addModule(module).build();
     }
 
-    private static Map<String, ExamSummaryMarkdownDTO> markdownOf(ExamSummaryDocumentDTO document) {
+    private static Map<String, ExamSummaryMarkdownDTO> markdownOf(ExamSummaryDocumentDTO document, ExamSummaryPictures pictures) {
+        var plain = new ExamSummaryMarkdownContext(pictures);
         var markdown = new LinkedHashMap<String, ExamSummaryMarkdownDTO>();
         for (ExerciseSummaryDTO exercise : document.exercises()) {
             String prefix = "e" + exercise.exerciseId();
-            put(markdown, prefix + ".problem", exercise.problemStatement());
+            put(markdown, prefix + ".problem", exercise.problemStatement(), new ExamSummaryMarkdownContext(pictures, testResultsOf(exercise), null));
             if (exercise.submission() instanceof QuizSubmissionDetailsDTO quiz) {
                 List<QuizAnswerDTO> answers = quiz.answers();
                 for (int i = 0; i < answers.size(); i++) {
-                    putQuestionTexts(markdown, prefix + ".q" + i, answers.get(i));
+                    putQuestionTexts(markdown, prefix + ".q" + i, answers.get(i), plain);
                 }
             }
         }
         return markdown;
     }
 
-    private static void putQuestionTexts(Map<String, ExamSummaryMarkdownDTO> markdown, String prefix, QuizAnswerDTO answer) {
+    /** The visible test results of an exercise, null if it has no visible result. */
+    @Nullable
+    private static Map<Long, TestFeedbackInputDTO> testResultsOf(ExerciseSummaryDTO exercise) {
+        if (exercise.resultCompletedAt() == null) {
+            return null;
+        }
+        var results = new HashMap<Long, TestFeedbackInputDTO>();
+        for (FeedbackSummaryDTO feedback : exercise.feedback()) {
+            if (feedback.testCaseId() != null) {
+                results.put(feedback.testCaseId(), new TestFeedbackInputDTO(feedback.testCaseId(), Objects.requireNonNullElse(feedback.text(), ""),
+                        Boolean.TRUE.equals(feedback.positive()), null, feedback.credits()));
+            }
+        }
+        return results;
+    }
+
+    private static void putQuestionTexts(Map<String, ExamSummaryMarkdownDTO> markdown, String prefix, QuizAnswerDTO answer, ExamSummaryMarkdownContext context) {
         switch (answer) {
             case MultipleChoiceAnswerDTO mc -> {
-                putTexts(markdown, prefix, mc.text(), mc.hint(), mc.explanation());
+                putTexts(markdown, prefix, mc.text(), mc.hint(), mc.explanation(), context, context);
                 for (int i = 0; i < mc.options().size(); i++) {
-                    put(markdown, prefix + ".o" + i, mc.options().get(i).text());
+                    put(markdown, prefix + ".o" + i, mc.options().get(i).text(), context);
                 }
             }
-            case ShortAnswerAnswerDTO sa -> putTexts(markdown, prefix, sa.text(), sa.hint(), sa.explanation());
-            case DragAndDropAnswerDTO dnd -> putTexts(markdown, prefix, dnd.text(), dnd.hint(), dnd.explanation());
+            case ShortAnswerAnswerDTO sa -> {
+                var spots = new HashMap<Integer, String>();
+                sa.spots().forEach(spot -> spots.put(spot.spotNumber(), spot.submittedText()));
+                putTexts(markdown, prefix, sa.text(), sa.hint(), sa.explanation(), new ExamSummaryMarkdownContext(context.pictures(), null, spots), context);
+            }
+            case DragAndDropAnswerDTO dnd -> putTexts(markdown, prefix, dnd.text(), dnd.hint(), dnd.explanation(), context, context);
         }
     }
 
-    private static void putTexts(Map<String, ExamSummaryMarkdownDTO> markdown, String prefix, @Nullable String text, @Nullable String hint, @Nullable String explanation) {
-        put(markdown, prefix + ".text", text);
-        put(markdown, prefix + ".hint", hint);
-        put(markdown, prefix + ".explanation", explanation);
+    private static void putTexts(Map<String, ExamSummaryMarkdownDTO> markdown, String prefix, @Nullable String text, @Nullable String hint, @Nullable String explanation,
+            ExamSummaryMarkdownContext textContext, ExamSummaryMarkdownContext context) {
+        put(markdown, prefix + ".text", text, textContext);
+        put(markdown, prefix + ".hint", hint, context);
+        put(markdown, prefix + ".explanation", explanation, context);
     }
 
-    private static void put(Map<String, ExamSummaryMarkdownDTO> markdown, String key, @Nullable String text) {
-        ExamSummaryMarkdownDTO tree = ExamSummaryMarkdownConverter.convert(text);
+    private static void put(Map<String, ExamSummaryMarkdownDTO> markdown, String key, @Nullable String text, ExamSummaryMarkdownContext context) {
+        ExamSummaryMarkdownDTO tree = ExamSummaryMarkdownConverter.convert(text, context);
         if (!tree.blocks().isEmpty()) {
             markdown.put(key, tree);
         }

@@ -8,24 +8,31 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.client.MockRestServiceServer;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.connector.MockRestClientServers;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.security.SecurityUtils;
+import de.tum.cit.aet.artemis.exam.api.ExamSummaryPdfApi;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
@@ -36,6 +43,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -72,6 +80,12 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private ExamSummaryPdfApi examSummaryPdfApi;
+
+    @Autowired
+    private ExerciseTestRepository exerciseRepository;
 
     private MockRestServiceServer renderer;
 
@@ -117,7 +131,10 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
             submission.addResult(result);
             studentParticipationRepository.save(participation);
             submissionRepository.save(submission);
-            participationUtilService.addFeedbackToResult(ParticipationFactory.createManualTextFeedback(2.0, "unique-needle-feedback"), result);
+            // the reference names a text block that does not exist, and an internal identifier is not printed
+            var feedback = ParticipationFactory.createManualTextFeedback(2.0, "dangling-block-id");
+            feedback.setDetailText("unique-needle-feedback");
+            participationUtilService.addFeedbackToResult(feedback, result);
         }
         return studentExam;
     }
@@ -157,7 +174,7 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(response.getHeader("Content-Disposition")).startsWith("attachment").contains("exam-summary-").endsWith(".pdf\"");
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
         assertThat(sent.get()).contains("\"viewProfile\":\"STUDENT\"").contains("\"timeZone\":\"Europe/Berlin\"").contains("unique-needle-text").contains("unique-needle-feedback")
-                .contains(student.getLogin());
+                .contains(student.getLogin()).doesNotContain("dangling-block-id");
         renderer.verify();
     }
 
@@ -241,7 +258,10 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
         var studentExam = createStudentExam(true);
         renderer.expect(requestTo("http://localhost:8078/render")).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "2"));
 
-        assertThat(fetch(studentExam).getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        var response = fetch(studentExam);
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        assertThat(response.getHeader("Retry-After")).isEqualTo("5");
     }
 
     @Test
@@ -261,5 +281,74 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(ExamSummaryPdfService.fileName("Final Exam: Intro to SE (WS 25/26) äöü", "ge42abc")).isEqualTo("exam-summary-final-exam-intro-to-se-ws-25-26-ge42abc.pdf");
         assertThat(ExamSummaryPdfService.fileName("", "")).isEqualTo("exam-summary.pdf");
         assertThat(ExamSummaryPdfService.fileName("x".repeat(200), "a")).hasSizeLessThan(90);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "outsider1", roles = { "USER", "INSTRUCTOR" })
+    void instructor_ofAnotherCourse_isForbidden() throws Exception {
+        userUtilService.createAndSaveUser(TEST_PREFIX + "outsider1");
+        var studentExam = createStudentExam(true);
+
+        assertThat(fetch(studentExam).getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void language_ofTheRequest_replacesTheLanguageOfTheUser() throws Exception {
+        var studentExam = createStudentExam(true);
+        var sent = expectRender();
+
+        assertThat(fetch(studentExam, "language", "de").getStatus()).isEqualTo(HttpStatus.OK.value());
+
+        assertThat(sent.get()).contains("\"language\":\"de\"").contains("Klausur\u00FCbersicht");
+        assertThat(fetch(studentExam, "language", "fr").getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void eTag_isTheHashThatTheDocumentShows() throws Exception {
+        var studentExam = createStudentExam(true);
+        var sent = expectRender();
+
+        var response = fetch(studentExam);
+
+        String hash = response.getHeader("ETag").substring("W/\"".length(), response.getHeader("ETag").length() - 1);
+        assertThat(sent.get()).contains("\"contentHash\":\"" + hash + "\"");
+    }
+
+    /** What a text refers to outside of this server, or outside of the directory of the markdown images, never reaches the renderer and is never read. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void imagesOfOtherServersAndOtherFiles_areNeverSent() throws Exception {
+        textExercise.setProblemStatement("![a](https://attacker.example/a.png) ![b](file:///etc/passwd) ![c](/api/core/files/markdown/../../../../etc/passwd) ![d](/etc/passwd)");
+        exerciseRepository.save(textExercise);
+        var studentExam = createStudentExam(true);
+        var sent = expectRender();
+
+        assertThat(fetch(studentExam).getStatus()).isEqualTo(HttpStatus.OK.value());
+
+        String markdown = sent.get().substring(sent.get().indexOf("\"markdown\":"));
+        assertThat(markdown).contains("\"alt\":\"a\"").contains("\"alt\":\"d\"").doesNotContain("attacker.example").doesNotContain("passwd").doesNotContain("\"images\"");
+    }
+
+    @Test
+    void archive_containsTheDocumentOfEveryStudentExam(@TempDir Path directory) {
+        var studentExam = createStudentExam(true);
+        var sent = expectRender();
+        List<String> errors = new ArrayList<>();
+        // as in the thread of the archive: no user is signed in
+        SecurityUtils.setAuthorizationObject();
+        try {
+            examSummaryPdfApi.writeSummaries(exam, directory, errors, message -> {
+            });
+        }
+        finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(errors).isEmpty();
+        assertThat(directory.resolve("student-exams").resolve(exam.getId() + "-" + studentExam.getId() + "-" + student.getLogin() + ".pdf")).hasBinaryContent(PDF);
+        assertThat(directory.resolve("student-exams/manifest.csv")).content().contains(student.getLogin());
+        assertThat(sent.get()).contains("\"viewProfile\":\"INSTRUCTOR\"").contains("unique-needle-feedback");
     }
 }

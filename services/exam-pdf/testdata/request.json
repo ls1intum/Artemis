@@ -1,7 +1,7 @@
 {
   "schemaVersion" : 1,
   "createdAtEpochSeconds" : 1797685500,
-  "contentHash" : "8f65b7959f37f200b106d1db50b680fe7c6a3d39b74b4f3347c7604c94396cdf",
+  "contentHash" : "f502a7fe8a9c0c3e0b19930ab86e4a37963ff734f2de71f43414cf68a79aeb3a",
   "labels" : {
     "complaint.accepted" : "Accepted",
     "complaint.pending" : "No response yet.",
@@ -10,15 +10,30 @@
     "complaint.submitted" : "Submitted",
     "complaint.title.COMPLAINT" : "Complaint",
     "complaint.title.MORE_FEEDBACK" : "Request for more feedback",
+    "diagramType.ActivityDiagram" : "Activity diagram",
+    "diagramType.BPMN" : "BPMN",
+    "diagramType.ClassDiagram" : "Class diagram",
+    "diagramType.CommunicationDiagram" : "Communication diagram",
+    "diagramType.ComponentDiagram" : "Component diagram",
+    "diagramType.DeploymentDiagram" : "Deployment diagram",
+    "diagramType.Flowchart" : "Flowchart",
+    "diagramType.ObjectDiagram" : "Object diagram",
+    "diagramType.PetriNet" : "Petri net",
+    "diagramType.Sfc" : "Sequential function chart",
+    "diagramType.SyntaxTree" : "Syntax tree",
+    "diagramType.UseCaseDiagram" : "Use case diagram",
     "difficulty.EASY" : "Easy",
     "difficulty.HARD" : "Hard",
     "difficulty.MEDIUM" : "Medium",
     "exam.course" : "Course",
     "exam.end" : "End",
     "exam.examiner" : "Examiner",
+    "exam.gracePeriod" : "Grace period",
     "exam.mode" : "Mode",
     "exam.module" : "Module",
+    "exam.review" : "Review period",
     "exam.start" : "Start",
+    "exam.workingTime" : "Regular working time",
     "examMode.PRACTICE" : "Practice exam",
     "examMode.PRACTICE_WITH_SUPERVISED_SESSION" : "Practice exam with supervised session",
     "examMode.REAL" : "Real exam",
@@ -36,10 +51,17 @@
     "exerciseType.programming" : "Programming",
     "exerciseType.quiz" : "Quiz",
     "exerciseType.text" : "Text",
+    "feedback.failed" : "failed",
+    "feedback.kind.CODE_ISSUE" : "Code issue",
+    "feedback.kind.SUBMISSION_POLICY" : "Submission policy",
+    "feedback.kind.TEST" : "Test",
+    "feedback.passed" : "passed",
     "file.name" : "File name",
     "file.note" : "The file itself is not part of this document. The hash identifies it.",
     "file.sha256" : "SHA-256",
     "file.size" : "Size",
+    "file.type" : "File type",
+    "file.uploaded" : "Uploaded",
     "footer.generated" : "Generated",
     "footer.hash" : "Content hash",
     "footer.version" : "Version",
@@ -62,6 +84,7 @@
     "modeling.outline" : "Content of the diagram",
     "modeling.outlineTruncated" : "The diagram has more elements than are listed here.",
     "modeling.sha256" : "Model SHA-256",
+    "modeling.type" : "Diagram type",
     "notice.INSTRUCTOR_COPY.text" : "This copy contains results that are not published to students yet.",
     "notice.INSTRUCTOR_COPY.title" : "Instructor copy.",
     "notice.RESULTS_NOT_PUBLISHED.text" : "This document contains no scores, feedback or quiz solutions yet.",
@@ -72,6 +95,8 @@
     "notice.UNSUBMITTED.title" : "Not submitted.",
     "notice.glyphs.text" : "{0} characters could not be displayed with the fonts of this document and are shown as a replacement character.",
     "notice.glyphs.title" : "Characters replaced.",
+    "omitted.characters" : "{0} more characters are not shown.",
+    "omitted.feedback" : "{0} more feedback items are not shown.",
     "profile.INSTRUCTOR" : "Instructor copy",
     "profile.STUDENT" : "Student copy",
     "programming.build" : "Build",
@@ -80,9 +105,11 @@
     "programming.codeIssues" : "Code issues",
     "programming.commit" : "Commit",
     "programming.note" : "The source code is not part of this document. The commit identifies the graded version.",
+    "programming.repository" : "Repository",
     "programming.submitted" : "Submitted",
     "programming.tests" : "Passed tests",
     "quiz.col.answer" : "Answer",
+    "quiz.col.correctItems" : "Correct items",
     "quiz.col.dropLocation" : "Drop location",
     "quiz.col.item" : "Item",
     "quiz.col.option" : "Option",
@@ -95,15 +122,24 @@
     "quiz.correct" : "Correct",
     "quiz.explanation" : "Explanation",
     "quiz.hint" : "Hint",
+    "quiz.invalid" : "Invalid, does not count",
+    "quiz.invalidQuestion" : "This question was declared invalid. All students receive full points.",
     "quiz.item" : "Item",
     "quiz.missed" : "Correct, not selected",
+    "quiz.pictureAlt" : "Drawing of the drag and drop answer, which the tables below list, to the question",
     "quiz.pictureItem" : "(picture)",
+    "quiz.scoring.ALL_OR_NOTHING" : "All or nothing",
+    "quiz.scoring.PROPORTIONAL_WITHOUT_PENALTY" : "Proportional without penalty",
+    "quiz.scoring.PROPORTIONAL_WITH_PENALTY" : "Proportional with penalty",
     "quiz.selected" : "Selected",
     "quiz.selectedCorrect" : "Selected, correct",
     "quiz.selectedWrong" : "Selected, wrong",
+    "quiz.singleChoice" : "Single choice",
+    "quiz.staysEmpty" : "stays empty",
     "quiz.unanswered" : "Not answered",
     "quiz.wrong" : "Wrong",
     "result.bonusGrade" : "Bonus grade",
+    "result.bonusGradeKey" : "Grade key of the bonus source",
     "result.bonusSource" : "Bonus source",
     "result.col.number" : "#",
     "result.col.percentage" : "Percentage",
@@ -116,6 +152,7 @@
     "result.grade" : "Grade",
     "result.gradeBeforeBonus" : "Grade before bonus",
     "result.gradeKey" : "Grade key",
+    "result.maxBonusPoints" : "Possible bonus points",
     "result.passed" : "Passed",
     "result.passedNo" : "No",
     "result.passedYes" : "Yes",
@@ -130,6 +167,11 @@
     "student.studentExamId" : "Student exam",
     "student.submitted" : "Submitted",
     "student.workingTime" : "Working time",
+    "task.FAIL" : "{0} of {1} tests passed",
+    "task.NOT_EXECUTED" : "{0} of {1} tests passed, others were not executed",
+    "task.NO_RESULT" : "no result",
+    "task.NO_TESTS" : "no tests",
+    "task.SUCCESS" : "{0} of {1} tests passed",
     "text.characters" : "characters",
     "text.words" : "words",
     "title" : "Exam summary"
@@ -152,7 +194,10 @@
       "examMode" : "REAL",
       "startDate" : "2026-12-18T09:00:00",
       "endDate" : "2026-12-18T11:00:00",
-      "gracePeriodSeconds" : 300
+      "workingTimeSeconds" : 7200,
+      "gracePeriodSeconds" : 300,
+      "studentReviewStartDate" : "2026-12-20T09:00:00",
+      "studentReviewEndDate" : "2026-12-22T18:00:00"
     },
     "student" : {
       "studentExamId" : 42,
@@ -168,12 +213,22 @@
     "notices" : [ "INSTRUCTOR_COPY" ],
     "result" : {
       "maxPoints" : 60.0,
-      "maxBonusPoints" : 0.0,
+      "maxBonusPoints" : 5.0,
       "achievedPoints" : 48.0,
       "achievedScore" : 80.0,
       "gradeType" : "GRADE",
       "grade" : "3.0",
+      "gradeBeforeBonus" : "3.0",
       "passed" : true,
+      "bonus" : {
+        "bonusStrategy" : "GRADES_CONTINUOUS",
+        "bonusFromTitle" : "Weekly exercises",
+        "studentPointsOfBonusSource" : 82.0,
+        "bonusGrade" : "0.3",
+        "finalPoints" : 48.0,
+        "finalGrade" : "2.7",
+        "pending" : false
+      },
       "exercises" : [ {
         "exerciseId" : 10,
         "position" : 1,
@@ -257,6 +312,23 @@
         "upperInclusive" : true,
         "passing" : true,
         "achieved" : false
+      } ],
+      "bonusGradeKey" : [ {
+        "gradeName" : "0",
+        "lowerBound" : 0.0,
+        "lowerInclusive" : true,
+        "upperBound" : 75.0,
+        "upperInclusive" : false,
+        "passing" : false,
+        "achieved" : false
+      }, {
+        "gradeName" : "0.3",
+        "lowerBound" : 75.0,
+        "lowerInclusive" : true,
+        "upperBound" : 100.0,
+        "upperInclusive" : true,
+        "passing" : true,
+        "achieved" : true
       } ]
     },
     "exercises" : [ {
@@ -269,22 +341,26 @@
       "maxPoints" : 10.0,
       "bonusPoints" : 0.0,
       "notSubmitted" : false,
-      "problemStatement" : "## The observer pattern\n\nExplain the **observer pattern** in your own words and give *one* example. Consider the cost $O(n \\log n)$ of notifying `n` observers.\n\n$$\\sum_{i=1}^{n} x_i$$\n\n| Role | Task |\n|:--|--:|\n| Subject | holds the state |\n| Observer | reacts |\n\n> Keep it short.\n\n1. Name the roles\n2. Give an example\n   - a nested point\n",
+      "problemStatement" : "## The observer pattern\n\nExplain the **observer pattern** in your own words and give *one* example. Consider the cost $O(n \\log n)$ of notifying `n` observers.\n\n$$\\sum_{i=1}^{n} x_i$$\n\n| Role | Task |\n|:--|--:|\n| Subject | holds the state |\n| Observer | reacts |\n\n> Keep it short.\n\n1. Name the roles\n2. Give an example\n   - a nested point\n\n![A small pattern](/api/core/files/markdown/pattern.png)\n\n![Not on this server](https://example.org/a.png)\n",
       "achievedPoints" : 8.0,
       "percentage" : 80.0,
       "resultCompletedAt" : "2026-12-19T10:30:00",
       "feedback" : [ {
+        "kind" : "REVIEW",
         "text" : "Good example",
-        "detailText" : "The roles are named correctly.",
+        "detailText" : "The roles are named correctly.\nWell done.",
         "credits" : 5.0,
-        "positive" : true
+        "reference" : "The subject keeps a list of observers",
+        "positive" : true,
+        "number" : 1
       }, {
+        "kind" : "REVIEW",
         "text" : "Missing detail",
         "detailText" : "Notification order is not discussed.",
         "credits" : -1.0,
-        "reference" : "characters 10-20",
         "positive" : false
       }, {
+        "kind" : "REVIEW",
         "detailText" : "General remark"
       } ],
       "submission" : {
@@ -292,7 +368,17 @@
         "text" : "The subject keeps a list of observers and notifies them.\nSecond line with Cyrillic: Привет, Greek: Γεια σου and CJK: こんにちは 世界.\nabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
         "language" : "ENGLISH",
         "wordCount" : 140,
-        "characterCount" : 10127
+        "characterCount" : 10627,
+        "segments" : [ {
+          "text" : "The subject keeps a list of observers",
+          "feedbackNumber" : 1
+        }, {
+          "text" : " and notifies them.\nSecond line with Cyrillic: Привет, Greek: Γεια σου and CJK: こんにちは 世界.\nabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij"
+        } ],
+        "truncation" : {
+          "omitted" : 500,
+          "sha256" : "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+        }
       },
       "complaint" : {
         "type" : "COMPLAINT",
@@ -312,19 +398,33 @@
       "maxPoints" : 20.0,
       "bonusPoints" : 0.0,
       "notSubmitted" : false,
-      "problemStatement" : "Implement `mergeSort`.\n\n```java\npublic static int[] mergeSort(int[] values) {\n    // TODO\n    return values; // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n}\n```\n\nCompare with `$HOME` shell usage.",
+      "problemStatement" : "Implement `mergeSort`.\n\n```java\npublic static int[] mergeSort(int[] values) {\n    // TODO\n    return values; // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n}\n```\n\nCompare with `$HOME` shell usage.\n\n1. [task][Sort the values](<testid>11</testid>,<testid>12</testid>)\n2. [task][Handle duplicates](<testid>11</testid>)\n\n@startuml\nclass Book\nclass Member\n@enduml",
       "achievedPoints" : 15.5,
       "percentage" : 77.5,
       "resultCompletedAt" : "2026-12-19T10:30:00",
       "feedback" : [ {
+        "kind" : "TEST",
         "text" : "testMergeSortSorts",
-        "detailText" : "Passed",
         "credits" : 4.0,
-        "positive" : true
+        "positive" : true,
+        "testCaseId" : 11
       }, {
+        "kind" : "TEST",
         "text" : "testMergeSortEmptyArray",
-        "detailText" : "Expected [] but was null",
+        "detailText" : "Expected [] but was null\n\tat Sort.java:12",
         "credits" : 0.0,
+        "positive" : false,
+        "testCaseId" : 12,
+        "truncation" : {
+          "omitted" : 90000,
+          "sha256" : "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+        }
+      }, {
+        "kind" : "CODE_ISSUE",
+        "text" : "Bad practice",
+        "detailText" : "EI_EXPOSE_REP: May expose internal representation",
+        "credits" : -0.5,
+        "reference" : "src/Sort.java:12-14",
         "positive" : false
       } ],
       "submission" : {
@@ -352,13 +452,16 @@
       "percentage" : 80.0,
       "resultCompletedAt" : "2026-12-19T10:30:00",
       "feedback" : [ {
+        "kind" : "REVIEW",
         "text" : "Loan",
         "detailText" : "The association is missing its multiplicity.",
         "credits" : -3.0,
+        "reference" : "Member -> Book",
         "positive" : false
       } ],
       "submission" : {
         "kind" : "modeling",
+        "diagramType" : "ClassDiagram",
         "explanationText" : "A member can borrow many books.",
         "modelSha256" : "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
         "modelLength" : 5231,
@@ -382,6 +485,8 @@
       "submission" : {
         "kind" : "fileUpload",
         "fileName" : "sketch-überarbeitet.png",
+        "extension" : "PNG",
+        "uploadedAt" : "2026-12-18T10:51:00",
         "sizeBytes" : 482113,
         "sha256" : "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
       }
@@ -408,20 +513,29 @@
           "explanation" : "Both are from SOLID.",
           "maxPoints" : 4.0,
           "achievedPoints" : 2.0,
+          "scoringType" : "PROPORTIONAL_WITH_PENALTY",
+          "invalid" : false,
           "singleChoice" : false,
           "answered" : true,
           "options" : [ {
             "text" : "Single responsibility",
             "selected" : true,
-            "correct" : true
+            "correct" : true,
+            "invalid" : false
           }, {
             "text" : "Global state",
             "selected" : true,
-            "correct" : false
+            "correct" : false,
+            "invalid" : false
           }, {
             "text" : "Open/closed",
             "selected" : false,
-            "correct" : true
+            "correct" : true,
+            "invalid" : false
+          }, {
+            "text" : "Unclear",
+            "selected" : true,
+            "invalid" : true
           } ]
         }, {
           "kind" : "shortAnswer",
@@ -429,17 +543,19 @@
           "text" : "A [-spot 1] depends on abstractions, not on [-spot 2].",
           "maxPoints" : 3.0,
           "achievedPoints" : 3.0,
+          "scoringType" : "ALL_OR_NOTHING",
+          "invalid" : false,
           "answered" : true,
           "spots" : [ {
             "spotNumber" : 1,
             "submittedText" : "module",
             "correct" : true,
-            "acceptedSolutions" : [ "module", "class" ]
+            "acceptedSolutions" : [ "module", "class" ],
+            "invalid" : false
           }, {
             "spotNumber" : 2,
-            "submittedText" : "details",
-            "correct" : true,
-            "acceptedSolutions" : [ "details" ]
+            "acceptedSolutions" : [ "details" ],
+            "invalid" : true
           } ]
         }, {
           "kind" : "dragAndDrop",
@@ -447,29 +563,40 @@
           "text" : "Drag each purpose to its pattern.",
           "maxPoints" : 3.0,
           "achievedPoints" : 2.5,
+          "scoringType" : "PROPORTIONAL_WITHOUT_PENALTY",
+          "invalid" : true,
           "answered" : true,
           "dragItems" : [ {
             "number" : 1,
             "text" : "Notify dependents",
-            "picture" : false
+            "picture" : false,
+            "invalid" : false
           }, {
             "number" : 2,
             "text" : "Create objects",
-            "picture" : false
+            "picture" : false,
+            "invalid" : false
           }, {
             "number" : 3,
-            "picture" : true
+            "picture" : true,
+            "invalid" : true
           } ],
           "dropLocations" : [ {
             "number" : 1,
             "placedItem" : 1,
             "correct" : true,
-            "correctItem" : 1
+            "correctItems" : [ 1, 2 ],
+            "invalid" : false
           }, {
             "number" : 2,
             "placedItem" : 3,
             "correct" : false,
-            "correctItem" : 2
+            "correctItems" : [ 2 ],
+            "invalid" : false
+          }, {
+            "number" : 3,
+            "correct" : true,
+            "invalid" : false
           } ]
         } ]
       }
@@ -616,6 +743,19 @@
             } ]
           } ] ]
         } ] ]
+      }, {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "image",
+          "key" : "t0",
+          "alt" : "A small pattern"
+        } ]
+      }, {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "image",
+          "alt" : "Not on this server"
+        } ]
       } ]
     },
     "e20.problem" : {
@@ -665,6 +805,35 @@
         }, {
           "type" : "text",
           "text" : " shell usage."
+        } ]
+      }, {
+        "type" : "list",
+        "ordered" : true,
+        "start" : 1,
+        "items" : [ [ {
+          "type" : "paragraph",
+          "content" : [ {
+            "type" : "task",
+            "name" : "Sort the values",
+            "status" : "FAIL",
+            "passedTests" : 1,
+            "totalTests" : 2
+          } ]
+        } ], [ {
+          "type" : "paragraph",
+          "content" : [ {
+            "type" : "task",
+            "name" : "Handle duplicates",
+            "status" : "SUCCESS",
+            "passedTests" : 1,
+            "totalTests" : 1
+          } ]
+        } ] ]
+      }, {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "image",
+          "key" : "t1"
         } ]
       } ]
     },
@@ -749,12 +918,34 @@
         } ]
       } ]
     },
+    "e50.q0.o3" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Unclear"
+        } ]
+      } ]
+    },
     "e50.q1.text" : {
       "blocks" : [ {
         "type" : "paragraph",
         "content" : [ {
           "type" : "text",
-          "text" : "A [-spot 1] depends on abstractions, not on [-spot 2]."
+          "text" : "A "
+        }, {
+          "type" : "spot",
+          "number" : 1,
+          "text" : "module"
+        }, {
+          "type" : "text",
+          "text" : " depends on abstractions, not on "
+        }, {
+          "type" : "spot",
+          "number" : 2
+        }, {
+          "type" : "text",
+          "text" : "."
         } ]
       } ]
     },
@@ -769,6 +960,9 @@
     }
   },
   "images" : {
-    "e30.diagram" : "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"160\" viewBox=\"0 0 420 160\">\n<rect x=\"10\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"80\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Book</text>\n<line x1=\"10\" y1=\"50\" x2=\"150\" y2=\"50\" stroke=\"#333333\"/>\n<text x=\"20\" y=\"70\" font-family=\"Inter\" font-size=\"12\">title: String</text>\n<rect x=\"270\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"340\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Member</text>\n<line x1=\"150\" y1=\"65\" x2=\"270\" y2=\"65\" stroke=\"#333333\"/>\n<text x=\"210\" y=\"58\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"11\">borrows</text>\n</svg>"
+    "t0" : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAMAAAC/Wk/yAAAABlBMVEX///8+iswoieW+AAAAIElEQVR42mNghAIGKMDJH1WIVyHRCkYVUhR+o+mRKIUA3AUCASp8yuIAAAAASUVORK5CYII=",
+    "e50.q2.picture" : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAMAAAC/Wk/yAAAABlBMVEX///8+iswoieW+AAAAIElEQVR42mNghAIGKMDJH1WIVyHRCkYVUhR+o+mRKIUA3AUCASp8yuIAAAAASUVORK5CYII=",
+    "e30.diagram" : "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"160\" viewBox=\"0 0 420 160\">\n<rect x=\"10\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"80\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Book</text>\n<line x1=\"10\" y1=\"50\" x2=\"150\" y2=\"50\" stroke=\"#333333\"/>\n<text x=\"20\" y=\"70\" font-family=\"Inter\" font-size=\"12\">title: String</text>\n<rect x=\"270\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"340\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Member</text>\n<line x1=\"150\" y1=\"65\" x2=\"270\" y2=\"65\" stroke=\"#333333\"/>\n<text x=\"210\" y=\"58\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"11\">borrows</text>\n</svg>",
+    "t1" : "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"420\" height=\"160\" viewBox=\"0 0 420 160\">\n<rect x=\"10\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"80\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Book</text>\n<line x1=\"10\" y1=\"50\" x2=\"150\" y2=\"50\" stroke=\"#333333\"/>\n<text x=\"20\" y=\"70\" font-family=\"Inter\" font-size=\"12\">title: String</text>\n<rect x=\"270\" y=\"20\" width=\"140\" height=\"90\" fill=\"#ffffff\" stroke=\"#333333\"/>\n<text x=\"340\" y=\"40\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"14\" font-weight=\"bold\">Member</text>\n<line x1=\"150\" y1=\"65\" x2=\"270\" y2=\"65\" stroke=\"#333333\"/>\n<text x=\"210\" y=\"58\" text-anchor=\"middle\" font-family=\"Inter\" font-size=\"11\">borrows</text>\n</svg>"
   }
 }

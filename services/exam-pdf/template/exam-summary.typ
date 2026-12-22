@@ -2,7 +2,8 @@
 //
 // This template reads one file, data.json (the render request), and prints it. It has no text of its own: every label comes
 // from `labels`, every date is already local, and nothing a student or an instructor wrote is ever evaluated as markup or code.
-// Strings are inserted as values (`#x` of a string is text, not markup), and `eval`, `read` and `image` of a path are not used.
+// Strings are inserted as values (`#x` of a string is text, not markup), and `eval` and `read` are not used. The only files it opens besides the request are
+// the pictures that the service wrote next to it, under names the service chose.
 
 #let req = json("data.json")
 #let doc = req.document
@@ -62,6 +63,25 @@
 #let mono = ("Noto Sans Mono", "DejaVu Sans Mono", "Menlo", "Courier New")
 #let sans = ("Inter", "Noto Sans", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Color Emoji", "Helvetica", "Arial")
 
+/// A text of a person with its line breaks.
+#let lines(s) = s.split("\n").map(breakable).join(linebreak())
+
+/// Says what a text or list leaves out. The hash identifies the full content.
+#let omission(truncation, label) = if truncation != none {
+  block(above: 4pt, below: 4pt, text(font: sans, fill: muted, style: "italic", size: 8.5pt)[#label.replace("{0}", str(truncation.omitted)) SHA-256: #breakable(truncation.sha256)])
+}
+
+/// A picture of the request, an SVG document or a file that the service wrote. It is printed at its own size, but not wider than the space it has and not taller than most
+/// of a page. PDF/UA requires the alternative text.
+#let picture(key, alt) = {
+  let entry = images.at(key)
+  let draw(..size) = if type(entry) == str { image(bytes(entry), format: "svg", alt: alt, ..size) } else { image(entry.file, alt: alt, ..size) }
+  box(layout(space => {
+    let natural = measure(draw())
+    draw(width: natural.width * calc.min(1, space.width / natural.width, 20cm / natural.height))
+  }))
+}
+
 #let key-value(rows) = {
   let cells = ()
   for (k, v) in rows {
@@ -86,7 +106,15 @@
     get(n, "content", default: ()).map(render-inline).join()
     if get(n, "destination") != none { text(fill: muted, size: 0.9em)[ (#breakable(n.destination))] }
   }
-  else if k == "image" { text(fill: muted)[\[#t("md.image")#if get(n, "alt") != none [: #breakable(n.alt)]\]] }
+  else if k == "image" {
+    let alt = get(n, "alt", default: t("md.image"))
+    if get(n, "key") != none and n.key in images { picture(n.key, alt) } else { text(fill: muted)[\[#t("md.image")#if get(n, "alt") != none [: #breakable(alt)]\]] }
+  }
+  else if k == "task" {
+    let status = t("task." + n.status).replace("{0}", str(n.passedTests)).replace("{1}", str(n.totalTests))
+    [#strong(breakable(n.name)) #text(size: 0.92em, fill: if n.status == "SUCCESS" { ok-color } else if n.status == "FAIL" { bad-color } else { muted })[(#status)]]
+  }
+  else if k == "spot" { box(stroke: (bottom: 0.7pt + muted), outset: (bottom: 2pt), inset: (x: 3pt))[#text(size: 0.8em, fill: muted)[#str(n.number):] #if get(n, "text") != none { breakable(n.text) } else [–]] }
   else if k == "formula" { text(font: mono, size: 0.92em, fill: luma(40), raw((if n.display { "$$" } else { "$" }) + breakable(n.source) + (if n.display { "$$" } else { "$" }))) }
   else if k == "break" { linebreak() }
   else { none }
@@ -105,7 +133,7 @@
         raw(if l.text == "" { " " } else { l.text }))
     }
     #if get(b, "omittedLines", default: 0) > 0 {
-      text(font: sans, fill: muted, style: "italic")[#t("md.omittedLines").replace("{0}", str(b.omittedLines))]
+      omission((omitted: b.omittedLines, sha256: b.sha256), t("md.omittedLines"))
     }
   ]
 }
@@ -163,7 +191,10 @@
 /// The markdown tree under a key of the request, or nothing.
 #let markdown(key) = {
   let tree = md.at(key, default: none)
-  if tree != none { get(tree, "blocks", default: ()).map(render-block).join() }
+  if tree != none {
+    get(tree, "blocks", default: ()).map(render-block).join()
+    omission(get(tree, "truncation"), t("omitted.characters"))
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -210,6 +241,11 @@
   (t("exam.mode"), t("examMode." + doc.exam.examMode)),
   (t("exam.start"), when(get(doc.exam, "startDate"))),
   (t("exam.end"), when(get(doc.exam, "endDate"))),
+  ..if get(doc.exam, "workingTimeSeconds", default: 0) > 0 { ((t("exam.workingTime"), duration(doc.exam.workingTimeSeconds)),) } else { () },
+  ..if get(doc.exam, "gracePeriodSeconds") != none { ((t("exam.gracePeriod"), str(doc.exam.gracePeriodSeconds) + " s"),) } else { () },
+  ..if get(doc.exam, "studentReviewStartDate") != none or get(doc.exam, "studentReviewEndDate") != none {
+    ((t("exam.review"), when(get(doc.exam, "studentReviewStartDate")) + " – " + when(get(doc.exam, "studentReviewEndDate"))),)
+  } else { () },
 ))
 
 #v(6pt)
@@ -241,11 +277,20 @@
 
 // Result overview
 
+#let grade-key(steps) = table(columns: (1fr, auto, auto), align: (left, right, left), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 4pt),
+  table.header(..(t("gradeKey.col.grade"), t("gradeKey.col.range"), t("gradeKey.col.passing")).map(strong)),
+  ..steps.map(g => (
+    if g.achieved { strong(breakable(g.gradeName) + " (" + t("gradeKey.yours") + ")") } else { breakable(g.gradeName) },
+    num(g.lowerBound) + " % " + (if g.lowerInclusive { "≤" } else { "<" }) + " … " + (if g.upperInclusive { "≤" } else { "<" }) + " " + num(g.upperBound) + " %",
+    if g.passing { t("gradeKey.passing") } else { t("gradeKey.failing") },
+  )).flatten())
+
 #let result = get(doc, "result")
 #if result != none {
   heading(level: 1)[#t("result.title")]
   let summary = ()
   summary.push((t("result.points"), points(get(result, "achievedPoints")) + " / " + points(get(result, "maxPoints"))))
+  if get(result, "maxBonusPoints", default: 0) > 0 { summary.push((t("result.maxBonusPoints"), points(result.maxBonusPoints))) }
   summary.push((t("result.score"), pct(get(result, "achievedScore"))))
   if get(result, "grade") != none { summary.push((t("result.grade"), strong(breakable(result.grade)))) }
   if get(result, "passed") != none { summary.push((t("result.passed"), if result.passed { t("result.passedYes") } else { t("result.passedNo") })) }
@@ -271,56 +316,76 @@
       str(r.position),
       breakable(r.title) + if r.included != "INCLUDED_COMPLETELY" { text(fill: muted, size: 0.9em)[ (#t("included." + r.included))] },
       t("exerciseType." + r.type),
-      points(get(r, "achievedPoints")) + " / " + points(get(r, "maxPoints")),
+      points(get(r, "achievedPoints")) + " / " + points(get(r, "maxPoints")) + if get(r, "bonusPoints", default: 0) > 0 { " (+" + points(r.bonusPoints) + ")" } else { "" },
       pct(get(r, "percentage")),
     )).flatten())
 
   let gradeKey = get(result, "gradeKey", default: ())
   if gradeKey.len() > 0 {
     heading(level: 2)[#t("result.gradeKey")]
-    table(columns: (1fr, auto, auto), align: (left, right, left), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 4pt),
-      table.header(..(t("gradeKey.col.grade"), t("gradeKey.col.range"), t("gradeKey.col.passing")).map(strong)),
-      ..gradeKey.map(g => (
-        if g.achieved { strong(breakable(g.gradeName) + " (" + t("gradeKey.yours") + ")") } else { breakable(g.gradeName) },
-        num(g.lowerBound) + " % " + (if g.lowerInclusive { "≤" } else { "<" }) + " … " + (if g.upperInclusive { "≤" } else { "<" }) + " " + num(g.upperBound) + " %",
-        if g.passing { t("gradeKey.passing") } else { t("gradeKey.failing") },
-      )).flatten())
+    grade-key(gradeKey)
+  }
+  let bonusGradeKey = get(result, "bonusGradeKey", default: ())
+  if bonusGradeKey.len() > 0 {
+    heading(level: 2)[#t("result.bonusGradeKey")]
+    grade-key(bonusGradeKey)
   }
 }
 
 // Exercises
 
-#let feedback-list(items) = {
-  if items.len() > 0 {
-    heading(level: 2)[#t("exercise.feedback")]
-    for f in items {
-      block(width: 100%, inset: (left: 8pt, y: 3pt), stroke: (left: 2pt + (if get(f, "positive", default: none) == true { ok-color } else if get(f, "positive", default: none) == false { bad-color } else { line-color })), above: 6pt, below: 0pt, breakable: false)[
-        #if get(f, "text") != none [#strong(breakable(f.text))]
-        #if get(f, "credits") != none [#h(6pt) #text(fill: muted)[#points(f.credits) #t("exercise.pointsShort")]]
-        #if get(f, "reference") != none [#h(6pt) #text(fill: muted, size: 0.9em)[(#breakable(f.reference))]]
-        #if get(f, "detailText") != none [#linebreak()#breakable(f.detailText)]
-      ]
-    }
+/// What a feedback item is about. The name of a test is missing if the exercise does not show it to students.
+#let feedback-title(f) = {
+  let name = get(f, "text")
+  if f.kind == "REVIEW" { if name != none { breakable(name) } }
+  else {
+    t("feedback.kind." + f.kind)
+    if name != none { [#if f.kind != "TEST" [:] #breakable(name)] }
+    if f.kind == "TEST" and get(f, "positive") != none { " " + if f.positive { t("feedback.passed") } else { t("feedback.failed") } }
   }
 }
 
-/// A drawing, at its own size but not wider than the text and not taller than a page, with the alternative text that PDF/UA requires.
-#let diagram(svg, alt) = layout(size => {
-  let drawing = image(bytes(svg), format: "svg", alt: alt)
-  let natural = measure(drawing)
-  let scale = calc.min(1, size.width / natural.width, 20cm / natural.height)
-  block(width: 100%, breakable: false, stroke: 0.5pt + line-color, inset: 6pt, radius: 2pt, align(center, image(bytes(svg), format: "svg", alt: alt, width: natural.width * scale)))
-})
+#let feedback-number(n) = text(size: 0.85em, weight: "bold", fill: accent)[\[#str(n)\]]
 
-#let answer-text(s) = {
+#let feedback-list(items, omitted) = {
+  if items.len() > 0 {
+    heading(level: 2)[#t("exercise.feedback")]
+    for f in items {
+      let positive = get(f, "positive")
+      block(width: 100%, inset: (left: 8pt, y: 3pt), stroke: (left: 2pt + (if positive == true { ok-color } else if positive == false { bad-color } else { line-color })), above: 6pt, below: 0pt)[
+        #let title = (
+          if get(f, "number") != none { feedback-number(f.number) },
+          if f.kind != "REVIEW" or get(f, "text") != none { strong(feedback-title(f)) },
+          if get(f, "credits") != none { text(fill: muted)[#points(f.credits) #t("exercise.pointsShort")] },
+          if get(f, "reference") != none { text(fill: muted, size: 0.9em)[(#lines(f.reference))] },
+        ).filter(part => part != none)
+        // many comments of assessors have no title, and an empty line in its place looks like a missing text
+        #(title.join(h(8pt)))
+        #if get(f, "detailText") != none [#if title.len() > 0 { linebreak() }#lines(f.detailText)]
+        #omission(get(f, "truncation"), t("omitted.characters"))
+      ]
+    }
+    omission(omitted, t("omitted.feedback"))
+  }
+}
+
+/// A drawing in a frame.
+#let drawing(key, alt) = block(width: 100%, breakable: false, stroke: 0.5pt + line-color, inset: 6pt, radius: 2pt, align(center, picture(key, alt)))
+
+#let answer-block(body) = {
   block(width: 100%, fill: panel, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, breakable: true)[
     #set par(spacing: 0.5em, leading: 0.55em)
-    #for (i, l) in s.split("\n").enumerate() {
-      if i > 0 { linebreak() }
-      breakable(l)
-    }
+    #body
   ]
 }
+
+#let answer-text(s) = answer-block(lines(s))
+
+/// A text answer whose parts are marked with the number of the feedback about them.
+#let answer-segments(segments) = answer-block(segments.map(segment => {
+  let number = get(segment, "feedbackNumber")
+  if number == none { lines(segment.text) } else { [#underline(stroke: 0.7pt + accent, offset: 2pt, lines(segment.text))#feedback-number(number)] }
+}).join())
 
 /// A complaint or a request for more feedback of the student and the answer to it.
 #let complaint-block(c) = {
@@ -341,8 +406,9 @@
   }
 }
 
-#let option-state(selected, correct) = {
-  if correct == none { if selected { t("quiz.selected") } else { "" } }
+#let option-state(selected, correct, invalid) = {
+  if invalid { text(fill: muted)[#t("quiz.invalid")] }
+  else if correct == none { if selected { t("quiz.selected") } else { "" } }
   else if selected and correct { text(fill: ok-color)[#t("quiz.selectedCorrect")] }
   else if selected { text(fill: bad-color)[#t("quiz.selectedWrong")] }
   else if correct { text(fill: ok-color)[#t("quiz.missed")] }
@@ -350,7 +416,8 @@
 }
 
 #let quiz-meta(a, key) = {
-  text(fill: muted)[#points(get(a, "achievedPoints")) / #points(a.maxPoints) #t("exercise.pointsShort")]
+  text(fill: muted)[#points(get(a, "achievedPoints")) / #points(a.maxPoints) #t("exercise.pointsShort")#if get(a, "scoringType") != none [ · #if get(a, "singleChoice", default: false) { t("quiz.singleChoice") } else { t("quiz.scoring." + a.scoringType) }]]
+  if get(a, "invalid", default: false) { block(above: 4pt, below: 2pt, text(fill: bad-color)[#t("quiz.invalidQuestion")]) }
   let hint = markdown(key + ".hint")
   if hint != none { block(above: 4pt, below: 2pt)[#text(fill: muted)[#t("quiz.hint"): ] #hint] }
 }
@@ -358,7 +425,7 @@
 #let render-quiz(ex, sub) = {
   for (i, a) in get(sub, "answers", default: ()).enumerate() {
     let key = "e" + str(ex.exerciseId) + ".q" + str(i)
-    block(width: 100%, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, above: 8pt, below: 0pt, breakable: false)[
+    block(width: 100%, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, above: 8pt, below: 0pt)[
       #strong[#(i + 1). #breakable(a.questionTitle)] #h(8pt) #quiz-meta(a, key)
       #v(3pt)
       #markdown(key + ".text")
@@ -369,28 +436,33 @@
           ..get(a, "options", default: ()).enumerate().map(((j, o)) => (
             text(font: mono)[#if o.selected { "[x]" } else { "[ ]" }],
             markdown(key + ".o" + str(j)),
-            option-state(o.selected, get(o, "correct")),
+            option-state(o.selected, get(o, "correct"), get(o, "invalid", default: false)),
           )).flatten())
       } else if a.kind == "shortAnswer" {
         table(columns: (auto, 1fr, 1fr), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
           table.header(..(t("quiz.col.spot"), t("quiz.col.answer"), t("quiz.col.solutions")).map(strong)),
           ..get(a, "spots", default: ()).map(s => (
             str(s.spotNumber),
-            [#if get(s, "submittedText") != none [#breakable(s.submittedText)] else [#text(fill: muted)[–]] #if get(s, "correct") != none [ #text(fill: if s.correct { ok-color } else { bad-color })[(#if s.correct [#t("quiz.correct")] else [#t("quiz.wrong")])]]],
+            [#if get(s, "submittedText") != none [#breakable(s.submittedText)] else [#text(fill: muted)[–]] #if get(s, "invalid", default: false) [ #text(fill: muted)[(#t("quiz.invalid"))]] else if get(s, "correct") != none [ #text(fill: if s.correct { ok-color } else { bad-color })[(#if s.correct [#t("quiz.correct")] else [#t("quiz.wrong")])]]],
             get(s, "acceptedSolutions", default: ()).map(breakable).join(" / "),
           )).flatten())
       } else if a.kind == "dragAndDrop" {
         let items = get(a, "dragItems", default: ())
+        if key + ".picture" in images { drawing(key + ".picture", t("quiz.pictureAlt") + " " + a.questionTitle) }
         table(columns: (auto, 1fr), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
           table.header(..(t("quiz.col.item"), t("quiz.col.text")).map(strong)),
-          ..items.map(it => (str(it.number), if get(it, "text") != none { breakable(it.text) } else { text(fill: muted)[#t("quiz.pictureItem")] })).flatten())
+          ..items.map(it => (
+            str(it.number),
+            (if get(it, "text") != none { breakable(it.text) } else { text(fill: muted)[#t("quiz.pictureItem")] }) + if get(it, "invalid", default: false) { text(fill: muted)[ (#t("quiz.invalid"))] },
+          )).flatten())
         v(4pt)
-        table(columns: (auto, auto, auto), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
-          table.header(..(t("quiz.col.dropLocation"), t("quiz.col.placed"), t("quiz.col.result")).map(strong)),
+        table(columns: (auto, auto, auto, 1fr), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
+          table.header(..(t("quiz.col.dropLocation"), t("quiz.col.placed"), t("quiz.col.result"), t("quiz.col.correctItems")).map(strong)),
           ..get(a, "dropLocations", default: ()).map(d => (
             str(d.number),
             if get(d, "placedItem") != none { t("quiz.item") + " " + str(d.placedItem) } else { text(fill: muted)[–] },
-            if get(d, "correct") == none { "" } else if d.correct { text(fill: ok-color)[#t("quiz.correct")] } else { text(fill: bad-color)[#t("quiz.wrong") #if get(d, "correctItem") != none [(#t("quiz.item") #d.correctItem)]] },
+            if get(d, "invalid", default: false) { text(fill: muted)[#t("quiz.invalid")] } else if get(d, "correct") == none { "" } else if d.correct { text(fill: ok-color)[#t("quiz.correct")] } else { text(fill: bad-color)[#t("quiz.wrong")] },
+            if get(d, "correct") == none { "" } else if get(d, "correctItems", default: ()).len() == 0 { text(fill: muted)[#t("quiz.staysEmpty")] } else { d.correctItems.map(n => t("quiz.item") + " " + str(n)).join(", ") },
           )).flatten())
       }
       #if get(a, "explanation") != none [
@@ -410,12 +482,15 @@
   if get(ex, "groupTitle") != none { facts.push(breakable(ex.groupTitle)) }
   if get(ex, "difficulty") != none { facts.push(t("difficulty." + ex.difficulty)) }
   facts.push(t("exercise.maxPoints") + ": " + points(get(ex, "maxPoints")) + if get(ex, "bonusPoints", default: 0) > 0 { " (+" + points(ex.bonusPoints) + " " + t("exercise.bonus") + ")" } else { "" })
-  text(fill: muted)[#facts.join("  ·  ")]
-  if get(ex, "achievedPoints") != none {
-    v(2pt)
-    strong[#t("exercise.achieved"): #points(ex.achievedPoints) / #points(get(ex, "maxPoints")) (#pct(get(ex, "percentage")))]
-    if get(ex, "resultCompletedAt") != none { text(fill: muted)[ · #t("exercise.assessed") #when(ex.resultCompletedAt)] }
-  }
+  // the heading, the facts and the points stay on the page of what follows
+  block(sticky: true, {
+    text(fill: muted)[#facts.join("  ·  ")]
+    if get(ex, "achievedPoints") != none {
+      v(2pt)
+      strong[#t("exercise.achieved"): #points(ex.achievedPoints) / #points(get(ex, "maxPoints")) (#pct(get(ex, "percentage")))]
+      if get(ex, "resultCompletedAt") != none { text(fill: muted)[ · #t("exercise.assessed") #when(ex.resultCompletedAt)] }
+    }
+  })
 
   let problem = markdown("e" + str(ex.exerciseId) + ".problem")
   if problem != none {
@@ -428,11 +503,14 @@
     text(fill: muted, style: "italic")[#t("exercise.notSubmitted")]
   } else if sub != none {
     if sub.kind == "text" {
-      answer-text(get(sub, "text", default: ""))
+      if get(sub, "segments", default: ()).len() > 0 { answer-segments(sub.segments) } else { answer-text(get(sub, "text", default: "")) }
+      omission(get(sub, "truncation"), t("omitted.characters"))
       text(fill: muted, size: 8pt)[#str(sub.wordCount) #t("text.words") · #str(sub.characterCount) #t("text.characters")]
     } else if sub.kind == "fileUpload" {
       key-value((
         (t("file.name"), if get(sub, "fileName") != none { breakable(sub.fileName) } else { "–" }),
+        ..if get(sub, "extension") != none { ((t("file.type"), breakable(sub.extension)),) } else { () },
+        (t("file.uploaded"), when(get(sub, "uploadedAt"))),
         (t("file.size"), if get(sub, "sizeBytes") != none { str(sub.sizeBytes) + " B" } else { "–" }),
         (t("file.sha256"), if get(sub, "sha256") != none { raw(sub.sha256) } else { "–" }),
       ))
@@ -440,6 +518,7 @@
     } else if sub.kind == "programming" {
       key-value((
         (t("programming.commit"), if get(sub, "commitHash") != none { raw(sub.commitHash) } else { "–" }),
+        ..if get(sub, "repositoryUri") != none { ((t("programming.repository"), breakable(sub.repositoryUri)),) } else { () },
         (t("programming.submitted"), when(get(sub, "submissionDate"))),
         (t("programming.build"), if sub.buildFailed { t("programming.buildFailed") } else { t("programming.buildOk") }),
         ..if get(sub, "testCaseCount") != none { ((t("programming.tests"), str(get(sub, "passedTestCaseCount", default: 0)) + " / " + str(sub.testCaseCount)),) } else { () },
@@ -447,13 +526,14 @@
       ))
       text(fill: muted, size: 8pt)[#t("programming.note")]
     } else if sub.kind == "modeling" {
-      let drawing = images.at("e" + str(ex.exerciseId) + ".diagram", default: none)
-      if drawing != none {
-        diagram(drawing, t("modeling.diagramAlt") + " " + ex.title)
+      let key = "e" + str(ex.exerciseId) + ".diagram"
+      if key in images {
+        drawing(key, t("modeling.diagramAlt") + " " + ex.title)
       } else {
         text(fill: muted)[#t("modeling.diagramUnavailable")]
       }
       key-value((
+        ..if get(sub, "diagramType") != none { ((t("modeling.type"), t("diagramType." + sub.diagramType)),) } else { () },
         (t("modeling.sha256"), if get(sub, "modelSha256") != none { raw(sub.modelSha256) } else { "–" }),
       ))
       if get(sub, "outline", default: ()).len() > 0 {
@@ -466,12 +546,13 @@
         v(4pt)
         text(fill: muted)[#t("modeling.explanation")]
         answer-text(sub.explanationText)
+        omission(get(sub, "truncation"), t("omitted.characters"))
       }
     } else if sub.kind == "quiz" {
       render-quiz(ex, sub)
     }
   }
 
-  feedback-list(get(ex, "feedback", default: ()))
+  feedback-list(get(ex, "feedback", default: ()), get(ex, "omittedFeedback"))
   complaint-block(get(ex, "complaint"))
 }

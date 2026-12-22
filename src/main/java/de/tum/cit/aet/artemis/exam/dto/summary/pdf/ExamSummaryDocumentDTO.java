@@ -13,11 +13,14 @@ import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryFeedbackKind;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
+import de.tum.cit.aet.artemis.quiz.domain.ScoringType;
 
 /**
  * The renderer-independent document model of the server-rendered exam summary of one student exam.
@@ -61,14 +64,15 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param examMode               real exam or one of the practice modes
      * @param startDate              the visible start of the exam
      * @param endDate                the end of the exam
+     * @param workingTimeSeconds     the regular working time, which the working time of the student can differ from
      * @param gracePeriodSeconds     the grace period after the end of the working time
      * @param studentReviewStartDate the start of the student review period, if set
      * @param studentReviewEndDate   the end of the student review period, if set
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamInfoDTO(long examId, long courseId, String title, @Nullable String moduleNumber, String courseTitle, @Nullable String examiner, ExamMode examMode,
-            @Nullable Instant startDate, @Nullable Instant endDate, @Nullable Integer gracePeriodSeconds, @Nullable Instant studentReviewStartDate,
-            @Nullable Instant studentReviewEndDate) {
+            @Nullable Instant startDate, @Nullable Instant endDate, @Nullable Integer workingTimeSeconds, @Nullable Integer gracePeriodSeconds,
+            @Nullable Instant studentReviewStartDate, @Nullable Instant studentReviewEndDate) {
     }
 
     /**
@@ -101,11 +105,12 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param bonus            the bonus source and its effect, if any
      * @param exercises        one row per exercise
      * @param gradeKey         the grade key, ascending by lower bound
+     * @param bonusGradeKey    the grade key of the exam or course the bonus comes from, empty without a bonus
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ResultOverviewDTO(@Nullable Double maxPoints, @Nullable Double maxBonusPoints, @Nullable Double achievedPoints, @Nullable Double achievedScore,
             @Nullable GradeType gradeType, @Nullable String grade, @Nullable String gradeBeforeBonus, @Nullable Boolean passed, @Nullable BonusResultDTO bonus,
-            List<ExerciseRowDTO> exercises, List<GradeKeyRowDTO> gradeKey) {
+            List<ExerciseRowDTO> exercises, List<GradeKeyRowDTO> gradeKey, List<GradeKeyRowDTO> bonusGradeKey) {
     }
 
     /**
@@ -154,14 +159,15 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param percentage        the achieved percentage, null if results are not visible
      * @param resultCompletedAt when the visible result was completed, null if results are not visible
      * @param feedback          the visible feedback
+     * @param omittedFeedback   the feedback items that are left out because there are too many, null if all are printed
      * @param submission        the type specific content of the submission, null if there is none
      * @param complaint         the complaint or request for more feedback about the visible result with its response, null if there is none
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExerciseSummaryDTO(long exerciseId, int position, @Nullable String groupTitle, String title, ExerciseType type, @Nullable DifficultyLevel difficulty,
             @Nullable Double maxPoints, @Nullable Double bonusPoints, boolean notSubmitted, @Nullable String problemStatement, @Nullable Double achievedPoints,
-            @Nullable Double percentage, @Nullable Instant resultCompletedAt, List<FeedbackSummaryDTO> feedback, @Nullable SubmissionDetailsDTO submission,
-            @Nullable ComplaintSummaryDTO complaint) {
+            @Nullable Double percentage, @Nullable Instant resultCompletedAt, List<FeedbackSummaryDTO> feedback, @Nullable TruncationDTO omittedFeedback,
+            @Nullable SubmissionDetailsDTO submission, @Nullable ComplaintSummaryDTO complaint) {
     }
 
     /**
@@ -180,16 +186,31 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     }
 
     /**
-     * One feedback item as visible to the profile; the visibility rules of the on-screen summary are applied before this is built.
+     * What a document leaves out because the content is longer than the document prints. The hash covers the full content, so that the original can be identified.
      *
-     * @param text       the short text, for example the test case name
-     * @param detailText the feedback text
-     * @param credits    the points of the feedback
-     * @param reference  the reference into the submission, for example a text range
-     * @param positive   whether the feedback is positive, null if the type has no verdict
+     * @param omitted how much is left out, in the unit of the field: characters of a text, or items of a list
+     * @param sha256  the SHA-256 of the full content in hex
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record FeedbackSummaryDTO(@Nullable String text, @Nullable String detailText, @Nullable Double credits, @Nullable String reference, @Nullable Boolean positive) {
+    public record TruncationDTO(int omitted, String sha256) {
+    }
+
+    /**
+     * One feedback item as visible to the profile; the visibility rules of the on-screen summary are applied before this is built.
+     *
+     * @param kind       where the feedback comes from
+     * @param text       the short text, for example the name of the test case, null if the exercise does not show the names to students
+     * @param detailText the feedback text
+     * @param credits    the points of the feedback
+     * @param reference  what the feedback refers to in readable form: a quote of the text, the name of a diagram element, or a file with its lines
+     * @param positive   whether the feedback is positive, null if the type has no verdict
+     * @param number     the number with which the text answer marks the place the feedback refers to, null if it marks none
+     * @param testCaseId the id of the test case, which the tasks of the problem statement refer to
+     * @param truncation what is left out of the feedback text, null if it is complete
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record FeedbackSummaryDTO(ExamSummaryFeedbackKind kind, @Nullable String text, @Nullable String detailText, @Nullable Double credits, @Nullable String reference,
+            @Nullable Boolean positive, @Nullable Integer number, @Nullable Long testCaseId, @Nullable TruncationDTO truncation) {
     }
 
     /** The type specific content of a submission. Every permitted type belongs to one exercise type; {@code kind} names it in the JSON. */
@@ -203,24 +224,38 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     }
 
     /**
-     * @param text           the full submission text with its line breaks
+     * @param text           the submission text with its line breaks
      * @param language       the detected language of the text, if any
-     * @param wordCount      the number of words
-     * @param characterCount the number of characters
+     * @param wordCount      the number of words of the full text
+     * @param characterCount the number of characters of the full text
+     * @param segments       the same text cut into the parts that feedback refers to and the parts between them, empty if no feedback refers to a part
+     * @param truncation     what is left out of the text, null if it is complete
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record TextSubmissionDetailsDTO(@Nullable String text, @Nullable String language, int wordCount, int characterCount) implements SubmissionDetailsDTO {
+    public record TextSubmissionDetailsDTO(@Nullable String text, @Nullable String language, int wordCount, int characterCount, List<TextSegmentDTO> segments,
+            @Nullable TruncationDTO truncation) implements SubmissionDetailsDTO {
+    }
+
+    /**
+     * @param text           a part of the text answer
+     * @param feedbackNumber the number of the feedback that refers to this part, null if none does
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record TextSegmentDTO(String text, @Nullable Integer feedbackNumber) {
     }
 
     /**
      * The uploaded file is not part of the document, only what identifies it.
      *
-     * @param fileName  the name of the uploaded file
-     * @param sizeBytes the size of the stored file, null if it cannot be read
-     * @param sha256    the SHA-256 of the stored file in hex, null if it cannot be read
+     * @param fileName   the name of the uploaded file
+     * @param extension  the extension of the file name in upper case, null if it has none
+     * @param uploadedAt when the student submitted the file
+     * @param sizeBytes  the size of the stored file, null if it cannot be read
+     * @param sha256     the SHA-256 of the stored file in hex, null if it cannot be read
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record FileUploadSubmissionDetailsDTO(@Nullable String fileName, @Nullable Long sizeBytes, @Nullable String sha256) implements SubmissionDetailsDTO {
+    public record FileUploadSubmissionDetailsDTO(@Nullable String fileName, @Nullable String extension, @Nullable Instant uploadedAt, @Nullable Long sizeBytes,
+            @Nullable String sha256) implements SubmissionDetailsDTO {
     }
 
     /**
@@ -240,15 +275,17 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     }
 
     /**
+     * @param diagramType      the type of the diagram, null if the exercise has none
      * @param explanationText  the explanation the student wrote next to the model
      * @param modelSha256      the SHA-256 of the stored model JSON in hex
      * @param modelLength      the number of characters of the stored model JSON
      * @param outline          a short text representation of the model, one line per element and relationship, for the reader who cannot see the diagram
-     * @param outlineTruncated whether the model has more lines than the outline shows
+     * @param outlineTruncated whether the model has more lines than the outline shows; {@code modelSha256} identifies the full model
+     * @param truncation       what is left out of the explanation, null if it is complete
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ModelingSubmissionDetailsDTO(@Nullable String explanationText, @Nullable String modelSha256, int modelLength, List<String> outline, boolean outlineTruncated)
-            implements SubmissionDetailsDTO {
+    public record ModelingSubmissionDetailsDTO(@Nullable DiagramType diagramType, @Nullable String explanationText, @Nullable String modelSha256, int modelLength,
+            List<String> outline, boolean outlineTruncated, @Nullable TruncationDTO truncation) implements SubmissionDetailsDTO {
     }
 
     /**
@@ -272,22 +309,26 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param explanation    the explanation of the solution, only with visible results
      * @param maxPoints      the points of the question
      * @param achievedPoints the points of the answer, only with visible results
+     * @param scoringType    how the points of the question are computed
+     * @param invalid        whether the question was declared invalid, so that it counts as fully correct
      * @param singleChoice   whether exactly one option may be selected
      * @param answered       whether the student answered the question
      * @param options        all options in the order of the question
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record MultipleChoiceAnswerDTO(String questionTitle, @Nullable String text, @Nullable String hint, @Nullable String explanation, double maxPoints,
-            @Nullable Double achievedPoints, boolean singleChoice, boolean answered, List<AnswerOptionDTO> options) implements QuizAnswerDTO {
+            @Nullable Double achievedPoints, @Nullable ScoringType scoringType, boolean invalid, boolean singleChoice, boolean answered, List<AnswerOptionDTO> options)
+            implements QuizAnswerDTO {
     }
 
     /**
      * @param text     the option text as markdown
      * @param selected whether the student selected the option
-     * @param correct  whether the option is correct, only with visible results
+     * @param correct  whether the option is correct, only with visible results and for a valid option
+     * @param invalid  whether the option was declared invalid, so that it does not count, only with visible results
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record AnswerOptionDTO(@Nullable String text, boolean selected, @Nullable Boolean correct) {
+    public record AnswerOptionDTO(@Nullable String text, boolean selected, @Nullable Boolean correct, boolean invalid) {
     }
 
     /**
@@ -297,12 +338,14 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param explanation    the explanation of the solution, only with visible results
      * @param maxPoints      the points of the question
      * @param achievedPoints the points of the answer, only with visible results
+     * @param scoringType    how the points of the question are computed
+     * @param invalid        whether the question was declared invalid, so that it counts as fully correct
      * @param answered       whether the student answered the question
      * @param spots          one entry per spot in the order of the spot numbers
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ShortAnswerAnswerDTO(String questionTitle, @Nullable String text, @Nullable String hint, @Nullable String explanation, double maxPoints,
-            @Nullable Double achievedPoints, boolean answered, List<ShortAnswerSpotDTO> spots) implements QuizAnswerDTO {
+            @Nullable Double achievedPoints, @Nullable ScoringType scoringType, boolean invalid, boolean answered, List<ShortAnswerSpotDTO> spots) implements QuizAnswerDTO {
     }
 
     /**
@@ -310,9 +353,10 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param submittedText     what the student wrote, null if the spot is empty
      * @param correct           whether the text is correct, only with visible results
      * @param acceptedSolutions the accepted solutions of the spot, only with visible results
+     * @param invalid           whether the spot was declared invalid, only with visible results
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ShortAnswerSpotDTO(int spotNumber, @Nullable String submittedText, @Nullable Boolean correct, List<String> acceptedSolutions) {
+    public record ShortAnswerSpotDTO(int spotNumber, @Nullable String submittedText, @Nullable Boolean correct, List<String> acceptedSolutions, boolean invalid) {
     }
 
     /**
@@ -324,31 +368,36 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param explanation    the explanation of the solution, only with visible results
      * @param maxPoints      the points of the question
      * @param achievedPoints the points of the answer, only with visible results
+     * @param scoringType    how the points of the question are computed
+     * @param invalid        whether the question was declared invalid, so that it counts as fully correct
      * @param answered       whether the student answered the question
      * @param dragItems      all drag items, numbered by position
      * @param dropLocations  one entry per drop location, numbered by position
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record DragAndDropAnswerDTO(String questionTitle, @Nullable String text, @Nullable String hint, @Nullable String explanation, double maxPoints,
-            @Nullable Double achievedPoints, boolean answered, List<DragItemDTO> dragItems, List<DropLocationDTO> dropLocations) implements QuizAnswerDTO {
+            @Nullable Double achievedPoints, @Nullable ScoringType scoringType, boolean invalid, boolean answered, List<DragItemDTO> dragItems, List<DropLocationDTO> dropLocations)
+            implements QuizAnswerDTO {
     }
 
     /**
      * @param number  the 1-based position of the item
      * @param text    the text of the item, null for a picture item
      * @param picture whether the item is a picture
+     * @param invalid whether the item was declared invalid, only with visible results
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record DragItemDTO(int number, @Nullable String text, boolean picture) {
+    public record DragItemDTO(int number, @Nullable String text, boolean picture, boolean invalid) {
     }
 
     /**
-     * @param number      the 1-based position of the drop location
-     * @param placedItem  the number of the item the student placed here, null if empty
-     * @param correct     whether the placement is correct, only with visible results
-     * @param correctItem the number of the item that belongs here, only with visible results
+     * @param number       the 1-based position of the drop location, which the picture of the answer shows as well
+     * @param placedItem   the number of the item the student placed here, null if empty
+     * @param correct      whether the placement counts as correct, only with visible results; an invalid location or item always does
+     * @param correctItems the numbers of the items that belong here, only with visible results; empty for a location that has to stay empty
+     * @param invalid      whether the location was declared invalid, only with visible results
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record DropLocationDTO(int number, @Nullable Integer placedItem, @Nullable Boolean correct, @Nullable Integer correctItem) {
+    public record DropLocationDTO(int number, @Nullable Integer placedItem, @Nullable Boolean correct, List<Integer> correctItems, boolean invalid) {
     }
 }

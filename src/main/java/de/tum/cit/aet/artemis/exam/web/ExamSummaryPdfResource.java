@@ -16,8 +16,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
+import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -52,12 +55,14 @@ public class ExamSummaryPdfResource {
      * @param examId        the exam to which the student exam belongs
      * @param studentExamId the student exam to print
      * @param timeZone      the IANA time zone of the reader, in which the timestamps are printed, for example {@code Europe/Berlin}; UTC if omitted
-     * @return the PDF as an attachment
+     * @param language      the language of the document, {@code en} or {@code de}; the language of the current user if omitted
+     * @return the PDF as an attachment, with the content hash that is printed in the document as ETag
      */
     @GetMapping(value = "courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/summary/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     @EnforceAtLeastStudent
+    @LimitRequestsPerMinute(type = RateLimitType.EXAM_SUMMARY_PDF, perUser = true)
     public ResponseEntity<byte[]> getStudentExamSummaryPdf(@PathVariable long courseId, @PathVariable long examId, @PathVariable long studentExamId,
-            @RequestParam(required = false, defaultValue = "UTC") String timeZone) {
+            @RequestParam(required = false, defaultValue = "UTC") String timeZone, @RequestParam(required = false) String language) {
         ZoneId zone;
         try {
             zone = ZoneId.of(timeZone);
@@ -65,9 +70,13 @@ public class ExamSummaryPdfResource {
         catch (DateTimeException invalid) {
             throw new BadRequestAlertException("The time zone is not valid", ENTITY_NAME, "invalidTimeZone");
         }
-        var download = examSummaryPdfService.render(courseId, examId, studentExamId, zone);
+        if (language != null && !Language.isValidShortName(language)) {
+            throw new BadRequestAlertException("The language is not supported", ENTITY_NAME, "invalidLanguage");
+        }
+        var download = examSummaryPdfService.render(courseId, examId, studentExamId, zone, language == null ? null : Language.fromLanguageShortName(language));
         var disposition = ContentDisposition.attachment().filename(download.fileName()).build();
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString()).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
-                .body(download.content());
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString()).cacheControl(CacheControl.noStore())
+                // weak: the hash identifies the content of the document and not its bytes, which contain the time of the export
+                .eTag("W/\"" + download.contentHash() + "\"").contentType(MediaType.APPLICATION_PDF).body(download.content());
     }
 }

@@ -5,10 +5,13 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -24,9 +27,14 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
+import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
+import de.tum.cit.aet.artemis.assessment.repository.TextBlockRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.util.RoundingUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -41,7 +49,6 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.Compla
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExamInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseRowDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseSummaryDTO;
-import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.GradeKeyRowDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MetaDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ResultOverviewDTO;
@@ -49,9 +56,16 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.Studen
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.SubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.service.ExamReadAudience;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
+import de.tum.cit.aet.artemis.exam.service.summary.ExamSummaryFeedbackBuilder.PrintedFeedback;
+import de.tum.cit.aet.artemis.exam.service.summary.ExamSummaryFeedbackBuilder.References;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
+import de.tum.cit.aet.artemis.text.domain.TextBlock;
+import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 /**
  * Assembles the {@link ExamSummaryDocumentDTO} of one student exam from persisted data.
@@ -84,15 +98,32 @@ public class ExamSummaryDocumentService {
 
     private final ComplaintRepository complaintRepository;
 
+    private final BonusRepository bonusRepository;
+
+    private final ProgrammingFeedbackSynthesizerService feedbackSynthesizerService;
+
+    private final TestCaseFeedbackRepository testCaseFeedbackRepository;
+
+    private final LongFeedbackTextRepository longFeedbackTextRepository;
+
+    private final TextBlockRepository textBlockRepository;
+
     private final ExamSummaryHasher hasher;
 
     public ExamSummaryDocumentService(ExamService examService, GradingScaleRepository gradingScaleRepository, ResultRepository resultRepository, ResultService resultService,
-            ComplaintRepository complaintRepository, JsonMapper jsonMapper) {
+            ComplaintRepository complaintRepository, BonusRepository bonusRepository, ProgrammingFeedbackSynthesizerService feedbackSynthesizerService,
+            TestCaseFeedbackRepository testCaseFeedbackRepository, LongFeedbackTextRepository longFeedbackTextRepository, TextBlockRepository textBlockRepository,
+            JsonMapper jsonMapper) {
         this.examService = examService;
         this.gradingScaleRepository = gradingScaleRepository;
         this.resultRepository = resultRepository;
         this.resultService = resultService;
         this.complaintRepository = complaintRepository;
+        this.bonusRepository = bonusRepository;
+        this.feedbackSynthesizerService = feedbackSynthesizerService;
+        this.testCaseFeedbackRepository = testCaseFeedbackRepository;
+        this.longFeedbackTextRepository = longFeedbackTextRepository;
+        this.textBlockRepository = textBlockRepository;
         this.hasher = new ExamSummaryHasher(jsonMapper);
     }
 
@@ -130,7 +161,7 @@ public class ExamSummaryDocumentService {
         var resultOverview = grades == null ? null : buildResultOverview(exam, course, exercises, grades);
         var exerciseSummaries = new ArrayList<ExerciseSummaryDTO>();
         for (int i = 0; i < exercises.size(); i++) {
-            exerciseSummaries.add(buildExercise(i + 1, exercises.get(i), grades, resultsVisible, course));
+            exerciseSummaries.add(buildExercise(i + 1, exercises.get(i), grades, profile, resultsVisible, course));
         }
 
         var meta = new MetaDTO(generatedAt, RENDERER_VERSION, locale.getLanguage(), zone.getId(), profile);
@@ -171,7 +202,7 @@ public class ExamSummaryDocumentService {
 
     private static ExamInfoDTO buildExamInfo(Exam exam, Course course) {
         return new ExamInfoDTO(exam.getId(), course.getId(), exam.getTitle(), exam.getModuleNumber(), exam.getCourseName(), exam.getExaminer(), exam.getExamMode(),
-                toInstant(exam.getStartDate()), toInstant(exam.getEndDate()), exam.getGracePeriod(), toInstant(exam.getExamStudentReviewStart()),
+                toInstant(exam.getStartDate()), toInstant(exam.getEndDate()), exam.getWorkingTime(), exam.getGracePeriod(), toInstant(exam.getExamStudentReviewStart()),
                 toInstant(exam.getExamStudentReviewEnd()));
     }
 
@@ -198,7 +229,15 @@ public class ExamSummaryDocumentService {
         var gradingScale = gradingScaleRepository.findByExamId(exam.getId());
         return new ResultOverviewDTO(grades.maxPoints(), grades.maxBonusPoints(), studentResult.overallPointsAchieved(), studentResult.overallScoreAchieved(), grades.gradeType(),
                 blankToNull(studentResult.overallGrade()), blankToNull(gradeBeforeBonus), studentResult.hasPassed(), studentResult.gradeWithBonus(), rows,
-                gradingScale.map(scale -> buildGradeKey(scale, studentResult.overallGrade())).orElse(List.of()));
+                gradingScale.map(scale -> buildGradeKey(scale, studentResult.overallGrade())).orElse(List.of()), buildBonusGradeKey(exam, studentResult.gradeWithBonus()));
+    }
+
+    private List<GradeKeyRowDTO> buildBonusGradeKey(Exam exam, @Nullable BonusResultDTO bonus) {
+        if (bonus == null) {
+            return List.of();
+        }
+        return bonusRepository.findAllByBonusToExamId(exam.getId()).stream().findFirst().map(source -> buildGradeKey(source.getSourceGradingScale(), bonus.bonusGrade()))
+                .orElse(List.of());
     }
 
     private static List<GradeKeyRowDTO> buildGradeKey(GradingScale gradingScale, @Nullable String studentGrade) {
@@ -208,7 +247,8 @@ public class ExamSummaryDocumentService {
                 .toList();
     }
 
-    private ExerciseSummaryDTO buildExercise(int position, Exercise exercise, @Nullable StudentExamWithGradeDTO grades, boolean resultsVisible, Course course) {
+    private ExerciseSummaryDTO buildExercise(int position, Exercise exercise, @Nullable StudentExamWithGradeDTO grades, ExamSummaryViewProfile profile, boolean resultsVisible,
+            Course course) {
         StudentParticipation participation = exercise.getStudentParticipations().stream().findFirst().orElse(null);
         Submission submission = participation == null ? null : participation.findLatestSubmission().orElse(null);
         boolean notSubmitted = submission == null || !Boolean.TRUE.equals(submission.isSubmitted());
@@ -217,7 +257,7 @@ public class ExamSummaryDocumentService {
         Double percentage = null;
         Instant completedAt = null;
         Result visibleResult = null;
-        List<FeedbackSummaryDTO> feedback = List.of();
+        PrintedFeedback feedback = PrintedFeedback.NONE;
         ComplaintSummaryDTO complaint = null;
         if (resultsVisible && grades != null) {
             achievedPoints = grades.achievedPointsPerExercise() == null ? null : grades.achievedPointsPerExercise().get(exercise.getId());
@@ -226,14 +266,15 @@ public class ExamSummaryDocumentService {
             visibleResult = submission == null ? null : submission.getLatestCompletedResult();
             if (visibleResult != null) {
                 completedAt = toInstant(visibleResult.getCompletionDate());
-                feedback = loadVisibleFeedback(visibleResult);
+                feedback = loadVisibleFeedback(visibleResult, exercise, submission, profile);
                 complaint = loadComplaint(submission);
             }
         }
-        SubmissionDetailsDTO details = notSubmitted ? null : ExamSummarySubmissionDetailsBuilder.build(exercise, participation, submission, visibleResult, resultsVisible);
+        SubmissionDetailsDTO details = notSubmitted ? null
+                : ExamSummarySubmissionDetailsBuilder.build(exercise, participation, submission, visibleResult, resultsVisible, feedback.segments());
         return new ExerciseSummaryDTO(exercise.getId(), position, exercise.getExerciseGroup() == null ? null : exercise.getExerciseGroup().getTitle(), exercise.getTitle(),
                 exercise.getExerciseType(), exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), notSubmitted, exercise.getProblemStatement(),
-                achievedPoints, percentage, completedAt, feedback, details, complaint);
+                achievedPoints, percentage, completedAt, feedback.items(), feedback.omitted(), details, complaint);
     }
 
     /**
@@ -251,17 +292,55 @@ public class ExamSummaryDocumentService {
                 response == null ? null : response.getResponseText(), response == null ? null : toInstant(response.getSubmittedTime()));
     }
 
-    /** The feedback of the result as the {@code results/{id}/details} endpoint delivers it: reloaded with its feedback items and filtered for the current user. */
-    private List<FeedbackSummaryDTO> loadVisibleFeedback(Result maskedResult) {
+    /**
+     * The feedback of the result as the {@code results/{id}/details} endpoint delivers it: reloaded with its feedback items, completed by the automatic feedback of programming
+     * exercises, and filtered for the student. The instructor copy is written without a current user for the archive, and an instructor sees every item.
+     */
+    private PrintedFeedback loadVisibleFeedback(Result maskedResult, Exercise exercise, Submission submission, ExamSummaryViewProfile profile) {
         Result result = resultRepository.findByIdWithEagerFeedbacksElseThrow(maskedResult.getId());
         if (result.getCompletionDate() == null) {
-            return List.of();
+            return PrintedFeedback.NONE;
         }
-        return resultService.filterFeedbackForClient(result).stream().map(ExamSummaryDocumentService::toFeedbackSummary).toList();
+        feedbackSynthesizerService.attachSynthesizedFeedback(result);
+        boolean instructorCopy = profile == ExamSummaryViewProfile.INSTRUCTOR;
+        List<Feedback> feedbacks = instructorCopy ? List.copyOf(result.getFeedbacks()) : resultService.filterFeedbackForClient(result);
+        if (feedbacks.isEmpty()) {
+            return PrintedFeedback.NONE;
+        }
+
+        boolean hasReferences = feedbacks.stream().anyMatch(feedback -> feedback.getReference() != null);
+        Map<String, TextBlock> textBlocks = hasReferences && submission instanceof TextSubmission
+                ? textBlockRepository.findAllBySubmissionId(submission.getId()).stream().collect(Collectors.toMap(TextBlock::getId, Function.identity()))
+                : Map.of();
+        Map<String, String> elementNames = hasReferences && submission instanceof ModelingSubmission modelingSubmission
+                ? ExamSummaryModelOutline.of(modelingSubmission.getModel()).names()
+                : Map.of();
+        String answerText = submission instanceof TextSubmission textSubmission
+                ? ExamSummaryTextLimiter.limit(textSubmission.getText(), ExamSummaryTextLimiter.MAX_ANSWER_LENGTH).text()
+                : null;
+        // the client hides the names of the tests and the rules of the code analysis in the same way
+        boolean showTestDetails = instructorCopy
+                || (exercise instanceof ProgrammingExercise programmingExercise && Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents()));
+        return ExamSummaryFeedbackBuilder.build(feedbacks, new References(loadLongTexts(result, feedbacks), textBlocks, elementNames, showTestDetails), answerText);
     }
 
-    private static FeedbackSummaryDTO toFeedbackSummary(Feedback feedback) {
-        return new FeedbackSummaryDTO(feedback.getText(), feedback.getDetailText(), feedback.getCredits(), feedback.getReference(), feedback.isPositive());
+    /** The full texts of the feedback items that carry only a preview, by feedback id. The texts of test cases are stored in another table than those of assessors. */
+    private Map<Long, String> loadLongTexts(Result result, List<Feedback> feedbacks) {
+        var longFeedbacks = feedbacks.stream().filter(feedback -> feedback.getHasLongFeedbackText() && feedback.getId() != null).map(Feedback::getId).collect(Collectors.toSet());
+        var texts = new HashMap<Long, String>();
+        List<Long> storedIds = longFeedbacks.stream().filter(id -> !ProgrammingFeedbackSynthesizerService.isSyntheticId(id)).toList();
+        if (!storedIds.isEmpty()) {
+            longFeedbackTextRepository.findByFeedbackIds(storedIds).forEach(text -> texts.put(text.getFeedback().getId(), text.getText()));
+        }
+        if (storedIds.size() < longFeedbacks.size()) {
+            for (var testCaseFeedback : testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(result.getId())) {
+                long id = ProgrammingFeedbackSynthesizerService.syntheticTestCaseId(testCaseFeedback.getId());
+                if (longFeedbacks.contains(id)) {
+                    texts.put(id, testCaseFeedback.getMessageText());
+                }
+            }
+        }
+        return texts;
     }
 
     @Nullable
