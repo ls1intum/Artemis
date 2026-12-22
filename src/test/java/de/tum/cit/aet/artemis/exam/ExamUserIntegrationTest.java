@@ -1007,6 +1007,13 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         request.getList(searchUrl(course1.getId(), exam1.getId()), HttpStatus.FORBIDDEN, UserForRegistrationDTO.class, searchParams(TEST_PREFIX + "student", 0, 10));
     }
 
+    @ParameterizedTest
+    @CsvSource({ "-1,10", "0,0", "0,201", "100001,10", "2147483647,200" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void registrationSearchRejectsInvalidPagination(int page, int size) throws Exception {
+        request.getList(searchUrl(course1.getId(), exam1.getId()), HttpStatus.BAD_REQUEST, UserForRegistrationDTO.class, searchParams(TEST_PREFIX + "student", page, size));
+    }
+
     private String searchUrl(long courseId, long examId) {
         return "/api/exam/courses/" + courseId + "/exams/" + examId + "/students/search";
     }
