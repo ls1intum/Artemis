@@ -78,7 +78,7 @@ class OpenApiSpecificationTest {
     void fileUploadSearchDocumentsWhatTheServerAccepts() {
         List<String> parameters = new ArrayList<>();
         specification.path("paths").path(FILE_UPLOAD_SEARCH).path("get").path("parameters").forEach(parameter -> {
-            JsonNode schema = parameter.path("schema");
+            JsonNode schema = resolveReference(parameter.path("schema"));
             List<String> enumValues = new ArrayList<>();
             schema.path("enum").forEach(value -> enumValues.add(value.asString()));
             parameters.add(parameter.path("name").asString() + " required=" + parameter.path("required").asBoolean(false) + " type=" + schema.path("type").asString() + " minimum="
@@ -121,6 +121,17 @@ class OpenApiSpecificationTest {
         List<String> required = new ArrayList<>();
         schema.path("required").forEach(name -> required.add(name.asString()));
         assertThat(required).containsExactlyInAnyOrder("submission", "file");
+    }
+
+    /**
+     * An enum parameter refers to its shared schema, so follow the reference to read its type and values.
+     */
+    private static JsonNode resolveReference(JsonNode schema) {
+        String reference = schema.path("$ref").asString("");
+        if (reference.isEmpty()) {
+            return schema;
+        }
+        return specification.path("components").path("schemas").path(reference.substring(reference.lastIndexOf('/') + 1));
     }
 
     private static List<String> operationsWithPrefix(String prefix) {
