@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.course.domain.CourseOperationType;
 import de.tum.cit.aet.artemis.course.service.CourseOperationClaim;
 import de.tum.cit.aet.artemis.course.service.CourseOperationProgressService;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
+import de.tum.cit.aet.artemis.exam.api.ExamSummaryPdfApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
@@ -94,6 +95,8 @@ public class CourseExamExportService {
 
     private final WebsocketMessagingService websocketMessagingService;
 
+    private final Optional<ExamSummaryPdfApi> examSummaryPdfApi;
+
     private final CourseStudentDataExportService courseStudentDataExportService;
 
     private final CourseOperationProgressService progressService;
@@ -103,8 +106,8 @@ public class CourseExamExportService {
     public CourseExamExportService(ProgrammingExerciseExportService programmingExerciseExportService, ZipFileService zipFileService, FileService fileService,
             Optional<TextSubmissionExportApi> textSubmissionExportApi, Optional<FileSubmissionExportApi> fileSubmissionExportApi,
             Optional<ModelingSubmissionExportApi> modelingSubmissionExportApi, QuizExerciseWithSubmissionsExportService quizExerciseWithSubmissionsExportService,
-            WebsocketMessagingService websocketMessagingService, Optional<ExamRepositoryApi> examRepositoryApi, CourseStudentDataExportService courseStudentDataExportService,
-            CourseOperationProgressService progressService, JsonMapper objectMapper) {
+            WebsocketMessagingService websocketMessagingService, Optional<ExamRepositoryApi> examRepositoryApi, Optional<ExamSummaryPdfApi> examSummaryPdfApi,
+            CourseStudentDataExportService courseStudentDataExportService, CourseOperationProgressService progressService, JsonMapper objectMapper) {
         this.programmingExerciseExportService = programmingExerciseExportService;
         this.zipFileService = zipFileService;
         this.fileSubmissionExportApi = fileSubmissionExportApi;
@@ -114,6 +117,7 @@ public class CourseExamExportService {
         this.quizExerciseWithSubmissionsExportService = quizExerciseWithSubmissionsExportService;
         this.websocketMessagingService = websocketMessagingService;
         this.examRepositoryApi = examRepositoryApi;
+        this.examSummaryPdfApi = examSummaryPdfApi;
         this.courseStudentDataExportService = courseStudentDataExportService;
         this.progressService = progressService;
         this.objectMapper = objectMapper;
@@ -312,6 +316,7 @@ public class CourseExamExportService {
         notifyUserAboutExerciseExportState(notificationTopic, CourseExamExportState.RUNNING, List.of("Preparing to export exam exercises..."), null);
         var exercises = api.findAllExercisesWithDetailsByExamId(exam.getId());
         List<Path> exportedExercises = exportExercises(notificationTopic, exercises, tempExamsDir, 0, exercises.size(), exportErrors, reportData);
+        exportStudentExamSummaries(notificationTopic, exam, tempExamsDir, exportErrors);
 
         // Write report and error file
         try {
@@ -474,12 +479,20 @@ public class CourseExamExportService {
             Files.createDirectory(examDir);
 
             // We retrieve every exercise from each exercise group and flatten the list.
-            return exportExercises(notificationTopic, examExercises, examDir, progress, totalExerciseCount, exportErrors, reportData);
+            List<Path> exportedExercises = exportExercises(notificationTopic, examExercises, examDir, progress, totalExerciseCount, exportErrors, reportData);
+            exportStudentExamSummaries(notificationTopic, exam, examDir, exportErrors);
+            return exportedExercises;
         }
         catch (IOException e) {
             logMessageAndAppendToList("Failed to create exam directory " + examDir + ".", exportErrors, e);
             return List.of();
         }
+    }
+
+    /** Adds the summaries of the student exams as PDFs to the directory of the exam, if this server has an exam PDF renderer. */
+    private void exportStudentExamSummaries(WebsocketDestination notificationTopic, Exam exam, Path examDir, List<String> exportErrors) {
+        examSummaryPdfApi.ifPresent(api -> api.writeSummaries(exam, examDir, exportErrors,
+                message -> notifyUserAboutExerciseExportState(notificationTopic, CourseExamExportState.RUNNING, List.of(message), null)));
     }
 
     /**

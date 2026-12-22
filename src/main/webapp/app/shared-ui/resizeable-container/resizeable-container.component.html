@@ -1,4 +1,4 @@
-<div class="resizable-container" [style.display]="isBeingPrinted() ? 'block' : 'flex'">
+<div class="resizable-container flex">
     <!--region LEFT SIDE-->
     <div
         class="left rounded-[0.15rem] bg-surface-raised"
@@ -39,13 +39,7 @@
                 <fa-icon [icon]="faChevronLeft" />
             </div>
         } @else {
-            <div
-                class="expanded right"
-                jhiResizable
-                [resizableEdges]="{ left: '.draggable-left' }"
-                [resizableConstraints]="{ minWidth: 215, maxWidth: 1500 }"
-                [style.width]="isBeingPrinted() ? 'fit-content' : '30vw'"
-            >
+            <div class="expanded right" jhiResizable [resizableEdges]="{ left: '.draggable-left' }" [resizableConstraints]="{ minWidth: 215, maxWidth: 1500 }" style="width: 30vw">
                 <div class="draggable-left panel-divider-x" data-testid="resizeable-container-divider"></div>
                 <div class="pane flex flex-col rounded-[0.15rem] border border-(--border-color) bg-surface-raised" data-testid="resizeable-container-right">
                     <div

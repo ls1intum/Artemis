@@ -23,21 +23,30 @@ logging:
         tech.jhipster: INFO
         org.springframework.web.socket.config: INFO
         liquibase: INFO
-        de.jplag.Submission: ERROR
-        de.jplag.logging: WARN
-        de.jplag.reporting: WARN
     logback:
         rollingpolicy:
             max-history: 90
             total-size-cap: "10GB"
 
 artemis:
+    plantuml:
+        url: http://localhost:8079
+    jplag:
+        # Empty selects by the distributed data provider: Local runs the installed engine on this host, Redis sends jobs to JPlag workers.
+        # Set "embedded" to run the installed engine on a core node that uses Redis.
+        mode: ${JPLAG_MODE:}
+        # The unpacked artemis-jplag.zip of the same release. Only read in embedded mode.
+        engine-path: ${JPLAG_ENGINE_PATH:artemis-jplag}
+        engine-max-heap: ${JPLAG_ENGINE_MAX_HEAP:2g}
+        timeout: ${JPLAG_TIMEOUT_SECONDS:3600}s
+        # Across all cores using this store. Includes uploads, waiting jobs and results pending download.
+        max-in-flight: ${JPLAG_MAX_IN_FLIGHT:2}
     cache:
         time-to-live-seconds: 3600
     course-home:
         ai:
             enabled: false
-    version: #project.version#
+    version: "#project.version#"
     file-upload-path: uploads
     feedback:
         max-feedback-length: 20000  # Maximum length for feedback text before truncation
@@ -190,6 +199,17 @@ artemis:
             max-participations-per-run: 5000
             page-size: 200
             max-window-days: 31
+
+    # Metis asks students comprehension questions about their own solution after the due date of a programming exercise
+    metis:
+        enabled: false
+
+    # The sandbox lets instructors switch the Ares security policy of a Java exercise on and off in the advanced mode of the exercise settings
+    sandbox:
+        enabled: true
+        # Ares versions instructors can pin, comma-separated, in addition to the version the Java templates use, which is always selectable.
+        # Versions older than 2.2.1 are ignored, and the versions are shown newest first. Only list published versions, otherwise the builds fail.
+        # supported-versions: 2.2.1
 
     weaviate:
         enabled: false

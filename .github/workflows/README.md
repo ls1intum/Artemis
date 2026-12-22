@@ -422,6 +422,7 @@ reports link to the full workflow logs, which retain every finding. Transient ex
 `ci-build.yml` builds the server and client once, in `build-war`, and every Docker image packages that `.war`
 through the Dockerfile's `external_builder` stage instead of building the application inside the image:
 
+- `exam-pdf` tests and builds the exam PDF renderer (`ci-exam-pdf.yml`) and publishes it with the tag of the commit, except for forks. E2E and test servers pull that tag.
 - `docker-pr` pushes an amd64 image per role for internal pull requests (`pr-<number>`, `sha-<commit>`), which E2E and test
   server deployments pull.
 - When the build runs for any other event (a push, a merge group, a release or a manual run), `docker-release-platform`

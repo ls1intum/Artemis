@@ -136,6 +136,24 @@ class LocalVCPushProcessingServiceTest {
     }
 
     @Test
+    void processingATestsCommitAgainReusesItsSubmissionThatHasNoResultYet() {
+        Repository repository = mock(Repository.class);
+        SolutionProgrammingExerciseParticipation solutionParticipation = new SolutionProgrammingExerciseParticipation();
+        solutionParticipation.setId(7L);
+        String projectKey = testExercise.getProjectKey();
+        when(repository.getDirectory()).thenReturn(Path.of("/tmp/test-repos", projectKey, projectKey.toLowerCase(java.util.Locale.ROOT) + "-tests.git").toFile());
+        // An earlier processing of the commit saved this submission and failed before the build was triggered.
+        ProgrammingSubmission unbuilt = new ProgrammingSubmission();
+        when(programmingSubmissionService.findTestSubmissionWithoutResult(7L, "commit-hash")).thenReturn(Optional.of(unbuilt));
+
+        pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solutionParticipation));
+
+        verify(programmingSubmissionService, never()).createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), "commit-hash");
+        verify(programmingSubmissionMessagingService).notifyUserAboutSubmission(unbuilt, testExercise.getId());
+        verify(ciTriggerService).triggerBuild(solutionParticipation, "commit-hash", RepositoryType.TESTS);
+    }
+
+    @Test
     void claimProgrammingExerciseMutationClaimsVersionableStaffRepository() {
         Repository repository = mock(Repository.class);
         Path repositoryPath = Path.of("/tmp/test-repos", testExercise.getProjectKey(), testExercise.getProjectKey().toLowerCase(java.util.Locale.ROOT) + "-exercise.git");
