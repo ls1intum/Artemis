@@ -31,7 +31,7 @@
     @if (programmingExercise().programmingLanguage && programmingExerciseCreationConfig().projectTypes?.length && programmingExerciseCreationConfig().modePickerOptions) {
         <div class="mb-4 mt-2">
             @if (isEditFieldDisplayedRecord().projectType) {
-                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.projectType" for="field_projectType"> </label>
+                <label class="block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.projectType" for="field_projectType"> </label>
                 <ng-template #projectTypeOption let-item>
                     <span data-testid="picker-option">{{ item.label }}</span>
                 </ng-template>
