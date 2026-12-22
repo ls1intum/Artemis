@@ -36,8 +36,8 @@ contribution.
    and automated review bots can run. Pending CI, reviews or test-server validation are not reasons to
    keep completed work in draft. The title follows the
    [pull request naming conventions](https://docs.artemis.tum.de/developer/development-process#pr-naming-conventions),
-   because it becomes part of the release notes. Fill in the template, including the steps for testing,
-   check completed author tasks and remove inapplicable tasks and empty sections. Set the PR milestone
+   because it becomes part of the release notes. Adapt the template to your change: include the steps for
+   testing, add only the tasks and sections that apply, and check completed tasks. Set the PR milestone
    to the intended release and verify the `ready for review` label. Pending validation tasks stay open until
    verified and must be completed before merge. Follow
    [PR readiness](https://docs.artemis.tum.de/developer/development-process#pull-request-readiness).

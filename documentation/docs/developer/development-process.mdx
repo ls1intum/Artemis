@@ -162,14 +162,19 @@ apply to human developers and coding agents alike, including small fixes and doc
 #### Prepare the Description and Checklist
 
 Use the [PR template](https://github.com/ls1intum/Artemis/blob/develop/.github/PULL_REQUEST_TEMPLATE.md).
-Explain the problem and solution, link the related issue when applicable, and provide reproducible testing
-steps and evidence of checks run. Replace example text and remove empty or irrelevant sections.
+It is a starting point, not a fixed form: adapt it to the change. Explain the problem and solution, link the related
+issue when applicable, and provide reproducible testing steps and evidence of checks run. Replace example text and
+remove empty or irrelevant sections.
 
-Before requesting review, go through every item in the author **Checklist**:
+The **Checklist** contains only one task that applies to every PR. A comment in the template lists further tasks and
+sections, and when to add them, for example a performance task only if database queries or REST calls change. Write each
+task for this change and name what you checked.
+
+Before requesting review, go through the **Checklist**:
 
 - Check completed, applicable tasks with `- [x]` only after actually doing the work.
-- Delete tasks that do not apply, along with sections that become empty. For example, remove client tasks
-  and UI screenshots for a documentation-only change. Explain an omission if its applicability is unclear.
+- Add every task from the comment that applies and leave out the rest. For example, a documentation-only change has no
+  performance or UI tasks and no screenshots. Explain an omission if its applicability is unclear.
 - Keep unfinished, applicable tasks unchecked, including CI and validation that will finish during review.
   Do not delete an applicable task merely to make the checklist appear complete. Draft status depends on
   whether the implementation is finished, not on whether every validation task is complete.

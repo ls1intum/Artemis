@@ -1,7 +1,8 @@
-<!-- Follow https://docs.artemis.tum.de/developer/development-process#pull-request-readiness -->
-<!-- Check completed tasks with [x], leave pending validation unchecked, delete tasks and sections that do not apply, and replace example text. -->
-<!-- Use drafts only for unfinished implementations. Open completed work as non-draft so full CI and review bots run. -->
-<!-- Set the PR milestone and the "ready for review" label. Replace it with "ready to merge" once all merge requirements hold. -->
+<!--
+This template is a starting point, not a form. Write the description for this change and keep it as short as the change allows.
+Delete everything that does not help the reviewers of this PR. See https://docs.artemis.tum.de/developer/development-process#pull-request-readiness
+Use drafts only for unfinished implementations. Set the PR milestone and the "ready for review" label.
+-->
 
 ### Summary
 <!-- One or two sentences that a user of Artemis understands. -->
@@ -24,27 +25,21 @@
 
 ### Checklist
 - [ ] I read the complete diff, can explain every part of it, and removed everything the scope does not need.
-- [ ] I tested the changes with all affected user roles, including exam mode if it is affected, and describe the evidence below.
-- [ ] I followed the [guidelines](https://docs.artemis.tum.de/developer/guidelines/) and added meaningful automated tests.
-- [ ] Security: new or changed endpoints and routes check the roles and the ids of the request, and tests cover a refused request ([security guideline](https://docs.artemis.tum.de/developer/guidelines/security)).
-- [ ] Performance: database and REST calls stay fast and load only the needed data in courses with more than 2000 students ([performance guideline](https://docs.artemis.tum.de/developer/guidelines/performance)).
-- [ ] UI: I translated new texts into English and German, checked the light and the dark theme, and added screenshots.
-- [ ] I updated the affected [documentation](https://docs.artemis.tum.de/developer/guidelines/documentation#keeping-the-documentation-up-to-date).
-- [ ] High-risk change: a second person tested it on a test server. <!-- Not required for Artemis maintainers -->
+<!--
+Add a task only if the diff touches its area. Write it for this change and name what you checked,
+for example "The new course query loads only the ids; checked with 2000 students" instead of "Performance is good".
+- Production code: automated tests cover the change. Also add a level 3 heading "Test Coverage" at the end; CI fills it in.
+- User-visible behavior: tested with the affected user roles, including exam mode if it is affected.
+- New or changed endpoints or routes: roles and ids are checked, and tests cover a refused request.
+  https://docs.artemis.tum.de/developer/guidelines/security
+- Database queries or REST calls: fast in courses with more than 2000 students.
+  https://docs.artemis.tum.de/developer/guidelines/performance
+- UI: texts in English and German, light and dark theme. Also add a "Screenshots" section with before and after.
+- Behavior that is documented: documentation updated.
+- High-risk change by an author who is not an Artemis maintainer: a second person tested it on a test server.
+-->
 
 ### Steps for Testing
-<!-- Steps that others can repeat. State where you tested (locally or on which test server) and what you saw. -->
-Prerequisites:
-- 1 Instructor
-- 1 Student
+<!-- Steps that others can repeat, with the required users and data. For changes without behavior, say how to check them. -->
 
-1. Log in to Artemis
-2. ...
-
-**Evidence:**
-
-### Test Coverage
-<!-- CI fills in this section. Changed files should have a line coverage above 90% with meaningful assertions. -->
-
-### Screenshots
-<!-- Before and after. Remove this section if the UI did not change. -->
+**Evidence:** <!-- Where did you test (locally or on which test server), and what did you see? Which checks did you run? -->

@@ -14,6 +14,9 @@ linked issue or in the PR description. Judge the change against it:
 - Does it add locks, transactions, retries, constraints, migrations or recovery scripts that the contract
   does not name? Ask why they are needed before reviewing their details.
 
+Check that the PR description fits the change. Mention in the review summary if a task or evidence is missing for an
+area the diff touches, or if the description contains generic tasks for areas it does not touch.
+
 ## What may block a PR
 
 Request changes or open a review thread only if all three statements are true:

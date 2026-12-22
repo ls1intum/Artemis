@@ -155,12 +155,13 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 ## Commits and pull requests
 
 - Target `develop`; rebase to reduce noise. Follow `.github/CONTRIBUTING.md` and the guidelines in
-  `documentation/docs/developer/guidelines/`. Use `.github/PULL_REQUEST_TEMPLATE.md`, including
-  the problem and solution, linked issue or scope contract, checks run, screenshots for UI changes
-  and documentation updates when relevant.
+  `documentation/docs/developer/guidelines/`. Start from `.github/PULL_REQUEST_TEMPLATE.md`,
+  but write the description for this change: problem, solution, linked issue or scope contract, and checks run.
+  Add a task or section only if the diff touches its area, and name what you checked instead of a generic
+  sentence. A documentation PR has no performance, security or UI tasks.
 - Before creating or updating a PR, follow [PR readiness](documentation/docs/developer/development-process.mdx#pull-request-readiness).
-  Check completed author tasks with `[x]`, leave pending validation unchecked, and remove only inapplicable
-  tasks and empty sections. Never claim tests or reviews that were not performed.
+  Check completed author tasks with `[x]`, leave pending validation unchecked, and do not omit a task that
+  applies. Never claim tests or reviews that were not performed.
 - Use drafts only for unfinished implementations. Open completed work as non-draft or mark it ready for
   review immediately so full CI and review bots run. Pending CI, reviews or test-server validation do not
   require draft status; required checks and applicable reviews must still pass before merge.
