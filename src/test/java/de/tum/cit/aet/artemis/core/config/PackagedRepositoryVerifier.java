@@ -16,11 +16,13 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.classreading.SimpleMetadataReaderFactory;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactoryBean;
 import org.springframework.data.ldap.repository.LdapRepository;
 import org.springframework.data.repository.NoRepositoryBean;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.RepositoryDefinition;
 import org.springframework.data.repository.core.support.RepositoryFactoryInformation;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -82,13 +84,16 @@ public class PackagedRepositoryVerifier {
             }
         };
         var repository = new AssignableTypeFilter(Repository.class);
+        var definition = new AnnotationTypeFilter(RepositoryDefinition.class);
+        var noRepositoryBean = new AnnotationTypeFilter(NoRepositoryBean.class);
         var ldap = new AssignableTypeFilter(LdapRepository.class);
         Set<String> expected = new HashSet<>();
         try (var paths = Files.walk(classes)) {
             for (Path path : paths.filter(p -> p.toString().endsWith(".class")).toList()) {
                 var reader = readers.getMetadataReader(new FileSystemResource(path));
                 var metadata = reader.getAnnotationMetadata();
-                if (metadata.isInterface() && !metadata.hasAnnotation(NoRepositoryBean.class.getName()) && repository.match(reader, readers) && !ldap.match(reader, readers)) {
+                if (metadata.isInterface() && !noRepositoryBean.match(reader, readers) && (repository.match(reader, readers) || definition.match(reader, readers))
+                        && !ldap.match(reader, readers)) {
                     expected.add(metadata.getClassName());
                 }
             }
