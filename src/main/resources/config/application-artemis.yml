@@ -164,6 +164,7 @@ artemis:
     conversion-service-url: http://localhost:8080
   exam-pdf:
     url: http://localhost:8078
+    # archive-time-zone: Europe/Berlin  # The time zone of the timestamps in the PDFs of exam archives, UTC by default
   hyperion:
     enabled: false  # Set this to true to enable the hyperion service on startup; it requires the presets below (see artemis.llm).
     # llm-presets:                  # Every task needs a preset; a task without its own key uses default.
