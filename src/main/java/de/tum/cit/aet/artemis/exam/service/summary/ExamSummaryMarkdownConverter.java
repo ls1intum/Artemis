@@ -385,7 +385,8 @@ final class ExamSummaryMarkdownConverter {
                 case Link link -> inlines.add(new LinkDTO(printableDestination(link.getDestination()), inlinesOf(link, depth + 1)));
                 case Image image -> inlines.add(new ImageDTO(context.pictures().markdownImage(image.getDestination()), altTextOf(image)));
                 case HtmlInline html -> inlines.addAll(textWithFormulas(html.getLiteral()));
-                case SoftLineBreak ignored -> inlines.add(new TextDTO(" "));
+                // the client prints every line of a short answer question as a line of its own
+                case SoftLineBreak ignored -> inlines.add(context.spots() == null ? new TextDTO(" ") : new LineBreakDTO());
                 case HardLineBreak ignored -> inlines.add(new LineBreakDTO());
                 default -> {
                     // an unknown inline node has nothing printable

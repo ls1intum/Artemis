@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.Formul
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.HeadingDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ImageDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.InlineDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.LineBreakDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.LinkDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ListDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ParagraphDTO;
@@ -242,6 +243,14 @@ class ExamSummaryMarkdownConverterTest {
 
         assertThat(plain(contentOfFirstParagraph(blocks))).isEqualTo("Write [task][Name](test) like this:");
         assertThat(((CodeBlockDTO) blocks.get(1)).lines().getFirst().text()).isEqualTo("[task][Name](test)");
+    }
+
+    @Test
+    void convert_linesOfAShortAnswerQuestion_stayLines() {
+        var shortAnswer = new ExamSummaryMarkdownContext(ExamSummaryPictures.NONE, null, new HashMap<>());
+
+        assertThat(contentOfFirstParagraph(convert("first\nsecond", shortAnswer))).containsExactly(new TextDTO("first"), new LineBreakDTO(), new TextDTO("second"));
+        assertThat(contentOfFirstParagraph(convert("first\nsecond"))).doesNotContain(new LineBreakDTO());
     }
 
     @Test

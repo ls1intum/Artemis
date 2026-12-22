@@ -54,3 +54,33 @@ func TestTheHeaderOfAnExerciseStaysWithItsContent(t *testing.T) {
 		}
 	}
 }
+
+// Before the results are published, a quiz has no columns about results, because they would be empty.
+func TestAQuizWithoutEvaluationHasNoResultColumns(t *testing.T) {
+	columns := []string{"Accepted solutions", "Correct items"}
+	published := layoutOf(t, func(map[string]any) {})
+	unpublished := layoutOf(t, func(document map[string]any) {
+		for _, exercise := range document["exercises"].([]any) {
+			submission, _ := exercise.(map[string]any)["submission"].(map[string]any)
+			answers, _ := submission["answers"].([]any)
+			for _, answer := range answers {
+				for _, parts := range []string{"options", "spots", "dropLocations"} {
+					list, _ := answer.(map[string]any)[parts].([]any)
+					for _, part := range list {
+						for _, field := range []string{"correct", "invalid", "acceptedSolutions", "correctItems"} {
+							delete(part.(map[string]any), field)
+						}
+					}
+				}
+			}
+		}
+	})
+	for _, column := range columns {
+		if !strings.Contains(published, column) {
+			t.Errorf("the published quiz has no column %q", column)
+		}
+		if strings.Contains(unpublished, column) {
+			t.Errorf("the unpublished quiz has the column %q", column)
+		}
+	}
+}

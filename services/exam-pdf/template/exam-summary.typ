@@ -233,6 +233,8 @@
       counter(page).display("1 / 1", both: true))
   },
 )
+// Typst prints code at 80 % of the text size. The sizes in this template are the final ones.
+#show raw: set text(size: 1.25em)
 #show heading.where(level: 1): set text(size: 14pt)
 #show heading.where(level: 1): set block(above: 1.6em, below: 0.8em)
 #show heading.where(level: 2): set text(size: 11pt)
@@ -292,7 +294,7 @@
 #let grade-key(steps) = table(columns: (1fr, auto, auto), align: (left, right, left), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 4pt),
   table.header(..(t("gradeKey.col.grade"), t("gradeKey.col.range"), t("gradeKey.col.passing")).map(strong)),
   ..steps.map(g => (
-    if g.achieved { strong(breakable(str-of(g, "gradeName")) + " (" + t("gradeKey.yours") + ")") } else { breakable(str-of(g, "gradeName")) },
+    if g.achieved { strong(breakable(str-of(g, "gradeName")) + " (" + t("gradeKey.achieved") + ")") } else { breakable(str-of(g, "gradeName")) },
     num(g.lowerBound) + " % " + (if g.lowerInclusive { "≤" } else { "<" }) + " … " + (if g.upperInclusive { "≤" } else { "<" }) + " " + num(g.upperBound) + " %",
     if g.passing { t("gradeKey.passing") } else { t("gradeKey.failing") },
   )).flatten())
@@ -427,37 +429,49 @@
   else { "" }
 }
 
-#let quiz-meta(a, key) = {
-  text(fill: muted)[#points(get(a, "achievedPoints")) / #points(a.maxPoints) #t("exercise.pointsShort")#if get(a, "scoringType") != none [ · #if get(a, "singleChoice", default: false) { t("quiz.singleChoice") } else { t("quiz.scoring." + a.scoringType) }]]
-  if get(a, "invalid", default: false) { block(above: 4pt, below: 2pt, text(fill: bad-color)[#t("quiz.invalidQuestion")]) }
-  let hint = markdown(key + ".hint")
-  if hint != none { block(above: 4pt, below: 2pt)[#text(fill: muted)[#t("quiz.hint"): ] #hint] }
+/// A muted label with the markdown of a key next to it, or nothing.
+#let labelled(label, key) = {
+  let body = markdown(key)
+  if body != none { block(above: 6pt, below: 6pt, grid(columns: (auto, 1fr), column-gutter: 5pt, text(fill: muted)[#label:], body)) }
 }
+
+#let quiz-meta(a) = {
+  text(fill: muted)[#if get(a, "achievedPoints") != none [#points(a.achievedPoints) / ]#points(a.maxPoints) #t("exercise.pointsShort")#if get(a, "scoringType") != none [ · #if get(a, "singleChoice", default: false) { t("quiz.singleChoice") } else { t("quiz.scoring." + a.scoringType) }]]
+  if get(a, "invalid", default: false) { block(above: 4pt, below: 2pt, text(fill: bad-color)[#t("quiz.invalidQuestion")]) }
+}
+
+/// Whether the request says if the parts of an answer are correct. Before the results are published it does not, and the columns about it are left out.
+#let evaluated(parts) = parts.any(p => get(p, "correct") != none or get(p, "invalid", default: false))
 
 #let render-quiz(ex, sub) = {
   for (i, a) in get(sub, "answers", default: ()).enumerate() {
     let key = "e" + str(ex.exerciseId) + ".q" + str(i)
     block(width: 100%, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, above: 8pt, below: 0pt)[
-      #strong[#(i + 1). #breakable(str-of(a, "questionTitle"))] #h(8pt) #quiz-meta(a, key)
+      #strong[#(i + 1). #breakable(str-of(a, "questionTitle"))] #h(8pt) #quiz-meta(a)
       #v(3pt)
       #markdown(key + ".text")
+      #labelled(t("quiz.hint"), key + ".hint")
       #if not get(a, "answered", default: false) [#text(fill: muted, style: "italic")[#t("quiz.unanswered")]]
       #if a.kind == "multipleChoice" {
-        table(columns: (auto, 1fr, auto), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: (center, left, left),
-          table.header(..(t("quiz.col.selected"), t("quiz.col.option"), t("quiz.col.result")).map(strong)),
-          ..get(a, "options", default: ()).enumerate().map(((j, o)) => (
+        let options = get(a, "options", default: ())
+        let columns = if evaluated(options) { 3 } else { 2 }
+        table(columns: (auto, 1fr, auto).slice(0, columns), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: (center, left, left).slice(0, columns),
+          table.header(..(t("quiz.col.selected"), t("quiz.col.option"), t("quiz.col.result")).slice(0, columns).map(strong)),
+          ..options.enumerate().map(((j, o)) => (
             text(font: mono)[#if o.selected { "[x]" } else { "[ ]" }],
             markdown(key + ".o" + str(j)),
             option-state(o.selected, get(o, "correct"), get(o, "invalid", default: false)),
-          )).flatten())
+          ).slice(0, columns)).flatten())
       } else if a.kind == "shortAnswer" {
-        table(columns: (auto, 1fr, 1fr), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
-          table.header(..(t("quiz.col.spot"), t("quiz.col.answer"), t("quiz.col.solutions")).map(strong)),
-          ..get(a, "spots", default: ()).map(s => (
+        let spots = get(a, "spots", default: ())
+        let columns = if spots.any(s => get(s, "acceptedSolutions", default: ()).len() > 0) { 3 } else { 2 }
+        table(columns: (auto, 1fr, 1fr).slice(0, columns), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
+          table.header(..(t("quiz.col.spot"), t("quiz.col.answer"), t("quiz.col.solutions")).slice(0, columns).map(strong)),
+          ..spots.map(s => (
             str(s.spotNumber),
             [#if get(s, "submittedText") != none [#breakable(s.submittedText)] else [#text(fill: muted)[–]] #if get(s, "invalid", default: false) [ #text(fill: muted)[(#t("quiz.invalid"))]] else if get(s, "correct") != none [ #text(fill: if s.correct { ok-color } else { bad-color })[(#if s.correct [#t("quiz.correct")] else [#t("quiz.wrong")])]]],
             get(s, "acceptedSolutions", default: ()).map(breakable).join(" / "),
-          )).flatten())
+          ).slice(0, columns)).flatten())
       } else if a.kind == "dragAndDrop" {
         let items = get(a, "dragItems", default: ())
         if key + ".picture" in images { drawing(key + ".picture", t("quiz.pictureAlt") + " " + str-of(a, "questionTitle")) }
@@ -468,19 +482,18 @@
             (if get(it, "text") != none { breakable(it.text) } else { text(fill: muted)[#t("quiz.pictureItem")] }) + if get(it, "invalid", default: false) { text(fill: muted)[ (#t("quiz.invalid"))] },
           )).flatten())
         v(4pt)
-        table(columns: (auto, auto, auto, 1fr), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
-          table.header(..(t("quiz.col.dropLocation"), t("quiz.col.placed"), t("quiz.col.result"), t("quiz.col.correctItems")).map(strong)),
-          ..get(a, "dropLocations", default: ()).map(d => (
+        let locations = get(a, "dropLocations", default: ())
+        let columns = if evaluated(locations) { 4 } else { 2 }
+        table(columns: if columns == 4 { (auto, auto, auto, 1fr) } else { (auto, 1fr) }, stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
+          table.header(..(t("quiz.col.dropLocation"), t("quiz.col.placed"), t("quiz.col.result"), t("quiz.col.correctItems")).slice(0, columns).map(strong)),
+          ..locations.map(d => (
             str(d.number),
             if get(d, "placedItem") != none { t("quiz.item") + " " + str(d.placedItem) } else { text(fill: muted)[–] },
             if get(d, "invalid", default: false) { text(fill: muted)[#t("quiz.invalid")] } else if get(d, "correct") == none { "" } else if d.correct { text(fill: ok-color)[#t("quiz.correct")] } else { text(fill: bad-color)[#t("quiz.wrong")] },
             if get(d, "correct") == none { "" } else if get(d, "correctItems", default: ()).len() == 0 { text(fill: muted)[#t("quiz.staysEmpty")] } else { d.correctItems.map(n => t("quiz.item") + " " + str(n)).join(", ") },
-          )).flatten())
+          ).slice(0, columns)).flatten())
       }
-      #if get(a, "explanation") != none [
-        #v(4pt)
-        #text(fill: muted)[#t("quiz.explanation"):] #markdown(key + ".explanation")
-      ]
+      #labelled(t("quiz.explanation"), key + ".explanation")
     ]
   }
 }
@@ -532,7 +545,7 @@
         (t("programming.commit"), if get(sub, "commitHash") != none { raw(sub.commitHash) } else { "–" }),
         ..if get(sub, "repositoryUri") != none { ((t("programming.repository"), breakable(sub.repositoryUri)),) } else { () },
         (t("programming.submitted"), when(get(sub, "submissionDate"))),
-        (t("programming.build"), if sub.buildFailed { t("programming.buildFailed") } else { t("programming.buildOk") }),
+        ..if sub.buildFailed { ((t("programming.build"), t("programming.buildFailed")),) } else { () },
         ..if get(sub, "testCaseCount") != none { ((t("programming.tests"), str(get(sub, "passedTestCaseCount", default: 0)) + " / " + str(sub.testCaseCount)),) } else { () },
         ..if get(sub, "codeIssueCount") != none { ((t("programming.codeIssues"), str(sub.codeIssueCount)),) } else { () },
       ))
