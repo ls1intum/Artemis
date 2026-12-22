@@ -1,6 +1,7 @@
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
@@ -29,6 +30,8 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
+import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
+import { getExerciseFormType } from 'app/exercise/course-exercise-editor/exercise-form-type';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
@@ -36,7 +39,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
-import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -54,6 +57,7 @@ import {
     getPlagiarismInvalidReasons,
     getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
+import { getAssessmentInstructionsSummaryKey } from 'app/exercise/course-exercise-editor/assessment-instructions-summary';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
@@ -61,7 +65,6 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
 @Component({
     selector: 'jhi-text-exercise-update',
     templateUrl: './text-exercise-update.component.html',
-    styleUrl: '../../../../exercise/shared/exercise-update-grading-layout.css',
     imports: [
         CdkScrollable,
         FormsModule,
@@ -70,9 +73,11 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         CourseTitleBarTitleDirective,
         CourseTitleBarActionsDirective,
         EditorModeSwitchComponent,
+        FormFoldComponent,
         FormSectionComponent,
         FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
+        TeamConfigFormGroupComponent,
         ExerciseTitleChannelNameComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
@@ -115,7 +120,7 @@ export class TextExerciseUpdateComponent implements OnInit {
     AssessmentType = AssessmentType;
     readonly isPlagiarismEnabled = signal(false);
 
-    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSectionStatus} follow it. */
+    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSections} follow it. */
     readonly exerciseState = new ExerciseFormState<TextExercise>();
     get textExercise(): TextExercise {
         return this.exerciseState.exercise();
@@ -140,6 +145,9 @@ export class TextExerciseUpdateComponent implements OnInit {
         this.gradingInstructionsDetails,
     );
     readonly existingCategories = this.editorMode.loadCategoryOptions();
+    /** How many competencies the course has; undefined until they are loaded. */
+    protected readonly competencyCount = signal<number | undefined>(undefined);
+    protected readonly assessmentInstructionsSummary = getAssessmentInstructionsSummaryKey;
     readonly showPlagiarism = showAdvancedField(this.editorMode.simple, () => !!this.exerciseUpdatePlagiarismComponent()?.invalidControlNames().length);
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
@@ -151,49 +159,36 @@ export class TextExerciseUpdateComponent implements OnInit {
         return [...getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()), ...getPlagiarismInvalidReasons(this.exerciseUpdatePlagiarismComponent())];
     });
 
-    readonly formSectionStatus = computed<FormSectionStatus[]>(() => {
+    readonly formSections = computed<FormSectionStatus[]>(() => {
         const exercise = this.exerciseState.exercise();
         if (!exercise) {
             return [];
         }
         const viewState = this.editorMode.validationViewState();
-        const isExamMode = viewState.isExamMode;
         return [
-            { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            { title: 'artemisApp.exercise.sections.problem', valid: true, empty: !exercise.problemStatement },
+            { title: formSectionKey('general'), valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
+            { title: formSectionKey('problem'), valid: true, empty: !exercise.problemStatement },
+            ...(this.editorMode.showParticipation() ? [{ title: formSectionKey('participation'), valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
             ...(this.editorMode.showSolution()
                 ? [
                       {
-                          title: 'artemisApp.exercise.sections.solution',
+                          title: formSectionKey('solution'),
                           valid: !this.editorMode.solutionPublicationDateError(),
                           empty: !exercise.exampleSolution,
                       },
                   ]
                 : []),
+            ...(viewState.isExamMode
+                ? []
+                : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
             {
-                // The example solution publication date lives in the timeline (as for programming exercises), so
-                // its validity is part of the grading section.
-                title: 'artemisApp.exercise.sections.grading',
-                valid:
-                    ![...getScheduleSectionInvalidReasons(exercise, viewState), ...getGradingSectionInvalidReasons(exercise)].length &&
-                    (isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
-                empty: !isExamMode && viewState.timelineStatus.empty,
+                title: formSectionKey('grading'),
+                valid: getGradingSectionInvalidReasons(exercise).length === 0 && (viewState.isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
             },
         ];
     });
 
-    /** What the form does. The title bar reads it before the exercise is there, because the shell renders before the page. */
-    protected get formType(): 'create' | 'edit' | 'import' | undefined {
-        const exercise = this.exerciseState.exercise();
-        if (!exercise) {
-            return undefined;
-        }
-        if (!exercise.id) {
-            return 'create';
-        }
-        return this.isImport() ? 'import' : 'edit';
-    }
+    protected readonly formType = computed(() => getExerciseFormType(this.exerciseState.exercise(), this.isImport()));
 
     get editType(): EditType {
         if (this.isImport()) {

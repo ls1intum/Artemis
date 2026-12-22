@@ -1,6 +1,7 @@
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
@@ -15,6 +16,8 @@ import { CompetencySelectionComponent } from 'app/atlas/shared/competency-select
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
+import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
+import { getExerciseFormType } from 'app/exercise/course-exercise-editor/exercise-form-type';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
@@ -25,10 +28,9 @@ import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils'
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { ModelingEditorBottomCenterDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-bottom-center.directive';
-import { ModelingEditorTopLeftDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-top-left.directive';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
@@ -54,6 +56,7 @@ import {
 } from 'app/exercise/util/exercise-validation.util';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
+import { getAssessmentInstructionsSummaryKey } from 'app/exercise/course-exercise-editor/assessment-instructions-summary';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { countModelElements } from 'app/modeling/shared/apollon-model.util';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -79,15 +82,16 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         CourseTitleBarTitleDirective,
         CourseTitleBarActionsDirective,
         EditorModeSwitchComponent,
+        FormFoldComponent,
         FormSectionComponent,
         FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
+        TeamConfigFormGroupComponent,
         ExerciseTitleChannelNameComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
         ModelingEditorComponent,
         ModelingEditorBottomCenterDirective,
-        ModelingEditorTopLeftDirective,
         IncludedInOverallScorePickerComponent,
         PresentationScoreComponent,
         GradingInstructionsDetailsComponent,
@@ -154,7 +158,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         }));
     });
 
-    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSectionStatus} follow it. */
+    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSections} follow it. */
     readonly exerciseState = new ExerciseFormState<ModelingExercise>();
     get modelingExercise(): ModelingExercise {
         return this.exerciseState.exercise();
@@ -187,6 +191,9 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.hasExampleSolution,
     );
     readonly existingCategories = this.editorMode.loadCategoryOptions();
+    /** How many competencies the course has; undefined until they are loaded. */
+    protected readonly competencyCount = signal<number | undefined>(undefined);
+    protected readonly assessmentInstructionsSummary = getAssessmentInstructionsSummaryKey;
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
     readonly invalidReasons = computed<ValidationReason[]>(() => {
@@ -194,40 +201,29 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         return exercise ? getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()) : [];
     });
 
-    readonly formSectionStatus = computed<FormSectionStatus[]>(() => {
+    readonly formSections = computed<FormSectionStatus[]>(() => {
         const exercise = this.exerciseState.exercise();
         if (!exercise) {
             return [];
         }
         const viewState = this.editorMode.validationViewState();
         return [
-            { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            { title: 'artemisApp.exercise.sections.problem', valid: true, empty: !exercise.problemStatement },
+            { title: formSectionKey('general'), valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
+            { title: formSectionKey('problem'), valid: true, empty: !exercise.problemStatement },
+            ...(this.editorMode.showParticipation() ? [{ title: formSectionKey('participation'), valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
             {
-                title: 'artemisApp.exercise.sections.solution',
+                title: formSectionKey('solution'),
                 valid: !this.editorMode.solutionPublicationDateError(),
                 empty: !this.hasExampleSolutionDiagram() || !exercise.exampleSolutionExplanation,
             },
-            {
-                title: 'artemisApp.exercise.sections.grading',
-                valid: ![...getScheduleSectionInvalidReasons(exercise, viewState), ...getGradingSectionInvalidReasons(exercise)].length,
-                empty: !viewState.isExamMode && viewState.timelineStatus.empty,
-            },
+            ...(viewState.isExamMode
+                ? []
+                : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
+            { title: formSectionKey('grading'), valid: getGradingSectionInvalidReasons(exercise).length === 0 },
         ];
     });
 
-    /** What the form does. The title bar reads it before the exercise is there, because the shell renders before the page. */
-    protected get formType(): 'create' | 'edit' | 'import' | undefined {
-        const exercise = this.exerciseState.exercise();
-        if (!exercise) {
-            return undefined;
-        }
-        if (!exercise.id) {
-            return 'create';
-        }
-        return this.isImport() ? 'import' : 'edit';
-    }
+    protected readonly formType = computed(() => getExerciseFormType(this.exerciseState.exercise(), this.isImport()));
 
     get editType(): EditType {
         if (this.isImport()) {

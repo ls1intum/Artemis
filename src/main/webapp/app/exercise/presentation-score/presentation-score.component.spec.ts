@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -89,6 +90,20 @@ describe('PresentationScoreComponent', () => {
         gradeSteps.next(new HttpResponse({ body: { presentationsNumber: 2 } as GradeStepsDTO }));
         await fixture.whenStable();
         expect(fixture.nativeElement.querySelector('#field_presentationScoreEnabled')).not.toBeNull();
+    });
+
+    it('tells its host once the grade steps of the course ask for presentations', () => {
+        const gradeSteps = new Subject<HttpResponse<GradeStepsDTO>>();
+        vi.spyOn(gradingService, 'findGradeStepsForCourse').mockReturnValue(gradeSteps);
+        const displayed = computed(() => component.showPresentationScoreCheckbox());
+        expect(displayed()).toBe(false);
+
+        fixture.componentRef.setInput('exercise', exerciseWithoutPresentationScore);
+        fixture.detectChanges();
+        expect(displayed()).toBe(false);
+
+        gradeSteps.next(new HttpResponse({ body: { presentationsNumber: 2 } as GradeStepsDTO }));
+        expect(displayed()).toBe(true);
     });
 
     it('should update the exercise presentation score flag from the checkbox', async () => {

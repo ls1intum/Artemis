@@ -5,6 +5,8 @@ import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { By } from '@angular/platform-browser';
@@ -18,6 +20,7 @@ import { ModelingExerciseUpdateComponent } from 'app/modeling/manage/update/mode
 import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
+import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import dayjs from 'dayjs/esm';
@@ -78,7 +81,6 @@ class StubTitleChannelNameComponent {
     isValid = signal(true);
     isChannelFieldDisplayed = signal(true);
     isTitleDisallowed = signal(false);
-    hasCustomChannelName = signal(false);
 }
 
 // Provided under the real class, so that the host's viewChild(ExerciseTitleChannelNameComponent) finds it.
@@ -272,8 +274,10 @@ describe('ModelingExerciseUpdateComponent', () => {
                         CourseTitleBarTitleDirective,
                         CourseTitleBarActionsDirective,
                         EditorModeSwitchComponent,
+                        FormFoldComponent,
                         FormSectionComponent,
                         FormSectionNavigationComponent,
+                        MockComponent(TeamConfigFormGroupComponent),
                         PointsInputComponent,
                         MockDirective(TranslateDirective),
                         FaIconComponent,
@@ -306,7 +310,6 @@ describe('ModelingExerciseUpdateComponent', () => {
                         MockComponent(HelpIconComponent),
                         MockComponent(CategorySelectorComponent),
                         MockComponent(DifficultyPickerComponent),
-                        MockComponent(TeamConfigFormGroupComponent),
                     ],
                 },
             })
@@ -333,10 +336,12 @@ describe('ModelingExerciseUpdateComponent', () => {
         const headingIds = () =>
             Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section:not([hidden]) h3') as NodeListOf<HTMLElement>).map((heading) => heading.id.split('.').at(-1));
 
+        const sections = () => comp.formSections().map((section) => section.title.split('.').at(-1));
+
         // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
         const renderForm = async (path: string, exercise: ModelingExercise) => {
             routeData$.next({ modelingExercise: exercise });
-            routeUrl$.next([{ path } as UrlSegment]);
+            routeUrl$.next(path.split('/').map((segment) => ({ path: segment }) as UrlSegment));
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
             titleBar = TestBed.createComponent(TitleBarTestComponent);
@@ -364,13 +369,13 @@ describe('ModelingExerciseUpdateComponent', () => {
             expect(inTitleBar('h4#jhi-modeling-exercise-heading-create')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('jhi-form-status-bar')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('hr, h2')).toHaveLength(0);
-            expect(headingIds()).toEqual(['general', 'problem', 'solution', 'grading']);
+            expect(headingIds()).toEqual(['general', 'problem', 'solution', 'schedule', 'grading']);
 
             const [, advanced] = Array.from(titleBar.nativeElement.querySelectorAll('[data-testid="editor-mode-switch"] button')) as HTMLButtonElement[];
             advanced.click();
             await update();
             expect(comp.editorMode.simple()).toBe(false);
-            expect(headingIds()).toEqual(['general', 'mode', 'problem', 'solution', 'grading']);
+            expect(headingIds()).toEqual(['general', 'problem', 'participation', 'solution', 'schedule', 'grading']);
         });
 
         it.each([
@@ -391,6 +396,100 @@ describe('ModelingExerciseUpdateComponent', () => {
             expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
         });
 
+        it('has no participation and no schedule in exams', async () => {
+            await renderForm('exercise-groups', createModelingExercise(undefined, new ExerciseGroup()));
+            expect(sections()).toEqual(['general', 'problem', 'solution', 'grading']);
+            expect(fixture.nativeElement.querySelector('jhi-team-config-form-group, jhi-exercise-timeline')).toBeNull();
+        });
+
+        it('shows participation in the simple mode while the team size is invalid', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.teamAssignmentConfig = new TeamAssignmentConfig();
+            exercise.teamAssignmentConfig.minTeamSize = 5;
+            exercise.teamAssignmentConfig.maxTeamSize = 2;
+            await renderForm('new', exercise);
+            expect(comp.editorMode.simple()).toBe(true);
+            expect(sections()).toContain('participation');
+            expect(headingIds()).toEqual(sections());
+            expect(comp.formSections().find((section) => section.title === formSectionKey('participation'))?.valid).toBe(false);
+        });
+
+        // The navigation finds a section by its heading, so a link without a heading would lead nowhere.
+        it.each([
+            { path: 'new', exam: false },
+            { path: 'edit', exam: false },
+            { path: 'import', exam: false },
+            { path: 'exercise-groups', exam: true },
+            { path: 'exercise-groups/import', exam: true },
+        ])('links every heading of the page in its order for $path', async ({ path, exam }) => {
+            const exercise = exam ? createModelingExercise(undefined, new ExerciseGroup()) : createModelingExercise(createCourse());
+            exercise.id = path === 'new' || path === 'exercise-groups' ? undefined : 42;
+            await renderForm(path, exercise);
+            for (const simple of [true, false]) {
+                comp.editorMode.select(simple);
+                await update();
+                const texts = (selector: string) => Array.from(fixture.nativeElement.querySelectorAll(selector) as NodeListOf<HTMLElement>).map((element) => element.textContent);
+                expect(headingIds()).toEqual(sections());
+                expect(texts('.form-section-link-title')).toEqual(texts('jhi-form-section:not([hidden]) h3'));
+            }
+        });
+
+        it('names the first field to correct in the order of the page', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.title = '';
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.maxPoints = undefined;
+            exercise.dueDate = dayjs();
+            exercise.releaseDate = exercise.dueDate.add(1, 'day');
+            await renderForm('new', exercise);
+            const fields = comp.invalidReasons().map((reason) => reason.field?.labelKey);
+            expect([...new Set(fields)]).toEqual([
+                'artemisApp.lecture.title',
+                'artemisApp.exercise.teamAssignmentConfig.teamSize',
+                'artemisApp.exercise.dueDate',
+                'artemisApp.exercise.points',
+            ]);
+        });
+
+        it('groups rarely used settings in folds that are closed at first', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.competencyLinks = [{ competency: { id: 7 }, weight: 1 }];
+            exercise.gradingCriteria = [{ title: 'Structure', structuredGradingInstructions: [] }];
+            await renderForm('new', exercise);
+            comp.editorMode.select(false);
+            await update();
+            const fold = (selector: string) => (fixture.nativeElement.querySelector(selector) as HTMLElement).closest('jhi-form-fold') as HTMLElement;
+            const heading = (element: HTMLElement) => element.closest('jhi-form-section')?.querySelector('h3')?.id;
+            const competencies = fold('jhi-competency-selection');
+            const instructions = fold('jhi-grading-instructions-details');
+            expect(heading(competencies)).toBe(formSectionKey('problem'));
+            expect(heading(instructions)).toBe(formSectionKey('grading'));
+            for (const element of [competencies, instructions]) {
+                expect(element.hidden).toBe(false);
+                expect(element.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+                expect(element.querySelector('.form-fold-summary')).not.toBeNull();
+            }
+            // The course of the exercise does not use presentations.
+            expect(fold('jhi-presentation-score-checkbox').hidden).toBe(true);
+
+            fixture.debugElement.query(By.directive(CompetencySelectionComponent)).triggerEventHandler('availableCount', 0);
+            await update();
+            expect(competencies.hidden).toBe(true);
+        });
+
+        it('opens the assessment instructions when they cannot be saved', async () => {
+            await renderForm('new', createModelingExercise(createCourse()));
+            comp.editorMode.select(false);
+            await update();
+            const trigger = () => fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('jhi-form-fold').querySelector('button') as HTMLElement;
+            expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            vi.spyOn(comp.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
+            comp.save();
+            await update();
+            expect(trigger().getAttribute('aria-expanded')).toBe('true');
+        });
+
         // These hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
         it('gives the hosts of the dialogs no box, and hands the sections to the footer', async () => {
             await renderForm('new', createModelingExercise(createCourse()));
@@ -398,7 +497,7 @@ describe('ModelingExerciseUpdateComponent', () => {
                 expect(host.classList).toContain('hidden');
             }
             const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
-            expect(footer.sections()).toEqual(comp.formSectionStatus());
+            expect(footer.sections()).toEqual(comp.formSections());
         });
     });
 
@@ -440,7 +539,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         expect(document.documentElement.classList.contains('modeling-exercise-editor-scroll-snap')).toBe(false);
     });
 
-    it('places the editable diagram type selector inside the editor top-left control', async () => {
+    it('places the editable diagram type selector in the general section', async () => {
         const modelingExercise = createModelingExercise(createCourse());
         routeData$.next({ modelingExercise });
         routeUrl$.next([{ path: 'new' }] as UrlSegment[]);
@@ -450,11 +549,11 @@ describe('ModelingExerciseUpdateComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const selector = fixture.nativeElement.querySelector('[modelingEditorTopLeft] #field_diagramType') as HTMLButtonElement;
+        const selector = fixture.nativeElement.querySelector('#field_diagramType') as HTMLButtonElement;
         const selectComponent = fixture.debugElement.query(By.directive(TumAetUiSelectComponent)).componentInstance as TumAetUiSelectComponent;
 
         expect(selector).not.toBeNull();
-        expect(selector.closest('jhi-modeling-editor')).not.toBeNull();
+        expect(selector.closest('jhi-form-section')?.querySelector('h3')?.id).toBe(formSectionKey('general'));
         expect(fixture.nativeElement.querySelectorAll('#field_diagramType')).toHaveLength(1);
         expect(selector.disabled).toBe(false);
         expect(selectComponent.options()).toHaveLength(12);
@@ -474,7 +573,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const selector = fixture.nativeElement.querySelector('[modelingEditorTopLeft] #field_diagramType') as HTMLButtonElement;
+        const selector = fixture.nativeElement.querySelector('#field_diagramType') as HTMLButtonElement;
         expect(selector).not.toBeNull();
         expect(selector.disabled).toBe(false);
     });
@@ -605,7 +704,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBeUndefined();
     });
 
-    it('should render the group date notice first in the grading controls', async () => {
+    it('should render the group date notice above the timeline', async () => {
         fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
         comp = fixture.componentInstance;
         fixture.detectChanges();
@@ -616,10 +715,10 @@ describe('ModelingExerciseUpdateComponent', () => {
         const openModalSpy = vi.spyOn(variantLock, 'openModal');
         fixture.detectChanges();
 
-        const gradingOptions = fixture.debugElement.query(By.css('[data-testid="modeling-grading-options"]'));
-        const notice = gradingOptions.query(By.directive(ExerciseGroupDateNoticeComponent));
+        const notice = fixture.debugElement.query(By.directive(ExerciseGroupDateNoticeComponent));
 
-        expect(gradingOptions.nativeElement.firstElementChild).toBe(notice.nativeElement);
+        expect((notice.nativeElement as HTMLElement).nextElementSibling?.localName).toBe('jhi-exercise-timeline');
+        expect((notice.nativeElement as HTMLElement).closest('jhi-form-section')?.querySelector('h3')?.id).toBe(formSectionKey('schedule'));
         expect((notice.nativeElement as HTMLElement).classList).toContain('mb-4!');
 
         (notice.componentInstance as ExerciseGroupDateNoticeComponent).editGroupDates.emit();
@@ -724,7 +823,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             it('should synchronize live diagram changes for assessment criteria context', () => {
                 const changedModel = { nodes: [{ id: 'class' }], edges: [], version: '4.0.0' } as unknown as UMLModel;
                 comp.exerciseState.patch('exampleSolutionExplanation', 'Explained');
-                const solutionSection = () => comp.formSectionStatus().find((section) => section.title === 'artemisApp.exercise.sections.solution');
+                const solutionSection = () => comp.formSections().find((section) => section.title === formSectionKey('solution'));
                 expect(solutionSection()?.empty).toBe(true);
 
                 comp.onModelChanged(changedModel);
@@ -1023,7 +1122,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             return exercise;
         };
         const reasonKeys = () => comp.invalidReasons().map((reason) => reason.translateKey);
-        const sectionOf = (title: string) => comp.formSectionStatus().find((section) => section.title === `artemisApp.exercise.sections.${title}`);
+        const sectionOf = (title: string) => comp.formSections().find((section) => section.title === formSectionKey(title));
 
         async function render(exercise: ModelingExercise, advanced = false) {
             routeData$.next({ modelingExercise: exercise });
@@ -1040,7 +1139,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             // Read once, so that every later read has to be invalidated by the change under test rather than computed fresh.
             fixture.detectChanges();
             comp.invalidReasons();
-            comp.formSectionStatus();
+            comp.formSections();
         }
 
         async function typeInto(selector: string, value: string) {
@@ -1177,12 +1276,12 @@ describe('ModelingExerciseUpdateComponent', () => {
             exercise.teamAssignmentConfig = undefined;
             teamConfig.exerciseChange.emit(exercise);
             expect(reasonKeys()).toEqual(['artemisApp.exercise.form.minTeamSize.required', 'artemisApp.exercise.form.maxTeamSize.required']);
-            expect(sectionOf('mode')?.valid).toBe(false);
+            expect(sectionOf('participation')?.valid).toBe(false);
 
             exercise.mode = ExerciseMode.INDIVIDUAL;
             teamConfig.exerciseChange.emit(exercise);
             expect(comp.invalidReasons()).toEqual([]);
-            expect(sectionOf('mode')?.valid).toBe(true);
+            expect(sectionOf('participation')?.valid).toBe(true);
         });
 
         it('should follow the title component when it writes a new title', async () => {

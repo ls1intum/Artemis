@@ -1,5 +1,5 @@
 <div *titleBarTitle class="flex items-center gap-1">
-    @switch (formType) {
+    @switch (formType()) {
         @case ('create') {
             <h4 id="jhi-modeling-exercise-heading-create" class="m-0 truncate" jhiTranslate="artemisApp.modelingExercise.home.createLabel"></h4>
         }
@@ -14,13 +14,13 @@
     <jhi-documentation-button [type]="documentationType" />
 </div>
 <div *titleBarActions class="flex items-center gap-2">
-    @if (formType && !isExamMode()) {
+    @if (formType() && !isExamMode()) {
         <jhi-editor-mode-switch [simple]="editorMode.simple()" (simpleChange)="editorMode.select($event)" />
     }
 </div>
 <form class="page-scroll-layout" name="editForm markdown-preview" role="form" novalidate #editForm="ngForm">
     <div class="form-page">
-        <jhi-form-section-navigation [sections]="formSectionStatus()" />
+        <jhi-form-section-navigation [sections]="formSections()" />
         <div class="page-scroll-layout__content" cdkScrollable>
             <tumaet-ui-confirm-dialog class="hidden" key="modeling-diagram-type-change" />
             <jhi-exercise-group-timeline-lock class="hidden" #variantLock [exercise]="modelingExercise" (exerciseChange)="modelingExercise = $event" />
@@ -30,7 +30,6 @@
                 (exerciseChange)="exerciseState.set($event)"
                 [editorMode]="editorMode"
                 [isExamMode]="isExamMode()"
-                [isImport]="isImport()"
                 [existingCategories]="existingCategories()"
             >
                 <jhi-exercise-title-channel-name
@@ -42,10 +41,24 @@
                     [isExamMode]="isExamMode()"
                     [isImport]="isImport()"
                 />
+                <div generalSettingsEnd class="mt-4 max-w-md">
+                    <label jhiTranslate="artemisApp.modelingExercise.diagramType" for="field_diagramType"></label>
+                    <tumaet-ui-select
+                        [disabled]="isImport()"
+                        name="diagramType"
+                        [options]="diagramTypeOptions()"
+                        optionLabel="label"
+                        optionValue="value"
+                        class="block w-full"
+                        [ngModel]="selectedDiagramType()"
+                        (ngModelChange)="requestDiagramTypeChange($event)"
+                        inputId="field_diagramType"
+                        [ariaLabel]="'artemisApp.modelingExercise.diagramType' | artemisTranslate"
+                    />
+                </div>
             </jhi-course-exercise-general-settings>
-            <jhi-form-section titleKey="artemisApp.exercise.sections.problem">
+            <jhi-form-section titleKey="artemisApp.exercise.form.sections.problem">
                 <div class="mb-4" name="problemStatement" id="field_problemStatement">
-                    <label jhiTranslate="artemisApp.exercise.problemStatement" for="field_problemStatement"></label>
                     <jhi-markdown-editor-monaco
                         #assignmentMarkdown
                         class="markdown-editor background-editor-color"
@@ -56,21 +69,31 @@
                     />
                 </div>
                 @if (!isExamMode() && editorMode.advancedOpened()) {
-                    <div class="mb-4" [hidden]="editorMode.simple()">
+                    <!-- The picker is empty for a course without competencies. Until it has loaded them, only existing links show that there are some. -->
+                    <jhi-form-fold
+                        titleKey="artemisApp.competency.competencies"
+                        [summary]="'artemisApp.exercise.form.folds.linked' | artemisTranslate: { count: modelingExercise.competencyLinks?.length ?? 0 }"
+                        [hidden]="editorMode.simple() || !(competencyCount() ?? modelingExercise.competencyLinks?.length)"
+                    >
                         <jhi-competency-selection
                             id="competencies"
                             [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
                             [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
                             [ngModel]="modelingExercise.competencyLinks"
                             (ngModelChange)="exerciseState.patch('competencyLinks', $event)"
+                            (availableCount)="competencyCount.set($event)"
                             name="competencyLinks"
                         />
-                    </div>
+                    </jhi-form-fold>
                 }
             </jhi-form-section>
-            <jhi-form-section titleKey="artemisApp.exercise.sections.solution">
+            @if (!isExamMode() && (editorMode.advancedOpened() || editorMode.showParticipation())) {
+                <jhi-form-section titleKey="artemisApp.exercise.form.sections.participation" [hidden]="!editorMode.showParticipation()">
+                    <jhi-team-config-form-group class="form-element" [exercise]="modelingExercise" (exerciseChange)="exerciseState.set($event)" [isImport]="isImport()" />
+                </jhi-form-section>
+            }
+            <jhi-form-section titleKey="artemisApp.exercise.form.sections.solution">
                 <div class="mb-4 modeling-exercise-editor-snap-target">
-                    <label jhiTranslate="artemisApp.modelingExercise.exampleSolution"></label>
                     <jhi-modeling-editor
                         [diagramType]="modelingExercise.diagramType"
                         [umlModel]="exampleSolution()"
@@ -79,21 +102,6 @@
                         [scrollLock]="true"
                         [showProjectedBottomCenter]="!isImport()"
                     >
-                        <div modelingEditorTopLeft class="modeling-exercise-diagram-type">
-                            <label jhiTranslate="artemisApp.modelingExercise.diagramType" for="field_diagramType"></label>
-                            <tumaet-ui-select
-                                [disabled]="isImport()"
-                                name="diagramType"
-                                [options]="diagramTypeOptions()"
-                                optionLabel="label"
-                                optionValue="value"
-                                size="small"
-                                [ngModel]="selectedDiagramType()"
-                                (ngModelChange)="requestDiagramTypeChange($event)"
-                                inputId="field_diagramType"
-                                [ariaLabel]="'artemisApp.modelingExercise.diagramType' | artemisTranslate"
-                            />
-                        </div>
                         <jhi-modeling-markdown-explanation-editor
                             #assignmentMarkdown
                             modelingEditorBottomCenter
@@ -106,93 +114,88 @@
                     </jhi-modeling-editor>
                 </div>
             </jhi-form-section>
-            <jhi-form-section titleKey="artemisApp.exercise.sections.grading">
-                <div class="mb-4 flex flex-wrap gap-x-6 gap-y-4">
-                    @if (!isExamMode()) {
-                        <div class="w-auto shrink-0">
-                            <jhi-exercise-timeline
-                                [simpleMode]="editorMode.simple()"
-                                [releaseDate]="modelingExercise.releaseDate"
-                                (releaseDateChange)="exerciseState.patch('releaseDate', $event)"
-                                [startDate]="modelingExercise.startDate"
-                                (startDateChange)="exerciseState.patch('startDate', $event)"
-                                [dueDate]="modelingExercise.dueDate"
-                                (dueDateChange)="exerciseState.patch('dueDate', $event)"
-                                [assessmentDueDate]="modelingExercise.assessmentDueDate"
-                                (assessmentDueDateChange)="exerciseState.patch('assessmentDueDate', $event)"
-                                [exampleSolutionPublicationDate]="modelingExercise.exampleSolutionPublicationDate"
-                                (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
-                                [exampleSolutionPublicationDateErrorStringKey]="editorMode.solutionPublicationDateError()"
-                                [exercisePartOfExerciseGroup]="variantLock.locked()"
-                                [isImport]="isImport()"
-                                (timelineStatus)="timelineStatus.set($event)"
-                            />
-                        </div>
+            @if (!isExamMode()) {
+                <jhi-form-section titleKey="artemisApp.exercise.form.sections.schedule">
+                    @if (variantLock.locked()) {
+                        <jhi-exercise-group-date-notice class="mb-4!" (editGroupDates)="variantLock.openModal()" />
                     }
-                    <div class="w-full md:w-auto md:shrink-0 md:grow md:basis-0" data-testid="modeling-grading-options">
-                        @if (variantLock.locked()) {
-                            <jhi-exercise-group-date-notice class="mb-4!" (editGroupDates)="variantLock.openModal()" />
-                        }
-                        <div class="mb-4">
-                            <label jhiTranslate="artemisApp.exercise.includedInOverallScore{{ modelingExercise.course ? 'Course' : 'Exam' }}Label"></label>
-                            <div>
-                                <jhi-included-in-overall-score-picker
-                                    [includedInOverallScore]="modelingExercise.includedInOverallScore"
-                                    (includedInOverallScoreChange)="exerciseState.patch('includedInOverallScore', $event)"
-                                    [allowNotIncluded]="!isExamMode()"
-                                    data-testid="modeling-includeInScore-picker"
-                                />
-                            </div>
-                        </div>
-                        <div class="mb-4 flex gap-6">
-                            <div class="min-w-0 flex-1">
-                                <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label><span class="text-state-danger" aria-hidden="true">*</span>
-                                <jhi-points-input
-                                    required
-                                    fluid
-                                    [min]="1"
-                                    [max]="9999"
-                                    name="points"
-                                    inputId="field_points"
-                                    [ngModel]="modelingExercise.maxPoints"
-                                    (ngModelChange)="exerciseState.patch('maxPoints', $event)"
-                                    #points="ngModel"
-                                />
-                                @if (points?.invalid && (points?.dirty || points?.touched) && points?.errors) {
-                                    <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.pointsError"></span></tumaet-ui-message>
-                                }
-                            </div>
-                            @if (
-                                modelingExercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY && (editorMode.advancedOpened() || editorMode.showBonus())
-                            ) {
-                                <div class="min-w-0 flex-1" [hidden]="!editorMode.showBonus()">
-                                    <label jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label>
-                                    <span class="text-state-danger" aria-hidden="true">*</span>
-                                    <jhi-points-input
-                                        required
-                                        fluid
-                                        [min]="0"
-                                        [max]="9999"
-                                        name="bonusPoints"
-                                        inputId="field_bonusPoints"
-                                        [ngModel]="modelingExercise.bonusPoints"
-                                        (ngModelChange)="exerciseState.patch('bonusPoints', $event)"
-                                        #bonusPoints="ngModel"
-                                    />
-                                    @if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
-                                        <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.bonusPointsError"></span></tumaet-ui-message>
-                                    }
-                                </div>
-                            }
-                        </div>
-                        @if (editorMode.advancedOpened()) {
-                            <jhi-presentation-score-checkbox [hidden]="editorMode.simple()" [exercise]="modelingExercise" />
-                        }
+                    <jhi-exercise-timeline
+                        [simpleMode]="editorMode.simple()"
+                        [releaseDate]="modelingExercise.releaseDate"
+                        (releaseDateChange)="exerciseState.patch('releaseDate', $event)"
+                        [startDate]="modelingExercise.startDate"
+                        (startDateChange)="exerciseState.patch('startDate', $event)"
+                        [dueDate]="modelingExercise.dueDate"
+                        (dueDateChange)="exerciseState.patch('dueDate', $event)"
+                        [assessmentDueDate]="modelingExercise.assessmentDueDate"
+                        (assessmentDueDateChange)="exerciseState.patch('assessmentDueDate', $event)"
+                        [exampleSolutionPublicationDate]="modelingExercise.exampleSolutionPublicationDate"
+                        (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
+                        [exampleSolutionPublicationDateErrorStringKey]="editorMode.solutionPublicationDateError()"
+                        [exercisePartOfExerciseGroup]="variantLock.locked()"
+                        [isImport]="isImport()"
+                        (timelineStatus)="timelineStatus.set($event)"
+                    />
+                </jhi-form-section>
+            }
+            <jhi-form-section titleKey="artemisApp.exercise.form.sections.grading">
+                <div class="mb-4">
+                    <label jhiTranslate="artemisApp.exercise.includedInOverallScore{{ modelingExercise.course ? 'Course' : 'Exam' }}Label"></label>
+                    <div>
+                        <jhi-included-in-overall-score-picker
+                            [includedInOverallScore]="modelingExercise.includedInOverallScore"
+                            (includedInOverallScoreChange)="exerciseState.patch('includedInOverallScore', $event)"
+                            [allowNotIncluded]="!isExamMode()"
+                            data-testid="modeling-includeInScore-picker"
+                        />
                     </div>
                 </div>
+                <div class="mb-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                    <div class="min-w-0">
+                        <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label><span class="text-state-danger" aria-hidden="true">*</span>
+                        <jhi-points-input
+                            required
+                            fluid
+                            [min]="1"
+                            [max]="9999"
+                            name="points"
+                            inputId="field_points"
+                            [ngModel]="modelingExercise.maxPoints"
+                            (ngModelChange)="exerciseState.patch('maxPoints', $event)"
+                            #points="ngModel"
+                        />
+                        @if (points?.invalid && (points?.dirty || points?.touched) && points?.errors) {
+                            <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.pointsError"></span></tumaet-ui-message>
+                        }
+                    </div>
+                    @if (modelingExercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY && (editorMode.advancedOpened() || editorMode.showBonus())) {
+                        <div class="min-w-0" [hidden]="!editorMode.showBonus()">
+                            <label jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label>
+                            <span class="text-state-danger" aria-hidden="true">*</span>
+                            <jhi-points-input
+                                required
+                                fluid
+                                [min]="0"
+                                [max]="9999"
+                                name="bonusPoints"
+                                inputId="field_bonusPoints"
+                                [ngModel]="modelingExercise.bonusPoints"
+                                (ngModelChange)="exerciseState.patch('bonusPoints', $event)"
+                                #bonusPoints="ngModel"
+                            />
+                            @if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
+                                <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.bonusPointsError"></span></tumaet-ui-message>
+                            }
+                        </div>
+                    }
+                </div>
                 @if (editorMode.advancedOpened()) {
-                    <div class="mb-4" [hidden]="editorMode.simple()">
-                        <label jhiTranslate="artemisApp.exercise.assessmentInstructions" for="gradingInstructions"></label>
+                    <jhi-form-fold
+                        titleKey="artemisApp.exercise.assessmentInstructions"
+                        [summary]="assessmentInstructionsSummary(modelingExercise) | artemisTranslate: { count: modelingExercise.gradingCriteria?.length }"
+                        [invalid]="editorMode.gradingInstructionsInvalid()"
+                        [hidden]="editorMode.simple()"
+                    >
                         <jhi-grading-instructions-details
                             id="gradingInstructions"
                             [exercise]="modelingExercise"
@@ -201,13 +204,20 @@
                             [additionalGenerationContext]="assessmentCriteriaAdditionalContext"
                             (criteriaGenerated)="exerciseState.set(modelingExercise); editForm.form.markAsDirty()"
                         />
-                    </div>
+                    </jhi-form-fold>
+                    <jhi-form-fold
+                        titleKey="artemisApp.exercise.presentationScoreEnabled.title"
+                        [summary]="(modelingExercise.presentationScoreEnabled ? 'artemisApp.exercise.form.folds.on' : 'artemisApp.exercise.form.folds.off') | artemisTranslate"
+                        [hidden]="editorMode.simple() || !presentation.showPresentationScoreCheckbox()"
+                    >
+                        <jhi-presentation-score-checkbox #presentation [exercise]="modelingExercise" />
+                    </jhi-form-fold>
                 }
             </jhi-form-section>
         </div>
     </div>
     <jhi-form-footer
-        [sections]="formSectionStatus()"
+        [sections]="formSections()"
         [isImport]="isImport()"
         [isCreation]="!modelingExercise.id"
         [isSaving]="isSaving()"

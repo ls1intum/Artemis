@@ -70,12 +70,12 @@ export class PresentationScoreComponent implements DoCheck, OnDestroy {
         }
     }
 
+    /** Also read by a host that hides the group around the checkbox, possibly before the exercise is bound. */
     showPresentationScoreCheckbox(): boolean {
         return this.isBasicPresentation() || this.isGradedPresentation();
     }
 
     private isBasicPresentation(): boolean {
-        // A host can ask before the exercise is bound.
         return !!this.exercise()?.course?.presentationScore;
     }
 

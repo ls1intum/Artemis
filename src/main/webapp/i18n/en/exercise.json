@@ -424,6 +424,14 @@
                     "schedule": "Schedule",
                     "grading": "Grading"
                 },
+                "folds": {
+                    "none": "None",
+                    "on": "On",
+                    "off": "Off",
+                    "linked": "{{count}} linked",
+                    "criteria": "Criteria: {{count}}",
+                    "text": "Added"
+                },
                 "title": {
                     "undefined": "You need to specify a title.",
                     "pattern": "The title must only consist of alphanumeric characters and '_', '-' or whitespaces.",

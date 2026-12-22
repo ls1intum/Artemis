@@ -10,7 +10,7 @@ import type { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-ti
 import type { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import type { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import type { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
-import { Signal, computed, inject } from '@angular/core';
+import { Signal, computed, inject, signal } from '@angular/core';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditorMode } from './course-exercise-editor-mode';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -23,7 +23,9 @@ export class CourseExerciseEditor {
     private readonly mode = new CourseExerciseEditorMode(() => this.exam());
     readonly simple = this.mode.simple;
     readonly advancedOpened = this.mode.advancedOpened;
-    readonly showTeam = showAdvancedField(this.simple, () => getModeSectionInvalidReasons(this.exercise()).length > 0);
+    private readonly showTeam = showAdvancedField(this.simple, () => getModeSectionInvalidReasons(this.exercise()).length > 0);
+    /** Students work alone in exams, so there is nothing to choose. */
+    readonly showParticipation = computed(() => !this.exam() && this.showTeam());
     readonly solutionPublicationDateError = computed(() => {
         const exercise = this.exercise();
         return !this.exam() && exercise.exampleSolutionPublicationDate && !this.hasExampleSolution()
@@ -32,6 +34,9 @@ export class CourseExerciseEditor {
     });
     readonly showSolution = showAdvancedField(this.simple, () => !!this.solutionPublicationDateError());
     readonly showBonus = showAdvancedField(this.simple, () => getBonusPointsInvalidReasons(this.exercise()).length > 0);
+    private readonly gradingInstructionsRejected = signal(false);
+    /** Whether the last attempt to save or to leave the advanced mode failed because of the assessment instructions. */
+    readonly gradingInstructionsInvalid = this.gradingInstructionsRejected.asReadonly();
     private readonly titleChannel = computed(() => this.titleField()?.titleChannelNameComponent());
 
     readonly validationViewState = computed<ExerciseValidationViewState>(() => ({
@@ -72,7 +77,7 @@ export class CourseExerciseEditor {
     /** Validate the live editor contents before saving disables the editors and the timeline receives the new solution. */
     prepareForSave(): boolean {
         this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (this.gradingDetails()?.prepareForSave() === false) {
+        if (!this.prepareGradingInstructions()) {
             if (this.simple()) {
                 this.select(false);
             }
@@ -84,9 +89,15 @@ export class CourseExerciseEditor {
     /** Flush buffered input before changing which controls are visible. */
     select(simple: boolean) {
         this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (simple && this.gradingDetails()?.prepareForSave() === false) {
+        if (simple && !this.prepareGradingInstructions()) {
             return;
         }
         this.mode.select(simple);
+    }
+
+    private prepareGradingInstructions(): boolean {
+        const accepted = this.gradingDetails()?.prepareForSave() !== false;
+        this.gradingInstructionsRejected.set(!accepted);
+        return accepted;
     }
 }
