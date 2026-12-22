@@ -48,6 +48,11 @@ export class FormSectionNavigationComponent {
     protected readonly activeSection = computed<FormSectionStatus | undefined>(() => this.sections()[this.activeIndex()]);
     protected readonly invalidCount = computed(() => this.sections().filter((section) => !section.valid).length);
 
+    /** Changes only when sections appear, disappear or move, not when the status of one changes, which can happen with every key. */
+    private readonly titles = computed(() => this.sections().map((section) => section.title), {
+        equal: (previous, next) => previous.length === next.length && previous.every((title, index) => title === next[index]),
+    });
+
     /** The scroll area of the page. */
     private content?: HTMLElement;
     /** The clicked section. It stays active although the page may end before the section reaches the top. */
@@ -57,7 +62,7 @@ export class FormSectionNavigationComponent {
     constructor() {
         afterNextRender(() => this.observeContent());
         // The headings of a changed list are in the page only after it is rendered.
-        afterRenderEffect({ read: () => this.updateActiveSection(this.sections()) });
+        afterRenderEffect({ read: () => this.updateActiveSection(this.titles()) });
     }
 
     protected goTo(section: FormSectionStatus): void {
@@ -92,7 +97,7 @@ export class FormSectionNavigationComponent {
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => {
                 this.scrolling = true;
-                this.updateActiveSection(this.sections());
+                this.updateActiveSection(this.titles());
             });
         fromEvent(content, 'scrollend', passive)
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -101,7 +106,7 @@ export class FormSectionNavigationComponent {
         merge(...['wheel', 'touchmove', 'keydown', 'pointerdown'].map((type) => fromEvent(content, type, passive)))
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => this.unpin());
-        this.updateActiveSection(this.sections());
+        this.updateActiveSection(this.titles());
     }
 
     /** Input of the user releases the clicked section, but not while the page is still scrolling to it. */
@@ -112,12 +117,12 @@ export class FormSectionNavigationComponent {
         }
     }
 
-    private updateActiveSection(sections: FormSectionStatus[]): void {
-        if (!this.content || sections.some((section) => section.title === this.pinnedTitle)) {
+    private updateActiveSection(titles: string[]): void {
+        if (!this.content || (this.pinnedTitle !== undefined && titles.includes(this.pinnedTitle))) {
             return;
         }
         this.pinnedTitle = undefined;
-        const headings = sections.flatMap(({ title }) => {
+        const headings = titles.flatMap((title) => {
             const heading = document.getElementById(title);
             return heading ? [{ title, top: heading.getBoundingClientRect().top }] : [];
         });

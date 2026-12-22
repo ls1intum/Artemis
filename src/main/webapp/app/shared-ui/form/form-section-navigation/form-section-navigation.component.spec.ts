@@ -131,6 +131,18 @@ describe('FormSectionNavigationComponent', () => {
         expect(current()).toEqual([0]);
     });
 
+    it.each(['pointerdown', 'keydown'])('keeps the clicked section highlighted while it is edited after a %s', (input) => {
+        queryAll('form-section-link')[2].click();
+        scrollContentToEnd();
+        content.dispatchEvent(new Event('scrollend'));
+        content.dispatchEvent(new Event(input));
+        fixture.componentInstance.sections.update((sections) => sections.map(({ title, valid }) => ({ title, valid: title === 'c' ? !valid : valid })));
+        expect(current()).toEqual([2]);
+        expect(queryAll('form-section-link')[2].textContent).toContain('artemisApp.exercise.form.navigation.needsAttention');
+        scrollContentToEnd();
+        expect(current()).toEqual([3]);
+    });
+
     it('follows sections that appear and disappear', () => {
         scrollContentTo(SECTION_HEIGHT);
         fixture.componentInstance.sections.update((sections) => sections.filter((section) => section.title !== 'b'));
