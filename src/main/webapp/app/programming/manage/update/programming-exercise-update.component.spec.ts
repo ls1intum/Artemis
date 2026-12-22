@@ -12,7 +12,6 @@ import { HyperionExerciseGenerationApi } from 'app/openapi/api/hyperion-exercise
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
-import { ProgrammingExerciseEditableInstructionComponent } from 'app/programming/manage/instructions-editor/programming-exercise-editable-instruction.component';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
 import { NgForm } from '@angular/forms';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -25,7 +24,7 @@ import { ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason } 
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { EMPTY, NEVER, Subject, map, of, throwError } from 'rxjs';
+import { EMPTY, NEVER, Subject, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
@@ -764,80 +763,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.generationSaveBlocked()).toBe(true);
         });
 
-        it.each([false, true])('keeps both save paths usable after its own asynchronous statement save (newer edit: %s)', async (editDuringSave) => {
-            protectedSettings();
-            const plagiarismDetectionConfig = {
-                id: 514,
-                continuousPlagiarismControlEnabled: false,
-                continuousPlagiarismControlPostDueDateChecksEnabled: false,
-                continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: 7,
-                similarityThreshold: 90,
-                minimumScore: 0,
-                minimumSize: 50,
-            };
-            comp.programmingExercise.plagiarismDetectionConfig = plagiarismDetectionConfig;
-            comp.backupExercise = deepClone(comp.programmingExercise);
-            route.data = of({ programmingExercise: comp.programmingExercise });
-            route.url = of([{ path: 'edit' } as UrlSegment]);
-            route.params = of({ courseId, exerciseId: 42 });
-            vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: comp.programmingExercise.course! })));
-            const canonical = new Subject<HttpResponse<ProgrammingExercise>>();
-            const statementResponse = new Subject<HttpResponse<ProgrammingExercise>>();
-            const canonicalBeforeSave = savedExercise('Original statement');
-            const withoutPlagiarismConfig = savedExercise('Original statement');
-            withoutPlagiarismConfig.body!.plagiarismDetectionConfig = undefined;
-            const find = vi
-                .spyOn(programmingExerciseService, 'find')
-                .mockImplementation((_exerciseId, withPlagiarismDetectionConfig) =>
-                    canonical.pipe(map((response) => (withPlagiarismDetectionConfig ? response : withoutPlagiarismConfig))),
-                );
-            const saveStatement = vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(statementResponse);
-            fixture.detectChanges();
-            await fixture.whenStable();
-            fixture.detectChanges();
-            const problem = fixture.debugElement.query(By.directive(ProgrammingExerciseProblemComponent)).componentInstance as ProgrammingExerciseProblemComponent;
-            const instructions = problem.editableInstructions()!;
-            expect(instructions).toBeInstanceOf(ProgrammingExerciseEditableInstructionComponent);
-            vi.spyOn(instructions, 'getCurrentContent').mockImplementation(() => comp.programmingExercise.problemStatement);
-            instructions.updateProblemStatement('Own saved statement');
-            const event = { stopPropagation: () => {} } as Event;
-
-            instructions.saveInstructions(event);
-            fixture.detectChanges();
-            expect(comp.generationRefreshPending()).toBe(true);
-            expect(instructions.isGeneratingOrRefining()).toBe(false);
-            expect(instructions.savingInstructions()).toBe(true);
-            instructions.saveInstructions(event);
-            expect(find).toHaveBeenCalledOnce();
-            canonical.next(canonicalBeforeSave);
-            expect(saveStatement).toHaveBeenCalledExactlyOnceWith(42, 'Own saved statement');
-            expect(find).toHaveBeenCalledExactlyOnceWith(42, true);
-            comp.saveExercise();
-            comp.save();
-            expect(find).toHaveBeenCalledOnce();
-            expect(comp.generationFullSaveBlocked()).toBe(true);
-            expect(comp.generationRefreshRequired()).toBe(false);
-            if (editDuringSave) instructions.updateProblemStatement('Newer unsaved statement');
-            statementResponse.next(savedExercise('Own saved statement'));
-            statementResponse.complete();
-            expect(comp.backupExercise.problemStatement).toBe('Own saved statement');
-            expect(comp.programmingExercise.problemStatement).toBe(editDuringSave ? 'Newer unsaved statement' : 'Own saved statement');
-            if (editDuringSave) expect(instructions.unsavedChangesValue()).toBe(true);
-            comp.programmingExercise.categories = [new ExerciseCategory('Local category', '#ffffff')];
-            find.mockReturnValue(of(savedExercise('Own saved statement')));
-            const update = vi.spyOn(programmingExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: comp.programmingExercise })));
-            vi.spyOn(comp as any, 'onSaveSuccess').mockImplementation(() => {});
-            comp.saveExercise();
-            expect(update).toHaveBeenCalledOnce();
-            expect(update.mock.calls[0][0].problemStatement).toBe(editDuringSave ? 'Newer unsaved statement' : 'Own saved statement');
-            expect(comp.generationRefreshRequired()).toBe(false);
-        });
-
-        it.each(['generation', 'statement'])('checks both delayed update-modal callbacks while %s is active', async (busy) => {
+        it('checks both delayed update-modal callbacks while the generation is active', async () => {
             const activity = protectedSettings();
-            const savingInstructions = signal(false);
             comp.exerciseProblemComponent = (() => ({
-                editableInstructions: () => ({ savingInstructions, markdownEditorMonaco: () => undefined }),
+                editableInstructions: () => ({ markdownEditorMonaco: () => undefined }),
             })) as unknown as typeof comp.exerciseProblemComponent;
             const confirmed = new Subject<void>();
             const reEvaluated = new Subject<void>();
@@ -850,8 +779,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const reevaluate = vi.spyOn(programmingExerciseService, 'reevaluateAndUpdate');
             comp.save();
             await Promise.resolve();
-            if (busy === 'generation') activity.running.set(true);
-            else savingInstructions.set(true);
+            activity.running.set(true);
             confirmed.next();
             reEvaluated.next();
             expect(find).not.toHaveBeenCalled();
@@ -866,7 +794,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.params = of({ courseId, exerciseId: 42 });
             vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: comp.programmingExercise.course! })));
             const find = vi.spyOn(programmingExerciseService, 'find').mockReturnValue(of(savedExercise('Original statement')));
-            const saveStatement = vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(of(savedExercise('Copied draft')));
+            const update = vi.spyOn(programmingExerciseService, 'update').mockReturnValue(EMPTY);
             fixture.detectChanges();
             await fixture.whenStable();
             fixture.detectChanges();
@@ -882,9 +810,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(instructions.isGeneratingOrRefining()).toBe(false);
             instructions.updateProblemStatement('Draft remains editable');
             expect(comp.programmingExercise.problemStatement).toBe('Draft remains editable');
-            instructions.saveInstructions({ stopPropagation: () => {} } as Event);
+            comp.saveExercise();
             expect(find).not.toHaveBeenCalled();
-            expect(saveStatement).not.toHaveBeenCalled();
+            expect(update).not.toHaveBeenCalled();
             if (state === 'failed') {
                 const retry = fixture.debugElement.query(By.css('[data-testid="hyperion-settings-retry-status"]'));
                 expect(retry).toBeTruthy();
@@ -893,19 +821,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(activity.retryStatus).toHaveBeenCalledOnce();
                 activity.statusLoadFailed.set(false);
                 fixture.detectChanges();
-                instructions.saveInstructions({ stopPropagation: () => {} } as Event);
-                expect(saveStatement).toHaveBeenCalledExactlyOnceWith(42, 'Draft remains editable');
+                comp.saveExercise();
+                expect(update).toHaveBeenCalledOnce();
+                expect(update.mock.calls[0][0].problemStatement).toBe('Draft remains editable');
             }
-        });
-
-        it('does not change an unguarded settings baseline on statement acknowledgement', () => {
-            protectedSettings();
-            comp['generationExerciseId'].set(undefined);
-            comp['onCanonicalStatementSaved']('New statement');
-            expect(comp.backupExercise.problemStatement).toBe('Original statement');
-            comp['generationExerciseId'].set(99);
-            comp['onCanonicalStatementSaved']('Different exercise');
-            expect(comp.backupExercise.problemStatement).toBe('Original statement');
         });
 
         it('blocks save while generation status is active or unknown', () => {

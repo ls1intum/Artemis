@@ -63,7 +63,7 @@
             />
         }
     }
-    @if (editMode()) {
+    @if (savedSeparately()) {
         <button
             type="button"
             id="save-instructions-button"
@@ -82,36 +82,38 @@
             <span jhiTranslate="entity.action.save"></span>
         </button>
     }
-    @if (showStatus()) {
+    @if (savedSeparately() || exercise()?.id) {
         <div class="text-nowrap editable-instruction-container__status">
-            <div class="instructions-status">
-                @if (!unsavedChangesValue() && !savingInstructions()) {
-                    <div>
-                        <fa-icon
-                            [icon]="faCheckCircle"
-                            class="text-state-success me-1"
-                            [tumAetUiTooltip]="'artemisApp.programmingExercise.editable.savedTooltip' | artemisTranslate"
-                        />
-                        <span class="text-state-info" jhiTranslate="artemisApp.programmingExercise.editable.saved"></span>
-                    </div>
-                }
-                @if (unsavedChangesValue() && !savingInstructions()) {
-                    <div>
-                        <fa-icon
-                            [icon]="faExclamationTriangle"
-                            class="text-state-warning me-1"
-                            [tumAetUiTooltip]="'artemisApp.programmingExercise.editable.unsavedTooltip' | artemisTranslate"
-                        />
-                        <span class="text-state-info" jhiTranslate="artemisApp.programmingExercise.editable.unsaved"></span>
-                    </div>
-                }
-                @if (savingInstructions()) {
-                    <div>
-                        <fa-icon [icon]="faCircleNotch" class="me-1" [tumAetUiTooltip]="'artemisApp.programmingExercise.editable.savingTooltip' | artemisTranslate" />
-                        <span class="text-state-info" jhiTranslate="artemisApp.programmingExercise.editable.saving"></span>
-                    </div>
-                }
-            </div>
+            @if (savedSeparately()) {
+                <div class="instructions-status">
+                    @if (!unsavedChangesValue() && !savingInstructions()) {
+                        <div>
+                            <fa-icon
+                                [icon]="faCheckCircle"
+                                class="text-state-success me-1"
+                                [tumAetUiTooltip]="'artemisApp.programmingExercise.editable.savedTooltip' | artemisTranslate"
+                            />
+                            <span class="text-state-info" jhiTranslate="artemisApp.programmingExercise.editable.saved"></span>
+                        </div>
+                    }
+                    @if (unsavedChangesValue() && !savingInstructions()) {
+                        <div>
+                            <fa-icon
+                                [icon]="faExclamationTriangle"
+                                class="text-state-warning me-1"
+                                [tumAetUiTooltip]="'artemisApp.programmingExercise.editable.unsavedTooltip' | artemisTranslate"
+                            />
+                            <span class="text-state-info" jhiTranslate="artemisApp.programmingExercise.editable.unsaved"></span>
+                        </div>
+                    }
+                    @if (savingInstructions()) {
+                        <div>
+                            <fa-icon [icon]="faCircleNotch" class="me-1" [tumAetUiTooltip]="'artemisApp.programmingExercise.editable.savingTooltip' | artemisTranslate" />
+                            <span class="text-state-info" jhiTranslate="artemisApp.programmingExercise.editable.saving"></span>
+                        </div>
+                    }
+                </div>
+            }
             @if (exercise()?.id) {
                 <jhi-programming-exercise-instruction-instructor-analysis
                     [exerciseTestCases]="exerciseTestCases()"

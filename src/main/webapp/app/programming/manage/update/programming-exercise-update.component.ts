@@ -327,20 +327,16 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     readonly generationEditingLocked = computed(
         () => this.generationExerciseId() !== undefined && (this.generationActivity.running() || this.generationActivity.statusLoading() || this.generationReloading()),
     );
-    readonly generationStatementSaveBlocked = computed(
+    readonly generationSaveBlocked = computed(
         () =>
-            this.generationExerciseId() !== undefined &&
-            (this.generationActivity.running() ||
-                this.generationActivity.statusLoading() ||
-                this.generationActivity.statusLoadFailed() ||
-                this.generationRefreshRequired() ||
-                this.generationReloading()),
+            this.generationRefreshPending() ||
+            (this.generationExerciseId() !== undefined &&
+                (this.generationActivity.running() ||
+                    this.generationActivity.statusLoading() ||
+                    this.generationActivity.statusLoadFailed() ||
+                    this.generationRefreshRequired() ||
+                    this.generationReloading())),
     );
-    readonly generationSaveBlocked = computed(() => this.generationStatementSaveBlocked() || this.generationRefreshPending());
-    readonly generationFullSaveBlocked = computed(
-        () => this.generationSaveBlocked() || (this.generationExerciseId() !== undefined && !!this.exerciseProblemComponent()?.editableInstructions()?.savingInstructions()),
-    );
-    readonly beforeStatementSave = () => this.revalidateGenerationContents();
 
     private readonly storedExercise = signal<ProgrammingExercise | undefined>(undefined);
     get backupExercise(): ProgrammingExercise {
@@ -920,9 +916,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             () => this.saveExercise(),
             (reference) => {
                 const requestOptions = { deleteFeedback: reference.componentInstance.deleteFeedback() };
-                if (this.generationFullSaveBlocked()) return;
+                if (this.generationSaveBlocked()) return;
                 this.revalidateGenerationContents().subscribe((valid) => {
-                    if (valid && !this.generationFullSaveBlocked())
+                    if (valid && !this.generationSaveBlocked())
                         this.updateStoredExercise(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
                 });
             },
@@ -933,7 +929,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         onConfirmed: () => void,
         onReEvaluated: (reference: Awaited<ReturnType<ExerciseUpdateWarningService['checkExerciseBeforeUpdate']>>) => void = () => onConfirmed(),
     ) {
-        if (this.isSaving() || this.generationFullSaveBlocked()) {
+        if (this.isSaving() || this.generationSaveBlocked()) {
             return;
         }
         // Flush before isSaving / modal so pending Monaco text is on the DTO even if the user confirms
@@ -957,9 +953,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     saveExercise() {
-        if (this.generationFullSaveBlocked()) return;
+        if (this.generationSaveBlocked()) return;
         this.revalidateGenerationContents().subscribe((valid) => {
-            if (valid && !this.generationFullSaveBlocked()) this.persistExercise();
+            if (valid && !this.generationSaveBlocked()) this.persistExercise();
         });
     }
 
@@ -1013,10 +1009,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         } else {
             this.subscribeToSaveResponse(this.programmingExerciseService.automaticSetup(this.programmingExercise));
         }
-    }
-
-    protected onCanonicalStatementSaved(content: string | undefined): void {
-        if (this.generationExerciseId() !== undefined && this.generationExerciseId() === this.programmingExercise.id) this.backupExercise.problemStatement = content;
     }
 
     private refreshAfterGeneration(): void {
