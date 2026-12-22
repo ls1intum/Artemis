@@ -1,31 +1,30 @@
 package de.tum.cit.aet.artemis.exam.service.summary;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.List;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
-import de.tum.cit.aet.artemis.exercise.service.MathRenderingService;
-import de.tum.cit.aet.artemis.exercise.service.MathRenderingService.Outcome;
-import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MetaDTO;
+import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.exercise.service.MathRenderingService;
+import de.tum.cit.aet.artemis.exercise.service.MathRenderingService.Outcome;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 /**

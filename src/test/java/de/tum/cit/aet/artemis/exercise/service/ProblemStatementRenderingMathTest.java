@@ -29,7 +29,8 @@ class ProblemStatementRenderingMathTest {
         when(math.render(formulas, true)).thenReturn(List.of(new Outcome("<svg/>", 1.25, 2, 0.3, null), new Outcome(null, 0, 0, 0, "UNSUPPORTED_COMMAND")));
         String source = "Read $\\frac{1}{2}$ and $\\unknown{<b>}$ with `$code$`.\n\n<span data-formula=\"0\"></span>";
         var result = service.render(source, null, null, Locale.ENGLISH, true, false, true, false, null);
-        assertThat(result.html()).containsOnlyOnce("data:image/svg+xml;base64,").contains("vertical-align:-0.3em", "$\\unknown{&lt;b&gt;}$", "$code$").doesNotContain("katex", "<script");
+        assertThat(result.html()).containsOnlyOnce("data:image/svg+xml;base64,").contains("vertical-align:-0.3em", "$\\unknown{&lt;b&gt;}$", "$code$").doesNotContain("katex",
+                "<script");
         assertThat(result.mathDiagnostics().getFirst().code()).isEqualTo("UNSUPPORTED_COMMAND");
         assertThat(result.contentHash()).isEqualTo(service.render(source, null, null, Locale.ENGLISH, true, false, true, false, null).contentHash());
     }

@@ -13,9 +13,13 @@ import javax.xml.stream.XMLStreamReader;
 final class MathSvgValidator {
 
     private static final String SVG = "http://www.w3.org/2000/svg";
+
     private static final Set<String> SHAPES = Set.of("path", "line", "rect");
+
     private static final Pattern PATH = Pattern.compile("[MmLlHhVvCcSsQqTtAaZz0-9., +\\-]++");
+
     private static final Pattern NUMBER = Pattern.compile("-?\\d{1,6}(?:\\.\\d{1,12})?");
+
     private static final Pattern COLOR = Pattern.compile("none|rgba\\(\\d{1,3},\\d{1,3},\\d{1,3},[01](?:\\.\\d{1,8})?\\)");
 
     private MathSvgValidator() {
@@ -48,7 +52,8 @@ final class MathSvgValidator {
                         }
                     }
                     case XMLStreamConstants.END_ELEMENT -> depth--;
-                    case XMLStreamConstants.END_DOCUMENT, XMLStreamConstants.SPACE -> { }
+                    case XMLStreamConstants.END_DOCUMENT, XMLStreamConstants.SPACE -> {
+                    }
                     default -> {
                         if (!reader.isWhiteSpace()) {
                             return false;

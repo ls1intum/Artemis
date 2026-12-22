@@ -88,6 +88,7 @@ func (s *server) serveRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("X-Omitted-Formulas", strconv.Itoa(request.omitted))
 	w.Header().Set("X-Replaced-Glyphs", strconv.Itoa(request.replaced))
 	w.Header().Set("Content-Length", strconv.Itoa(len(pdf)))
 	_, _ = w.Write(pdf)

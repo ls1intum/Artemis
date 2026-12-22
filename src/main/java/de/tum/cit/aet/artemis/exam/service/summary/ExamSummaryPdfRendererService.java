@@ -79,7 +79,11 @@ public class ExamSummaryPdfRendererService {
             if (!MediaType.APPLICATION_PDF.includes(response.getHeaders().getContentType()) || pdf == null || !isValidPdf(pdf)) {
                 throw new InternalServerErrorException("The exam PDF renderer returned an invalid document");
             }
-            return new RenderedPdf(pdf, replacedGlyphs(response.getHeaders().getFirst(REPLACED_GLYPHS_HEADER)));
+            int omitted = count(response.getHeaders().getFirst("X-Omitted-Formulas"));
+            if (omitted > 0) {
+                log.warn("The PDF renderer omitted {} formula images", omitted);
+            }
+            return new RenderedPdf(pdf, count(response.getHeaders().getFirst(REPLACED_GLYPHS_HEADER)));
         }
         catch (RestClientResponseException error) {
             throw translate(error.getStatusCode(), error);
@@ -114,7 +118,7 @@ public class ExamSummaryPdfRendererService {
         return new InternalServerErrorException("The exam PDF renderer could not render the document", error);
     }
 
-    private static int replacedGlyphs(String header) {
+    private static int count(String header) {
         try {
             return header == null ? 0 : Math.max(0, Integer.parseInt(header.trim()));
         }

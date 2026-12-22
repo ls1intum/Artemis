@@ -47,7 +47,7 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.ImageHostPolicy;
-import de.tum.cit.aet.artemis.exercise.dto.ProblemStatementRenderRequestDTO.MathMode;
+import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO.MathDiagnosticDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ResultSummaryInputDTO;
@@ -153,8 +153,8 @@ public class ProblemStatementRenderingService {
     private final boolean serverMathEnabled;
 
     public ProblemStatementRenderingService(PlantUmlService plantUmlService, JsonMapper objectMapper, MessageSource messageSource, FileService fileService,
-            @Value("${server.url}") String serverUrl, @Value("${info.allowedImageHosts:}") String allowedImageHosts,
-            MathRenderingService mathRenderingService, @Value("${artemis.math-renderer.html-enabled:false}") boolean serverMathEnabled) {
+            @Value("${server.url}") String serverUrl, @Value("${info.allowedImageHosts:}") String allowedImageHosts, MathRenderingService mathRenderingService,
+            @Value("${artemis.math-renderer.html-enabled:false}") boolean serverMathEnabled) {
         this.mathRenderingService = mathRenderingService;
         this.serverMathEnabled = serverMathEnabled;
         this.plantUmlService = plantUmlService;
@@ -269,9 +269,7 @@ public class ProblemStatementRenderingService {
             html = css + html;
         }
 
-        // Gated by includeJs like every other script: KaTeX is JavaScript, so a caller asking for a document without
-        // JavaScript has to get one. Without these scripts the formulas stay as their source text, which the placeholder
-        // now carries, rather than rendering as nothing.
+        // Only legacy clients need KaTeX. Task interactions are independent of math.
         if (!serverMath && includeJs && !mathFormulas.isEmpty()) {
             html += "<script src=\"" + HtmlEscaper.escapeAttribute(serverUrl) + KATEX_BASE_PATH + "/katex.min.js\"></script>";
             if (KATEX_AUTO_RENDER_JS != null) {
@@ -292,9 +290,13 @@ public class ProblemStatementRenderingService {
 
     /** Bound repeated images as well as distinct formulas. Build markup only after author HTML and ordinary image URLs have been sanitized. */
     private final class FormulaOutput {
+
         private final Locale locale;
+
         private final List<MathDiagnosticDTO> diagnostics;
+
         private int remainingBytes = 12 * 1024 * 1024;
+
         private int occurrence;
 
         private FormulaOutput(Locale locale, List<MathDiagnosticDTO> diagnostics) {
@@ -310,13 +312,14 @@ public class ProblemStatementRenderingService {
                 String code = outcome.error() == null ? "LIMIT" : outcome.error();
                 diagnostics.add(new MathDiagnosticDTO(index, code));
                 String reason = messageSource.getMessage("exercise.problemStatement.math." + code, null, code, locale);
-                return "<span class=\"artemis-math-error\" title=\"" + HtmlEscaper.escapeAttribute(reason) + "\" data-math-error=\"" + code + "\">"
-                        + HtmlEscaper.escapeText(source) + "</span>";
+                return "<span class=\"artemis-math-error\" title=\"" + HtmlEscaper.escapeAttribute(reason) + "\" data-math-error=\"" + code + "\">" + HtmlEscaper.escapeText(source)
+                        + "</span>";
             }
             String encoded = Base64.getEncoder().encodeToString(outcome.svg().getBytes(StandardCharsets.US_ASCII));
             remainingBytes -= encoded.length();
-            String style = "width:" + outcome.widthEm() + "em;height:auto;max-width:none;vertical-align:" + (-outcome.depthEm()) + "em";
-            String wrapper = formula.displayMode() ? "display:block;text-align:center;overflow-x:auto" : "display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle";
+            String style = "width:" + outcome.widthEm() + "em;height:auto;max-width:none;vertical-align:bottom";
+            String wrapper = formula.displayMode() ? "display:block;text-align:center;overflow-x:auto"
+                    : "display:inline-block;max-width:100%;overflow-x:auto;line-height:0;vertical-align:" + (-outcome.depthEm()) + "em";
             return "<span class=\"artemis-math\" style=\"" + wrapper + "\"><img alt=\"" + HtmlEscaper.escapeAttribute(formula.latex()) + "\" title=\""
                     + HtmlEscaper.escapeAttribute(source) + "\" style=\"" + style + "\" src=\"data:image/svg+xml;base64," + encoded + "\"></span>";
         }

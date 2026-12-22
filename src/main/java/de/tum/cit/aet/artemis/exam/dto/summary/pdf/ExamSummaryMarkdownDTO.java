@@ -182,7 +182,7 @@ public record ExamSummaryMarkdownDTO(List<BlockDTO> blocks, @Nullable Truncation
     /**
      * The source also serves as the alternative text for accessible PDF output.
      *
-     * @param key optional reference to a document-local formula image
+     * @param key     optional reference to a document-local formula image
      *
      * @param source  the LaTeX source
      * @param display whether the formula stands on a line of its own

@@ -36,15 +36,21 @@ public class MathRenderingService {
     public static final String VERSION = "ratex-0.1.16+fonts.1+svg.1";
 
     private static final int MAX_BATCH_BYTES = 4 * 1024 * 1024;
+
     private static final int MAX_DOCUMENT_BYTES = 2 * MAX_BATCH_BYTES;
+
     private static final int MAX_FORMULAS = 256;
+
     private static final Set<String> ERRORS = Set.of("UNSUPPORTED_COMMAND", "INVALID_FORMULA", "MISSING_GLYPH", "LIMIT");
 
     private final RestClient client;
+
     private final JsonMapper mapper;
+
     private final String url;
 
-    public MathRenderingService(@Qualifier("mathRendererRestClient") RestClient client, JsonMapper mapper, @Value("${artemis.math-renderer.url:http://localhost:8077}") String url) {
+    public MathRenderingService(@Qualifier("mathRendererRestClient") RestClient client, JsonMapper mapper,
+            @Value("${artemis.math-renderer.url:http://localhost:8077}") String url) {
         this.client = client;
         this.mapper = mapper;
         this.url = url;
@@ -61,6 +67,7 @@ public class MathRenderingService {
 
     /** Exactly one of svg and error is present. Height includes depth, both in em. */
     public record Outcome(@Nullable String svg, double widthEm, double heightEm, double depthEm, @Nullable String error) {
+
         private static Outcome failed(String code) {
             return new Outcome(null, 0, 0, 0, code);
         }
@@ -68,8 +75,9 @@ public class MathRenderingService {
 
     /**
      * Renders distinct formulas in bounded batches. Never resend a document or log content on failure.
+     *
      * @param occurrences formulas in the order of the caller
-     * @param darkMode whether to draw in white by default
+     * @param darkMode    whether to draw in white by default
      * @return one result per occurrence, including local formula errors and temporary failures
      */
     public List<Outcome> render(List<Formula> occurrences, boolean darkMode) {
@@ -88,11 +96,20 @@ public class MathRenderingService {
         }
         int remaining = MAX_DOCUMENT_BYTES;
         long start = System.nanoTime();
-        for (int i = 0; i < inputs.size(); i += 64) {
-            if (System.nanoTime() - start > Duration.ofSeconds(5).toNanos()) {
-                break;
+        // Reserve the connection and read timeouts (3.5 s) before starting another batch.
+        int offset = 0;
+        while (offset < inputs.size() && System.nanoTime() - start < Duration.ofMillis(1500).toNanos()) {
+            int end = offset;
+            int requestBytes = 128;
+            while (end < inputs.size() && end - offset < 64) {
+                requestBytes += mapper.writeValueAsBytes(inputs.get(end)).length + 1;
+                if (requestBytes > 1024 * 1024) {
+                    break;
+                }
+                end++;
             }
-            var batch = inputs.subList(i, Math.min(i + 64, inputs.size()));
+            var batch = inputs.subList(offset, end);
+            offset = end;
             try {
                 var results = renderBatch(batch, darkMode);
                 for (Input item : batch) {
