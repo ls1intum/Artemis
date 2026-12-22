@@ -14,13 +14,14 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 
-/** Completes system notification schema metadata that cannot be expressed by static annotations alone. */
+/**
+ * Completes OpenAPI metadata that static annotations cannot express: the nullable type of a system notification update, and the names
+ * of the alert headers, which carry the configured application name.
+ */
 @Component
 @Profile(PROFILE_CORE)
 @Lazy
 public class SystemNotificationOpenApiCustomizer implements OpenApiCustomizer {
-
-    private static final String ADMIN_PATH = "/api/notification/admin/system-notifications";
 
     private static final List<String> ALERT_HEADER_SUFFIXES = List.of("alert", "params");
 
@@ -36,8 +37,7 @@ public class SystemNotificationOpenApiCustomizer implements OpenApiCustomizer {
         if (openApi.getPaths() == null) {
             return;
         }
-        openApi.getPaths().entrySet().stream().filter(entry -> entry.getKey().equals(ADMIN_PATH) || entry.getKey().startsWith(ADMIN_PATH + "/"))
-                .flatMap(entry -> entry.getValue().readOperations().stream()).filter(operation -> operation.getResponses() != null)
+        openApi.getPaths().values().stream().flatMap(path -> path.readOperations().stream()).filter(operation -> operation.getResponses() != null)
                 .flatMap(operation -> operation.getResponses().values().stream()).filter(response -> response.getHeaders() != null).forEach(this::renameAlertHeaders);
     }
 

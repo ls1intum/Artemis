@@ -42,15 +42,15 @@ class SystemNotificationOpenApiCustomizerTest {
     }
 
     @Test
-    void shouldResolveConfiguredAlertNamesOnlyOnSystemAdminOperationsAndPreserveLocation() {
+    void shouldResolveConfiguredAlertNamesWhereverDeclaredAndPreserveOtherHeaders() {
         var system = new ApiResponse().addHeaderObject("X-artemisApp-alert", new Header()).addHeaderObject("X-artemisApp-params", new Header()).addHeaderObject("Location",
                 new Header());
-        var unrelated = new ApiResponse().addHeaderObject("X-artemisApp-alert", new Header());
+        var other = new ApiResponse().addHeaderObject("X-artemisApp-alert", new Header());
         var api = new OpenAPI().paths(new Paths()
                 .addPathItem("/api/notification/admin/system-notifications", new PathItem().post(new Operation().responses(new ApiResponses().addApiResponse("201", system))))
-                .addPathItem("/api/other", new PathItem().post(new Operation().responses(new ApiResponses().addApiResponse("201", unrelated)))));
+                .addPathItem("/api/other", new PathItem().post(new Operation().responses(new ApiResponses().addApiResponse("201", other)))));
         new SystemNotificationOpenApiCustomizer("customApp").customise(api);
         assertThat(system.getHeaders()).containsOnlyKeys("X-customApp-alert", "X-customApp-params", "Location");
-        assertThat(unrelated.getHeaders()).containsOnlyKeys("X-artemisApp-alert");
+        assertThat(other.getHeaders()).containsOnlyKeys("X-customApp-alert");
     }
 }
