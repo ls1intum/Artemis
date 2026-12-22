@@ -11,7 +11,7 @@ import { FileUploadExercise as FileUploadExerciseResponse } from 'app/openapi/mo
 
 @Service()
 export class FileUploadExerciseService implements ExerciseServicable<FileUploadExercise> {
-    private fileUploadExerciseApi = inject(FileUploadExerciseApi);
+    private readonly fileUploadExerciseApi = inject(FileUploadExerciseApi);
     private exerciseService = inject(ExerciseService);
 
     /**

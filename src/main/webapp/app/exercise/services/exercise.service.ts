@@ -81,7 +81,7 @@ export class ExerciseService {
     private accountService = inject(AccountService);
     private translateService = inject(TranslateService);
     private entityTitleService = inject(EntityTitleService);
-    private fileUploadExerciseApi = inject(FileUploadExerciseApi);
+    private readonly fileUploadExerciseApi = inject(FileUploadExerciseApi);
 
     public resourceUrl = 'api/exercise/exercises';
 

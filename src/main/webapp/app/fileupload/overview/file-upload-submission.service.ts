@@ -28,7 +28,7 @@ import { toFeedbackFromServer } from 'app/fileupload/shared/entities/file-upload
 
 @Service()
 export class FileUploadSubmissionService {
-    private fileUploadSubmissionApi = inject(FileUploadSubmissionApi);
+    private readonly fileUploadSubmissionApi = inject(FileUploadSubmissionApi);
     private submissionService = inject(SubmissionService);
 
     /**
@@ -59,7 +59,7 @@ export class FileUploadSubmissionService {
         const request =
             resultId && resultId > 0
                 ? this.fileUploadSubmissionApi.getFileUploadSubmission(fileUploadSubmissionId, undefined, resultId)
-                : this.fileUploadSubmissionApi.getFileUploadSubmission(fileUploadSubmissionId, correctionRound, undefined);
+                : this.fileUploadSubmissionApi.getFileUploadSubmission(fileUploadSubmissionId, correctionRound);
         return request.pipe(map((submission) => this.convertFileSubmissionFromServer(submission)));
     }
 

@@ -8,7 +8,7 @@ import { Observable, map } from 'rxjs';
 
 @Service()
 export class FileUploadExercisePagingService extends PagingService<FileUploadExercise> {
-    private fileUploadExerciseApi = inject(FileUploadExerciseApi);
+    private readonly fileUploadExerciseApi = inject(FileUploadExerciseApi);
 
     /**
      * Searches the file upload exercises the user may import.

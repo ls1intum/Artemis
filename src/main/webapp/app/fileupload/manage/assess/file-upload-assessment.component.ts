@@ -245,7 +245,7 @@ export class FileUploadAssessmentComponent implements OnInit {
             },
             error: (error: HttpErrorResponse) => {
                 this.loadingInitialSubmission.set(false);
-                if (error.error && error.error.errorKey === 'lockedSubmissionsLimitReached') {
+                if (error.error?.errorKey === 'lockedSubmissionsLimitReached') {
                     this.navigateBack();
                 } else if (!this.explainIfAssessmentNotPossibleYet(error)) {
                     onError(this.alertService, error);

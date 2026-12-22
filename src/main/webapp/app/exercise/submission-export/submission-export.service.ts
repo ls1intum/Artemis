@@ -17,7 +17,7 @@ export type SubmissionExportOptions = {
 @Service()
 export class SubmissionExportService {
     private http = inject(HttpClient);
-    private fileUploadExerciseApi = inject(FileUploadExerciseApi);
+    private readonly fileUploadExerciseApi = inject(FileUploadExerciseApi);
 
     public resourceUrl = 'api';
 

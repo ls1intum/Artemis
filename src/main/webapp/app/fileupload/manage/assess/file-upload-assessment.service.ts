@@ -16,7 +16,7 @@ import { FileUploadComplaintResponseInput } from 'app/openapi/model/file-upload-
 
 @Service()
 export class FileUploadAssessmentService {
-    private fileUploadAssessmentApi = inject(FileUploadAssessmentApi);
+    private readonly fileUploadAssessmentApi = inject(FileUploadAssessmentApi);
 
     saveAssessment(feedbacks: Feedback[], submissionId: number, assessmentNote: string | undefined, submit = false): Observable<Result> {
         const body = { feedbacks: feedbacks.map((feedback) => this.toFeedbackInputDTO(feedback)), assessmentNote };
