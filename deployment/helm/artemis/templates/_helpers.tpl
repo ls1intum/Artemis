@@ -78,6 +78,7 @@ app.kubernetes.io/component: artemis
 {{- define "artemis.postgresName" -}}{{ include "artemis.fullname" . }}-postgres{{- end }}
 {{- define "artemis.redisName" -}}{{ include "artemis.fullname" . }}-redis{{- end }}
 {{- define "artemis.brokerName"   -}}{{ include "artemis.fullname" . }}-broker{{- end }}
+{{- define "artemis.examPdfName"  -}}{{ include "artemis.fullname" . }}-exam-pdf{{- end }}
 {{- define "artemis.buildAgentName" -}}{{ include "artemis.fullname" . }}-build-agent{{- end }}
 
 {{- /*
