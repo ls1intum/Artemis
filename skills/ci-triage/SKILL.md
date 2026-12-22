@@ -14,7 +14,7 @@ Relevant style, lint, architecture and type checks still run on public runners. 
 compilation runs in **Quality / Client Style and Compilation** for drafts; the WAR and draft test-server image builds
 remain available. Integration-test feedback arrives after ready-for-review or a manual full run.
 Pending or failing CI, reviews and test-server validation do not by themselves require draft status.
-Keep unverified checklist items open and require passing checks and approvals before merge; follow
+Keep unverified checklist items open and require passing checks and the required reviews before merge; follow
 [PR readiness](../../documentation/docs/developer/development-process.mdx#pull-request-readiness).
 
 ## Identify the failing check
