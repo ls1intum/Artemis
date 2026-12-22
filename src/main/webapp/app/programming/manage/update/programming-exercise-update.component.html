@@ -77,7 +77,7 @@
             />
             <jhi-programming-exercise-problem
                 [problemStatementLoaded]="problemStatementLoaded()"
-                [startsWithTemplate]="startsWithTemplate"
+                [startsWithTemplate]="formType === 'create'"
                 [editingLocked]="generationEditingLocked()"
                 [beforeStatementSave]="generationExerciseId() !== undefined ? beforeStatementSave : undefined"
                 [programmingExercise]="programmingExercise"

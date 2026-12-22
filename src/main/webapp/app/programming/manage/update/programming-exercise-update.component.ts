@@ -531,7 +531,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             this.programmingExercise.buildConfig!.sequentialTestRuns = false;
         }
 
-        if ((languageChanged || this.startsWithTemplate) && (language === ProgrammingLanguage.HASKELL || language === ProgrammingLanguage.OCAML)) {
+        if ((languageChanged || this.formType === 'create') && (language === ProgrammingLanguage.HASKELL || language === ProgrammingLanguage.OCAML)) {
             // Instructors typically test against the example solution for Haskell and OCAML exercises.
             // If supported by the current CI configuration, this line activates the option per default. An existing exercise keeps its own choice.
             this.programmingExercise.buildConfig!.checkoutSolutionRepository = this.checkoutSolutionRepositoryAllowed;
@@ -753,10 +753,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     private updateSandboxCardAvailability(): void {
-        const editsExistingExercise =
-            this.isEdit && !this.isImportFromExistingExercise && !this.isImportFromFile && !this.isExternalImport && this.programmingExercise?.id !== undefined;
         this.sandboxCardAvailable.set(
-            editsExistingExercise && this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) && this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
+            this.isEdit &&
+                this.formType === 'edit' &&
+                this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) &&
+                this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
         );
     }
 
@@ -764,14 +765,12 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         // Pin to the persisted configuration: changing the form's language must not turn off save protection.
         this.generationExerciseId.set(
             this.isEdit &&
-                !this.isImportFromExistingExercise &&
-                !this.isImportFromFile &&
-                !this.isExternalImport &&
+                !this.importing() &&
                 usesCanonicalProblemStatementSync(this.backupExercise, this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION_EXERCISE_GENERATION))
                 ? this.backupExercise.id
                 : undefined,
         );
-        if (!this.programmingExercise?.id || this.isImportFromExistingExercise || this.isImportFromFile || this.isExternalImport || !this.isEdit) {
+        if (!this.isEdit || this.formType !== 'edit' || !this.programmingExercise.id) {
             return;
         }
         this.ensureExerciseCategoriesReference();
@@ -1192,14 +1191,14 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      * It is set on the same exercise object, which the sections would not notice. An imported exercise has the id of its source.
      */
     private showCourseInSections() {
-        if (!this.programmingExercise.id || this.importing()) {
+        if (this.formType !== 'edit') {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
     }
 
     /** Selects the default language of the course for a new exercise, unless the user already started to work. An imported exercise keeps its language. */
     private selectDefaultLanguage(language: ProgrammingLanguage | undefined) {
-        if (this.startsWithTemplate && language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
+        if (this.formType === 'create' && language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
             this.setPackageNamePattern(language);
             this.selectedProgrammingLanguage = language;
         }
@@ -1327,11 +1326,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     /** Lets the form footer check the form again when the reasons it displays block a click. */
     readonly revalidate = (): ValidationReason[] => this.getInvalidReasons();
 
-    /** The statement of a new exercise is the template of its language and project type, until the user edits it. */
-    protected get startsWithTemplate(): boolean {
-        return !this.programmingExercise.id && !this.importing();
-    }
-
     /**
      * Sets the programming language of the exercise and replaces the problem statement with the template of the language.
      *
@@ -1340,7 +1334,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private loadProgrammingLanguageTemplate(language: ProgrammingLanguage) {
         this.problemStatementLoaded.set(false);
         this.programmingExercise.programmingLanguage = language;
-        if (this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) && this.startsWithTemplate) {
+        if (this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) && this.formType === 'create') {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
         // A slower response for the previous selection must not replace the template of the current one.
@@ -1618,7 +1612,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     private validateExercisePackageName(): ProgrammingFormProblem[] {
         // The package name of a saved exercise is read-only. Do not let a name that was valid when the exercise was created, but is not any more, block saving other changes.
-        if (this.isEdit && !this.isImportFromExistingExercise && !this.isImportFromFile && !this.isExternalImport && this.programmingExercise.id !== undefined) {
+        if (this.isEdit && this.formType === 'edit') {
             return [];
         }
         const { programmingLanguage, projectType, packageName } = this.programmingExercise;
