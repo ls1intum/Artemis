@@ -28,7 +28,7 @@ class PyrisExerciseWithStudentSubmissionsDTOTest {
     @ValueSource(booleans = { false, true })
     void programmingAiFeedbackDoesNotReplaceOfficialScore(Boolean successful) {
         var submission = new ProgrammingSubmission();
-        submission.addResult(result(1L, AssessmentType.AUTOMATIC, 80D, true));
+        submission.addResult(result(1L, AssessmentType.AUTOMATIC, 80D, true).completionDate(ZonedDateTime.now()));
         submission.addResult(result(2L, AssessmentType.AUTOMATIC_ATHENA, successful == null ? null : 20D, successful));
         var exercise = exerciseWithSubmission(new ProgrammingExercise(), submission);
 

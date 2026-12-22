@@ -19,6 +19,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.config.Constants.SAML2_ENABLED_PROPERTY_NAME;
+import static de.tum.cit.aet.artemis.core.config.Constants.SANDBOX_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.SHARING_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.THEIA_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.WEAVIATE_ENABLED_PROPERTY_NAME;
@@ -135,6 +136,16 @@ public class ArtemisConfigHelper {
      */
     public boolean isMetisEnabled(Environment environment) {
         return getPropertyOrExitArtemis(METIS_ENABLED_PROPERTY_NAME, environment);
+    }
+
+    /**
+     * Check if the sandbox module is enabled. It changes the tests repositories that core nodes host, so it never runs on other nodes.
+     *
+     * @param environment the Spring environment
+     * @return true if the sandbox module is enabled, false otherwise
+     */
+    public boolean isSandboxEnabled(Environment environment) {
+        return environment.acceptsProfiles(Profiles.of(PROFILE_CORE)) && getPropertyOrExitArtemis(SANDBOX_ENABLED_PROPERTY_NAME, environment);
     }
 
     /**
@@ -328,6 +339,9 @@ public class ArtemisConfigHelper {
         }
         if (isMetisEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_METIS);
+        }
+        if (isSandboxEnabled(environment)) {
+            enabledFeatures.add(Constants.MODULE_FEATURE_SANDBOX);
         }
         if (isIrisEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_IRIS);

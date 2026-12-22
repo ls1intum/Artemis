@@ -22,6 +22,8 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.works
 record BuildSummary(int tests, int failures, int exitCode, boolean timedOut, List<String> testNames, List<String> testFailedNames,
         List<AgentVerifyReport.TestFailureEvidence> failureEvidence, String buildDiagnostic) {
 
+    static final BuildSummary STOPPED = new BuildSummary(0, 0, -1, false, List.of(), List.of(), List.of(), "The job stopped before this verification build ran.");
+
     private static final JUnitReportParser PARSER = new JUnitReportParser(20_000);
 
     static BuildSummary fromReports(Map<String, byte[]> reports, int exitCode) {

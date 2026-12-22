@@ -177,6 +177,26 @@ class AdminUserResourceIntegrationTest extends AbstractSpringIntegrationIndepend
     }
 
     @Nested
+    class UserListSearchParameters {
+
+        @ParameterizedTest
+        @CsvSource({ "page=0&size=3", "page=0&pageSize=3", "page=0&pageSize=3&sortedColumn=password", "page=0&pageSize=3&sortedColumn=doesNotExist",
+                "page=-1&pageSize=3&sortedColumn=id", "page=0&pageSize=0&sortedColumn=id" })
+        @WithMockUser(username = "admin", roles = "ADMIN")
+        void rejectsAMalformedSearchWithBadRequest(String query) throws Exception {
+            mockMvc.perform(get("/api/account/admin/users?" + query)).andExpect(status().isBadRequest());
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "id", "login", "email", "registrationNumber", "firstName", "lastName", "langKey", "internal", "activated", "createdDate", "lastModifiedBy",
+                "lastModifiedDate" })
+        @WithMockUser(username = "admin", roles = "ADMIN")
+        void sortsByEveryColumnOfTheUserTable(String column) throws Exception {
+            mockMvc.perform(get("/api/account/admin/users?page=0&pageSize=3&sortedColumn=" + column + "&sortingOrder=ASCENDING")).andExpect(status().isOk());
+        }
+    }
+
+    @Nested
     class AdminTryingToEscalatePrivilegesUpdateUser {
 
         @Test

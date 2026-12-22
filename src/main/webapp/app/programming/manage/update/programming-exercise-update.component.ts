@@ -22,6 +22,8 @@ import { catchError, finalize, map, switchMap, take, tap } from 'rxjs/operators'
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { AccountService } from 'app/core/auth/account.service';
+import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -48,7 +50,14 @@ import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/su
 import { ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_THEIA, PROFILE_LOCALCI } from 'app/app.constants';
+import {
+    MODULE_FEATURE_HYPERION,
+    MODULE_FEATURE_HYPERION_EXERCISE_GENERATION,
+    MODULE_FEATURE_PLAGIARISM,
+    MODULE_FEATURE_SANDBOX,
+    MODULE_FEATURE_THEIA,
+    PROFILE_LOCALCI,
+} from 'app/app.constants';
 import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
 import { ProgrammingExerciseModeComponent } from 'app/programming/manage/update/update-components/mode/programming-exercise-mode.component';
 import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
@@ -117,6 +126,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
         ProgrammingExerciseLanguageComponent,
         ProgrammingExerciseProblemComponent,
         ProgrammingExerciseVersionControlComponent,
+        SandboxConfigurationCardComponent,
         ProgrammingExerciseBuildTimeWindowComponent,
         ProgrammingExerciseGradingComponent,
         ExerciseGroupTimelineLockComponent,
@@ -137,6 +147,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private readonly activatedRoute = inject(ActivatedRoute);
     private readonly translateService = inject(TranslateService);
     private readonly profileService = inject(ProfileService);
+    private readonly accountService = inject(AccountService);
     private readonly exerciseGroupService = inject(ExerciseGroupService);
     private readonly programmingLanguageFeatureService = inject(ProgrammingLanguageFeatureService);
     private readonly navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -310,7 +321,8 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     }
     readonly isSaving = signal<boolean>(undefined!);
     goBackAfterSaving = false;
-    problemStatementLoaded = false;
+    /** A signal, because the template of a new exercise arrives asynchronously and its response has to schedule the render that shows the editor. */
+    readonly problemStatementLoaded = signal(false);
     templateParticipationResultLoaded = true;
     notificationText?: string;
     readonly courseId = signal<number>(undefined!);
@@ -332,6 +344,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     formStatusSections = signal<FormSectionStatus[]>([]);
 
     inputFieldSubscriptions: (Subscription | undefined)[] = [];
+    private templateSubscription?: Subscription;
 
     public inProductionEnvironment = false;
 
@@ -346,6 +359,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private readonly theiaEnabled = signal(false);
     protected readonly onlineIdeAvailable = computed(() => !this.isExamMode() && this.theiaEnabled());
     readonly plagiarismEnabled = signal(false);
+    /**
+     * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
+     * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
+     */
+    readonly sandboxCardAvailable = signal(false);
 
     // Additional options for import
     // This is a wrapper to allow modifications from the other subcomponents
@@ -684,12 +702,15 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                     }
                 }),
             )
-            .subscribe(() => this.setupMetadataSync());
+            .subscribe(() => {
+                this.setupMetadataSync();
+                this.updateSandboxCardAvailability();
+            });
 
         // If an exercise is created, load our readme template so the problemStatement is not empty
         this.selectedProgrammingLanguage = this.programmingExercise.programmingLanguage!;
         if (this.programmingExercise.id || this.isImportFromFile || this.isExternalImport) {
-            this.problemStatementLoaded = true;
+            this.problemStatementLoaded.set(true);
         }
         // Select the correct pattern
         this.setPackageNamePattern(this.selectedProgrammingLanguage);
@@ -715,9 +736,18 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         for (const subscription of this.inputFieldSubscriptions) {
             subscription?.unsubscribe();
         }
+        this.templateSubscription?.unsubscribe();
         this.confirmationService.close('hyperionSettingsReloadConfirmation');
         this.metadataSyncService.destroy();
         this.exerciseEditorSyncService.disconnect();
+    }
+
+    private updateSandboxCardAvailability(): void {
+        const editsExistingExercise =
+            this.isEdit && !this.isImportFromExistingExercise && !this.isImportFromFile && !this.isExternalImport && this.programmingExercise?.id !== undefined;
+        this.sandboxCardAvailable.set(
+            editsExistingExercise && this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) && this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
+        );
     }
 
     private setupMetadataSync(): void {
@@ -1247,7 +1277,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private loadProgrammingLanguageTemplate(language: ProgrammingLanguage) {
         // Otherwise, just change the language and load the new template
         this.hasUnsavedChanges = false;
-        this.problemStatementLoaded = false;
+        this.problemStatementLoaded.set(false);
         this.programmingExercise.programmingLanguage = language;
         if (
             this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) &&
@@ -1258,14 +1288,16 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         ) {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
-        this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
+        // A slower response for the previous selection must not replace the template of the current one.
+        this.templateSubscription?.unsubscribe();
+        this.templateSubscription = this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
             next: (file) => {
                 this.programmingExercise.problemStatement = file;
-                this.problemStatementLoaded = true;
+                this.problemStatementLoaded.set(true);
             },
             error: () => {
                 this.programmingExercise.problemStatement = '';
-                this.problemStatementLoaded = true;
+                this.problemStatementLoaded.set(true);
             },
         });
     }
@@ -1781,7 +1813,6 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.staticCodeAnalysisAllowed = this.staticCodeAnalysisAllowed;
         config.onStaticCodeAnalysisChanged = this.staticCodeAnalysisChanged;
         config.maxPenaltyPattern = this.maxPenaltyPattern;
-        config.problemStatementLoaded = this.problemStatementLoaded;
         config.templateParticipationResultLoaded = this.templateParticipationResultLoaded;
         config.hasUnsavedChanges = this.hasUnsavedChanges;
         config.rerenderSubject = this.rerenderObservable;

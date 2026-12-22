@@ -11,8 +11,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.authentication.AuthenticationServiceException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
@@ -60,16 +58,12 @@ public class LocalVCFetchFilter extends OncePerRequestFilter {
                 log.warn("LocalVC fetch rejected for {} -> HTTP {} ({}: {})", servletRequest.getRequestURI(), status, e.getClass().getSimpleName(), e.getMessage());
             }
             servletResponse.setStatus(status);
+            GitAuthenticationRejection.explain(servletResponse, e);
             return;
         }
-        catch (RateLimitExceededException | AuthenticationServiceException e) {
-            GitRequestRetryLater.answer(servletRequest, servletResponse, "fetch", e);
+        catch (RateLimitExceededException e) {
+            GitRequestRetryLater.answer(servletRequest, servletResponse, e);
             return;
-        }
-        catch (AuthenticationException e) {
-            // the failed attempt itself was written to the VCS access log where the credentials were checked
-            log.warn("LocalVC fetch authentication failed for {} ({}: {})", servletRequest.getRequestURI(), e.getClass().getSimpleName(), e.getMessage());
-            throw e;
         }
 
         long startNanos = System.nanoTime();
