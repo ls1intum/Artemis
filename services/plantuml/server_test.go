@@ -385,10 +385,15 @@ func TestPublicDiagramPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	withImage := "@startuml\nrectangle \"<img:data:image/png;base64," + base64.StdEncoding.EncodeToString(pixel.Bytes()) + ">\" as R\n@enduml"
-	// The worker refuses an image that the checks on the submitted text missed.
-	for isPublic, want := range map[bool]int{true: http.StatusBadRequest, false: http.StatusOK} {
-		if res := render(job{Source: strings.Replace(withImage, "data:", "%chr(100)ata:", 1), Path: "/render/svg", Public: isPublic}); res.Status != want {
-			t.Errorf("worker with public=%t returned %d for an assembled image, want %d", isPublic, res.Status, want)
+	// The worker refuses an image or a sprite that the checks on the submitted text missed.
+	for _, source := range []string{
+		strings.Replace(withImage, "data:", "%chr(100)ata:", 1),
+		"@startuml\n%string(\"spr\")ite s [2x2/16] {\nFF\nFF\n}\nclass Person\n@enduml",
+	} {
+		for isPublic, want := range map[bool]int{true: http.StatusBadRequest, false: http.StatusOK} {
+			if res := render(job{Source: source, Path: "/render/svg", Public: isPublic}); res.Status != want {
+				t.Errorf("worker with public=%t returned %d for %q, want %d", isPublic, res.Status, source, want)
+			}
 		}
 	}
 	for _, path := range []string{"/render/svg", "/render/png"} {

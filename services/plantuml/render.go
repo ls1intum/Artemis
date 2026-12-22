@@ -92,7 +92,8 @@ func render(req job) response {
 	}
 	// The handler checks the submitted text. Check what the preprocessor made of it too, before an inline image is decoded.
 	if req.Public && slices.ContainsFunc(blocks, func(block *gopuml.Block) bool {
-		return imageDataURL.MatchString(strings.Join(block.Source(), "\n"))
+		source := strings.Join(block.Source(), "\n")
+		return imageDataURL.MatchString(source) || spriteDefinition.MatchString(source)
 	}) {
 		return message(http.StatusBadRequest, publicImageMessage)
 	}
