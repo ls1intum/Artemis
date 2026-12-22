@@ -1,6 +1,6 @@
 import { HyperionRunLinkComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-link.component';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -29,7 +29,7 @@ import { MODULE_FEATURE_DEIMOS, MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM,
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { ExerciseType, IncludedInOverallScore, getExerciseCompetencies } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ExerciseMode, ExerciseType, IncludedInOverallScore, getExerciseCompetencies } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exercise-detail-statistic/exercise-detail-statistics.component';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
@@ -140,7 +140,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private readonly isAlive = trackAlive(this.destroyRef);
 
     protected readonly deimosModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_DEIMOS);
-    protected readonly metisModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_METIS);
+    private readonly metisModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_METIS);
 
     protected deimosDateRangeModal = viewChild.required<DeimosDateRangeModalComponent>('deimosDateRangeModal');
     protected deimosSubmitting = signal(false);
@@ -214,6 +214,11 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     readonly isBuildPlanEditable = signal(false);
 
     readonly plagiarismCheckSupported = signal(false); // default value
+
+    protected readonly supportsMetis = computed(() => {
+        const exercise = this.programmingExercise();
+        return this.metisModuleEnabled && !!exercise?.course && !exercise.exerciseGroup && exercise.mode !== ExerciseMode.TEAM;
+    });
 
     /** The comprehension-check configuration of the exercise, for its line in the general section of the detail list. */
     readonly metisConfig = signal<MetisExerciseConfigDTO | undefined>(undefined);
@@ -303,7 +308,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
             );
         }
 
-        if (this.metisModuleEnabled && !this.isExamExercise()) {
+        if (this.supportsMetis()) {
             this.loadMetisConfig(exerciseId);
         }
 
@@ -508,7 +513,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     }
 
     getExerciseDetailsGeneralSection(exercise: ProgrammingExercise): DetailOverviewSection {
-        const metisConfig = this.metisModuleEnabled && !exercise.exerciseGroup ? this.metisConfig() : undefined;
+        const metisConfig = this.supportsMetis() ? this.metisConfig() : undefined;
         return {
             headline: 'artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle',
             details: [

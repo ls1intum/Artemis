@@ -63,6 +63,7 @@ import { ConsistencyCheckService } from 'app/programming/manage/consistency-chec
 import { ErrorType } from 'app/programming/shared/entities/consistency-check-result.model';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
 import { MockProgrammingExerciseGradingService } from 'test/helpers/mocks/service/mock-programming-exercise-grading.service';
+import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TemplateProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/template-programming-exercise-participation.model';
 import { SolutionProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/solution-programming-exercise-participation.model';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
@@ -884,6 +885,17 @@ describe('ProgrammingExerciseDetailComponent', () => {
             const element = render([MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_METIS], createTutorExercise());
 
             expect(element.querySelector(buttonSelector)).not.toBeNull();
+        });
+
+        it('should hide the dashboard and skip loading the configuration for a team exercise', () => {
+            const exercise = createTutorExercise();
+            exercise.mode = ExerciseMode.TEAM;
+            TestBed.inject(ActivatedRoute).snapshot.data = { programmingExercise: exercise };
+
+            const element = render([MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_METIS], exercise);
+
+            expect(element.querySelector(buttonSelector)).toBeNull();
+            expect(metisService.config).not.toHaveBeenCalled();
         });
 
         it('should hide the dashboard button for an exam exercise', () => {

@@ -36,7 +36,7 @@
                         <fa-icon [icon]="faChartBar" /><span jhiTranslate="statistics.statistics-title"></span>
                     </a>
                 }
-                @if (metisModuleEnabled && canAccessParticipationsAndScores() && exercise.course && !isExamExercise()) {
+                @if (supportsMetis() && canAccessParticipationsAndScores()) {
                     <a
                         tumAetUiButton
                         size="small"
