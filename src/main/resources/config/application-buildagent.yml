@@ -38,6 +38,8 @@ artemis:
         enabled: false
     apollon:
         enabled: false
+    exam-pdf:
+        enabled: false
     user-management:
         passkey:
             enabled: false

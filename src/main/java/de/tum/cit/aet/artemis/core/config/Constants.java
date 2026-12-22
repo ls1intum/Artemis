@@ -583,6 +583,11 @@ public final class Constants {
     public static final String MODULE_FEATURE_APOLLON = "apollon";
 
     /**
+     * The name of the module feature used for the server-side rendering of the exam summary PDF by the exam PDF renderer service.
+     */
+    public static final String MODULE_FEATURE_EXAM_PDF = "examPdf";
+
+    /**
      * The name of the module feature used for synchronizing user details from an external LDAP system.
      */
     public static final String MODULE_FEATURE_LDAP = "ldap";
@@ -705,6 +710,11 @@ public final class Constants {
      * The name of the property used to enable or disable Apollon functionality.
      */
     public static final String APOLLON_ENABLED_PROPERTY_NAME = "artemis.apollon.enabled";
+
+    /**
+     * The name of the property used to enable or disable the exam PDF renderer. When it is not enabled, the exam summary cannot be exported as a PDF.
+     */
+    public static final String EXAM_PDF_ENABLED_PROPERTY_NAME = "artemis.exam-pdf.enabled";
 
     /**
      * The name of the property used to enable or disable LDAP-based user synchronization.

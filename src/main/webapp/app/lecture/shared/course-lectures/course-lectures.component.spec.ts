@@ -15,6 +15,8 @@ import { CourseOverviewService } from 'app/course/overview/services/course-overv
 import { LtiService } from 'app/foundation/service/lti.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+import { TranslateService } from '@ngx-translate/core';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('CourseLecturesComponent', () => {
     let component: CourseLecturesComponent;
@@ -31,6 +33,7 @@ describe('CourseLecturesComponent', () => {
             imports: [CourseLecturesComponent],
             declarations: [],
             providers: [
+                { provide: TranslateService, useClass: MockTranslateService },
                 { provide: BreakpointObserver, useValue: { observe: () => narrow.asObservable() } },
                 LtiService,
                 MockProvider(CourseStorageService, {
