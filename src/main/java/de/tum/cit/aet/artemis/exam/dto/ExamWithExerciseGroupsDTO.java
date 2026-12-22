@@ -141,9 +141,7 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
         var exerciseGroups = exam.exerciseGroupsIfLoaded();
         List<ExerciseGroupWithExercisesDTO> groups = exerciseGroups != null ? exerciseGroups.stream().map(group -> ExerciseGroupWithExercisesDTO.of(group, withDetails)).toList()
                 : null;
-        // isStarted() dereferences startDate, so guard the null case: a not-yet-scheduled exam reads as not started.
-        boolean started = exam.getStartDate() != null && exam.isStarted();
-        return new ExamWithExerciseGroupsDTO(core, started, exam.getNumberOfExamUsers(), groups);
+        return new ExamWithExerciseGroupsDTO(core, exam.isStarted(), exam.getNumberOfExamUsers(), groups);
     }
 
     /**
