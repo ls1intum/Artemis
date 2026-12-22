@@ -37,7 +37,7 @@ artemis:
     course-home:
         ai:
             enabled: false
-    version: #project.version#
+    version: "#project.version#"
     file-upload-path: uploads
     feedback:
         max-feedback-length: 20000  # Maximum length for feedback text before truncation
