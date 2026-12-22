@@ -53,6 +53,7 @@ postgresql:
 
 redis:
   password: admin
+  jplagPassword: local-jplag
 
 broker:
   auth:
@@ -92,3 +93,6 @@ buildAgents:
 
 plantuml:
   repository: artemis-localci-plantuml
+
+jplag:
+  repository: artemis-localci-jplag
