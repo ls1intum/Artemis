@@ -129,6 +129,7 @@ const migratedModules = [
     'presentation',
     'programming',
     'quiz',
+    'sandbox',
     'shared',
     'shared-ui',
     'sharing',

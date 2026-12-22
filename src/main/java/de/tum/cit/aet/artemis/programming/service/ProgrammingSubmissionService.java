@@ -29,9 +29,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -104,12 +103,11 @@ public class ProgrammingSubmissionService extends SubmissionService {
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, GitService gitService, FeedbackService feedbackService, Optional<AthenaApi> athenaApi,
             StudentParticipationRepository studentParticipationRepository, FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService,
             ParticipationRepository participationRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            ComplaintRepository complaintRepository, ParticipationAuthorizationCheckService participationAuthCheckService, TestCaseFeedbackRepository testCaseFeedbackRepository,
-            ScaFeedbackRepository scaFeedbackRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
+            ComplaintRepository complaintRepository, ParticipationAuthorizationCheckService participationAuthCheckService,
+            ManualResultCreationRepository manualResultCreationRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
             TeamAssessmentService teamAssessmentService) {
         super(submissionRepository, userRepository, authCheckService, resultRepository, studentParticipationRepository, participationService, feedbackRepository,
-                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, testCaseFeedbackRepository, scaFeedbackRepository,
-                teamAssessmentService);
+                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, manualResultCreationRepository, teamAssessmentService);
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.asyncBuildTriggerService = asyncBuildTriggerService;
@@ -388,6 +386,19 @@ public class ProgrammingSubmissionService extends SubmissionService {
     }
 
     /**
+     * Finds the TEST submission of a participation for a tests commit that has no result yet, e.g. because the processing of its push failed after it saved the
+     * submission but before the build was triggered, so that processing the push again does not save a second submission for the same commit.
+     *
+     * @param participationId the solution participation id
+     * @param commitHash      the tests commit hash
+     * @return the latest submission of the participation for the commit, if it is a TEST submission without a result
+     */
+    public Optional<ProgrammingSubmission> findTestSubmissionWithoutResult(long participationId, String commitHash) {
+        return programmingSubmissionRepository.findByParticipationIdAndCommitHashOrderByIdDescWithFeedbacksAndTeamStudents(participationId, commitHash).stream().findFirst()
+                .filter(submission -> submission.getType() == SubmissionType.TEST && submission.getResults().isEmpty());
+    }
+
+    /**
      * Checks whether a successful TEST build result newer than the pre-trigger baseline exists for the given participation and tests commit.
      *
      * @param participationId        the solution participation id
@@ -598,7 +609,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
             // Copy the typed automatic feedback (test cases + static code analysis); the rows are loaded
             // from the database (the collections may be uninitialized) and the copies share the
             // deduplicated message rows, so this is cheap.
-            copyTypedFeedbackToResult(newResult, existingResult);
+            feedbackService.copyTypedFeedbackToResult(newResult, existingResult);
 
             newResult.copyProgrammingExerciseCounters(existingResult);
         }
