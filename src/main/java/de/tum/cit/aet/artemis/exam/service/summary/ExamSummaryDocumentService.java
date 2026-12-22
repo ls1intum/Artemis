@@ -299,6 +299,8 @@ public class ExamSummaryDocumentService {
             visibleResult = submission == null ? null : submission.getLatestCompletedResult();
             if (visibleResult != null) {
                 completedAt = toInstant(visibleResult.getCompletionDate());
+                // loaded with its feedback; the filter for students also corrects the number of tests, which the submission details print
+                visibleResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(visibleResult.getId());
                 feedback = loadVisibleFeedback(visibleResult, exercise, submission, profile);
                 complaint = loadComplaint(submission);
             }
@@ -326,11 +328,10 @@ public class ExamSummaryDocumentService {
     }
 
     /**
-     * The feedback of the result as the {@code results/{id}/details} endpoint delivers it: reloaded with its feedback items, completed by the automatic feedback of programming
+     * The feedback of the result as the {@code results/{id}/details} endpoint delivers it: completed by the automatic feedback of programming
      * exercises, and filtered for the student. The instructor copy is written without a current user for the archive, and an instructor sees every item.
      */
-    private PrintedFeedback loadVisibleFeedback(Result maskedResult, Exercise exercise, Submission submission, ExamSummaryViewProfile profile) {
-        Result result = resultRepository.findByIdWithEagerFeedbacksElseThrow(maskedResult.getId());
+    private PrintedFeedback loadVisibleFeedback(Result result, Exercise exercise, Submission submission, ExamSummaryViewProfile profile) {
         if (result.getCompletionDate() == null) {
             return PrintedFeedback.NONE;
         }

@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAn
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DropLocationDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MultipleChoiceAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ProgrammingSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerAnswerDTO;
@@ -372,8 +373,17 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         participationUtilService.addTestCaseFeedbackToResult(result, hiddenTest, false, "a hidden test");
         participationUtilService.addScaFeedbackToResult(result, StaticCodeAnalysisTool.SPOTBUGS, "Bad Practice", "BAD_PRACTICE", "exposes its state");
 
-        var forStudent = assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst().feedback();
-        var forInstructor = assemble(studentExam, ExamSummaryViewProfile.INSTRUCTOR).exercises().getFirst().feedback();
+        result.setTestCaseCount(2);
+        result.setPassedTestCaseCount(0);
+        resultTestRepository.save(result);
+
+        var studentExercise = assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst();
+        var instructorExercise = assemble(studentExam, ExamSummaryViewProfile.INSTRUCTOR).exercises().getFirst();
+        var forStudent = studentExercise.feedback();
+        var forInstructor = instructorExercise.feedback();
+
+        assertThat(((ProgrammingSubmissionDetailsDTO) studentExercise.submission()).testCaseCount()).as("the number of tests does not reveal the hidden test").isEqualTo(1);
+        assertThat(((ProgrammingSubmissionDetailsDTO) instructorExercise.submission()).testCaseCount()).isEqualTo(2);
 
         assertThat(forStudent).extracting(FeedbackSummaryDTO::kind).containsExactly(ExamSummaryFeedbackKind.TEST, ExamSummaryFeedbackKind.CODE_ISSUE);
         assertThat(forStudent.getFirst().detailText()).isEqualTo(longMessage);
