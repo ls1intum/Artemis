@@ -3,15 +3,11 @@ package de.tum.cit.aet.artemis.exam.service;
 import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedByCourseSettings;
 import static java.time.ZonedDateTime.now;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.Principal;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,21 +24,18 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.admin.service.export.CourseExamExportService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Bonus;
 import de.tum.cit.aet.artemis.assessment.domain.BonusStrategy;
@@ -75,7 +68,6 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
@@ -179,8 +171,6 @@ public class ExamService {
 
     private final TutorLeaderboardService tutorLeaderboardService;
 
-    private final CourseExamExportService courseExamExportService;
-
     private final GradingScaleRepository gradingScaleRepository;
 
     private final Optional<PlagiarismCaseApi> plagiarismCaseApi;
@@ -201,9 +191,6 @@ public class ExamService {
 
     private final ExerciseRepository exerciseRepository;
 
-    @Value("${artemis.course-archives-path}")
-    private Path examArchivesDirPath;
-
     private final QuizQuestionRepository quizQuestionRepository;
 
     private final TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository;
@@ -216,11 +203,11 @@ public class ExamService {
             StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository,
             UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository, QuizExerciseRepository quizExerciseRepository,
             ExamLiveEventsService examLiveEventsService, ResultRepository resultRepository, FinishedResultRepository finishedResultRepository,
-            SubmissionRepository submissionRepository, CourseExamExportService courseExamExportService, GradingScaleRepository gradingScaleRepository,
-            Optional<PlagiarismCaseApi> plagiarismCaseApi, AuthorizationCheckService authorizationCheckService, BonusService bonusService,
-            ExerciseDeletionService exerciseDeletionService, SubmittedAnswerRepository submittedAnswerRepository, AuditEventRepository auditEventRepository,
-            CourseScoreCalculationService courseScoreCalculationService, QuizResultService quizResultService, ExerciseRepository exerciseRepository,
-            QuizQuestionRepository quizQuestionRepository, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
+            SubmissionRepository submissionRepository, GradingScaleRepository gradingScaleRepository, Optional<PlagiarismCaseApi> plagiarismCaseApi,
+            AuthorizationCheckService authorizationCheckService, BonusService bonusService, ExerciseDeletionService exerciseDeletionService,
+            SubmittedAnswerRepository submittedAnswerRepository, AuditEventRepository auditEventRepository, CourseScoreCalculationService courseScoreCalculationService,
+            QuizResultService quizResultService, ExerciseRepository exerciseRepository, QuizQuestionRepository quizQuestionRepository,
+            TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository,
             Optional<SearchableEntityWeaviateService> searchableItemWeaviateService) {
         this.examRepository = examRepository;
@@ -236,7 +223,6 @@ public class ExamService {
         this.finishedResultRepository = finishedResultRepository;
         this.submissionRepository = submissionRepository;
         this.tutorLeaderboardService = tutorLeaderboardService;
-        this.courseExamExportService = courseExamExportService;
         this.gradingScaleRepository = gradingScaleRepository;
         this.plagiarismCaseApi = plagiarismCaseApi;
         this.authorizationCheckService = authorizationCheckService;
@@ -796,8 +782,32 @@ public class ExamService {
         return getStudentExamGradesForSummary(studentExam, false, ExamReadAudience.STUDENT);
     }
 
-    private StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience) {
-        loadQuizExercisesForStudentExam(studentExam);
+    /**
+     * Returns the grades of a student exam for a fixed audience, independently of the course roles of the student.
+     *
+     * @param studentExam                      the persisted attempt whose access the caller has checked
+     * @param accessingUserIsAtLeastInstructor whether the result is returned regardless of submission and publication dates
+     * @param audience                         the fixed projection selected by the read operation
+     * @return the student exam result with points and grade
+     */
+    public StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience) {
+        return getStudentExamGradesForSummary(studentExam, accessingUserIsAtLeastInstructor, audience, studentExam.shouldRevealQuizSolutions());
+    }
+
+    /**
+     * Returns the grades of a student exam for a document that only instructors may read. The quiz questions of the student exam keep their solutions, also before the results
+     * are published, so the student exam must not be sent to a student.
+     *
+     * @param studentExam the persisted attempt whose access the caller has checked
+     * @return the student exam result with points and grade
+     */
+    public StudentExamWithGradeDTO getStudentExamGradesForInstructorDocument(StudentExam studentExam) {
+        return getStudentExamGradesForSummary(studentExam, true, ExamReadAudience.INSTRUCTOR, true);
+    }
+
+    private StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience,
+            boolean revealQuizSolutions) {
+        loadQuizExercisesForStudentExam(studentExam, revealQuizSolutions);
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
         if (!Boolean.TRUE.equals(studentExam.isSubmitted()) && !accessToSummaryAlwaysAllowed) {
@@ -857,6 +867,11 @@ public class ExamService {
      * @param studentExam the studentExam for which to load exercises
      */
     public void loadQuizExercisesForStudentExam(StudentExam studentExam) {
+        // filter quiz solutions unless they may be revealed: see StudentExam#shouldRevealQuizSolutions
+        loadQuizExercisesForStudentExam(studentExam, studentExam.shouldRevealQuizSolutions());
+    }
+
+    private void loadQuizExercisesForStudentExam(StudentExam studentExam, boolean revealQuizSolutions) {
         Set<Long> quizExerciseIds = studentExam.getExercises().stream().filter(QuizExercise.class::isInstance).map(DomainObject::getId).collect(Collectors.toSet());
         if (quizExerciseIds.isEmpty()) {
             return;
@@ -873,8 +888,7 @@ public class ExamService {
                 if (quizExercise == null) {
                     throw new EntityNotFoundException("QuizExercise", exercise.getId());
                 }
-                // filter quiz solutions unless they may be revealed: see StudentExam#shouldRevealQuizSolutions
-                if (!studentExam.shouldRevealQuizSolutions()) {
+                if (!revealQuizSolutions) {
                     quizExercise.filterForStudentsDuringQuiz();
                 }
                 studentExam.getExercises().set(i, quizExercise);
@@ -1614,48 +1628,6 @@ public class ExamService {
         List<TutorLeaderboardDTO> leaderboardEntries = tutorLeaderboardService.getExamLeaderboard(course, exerciseIds);
         stats.setTutorLeaderboardEntries(leaderboardEntries);
         return stats;
-    }
-
-    /**
-     * Archives the exam by creating a zip file with student submissions for
-     * exercises of the exam.
-     *
-     * @param exam the exam to archive
-     */
-    @Async("longRunningJobExecutor")
-    public void archiveExam(Exam exam) {
-        long start = System.nanoTime();
-        SecurityUtils.setAuthorizationObject();
-
-        // Archiving an exam is only possible after the exam is over
-        if (ZonedDateTime.now().isBefore(exam.getEndDate())) {
-            return;
-        }
-
-        // This contains possible errors encountered during the archive process
-        List<String> exportErrors = Collections.synchronizedList(new ArrayList<>());
-
-        try {
-            // Create exam archives directory if it doesn't exist
-            Files.createDirectories(examArchivesDirPath);
-            log.info("Created the exam archives directory at {} because it didn't exist.", examArchivesDirPath);
-
-            // Export the exam to the archives directory.
-            var archivedExamPath = courseExamExportService.exportExam(exam, examArchivesDirPath, exportErrors);
-
-            // Attach the path to the archive to the exam and save it in the database
-            if (archivedExamPath.isPresent()) {
-                exam.setExamArchivePath(archivedExamPath.get().getFileName().toString());
-                examRepository.saveAndFlush(exam);
-            }
-        }
-        catch (IOException e) {
-            var error = "Failed to create exam archives directory " + examArchivesDirPath + ": " + e.getMessage();
-            exportErrors.add(error);
-            log.info(error);
-        }
-
-        log.info("archive exam took {}", TimeLogUtil.formatDurationFrom(start));
     }
 
     /**

@@ -3,14 +3,18 @@ package de.tum.cit.aet.artemis.quiz.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 import javax.imageio.ImageIO;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,5 +126,55 @@ class DragAndDropQuizAnswerConversionServiceTest {
 
         assertThatExceptionOfType(IOException.class).isThrownBy(() -> service.convertDragAndDropQuizAnswerAndStoreAsPdf(answer, outputDir, true)).withMessageContaining("5")
                 .withMessageContaining("no background image");
+    }
+
+    private static DragAndDropQuestion questionWithBackground(int width, int height) throws IOException {
+        Path backgrounds = FilePathConverter.getDragAndDropBackgroundFilePath();
+        Files.createDirectories(backgrounds);
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB), "png", backgrounds.resolve("picture.png").toFile());
+        var item = new DragItem();
+        item.setId(1L);
+        item.setText("item");
+        var question = new DragAndDropQuestion();
+        question.setId(7L);
+        question.setBackgroundFilePath("picture.png");
+        question.setDropLocations(List.of(dropLocation(10L, 10.0, 10.0)));
+        question.setDragItems(List.of(item));
+        return question;
+    }
+
+    @Test
+    void drawAnswerAsPng_showsTheNumberOfTheLocationAndTheAnswerOnWhitePaper() throws IOException {
+        var question = questionWithBackground(400, 300);
+        var answer = new DragAndDropSubmittedAnswer();
+        answer.setQuizQuestion(question);
+        answer.addMappings(mapping(question.getDragItems().getFirst(), question.getDropLocations().getFirst()));
+        var service = new DragAndDropQuizAnswerConversionService();
+
+        byte[] unanswered = service.drawAnswerAsPng(question, null, false);
+        byte[] answered = service.drawAnswerAsPng(question, answer, true);
+
+        var picture = ImageIO.read(new ByteArrayInputStream(unanswered));
+        assertThat(picture.getWidth()).isEqualTo(400);
+        assertThat(picture.getHeight()).isEqualTo(300);
+        assertThat(picture.getRGB(399, 299)).as("a transparent background is white").isEqualTo(Color.WHITE.getRGB());
+        assertThat(answered).isNotEqualTo(unanswered);
+    }
+
+    @Test
+    void drawAnswerAsPng_aLargeBackground_isReduced() throws IOException {
+        byte[] png = new DragAndDropQuizAnswerConversionService().drawAnswerAsPng(questionWithBackground(3200, 1000), null, false);
+
+        var picture = ImageIO.read(new ByteArrayInputStream(png));
+        assertThat(picture.getWidth()).isEqualTo(1600);
+        assertThat(picture.getHeight()).isEqualTo(500);
+    }
+
+    @Test
+    void drawAnswerAsPng_aFileThatIsNoPicture_isRejected() throws IOException {
+        var question = questionWithBackground(10, 10);
+        FileUtils.writeStringToFile(FilePathConverter.getDragAndDropBackgroundFilePath().resolve("picture.png").toFile(), "not a picture", StandardCharsets.UTF_8);
+
+        assertThatExceptionOfType(IOException.class).isThrownBy(() -> new DragAndDropQuizAnswerConversionService().drawAnswerAsPng(question, null, false));
     }
 }

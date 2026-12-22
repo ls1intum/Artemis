@@ -121,29 +121,6 @@ public class ProblemStatementRenderingService {
 
     private static final Pattern PLANTUML_PATTERN = Pattern.compile("@startuml([\\s\\S]*?)@enduml");
 
-    /**
-     * Matches the task syntax: {@code [task][Task Name](testId1,testId2,...)}.
-     * <p>
-     * The test list is written as an unrolled loop - a run of non-parenthesis characters, then any number of parenthesised
-     * groups each followed by another such run. The earlier shape repeated a group once per comma
-     * ({@code (?:,[^(),]+...)*}), and Java's matcher recurses per repetition, so an unclosed task with twenty thousand
-     * commas raised a {@link StackOverflowError}. Commas are now absorbed by the character class, which does not recurse,
-     * and the parenthesised groups that remain are bounded to a hundred, because Java recurses per repetition however the
-     * loop is written: twenty thousand {@code ()} pairs overflowed the stack even in the unrolled form. A task list with
-     * more than a hundred parenthesised entries is not real content, and beyond the bound the task simply does not match
-     * and is rendered as written.
-     * <p>
-     * It accepts a slightly wider list than before, for instance one with empty entries; the caller already discards
-     * entries that are not test identifiers. Original note: test identifiers
-     * are typically {@code <testid>123</testid>} values. Each identifier may carry one level of
-     * parenthesized suffix (e.g. {@code testClass(Vehicle)}).
-     * <p>
-     * Named groups: {@code name} (task display name), {@code tests} (comma-separated test identifiers).
-     */
-    private static final Pattern TASK_PATTERN = Pattern.compile("\\[task]\\[(?<name>[^\\[\\]]+)]\\((?<tests>[^()]*(?:\\([^()]*\\)[^()]*){0,100})\\)");
-
-    private static final Pattern TESTID_PATTERN = Pattern.compile("<testid>(\\d+)</testid>");
-
     private static final String SVG_PLACEHOLDER_PREFIX = "<span class=\"artemis-svg-placeholder\" data-svg-index=\"";
 
     private static final String SVG_PLACEHOLDER_SUFFIX = "\"></span>";
@@ -218,7 +195,7 @@ public class ProblemStatementRenderingService {
 
         // 5. Strip leftover <testid>N</testid> wrappers in prose/PlantUML placeholders. Code blocks are
         // still masked, so their contents stay untouched and display as written.
-        processed = TESTID_PATTERN.matcher(processed).replaceAll("$1");
+        processed = ProblemStatementTask.TESTID_PATTERN.matcher(processed).replaceAll("$1");
 
         // 6. Restore masked content.
         processed = restoreCodeBlocks(processed, codeBlocks);
@@ -295,28 +272,8 @@ public class ProblemStatementRenderingService {
 
             String fullMatch = matcher.group(0);
             String diagramId = "uml-" + diagramIndex;
-            String resolvedSource = PlantUmlTaskColorResolver.resolve(fullMatch, testResults);
-            // Strip <testid> wrappers inside PlantUML — the layout engine does not understand them.
-            resolvedSource = PlantUmlTaskColorResolver.stripTestIdWrappers(resolvedSource);
-
-            String inlineSvg;
-            try {
-                String rawSvg = plantUmlService.generateSvg(resolvedSource, darkMode);
-                rawSvg = rawSvg.replace("preserveAspectRatio=\"none\"", "preserveAspectRatio=\"xMidYMid meet\"");
-                rawSvg = FIXED_SVG_SIZE.matcher(rawSvg).replaceFirst("style=\"");
-                rawSvg = rawSvg.replace("background:#FFFFFF;", "");
-                String sanitized = SvgSanitizer.sanitize(rawSvg);
-                inlineSvg = sanitized != null ? sanitized : "<div class=\"alert alert-danger\">Failed to render diagram</div>";
-            }
-            catch (BadRequestAlertException e) {
-                // The diagram itself is not supported (e.g. it uses a directive other than !theme or !pragma): nothing on the server failed
-                log.warn("Diagram {} in stateless render was not rendered: {}", diagramId, e.getMessage());
-                inlineSvg = "<div class=\"alert alert-danger\">Failed to render diagram</div>";
-            }
-            catch (Exception e) {
-                log.error("Failed to generate inline SVG for diagram {} in stateless render", diagramId, e);
-                inlineSvg = "<div class=\"alert alert-danger\">Failed to render diagram</div>";
-            }
+            String svg = renderPlantUml(fullMatch, testResults, darkMode);
+            String inlineSvg = svg != null ? svg : "<div class=\"alert alert-danger\">Failed to render diagram</div>";
             inlineSvgs.add(inlineSvg);
 
             String replacement = "<div class=\"artemis-diagram\" data-diagram-id=\"" + diagramId + "\">" + SVG_PLACEHOLDER_PREFIX + diagramIndex + SVG_PLACEHOLDER_SUFFIX
@@ -329,47 +286,53 @@ public class ProblemStatementRenderingService {
         return sb.toString();
     }
 
+    /**
+     * Draws a PlantUML diagram of a problem statement.
+     *
+     * @param source      the PlantUML source including {@code @startuml} and {@code @enduml}
+     * @param testResults the test results by test id that color the diagram, null if there is no result
+     * @param darkMode    whether the diagram is drawn in the dark theme
+     * @return the sanitized SVG, null if the diagram cannot be drawn
+     */
+    public @Nullable String renderPlantUml(String source, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode) {
+        String resolvedSource = PlantUmlTaskColorResolver.resolve(source, testResults);
+        // Strip <testid> wrappers inside PlantUML — the layout engine does not understand them.
+        resolvedSource = PlantUmlTaskColorResolver.stripTestIdWrappers(resolvedSource);
+        try {
+            String rawSvg = plantUmlService.generateSvg(resolvedSource, darkMode);
+            rawSvg = rawSvg.replace("preserveAspectRatio=\"none\"", "preserveAspectRatio=\"xMidYMid meet\"");
+            rawSvg = FIXED_SVG_SIZE.matcher(rawSvg).replaceFirst("style=\"");
+            rawSvg = rawSvg.replace("background:#FFFFFF;", "");
+            return SvgSanitizer.sanitize(rawSvg);
+        }
+        catch (BadRequestAlertException e) {
+            // The diagram itself is not supported (e.g. it uses a directive other than !theme or !pragma): nothing on the server failed
+            log.warn("A diagram of a problem statement was not rendered: {}", e.getMessage());
+            return null;
+        }
+        catch (Exception e) {
+            log.error("Failed to generate the SVG of a diagram of a problem statement", e);
+            return null;
+        }
+    }
+
     private String extractTasks(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, Locale locale) {
-        Matcher matcher = TASK_PATTERN.matcher(markdown);
+        Matcher matcher = ProblemStatementTask.PATTERN.matcher(markdown);
         StringBuilder sb = new StringBuilder();
 
         while (matcher.find()) {
-            String taskName = matcher.group("name");
-            String testsStr = matcher.group("tests");
-
-            // Separators alone are not a reference: "[task][Name](,)" names no test. Without stripping them the task
-            // would count as referencing tests, and with test results present computeTaskTestStatus would find nothing
-            // failed and nothing unexecuted among its (empty) ids and report success for a task that tests nothing.
-            boolean hasTestRefs = testsStr != null && !testsStr.replace(",", "").isBlank();
-
-            List<Long> testIds = new ArrayList<>();
-            if (testsStr != null && !testsStr.isEmpty()) {
-                Matcher testIdMatcher = TESTID_PATTERN.matcher(testsStr);
-                while (testIdMatcher.find()) {
-                    testIds.add(Long.parseLong(testIdMatcher.group(1)));
-                }
-            }
-
-            // A task may reference tests by name (e.g. on an unbuilt exercise) instead of by <testid>, possibly
-            // mixed with ids. Name refs cannot be mapped to feedback here; detect whether any unresolved ref remains
-            // by stripping the <testid> wrappers and the separators and checking for leftover content.
-            boolean hasUnresolvedRefs = hasTestRefs && !TESTID_PATTERN.matcher(testsStr).replaceAll("").replace(",", "").isBlank();
-
-            String testStatus = computeTaskTestStatus(testIds, hasTestRefs, hasUnresolvedRefs, testResults);
-            int successCount = countPassedTests(testIds, testResults);
-            int total = testIds.size();
-
-            boolean hasFeedback = testResults != null && !testIds.isEmpty();
-            String taskHtml = buildTaskHtml(taskName, testIds, testStatus, successCount, total, hasFeedback ? testResults : null, locale);
-
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(taskHtml));
+            ProblemStatementTask task = ProblemStatementTask.of(matcher, testResults);
+            boolean hasFeedback = testResults != null && !task.testIds().isEmpty();
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(buildTaskHtml(task, hasFeedback ? testResults : null, locale)));
         }
         matcher.appendTail(sb);
         return sb.toString();
     }
 
-    private String buildTaskHtml(String taskName, List<Long> testIds, String testStatus, int successCount, int total, @Nullable Map<Long, TestFeedbackInputDTO> testResults,
-            Locale locale) {
+    private String buildTaskHtml(ProblemStatementTask task, @Nullable Map<Long, TestFeedbackInputDTO> testResults, Locale locale) {
+        String taskName = task.name();
+        List<Long> testIds = task.testIds();
+        String testStatus = task.status().name().toLowerCase(Locale.ROOT).replace('_', '-');
         String testIdsStr = testIds.stream().map(String::valueOf).collect(Collectors.joining(","));
 
         StringBuilder html = new StringBuilder();
@@ -389,7 +352,7 @@ public class ProblemStatementRenderingService {
         html.append("<i class=\"fa ").append(iconClass).append("\"></i> ");
         html.append(HtmlEscaper.escapeText(taskName));
         if (testResults != null && !testIds.isEmpty()) {
-            String statsText = messageSource.getMessage("exercise.problemStatement.taskStats", new Object[] { successCount, total }, locale);
+            String statsText = messageSource.getMessage("exercise.problemStatement.taskStats", new Object[] { task.passedTests(), testIds.size() }, locale);
             html.append(" <span class=\"artemis-task-stats\">").append(HtmlEscaper.escapeText(statsText)).append("</span>");
         }
         else if ("no-result".equals(testStatus)) {
@@ -443,48 +406,6 @@ public class ProblemStatementRenderingService {
         }
     }
 
-    private static String computeTaskTestStatus(List<Long> testIds, boolean hasTestRefs, boolean hasUnresolvedRefs, @Nullable Map<Long, TestFeedbackInputDTO> testResults) {
-        if (!hasTestRefs) {
-            return "no-tests";
-        }
-        if (testResults == null) {
-            return "no-result";
-        }
-        boolean anyFailed = false;
-        // Unresolved (name-only) refs cannot be matched to feedback, so they count as not executed.
-        boolean anyNotExecuted = hasUnresolvedRefs;
-        for (Long testId : testIds) {
-            TestFeedbackInputDTO detail = testResults.get(testId);
-            if (detail == null) {
-                anyNotExecuted = true;
-            }
-            else if (!detail.passed()) {
-                anyFailed = true;
-            }
-        }
-        if (anyFailed) {
-            return "fail";
-        }
-        if (anyNotExecuted) {
-            return "not-executed";
-        }
-        return "success";
-    }
-
-    private static int countPassedTests(List<Long> testIds, @Nullable Map<Long, TestFeedbackInputDTO> testResults) {
-        if (testResults == null) {
-            return 0;
-        }
-        int success = 0;
-        for (Long testId : testIds) {
-            TestFeedbackInputDTO detail = testResults.get(testId);
-            if (detail != null && detail.passed()) {
-                success++;
-            }
-        }
-        return success;
-    }
-
     private String renderWithCommonMark(String markdown) {
         String html = commonMarkRenderer.render(COMMONMARK_PARSER.parse(markdown));
         String cleanedHtml = Jsoup.clean(html, HTML_SAFELIST);
@@ -499,6 +420,38 @@ public class ProblemStatementRenderingService {
     }
 
     private record ResolvedMarkdownImage(String filename, String mime, Path realPath) {
+    }
+
+    /**
+     * An image that was uploaded to a markdown text.
+     *
+     * @param mime    the media type, one of PNG, JPEG, GIF and WebP
+     * @param content the bytes of the file
+     */
+    public record MarkdownImage(String mime, byte[] content) {
+    }
+
+    /**
+     * Reads an image of a markdown text from the files of this server. An address of another server or of any other file is not read.
+     *
+     * @param src      the address of the image as written in the markdown text
+     * @param maxBytes the largest file to read
+     * @return the image, null if the address is not an uploaded image of this server, the file is missing or it is too large
+     */
+    public @Nullable MarkdownImage readMarkdownImage(String src, long maxBytes) {
+        Path basePath = FilePathConverter.getMarkdownFilePath();
+        try {
+            ResolvedMarkdownImage resolved = resolveMarkdownImageSrc(src, serverUrl + MARKDOWN_FILE_API_PATH, basePath, basePath.toRealPath());
+            if (resolved == null || Files.size(resolved.realPath()) > Math.min(maxBytes, MAX_INLINE_FILE_SIZE)) {
+                return null;
+            }
+            byte[] content = fileService.getFileForPath(resolved.realPath());
+            return content == null ? null : new MarkdownImage(resolved.mime(), content);
+        }
+        catch (IOException e) {
+            log.warn("Could not read an image of a markdown text: {}", e.getMessage());
+            return null;
+        }
     }
 
     private @Nullable ResolvedMarkdownImage resolveMarkdownImageSrc(String src, String absolutePrefix, Path basePath, Path baseReal) {
