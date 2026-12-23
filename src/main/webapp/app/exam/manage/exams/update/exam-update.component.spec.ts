@@ -506,6 +506,20 @@ describe('ExamUpdateComponent', () => {
             expect(component.getFormSections().map((section) => section.title)).not.toContain('artemisApp.examManagement.sections.review');
         });
 
+        it('should drop such dates of a stored practice exam, because they could block saving without being shown', () => {
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
+            examWithoutExercises.publishResultsDate = dayjs().subtract(1, 'day');
+            examWithoutExercises.examSummaryPublicationDate = dayjs();
+            examWithoutExercises.examStudentReviewStart = dayjs();
+            examWithoutExercises.examStudentReviewEnd = dayjs().subtract(1, 'day');
+            fixture.changeDetectorRef.detectChanges();
+
+            expect(component.exam.publishResultsDate).toBeUndefined();
+            expect(component.exam.examSummaryPublicationDate).toBeUndefined();
+            expect(component.exam.examStudentReviewStart).toBeUndefined();
+            expect(component.exam.examStudentReviewEnd).toBeUndefined();
+        });
+
         it('should treat missing or exactly-limit exam texts as within the limit', () => {
             expect(component.isExamTextTooLong(undefined)).toBe(false);
             expect(component.isExamTextTooLong('')).toBe(false);
@@ -689,6 +703,9 @@ describe('ExamUpdateComponent', () => {
 
             examWithoutExercises.workingTime = 7200;
             expect(component.validateWorkingTime).toBe(true);
+
+            examWithoutExercises.workingTime = 30;
+            expect(component.validateWorkingTime).toBe(false);
 
             examWithoutExercises.workingTime = 10800;
             expect(component.validateWorkingTime).toBe(false);

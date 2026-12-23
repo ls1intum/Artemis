@@ -164,6 +164,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
                 // practice exam only feature automatic assessment
                 if (!isRealExam(exam)) {
                     exam.numberOfCorrectionRoundsInExam = 0;
+                    this.clearDatesOfRealExams(exam);
                 } else if (!exam.numberOfCorrectionRoundsInExam) {
                     exam.numberOfCorrectionRoundsInExam = 1;
                 }
@@ -250,16 +251,20 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
         if (!isRealExam(this.exam)) {
             // Preserve the rounded value
             this.exam.examWithAttendanceCheck = false;
-            // A practice exam has no fields for these dates, so a wrong one could not be corrected.
-            this.exam.publishResultsDate = undefined;
-            this.exam.examSummaryPublicationDate = undefined;
-            this.exam.examStudentReviewStart = undefined;
-            this.exam.examStudentReviewEnd = undefined;
+            this.clearDatesOfRealExams(this.exam);
             this.roundWorkingTime();
         } else {
             // Otherwise, the working time should depend on the dates as usual
             this.updateExamWorkingTime();
         }
+    }
+
+    /** A practice exam has no fields for these dates, so a wrong one, which may also be stored already, could not be corrected. */
+    private clearDatesOfRealExams(exam: Exam) {
+        exam.publishResultsDate = undefined;
+        exam.examSummaryPublicationDate = undefined;
+        exam.examStudentReviewStart = undefined;
+        exam.examStudentReviewEnd = undefined;
     }
 
     /**
@@ -627,14 +632,14 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
 
     /**
      * Validates the WorkingTime.
-     * For practice exams, the WorkingTime should be at least 1 and smaller / equal to the working window,
+     * For practice exams, the WorkingTime should be at least one minute and smaller / equal to the working window,
      * and must not exceed 30 days (2592000 seconds).
      * For real exams, the WorkingTime is calculated based on the startDate and EndDate and should match the time difference,
      * and must not exceed 30 days (2592000 seconds).
      */
     get validateWorkingTime(): boolean {
         if (!isRealExam(this.exam)) {
-            if (this.exam.workingTime === undefined || this.exam.workingTime < 1) {
+            if (this.exam.workingTime === undefined || this.exam.workingTime < 60) {
                 return false;
             }
             // Check 30-day limit

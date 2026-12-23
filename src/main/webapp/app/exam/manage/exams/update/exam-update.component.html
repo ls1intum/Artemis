@@ -125,8 +125,10 @@
                                 (focusout)="roundWorkingTime()"
                                 #workingTimeInput="ngModel"
                             />
-                            @if (workingTimeInput.errors?.['max'] || isWorkingTimeTooHigh) {
+                            @if (isWorkingTimeTooHigh) {
                                 <tumaet-ui-message severity="error"><span jhiTranslate="error.examWorkingTimeTooHigh"></span></tumaet-ui-message>
+                            } @else if (workingTimeInput.errors?.['max'] || (workingTimeInput.dirty && workingTimeInput.errors?.['min'])) {
+                                <tumaet-ui-message severity="error"><span jhiTranslate="error.examWorkingTimeInvalid"></span></tumaet-ui-message>
                             }
                         }
                     </div>

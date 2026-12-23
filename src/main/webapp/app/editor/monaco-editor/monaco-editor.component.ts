@@ -28,6 +28,8 @@ const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'graphem
     styleUrls: ['monaco-editor.component.css'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     encapsulation: ViewEncapsulation.None,
+    // A page that saves with these keys handles them after the editor and must not miss what was typed last.
+    host: { '(keydown.control.s)': 'flushPendingTextChange()', '(keydown.meta.s)': 'flushPendingTextChange()' },
 })
 export class MonacoEditorComponent implements OnInit, OnDestroy {
     /**
