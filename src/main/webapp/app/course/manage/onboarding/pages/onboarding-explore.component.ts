@@ -3,6 +3,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
 import { faBullseye } from '@fortawesome/free-solid-svg-icons/faBullseye';
 import { faChalkboardTeacher } from '@fortawesome/free-solid-svg-icons/faChalkboardTeacher';
@@ -12,7 +13,14 @@ import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
 import { faRocket } from '@fortawesome/free-solid-svg-icons/faRocket';
 import { faUsers } from '@fortawesome/free-solid-svg-icons/faUsers';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_EXAM, MODULE_FEATURE_LECTURE, MODULE_FEATURE_TUTORIALGROUP } from 'app/app.constants';
+import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_EXAM, MODULE_FEATURE_LECTURE, MODULE_FEATURE_TUTORIALGROUP, ModuleFeature } from 'app/app.constants';
+
+interface ExploreArea {
+    name: string;
+    path: string;
+    icon: IconDefinition;
+    feature?: ModuleFeature;
+}
 
 @Component({
     selector: 'jhi-onboarding-explore',
@@ -92,7 +100,7 @@ import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_EXAM, MODULE_FEATURE_LECTURE, MODU
                 --card-accent: #0ea5e9;
             }
 
-            .explore-card--tutorial {
+            .explore-card--tutorialGroups {
                 --card-accent: #8b5cf6;
             }
 
@@ -136,6 +144,55 @@ import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_EXAM, MODULE_FEATURE_LECTURE, MODU
             .explore-link:hover {
                 gap: 0.6rem;
             }
+
+            .explore-grid--compact {
+                gap: 8px;
+                max-width: none;
+            }
+
+            @container form-page (max-width: 56rem) {
+                .explore-grid--compact {
+                    grid-template-columns: repeat(2, 1fr);
+                }
+            }
+
+            @container form-page (max-width: 36rem) {
+                .explore-grid--compact {
+                    grid-template-columns: 1fr;
+                }
+            }
+
+            .explore-grid--compact .explore-card {
+                display: grid;
+                grid-template-columns: auto 1fr;
+                align-content: start;
+                align-items: start;
+                gap: 0 12px;
+                padding: 12px;
+                text-align: start;
+                border-radius: var(--tumaet-ui-radius-md);
+            }
+
+            .explore-grid--compact .explore-icon-wrapper {
+                grid-row: span 2;
+                width: 32px;
+                height: 32px;
+                margin: 0;
+                font-size: 0.875rem;
+                border-radius: var(--tumaet-ui-radius-md);
+            }
+
+            .explore-grid--compact .explore-card h5 {
+                margin: 0;
+                font-size: 0.875rem;
+                font-weight: 500;
+                line-height: 1.25rem;
+            }
+
+            .explore-grid--compact .explore-card p {
+                margin: 0;
+                font-size: 0.875rem;
+            }
         `,
     ],
     imports: [TranslateDirective, RouterLink, FaIconComponent],
@@ -145,17 +202,19 @@ export class OnboardingExploreComponent {
 
     readonly course = input.required<Course>();
 
-    readonly lectureEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_LECTURE);
-    readonly atlasEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_ATLAS);
-    readonly examEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_EXAM);
-    readonly tutorialGroupEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_TUTORIALGROUP);
+    /** Whether to show small cards only, for a page that has a heading of its own. */
+    readonly compact = input(false);
+
+    private readonly allAreas: ExploreArea[] = [
+        { name: 'exercises', path: 'exercises', icon: faCode },
+        { name: 'lectures', path: 'lectures', icon: faChalkboardTeacher, feature: MODULE_FEATURE_LECTURE },
+        { name: 'tutorialGroups', path: 'tutorial-groups', icon: faUsers, feature: MODULE_FEATURE_TUTORIALGROUP },
+        { name: 'exams', path: 'exams', icon: faFileAlt, feature: MODULE_FEATURE_EXAM },
+        { name: 'competencies', path: 'competency-management', icon: faBullseye, feature: MODULE_FEATURE_ATLAS },
+        { name: 'faqs', path: 'faqs', icon: faQuestion },
+    ];
+    protected readonly areas = this.allAreas.filter(({ feature }) => !feature || this.profileService.isModuleFeatureActive(feature));
 
     protected readonly faArrowRight = faArrowRight;
-    protected readonly faBullseye = faBullseye;
-    protected readonly faChalkboardTeacher = faChalkboardTeacher;
-    protected readonly faCode = faCode;
-    protected readonly faFileAlt = faFileAlt;
-    protected readonly faQuestion = faQuestion;
     protected readonly faRocket = faRocket;
-    protected readonly faUsers = faUsers;
 }

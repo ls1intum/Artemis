@@ -13,24 +13,26 @@
     }
 </div>
 
-<div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+<div class="member-groups">
     @for (group of memberGroups(); track group.name) {
         @if (course().isAtLeastInstructor) {
-            <a [routerLink]="['/course-management', course().id, 'groups', group.name]" id="number-of-{{ group.name }}">
-                <span jhiTranslate="artemisApp.course.{{ group.name }}"></span>
-                <span class="font-medium">{{ group.count }}</span>
+            <a class="member-group" [routerLink]="['/course-management', course().id, 'members', group.name]" id="number-of-{{ group.name }}">
+                <ng-container *ngTemplateOutlet="memberGroup; context: { $implicit: group }" />
             </a>
         } @else {
-            <span id="number-of-{{ group.name }}-text">
-                <span jhiTranslate="artemisApp.course.{{ group.name }}"></span>
-                <span class="font-medium">{{ group.count }}</span>
-            </span>
+            <div class="member-group" id="number-of-{{ group.name }}-text">
+                <ng-container *ngTemplateOutlet="memberGroup; context: { $implicit: group }" />
+            </div>
         }
     }
-    @if (course().isAtLeastInstructor) {
-        <jhi-user-management-dropdown [courseId]="course().id" />
-    }
 </div>
+<ng-template #memberGroup let-group>
+    <span class="member-group-icon"><fa-icon [icon]="group.icon" /></span>
+    <span class="flex min-w-0 flex-col">
+        <span class="member-group-count">{{ group.count }}</span>
+        <span jhiTranslate="artemisApp.course.{{ group.name }}"></span>
+    </span>
+</ng-template>
 
 <!-- Loaded with the first use, because it brings the import and the generation of exercises along. -->
 @defer (when addExerciseVisible()) {
@@ -43,4 +45,3 @@
         (groupCreate)="createExerciseGroup()"
     />
 }
-<jhi-course-material-import-dialog #importDialog [targetCourseId]="course().id!" />

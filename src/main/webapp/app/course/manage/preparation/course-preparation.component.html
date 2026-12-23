@@ -163,18 +163,32 @@
         </div>
     </section>
 } @else {
-    <button
-        *titleBarActions
-        type="button"
-        tumAetUiButton
-        variant="text"
-        severity="secondary"
-        size="small"
-        data-testid="preparation-reopen"
-        [attr.aria-label]="'artemisApp.course.preparation.title' | artemisTranslate"
-        (click)="toggle(true)"
-    >
-        <fa-icon [icon]="faBookOpen" />
-        <span class="hidden sm:inline">{{ 'artemisApp.course.preparation.title' | artemisTranslate }}</span>
-    </button>
+    <div *titleBarActions class="flex items-center gap-1">
+        <button
+            type="button"
+            tumAetUiButton
+            variant="text"
+            severity="secondary"
+            size="small"
+            data-testid="import-course-material"
+            [attr.aria-label]="'artemisApp.course.import.button' | artemisTranslate"
+            (click)="importRequested.emit()"
+        >
+            <fa-icon [icon]="faFileImport" />
+            <span class="hidden sm:inline">{{ 'artemisApp.course.import.button' | artemisTranslate }}</span>
+        </button>
+        <button
+            type="button"
+            tumAetUiButton
+            variant="text"
+            severity="secondary"
+            size="small"
+            data-testid="preparation-reopen"
+            [attr.aria-label]="'artemisApp.course.preparation.title' | artemisTranslate"
+            (click)="toggle(true)"
+        >
+            <fa-icon [icon]="faBookOpen" />
+            <span class="hidden sm:inline">{{ 'artemisApp.course.preparation.title' | artemisTranslate }}</span>
+        </button>
+    </div>
 }

@@ -8,7 +8,6 @@ import { MockComponent, MockProvider } from 'ng-mocks';
 import { Subject, of } from 'rxjs';
 import { MODULE_FEATURE_EXAM } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { CourseMaterialImportDialogComponent } from 'app/course/manage/course-material-import/course-material-import-dialog.component';
 import { CREATE_EXERCISE_GROUP } from 'app/course/manage/exercises/create-exercise-group';
 import { ExerciseAddModalComponent } from 'app/course/manage/exercises/create-modal/exercise-add-modal.component';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -38,8 +37,8 @@ describe('QuickActionsComponent', () => {
             ],
             deferBlockBehavior: DeferBlockBehavior.Playthrough,
         }).overrideComponent(QuickActionsComponent, {
-            remove: { imports: [ExerciseAddModalComponent, CourseMaterialImportDialogComponent] },
-            add: { imports: [MockComponent(ExerciseAddModalComponent), MockComponent(CourseMaterialImportDialogComponent)] },
+            remove: { imports: [ExerciseAddModalComponent] },
+            add: { imports: [MockComponent(ExerciseAddModalComponent)] },
         });
     });
 
@@ -71,7 +70,9 @@ describe('QuickActionsComponent', () => {
             '/course-management/1/competency-management/create',
             '/course-management/1/faqs/new',
         ]);
-        expect(fixture.nativeElement.querySelector('#number-of-students').textContent).toContain('462');
+        const students = fixture.nativeElement.querySelector('#number-of-students') as HTMLAnchorElement;
+        expect(students.textContent).toContain('462');
+        expect(students.getAttribute('href')).toBe('/course-management/1/members/students');
     });
 
     it('offers only what the role and the active modules allow', async () => {

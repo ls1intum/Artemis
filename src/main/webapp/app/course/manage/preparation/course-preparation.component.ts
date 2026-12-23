@@ -110,6 +110,8 @@ export class CoursePreparationComponent {
     readonly course = input.required<Course>();
     readonly fromWizard = input(false);
     readonly expandedChange = output<{ courseId: number; expanded: boolean | undefined }>();
+    /** The title bar has room for one set of actions, so the import into the course overview is offered here as well. */
+    readonly importRequested = output<void>();
     protected readonly lectureEnabled = this.profile.isModuleFeatureActive(MODULE_FEATURE_LECTURE);
     protected readonly ltiEnabled = this.profile.isModuleFeatureActive(MODULE_FEATURE_LTI);
     protected readonly addExerciseVisible = signal(false);

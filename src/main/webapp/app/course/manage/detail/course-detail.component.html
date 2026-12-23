@@ -5,27 +5,21 @@
             @if (course(); as course) {
                 @if (course.isAtLeastInstructor) {
                     @defer (on immediate) {
-                        <jhi-course-preparation class="contents" [course]="course" [fromWizard]="fromOnboarding()" (expandedChange)="onPreparationState($event)" />
+                        <jhi-course-preparation
+                            class="contents"
+                            [course]="course"
+                            [fromWizard]="fromOnboarding()"
+                            (expandedChange)="onPreparationState($event)"
+                            (importRequested)="importDialog.open()"
+                        />
                     }
+                    <!-- Out of the flow, so the closed dialog adds no gap between the panels. -->
+                    <jhi-course-material-import-dialog #importDialog class="absolute" [targetCourseId]="course.id!" />
                 }
                 @if (showOverview()) {
                     <div class="overview-row">
                         <jhi-form-section class="overview-main" titleKey="artemisApp.course.quickActions.title">
-                            <ng-container ngProjectAs="[formSectionActions]">
-                                @if (course.isAtLeastInstructor) {
-                                    <button
-                                        type="button"
-                                        tumAetUiButton
-                                        severity="secondary"
-                                        variant="text"
-                                        data-testid="import-course-material"
-                                        (click)="quickActions.openImportDialog()"
-                                    >
-                                        <fa-icon [icon]="faFileImport" /> <span jhiTranslate="artemisApp.course.import.button"></span>
-                                    </button>
-                                }
-                            </ng-container>
-                            <jhi-quick-actions #quickActions [course]="course" />
+                            <jhi-quick-actions [course]="course" />
                         </jhi-form-section>
                         @if (course.isAtLeastInstructor && (irisEnabled() || isAthenaEnabled())) {
                             <jhi-form-section class="overview-side" titleKey="artemisApp.course.detail.sections.aiFeatures">
@@ -33,6 +27,23 @@
                             </jhi-form-section>
                         }
                     </div>
+                    @if (course.isAtLeastInstructor) {
+                        <jhi-form-section titleKey="artemisApp.course.onboarding.explore.title">
+                            <ng-container ngProjectAs="[formSectionActions]">
+                                <a
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="text"
+                                    data-testid="course-onboarding"
+                                    [routerLink]="['/course-management', course.id, 'onboarding', 'settings']"
+                                >
+                                    <fa-icon [icon]="faRocket" />
+                                    <span jhiTranslate="artemisApp.course.onboarding.actions.restartSetup"></span>
+                                </a>
+                            </ng-container>
+                            <jhi-onboarding-explore [course]="course" [compact]="true" />
+                        </jhi-form-section>
+                    }
                     <jhi-form-section titleKey="artemisApp.course.detail.sections.statistics">
                         @defer (on viewport(chartsViewport)) {
                             <div class="doughnut-charts">

@@ -12,7 +12,7 @@ import { CourseManagementDetailViewDto } from 'app/course/shared/entities/course
 import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
-import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faRocket } from '@fortawesome/free-solid-svg-icons/faRocket';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { OrganizationManagementService } from 'app/admin/organization-management/organization-management.service';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
@@ -23,6 +23,8 @@ import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { CourseDetailDoughnutChartComponent } from './course-detail-doughnut-chart.component';
 import { CourseDetailListComponent } from './course-detail-list.component';
 import { CourseDetailLineChartComponent } from './course-detail-line-chart.component';
+import { CourseMaterialImportDialogComponent } from 'app/course/manage/course-material-import/course-material-import-dialog.component';
+import { OnboardingExploreComponent } from 'app/course/manage/onboarding/pages/onboarding-explore.component';
 import { QuickActionsComponent } from 'app/course/manage/quick-actions/quick-actions.component';
 import { ControlCenterComponent } from 'app/course/manage/control-center/control-center.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
@@ -44,6 +46,8 @@ import { DoughnutChartType } from 'app/shared-ui/chart/doughnut-chart-type';
         FormSectionComponent,
         CoursePreparationComponent,
         QuickActionsComponent,
+        CourseMaterialImportDialogComponent,
+        OnboardingExploreComponent,
         ControlCenterComponent,
         RouterLink,
         TumAetUiButtonDirective,
@@ -69,7 +73,7 @@ export class CourseDetailComponent implements OnInit, OnDestroy {
 
     protected readonly DoughnutChartType = DoughnutChartType;
     protected readonly faWrench = faWrench;
-    protected readonly faFileImport = faFileImport;
+    protected readonly faRocket = faRocket;
 
     readonly courseDTO = signal<CourseManagementDetailViewDto | undefined>(undefined);
     protected readonly llmCostLabel = computed(() => {

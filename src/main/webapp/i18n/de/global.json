@@ -336,7 +336,6 @@
                 "collapseMenu": "Menü einklappen (Strg + M)",
                 "expandMenu": "Menü ausklappen (Strg + M)",
                 "upcomingExamsAndExercises": "Kommende Prüfungen & Übungen",
-                "userManagement": "Verwaltung von Nutzer:innen",
                 "organizationManagement": "Organisationsverwaltung",
                 "systemNotifications": "Systemmitteilungen",
                 "courseRequests": "Kursanfragen",
@@ -563,11 +562,7 @@
             "addTutorial": "Tutorium hinzufügen",
             "addExam": "Klausur hinzufügen",
             "addCompetency": "Kompetenz hinzufügen",
-            "addFaq": "FAQ hinzufügen",
-            "addStudent": "Studierenden hinzufügen",
-            "addTutor": "Tutor:in hinzufügen",
-            "addEditor": "Editor:in hinzufügen",
-            "addInstructor": "Lehrenden hinzufügen"
+            "addFaq": "FAQ hinzufügen"
         },
         "detail": {
             "field": "Feld",

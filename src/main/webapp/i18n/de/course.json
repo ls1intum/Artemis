@@ -567,6 +567,7 @@
                     "previous": "Zurück",
                     "finishSetup": "Einrichtung abschließen",
                     "goToCourse": "Zum Kurs",
+                    "restartSetup": "Kurs-Onboarding",
                     "saving": "Speichern..."
                 },
                 "validation": {

@@ -1,15 +1,18 @@
-import { Component, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faChalkboardUser } from '@fortawesome/free-solid-svg-icons/faChalkboardUser';
+import { faPersonChalkboard } from '@fortawesome/free-solid-svg-icons/faPersonChalkboard';
+import { faUserGraduate } from '@fortawesome/free-solid-svg-icons/faUserGraduate';
+import { faUserPen } from '@fortawesome/free-solid-svg-icons/faUserPen';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_EXAM, MODULE_FEATURE_LECTURE, MODULE_FEATURE_TUTORIALGROUP, ModuleFeature } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { CourseMaterialImportDialogComponent } from 'app/course/manage/course-material-import/course-material-import-dialog.component';
 import { CREATE_EXERCISE_GROUP } from 'app/course/manage/exercises/create-exercise-group';
 import { ExerciseAddModalComponent } from 'app/course/manage/exercises/create-modal/exercise-add-modal.component';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
-import { UserManagementDropdownComponent } from 'app/course/manage/user-management-dropdown/user-management-dropdown.component';
 import { Course } from 'app/course/shared/entities/course.model';
 import { CourseSidebarItemService } from 'app/course/shared/services/sidebar-item.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -20,15 +23,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 @Component({
     selector: 'jhi-quick-actions',
     templateUrl: './quick-actions.component.html',
-    imports: [
-        UserManagementDropdownComponent,
-        TranslateDirective,
-        RouterLink,
-        CourseMaterialImportDialogComponent,
-        ExerciseAddModalComponent,
-        FaIconComponent,
-        TumAetUiButtonDirective,
-    ],
+    styleUrl: './quick-actions.component.css',
+    imports: [NgTemplateOutlet, TranslateDirective, RouterLink, ExerciseAddModalComponent, FaIconComponent, TumAetUiButtonDirective],
 })
 export class QuickActionsComponent {
     private readonly router = inject(Router);
@@ -40,7 +36,6 @@ export class QuickActionsComponent {
     readonly course = input.required<Course>();
 
     private readonly exportsEnabled = toSignal(this.featureToggleService.getFeatureToggleActive(FeatureToggle.Exports), { initialValue: true });
-    private readonly importDialog = viewChild<CourseMaterialImportDialogComponent>('importDialog');
 
     protected readonly addExerciseVisible = signal(false);
     /** The exercises that can be exported, undefined until they are loaded. They belong to one course. */
@@ -77,10 +72,10 @@ export class QuickActionsComponent {
     protected readonly memberGroups = computed(() => {
         const course = this.course();
         return [
-            { name: 'students', count: course.numberOfStudents ?? 0 },
-            { name: 'tutors', count: course.numberOfTeachingAssistants ?? 0 },
-            { name: 'editors', count: course.numberOfEditors ?? 0 },
-            { name: 'instructors', count: course.numberOfInstructors ?? 0 },
+            { name: 'students', icon: faUserGraduate, count: course.numberOfStudents ?? 0 },
+            { name: 'tutors', icon: faPersonChalkboard, count: course.numberOfTeachingAssistants ?? 0 },
+            { name: 'editors', icon: faUserPen, count: course.numberOfEditors ?? 0 },
+            { name: 'instructors', icon: faChalkboardUser, count: course.numberOfInstructors ?? 0 },
         ];
     });
 
@@ -105,9 +100,5 @@ export class QuickActionsComponent {
     /** A group is made of exercises, so it is created on the page that lists them. */
     protected createExerciseGroup(): void {
         void this.router.navigate(['/course-management', this.course().id, 'exercises'], { info: CREATE_EXERCISE_GROUP });
-    }
-
-    openImportDialog(): void {
-        this.importDialog()?.open();
     }
 }

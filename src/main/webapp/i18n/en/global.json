@@ -336,7 +336,6 @@
                 "collapseMenu": "Collapse Menu (Ctrl + M)",
                 "expandMenu": "Expand Menu (Ctrl + M)",
                 "upcomingExamsAndExercises": "Upcoming exams & exercises",
-                "userManagement": "User management",
                 "organizationManagement": "Organization management",
                 "systemNotifications": "System notifications",
                 "courseRequests": "Course requests",
@@ -563,11 +562,7 @@
             "addTutorial": "Add tutorial",
             "addExam": "Add exam",
             "addCompetency": "Add competency",
-            "addFaq": "Add FAQ",
-            "addStudent": "Add student",
-            "addTutor": "Add tutor",
-            "addEditor": "Add editor",
-            "addInstructor": "Add instructor"
+            "addFaq": "Add FAQ"
         },
         "detail": {
             "field": "Field",

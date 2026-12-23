@@ -216,14 +216,15 @@ describe('Course Management Detail Component', () => {
         expect(columns).toEqual([['general', 'enrollment', 'messaging'], ['mode']]);
         expect(element.querySelector('[id="detail-value-artemisApp.course.title"]')?.textContent).toContain('Course Title');
         expect(element.querySelector('[data-testid="edit-course-settings"]')).toBeNull();
-        expect(element.querySelector('[data-testid="import-course-material"]')).toBeNull();
+        expect(element.querySelector('jhi-onboarding-explore')).toBeNull();
 
         component.course.set({ ...course, isAtLeastInstructor: true });
         component['onPreparationState']({ courseId: 123, expanded: false });
         fixture.detectChanges();
         await fixture.whenStable();
         expect(element.querySelector('[data-testid="edit-course-settings"]')).toBeTruthy();
-        expect(element.querySelector('[data-testid="import-course-material"]')).toBeTruthy();
+        expect(element.querySelector('jhi-onboarding-explore')).toBeTruthy();
+        expect(element.querySelector('[data-testid="course-onboarding"]')).toBeTruthy();
     });
 
     it('should keep the charts unmounted behind a geometry-bearing placeholder until the viewport defer block triggers', async () => {

@@ -77,12 +77,14 @@ describe('Course preparation', () => {
         await fixture.whenStable();
     }
 
-    /** The button that reopens the checklist is in the title bar of the page, which the test renders beside the component. */
+    /** The actions of the collapsed checklist are in the title bar of the page, which the test renders beside the component. */
     function element(testId: string): HTMLElement | null {
         const selector = '[data-testid="' + testId + '"]';
         const template = TestBed.inject(CourseTitleBarService).actionsTemplate();
-        if (testId === 'preparation-reopen' && template) {
-            return template.createEmbeddedView({}).rootNodes.find((node): node is HTMLElement => node instanceof HTMLElement && node.matches(selector)) ?? null;
+        if (['preparation-reopen', 'import-course-material'].includes(testId) && template) {
+            const view = template.createEmbeddedView({});
+            view.detectChanges();
+            return view.rootNodes.find((node): node is HTMLElement => node instanceof HTMLElement)?.querySelector<HTMLElement>(selector) ?? null;
         }
         return fixture.nativeElement.querySelector(selector);
     }
@@ -102,6 +104,17 @@ describe('Course preparation', () => {
         element('preparation-import')!.click();
         return dialog.importCompleted;
     }
+
+    it('asks the page for the import into the course overview while it is collapsed', async () => {
+        await render();
+        expect(element('import-course-material')).toBeNull();
+        element('preparation-dismiss')!.click();
+        await fixture.whenStable();
+        const requested = vi.fn();
+        fixture.componentInstance.importRequested.subscribe(requested);
+        element('import-course-material')!.click();
+        expect(requested).toHaveBeenCalledOnce();
+    });
 
     it('opens for a new colleague even after the old course-wide wizard was completed, and preserves dismissal only for this account and course', async () => {
         await render();
