@@ -126,7 +126,7 @@ describe('Exam Management Component', () => {
         // GIVEN
         const responseFakeCourse = { body: course as Course } as HttpResponse<Course>;
         vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(responseFakeCourse));
-        const responseFakeExams = { body: [exam] } as HttpResponse<Exam[]>;
+        const responseFakeExams = [exam];
         vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of(responseFakeExams));
 
         // WHEN
@@ -151,7 +151,7 @@ describe('Exam Management Component', () => {
     it('should call findAllExamsForCourse on examListModification event being fired after registering for exam changes', () => {
         // GIVEN
         comp.course.set(course);
-        const responseFakeExams = { body: [exam] } as HttpResponse<Exam[]>;
+        const responseFakeExams = [exam];
         vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of(responseFakeExams));
 
         // WHEN
@@ -229,7 +229,7 @@ describe('Exam Management Component', () => {
 
         beforeEach(() => {
             vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
-            vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of(new HttpResponse({ body: [exam] })));
+            vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of([exam]));
         });
 
         it('shows the page or the sidebar, and the page first', () => {
@@ -291,7 +291,7 @@ describe('Exam Management Component', () => {
 
         beforeEach(() => {
             vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
-            vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of(new HttpResponse({ body: [exam] })));
+            vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of([exam]));
         });
 
         it('closes the list of exams, also when the form is the first page', () => {
@@ -337,7 +337,7 @@ describe('Exam Management Component', () => {
 
         const responseFakeCourse = { body: course as Course } as HttpResponse<Course>;
         vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(responseFakeCourse));
-        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of({ body: [exam] } as HttpResponse<Exam[]>));
+        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of([exam]));
 
         comp.ngOnInit();
 
@@ -354,7 +354,7 @@ describe('Exam Management Component', () => {
 
         const responseFakeCourse = { body: course as Course } as HttpResponse<Course>;
         vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(responseFakeCourse));
-        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of({ body: [exam] } as HttpResponse<Exam[]>));
+        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of([exam]));
 
         comp.ngOnInit();
 
@@ -371,7 +371,7 @@ describe('Exam Management Component', () => {
 
         const responseFakeCourse = { body: course as Course } as HttpResponse<Course>;
         vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(responseFakeCourse));
-        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of({ body: [exam] } as HttpResponse<Exam[]>));
+        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of([exam]));
 
         comp.ngOnInit();
 
@@ -387,7 +387,7 @@ describe('Exam Management Component', () => {
 
         const responseFakeCourse = { body: course as Course } as HttpResponse<Course>;
         vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(responseFakeCourse));
-        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of({ body: [exam] } as HttpResponse<Exam[]>));
+        vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of([exam]));
 
         comp.ngOnInit();
         expect(comp.currentExam()).toEqual(exam);

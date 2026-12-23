@@ -256,7 +256,7 @@ class ContinuousPlagiarismControlServiceTest {
         // when
         service.executeChecks();
 
-        // then: only the case without a verdict is deleted, and only after it is checked again under a lock
+        // then: only the case without a verdict is passed to the repository for a final check
         verify(plagiarismCaseRepository).deleteIfWithoutSubmissionsAndVerdict(1L);
         verify(plagiarismCaseRepository, times(0)).deleteIfWithoutSubmissionsAndVerdict(2L);
         verify(plagiarismCaseRepository, times(0)).delete(any());
