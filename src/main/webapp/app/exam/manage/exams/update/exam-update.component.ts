@@ -4,9 +4,7 @@ import { omit } from 'lodash-es';
 import { combineLatest, takeWhile } from 'rxjs';
 import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
@@ -29,7 +27,6 @@ import { TitleChannelNameComponent } from 'app/shared-ui/form/title-channel-name
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { ExamModePickerComponent } from '../exam-mode-picker/exam-mode-picker.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
@@ -38,7 +35,6 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
@@ -46,14 +42,29 @@ import { ConfirmEntityNameComponent } from 'app/shared-ui/confirm-entity-name/co
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ExamTimelineComponent } from 'app/exam/manage/exams/update/exam-timeline.component';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CHANNEL_NAME_FIELD, TITLE_FIELD, getTimelineInvalidReasons } from 'app/exercise/util/exercise-validation.util';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+
+const examField = (name: string): ValidationField => ({ labelKey: `artemisApp.examManagement.${name}`, elementId: name });
+const WORKING_TIME_FIELD: ValidationField = { labelKey: 'artemisApp.examManagement.workingTime', elementId: 'workingTimeInMinutes' };
+const MAX_POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.examManagement.maxPoints.title', elementId: 'examMaxPoints' };
+
+function reasonIf(invalid: boolean, translateKey: string, field: ValidationField, translateValues: ValidationReason['translateValues'] = {}): ValidationReason[] {
+    return invalid ? [{ translateKey, translateValues, field }] : [];
+}
 
 @Component({
     selector: 'jhi-exam-update',
     templateUrl: './exam-update.component.html',
     imports: [
         CourseTitleBarTitleDirective,
-        CourseTitleBarActionsDirective,
         TumAetUiButtonDirective,
         FormsModule,
         TranslateDirective,
@@ -74,10 +85,14 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
         TumAetUiInputDirective,
         PointsInputComponent,
         TumAetUiMessageComponent,
-        TumAetUiTagComponent,
         TumAetUiTooltipDirective,
         ExamImportProgressDialogComponent,
         ExamTimelineComponent,
+        CdkScrollable,
+        FormFoldComponent,
+        FormFooterComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
     ],
 })
 export class ExamUpdateComponent implements OnInit, OnDestroy {
@@ -88,8 +103,6 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     private router = inject(Router);
     private eventManager = inject(EventManager);
 
-    protected readonly faSave = faSave;
-    protected readonly faBan = faBan;
     protected readonly faExclamationTriangle = faExclamationTriangle;
     protected readonly documentationType: DocumentationType = 'Exams';
     protected readonly EXAM_TEXT_MAX_LENGTH = EXAM_TEXT_MAX_LENGTH;
@@ -112,6 +125,8 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     readonly timelineStatus = signal<TimelineStatus>({ valid: false, empty: true, invalidItems: [] });
 
     readonly hideChannelNameInput = signal(false);
+    private realExamDates?: Pick<Exam, 'publishResultsDate' | 'examSummaryPublicationDate' | 'examStudentReviewStart' | 'examStudentReviewEnd'>;
+
     private originalStartDate?: dayjs.Dayjs;
 
     private originalEndDate?: dayjs.Dayjs;
@@ -128,7 +143,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     });
 
     // Link to the component enabling the selection of exercise groups and exercises for import
-    examExerciseImportComponent = viewChild.required(ExamExerciseImportComponent);
+    examExerciseImportComponent = viewChild(ExamExerciseImportComponent);
     examImportProgressDialog = viewChild.required(ExamImportProgressDialogComponent);
     /**
      * The date fields of the review, publication and example solution dates. A date field keeps its last committed date while the
@@ -150,10 +165,12 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
                 // practice exam only feature automatic assessment
                 if (!isRealExam(exam)) {
                     exam.numberOfCorrectionRoundsInExam = 0;
+                    this.clearDatesOfRealExams(exam);
                 } else if (!exam.numberOfCorrectionRoundsInExam) {
                     exam.numberOfCorrectionRoundsInExam = 1;
                 }
 
+                this.realExamDates = undefined;
                 this.exam = exam;
                 this.isImport.set(isImport);
                 this.isImportInSameCourse.set(isImport && exam.course?.id === data.course.id);
@@ -234,13 +251,34 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
 
     onExamModeChange() {
         if (!isRealExam(this.exam)) {
-            // Preserve the rounded value
+            // Both practice modes hide these dates. Keep the draft across switches between them.
+            this.realExamDates ??= {
+                publishResultsDate: this.exam.publishResultsDate,
+                examSummaryPublicationDate: this.exam.examSummaryPublicationDate,
+                examStudentReviewStart: this.exam.examStudentReviewStart,
+                examStudentReviewEnd: this.exam.examStudentReviewEnd,
+            };
             this.exam.examWithAttendanceCheck = false;
+            this.clearDatesOfRealExams(this.exam);
             this.roundWorkingTime();
         } else {
-            // Otherwise, the working time should depend on the dates as usual
+            if (this.realExamDates) {
+                this.exam.publishResultsDate = this.realExamDates.publishResultsDate;
+                this.exam.examSummaryPublicationDate = this.realExamDates.examSummaryPublicationDate;
+                this.exam.examStudentReviewStart = this.realExamDates.examStudentReviewStart;
+                this.exam.examStudentReviewEnd = this.realExamDates.examStudentReviewEnd;
+                this.realExamDates = undefined;
+            }
             this.updateExamWorkingTime();
         }
+    }
+
+    /** A practice exam has no fields for these dates, so a wrong one, which may also be stored already, could not be corrected. */
+    private clearDatesOfRealExams(exam: Exam) {
+        exam.publishResultsDate = undefined;
+        exam.examSummaryPublicationDate = undefined;
+        exam.examStudentReviewStart = undefined;
+        exam.examStudentReviewEnd = undefined;
     }
 
     /**
@@ -270,7 +308,6 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
      * If either the user confirms the modal, the exam is not ongoing or the dates have not changed, the exam is saved.
      */
     handleSubmit() {
-        // The save button is disabled for an invalid configuration, but a submit can also come from the form itself (for example Enter in a field).
         if (!this.isValidConfiguration) {
             return;
         }
@@ -339,12 +376,13 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
      */
     private importExam() {
         // We validate the user input for the exercise group selection here, so it is only called once the user desires to import the exam
-        if (!this.examExerciseImportComponent().validateUserInput()) {
+        const exerciseImport = this.examExerciseImportComponent();
+        if (exerciseImport && !exerciseImport.validateUserInput()) {
             this.alertService.error('artemisApp.examManagement.exerciseGroup.importModal.invalidExerciseConfiguration');
             this.isSaving.set(false);
             return;
         }
-        this.exam.exerciseGroups = this.examExerciseImportComponent().mapSelectedExercisesToExerciseGroups();
+        this.exam.exerciseGroups = exerciseImport?.mapSelectedExercisesToExerciseGroups();
         const totalExercises = (this.exam.exerciseGroups ?? []).reduce((sum, group) => sum + (group.exercises?.length ?? 0), 0);
         const importId = this.examManagementService.generateImportId();
         const request$ = this.examManagementService.import(this.course.id!, this.exam, importId);
@@ -384,12 +422,12 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
         if (errorKey === 'invalidKey') {
             this.exam.exerciseGroups = httpErrorResponse.error.params.exerciseGroups!;
             // The update() Method is called to update the exercises
-            this.examExerciseImportComponent().updateMapsAfterRejectedImportDueToInvalidProjectKey();
+            this.examExerciseImportComponent()?.updateMapsAfterRejectedImportDueToInvalidProjectKey();
             const numberOfInvalidProgrammingExercises = httpErrorResponse.error.numberOfInvalidProgrammingExercises;
             this.alertService.error('artemisApp.examManagement.exerciseGroup.importModal.invalidKey', { number: numberOfInvalidProgrammingExercises });
         } else if (errorKey === 'duplicatedProgrammingExerciseShortName' || errorKey === 'duplicatedProgrammingExerciseTitle') {
             this.exam.exerciseGroups = httpErrorResponse.error.params.exerciseGroups!;
-            this.examExerciseImportComponent().updateMapsAfterRejectedImportDueToDuplicatedShortNameOrTitle();
+            this.examExerciseImportComponent()?.updateMapsAfterRejectedImportDueToDuplicatedShortNameOrTitle();
             this.alertService.error('artemisApp.examManagement.exerciseGroup.importModal.' + errorKey);
         } else {
             if (httpErrorResponse.error && httpErrorResponse.error.title) {
@@ -417,30 +455,111 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     }
 
     get isValidConfiguration(): boolean {
-        const examTitleValid = this.isValidTitle;
-        const examConductionDatesValid = this.timelineStatus().valid;
-        const examReviewDatesValid = this.isValidPublishResultsDate && this.isValidExamStudentReviewStart && this.isValidExamStudentReviewEnd;
-        const examNumberOfCorrectionsValid = this.isValidNumberOfCorrectionRounds;
-        const examMaxPointsValid = this.isValidMaxPoints;
-        const examValidWorkingTime = this.validateWorkingTime;
-        const examValidExampleSolutionPublicationDate = this.isValidExampleSolutionPublicationDate;
-        const examValidSummaryPublicationDate = this.isValidExamSummaryPublicationDate;
-        const examValidNumberOfExercises = this.isValidNumberOfExercises;
-        const examValidGracePeriod = this.isValidGracePeriod;
-        return (
-            examTitleValid &&
-            examConductionDatesValid &&
-            examReviewDatesValid &&
-            examNumberOfCorrectionsValid &&
-            examMaxPointsValid &&
-            examValidWorkingTime &&
-            examValidExampleSolutionPublicationDate &&
-            examValidSummaryPublicationDate &&
-            examValidNumberOfExercises &&
-            examValidGracePeriod &&
-            this.areExamTextsValid &&
-            this.datePickers().every((picker) => picker.isValid())
-        );
+        return !this.getInvalidReasons().length;
+    }
+
+    /** Everything that blocks saving, in the order of the page, because the footer leads to the first field. */
+    getInvalidReasons(): ValidationReason[] {
+        return Object.values(this.getInvalidReasonsBySection()).flat();
+    }
+
+    readonly revalidate = (): ValidationReason[] => this.getInvalidReasons();
+
+    /** The status of the sections for the navigation. The student review only exists for real exams. */
+    getFormSections(): FormSectionStatus[] {
+        const reasons = this.getInvalidReasonsBySection();
+        const { publishResultsDate, examSummaryPublicationDate, exampleSolutionPublicationDate, examStudentReviewStart, examStudentReviewEnd } = this.exam;
+        const realExam = isRealExam(this.exam);
+        const reviewSection: FormSectionStatus = {
+            title: 'artemisApp.examManagement.sections.review',
+            valid: !reasons.review.length,
+            empty: !examStudentReviewStart && !examStudentReviewEnd,
+        };
+        return [
+            { title: formSectionKey('general'), valid: !reasons.general.length },
+            { title: formSectionKey('schedule'), valid: !reasons.schedule.length },
+            { title: 'artemisApp.examManagement.sections.exercises', valid: !reasons.exercises.length },
+            {
+                title: 'artemisApp.examManagement.sections.results',
+                valid: !reasons.results.length,
+                empty: !publishResultsDate && !examSummaryPublicationDate && !exampleSolutionPublicationDate,
+            },
+            ...(realExam ? [reviewSection] : []),
+            { title: 'artemisApp.examManagement.sections.text', valid: !reasons.texts.length },
+        ];
+    }
+
+    // Not computed signals, because the fields of the form change the exam in place.
+    private getInvalidReasonsBySection() {
+        return {
+            general: [
+                ...reasonIf(!this.isValidTitle, 'artemisApp.examManagement.titleMissingOrNotValid', TITLE_FIELD),
+                ...reasonIf(this.isChannelNameMissing, 'error.examChannelNameMissing', CHANNEL_NAME_FIELD),
+            ],
+            schedule: this.getScheduleInvalidReasons(),
+            exercises: this.getExercisesInvalidReasons(),
+            results: [
+                ...reasonIf(!this.isValidNumberOfCorrectionRounds, 'error.examCorrectionRoundsInvalid', examField('numberOfCorrectionRoundsInExam')),
+                ...this.getDateInvalidReasons(examField('publishResultsDate'), this.publishResultsDateErrorKey),
+                ...this.getDateInvalidReasons(examField('examSummaryPublicationDate'), this.examSummaryPublicationDateErrorKey),
+                ...this.getDateInvalidReasons(
+                    { labelKey: 'artemisApp.exam.exampleSolutionPublicationDate', elementId: 'exampleSolutionPublicationDate' },
+                    this.exampleSolutionPublicationDateErrorKey,
+                ),
+            ],
+            review: [
+                ...this.getDateInvalidReasons(examField('examStudentReviewStart'), this.examStudentReviewStartErrorKey),
+                ...this.getDateInvalidReasons(
+                    examField('examStudentReviewEnd'),
+                    this.isValidExamStudentReviewEnd ? undefined : 'artemisApp.examManagement.reviewDatesInvalidExplanation',
+                ),
+            ],
+            texts: (['startText', 'endText', 'confirmationStartText', 'confirmationEndText'] as const).flatMap((text) =>
+                reasonIf(this.isExamTextTooLong(this.exam[text]), 'artemisApp.examManagement.textTooLong', examField(text), { max: EXAM_TEXT_MAX_LENGTH }),
+            ),
+        };
+    }
+
+    private getScheduleInvalidReasons(): ValidationReason[] {
+        const reasons = getTimelineInvalidReasons(this.timelineStatus());
+        // The working time depends on the dates, so it is only judged once they are correct.
+        if (!reasons.length && !this.validateWorkingTime) {
+            reasons.push(...reasonIf(true, this.isWorkingTimeTooHigh ? 'error.examWorkingTimeTooHigh' : 'error.examWorkingTimeInvalid', WORKING_TIME_FIELD));
+        }
+        const gracePeriodKey = this.isGracePeriodNegative ? 'error.examGracePeriodNegative' : 'error.examGracePeriodTooHigh';
+        return [...reasons, ...reasonIf(!this.isValidGracePeriod, gracePeriodKey, examField('gracePeriod'))];
+    }
+
+    private getExercisesInvalidReasons(): ValidationReason[] {
+        const maxPoints = this.exam.examMaxPoints;
+        const numberOfExercisesKey = this.isNumberOfExercisesTooLow ? 'error.examNumberOfExercisesTooLow' : 'error.examNumberOfExercisesTooHigh';
+        let maxPointsKey: string | undefined;
+        if (this.isMaxPointsMissingOrTooLow) {
+            maxPointsKey = 'error.examMaxPointsMissingOrTooLow';
+        } else if (!this.isValidMaxPoints) {
+            maxPointsKey = 'error.examMaxPointsTooHigh';
+        } else if (!Number.isInteger(maxPoints)) {
+            maxPointsKey = 'error.examMaxPointsWholeNumber';
+        }
+        return [
+            ...(maxPointsKey ? reasonIf(true, maxPointsKey, MAX_POINTS_FIELD) : []),
+            ...reasonIf(!this.isValidNumberOfExercises, numberOfExercisesKey, examField('numberOfExercisesInExam')),
+            ...(this.examExerciseImportComponent()?.getInvalidReasons() ?? []),
+        ];
+    }
+
+    /** The reason why the date of a field is invalid, or that the typed text is no date. The field then keeps its last date, so only the field itself knows. */
+    private getDateInvalidReasons(field: ValidationField, errorKey: string | undefined): ValidationReason[] {
+        if (errorKey) {
+            return reasonIf(true, errorKey, field);
+        }
+        const isText = this.datePickers().some((picker) => picker.inputId() === field.elementId && !picker.isValid());
+        return reasonIf(isText, 'artemisApp.examManagement.dateInvalid', field);
+    }
+
+    /** What the closed fold of a text says about it. */
+    protected textSummaryKey(text: string | undefined): string {
+        return `artemisApp.exercise.form.folds.${text?.trim() ? 'text' : 'none'}`;
     }
 
     /**
@@ -448,14 +567,6 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
      */
     isExamTextTooLong(text?: string): boolean {
         return (text?.length ?? 0) > EXAM_TEXT_MAX_LENGTH;
-    }
-
-    /**
-     * Returns true when all exam start / end / confirmation texts are within the allowed length.
-     */
-    // Getter (not a computed) on purpose: the texts are mutated in place via [(ngModel)] without changing the exam signal reference, so a computed would go stale.
-    get areExamTextsValid(): boolean {
-        return ![this.exam.startText, this.exam.endText, this.exam.confirmationStartText, this.exam.confirmationEndText].some((text) => this.isExamTextTooLong(text));
     }
 
     /**
@@ -532,14 +643,14 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
 
     /**
      * Validates the WorkingTime.
-     * For practice exams, the WorkingTime should be at least 1 and smaller / equal to the working window,
+     * For practice exams, the WorkingTime should be at least one minute and smaller / equal to the working window,
      * and must not exceed 30 days (2592000 seconds).
      * For real exams, the WorkingTime is calculated based on the startDate and EndDate and should match the time difference,
      * and must not exceed 30 days (2592000 seconds).
      */
     get validateWorkingTime(): boolean {
         if (!isRealExam(this.exam)) {
-            if (this.exam.workingTime === undefined || this.exam.workingTime < 1) {
+            if (this.exam.workingTime === undefined || this.exam.workingTime < 60) {
                 return false;
             }
             // Check 30-day limit
@@ -699,18 +810,6 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
         return (
             warningForInstructionsText + readCarefullyText + workOnYourOwnText + checkForPlagiarismText + programmingSubmissionText + submissionPeriodText + workingInstructionText
         );
-    }
-
-    /**
-     * Returns the appropriate translation key for the save button title.
-     *
-     * If the exam is being imported, the title reflects an import action;
-     * otherwise, it reflects a standard save action.
-     *
-     * @returns {string} The translation key for the save button title.
-     */
-    get saveTitle(): string {
-        return this.isImport() ? 'entity.action.import' : 'entity.action.save';
     }
 
     protected readonly ExamMode = ExamMode;

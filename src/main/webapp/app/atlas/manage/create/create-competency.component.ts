@@ -1,4 +1,3 @@
-import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { Component, inject } from '@angular/core';
 import { onError } from 'app/foundation/util/global.utils';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
@@ -11,12 +10,12 @@ import { CreateCourseCompetencyComponent } from 'app/atlas/manage/create/create-
 import { CourseCompetencyFormData } from 'app/atlas/manage/forms/course-competency-form.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 
 @Component({
     selector: 'jhi-create-competency',
     templateUrl: './create-competency.component.html',
-    imports: [CompetencyFormComponent, DocumentationButtonComponent, TranslateDirective, TumAetUiProgressSpinnerComponent, ArtemisTranslatePipe],
+    imports: [CompetencyFormComponent, CourseTitleBarTitleDirective, DocumentationButtonComponent, TranslateDirective],
 })
 export class CreateCompetencyComponent extends CreateCourseCompetencyComponent {
     private competencyService = inject(CompetencyService);
@@ -37,20 +36,17 @@ export class CreateCompetencyComponent extends CreateCourseCompetencyComponent {
         this.competencyToCreate.masteryThreshold = masteryThreshold;
         this.competencyToCreate.optional = optional;
 
-        this.isLoading.set(true);
+        this.isSaving.set(true);
 
         this.competencyService
             .create(this.competencyToCreate, this.courseId)
             .pipe(
                 finalize(() => {
-                    this.isLoading.set(false);
+                    this.isSaving.set(false);
                 }),
             )
             .subscribe({
-                next: () => {
-                    // currently at /course-management/{courseId}/competency-management/create, going back to /course-management/{courseId}/competency-management/
-                    void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
-                },
+                next: () => this.navigateBack(),
                 error: (res: HttpErrorResponse) => onError(this.alertService, res),
             });
     }

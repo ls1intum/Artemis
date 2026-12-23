@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -403,9 +404,8 @@ public class ModelingExerciseResource {
     @Operation(summary = "List the modeling exercises of a course", description = "Returns a summary of every modeling exercise of the course, with its id, title, dates and points. Get one exercise for all its fields.")
     public ResponseEntity<List<ModelingExerciseListItemDTO>> getModelingExercisesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all ModelingExercises for the course with id : {}", courseId);
-        List<ModelingExercise> exercises = modelingExerciseRepository.findByCourseIdWithCategories(courseId);
-        List<ModelingExerciseListItemDTO> result = exercises.stream().map(ModelingExerciseListItemDTO::of).toList();
-        return ResponseEntity.ok().body(result);
+        var rows = modelingExerciseRepository.findCourseListRows(courseId);
+        return ResponseEntity.ok(CourseExerciseListRowDTO.mapWithCategories(rows, ModelingExerciseListItemDTO::forCourse));
     }
 
     /**

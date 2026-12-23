@@ -5037,12 +5037,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // projection, existing participation, and the terminal save
         private final int START_PARTICIPATION_QUERY_COUNT = 7;
 
-        // text autosave: result-exists probe, user with course roles, exercise, submission-gate projection, exam,
+        // text autosave: result-exists probe, user with course roles, exercise, submission gate with current schedule,
         // participations (twice, see below), scalar ownership check, participation state update, submission update,
         // plus the four statements of the submission-version write that only run on this thread under test
-        private final int TEXT_AUTOSAVE_QUERY_COUNT = 15;
+        private final int TEXT_AUTOSAVE_QUERY_COUNT = 14;
 
-        private final int MODELING_AUTOSAVE_QUERY_COUNT = 15;
+        private final int MODELING_AUTOSAVE_QUERY_COUNT = 14;
 
         // the quiz path additionally loads the quiz exercise with its question tree to re-resolve the submitted answers,
         // and its submission save stays a merge because it cascades to the submitted answers. It must NOT contain an
@@ -5050,7 +5050,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // QuizQuestionContent#haveEqualPersistedForm), and this count is what keeps that write from coming back.
         // The save also reads the ids of the stored answers (one projection, no entities), so that it updates their rows instead of replacing them: the database
         // allows only one answer per question and submission, and the answers of an exam save arrive without ids.
-        private final int QUIZ_SUBMISSION_QUERY_COUNT = 18;
+        private final int QUIZ_SUBMISSION_QUERY_COUNT = 17;
 
         // exam summary: user with course roles, student exam with its exercises' groups, exam, quiz questions,
         // participations with latest submission and result, submitted answers. A real exam summary does not read the
