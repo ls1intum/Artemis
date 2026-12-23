@@ -97,6 +97,12 @@ export class QuickActionsComponent {
         });
     }
 
+    /** The generation creates an exercise without leaving the dialog, and deletes it when it fails. */
+    protected reloadExercisesToExport(): void {
+        this.exercises.set(undefined);
+        this.loadExercisesToExport();
+    }
+
     /** A group is made of exercises, so it is created on the page that lists them. */
     protected createExerciseGroup(): void {
         void this.router.navigate(['/course-management', this.course().id, 'exercises'], { info: CREATE_EXERCISE_GROUP });

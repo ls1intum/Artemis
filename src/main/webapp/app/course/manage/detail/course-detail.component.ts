@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -74,6 +74,8 @@ export class CourseDetailComponent implements OnInit, OnDestroy {
     protected readonly DoughnutChartType = DoughnutChartType;
     protected readonly faWrench = faWrench;
     protected readonly faRocket = faRocket;
+
+    protected readonly importDialog = viewChild(CourseMaterialImportDialogComponent);
 
     readonly courseDTO = signal<CourseManagementDetailViewDto | undefined>(undefined);
     protected readonly llmCostLabel = computed(() => {

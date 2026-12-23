@@ -13,6 +13,7 @@ import { ExerciseAddModalComponent } from 'app/course/manage/exercises/create-mo
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { MockFeatureToggleService } from 'test/helpers/mocks/service/mock-feature-toggle.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -104,6 +105,23 @@ describe('QuickActionsComponent', () => {
         exercises.next(new HttpResponse({ body: { exercises: [{ id: 7 } as Exercise] } as Course }));
         await fixture.whenStable();
         expect(opened.canExport()).toBe(true);
+        expect(opened.exercises()).toEqual([{ id: 7 }]);
+    });
+
+    it('offers a generated exercise for the export and no longer offers it when it was deleted', async () => {
+        const answer = (...ids: number[]) => of(new HttpResponse({ body: { exercises: ids.map((id) => ({ id }) as Exercise) } as Course }));
+        findWithExercises.mockReturnValue(answer(7));
+        await render(instructor);
+        const opened = await openModal();
+
+        findWithExercises.mockReturnValue(answer(7, 8));
+        opened.exerciseCreated.emit({ id: 8 } as ProgrammingExercise);
+        await fixture.whenStable();
+        expect(opened.exercises()).toEqual([{ id: 7 }, { id: 8 }]);
+
+        findWithExercises.mockReturnValue(answer(7));
+        opened.exerciseDeleted.emit(8);
+        await fixture.whenStable();
         expect(opened.exercises()).toEqual([{ id: 7 }]);
     });
 

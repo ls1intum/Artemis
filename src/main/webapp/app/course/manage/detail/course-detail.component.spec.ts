@@ -144,6 +144,24 @@ describe('Course Management Detail Component', () => {
         expect(component.courseDTO()).toEqual(dtoMock);
     });
 
+    it('closes the import dialog on course switch, so nothing is imported into the other course', async () => {
+        courseDataSubject.next({ course: { ...course, isAtLeastInstructor: true } });
+        fixture.detectChanges();
+        component['onPreparationState']({ courseId: 123, expanded: false });
+        await fixture.whenStable();
+        const firstDialog = component['importDialog']();
+        expect(firstDialog?.targetCourseId()).toBe(123);
+
+        courseDataSubject.next({ course: { ...course, id: 456, isAtLeastInstructor: true } });
+        await fixture.whenStable();
+        expect(component['importDialog']()).toBeUndefined();
+
+        component['onPreparationState']({ courseId: 456, expanded: false });
+        await fixture.whenStable();
+        expect(component['importDialog']()).not.toBe(firstDialog);
+        expect(component['importDialog']()?.targetCourseId()).toBe(456);
+    });
+
     it('scopes the overview opened by completing the detailed wizard to its own course', () => {
         const route = TestBed.inject(ActivatedRoute);
         route.queryParams = of({ fromOnboarding: 'true' });

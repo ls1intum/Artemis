@@ -43,5 +43,7 @@
         [canExport]="exercises() !== undefined"
         (visibleChange)="addExerciseVisible.set($event)"
         (groupCreate)="createExerciseGroup()"
+        (exerciseCreated)="reloadExercisesToExport()"
+        (exerciseDeleted)="reloadExercisesToExport()"
     />
 }

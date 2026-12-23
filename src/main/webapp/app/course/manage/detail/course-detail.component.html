@@ -10,13 +10,15 @@
                             [course]="course"
                             [fromWizard]="fromOnboarding()"
                             (expandedChange)="onPreparationState($event)"
-                            (importRequested)="importDialog.open()"
+                            (importRequested)="importDialog()?.open()"
                         />
                     }
-                    <!-- Out of the flow, so the closed dialog adds no gap between the panels. -->
-                    <jhi-course-material-import-dialog #importDialog class="absolute" [targetCourseId]="course.id!" />
                 }
                 @if (showOverview()) {
+                    @if (course.isAtLeastInstructor) {
+                        <!-- Goes away with the overview when the course changes, so nothing is imported into another course. Out of the flow, so it adds no gap between the panels. -->
+                        <jhi-course-material-import-dialog class="absolute" [targetCourseId]="course.id!" />
+                    }
                     <div class="overview-row">
                         <jhi-form-section class="overview-main" titleKey="artemisApp.course.quickActions.title">
                             <jhi-quick-actions [course]="course" />
