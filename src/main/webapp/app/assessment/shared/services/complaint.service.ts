@@ -21,7 +21,7 @@ import type { ComplaintFeedback } from 'app/openapi/model/complaint-feedback';
 import type { ComplaintsForTutorQuery } from 'app/openapi/model/complaints-for-tutor-query';
 import type { ComplaintsQuery } from 'app/openapi/model/complaints-query';
 import type { Exercise as ExerciseResponse } from 'app/openapi/model/exercise';
-import type { GetComplaints200Response } from 'app/openapi/model/get-complaints200response';
+import type { ComplaintGetComplaints200Response } from 'app/openapi/model/complaint-get-complaints200response';
 import type { Participant } from 'app/openapi/model/participant';
 import type { ResultSimple } from 'app/openapi/model/result-simple';
 
@@ -225,7 +225,7 @@ export class ComplaintService {
         return complaint;
     }
 
-    private convertComplaintListFromServer(body: GetComplaints200Response | null): Complaint[] {
+    private convertComplaintListFromServer(body: ComplaintGetComplaints200Response | null): Complaint[] {
         return Array.isArray(body) ? body.map((dto) => this.convertComplaintFromServerInList(dto)) : [];
     }
 

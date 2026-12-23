@@ -16,9 +16,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.ParticipantScore;
-import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
-import de.tum.cit.aet.artemis.assessment.domain.TeamScore;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
@@ -76,17 +74,25 @@ public class ExerciseScoresChartService {
         if (exercises.isEmpty()) {
             return List.of();
         }
-        // Getting the score of the student in the exercises
-        Map<Long, StudentScore> individualExerciseIdToStudentScore = getScoreOfStudentForIndividualExercises(user,
-                exercises.stream().filter(exercise -> exercise.getMode().equals(ExerciseMode.INDIVIDUAL)).collect(Collectors.toSet()));
-        Map<Long, TeamScore> teamExerciseIdToTeamScore = getScoreOfStudentForTeamExercises(user,
-                exercises.stream().filter(exercise -> exercise.getMode().equals(ExerciseMode.TEAM)).collect(Collectors.toSet()));
+        // This chart uses the stored score even when the last rated result reference is missing.
+        var byTeamMode = exercises.stream().collect(Collectors.partitioningBy(Exercise::isTeamMode, Collectors.toSet()));
+        var individual = byTeamMode.get(false);
+        var teams = byTeamMode.get(true);
+        var scores = new ArrayList<OwnExerciseScoreDTO>(exercises.size());
+        if (!individual.isEmpty()) {
+            scores.addAll(studentScoreRepository.findChartScores(individual, user));
+        }
+        if (!teams.isEmpty()) {
+            scores.addAll(teamScoreRepository.findChartScores(teams, user));
+        }
+        // Reject ambiguous team memberships instead of choosing a score by query order.
+        var ownScores = scores.stream().collect(Collectors.toMap(OwnExerciseScoreDTO::exerciseId, OwnExerciseScoreDTO::score));
         // Getting the average and max scores in the exercise
         Map<Long, ExerciseScoresAggregatedInformation> exerciseIdToAggregatedInformation = participantScoreRepository.getAggregatedExerciseScoresInformation(exercises).stream()
                 .collect(Collectors.toMap(ExerciseScoresAggregatedInformation::exerciseId, exerciseScoresAggregatedInformation -> exerciseScoresAggregatedInformation));
 
         return exercises.stream()
-                .map(exercise -> createExerciseScoreDTO(exerciseIdToAggregatedInformation, individualExerciseIdToStudentScore, teamExerciseIdToTeamScore, exercise)).toList();
+                .map(exercise -> createExerciseScoreDTO(exerciseIdToAggregatedInformation.get(exercise.getId()), ownScores.getOrDefault(exercise.getId(), 0D), exercise)).toList();
     }
 
     /**
@@ -168,26 +174,7 @@ public class ExerciseScoresChartService {
         return new ExercisePeerComparisonDTO(rows, cohort.groupCount(), cohort.studentIds().size());
     }
 
-    private Map<Long, TeamScore> getScoreOfStudentForTeamExercises(User user, Set<Exercise> teamExercises) {
-        if (teamExercises.isEmpty()) {
-            return Map.of();
-        }
-        return teamScoreRepository.findAllByExerciseAndUserWithEagerExercise(teamExercises, user).stream()
-                .collect(Collectors.toMap(teamScore -> teamScore.getExercise().getId(), teamScore -> teamScore));
-    }
-
-    private Map<Long, StudentScore> getScoreOfStudentForIndividualExercises(User user, Set<Exercise> individualExercises) {
-        if (individualExercises.isEmpty()) {
-            return Map.of();
-        }
-        return studentScoreRepository.findAllByExerciseAndUserWithEagerExercise(individualExercises, user).stream()
-                .collect(Collectors.toMap(studentScore -> studentScore.getExercise().getId(), studentSore -> studentSore));
-    }
-
-    private ExerciseScoresDTO createExerciseScoreDTO(Map<Long, ExerciseScoresAggregatedInformation> exerciseIdToAggregatedInformation,
-            Map<Long, StudentScore> individualExerciseIdToStudentScore, Map<Long, TeamScore> teamExerciseIdToTeamScore, Exercise exercise) {
-        ExerciseScoresAggregatedInformation aggregatedInformation = exerciseIdToAggregatedInformation.get(exercise.getId());
-
+    private ExerciseScoresDTO createExerciseScoreDTO(ExerciseScoresAggregatedInformation aggregatedInformation, double ownScore, Exercise exercise) {
         Course course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
 
         double averageScoreAchieved = 0D;
@@ -198,11 +185,7 @@ public class ExerciseScoresChartService {
             maxScoreAchieved = roundScoreSpecifiedByCourseSettings(aggregatedInformation.maxScoreAchieved(), course);
         }
 
-        ParticipantScore participantScore = exercise.getMode().equals(ExerciseMode.INDIVIDUAL) ? individualExerciseIdToStudentScore.get(exercise.getId())
-                : teamExerciseIdToTeamScore.get(exercise.getId());
-        final double scoreOfStudent = participantScore == null || participantScore.getLastRatedScore() == null ? 0D
-                : roundScoreSpecifiedByCourseSettings(participantScore.getLastRatedScore(), course);
-
+        double scoreOfStudent = roundScoreSpecifiedByCourseSettings(ownScore, course);
         return ExerciseScoresDTO.of(exercise, scoreOfStudent, averageScoreAchieved, maxScoreAchieved);
     }
 }

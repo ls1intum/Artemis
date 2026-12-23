@@ -37,7 +37,8 @@ import io.swagger.v3.oas.models.parameters.QueryParameter;
  * {@code explode: true}), whose schema is a {@code oneOf} with one object per handler. Form style with explode sends each property as its
  * own query parameter, which is exactly the request the handlers match today. Each object allows only its own properties: without that,
  * {@code {exerciseId, complaintType}} would match both the test run and the exercise shape, and {@code oneOf} allows exactly one match.
- * It also pins the operation ids. The handlers, their mappings and their access checks are unchanged.
+ * It also pins the operation ids, with the prefix that {@code OpenAPIConfiguration#apiClassOperationIdCustomizer} gives every operation of
+ * the controller, because this customizer runs after it. The handlers, their mappings and their access checks are unchanged.
  * <p>
  * {@code OpenAPIConfiguration#schemaCustomizer} keeps only component schemas whose names end in {@value #DTO_SUFFIX} and strips that
  * suffix from the names and from the references that carry it. The schemas are therefore registered with the suffix and this customizer
@@ -75,7 +76,7 @@ public class ComplaintQueryOpenApiCustomizer implements OpenApiCustomizer {
 
     @Override
     public void customise(OpenAPI openApi) {
-        replaceParametersWithQueryObject(openApi, COMPLAINTS_PATH, "getComplaints", "ComplaintsQuery", List.of(
+        replaceParametersWithQueryObject(openApi, COMPLAINTS_PATH, "Complaint_getComplaints", "ComplaintsQuery", List.of(
                 new QueryShape("ComplaintBySubmissionQuery", Map.of("submissionId", id()), List.of("submissionId")),
                 new QueryShape("TestRunComplaintsQuery", Map.of(EXERCISE_ID, id()), List.of(EXERCISE_ID)),
                 new QueryShape("CourseComplaintsQuery", Map.of(COURSE_ID, id(), COMPLAINT_TYPE, complaintType(), "tutorId", id(), ALL_COMPLAINTS_FOR_TUTOR, new BooleanSchema()),
@@ -84,7 +85,7 @@ public class ComplaintQueryOpenApiCustomizer implements OpenApiCustomizer {
                         Map.of(EXERCISE_ID, id(), COMPLAINT_TYPE, complaintType(), "tutorId", id(), ALL_COMPLAINTS_FOR_TUTOR, new BooleanSchema()),
                         List.of(EXERCISE_ID, COMPLAINT_TYPE)),
                 new QueryShape("ExamComplaintsQuery", Map.of(COURSE_ID, id(), "examId", id()), List.of(COURSE_ID, "examId"))));
-        replaceParametersWithQueryObject(openApi, COMPLAINTS_FOR_TUTOR_PATH, "getComplaintsForTutor", "ComplaintsForTutorQuery",
+        replaceParametersWithQueryObject(openApi, COMPLAINTS_FOR_TUTOR_PATH, "Complaint_getComplaintsForTutor", "ComplaintsForTutorQuery",
                 List.of(new QueryShape("CourseComplaintsForTutorQuery", Map.of(COURSE_ID, id(), COMPLAINT_TYPE, complaintType(), ALL_COMPLAINTS_FOR_TUTOR, new BooleanSchema()),
                         List.of(COURSE_ID, COMPLAINT_TYPE)),
                         new QueryShape("ExerciseComplaintsForTutorQuery", Map.of(EXERCISE_ID, id(), COMPLAINT_TYPE, complaintType(), ALL_COMPLAINTS_FOR_TUTOR, new BooleanSchema()),

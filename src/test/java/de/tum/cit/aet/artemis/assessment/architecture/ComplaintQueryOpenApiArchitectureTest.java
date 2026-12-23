@@ -51,7 +51,7 @@ class ComplaintQueryOpenApiArchitectureTest extends AbstractArchitectureTest {
 
     private static final String COMPLAINT_RESOURCE = ARTEMIS_PACKAGE + ".assessment.web.ComplaintResource";
 
-    private static final Map<String, String> OPERATION_IDS = Map.of(COMPLAINTS_PATH, "getComplaints", COMPLAINTS_FOR_TUTOR_PATH, "getComplaintsForTutor");
+    private static final Map<String, String> OPERATION_IDS = Map.of(COMPLAINTS_PATH, "Complaint_getComplaints", COMPLAINTS_FOR_TUTOR_PATH, "Complaint_getComplaintsForTutor");
 
     private static OpenAPI customized;
 
