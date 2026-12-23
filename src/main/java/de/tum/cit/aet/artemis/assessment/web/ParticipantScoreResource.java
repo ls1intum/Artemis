@@ -89,22 +89,14 @@ public class ParticipantScoreResource {
     public ResponseEntity<List<ScoreDTO>> getScoresOfCourse(@PathVariable Long courseId) {
         long start = System.currentTimeMillis();
         log.debug("REST request to get course scores for course : {}", courseId);
-        Course course = courseRepository.findByIdWithEagerExercisesElseThrow(courseId);
+        Course course = courseRepository.findByIdElseThrow(courseId);
         List<ScoreDTO> scoreDTOS = participantScoreService.calculateCourseScores(course);
         log.info("getScoresOfCourse took {}ms", System.currentTimeMillis() - start);
         return ResponseEntity.ok().body(scoreDTOS);
     }
 
     /**
-     * GET /exams/:examId/exam-scores gets the exam scores of the exam
-     * <p>
-     * This method represents a server based way to calculate a students achieved points / score in an exam.
-     * <p>
-     * Currently both this server based calculation method and the traditional client side calculation method is used
-     * side-by-side in exam-scores.component.ts.
-     * <p>
-     * The goal is to switch completely to this much faster server based calculation if the {@link ResultListener}
-     * has been battle tested enough.
+     * Returns exam totals from stored participant scores. The exam scores page computes grades from submissions and results.
      *
      * @param examId the id of the exam for which to calculate the exam scores
      * @return list of scores for every registered user in the exam or 404 not found if scores are empty
@@ -118,9 +110,9 @@ public class ParticipantScoreResource {
         log.debug("REST request to get exam scores for exam : {}", examId);
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
 
-        Exam exam = api.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
+        Exam exam = api.findByIdElseThrow(examId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, exam.getCourse(), null);
-        List<ScoreDTO> scoreDTOS = participantScoreService.calculateExamScores(exam);
+        List<ScoreDTO> scoreDTOS = participantScoreService.calculateExamScores(exam, api.findExamScoreParticipants(examId));
         log.info("getScoresOfExam took {}ms", System.currentTimeMillis() - start);
         return scoreDTOS.isEmpty() ? ResponseEntity.notFound().build() : ResponseEntity.ok().body(scoreDTOS);
     }

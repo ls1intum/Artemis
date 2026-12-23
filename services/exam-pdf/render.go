@@ -29,6 +29,7 @@ type job struct {
 	files     map[string][]byte
 	createdAt int64
 	replaced  int
+	omitted   int
 }
 
 // config is read from the environment once.
@@ -72,6 +73,14 @@ func (s *server) render(ctx context.Context, request *job) ([]byte, error) {
 	defer cancel()
 	// pictures are decoded here, so this needs a slot as well
 	request.files = takeImages(request.root)
+	// Count distinct missing drawings without exposing keys, LaTeX or student data.
+	sizes, _ := request.root["math"].(map[string]any)
+	images, _ := request.root["images"].(map[string]any)
+	for key := range sizes {
+		if _, ok := images[key].(string); !ok {
+			request.omitted++
+		}
+	}
 	covers := func(rune) bool { return true }
 	if s.glyphs != nil {
 		covers = s.glyphs.covers

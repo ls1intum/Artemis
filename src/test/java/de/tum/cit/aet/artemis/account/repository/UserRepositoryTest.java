@@ -22,7 +22,10 @@ import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.UserCourseAccessDTO;
+import de.tum.cit.aet.artemis.core.dto.UserPublicInfoDTO;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -299,6 +302,23 @@ class UserRepositoryTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(actual).doesNotContain(inactiveAdmin.getLogin());
         assertThat(actual).doesNotContain(deletedAdmin.getLogin());
         assertThat(actual).doesNotContain(regularUser.getLogin());
+    }
+
+    @Test
+    void courseAccessDistinguishesUnknownUsersAndNonmembersAndCombinesMatchingRoles() {
+        var user = userUtilService.createAndSaveUser(TEST_PREFIX + "viewer");
+        var course = courseUtilService.createCourse();
+        var roles = CourseRole.valuesAtLeast(CourseRole.EDITOR);
+        var login = user.getLogin();
+        assertThat(userRepository.findCourseAccessByLogin(TEST_PREFIX + "missing", course.getId(), roles)).isEmpty();
+        userUtilService.enrollUserInCourse(user, courseUtilService.createCourse(), CourseRole.INSTRUCTOR);
+        var nonmember = new UserCourseAccessDTO(user.getId(), login, false);
+        assertThat(userRepository.findCourseAccessByLogin(login, course.getId(), roles)).contains(nonmember);
+        userUtilService.enrollUserInCourse(user, course, CourseRole.STUDENT);
+        assertThat(userRepository.findCourseAccessByLogin(login, course.getId(), roles)).contains(nonmember);
+        userUtilService.enrollUserInCourse(user, course, CourseRole.EDITOR);
+        userUtilService.enrollUserInCourse(user, course, CourseRole.INSTRUCTOR);
+        assertThat(userRepository.findCourseAccessByLogin(login, course.getId(), roles)).contains(new UserCourseAccessDTO(user.getId(), login, true));
     }
 
     @Test
@@ -631,6 +651,50 @@ class UserRepositoryTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(testUserIds).contains(deletedTestUser.getId());
     }
 
+    @Test
+    void roleSearchPagesUsersBeforeReadingTheirRolesAndExcludesTheRequester() {
+        var course = courseUtilService.createCourse();
+        var requester = userUtilService.createAndSaveUser(TEST_PREFIX + "requester");
+        var member = userUtilService.createAndSaveUser(TEST_PREFIX + "member");
+        userUtilService.enrollUserInCourse(requester, course, CourseRole.INSTRUCTOR);
+        userUtilService.enrollUserInCourse(member, course, CourseRole.EDITOR);
+        userUtilService.enrollUserInCourse(member, course, CourseRole.TEACHING_ASSISTANT);
+        userUtilService.enrollUserInCourse(member, courseUtilService.createCourse(), CourseRole.INSTRUCTOR);
+        var roles = Set.of(CourseRole.EDITOR, CourseRole.TEACHING_ASSISTANT, CourseRole.INSTRUCTOR);
+
+        var results = assertThatDb(() -> {
+            var ids = userRepository.findUserIdsByLoginOrNameInCourseWithRolesNotUserId(TEST_PREFIX, course.getId(), roles, requester.getId(), PageRequest.of(0, 1));
+            return userRepository.getMemberSearchPage(ids, course.getId(), null).map(UserPublicInfoDTO::new);
+        }).hasBeenCalledTimes(3);
+        assertThat(results.getTotalElements()).isOne();
+        assertThat(results.getContent()).singleElement().satisfies(user -> {
+            assertThat(user.getId()).isEqualTo(member.getId());
+            assertThat(user.getIsEditor()).isTrue();
+            assertThat(user.getIsTeachingAssistant()).isTrue();
+            assertThat(user.getIsInstructor()).isFalse();
+        });
+    }
+
+    @Test
+    void courseMemberSuggestionsSortTheFirstTenDistinctMatchesByName() {
+        var course = courseUtilService.createCourse();
+        for (int i = 0; i < 11; i++) {
+            var member = userUtilService.createAndSaveUser(TEST_PREFIX + "suggest" + i);
+            member.setFirstName("Name" + (char) ('K' - i));
+            member.setLastName("Example");
+            userRepository.save(member);
+            userUtilService.enrollUserInCourse(member, course, CourseRole.STUDENT);
+            if (i == 0) {
+                userUtilService.enrollUserInCourse(member, course, CourseRole.TEACHING_ASSISTANT);
+            }
+        }
+
+        // NameA sorts first but is the eleventh match by ID.
+        var suggestions = assertThatDb(() -> userRepository.findCourseMemberSuggestions(course.getId(), TEST_PREFIX + "suggest")).hasBeenCalledTimes(1);
+        assertThat(suggestions).extracting(UserNameAndLoginDTO::name).containsExactly("NameB Example", "NameC Example", "NameD Example", "NameE Example", "NameF Example",
+                "NameG Example", "NameH Example", "NameI Example", "NameJ Example", "NameK Example");
+    }
+
     /**
      * A name is stored the way it was entered, so a search has to find "Mustermann" whichever case the client sends. MySQL ignored case through its collation, PostgreSQL does
      * not, so both sides of the comparison have to be lower cased. The member search dialog lower cases the term before sending it, which is the combination that stopped
@@ -646,13 +710,13 @@ class UserRepositoryTest extends AbstractSpringIntegrationIndependentTest {
         userUtilService.enrollUserInCourse(user, course, CourseRole.STUDENT);
 
         for (String searchTerm : List.of("max mustermann", "MAX MUSTERMANN", "Max Mustermann", "mustermann", "MUSTERMANN")) {
-            assertThat(userRepository.searchAllWithCourseRolesByLoginOrNameInCourseAndReturnPage(PageRequest.of(0, 10), searchTerm, course.getId()))
-                    .as("the course member search has to find the user for '%s'", searchTerm).extracting(User::getLogin).contains(user.getLogin());
+            assertThat(userRepository.findCourseMemberSuggestions(course.getId(), searchTerm)).as("the course member search has to find the user for '%s'", searchTerm)
+                    .extracting(UserNameAndLoginDTO::login).contains(user.getLogin());
             assertThat(userRepository.searchAllByLoginOrName(PageRequest.of(0, 10), searchTerm)).as("the user search has to find the user for '%s'", searchTerm)
                     .extracting(User::getLogin).contains(user.getLogin());
         }
 
-        assertThat(userRepository.searchAllWithCourseRolesByLoginOrNameInCourseAndReturnPage(PageRequest.of(0, 10), TEST_PREFIX.toUpperCase(Locale.ROOT) + "CASESEARCH",
-                course.getId())).as("a login typed in upper case has to find the user as well").extracting(User::getLogin).contains(user.getLogin());
+        assertThat(userRepository.findCourseMemberSuggestions(course.getId(), TEST_PREFIX.toUpperCase(Locale.ROOT) + "CASESEARCH"))
+                .as("a login typed in upper case has to find the user as well").extracting(UserNameAndLoginDTO::login).contains(user.getLogin());
     }
 }

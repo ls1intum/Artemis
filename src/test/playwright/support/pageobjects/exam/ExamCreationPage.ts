@@ -33,25 +33,25 @@ export class ExamCreationPage {
      * @param date the date from when the exam should be visible
      */
     async setVisibleDate(date: dayjs.Dayjs) {
-        await this.setTimelineDate('exam-visibleDate', date);
+        await this.setTimelineDate(0, date);
     }
 
     /**
      * @param date the date when the exam starts
      */
     async setStartDate(date: dayjs.Dayjs) {
-        await this.setTimelineDate('exam-startDate', date);
+        await this.setTimelineDate(1, date);
     }
 
     /**
      * @param date the date when the exam will end
      */
     async setEndDate(date: dayjs.Dayjs) {
-        await this.setTimelineDate('exam-endDate', date);
+        await this.setTimelineDate(2, date);
     }
 
-    private async setTimelineDate(inputId: string, date: dayjs.Dayjs) {
-        await fillDateTimePicker(this.page.locator('jhi-exam-timeline').locator(`#${inputId}`), date);
+    private async setTimelineDate(index: number, date: dayjs.Dayjs) {
+        await fillDateTimePicker(this.page.getByTestId('exam-timeline').locator(`#datepicker-${index}`), date);
     }
 
     /**
@@ -121,6 +121,7 @@ export class ExamCreationPage {
      * @param text the end text
      */
     async setEndText(text: string) {
+        await this.openFoldOf('#endText');
         await this.enterText('#endText', text);
     }
 
@@ -129,6 +130,7 @@ export class ExamCreationPage {
      * @param text the confirmation start text
      */
     async setConfirmationStartText(text: string) {
+        await this.openFoldOf('#confirmationStartText');
         await this.enterText('#confirmationStartText', text);
     }
 
@@ -137,6 +139,7 @@ export class ExamCreationPage {
      * @param text the confirmation end text
      */
     async setConfirmationEndText(text: string) {
+        await this.openFoldOf('#confirmationEndText');
         await this.enterText('#confirmationEndText', text);
     }
 
@@ -146,7 +149,7 @@ export class ExamCreationPage {
      */
     async submit() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams`);
-        await this.page.locator('#save-exam').click();
+        await this.page.locator('#save-entity').click();
         return await responsePromise;
     }
 
@@ -156,8 +159,20 @@ export class ExamCreationPage {
      */
     async update() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams`);
-        await this.page.locator('#save-exam').click();
+        await this.page.locator('#save-entity').click();
         return await responsePromise;
+    }
+
+    /** Opens the fold that contains the field. All texts except the start text are in one. */
+    private async openFoldOf(selector: string) {
+        const toggle = this.page
+            .locator('jhi-form-fold')
+            .filter({ has: this.page.locator(selector) })
+            .getByRole('heading', { level: 4 })
+            .getByRole('button');
+        if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+            await toggle.click();
+        }
     }
 
     private async enterText(selector: string, text: string) {

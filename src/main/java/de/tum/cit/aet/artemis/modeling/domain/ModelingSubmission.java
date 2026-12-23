@@ -8,6 +8,7 @@ import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.validation.constraints.Size;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.util.StringUtils;
@@ -98,15 +99,26 @@ public class ModelingSubmission extends Submission {
      * @return true if the submission is empty, false otherwise
      */
     public boolean isEmpty(JsonMapper jacksonObjectMapper) {
+        return isEmpty(model, explanationText, jacksonObjectMapper);
+    }
+
+    /**
+     * Checks the contents of a modeling answer, including answers read through a projection.
+     *
+     * @param model               submitted model JSON
+     * @param explanationText     optional explanation
+     * @param jacksonObjectMapper configured mapper
+     * @return whether the answer contains neither an explanation nor model elements
+     */
+    public static boolean isEmpty(@Nullable String model, @Nullable String explanationText, JsonMapper jacksonObjectMapper) {
         try {
-            // in case there is an explanation, we should
             if (StringUtils.hasText(explanationText)) {
                 return false;
             }
             if (model == null || model.isBlank()) {
                 return true;
             }
-            try (JsonParser parser = jacksonObjectMapper.createParser(getModel())) {
+            try (JsonParser parser = jacksonObjectMapper.createParser(model)) {
                 // The model is read as a token stream: its size is bounded only by MAX_SUBMISSION_MODEL_LENGTH, and only the emptiness of two properties matters.
                 if (parser.nextToken() != JsonToken.START_OBJECT) {
                     // A model that is not a JSON object has neither elements nor nodes
