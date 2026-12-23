@@ -6,6 +6,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
+import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
 import { translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
@@ -21,6 +22,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     templateUrl: 'form-footer.component.html',
     imports: [
         FormFooterHintComponent,
+        SaveShortcutDirective,
         TumAetUiTagComponent,
         ExerciseUpdateNotificationComponent,
         TranslateDirective,

@@ -15,6 +15,7 @@ import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
 import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
+import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import dayjs from 'dayjs/esm';
 
@@ -25,7 +26,16 @@ import dayjs from 'dayjs/esm';
 @Component({
     selector: 'jhi-lecture-edit-footer',
     templateUrl: './lecture-edit-footer.component.html',
-    imports: [FaIconComponent, TumAetUiButtonDirective, TumAetUiTooltipDirective, TranslateDirective, ArtemisTranslatePipe, ArtemisDatePipe, FormFooterHintComponent],
+    imports: [
+        FaIconComponent,
+        TumAetUiButtonDirective,
+        TumAetUiTooltipDirective,
+        TranslateDirective,
+        ArtemisTranslatePipe,
+        ArtemisDatePipe,
+        FormFooterHintComponent,
+        SaveShortcutDirective,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     host: { 'data-testid': 'lecture-edit-footer' },
 })
