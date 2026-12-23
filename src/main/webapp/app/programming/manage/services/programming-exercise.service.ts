@@ -63,6 +63,7 @@ export interface TestRepositoryPush {
         requestedAt: string;
         status?: string;
         retryCount?: number;
+        requestedTestsCommitHash?: string;
         checkedOutTestsCommitHash?: string;
         resultSuccessful?: boolean;
         attributionConflict: boolean;

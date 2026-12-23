@@ -343,6 +343,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
             assertThat(push.builds()).allSatisfy(build -> {
                 assertThat(build.dispatch()).isEqualTo(Dispatch.SUBMITTED);
                 assertThat(build.attributionConflict()).isFalse();
+                assertThat(build.requestedTestsCommitHash()).isEqualTo(testsCommitHash);
                 assertThat(build.checkedOutTestsCommitHash()).isEqualTo(testsCommitHash);
             });
         });
@@ -361,6 +362,13 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         var first = testsJob("first", "solution-group");
         var sibling = testsJob("sibling", "solution-group");
         var expected = linkTestsJob(first, TestRepositoryPush.Origin.GIT);
+        assertThat(testPushService.history(exerciseId, null, 20).entries()).filteredOn(entry -> entry.id() == expected.pushId()).singleElement().satisfies(entry -> {
+            assertThat(entry.newSha()).isEqualTo(testsCommitHash);
+            assertThat(entry.builds()).singleElement().satisfies(build -> {
+                assertThat(build.requestedTestsCommitHash()).isEqualTo("1".repeat(40));
+                assertThat(build.checkedOutTestsCommitHash()).isNull();
+            });
+        });
         assertThat(testPushService.context(exerciseId, sibling.getBuildJobId())).isEqualTo(expected);
         assertThat(testPushService.context(exerciseId, testsJob("independent", "other-group").getBuildJobId())).isNull();
         assertThat(testPushService.context(exerciseId + 1, sibling.getBuildJobId())).isNull();
@@ -374,8 +382,8 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         job.setParticipationId(solutionParticipation.getId());
         job.setRepositoryType(RepositoryType.SOLUTION);
         job.setTriggeredByPushTo(RepositoryType.TESTS);
-        job.setCommitHash(testsCommitHash);
-        job.setBuildStatus(BuildStatus.SUCCESSFUL);
+        job.setCommitHash("1".repeat(40));
+        job.setBuildStatus(BuildStatus.ERROR);
         return buildJobRepository.save(job);
     }
 

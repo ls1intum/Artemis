@@ -99,7 +99,8 @@ class TestRepositoryPushServiceTest {
 
     @Test
     void conflictingSubmissionDoesNotExposeAnotherResultsCheckoutOrOutcome() {
-        var outcome = new BuildDTO(1, 2, RepositoryType.SOLUTION, ZonedDateTime.now(), Dispatch.SUBMITTED, BuildStatus.SUCCESSFUL, 0, SHA, true, true);
+        var outcome = new BuildDTO(1, 2, RepositoryType.SOLUTION, ZonedDateTime.now(), Dispatch.SUBMITTED, BuildStatus.SUCCESSFUL, 0, SHA, SHA, true, true);
+        assertThat(outcome.requestedTestsCommitHash()).isEqualTo(SHA);
         assertThat(outcome.checkedOutTestsCommitHash()).isNull();
         assertThat(outcome.resultSuccessful()).isNull();
         assertThat(outcome.status()).isEqualTo(BuildStatus.SUCCESSFUL);

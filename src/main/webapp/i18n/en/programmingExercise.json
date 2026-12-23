@@ -36,6 +36,7 @@
                     "MISSING": "Missing job",
                     "expired": "Job no longer available"
                 },
+                "requestedRevision": "Requested tests revision",
                 "checkout": "Tests revision on the result",
                 "unknown": "Tests checkout unknown",
                 "failedTests": "Unsuccessful result",

@@ -64,14 +64,15 @@ Each change shows the tests commit and its linked solution and template builds. 
 multiple containers has one entry per job. Use **Refresh** to check a running build or
 **Load older changes** to see earlier pushes.
 
-Compare the commit at the top of a change with **Tests revision on the result**.
-Jobs that share a result show the same revision, even if only one container ran the tests.
-A different revision means the build checked out another commit. This tells you which
-tests were available to the build. Compilation can fail before any test runs, so check the
-result feedback to see which tests ran. An unknown checkout means Artemis could not
-verify the revision. Older entries distinguish logged pushes from revisions inferred from
-build jobs. Their links are based on matching revisions and cannot establish
-which push triggered a build.
+The commit at the top is the pushed revision. If another update reached the branch
+before the build was requested, **Requested tests revision** shows the different commit
+requested for that job. **Tests revision on the result** shows the checkout shared by the
+jobs that contributed to the result. Artemis flags a checkout that differs from the request.
+Compilation can fail before any test runs, so check the result feedback to see which tests ran.
+
+An unknown checkout means Artemis could not verify the revision. Older entries distinguish
+logged pushes from revisions inferred from build jobs. Their links are based on matching
+revisions and cannot establish which push triggered a build.
 
 ## Configure Grading
 

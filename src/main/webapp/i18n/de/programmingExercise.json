@@ -40,6 +40,7 @@
                     "MISSING": "Build-Auftrag fehlt",
                     "expired": "Build-Auftrag nicht mehr verfügbar"
                 },
+                "requestedRevision": "Angeforderte Testversion",
                 "checkout": "Testversion des Ergebnisses",
                 "unknown": "Ausgecheckter Test-Commit unbekannt",
                 "failedTests": "Ergebnis nicht erfolgreich",

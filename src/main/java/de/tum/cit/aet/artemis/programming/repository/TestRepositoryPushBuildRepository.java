@@ -67,14 +67,14 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO$BuildDTO(
-                link.id, link.push.id, link.target, link.requestedAt, link.dispatch, j.buildStatus, link.attempt, r.checkedOutTestsCommitHash, r.successful,
+                link.id, link.push.id, link.target, link.requestedAt, link.dispatch, j.buildStatus, link.attempt, j.commitHash, r.checkedOutTestsCommitHash, r.successful,
                 CASE WHEN link.submissionId IS NOT NULL AND r.submission.id <> link.submissionId THEN TRUE ELSE FALSE END)
             FROM TestRepositoryPushBuild link
                 LEFT JOIN link.job j
                 LEFT JOIN j.result r
             WHERE link.push.exercise.id = :exerciseId
                 AND link.push.id IN :pushIds
-                AND (j IS NULL OR (j.exerciseId = :exerciseId AND j.repositoryType = link.target
+                AND (j IS NULL OR (j.exerciseId = :exerciseId AND j.repositoryType = link.target AND j.triggeredByPushTo = TESTS
                     AND ((link.target = SOLUTION AND link.push.exercise.solutionParticipation.id = j.participationId)
                       OR (link.target = TEMPLATE AND link.push.exercise.templateParticipation.id = j.participationId))))
             ORDER BY link.id

@@ -43,6 +43,12 @@
                         @if (build.retryCount) {
                             <span>{{ prefix + 'retry' | artemisTranslate: { count: build.retryCount } }}</span>
                         }
+                        @if (build.requestedTestsCommitHash && build.requestedTestsCommitHash !== push.newSha) {
+                            <span
+                                >{{ prefix + 'requestedRevision' | artemisTranslate }}
+                                <code [title]="build.requestedTestsCommitHash">{{ build.requestedTestsCommitHash.slice(0, 8) }}</code></span
+                            >
+                        }
                         @if (build.attributionConflict) {
                             <strong>{{ prefix + 'conflict' | artemisTranslate }}</strong>
                         } @else {
@@ -53,7 +59,7 @@
                                 <span
                                     >{{ prefix + 'checkout' | artemisTranslate }} <code [title]="sha">{{ sha.slice(0, 8) }}</code></span
                                 >
-                                @if (sha !== push.newSha) {
+                                @if (build.requestedTestsCommitHash && sha !== build.requestedTestsCommitHash) {
                                     <strong>{{ prefix + 'mismatch' | artemisTranslate }}</strong>
                                 }
                             } @else if (build.status && build.status !== 'BUILDING' && build.status !== 'QUEUED') {

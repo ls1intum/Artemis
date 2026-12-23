@@ -31,6 +31,28 @@ describe('TestRepositoryPushHistoryComponent', () => {
         await fixture.whenStable();
     });
 
+    it('shows a newer requested revision even without a result and compares the checkout with the request', async () => {
+        history.mockReturnValueOnce(
+            of({
+                entries: [
+                    {
+                        ...entry,
+                        origin: 'HYPERION',
+                        builds: [
+                            { id: 1, target: 'SOLUTION', status: 'ERROR', requestedTestsCommitHash: 'bbccdd1122' },
+                            { id: 2, target: 'TEMPLATE', status: 'SUCCESSFUL', requestedTestsCommitHash: 'eeff001122', checkedOutTestsCommitHash: 'eeff001122' },
+                        ],
+                    },
+                ],
+            }),
+        );
+        await click('toggle-tests-history');
+        expect(text()).toContain('abcd1234');
+        expect(text()).toContain('bbccdd11');
+        expect(text()).toContain('eeff0011');
+        expect(text()).not.toContain('mismatch');
+    });
+
     it('loads on demand and distinguishes historical evidence from checkout and submission conflicts', async () => {
         history
             .mockReturnValueOnce(
@@ -39,7 +61,15 @@ describe('TestRepositoryPushHistoryComponent', () => {
                         {
                             ...entry,
                             builds: [
-                                { id: 1, target: 'SOLUTION', status: 'SUCCESSFUL', resultSuccessful: false, checkedOutTestsCommitHash: 'other12345', retryCount: 1 },
+                                {
+                                    id: 1,
+                                    target: 'SOLUTION',
+                                    status: 'SUCCESSFUL',
+                                    resultSuccessful: false,
+                                    requestedTestsCommitHash: entry.newSha,
+                                    checkedOutTestsCommitHash: 'other12345',
+                                    retryCount: 1,
+                                },
                                 { id: 2, target: 'TEMPLATE', status: 'BUILDING', attributionConflict: true },
                                 { id: 4, target: 'TEMPLATE', dispatch: 'SKIPPED' },
                                 { id: 5, target: 'SOLUTION', dispatch: 'REQUESTED', status: 'QUEUED' },
