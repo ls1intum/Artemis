@@ -6,7 +6,10 @@ import { Commands } from '../../commands';
 export async function expectFeedbackCard(container: Locator, points: number, feedbackText: string) {
     const card = container.locator('jhi-unified-feedback').filter({ hasText: feedbackText });
     await expect(card.getByTestId('unified-feedback-text').filter({ hasText: feedbackText })).toBeVisible();
-    await expect(card.getByTestId('unified-feedback-points').filter({ hasText: points.toString() })).toBeVisible();
+    const pointsLabel = points > 0 ? `+${points}` : String(points);
+    const pointsPill = card.getByTestId('unified-feedback-points');
+    await expect(pointsPill).toBeVisible();
+    await expect(pointsPill).toHaveText(pointsLabel);
 }
 
 /**

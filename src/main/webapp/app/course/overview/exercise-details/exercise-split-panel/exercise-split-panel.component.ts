@@ -236,7 +236,10 @@ export class ExerciseSplitPanelComponent {
 
     private readonly detailsOfferAssessmentResponses = computed(() => {
         const type = this.exercise().type;
-        return type === ExerciseType.PROGRAMMING || type === ExerciseType.TEXT || type === ExerciseType.FILE_UPLOAD || type === ExerciseType.MODELING;
+        if (type === ExerciseType.MODELING) {
+            return this.participationMode() === 'graded';
+        }
+        return type === ExerciseType.PROGRAMMING || type === ExerciseType.TEXT || type === ExerciseType.FILE_UPLOAD;
     });
 
     readonly showComplaintView = computed(() => {

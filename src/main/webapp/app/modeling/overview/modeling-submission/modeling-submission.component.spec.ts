@@ -39,7 +39,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { BehaviorSubject, filter, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, filter, of, throwError } from 'rxjs';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { captureException } from 'app/core/error-reporting/capture-exception';
@@ -1528,6 +1528,26 @@ describe('ModelingSubmissionComponent', () => {
         const load = vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(of(submission));
         comp.ngOnInit();
         expect(load).toHaveBeenCalledWith(123, purpose);
+    });
+
+    it('keeps the selected historical assessment when the previous request finishes late', () => {
+        const route = new MockActivatedRoute({ participationId: 123, submissionId: 20, resultId: 100 });
+        createModelingSubmissionComponent(route);
+        const first = { id: 100, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const second = { ...first, id: 101 } as Result;
+        const history = { id: 20, submitted: true, participation, model: validMockModel, results: [first, second] } as ModelingSubmission;
+        vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(of(history));
+        vi.spyOn(service, 'getSubmissionsWithResultsForParticipation').mockReturnValue(of([history]));
+        const pending = new Subject<Result>();
+        vi.spyOn(TestBed.inject(ModelingAssessmentService), 'getAssessment').mockReturnValueOnce(pending).mockReturnValueOnce(of(second));
+
+        comp.ngOnInit();
+        expect(comp.displayedResult()?.id).toBe(100);
+        route.setParameters({ participationId: 123, submissionId: 20, resultId: 101 });
+        pending.next(first);
+
+        expect(comp.displayedResult()?.id).toBe(101);
+        expect(comp.assessmentResult()?.id).toBe(101);
     });
 
     it.each(['owner', 'staff-preview'] as const)('forwards explicit %s purpose through history and specific-result loading', (purpose) => {

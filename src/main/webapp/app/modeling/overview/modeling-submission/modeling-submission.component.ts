@@ -118,6 +118,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     showProblemStatement = input(true);
 
     private subscription?: Subscription;
+    private assessmentRequest?: Subscription;
     private manualResultUpdateListener?: Subscription;
     private athenaResultUpdateListener?: Subscription;
 
@@ -219,6 +220,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
             this.route.params
                 .pipe(
                     switchMap((params) => {
+                        this.assessmentRequest?.unsubscribe();
                         // The component is reused when the route parameters change: it is busy again until the next load is done
                         this.isLoading.set(true);
                         this.submissionId = Number(params['submissionId']) || undefined;
@@ -432,7 +434,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
                 this.assessmentResult.set(this.modelingAssessmentService.convertResult(result));
                 this.prepareAssessmentData();
             } else if (!this.isAutomaticResult && this.isFeedbackView() && this.resultId && this.submissionId) {
-                this.modelingAssessmentService.getAssessment(this.submissionId, this.resultId, this.viewingPurpose()).subscribe({
+                this.assessmentRequest = this.modelingAssessmentService.getAssessment(this.submissionId, this.resultId, this.viewingPurpose()).subscribe({
                     next: (assessmentResult: Result) => {
                         this.assessmentResult.set(assessmentResult);
                         this.prepareAssessmentData();
@@ -682,6 +684,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
     ngOnDestroy(): void {
         this.subscription?.unsubscribe();
+        this.assessmentRequest?.unsubscribe();
         clearInterval(this.autoSaveInterval);
 
         this.manualResultUpdateListener?.unsubscribe();

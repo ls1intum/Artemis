@@ -316,6 +316,21 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(component.showComplaintView()).toBe(false);
     });
 
+    it('hides graded assessment actions during modeling practice and restores them in graded mode', () => {
+        const graded = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestTutorAssessment', graded);
+        fixture.componentRef.setInput('latestRatedResult', graded);
+        fixture.componentRef.setInput('participationMode', 'practice');
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+
+        fixture.componentRef.setInput('participationMode', 'graded');
+        expect(component.showRating()).toBe(true);
+        expect(component.showComplaintView()).toBe(true);
+    });
+
     it.each([ExerciseType.TEXT, ExerciseType.MODELING])('uses the displayed %s assessment for ratings and complaints', (type) => {
         const latest = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const earlier = { id: 2, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
