@@ -183,9 +183,10 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
      * The first finished container already creates the build's result, without a completion date. Until the last container finishes, the
      * submission has to stay pending and the result must not be shown as the student's latest one.
      */
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testASubmissionWhoseSiblingContainerIsStillRunningStaysPending() {
+    void testASubmissionWhoseSiblingContainerIsStillRunningStaysPending(boolean withSubmission) {
         BuildContainerDTO containerA = new BuildContainerDTO("container_a", "image-a:1",
                 List.of(new BuildPhaseDTO("phase_a", "echo a", BuildPhaseCondition.ALWAYS, false, List.of("results/a/*.xml"))));
         BuildContainerDTO containerB = new BuildContainerDTO("container_b", "image-b:2",
@@ -216,14 +217,15 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
                 .filteredOn(pending -> pending.participationId() == participation.getId()).singleElement()
                 .satisfies(pending -> assertThat(pending.submission()).isNotNull().extracting(ProgrammingSubmissionInfoDTO::id).isEqualTo(submissionId));
         assertThat(resultRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).isEmpty();
-        assertThat(resultRepository.findLatestVisibleResultIdForParticipation(participation.getId(), ZonedDateTime.now())).isEmpty();
+        assertThat(resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now())).isEmpty();
 
         // once the last container has finished, the submission has its result
         Result finalizedResult = programmingExerciseGradingService.finalizeContainerResult(aggregatedResult.getId(), participation, true, false, ZonedDateTime.now(), null);
         assertThat(programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false)).isEmpty();
         assertThat(resultRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).extracting(Result::getId)
                 .containsExactly(finalizedResult.getId());
-        assertThat(resultRepository.findLatestVisibleResultIdForParticipation(participation.getId(), ZonedDateTime.now())).contains(finalizedResult.getId());
+        assertThat(resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now())).map(Result::getId)
+                .contains(finalizedResult.getId());
     }
 
     /**

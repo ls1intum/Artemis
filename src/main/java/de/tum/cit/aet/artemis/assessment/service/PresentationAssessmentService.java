@@ -379,7 +379,7 @@ public class PresentationAssessmentService {
         long expectedVersion = assessment.getVersion();
         PresentationAssessmentInstance instance = findInstanceElseThrow(courseId, assessmentId, instanceId);
         User assessor = instance.getAssessor();
-        if (assessor != null && !authorizationCheckService.isAtLeastInstructorInCourse(courseId) && !assessor.getId().equals(userRepository.getUser().getId())) {
+        if (assessor != null && !authorizationCheckService.isAtLeastInstructorInCourse(courseId) && !assessor.getId().equals(userRepository.getUserIdElseThrow())) {
             throw new AccessForbiddenException("Tutors and editors cannot delete presentations assessed by someone else");
         }
         presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, expectedVersion, instance);

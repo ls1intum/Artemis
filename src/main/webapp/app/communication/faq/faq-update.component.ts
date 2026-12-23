@@ -5,8 +5,6 @@ import { Observable } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
-import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
 import { CreateFaqDTO, Faq, FaqState, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
 import { FaqService } from 'app/communication/faq/faq.service';
@@ -19,14 +17,18 @@ import { MODULE_FEATURE_HYPERION } from 'app/app.constants';
 import RewritingVariant from 'app/hyperion/editor/artemis-intelligence/rewriting-variant';
 import { ArtemisIntelligenceService } from 'app/hyperion/editor/artemis-intelligence/artemis-intelligence.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { FaqConsistencyComponent } from 'app/communication/faq/faq-consistency.component';
 import { RewriteResult } from 'app/hyperion/editor/artemis-intelligence/rewriting-result';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 
@@ -35,13 +37,15 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
     templateUrl: './faq-update.component.html',
     imports: [
         CategorySelectorComponent,
+        CdkScrollable,
+        CourseTitleBarTitleDirective,
+        FormFooterComponent,
+        FormSectionComponent,
         MarkdownEditorMonacoComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
-        FontAwesomeModule,
         FormsModule,
         FaqConsistencyComponent,
-        TumAetUiButtonDirective,
         TumAetUiFormFieldComponent,
         TumAetUiInputDirective,
     ],
@@ -67,11 +71,34 @@ export class FaqUpdateComponent implements OnInit {
         this._faq.set(value);
     }
     readonly isSaving = signal(false);
-    readonly isAllowedToSave = signal(false);
+    protected readonly isQuestionMissing = signal(true);
+    protected readonly isAnswerMissing = signal(true);
+    /** What the user has to correct before saving, in the order of the page. */
+    readonly invalidReasons = computed<ValidationReason[]>(() => {
+        const reasons: ValidationReason[] = [];
+        if (this.isQuestionMissing()) {
+            reasons.push({
+                translateKey: 'artemisApp.faq.form.questionRequired',
+                translateValues: {},
+                field: { labelKey: 'artemisApp.faq.form.question', elementId: 'field_title' },
+            });
+        }
+        if (this.isAnswerMissing()) {
+            reasons.push({
+                translateKey: 'artemisApp.faq.form.answerRequired',
+                translateValues: {},
+                field: { labelKey: 'artemisApp.faq.form.answer', elementId: 'field_description' },
+            });
+        }
+        return reasons;
+    });
     readonly existingCategories = signal<FaqCategory[]>([]);
     readonly faqCategories = signal<FaqCategory[]>([]);
     courseId!: number; // set in ngOnInit() from the route paramMap
-    isAtLeastInstructor = false;
+    readonly isAtLeastInstructor = signal(false);
+    /** The title of the page and the text of the save button for a new FAQ. A tutor can only propose one. */
+    protected readonly createKey = computed(() => (this.isAtLeastInstructor() ? 'artemisApp.faq.home.createLabel' : 'artemisApp.faq.home.proposeLabel'));
+    protected readonly generalSectionKey = formSectionKey('general');
     domainActionsDescription = [new FormulaAction()];
 
     renderedConsistencyCheckResultMarkdown = signal<RewriteResult>({
@@ -92,10 +119,6 @@ export class FaqUpdateComponent implements OnInit {
         return actions;
     });
 
-    // Icons
-    readonly faSave = faSave;
-    readonly faBan = faBan;
-
     ngOnInit() {
         this.isSaving.set(false);
         this.courseId = Number(this.activatedRoute.snapshot.paramMap.get('courseId'));
@@ -107,7 +130,7 @@ export class FaqUpdateComponent implements OnInit {
             if (course) {
                 this.faq.course = course;
                 this.loadCourseFaqCategories(course.id);
-                this.isAtLeastInstructor = this.accountService.isAtLeastInstructorInCourse(course);
+                this.isAtLeastInstructor.set(this.accountService.isAtLeastInstructorInCourse(course));
             }
             this.faqCategories.set(faq?.categories ? faq.categories : []);
         });
@@ -129,7 +152,7 @@ export class FaqUpdateComponent implements OnInit {
      */
     save() {
         this.isSaving.set(true);
-        this.faq.faqState = this.isAtLeastInstructor ? FaqState.ACCEPTED : FaqState.PROPOSED;
+        this.faq.faqState = this.isAtLeastInstructor() ? FaqState.ACCEPTED : FaqState.PROPOSED;
         if (this.faq.id !== undefined) {
             this.subscribeToSaveResponse(this.faqService.update(this.courseId, UpdateFaqDTO.toUpdateDto(this.faq)));
         } else {
@@ -172,7 +195,7 @@ export class FaqUpdateComponent implements OnInit {
     private showSuccessAlert(faq: Faq, newlyCreated: boolean): void {
         let messageKey: string;
 
-        if (this.isAtLeastInstructor) {
+        if (this.isAtLeastInstructor()) {
             messageKey = newlyCreated ? 'artemisApp.faq.updated' : 'artemisApp.faq.created';
         } else {
             messageKey = newlyCreated ? 'artemisApp.faq.proposedChange' : 'artemisApp.faq.proposed';
@@ -205,11 +228,13 @@ export class FaqUpdateComponent implements OnInit {
     }
 
     validate() {
-        if (this.faq.questionTitle && this.faq.questionAnswer) {
-            this.isAllowedToSave.set(this.faq.questionTitle?.trim().length > 0 && this.faq.questionAnswer?.trim().length > 0);
-        } else {
-            this.isAllowedToSave.set(false);
-        }
+        this.isQuestionMissing.set(!this.faq.questionTitle?.trim());
+        this.isAnswerMissing.set(!this.faq.questionAnswer?.trim());
+    }
+
+    handleQuestionChange(question: string): void {
+        this.faq.questionTitle = question;
+        this.validate();
     }
 
     handleMarkdownChange(markdown: string): void {
