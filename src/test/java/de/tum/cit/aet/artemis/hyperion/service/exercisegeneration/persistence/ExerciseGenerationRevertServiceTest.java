@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -146,6 +147,7 @@ class ExerciseGenerationRevertServiceTest {
         assertThat(result.get().revertedRepositories()).containsExactly(RepositoryType.SOLUTION, RepositoryType.TESTS);
         verify(gitService).resetToCommitAndForcePush(solutionRepo, "sha-solution", "adapted-solution", DEFAULT_BRANCH);
         verify(gitService).resetToCommitAndForcePush(testsRepo, "sha-tests", "adapted-tests", DEFAULT_BRANCH);
+        verify(persistenceService).recordRevertedTests(exercise, user, DEFAULT_BRANCH, "adapted-tests", "sha-tests");
         verify(gitService, never()).resetToCommitAndForcePush(eq(templateRepo), any(), any(), any());
     }
 
@@ -267,6 +269,19 @@ class ExerciseGenerationRevertServiceTest {
                 eq(preRunHeads()), any(), any(), any());
         assertThat(revertService.findRevertibleJobId(77L)).isEmpty();
         assertThat(revertService.revert(exercise, user, () -> true)).isEmpty();
+    }
+
+    @Test
+    void unconfirmedTestsResetDoesNotInventARevertOnRetry() throws Exception {
+        when(gitService.getLastCommitHash(templateUri, DEFAULT_BRANCH)).thenReturn("sha-template");
+        when(gitService.getLastCommitHash(solutionUri, DEFAULT_BRANCH)).thenReturn("sha-solution");
+        when(gitService.getLastCommitHash(testsUri, DEFAULT_BRANCH)).thenReturn("adapted-tests", "sha-tests");
+        recordBaseline("job-1", GenerationMode.ADAPT, preRunHeads(), postRunHeads(), "old statement", "Old Title");
+        doThrow(new IllegalStateException("Unknown push outcome")).when(gitService).resetToCommitAndForcePush(testsRepo, "sha-tests", "adapted-tests", DEFAULT_BRANCH);
+
+        assertThat(revertService.revert(exercise, user, () -> true)).hasValueSatisfying(result -> assertThat(result.fullyReverted()).isFalse());
+        assertThat(revertService.revert(exercise, user, () -> true)).hasValueSatisfying(result -> assertThat(result.fullyReverted()).isTrue());
+        verify(persistenceService, never()).recordRevertedTests(any(), any(), any(), any(), any());
     }
 
     @Test

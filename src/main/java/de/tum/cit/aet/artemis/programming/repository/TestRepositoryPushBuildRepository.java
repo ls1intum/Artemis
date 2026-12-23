@@ -43,12 +43,20 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
             """)
     void setDispatch(@Param("id") long id, @Param("dispatch") Dispatch dispatch);
 
+    // Retries and template follow-ups belong to the whole build group. A surviving sibling link is sufficient,
+    // but revision-only matches from the backfill must never become live triggers.
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild$TestPushBuildContext(link.push.id, link.submissionId)
-            FROM TestRepositoryPushBuild link
-                JOIN link.job j
-            WHERE j.buildJobId = :jobId
+            SELECT DISTINCT new de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild$TestPushBuildContext(link.push.id, link.submissionId)
+            FROM BuildJob source
+                JOIN BuildJob j ON j.id = source.id OR j.buildGroupId = source.buildGroupId
+                JOIN TestRepositoryPushBuild link ON link.job = j
+            WHERE source.buildJobId = :jobId
+                AND source.exerciseId = :exerciseId
+                AND source.triggeredByPushTo = TESTS
+                AND source.participationId = j.participationId
+                AND source.repositoryType = j.repositoryType
                 AND j.exerciseId = :exerciseId
+                AND link.push.origin NOT IN (HISTORICAL, INFERRED)
                 AND link.push.exercise.id = :exerciseId
                 AND j.repositoryType = link.target
                 AND j.triggeredByPushTo = TESTS

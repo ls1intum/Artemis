@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
+import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -77,10 +78,10 @@ class TestRepositoryPushServiceTest {
         var uri = new LocalVCRepositoryUri("https://artemis.tum.de/git/PROJECT/project-tests.git");
         when(exercise.getRepositoryURI(RepositoryType.TESTS)).thenReturn(uri);
         try (var git = Git.init().setDirectory(path.toFile()).setInitialBranch("main").call()) {
-            String first = git.commit().setMessage("First").setAllowEmpty(true).call().name();
-            String second = git.commit().setMessage("Second").setAllowEmpty(true).call().name();
+            String first = GitService.commit(git).setMessage("First").setAllowEmpty(true).call().name();
+            String second = GitService.commit(git).setMessage("Second").setAllowEmpty(true).call().name();
             git.checkout().setCreateBranch(true).setName("unmerged").call();
-            String rejected = git.commit().setMessage("Other branch").setAllowEmpty(true).call().name();
+            String rejected = GitService.commit(git).setMessage("Other branch").setAllowEmpty(true).call().name();
             when(repositories.getBareRepository(uri, "main", false)).thenAnswer(invocation -> new Repository(git.getRepository().getDirectory().getPath(), uri));
             when(pushes.save(any())).thenAnswer(invocation -> {
                 TestRepositoryPush push = invocation.getArgument(0);

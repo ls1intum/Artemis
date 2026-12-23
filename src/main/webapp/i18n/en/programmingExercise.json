@@ -39,7 +39,7 @@
                 "checkout": "Tests revision on the result",
                 "unknown": "Tests checkout unknown",
                 "failedTests": "Unsuccessful result",
-                "mismatch": "Different tests revision",
+                "mismatch": "Build checked out a different tests revision",
                 "conflict": "Result belongs to another submission"
             },
             "repositoryBuildOverview": {

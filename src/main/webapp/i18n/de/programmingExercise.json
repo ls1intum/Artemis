@@ -43,7 +43,7 @@
                 "checkout": "Testversion des Ergebnisses",
                 "unknown": "Ausgecheckter Test-Commit unbekannt",
                 "failedTests": "Ergebnis nicht erfolgreich",
-                "mismatch": "Abweichende Testversion",
+                "mismatch": "Für den Build wurde eine andere Testversion ausgecheckt",
                 "conflict": "Ergebnis gehört zu einer anderen Einreichung"
             },
             "repositoryBuildOverview": {

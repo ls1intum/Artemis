@@ -350,6 +350,44 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void followUpsUseOnlyRecordedTriggersAndCanRecoverFromASiblingJob() {
+        var exerciseId = programmingExercise.getId();
+        for (var origin : List.of(TestRepositoryPush.Origin.HISTORICAL, TestRepositoryPush.Origin.INFERRED)) {
+            var job = testsJob(origin.name(), origin.name());
+            linkTestsJob(job, origin);
+            assertThat(testPushService.context(exerciseId, job.getBuildJobId())).isNull();
+        }
+
+        var first = testsJob("first", "solution-group");
+        var sibling = testsJob("sibling", "solution-group");
+        var expected = linkTestsJob(first, TestRepositoryPush.Origin.GIT);
+        assertThat(testPushService.context(exerciseId, sibling.getBuildJobId())).isEqualTo(expected);
+        assertThat(testPushService.context(exerciseId, testsJob("independent", "other-group").getBuildJobId())).isNull();
+        assertThat(testPushService.context(exerciseId + 1, sibling.getBuildJobId())).isNull();
+    }
+
+    private BuildJob testsJob(String id, String group) {
+        var job = new BuildJob();
+        job.setBuildJobId(id);
+        job.setBuildGroupId(group);
+        job.setExerciseId(programmingExercise.getId());
+        job.setParticipationId(solutionParticipation.getId());
+        job.setRepositoryType(RepositoryType.SOLUTION);
+        job.setTriggeredByPushTo(RepositoryType.TESTS);
+        job.setCommitHash(testsCommitHash);
+        job.setBuildStatus(BuildStatus.SUCCESSFUL);
+        return buildJobRepository.save(job);
+    }
+
+    private TestPushBuildContext linkTestsJob(BuildJob job, TestRepositoryPush.Origin origin) {
+        var pushId = testPushService.record(new TestRepositoryPush(programmingExercise, null, origin, "main", null, testsCommitHash));
+        var context = new TestPushBuildContext(pushId, null);
+        testPushService.link(testPushService.request(context, RepositoryType.SOLUTION, 0), job);
+        return context;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
     void missingRestrictedJobRetainsItsPushAcrossRetry() throws Exception {
         solutionRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, solutionRepositorySlug);
         localVCLocalCITestService.commitFile(solutionRepository.workingCopyPath(), solutionRepository.workingCopy());

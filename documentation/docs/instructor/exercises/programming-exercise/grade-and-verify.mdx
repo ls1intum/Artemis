@@ -66,9 +66,11 @@ multiple containers has one entry per job. Use **Refresh** to check a running bu
 
 Compare the commit at the top of a change with **Tests revision on the result**.
 Jobs that share a result show the same revision, even if only one container ran the tests.
-A different revision means the build used other tests. A missing checkout means Artemis
-could not verify which tests ran. Older entries distinguish logged pushes from revisions
-inferred from build jobs. Their links are based on matching revisions and cannot establish
+A different revision means the build checked out another commit. This tells you which
+tests were available to the build. Compilation can fail before any test runs, so check the
+result feedback to see which tests ran. An unknown checkout means Artemis could not
+verify the revision. Older entries distinguish logged pushes from revisions inferred from
+build jobs. Their links are based on matching revisions and cannot establish
 which push triggered a build.
 
 ## Configure Grading
