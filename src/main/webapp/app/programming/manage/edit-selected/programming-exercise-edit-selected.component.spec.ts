@@ -305,9 +305,45 @@ describe('ProgrammingExercise Edit Selected Component assessment options', () =>
 
         expect(bodies).toHaveLength(2);
         bodies.forEach((body) => {
-            expect(body.assessmentType).toBe(AssessmentType.AUTOMATIC);
             expect(body.allowComplaintsForAutomaticAssessments).toBeUndefined();
         });
+    });
+
+    it('should keep the stored assessment type that the user did not change', () => {
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.assessmentType).toBeUndefined());
+    });
+
+    it('should switch to automatic assessment after the user checked and unchecked manual assessment', async () => {
+        timeline().dueDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.assessmentType).toBe(AssessmentType.AUTOMATIC));
+    });
+
+    it('should forget a changed assessment type when the dialog is opened again', async () => {
+        timeline().dueDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+        fixture.componentRef.setInput('visible', false);
+        await fixture.whenStable();
+        fixture.componentRef.setInput('visible', true);
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.assessmentType).toBeUndefined());
     });
 
     it('should switch complaints about automatic assessments off for manual assessment', async () => {

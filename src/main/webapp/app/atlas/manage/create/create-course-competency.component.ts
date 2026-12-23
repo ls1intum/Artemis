@@ -15,11 +15,16 @@ export abstract class CreateCourseCompetencyComponent implements OnInit {
 
     readonly documentationType: DocumentationType = 'Competencies';
 
-    readonly isLoading = signal(false);
+    readonly isSaving = signal(false);
     courseId!: number; // set in ngOnInit() from the route paramMap
 
     ngOnInit(): void {
         const paramMap = this.activatedRoute.parent!.parent!.snapshot.paramMap;
         this.courseId = Number(paramMap.get('courseId'));
+    }
+
+    protected navigateBack() {
+        // currently at /course-management/{courseId}/(competency|prerequisite)-management/create, going to /course-management/{courseId}/competency-management/, since prerequisite-management redirects to it
+        void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
     }
 }
