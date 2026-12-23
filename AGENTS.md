@@ -7,6 +7,7 @@ see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native ski
 
 | Task                                                           | Guidance                                                   |
 | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| Start a change, or decide which review comments to implement   | [scope-control](skills/scope-control/SKILL.md)             |
 | Run, write, or debug Playwright E2E tests                      | [e2e-pr-check](skills/e2e-pr-check/SKILL.md)               |
 | Diagnose failed, stuck, or missing CI checks                   | [ci-triage](skills/ci-triage/SKILL.md)                     |
 | Change server Java or investigate an architecture violation    | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
@@ -20,6 +21,23 @@ see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native ski
 
 Read the relevant guideline for a rule-governed change. Keep procedures in the matching skill.
 When changing a convention, update its skill and supporting documentation in the same change.
+
+## Scope
+
+Solve the stated problem with the least code that solves it well. [scope-control](skills/scope-control/SKILL.md)
+has the procedure.
+
+- Before coding, find or draft the [scope contract](documentation/docs/developer/development-process.mdx#scope-contract):
+  problem, done when, out of scope, risky mechanisms and expected size. It lives in the GitHub issue; a small
+  fix can state it in the PR description.
+- Handle an edge case only if it was observed, normal use reaches it easily, or it really threatens security,
+  privacy, data, grades or exams. Otherwise mention it in one line.
+- Do not add locks, transactions, retries, constraints, migrations, recovery scripts or new configuration
+  unless the contract names them. Stop and ask first.
+- Stop and ask when the change exceeds twice its expected size. Do not rewrite the contract to fit the code.
+- Do not fix unrelated problems in the same PR. Report them.
+- Check every review comment against [REVIEW.md](REVIEW.md) before implementing it. "Out of scope" and
+  "accepted risk" with a reason are valid answers.
 
 ## Non-negotiables
 
@@ -138,19 +156,20 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 ## Commits and pull requests
 
 - Target `develop`; rebase to reduce noise. Follow `.github/CONTRIBUTING.md` and the guidelines in
-  `documentation/docs/developer/guidelines/`. Use `.github/PULL_REQUEST_TEMPLATE.md`, including
-  the problem and solution, linked issue when applicable, checks run, screenshots for UI changes
-  and documentation updates when relevant.
+  `documentation/docs/developer/guidelines/`. Start from `.github/PULL_REQUEST_TEMPLATE.md`,
+  but write the description for this change: problem, solution, linked issue or scope contract, and checks run.
+  Add a task or section only if the diff touches its area, and name what you checked instead of a generic
+  sentence. A documentation PR has no performance, security or UI tasks.
 - Before creating or updating a PR, follow [PR readiness](documentation/docs/developer/development-process.mdx#pull-request-readiness).
-  Check completed author tasks with `[x]`, leave pending validation unchecked, and remove only inapplicable
-  tasks and empty sections. Leave applicable review tasks open until verified. Never claim tests or reviews
-  that were not performed.
+  Check completed author tasks with `[x]`, leave pending validation unchecked, and do not omit a task that
+  applies. Never claim tests or reviews that were not performed.
 - Use drafts only for unfinished implementations. Open completed work as non-draft or mark it ready for
   review immediately so full CI and review bots run. Pending CI, reviews or test-server validation do not
   require draft status; required checks and applicable reviews must still pass before merge.
 - Set the PR milestone to the intended release. Keep draft state and the `ready for review` / `ready to merge`
   labels aligned with the documented stage; recheck them after updates. Add `ready to merge` only after
-  all remaining tasks, required approvals, resolved threads, passing checks and mergeability are verified.
+  all remaining tasks, the [required reviews](documentation/docs/developer/development-process.mdx#required-reviews),
+  resolved threads, passing checks and mergeability are verified.
   If metadata permissions or release context are missing, report the gap and request maintainer help.
 - PR titles use a backticked module followed by a colon, e.g. `` `Development`: Improve documentation ``.
   Allowed modules and the exact pattern are in the `pr-title` job of `.github/workflows/ci.yml`.

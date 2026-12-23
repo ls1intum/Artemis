@@ -1311,6 +1311,7 @@
         "README.md",
         "CLAUDE.md",
         "AGENTS.md",
+        "REVIEW.md",
         "CONTRIBUTING.md",
         ".github/PULL_REQUEST_TEMPLATE.md",
         ".agents/",

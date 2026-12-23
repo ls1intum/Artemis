@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 import jakarta.annotation.PreDestroy;
 
@@ -67,6 +68,19 @@ public class LlmClientService {
         this.properties = properties;
         this.jsonMapper = LlmHttpClient.wireMapper(jsonMapper);
         this.observationRegistry = observationRegistry;
+    }
+
+    /**
+     * Runs a synchronous model call with a per-call check immediately before each HTTP retry. The guard can
+     * abort the retry by throwing if the caller is no longer authorized to send the same request.
+     *
+     * @param guard   check to run after the retry delay
+     * @param request the original model call
+     * @param <T>     result type of the call
+     * @return the result of the call
+     */
+    public static <T> T withRetryGuard(Runnable guard, Supplier<T> request) {
+        return ScopedValue.where(LlmHttpClient.RETRY_GUARD, guard).call(request::get);
     }
 
     /**
