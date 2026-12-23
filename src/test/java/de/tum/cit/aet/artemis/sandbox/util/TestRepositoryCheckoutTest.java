@@ -606,6 +606,73 @@ class TestRepositoryCheckoutTest {
         assertThat(states.keySet()).allSatisfy(key -> assertThat(key).hasSizeLessThan(500));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "class Names", "class Names extends com.library.Constants" })
+    void aStaticImportOfAFieldDoesNotNameTheParameterType(String declaration) throws IOException {
+        // String is the class of the package, whatever the field of the same name is, and java.lang.String once that class is gone. If Names extends a type
+        // outside the repository, String could be a member type it inherits, so the type of the package counts as well.
+        writeSource("test/helpers/Names.java", "package helpers;\n\npublic " + declaration + " {\n    public static final int String = 1;\n}\n");
+        Path string = root.resolve("test/de/example/String.java");
+        writeSource("test/de/example/String.java", "package de.example;\n\nclass String {\n}\n");
+
+        assertThat(switchOffAndOnAround("import static helpers.Names.String;", "String", () -> Files.delete(string))).isFalse();
+        writeSource("test/de/example/String.java", "package de.example;\n\nclass String {\n}\n");
+        assertThat(switchOffAndOnAround("import static helpers.Names.String;", "String", () -> {
+        })).isTrue();
+    }
+
+    @Test
+    void aStaticImportOfAFieldInTheHeaderOfTheClassDoesNotNameABound() throws IOException {
+        // The bound of T is the class of the package, and java.lang.Integer once that class is gone.
+        writeSource("test/helpers/Names.java", "package helpers;\n\npublic class Names {\n    public static final int Integer = 1;\n}\n");
+        Path bound = root.resolve("test/de/example/Integer.java");
+        writeSource("test/de/example/Integer.java", "package de.example;\n\nclass Integer {\n}\n");
+        String test = """
+                package de.example;
+
+                import static helpers.Names.Integer;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest<T extends Integer> {
+                    @Policy(activated = false)
+                    @Test
+                    void sorts(T value) {
+                    }
+                }
+                """;
+        Map<String, String> sources = new HashMap<>(Map.of("test/helpers/Names.java", Files.readString(root.resolve("test/helpers/Names.java")), "test/de/example/Integer.java",
+                Files.readString(bound), "test/de/example/SortingTest.java", test));
+        Set<String> withClass = TestRepositoryFiles.annotationStates(sources).keySet();
+        sources.remove("test/de/example/Integer.java");
+
+        assertThat(TestRepositoryFiles.annotationStates(sources).keySet()).isNotEqualTo(withClass);
+    }
+
+    @Test
+    void aStaticImportOfAMemberTypeNamesTheParameterTypeBeforeATypeOfThePackage() throws IOException {
+        // The import gives String the member type of Names, so the class of the package does not matter; another static import imports a method of the name.
+        writeSource("test/helpers/Names.java", "package helpers;\n\npublic class Names {\n    public static class String {\n    }\n}\n");
+        writeSource("test/helpers/Methods.java", "package helpers;\n\npublic class Methods {\n    public static void String() {\n    }\n}\n");
+        Path string = root.resolve("test/de/example/String.java");
+        writeSource("test/de/example/String.java", "package de.example;\n\nclass String {\n}\n");
+
+        assertThat(switchOffAndOnAround("import static helpers.Methods.String;\nimport static helpers.Names.String;", "String", () -> Files.delete(string))).isTrue();
+    }
+
+    @Test
+    void aSingleTypeImportNamesTheParameterTypeBeforeAStaticImportOfAField() throws IOException {
+        writeSource("test/helpers/Names.java", "package helpers;\n\npublic class Names {\n    public static final int Date = 1;\n}\n");
+        Path date = root.resolve("test/de/example/Date.java");
+        writeSource("test/de/example/Date.java", "package de.example;\n\nclass Date {\n}\n");
+
+        assertThat(switchOffAndOnAround("import static helpers.Names.Date;\nimport java.util.Date;", "Date", () -> Files.delete(date))).isTrue();
+    }
+
     /** A change between switching the class off and on again that changes what the parameter type means. */
     @FunctionalInterface
     private interface RepositoryChange {
@@ -619,8 +686,19 @@ class TestRepositoryCheckoutTest {
      * @return whether the method got its switched-off annotation back
      */
     private boolean switchOffAndOnAround(String parameterType, RepositoryChange change) throws IOException {
+        return switchOffAndOnAround("", parameterType, change);
+    }
+
+    /**
+     * Like {@link #switchOffAndOnAround(String, RepositoryChange)}, for a test class with a further import.
+     *
+     * @param furtherImport an import of the test class, e.g. {@code import static helpers.Names.String;}
+     */
+    private boolean switchOffAndOnAround(String furtherImport, String parameterType, RepositoryChange change) throws IOException {
         String test = """
                 package de.example;
+
+                %s
 
                 import org.junit.jupiter.api.Test;
 
@@ -635,7 +713,7 @@ class TestRepositoryCheckoutTest {
                     }
                 }
                 """;
-        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)", parameterType));
+        writeSource("test/de/example/SortingTest.java", test.formatted(furtherImport, "@Policy(activated = false)", parameterType));
         Map<String, String> sources = new HashMap<>();
         try (var files = Files.walk(root.resolve("test"))) {
             for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -644,7 +722,7 @@ class TestRepositoryCheckoutTest {
         }
         Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
         change.apply();
-        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy", parameterType));
+        writeSource("test/de/example/SortingTest.java", test.formatted(furtherImport, "@Policy", parameterType));
 
         TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
 

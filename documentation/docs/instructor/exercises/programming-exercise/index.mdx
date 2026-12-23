@@ -2,7 +2,7 @@
 id: index
 title: Programming Exercise
 sidebar_label: Programming Exercise
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -44,9 +44,10 @@ Setting up a programming exercise takes you through these pages, roughly in this
 |------|----------------|
 | [Create a Programming Exercise](/instructor/exercises/programming-exercise/create-an-exercise) | The creation form section by section, simple versus advanced mode, and importing an existing exercise instead |
 | [Write the Exercise Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests) | Filling the template, solution and test repositories, writing the problem statement, and writing test cases that survive contact with students |
-| [Configure the Build](/instructor/exercises/programming-exercise/configure-the-build) | Build phases, checkout paths, build duration, the container the build runs in, and static code analysis |
+| [Configure the Build](/instructor/exercises/programming-exercise/configure-the-build) | Build phases, checkout paths, build duration, the containers the build runs in, and static code analysis |
 | [Security Framework](/instructor/exercises/programming-exercise/security-framework) | The Ares 2 sandbox of Java exercises: activating, deactivating and repairing it, and choosing its version |
 | [Configure Grading and Verify the Exercise](/instructor/exercises/programming-exercise/grade-and-verify) | Test case weights and visibility, code quality penalties, submission policies, checking the exercise works, and reviewing results afterwards |
+| [Comprehension Checks with Metis](/instructor/exercises/programming-exercise/comprehension-checks) | Ask students about their submitted code, review questions and discuss the answers |
 | [AI-Assisted Exercise Authoring](/instructor/exercises/programming-exercise/ai-assisted-authoring) | Generating and refining the problem statement, generating code, and review comments between exercise authors |
 
 Two reference pages hold the lookup tables:
@@ -111,7 +112,7 @@ The language list also offers **Other**, which creates the three repositories wi
 
 Not all templates support the same feature set. **L** = Local CI, **J** = Jenkins.
 
-| No. | Language   | [Sequential Test Runs](#sequential-test-runs) | [Static Code Analysis](/instructor/exercises/programming-exercise/configure-the-build#configure-static-code-analysis) | [Plagiarism Check](/instructor/assessment-grading/plagiarism-check) | [Package Name](#package-name) | Project Type           | [Solution Repository Checkout](#solution-repository-checkout) | [Auxiliary Repositories](#auxiliary-repositories) |
+| No. | Language   | [Run Structural Tests Before Behavior Tests](#run-structural-tests-before-behavior-tests) | [Static Code Analysis](/instructor/exercises/programming-exercise/configure-the-build#configure-static-code-analysis) | [Plagiarism Check](/instructor/assessment-grading/plagiarism-check) | [Package Name](#package-name) | Project Type           | [Solution Repository Checkout](#solution-repository-checkout) | [Auxiliary Repositories](#auxiliary-repositories) |
 |:---:|:-----------|:---------------------------------------------:|:-------------------------------------------------------:|:---------------------------------------:|:-----------------------------:|:-----------------------|:-------------------------------------------------------------:|:-------------------------------------------------:|
 |  1  | Java       |                       ✅                       |                            ✅                            |                    ✅                    |               ✅               | Gradle, Maven, DejaGnu |                               ❌                               |                  L: ✅<br />J: ❌                   |
 |  2  | Python     |                 L: ✅<br />J: ❌                |                     L: ✅<br />J: ❌                      |                    ✅                    |               ❌               | n/a                    |                               ❌                               |                  L: ✅<br />J: ❌                   |
@@ -142,11 +143,11 @@ Not all templates support the same feature set. **L** = Local CI, **J** = Jenkin
 
 ### Feature Explanations
 
-#### Sequential Test Runs
+#### Run Structural Tests Before Behavior Tests
 
 Artemis can generate a build plan which first executes structural and then behavioral tests. Structural tests check that the expected classes and method signatures exist; behavioral tests check that they do the right thing. Only if the structural tests pass do the behavioral ones run, so students are not buried under failures caused by something they have not written yet.
 
-Cannot be combined with static code analysis, and cannot be changed after the exercise is created. Java exercises with the Maven black-box project type do not support sequential test runs, because their DejaGnu tests are a single suite. For Swift, a project type has to be selected.
+In the creation form, the option is **Run structural tests before behavior tests** in the **Build** section (advanced mode). Cannot be combined with static code analysis, and cannot be changed after the exercise is created. Java exercises with the Maven black-box project type do not support sequential test runs, because their DejaGnu tests are a single suite. For Swift, a project type has to be selected.
 
 #### Package Name
 

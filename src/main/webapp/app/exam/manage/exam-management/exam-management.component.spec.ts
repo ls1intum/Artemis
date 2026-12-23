@@ -1,11 +1,12 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { Subject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { ActivatedRoute, Event, NavigationEnd, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Event, NavigationEnd, Router, RouterOutlet, convertToParamMap } from '@angular/router';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ExamManagementComponent } from 'app/exam/manage/exam-management/exam-management.component';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -14,7 +15,8 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { EventManager, EventWithContent } from 'app/foundation/service/event-manager.service';
 import { EXAM_DELETED_EVENT, ExamDeletedEventContent } from 'app/exam/shared/entities/exam-deleted-event.model';
 import { HasAnyAuthorityDirective } from 'app/foundation/auth/has-any-authority.directive';
-import { MockDirective, MockPipe } from 'ng-mocks';
+import { ExamManagementNavigationSidebarComponent } from 'app/exam/manage/exam-management/exam-management-navigation-sidebar/exam-management-navigation-sidebar.component';
+import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
@@ -36,12 +38,14 @@ describe('Exam Management Component', () => {
     let eventManager: EventManager;
     let alertService: AlertService;
     let routerEventsSubject: Subject<Event>;
+    let narrow: BehaviorSubject<{ matches: boolean }>;
 
     let mockRoute: any;
     let mockRouter: any;
 
     beforeEach(async () => {
         routerEventsSubject = new Subject<Event>();
+        narrow = new BehaviorSubject<{ matches: boolean }>({ matches: false });
         mockRouter = {
             events: routerEventsSubject.asObservable(),
             url: '/course-management/456/exams',
@@ -69,12 +73,18 @@ describe('Exam Management Component', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: Router, useValue: mockRouter },
                 { provide: ActivatedRoute, useValue: mockRoute },
+                { provide: BreakpointObserver, useValue: { observe: () => narrow.asObservable() } },
                 EventManager,
                 AlertService,
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
-        }).compileComponents();
+        })
+            .overrideComponent(ExamManagementComponent, {
+                remove: { imports: [ExamManagementNavigationSidebarComponent, RouterOutlet] },
+                add: { imports: [MockComponent(ExamManagementNavigationSidebarComponent), MockDirective(RouterOutlet)] },
+            })
+            .compileComponents();
 
         fixture = TestBed.createComponent(ExamManagementComponent);
         comp = fixture.componentInstance;
@@ -203,6 +213,119 @@ describe('Exam Management Component', () => {
         expect(comp.isCollapsed()).toBe(true);
         comp.toggleSidebar();
         expect(comp.isCollapsed()).toBe(false);
+    });
+
+    describe('on a phone', () => {
+        const sidebar = () => fixture.nativeElement.querySelector('.exam-management-sidebar') as HTMLElement;
+        const content = () => fixture.nativeElement.querySelector('.exam-management-content') as HTMLElement;
+        const reopen = () => fixture.nativeElement.querySelector('[data-testid="course-sidebar-toggle"]') as HTMLButtonElement | null;
+        const isSidebarShown = () => {
+            fixture.detectChanges();
+            const isShown = !sidebar().classList.contains('sidebar-collapsed');
+            expect(sidebar().inert).toBe(!isShown);
+            return isShown;
+        };
+        const isContentShown = () => content().style.display !== 'none';
+
+        beforeEach(() => {
+            vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of(new HttpResponse({ body: [exam] })));
+        });
+
+        it('shows the page or the sidebar, and the page first', () => {
+            narrow.next({ matches: true });
+            expect(isSidebarShown()).toBe(false);
+            expect(isContentShown()).toBe(true);
+
+            reopen()!.click();
+            expect(isSidebarShown()).toBe(true);
+            expect(isContentShown()).toBe(false);
+
+            comp.toggleSidebar();
+            expect(isSidebarShown()).toBe(false);
+            expect(isContentShown()).toBe(true);
+        });
+
+        it('shows the page that is chosen in the sidebar', () => {
+            narrow.next({ matches: true });
+            fixture.detectChanges();
+            comp.toggleSidebar();
+            expect(isSidebarShown()).toBe(true);
+
+            routerEventsSubject.next(new NavigationEnd(1, '/course-management/456/exams/123', '/course-management/456/exams/123'));
+            expect(isSidebarShown()).toBe(false);
+            expect(isContentShown()).toBe(true);
+        });
+
+        it.each([false, true])('leaves the sidebar of a wide page as it was (collapsed: %s)', (collapsed) => {
+            if (collapsed) {
+                comp.toggleSidebar();
+            }
+            expect(isSidebarShown()).toBe(!collapsed);
+
+            narrow.next({ matches: true });
+            expect(isSidebarShown()).toBe(false);
+            comp.toggleSidebar();
+            expect(isSidebarShown()).toBe(true);
+
+            narrow.next({ matches: false });
+            expect(isSidebarShown()).toBe(!collapsed);
+            expect(isContentShown()).toBe(true);
+            routerEventsSubject.next(new NavigationEnd(1, '/course-management/456/exams/123', '/course-management/456/exams/123'));
+            expect(isSidebarShown()).toBe(!collapsed);
+        });
+    });
+
+    describe('beside a form with sections', () => {
+        const sidebar = () => fixture.nativeElement.querySelector('.exam-management-sidebar') as HTMLElement;
+        const isListShown = () => {
+            fixture.detectChanges();
+            const isShown = !sidebar().classList.contains('sidebar-collapsed');
+            expect(sidebar().inert).toBe(!isShown);
+            return isShown;
+        };
+        const navigate = (hasFormSections: boolean) => {
+            mockRoute.snapshot.firstChild = { firstChild: undefined, paramMap: convertToParamMap({ examId: exam.id }), data: { hasFormSections } };
+            routerEventsSubject.next(new NavigationEnd(1, '/course-management/456/exams/123', '/course-management/456/exams/123'));
+        };
+
+        beforeEach(() => {
+            vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of(new HttpResponse({ body: [exam] })));
+        });
+
+        it('closes the list of exams, also when the form is the first page', () => {
+            mockRoute.snapshot.firstChild = { firstChild: undefined, paramMap: convertToParamMap({}), data: { hasFormSections: true } };
+
+            expect(isListShown()).toBe(false);
+        });
+
+        it('opens the list on request and closes it again for the next form', () => {
+            navigate(true);
+            fixture.detectChanges();
+            (fixture.nativeElement.querySelector('[data-testid="course-sidebar-toggle"]') as HTMLButtonElement).click();
+            expect(isListShown()).toBe(true);
+            // Unlike on a phone, the form stays beside it.
+            expect((fixture.nativeElement.querySelector('.exam-management-content') as HTMLElement).style.display).toBe('');
+
+            navigate(true);
+            expect(isListShown()).toBe(false);
+        });
+
+        it.each([false, true])('leaves the list of the other pages as it was (closed: %s)', (closed) => {
+            if (closed) {
+                comp.toggleSidebar();
+            }
+            expect(isListShown()).toBe(!closed);
+
+            navigate(true);
+            expect(isListShown()).toBe(false);
+            comp.toggleSidebar();
+            expect(isListShown()).toBe(true);
+
+            navigate(false);
+            expect(isListShown()).toBe(!closed);
+        });
     });
 
     it('should update currentExam when route has child with examId', () => {

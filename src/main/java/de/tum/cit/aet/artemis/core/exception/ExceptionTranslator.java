@@ -469,6 +469,10 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
         }
         detail.setProperty(MESSAGE_KEY, "error.http." + status.value());
         postProcess(detail, request);
-        return ResponseEntity.status(status).body(detail);
+        var response = ResponseEntity.status(status);
+        if (ex instanceof ServiceUnavailableException unavailable && unavailable.getRetryAfterSeconds() > 0) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(unavailable.getRetryAfterSeconds()));
+        }
+        return response.body(detail);
     }
 }

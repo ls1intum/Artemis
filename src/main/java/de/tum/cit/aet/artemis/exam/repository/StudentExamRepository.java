@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.exam.dto.AssignedExamExerciseTimingDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO.PracticeAttemptDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO;
@@ -52,27 +53,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 @Lazy
 @Repository
 public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam, Long> {
-
-    /**
-     * Counts every student exam that was started, so a student who took several exams is counted once per exam. Which exams are real is defined like in
-     * {@link ExamRepository#countRealExamsInCourses}. Test runs of instructors are not counted.
-     *
-     * @param courseIds the courses
-     * @return the number of started student exams of the real exams of these courses, without deleted users and test users
-     */
-    @Query("""
-            SELECT COUNT(se.id)
-            FROM StudentExam se
-            WHERE se.exam.course.id IN :courseIds
-                AND se.exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                AND LOWER(se.exam.title) NOT LIKE 'test%'
-                AND LOWER(se.exam.title) NOT LIKE 'mock%'
-                AND se.started = TRUE
-                AND (se.testRun IS NULL OR se.testRun = FALSE)
-                AND se.user.deleted = FALSE
-                AND se.user.isTestUser = FALSE
-            """)
-    long countParticipationsInRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
 
     @Query("""
             SELECT se
@@ -153,9 +133,11 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 se.workingTime,
                 se.startedDate,
                 se.createdDate,
-                (SELECT COUNT(e.id) FROM se.exercises e WHERE e.id = :exerciseId)
+                (SELECT COUNT(e.id) FROM se.exercises e WHERE e.id = :exerciseId),
+                new de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO(exam.startDate, exam.endDate, exam.gracePeriod, exam.examMode, exam.workingTime)
             )
             FROM StudentExam se
+                JOIN se.exam exam
             WHERE (se.testRun = FALSE OR (:practice = FALSE AND se.testRun IS NULL))
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
@@ -262,6 +244,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Set<StudentExam> findByExamIdWithSessions(@Param("examId") long examId);
 
     @Query("""
+            SELECT se.id, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate
+            FROM StudentExam se
+                JOIN se.user u
+            WHERE se.exam.id = :examId
+                AND se.testRun IS NOT TRUE
+            """)
+    List<StudentExamDTO> findStudentExamSummariesByExamId(@Param("examId") long examId);
+
+    @Query("""
             SELECT new de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO$StudentExamSummaryDTO(
                 se.user.id, se.id, se.workingTime, se.started, se.submitted,
                 se.startedDate, se.submissionDate, COUNT(sess.id)
@@ -297,6 +288,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 JOIN FETCH se.user
                 LEFT JOIN FETCH se.exercises e
+                LEFT JOIN FETCH e.exerciseGroup
             WHERE se.exam.id = :examId
                 AND se.testRun IS NOT TRUE
             """)
@@ -754,14 +746,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     List<StudentExam> findAllByExamId_AndTestRunIsTrue(Long examId);
 
     @Query("""
-            SELECT DISTINCT se
+            SELECT se.id, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate, e.id, e.title, e.examMode, e.workingTime
             FROM StudentExam se
+                JOIN se.exam e
             WHERE se.user.id = :userId
-                AND se.exam.course.id = :courseId
-                AND se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                AND e.course.id = :courseId
+                AND e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND se.testRun = FALSE
             """)
-    List<StudentExam> findStudentExamsForPracticeExamsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
+    List<PracticeAttemptDTO> findPracticeAttempts(@Param("userId") long userId, @Param("courseId") long courseId);
 
     @Query("""
             SELECT DISTINCT se
@@ -969,7 +962,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
         if (exam.getNumberOfExercisesInExam() == null) {
             throw new EntityNotFoundException("The number of exercises in the exam " + exam.getId() + " does not exist");
         }
-        long numberOfOptionalExercises = exam.getNumberOfExercisesInExam() - exam.getExerciseGroups().stream().filter(ExerciseGroup::getIsMandatory).count();
+        var exerciseGroups = exam.getExerciseGroups();
+        long numberOfOptionalExercises = exam.getNumberOfExercisesInExam() - exerciseGroups.stream().filter(ExerciseGroup::getIsMandatory).count();
 
         // Determine the default working time by computing the duration between start and end date of the exam
         int defaultWorkingTime = exam.getWorkingTime();
@@ -977,8 +971,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
         // Prepare indices of mandatory and optional exercise groups to preserve order of exercise groups
         List<Integer> indicesOfMandatoryExerciseGroups = new ArrayList<>();
         List<Integer> indicesOfOptionalExerciseGroups = new ArrayList<>();
-        for (int i = 0; i < exam.getExerciseGroups().size(); i++) {
-            if (Boolean.TRUE.equals(exam.getExerciseGroups().get(i).getIsMandatory())) {
+        for (int i = 0; i < exerciseGroups.size(); i++) {
+            if (Boolean.TRUE.equals(exerciseGroups.get(i).getIsMandatory())) {
                 indicesOfMandatoryExerciseGroups.add(i);
             }
             else {
@@ -1002,7 +996,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             List<Integer> assembledIndices = assembleIndicesListWithRandomSelection(indicesOfMandatoryExerciseGroups, indicesOfOptionalExerciseGroups, numberOfOptionalExercises);
             for (Integer index : assembledIndices) {
                 // We get one random exercise from all preselected exercise groups
-                studentExam.addExercise(selectRandomExercise(exam.getExerciseGroups().get(index)));
+                studentExam.addExercise(selectRandomExercise(exerciseGroups.get(index)));
             }
 
             // Apply random exercise order
@@ -1137,4 +1131,21 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE e.id = :examId
             """)
     Integer findLongestWorkingTimeForExam(@Param("examId") Long examId);
+
+    /**
+     * The student exams whose summaries belong into the archive of an exam: all that were started or submitted, without test runs. Only the ids, because an exam can have
+     * thousands of them and each is loaded on its own.
+     *
+     * @param examId the id of the exam
+     * @return the ids in ascending order
+     */
+    @Query("""
+            SELECT studentExam.id
+            FROM StudentExam studentExam
+            WHERE studentExam.exam.id = :examId
+                AND (studentExam.testRun IS NULL OR studentExam.testRun = FALSE)
+                AND (studentExam.started = TRUE OR studentExam.submitted = TRUE)
+            ORDER BY studentExam.id
+            """)
+    List<Long> findIdsForSummaryArchive(@Param("examId") long examId);
 }

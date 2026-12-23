@@ -65,6 +65,8 @@ final class MavenAgentDetection {
     /** The artifact of Surefire, which a plugin declares as its own {@code artifactId}, not e.g. as a dependency of another plugin. */
     private static final String MAVEN_SUREFIRE_ARTIFACT = "maven-surefire-plugin";
 
+    private static final String ARTIFACT_ID = "artifactId";
+
     /** The group of Surefire, which Maven takes for a plugin that names no group. */
     private static final String MAVEN_PLUGINS_GROUP = "org.apache.maven.plugins";
 
@@ -178,8 +180,9 @@ final class MavenAgentDetection {
         if (plugins.stream().filter(Declaration::managed).count() > 1 || plugins.stream().filter(declaration -> !declaration.managed()).count() > 1) {
             return false;
         }
-        // A declaration whose group a property names may be another plugin, whose agent Surefire then does not receive.
-        if (plugins.stream().anyMatch(MavenAgentDetection::namesGroupByProperty)) {
+        // A declaration whose group or artifact a property names may be another plugin, whose agent Surefire then does not receive, or Surefire itself, which
+        // may replace the agent.
+        if (plugins.stream().anyMatch(MavenAgentDetection::isNamedByProperty)) {
             return false;
         }
         if (profileMayReplaceAgent(code, profiles, activated, plugins, properties) || startsAnotherProgram(properties, plugins)) {
@@ -627,15 +630,25 @@ final class MavenAgentDetection {
     /**
      * Whether a plugin with the artifact id of Surefire is Surefire itself: Maven tells plugins apart by group and artifact id, and takes the group of the Maven
      * plugins for one that names none. A group that a property names, e.g. {@code ${surefire.group}}, may be either, so it counts as Surefire for what may
-     * remove the agent, but the agent of such a declaration is not credited, see {@link #namesGroupByProperty}.
+     * remove the agent, but the agent of such a declaration is not credited, see {@link #isNamedByProperty}.
      */
     private static boolean isSurefireGroup(List<Element> plugin) {
         return named(plugin, "groupId").map(group -> decodeXml(group.content()).strip()).allMatch(group -> MAVEN_PLUGINS_GROUP.equals(group) || group.contains("${"));
     }
 
-    /** Whether a declaration of Surefire names its group by a property, which leaves open whether it is Surefire. */
-    private static boolean namesGroupByProperty(Declaration declaration) {
-        return named(children(declaration.text()), "groupId").anyMatch(group -> decodeXml(group.content()).contains("${"));
+    /**
+     * Whether a plugin has the artifact id of Surefire. One that a property names, e.g. {@code ${surefire.artifact}}, may be Surefire, so it counts as Surefire
+     * for what may remove the agent, like a group in {@link #isSurefireGroup}, but no agent is credited next to it, see {@link #isNamedByProperty}.
+     */
+    private static boolean isSurefireArtifact(List<Element> plugin) {
+        return named(plugin, ARTIFACT_ID).map(artifact -> decodeXml(artifact.content()).strip())
+                .anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(artifact) || artifact.contains("${"));
+    }
+
+    /** Whether a declaration of Surefire names its group or its artifact by a property, which leaves open whether it is Surefire. */
+    private static boolean isNamedByProperty(Declaration declaration) {
+        List<Element> plugin = children(declaration.text());
+        return Stream.concat(named(plugin, "groupId"), named(plugin, ARTIFACT_ID)).anyMatch(name -> decodeXml(name.content()).contains("${"));
     }
 
     /**
@@ -647,8 +660,7 @@ final class MavenAgentDetection {
         elements(MAVEN_BUILD, MAVEN_BUILD_END, code).forEach(build -> builds.set(build.start(), build.end()));
         BitSet managed = new BitSet(code.length());
         elements(MAVEN_PLUGIN_MANAGEMENT, MAVEN_PLUGIN_MANAGEMENT_END, code).forEach(management -> managed.set(management.start(), management.end()));
-        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> builds.get(plugin.start()))
-                .filter(plugin -> named(children(plugin.group()), "artifactId").anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(decodeXml(artifact.content()).strip())))
+        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> builds.get(plugin.start())).filter(plugin -> isSurefireArtifact(children(plugin.group())))
                 .filter(plugin -> isSurefireGroup(children(plugin.group())))
                 .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin)))
                 .map(plugin -> new Declaration(plugin.group(), managed.get(plugin.start()))).toList();

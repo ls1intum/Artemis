@@ -323,6 +323,37 @@ public final class PolicyAssignments {
     }
 
     /**
+     * Whether the class annotations of the sources assign whole test classes like a save of the requested entries does, so that a test method added later uses
+     * the same policy: the class annotation of a class requested as a whole names its policy, and one of a class whose test cases are requested one by one
+     * gives its policy to the whole class only if one of them follows the class annotation, see {@link TestClass#isClassBound(String)}, which the save then
+     * writes as the class annotation. The test cases themselves are compared with {@link #testCasesOf}.
+     *
+     * @param javaSources the Java sources of the repository by their path relative to its root
+     * @param requested   the requested entries of each policy of a change, by the path of its file
+     * @return whether the sources keep the whole-class assignments of the requested entries
+     */
+    public static boolean assignsWholeClassesAsRequested(Map<String, String> javaSources, Map<String, List<String>> requested) {
+        Map<String, TestClass> testClasses = read(javaSources);
+        for (Map.Entry<String, List<String>> policy : requested.entrySet()) {
+            Map<String, List<String>> entriesByClass = policy.getValue().stream().collect(Collectors.groupingBy(PolicyAssignments::testClassOf));
+            for (Map.Entry<String, List<String>> classEntries : entriesByClass.entrySet()) {
+                String name = classEntries.getKey();
+                TestClass testClass = testClasses.get(name);
+                if (testClass == null) {
+                    return false;
+                }
+                boolean wholeRequested = classEntries.getValue().contains(name);
+                boolean kept = wholeRequested ? policy.getKey().equals(testClass.classPolicyPath())
+                        : !testClass.entries().containsKey(name) || classEntries.getValue().stream().anyMatch(entry -> testClass.isClassBound(entry.substring(name.length() + 1)));
+                if (!kept) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * @param entry an entry, see {@link PolicyAssignments}
      * @return the fully qualified name of its test class
      */

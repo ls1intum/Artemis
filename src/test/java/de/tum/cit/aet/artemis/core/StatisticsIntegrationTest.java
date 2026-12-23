@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.SpanType;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseManagementStatisticsDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
@@ -174,6 +175,8 @@ class StatisticsIntegrationTest extends AbstractSpringIntegrationIndependentTest
         TextExercise earlierTextExercise = textExerciseUtilService.createIndividualTextExercise(course, pastTimestamp.minusDays(1), pastTimestamp.minusDays(1),
                 pastTimestamp.minusDays(1));
 
+        laterTextExercise.setCategories(Set.of("Algorithms", "Data structures"));
+        textExerciseRepository.save(laterTextExercise);
         GradingScale gradingScale = GradingScaleFactory.generateGradingScaleForCourse(course, 2, 20.0);
         gradingScaleRepository.save(gradingScale);
 
@@ -202,15 +205,19 @@ class StatisticsIntegrationTest extends AbstractSpringIntegrationIndependentTest
         Long courseId = course.getId();
         LinkedMultiValueMap<String, String> courseParameters = new LinkedMultiValueMap<>();
         courseParameters.add("courseId", "" + courseId);
+        queryInterceptor.startQueryCount();
         CourseManagementStatisticsDTO courseResult = request.get("/api/core/management/statistics/course-statistics", HttpStatus.OK, CourseManagementStatisticsDTO.class,
                 courseParameters);
 
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("problem_statement") || sql.contains(" join grade_step "));
         assertThat(courseResult.averageScoreOfCourse()).isEqualTo(66.0);
         assertThat(courseResult.averageScoresOfExercises()).hasSize(2);
 
         // take the second entry as the results are getting sorted for release dates
         var firstTextExerciseStatistics = courseResult.averageScoresOfExercises().get(1);
         assertThat(firstTextExerciseStatistics.getAverageScore()).isEqualTo(75.0);
+        assertThat(firstTextExerciseStatistics.getExerciseType()).isEqualTo(ExerciseType.TEXT);
+        assertThat(firstTextExerciseStatistics.getCategories()).containsExactlyInAnyOrder("Algorithms", "Data structures");
         assertThat(firstTextExerciseStatistics.getExerciseId()).isEqualTo(laterTextExerciseId);
         assertThat(firstTextExerciseStatistics.getExerciseName()).isEqualTo(laterTextExercise.getTitle());
 

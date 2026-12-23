@@ -22,8 +22,6 @@ export class CourseExerciseEditorMode {
 
     constructor(private readonly exam: () => boolean) {}
 
-    readonly switchEditMode = () => this.select(!this.simple());
-
     select(simple: boolean): void {
         this.prefersSimple.set(simple);
         const key = this.preferenceKey();

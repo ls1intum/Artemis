@@ -58,7 +58,7 @@
                 "none": "none",
                 "empty": "No exercises",
                 "dragTooltip": "Drag to move between groups",
-                "nonIndividualQuizTooltip": "Synchronized and batched quizzes have a single shared run and cannot be added to a group."
+                "nonIndividualQuizTooltip": "Quizzes that students join all at once or in batches have a single shared run and cannot be added to a group."
             },
             "addModal": {
                 "header": "Manage Exercises",

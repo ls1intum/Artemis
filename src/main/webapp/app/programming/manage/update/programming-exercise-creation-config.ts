@@ -35,11 +35,10 @@ export type ProgrammingExerciseCreationConfig = {
     onProjectTypeChange: (projectType: ProjectType) => ProjectType | undefined;
     staticCodeAnalysisAllowed: boolean;
     onStaticCodeAnalysisChanged: () => void;
+    onCheckoutSolutionRepositoryChanged: () => void;
     maxPenaltyPattern: string;
     sequentialTestRunsAllowed: boolean;
-    problemStatementLoaded: boolean;
     templateParticipationResultLoaded: boolean;
-    hasUnsavedChanges: boolean;
     rerenderSubject: Observable<void>;
     validIdeSelection: () => boolean | undefined;
     validOnlineIdeSelection: () => boolean | undefined;
@@ -48,5 +47,4 @@ export type ProgrammingExerciseCreationConfig = {
     recreateBuildPlanChange: () => void; // default false
     isExamMode: boolean;
     isEdit: boolean;
-    showSummary: boolean;
 };

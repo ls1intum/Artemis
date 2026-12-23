@@ -456,12 +456,17 @@ public class ResultService {
      * @param participation the results belong to.
      * @param results       collection of results of this participation
      * @param user          the user for which the information should be filtered if it is an empty optional, the currently logged-in user is used
+     * @return whether the viewer may see staff content on the exercise
      */
-    public void filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
+    public boolean filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
         results.forEach(Result::filterSensitiveInformation);
-        if (!authCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise(), user.orElse(null)) || isOwnExamTestRun(participation, user.orElse(null))) {
+        var exercise = participation.getExercise();
+        boolean teachesExercise = user.map(viewer -> authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer))
+                .orElseGet(() -> authCheckService.isAtLeastTeachingAssistantInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId()));
+        if (!results.isEmpty() && (!teachesExercise || isOwnExamTestRun(participation, user.orElse(null)))) {
             filterInformation(participation, results);
         }
+        return teachesExercise;
     }
 
     /**
@@ -480,10 +485,11 @@ public class ResultService {
      *
      * @param participation the results belong to
      * @param results       the results to complete and filter, in place
+     * @return whether the viewer may see staff content on the exercise, so the response mapper can reuse the same decision
      */
-    public void attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
+    public boolean attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
         programmingFeedbackSynthesizerService.attachSynthesizedFeedback(results);
-        filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
+        return filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
     }
 
     private void filterInformation(Participation participation, Collection<Result> results) {
@@ -623,7 +629,9 @@ public class ResultService {
     }
 
     /**
-     * Get a map of result ids to the respective build job ids if build log files for this build job exist.
+     * Get a map of result ids to the respective build job ids if build log files for this build job exist. The containers
+     * of a multi-container build link their jobs to one result; such a result maps to the first of its jobs that has a
+     * log file, in the order of the job ids.
      *
      * @param participationId the participation id for which the results and build logs should be checked
      * @return a map of result ids to respective build job ids if the build log files exist, null otherwise
@@ -638,10 +646,11 @@ public class ResultService {
                 names = programmingExerciseRepository.findNames(buildJob.programmingExerciseId());
             }
             if (buildLogEntryService.buildJobHasLogFile(buildJob.buildJobId(), names)) {
-                logsAvailability.put(buildJob.resultId(), buildJob.buildJobId());
+                logsAvailability.merge(buildJob.resultId(), buildJob.buildJobId(), (known, other) -> known.compareTo(other) <= 0 ? known : other);
             }
             else {
-                logsAvailability.put(buildJob.resultId(), null);
+                // a sibling job of the same result may have a log file, which this job must not hide
+                logsAvailability.putIfAbsent(buildJob.resultId(), null);
             }
         }
         return logsAvailability;

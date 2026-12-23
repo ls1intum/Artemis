@@ -14,8 +14,8 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
+import { PolicyReadOnlyReason } from 'app/openapi/model/policy-read-only-reason';
 import { SandboxPolicies } from 'app/openapi/model/sandbox-policies';
-import { SandboxPolicyReadOnlyReasonEnum } from 'app/openapi/model/sandbox-policy';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
 import { SandboxPolicyDocument } from 'app/openapi/model/sandbox-policy-document';
@@ -869,6 +869,59 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(api.getPolicies).toHaveBeenCalledOnce();
     });
 
+    it('reads a configuration that arrives during a save once the refused save is discarded, so new saves start from it', () => {
+        create();
+        editFirstPolicy();
+        const pending = new Subject<SandboxPolicySaveResult>();
+        api.savePolicies.mockReturnValueOnce(pending);
+        save();
+        expect(comp.isSaving()).toBe(true);
+
+        // The card settles on the configuration of a change that someone else committed meanwhile, e.g. a change of the Ares version.
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+
+        // The save is refused because of that change, and its changes stay.
+        pending.error(new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } }));
+        fixture.detectChanges();
+        expect(comp.banner()?.kind).toBe('conflict');
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+        // The conflict was looked up, but the editor is still based on the policies it loaded.
+        expect(comp.loaded()?.baseCommitHash).not.toBe('d'.repeat(40));
+
+        api.getPolicies.mockClear();
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        handlers.discard();
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+
+        editFirstPolicy();
+        answerSaves();
+        save();
+        expect(sent().baseCommitHash).toBe('d'.repeat(40));
+    });
+
+    it('reads a configuration that arrives during a save once the save succeeded', () => {
+        create();
+        editFirstPolicy();
+        const pending = new Subject<SandboxPolicySaveResult>();
+        api.savePolicies.mockReturnValueOnce(pending);
+        save();
+
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        pending.next({ policies: { baseCommitHash: 'b'.repeat(40), lastCommit: { hash: 'b'.repeat(40) }, policies: [] } });
+        pending.complete();
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+    });
+
     it('drops the answers that arrive after the editor is destroyed', () => {
         const preview = new Subject<SandboxPolicyPreview>();
         const pending = new Subject<SandboxPolicySaveResult>();
@@ -975,9 +1028,7 @@ describe('SandboxPolicyEditorComponent', () => {
     });
 
     it('names the policies it cannot edit and links to the tests repository', () => {
-        api.getPolicies.mockReturnValue(
-            of(loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: SandboxPolicyReadOnlyReasonEnum.YamlError, errorLine: 1 }])),
-        );
+        api.getPolicies.mockReturnValue(of(loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: PolicyReadOnlyReason.YamlError, errorLine: 1 }])));
         create();
 
         expect(comp.readOnlyPolicies().map((policy) => policy.id)).toEqual(['test/Broken.yaml']);
@@ -1102,7 +1153,10 @@ describe('SandboxPolicyEditorComponent', () => {
             handlers.openReview();
 
             expect(comp.reviewOpen()).toBe(false);
-            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyInvalid' });
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyInvalid', preview: true });
+            fixture.detectChanges();
+            // Nothing was going to be saved yet, so the banner does not say that saving failed.
+            expect(element('sandbox-banner-failed')?.textContent).toContain('artemisApp.sandbox.editor.banner.reviewFailed');
             // Retry opens the review again instead of saving without a diff.
             api.previewPolicies.mockReturnValue(of(PREVIEW));
             handlers.retrySave();
@@ -1124,7 +1178,7 @@ describe('SandboxPolicyEditorComponent', () => {
             handlers.openReview();
             fixture.detectChanges();
 
-            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', newer: { authorName: 'Other Instructor', hash: 'ccccccc' } });
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', preview: true, newer: { authorName: 'Other Instructor', hash: 'ccccccc' } });
             expect(element('sandbox-banner-failed-newer')?.textContent).toContain('artemisApp.sandbox.editor.banner.failedNewer');
             element('sandbox-banner-failed-reload')!.click();
             fixture.detectChanges();
@@ -1742,7 +1796,7 @@ describe('SandboxPolicyEditorComponent', () => {
 
         it('waits for a read-only policy to be fixed and returns the switch when the instructor cancels', () => {
             api.getPolicies.mockReturnValue(
-                of({ ...loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: SandboxPolicyReadOnlyReasonEnum.YamlError }]), scanAvailable: true }),
+                of({ ...loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: PolicyReadOnlyReason.YamlError }]), scanAvailable: true }),
             );
             create();
             expect(comp.scanBlockedByReadOnly()).toBe(true);

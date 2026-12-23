@@ -125,9 +125,13 @@ artemis:
         policy-suggestion:
             enabled: true # Production defaults this off; the tests of the policy suggestion need its beans, and the chat model is mocked.
             llm-preset: testchat
+    metis:
+        local-llm-preset: testchat
     apollon:
         enabled: true
         conversion-service-url: http://localhost:8080
+    exam-pdf:
+        url: http://localhost:8078
     telemetry:
         enabled: false
         sendAdminDetails: true

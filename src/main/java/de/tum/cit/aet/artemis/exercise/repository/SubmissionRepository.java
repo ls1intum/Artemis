@@ -369,6 +369,22 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             """)
     long countByExerciseIdSubmittedBeforeDueDateIgnoreTestRuns(@Param("exerciseId") long exerciseId);
 
+    // ProgrammingExercise defaults a missing assessment type to AUTOMATIC. Other non-quiz exercises do not.
+    @Query("""
+            SELECT COUNT(DISTINCT p)
+            FROM StudentParticipation p
+                JOIN p.submissions s
+                JOIN p.exercise e
+            WHERE e.id IN :exerciseIds
+                AND TYPE(e) <> QuizExercise
+                AND (e.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                    OR (e.assessmentType IS NULL AND TYPE(e) <> ProgrammingExercise))
+                AND p.testRun = FALSE
+                AND s.submitted = TRUE
+                AND (e.dueDate IS NULL OR s.submissionDate <= e.dueDate)
+            """)
+    long countSubmittedForManualAssessment(@Param("exerciseIds") Set<Long> exerciseIds);
+
     /**
      * Should be used for exam dashboard to ignore test run submissions
      *

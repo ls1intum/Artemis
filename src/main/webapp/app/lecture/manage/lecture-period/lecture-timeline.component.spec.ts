@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LectureTimelineComponent } from 'app/lecture/manage/lecture-period/lecture-timeline.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
+import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import dayjs from 'dayjs/esm';
 
 describe('LectureTimelineComponent', () => {
@@ -24,55 +25,57 @@ describe('LectureTimelineComponent', () => {
         vi.restoreAllMocks();
     });
 
-    function orderError(): HTMLElement | null {
-        return fixture.nativeElement.querySelector('[data-testid="lecture-period-order-error"]');
+    function lastStatus(): () => TimelineStatus | undefined {
+        const statuses: TimelineStatus[] = [];
+        component.timelineStatusChange.subscribe((status) => statuses.push(status));
+        return () => statuses.at(-1);
     }
 
     it('should label both date fields', () => {
-        const labels = Array.from(fixture.nativeElement.querySelectorAll('label')).map((label) => (label as HTMLLabelElement).htmlFor);
+        const labels = Array.from(fixture.nativeElement.querySelectorAll('label')).map((label) => (label as HTMLLabelElement).textContent?.trim());
 
-        expect(labels).toEqual(['lecture-start-date', 'lecture-end-date']);
-        expect(fixture.nativeElement.querySelector('#lecture-start-date')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('#lecture-end-date')).not.toBeNull();
+        expect(labels).toEqual(['artemisApp.lecture.startDate', 'artemisApp.lecture.endDate']);
     });
 
-    it('should accept an empty period and a period whose end follows its start', () => {
-        expect(component.isValid()).toBe(true);
-
+    it('should accept a period whose end follows its start, and an empty one', () => {
+        const status = lastStatus();
         component.startDate.set(dayjs('2026-10-01T10:00'));
         component.endDate.set(dayjs('2026-10-01T12:00'));
         fixture.detectChanges();
+        expect(status()).toEqual({ valid: true, empty: false, invalidItems: [] });
 
-        expect(component.isValid()).toBe(true);
-        expect(orderError()).toBeNull();
+        component.startDate.set(undefined);
+        component.endDate.set(undefined);
+        fixture.detectChanges();
+        expect(status()).toEqual({ valid: true, empty: true, invalidItems: [] });
     });
 
     it.each([
         ['before', dayjs('2026-10-01T08:00')],
         ['equal to', dayjs('2026-10-01T10:00')],
     ])('should reject an end %s the start and say why', (_, endDate) => {
-        const validity: boolean[] = [];
-        component.periodValidChange.subscribe((valid) => validity.push(valid));
+        const status = lastStatus();
 
         component.startDate.set(dayjs('2026-10-01T10:00'));
         component.endDate.set(endDate);
         fixture.detectChanges();
 
-        expect(component.isEndBeforeStart()).toBe(true);
-        expect(component.isValid()).toBe(false);
-        expect(validity.at(-1)).toBe(false);
-        expect(orderError()).not.toBeNull();
+        expect(status()?.valid).toBe(false);
+        expect(status()?.invalidItems).toEqual([
+            expect.objectContaining({ labelStringKey: 'artemisApp.lecture.endDate', reasonKey: 'artemisApp.exercise.form.timeline.strictOrder' }),
+        ]);
     });
 
     it('should report typed text that is not a date yet as invalid', () => {
-        const startField: HTMLInputElement = fixture.nativeElement.querySelector('#lecture-start-date');
+        const status = lastStatus();
+        const startField: HTMLInputElement = fixture.nativeElement.querySelector('input');
 
         startField.value = '01.10.';
         startField.dispatchEvent(new Event('input'));
         startField.dispatchEvent(new Event('blur'));
         fixture.detectChanges();
 
-        expect(component.isValid()).toBe(false);
+        expect(status()?.valid).toBe(false);
     });
 
     it('should emit when a lecture date changes', () => {

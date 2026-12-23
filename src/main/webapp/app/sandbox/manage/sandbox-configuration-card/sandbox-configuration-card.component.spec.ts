@@ -11,7 +11,7 @@ import { SandboxApi } from 'app/openapi/api/sandbox-api';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
-import { SandboxPolicyFileProblemEnum } from 'app/openapi/model/sandbox-policy-file';
+import { PolicyFileProblem } from 'app/openapi/model/policy-file-problem';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxCardStatus } from 'app/sandbox/shared/entities/sandbox-card-state.model';
 import { AccountService } from 'app/core/auth/account.service';
@@ -32,7 +32,7 @@ const POLICY_PART_KEYS = [
 
 const inactiveConfig = (): SandboxConfiguration => ({ status: 'INACTIVE', frameworkVersion: '3.4.1' });
 const configuredConfig = (version = '3.4.1'): SandboxConfiguration => ({ status: 'CONFIGURED', frameworkVersion: version });
-const misconfiguredConfig = (problem: SandboxPolicyFileProblemEnum = 'MISSING'): SandboxConfiguration => ({
+const misconfiguredConfig = (problem: PolicyFileProblem = 'MISSING'): SandboxConfiguration => ({
     status: 'MISCONFIGURED',
     frameworkVersion: '3.3.0',
     policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.ATest', 'de.x.BTest'], problem }],
@@ -2069,7 +2069,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
 
     it('shows the translated title as the content of the heading, so screen readers can read it', () => {
         const element = renderEdit(configuredConfig());
-        const heading = element.querySelector('h3');
+        const heading = element.querySelector('h4');
         expect(heading?.id).toBe('artemisApp.sandbox.title');
         expect(heading?.textContent).toContain('artemisApp.sandbox.title');
     });

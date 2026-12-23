@@ -95,8 +95,11 @@ interface SaveRequest {
 type Banner =
     | { kind: 'saving' }
     | { kind: 'saved'; hash: string; scan?: ScanSwitch }
-    /** A refused preview or save; newer names the commit the tests repository moved on to since the policies were loaded, which may be the reason. */
-    | { kind: 'failed'; message: string; newer?: { authorName?: string; hash: string } }
+    /**
+     * A refused save, or a refused preview, for which nothing was going to be saved yet; newer names the commit the tests repository moved on to since the
+     * policies were loaded, which may be the reason.
+     */
+    | { kind: 'failed'; message: string; preview?: true; newer?: { authorName?: string; hash: string } }
     /** Someone saved newer policies; Reload rebases the unsaved changes onto them and is offered again if reading them failed. */
     | { kind: 'conflict'; authorName?: string; hash?: string; reloadFailed?: boolean }
     /** Changed policies whose files someone deleted, renamed or broke meanwhile; their changes are kept as new policies. */
@@ -239,6 +242,8 @@ export class SandboxPolicyEditorComponent {
     private readonly recovering = signal(false);
     /** The configuration of the last save, which the card settles on; the editor read the policies of that commit already. */
     private savedConfiguration: SandboxConfiguration | undefined;
+    /** Whether a change of the card was not read because of a running save; the policies are read once the save is over and its changes are gone. */
+    private reloadDeferred = false;
     /** The change of a save that failed, which Retry repeats while the unsaved changes are still the same. */
     private failedRequest: SaveRequest | undefined;
     /** The number of review previews requested, so only the answer to the latest one applies. */
@@ -589,23 +594,37 @@ export class SandboxPolicyEditorComponent {
 
     constructor() {
         // The card settles on a new configuration after each of its changes, which may have changed the policies, so they are read again, and the unsaved
-        // changes are rebased onto them.
+        // changes are rebased onto them. A configuration that arrives while a save runs is read once the save is over and its changes are gone: the save may
+        // fail, e.g. because of the very change the configuration comes from, and the next changes have to start from the policies of that change.
         effect(() => {
             const exerciseId = this.exerciseId();
             const configuration = this.configuration();
             untracked(() => {
                 const ownSave = configuration !== undefined && configuration === this.savedConfiguration;
-                if (exerciseId === undefined || ownSave || this.isSaving()) {
+                if (exerciseId === undefined || ownSave) {
                     return;
                 }
-                // While a pushed save waits for its policies to be read, its draft is what was saved; the policies replace it, as the Retry of that read
-                // would, instead of bringing an edit back that someone removed since.
-                if (this.loaded() && this.totalChanges() > 0 && this.scanRecoveryPending) {
+                if (this.isSaving()) {
+                    this.reloadDeferred = true;
+                } else if (this.loaded() && this.totalChanges() > 0 && this.scanRecoveryPending) {
                     // A switch of library scanning saved none of the unsaved changes, so they are rebased onto the switched policies.
                     this.reload(false, true);
                 } else if (this.loaded() && this.totalChanges() > 0 && !this.recovering() && !this.configurationRefreshPending) {
+                    // While a pushed save waits for its policies to be read, its draft is what was saved; the policies replace it, as the Retry of that read
+                    // would, instead of bringing an edit back that someone removed since.
                     this.reload(false);
                 } else {
+                    this.load(exerciseId);
+                }
+            });
+        });
+        // A change of the card that was not read because of a running save is read once the save is over and its changes are gone, e.g. after Discard, so new
+        // changes start from it.
+        effect(() => {
+            const clean = this.totalChanges() === 0 && !this.isSaving();
+            untracked(() => {
+                const exerciseId = this.exerciseId();
+                if (clean && this.reloadDeferred && exerciseId !== undefined) {
                     this.load(exerciseId);
                 }
             });
@@ -614,6 +633,7 @@ export class SandboxPolicyEditorComponent {
 
     /** Loads the policies and replaces every unsaved change. */
     private load(exerciseId: number): void {
+        this.reloadDeferred = false;
         const request = ++this.loadRequests;
         this.loading.set(true);
         this.loadFailed.set(false);
@@ -711,6 +731,7 @@ export class SandboxPolicyEditorComponent {
                         if (banner?.kind === 'conflict' || (banner?.kind === 'failed' && banner.newer)) {
                             this.banner.set(undefined);
                         }
+                        this.reloadDeferred = false;
                         this.rebaseOnto(toLoadedPolicies(policies), announce, followScanning || this.scanRecoveryPending);
                         this.scanRecoveryPending = false;
                         this.loading.set(false);
@@ -1037,7 +1058,7 @@ export class SandboxPolicyEditorComponent {
                     this.reviewOpen.set(false);
                     // Retry opens the review again, so nothing is saved without its diff.
                     this.failedRequest = undefined;
-                    this.showFailure(exerciseId, error);
+                    this.showFailure(exerciseId, error, true);
                 },
             });
     }
@@ -1224,9 +1245,9 @@ export class SandboxPolicyEditorComponent {
      * the policies were loaded, e.g. a policy someone else created with the same file name, can be the reason without a conflict of the saved policies;
      * the banner then names that commit and offers Reload as well, which keeps the unsaved changes.
      */
-    private showFailure(exerciseId: number, error: HttpErrorResponse): void {
+    private showFailure(exerciseId: number, error: HttpErrorResponse, preview?: true): void {
         const message = this.errorMessage(error);
-        this.banner.set({ kind: 'failed', message });
+        this.banner.set({ kind: 'failed', message, preview });
         // A later reload or save supersedes this lookup.
         const lookup = ++this.conflictLookups;
         const base = this.loaded()?.baseCommitHash;
@@ -1237,7 +1258,7 @@ export class SandboxPolicyEditorComponent {
                 next: (latest) => {
                     const current = this.banner();
                     if (lookup === this.conflictLookups && current?.kind === 'failed' && current.message === message && latest.baseCommitHash && latest.baseCommitHash !== base) {
-                        this.banner.set({ kind: 'failed', message, newer: { authorName: latest.lastCommit?.authorName, hash: latest.baseCommitHash.substring(0, 7) } });
+                        this.banner.set({ kind: 'failed', message, preview, newer: { authorName: latest.lastCommit?.authorName, hash: latest.baseCommitHash.substring(0, 7) } });
                     }
                 },
                 error: () => undefined,

@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.NotificationChannelOption;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingPreset;
@@ -215,15 +216,16 @@ public class CourseNotificationSettingService {
      * reported as having the custom preset (id 0) with exactly these channels until it chooses a preset or customizes.
      * </p>
      *
-     * @param userId   The ID of the user whose notification settings are being retrieved
-     * @param testUser Whether the user is a test user
-     * @param courseId The ID of the course for which to retrieve notification settings
-     * @return A CourseNotificationSettingInfoDTO containing the preset ID and a map of
-     *         notification type identifiers to their channel configurations
+     * @param login    the authenticated login
+     * @param courseId the ID of the course
+     * @return the preset and the effective channel settings for each notification type
      */
-    public CourseNotificationSettingInfoDTO getSettingInfo(long userId, boolean testUser, long courseId) {
+    public CourseNotificationSettingInfoDTO getSettingInfo(String login, long courseId) {
+        var account = userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId(login, courseId)
+                .orElseThrow(() -> new EntityNotFoundException(User.class.getSimpleName()));
         short defaultPresetId = courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class).shortValue();
-        Short selectedPreset = userCourseNotificationSettingPresetRepository.findSettingPresetByUserIdAndCourseId(userId, courseId);
+        Short selectedPreset = account.settingPreset();
+        boolean testUser = account.testUser();
         // A test account that chose nothing gets no e-mail from the default preset, so none of the presets describes what applies to it: it
         // is reported as "Custom" with the channels that apply. The client renders these channels for a custom preset, where it would
         // render the e-mail of the shared default preset for the default one, and customizing then starts from what is shown.
@@ -249,7 +251,7 @@ public class CourseNotificationSettingService {
         }
 
         if (presetId == CUSTOM_PRESET_ID && !testAccountWithoutChoice) {
-            var specifications = userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseId(userId, courseId);
+            var specifications = userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseId(account.userId(), courseId);
 
             // If custom is specified, we want to overwrite the settings that are present in the database. Note that not all may be present.
             specifications.forEach(specification -> notificationTypeChannels.put(specification.courseNotificationType(), Map.of(NotificationChannelOption.EMAIL,
