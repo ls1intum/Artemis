@@ -32,44 +32,6 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresAggregatedInformation;
 public interface ParticipantScoreRepository extends ArtemisJpaRepository<ParticipantScore, Long> {
 
     /**
-     * @param userId      user for whom to calculate points
-     * @param exerciseIds exercises linked to the competency
-     * @return the latest points from both individual and team scores, including practice results
-     */
-    @Query("""
-            SELECT COALESCE(SUM(scores.points), 0.0)
-            FROM (
-                SELECT s.lastPoints AS points
-                FROM StudentScore s
-                WHERE s.user.id = :userId AND s.exercise.id IN :exerciseIds
-                UNION ALL
-                SELECT t.lastPoints AS points
-                FROM TeamScore t
-                    JOIN t.team.students student
-                WHERE student.id = :userId AND t.exercise.id IN :exerciseIds
-            ) scores
-            """)
-    double sumLatestPoints(@Param("userId") long userId, @Param("exerciseIds") Set<Long> exerciseIds);
-
-    /**
-     * @param userId     student whose completion is checked
-     * @param exerciseId exercise to check
-     * @param threshold  minimum score for completion
-     * @return whether the latest individual or team score reaches the threshold
-     */
-    @Query("""
-            SELECT EXISTS (
-                SELECT 1 FROM StudentScore s
-                WHERE s.user.id = :userId AND s.exercise.id = :exerciseId AND s.lastScore >= :threshold
-            ) OR EXISTS (
-                SELECT 1 FROM TeamScore t
-                    JOIN t.team.students student
-                WHERE student.id = :userId AND t.exercise.id = :exerciseId AND t.lastScore >= :threshold
-            )
-            """)
-    boolean hasScoreAtLeast(@Param("userId") long userId, @Param("exerciseId") long exerciseId, @Param("threshold") double threshold);
-
-    /**
      * Find all outdated participant scores that need to be recomputed by the scheduled service.
      * <p>
      * A score is outdated when:
@@ -125,19 +87,6 @@ public interface ParticipantScoreRepository extends ArtemisJpaRepository<Partici
             GROUP BY p.exercise.id
             """)
     List<ExerciseAverageScoreDTO> findAverageScoreForExercises(@Param("exercises") Collection<Exercise> exercises);
-
-    /**
-     * Gets average score for a single exercise
-     *
-     * @param exerciseId the id of the exercise to get the average score for
-     * @return The average score as double
-     */
-    @Query("""
-            SELECT AVG(p.lastScore)
-            FROM ParticipantScore p
-            WHERE p.exercise.id = :exerciseId
-            """)
-    Double findAverageScoreForExercise(@Param("exerciseId") Long exerciseId);
 
     /**
      * Safely removes the result from all participant scores by setting it to null.

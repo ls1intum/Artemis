@@ -588,19 +588,20 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             """)
     boolean existsUnsubmittedExercisesByExamId(@Param("examId") long examId);
 
+    /** Return the manual exercises for which this student or one of their teams has submitted work. */
     @Query("""
-            SELECT COUNT(s) > 0
-            FROM Submission s
-                LEFT JOIN s.participation p
-                LEFT JOIN p.exercise e
-                LEFT JOIN p.student st
-                LEFT JOIN p.team t
-                LEFT JOIN t.students ts
-            WHERE e.id = :exerciseId
-                AND (st.id = :userId OR ts.id = :userId)
-                AND s.submitted = TRUE
+            SELECT p.exercise.id
+            FROM StudentParticipation p
+            WHERE p.student.id = :userId AND p.exercise.id IN :exerciseIds
+                AND EXISTS (SELECT 1 FROM Submission s WHERE s.participation = p AND s.submitted = TRUE)
+            UNION
+            SELECT p.exercise.id
+            FROM StudentParticipation p
+                JOIN p.team.students student
+            WHERE student.id = :userId AND p.exercise.id IN :exerciseIds
+                AND EXISTS (SELECT 1 FROM Submission s WHERE s.participation = p AND s.submitted = TRUE)
             """)
-    boolean existsByExerciseIdAndParticipantIdAndSubmitted(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
+    Set<Long> findSubmittedExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userId") long userId);
 
     @Query("""
             SELECT s

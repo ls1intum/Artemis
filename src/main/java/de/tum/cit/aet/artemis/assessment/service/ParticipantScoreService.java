@@ -9,13 +9,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseAverageScoreDTO;
@@ -121,44 +119,8 @@ public class ParticipantScoreService {
         }).toList();
     }
 
-    /**
-     * @param user      student on the learning path
-     * @param exercises exercises linked to the competency
-     * @return latest points across individual and team participations
-     */
-    public double getStudentAndTeamParticipationPoints(User user, Set<Exercise> exercises) {
-        if (exercises.isEmpty()) {
-            return 0;
-        }
-        return participantScoreRepository.sumLatestPoints(user.getId(), exercises.stream().map(Exercise::getId).collect(Collectors.toSet()));
-    }
-
-    /**
-     * @param userId     student whose progress is checked
-     * @param exerciseId exercise to check
-     * @param threshold  required percentage
-     * @return whether an individual or team score reaches the threshold
-     */
-    public boolean hasScoreAtLeast(long userId, long exerciseId, double threshold) {
-        return participantScoreRepository.hasScoreAtLeast(userId, exerciseId, threshold);
-    }
-
     public double getAverageOfAverageScores(Set<Exercise> exercises) {
         return participantScoreRepository.findAverageScoreForExercises(exercises).stream().mapToDouble(ExerciseAverageScoreDTO::averageScore).average().orElse(0.0);
     }
 
-    /**
-     * Get all users that participated in the given exercise.
-     *
-     * @param exercise the exercise for which to get all users that participated
-     * @return set of users that participated in the exercise
-     */
-    public Set<User> getAllParticipatedUsersInExercise(Exercise exercise) {
-        if (exercise.isTeamMode()) {
-            return teamScoreRepository.findAllUsersWithScoresByExercise(exercise);
-        }
-        else {
-            return studentScoreRepository.findAllUsersWithScoresByExercise(exercise);
-        }
-    }
 }

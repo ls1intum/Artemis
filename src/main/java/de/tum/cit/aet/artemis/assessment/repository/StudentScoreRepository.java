@@ -31,13 +31,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 public interface StudentScoreRepository extends ArtemisJpaRepository<StudentScore, Long> {
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO(s.exercise.id, s.lastRatedScore)
-            FROM StudentScore s
-            WHERE s.exercise.id IN :exerciseIds AND s.user.id = :studentId AND s.lastRatedResult IS NOT NULL AND s.lastRatedScore IS NOT NULL
-            """)
-    List<OwnExerciseScoreDTO> findOwnRatedScores(@Param("exerciseIds") Set<Long> exerciseIds, @Param("studentId") long studentId);
-
-    @Query("""
             SELECT new de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO(s.user.id, SUM(s.lastRatedScore), COUNT(s.id))
             FROM StudentScore s
                 JOIN s.user.courseRoles role
@@ -78,14 +71,6 @@ public interface StudentScoreRepository extends ArtemisJpaRepository<StudentScor
             WHERE s.exercise IN :exercises AND s.user = :user AND s.lastRatedScore IS NOT NULL
             """)
     List<OwnExerciseScoreDTO> findChartScores(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
-
-    @Query("""
-            SELECT stud
-            FROM StudentScore s
-                LEFT JOIN s.user stud
-            WHERE s.exercise = :exercise
-            """)
-    Set<User> findAllUsersWithScoresByExercise(@Param("exercise") Exercise exercise);
 
     @Transactional // ok because of delete
     @Modifying

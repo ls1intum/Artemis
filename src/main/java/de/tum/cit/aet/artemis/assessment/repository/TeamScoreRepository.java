@@ -32,14 +32,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 public interface TeamScoreRepository extends ArtemisJpaRepository<TeamScore, Long> {
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO(s.exercise.id, s.lastRatedScore)
-            FROM TeamScore s
-                JOIN s.team.students student
-            WHERE s.exercise.id IN :exerciseIds AND student.id = :studentId AND s.lastRatedResult IS NOT NULL AND s.lastRatedScore IS NOT NULL
-            """)
-    List<OwnExerciseScoreDTO> findOwnRatedScores(@Param("exerciseIds") Set<Long> exerciseIds, @Param("studentId") long studentId);
-
-    @Query("""
             SELECT new de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO(student.id, SUM(s.lastRatedScore), COUNT(s.id))
             FROM TeamScore s
                 JOIN s.team.students student
@@ -101,15 +93,6 @@ public interface TeamScoreRepository extends ArtemisJpaRepository<TeamScore, Lon
             WHERE s.exercise IN :exercises AND student = :user AND s.lastRatedScore IS NOT NULL
             """)
     List<OwnExerciseScoreDTO> findChartScores(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
-
-    @Query("""
-            SELECT studs
-            FROM TeamScore s
-                LEFT JOIN s.team t
-                LEFT JOIN t.students studs
-            WHERE s.exercise = :exercise
-            """)
-    Set<User> findAllUsersWithScoresByExercise(@Param("exercise") Exercise exercise);
 
     @Transactional // ok because of delete
     @Modifying

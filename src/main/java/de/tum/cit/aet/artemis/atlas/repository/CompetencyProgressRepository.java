@@ -36,7 +36,12 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
 
-    List<CompetencyProgress> findAllByCompetencyId(long competencyId);
+    @Query("""
+            SELECT cp.user.id
+            FROM CompetencyProgress cp
+            WHERE cp.competency.id = :competencyId
+            """)
+    Set<Long> findUserIdsByCompetencyId(@Param("competencyId") long competencyId);
 
     @Query("""
             SELECT cp

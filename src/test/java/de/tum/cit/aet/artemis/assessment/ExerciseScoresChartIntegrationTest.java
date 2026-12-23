@@ -142,6 +142,21 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void ownComparisonScoresFollowRatedResultsBeforeScoreMaintenance() throws Exception {
+        participantScoreScheduleService.shutdown();
+        var student = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exerciseRepository.findById(idOfIndividualTextExercise).orElseThrow(),
+                student.getLogin());
+        participationUtilService.createSubmissionAndResult(participation, 75, true);
+        participationUtilService.createSubmissionAndResult(participation, 90, false);
+
+        var response = request.get("/api/exercise/courses/" + idOfCourse + "/charts/peer-comparison", HttpStatus.OK, ExercisePeerComparisonDTO.class);
+        assertThat(response.exercises().stream().filter(score -> score.exerciseId() == idOfIndividualTextExercise).findFirst().orElseThrow().ownScore()).isEqualTo(75D);
+        assertThat(response.exercises().stream().filter(score -> score.exerciseId() == idOfTeamTextExercise).findFirst().orElseThrow().ownScore()).isEqualTo(50D);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void similarComparisonDoesNotSubstituteTheCourseAverageForASmallCohort() throws Exception {
         var response = request.get("/api/exercise/courses/" + idOfCourse + "/charts/peer-comparison", HttpStatus.OK, ExercisePeerComparisonDTO.class);
         assertThat(response.peerCount()).isZero();

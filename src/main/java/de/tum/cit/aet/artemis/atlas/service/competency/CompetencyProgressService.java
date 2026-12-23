@@ -4,7 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.MIN_SCORE_GREEN;
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toRelativeTime;
 
 import java.time.Instant;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -21,6 +21,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
@@ -59,6 +60,8 @@ public class CompetencyProgressService {
 
     private final LearningPathService learningPathService;
 
+    private final ResultRepository resultRepository;
+
     private final ParticipantScoreService participantScoreService;
 
     private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
@@ -78,7 +81,9 @@ public class CompetencyProgressService {
     private static final double CONFIDENCE_REASON_DEADZONE = 0.05;
 
     public CompetencyProgressService(CompetencyProgressRepository competencyProgressRepository, LearningPathService learningPathService,
-            ParticipantScoreService participantScoreService, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, CourseCompetencyRepository courseCompetencyRepository) {
+            ParticipantScoreService participantScoreService, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, CourseCompetencyRepository courseCompetencyRepository,
+            ResultRepository resultRepository) {
+        this.resultRepository = resultRepository;
         this.competencyProgressRepository = competencyProgressRepository;
         this.learningPathService = learningPathService;
         this.participantScoreService = participantScoreService;
@@ -99,7 +104,7 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Asynchronously update the progress for the competencies linked to the given learning object (for all students in the course)
+     * Asynchronously update existing progress for the competencies linked to the given learning object.
      *
      * @param learningObject The learning object for which to fetch the competencies
      */
@@ -108,12 +113,7 @@ public class CompetencyProgressService {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
         Set<Long> competencyIds = courseCompetencyRepository.findAllIdsByLearningObject(learningObject);
 
-        for (long competencyId : competencyIds) {
-            Set<User> users = competencyProgressRepository.findAllByCompetencyId(competencyId).stream().map(CompetencyProgress::getUser).collect(Collectors.toSet());
-            log.debug("Updating competency progress for {} users.", users.size());
-
-            users.forEach(user -> updateCompetencyProgress(competencyId, user));
-        }
+        updateProgressByCompetencyIds(competencyIds, Set.of());
     }
 
     /**
@@ -138,14 +138,12 @@ public class CompetencyProgressService {
             log.debug("Competency was deleted before async progress update could run, skipping.");
             return;
         }
-        List<CompetencyProgress> existingProgress = competencyProgressRepository.findAllByCompetencyId(competencyId);
-        log.debug("Updating competency progress for {} users.", existingProgress.size());
-        existingProgress.stream().map(CompetencyProgress::getUser).forEach(user -> updateCompetencyProgress(competencyId, user));
+        updateProgressByCompetencyIds(Set.of(competencyId), Set.of());
     }
 
     /**
-     * Asynchronously update the existing progress for all changed competencies linked to the given learning object
-     * If new competencies are added, the progress is updated for all users in the course, otherwise only the existing progresses are updated.
+     * Asynchronously update the existing progress for all changed competencies linked to the given learning object.
+     * New links also include learners who have completed the lecture unit or have eligible exercise results.
      *
      * @param originalLearningObject The original learning object before the update
      * @param updatedLearningObject  The updated learning object after the update (empty if the learning object was deleted)
@@ -158,8 +156,8 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Asynchronously update the existing progress for all changed competencies linked to the given learning object
-     * If new competencies are added, the progress is updated for all users in the course, otherwise only the existing progresses are updated.
+     * Asynchronously update the existing progress for all changed competencies linked to the given learning object.
+     * New links also include learners who have completed the lecture unit or have eligible exercise results.
      *
      * @param originalCompetencyIds The original competency ids before the update
      * @param updatedLearningObject The updated learning object after the update
@@ -176,35 +174,29 @@ public class CompetencyProgressService {
         Set<Long> removedCompetencyIds = originalCompetencyIds.stream().filter(id -> !updatedCompetencyIds.contains(id)).collect(Collectors.toSet());
         Set<Long> addedCompetencyIds = updatedCompetencyIds.stream().filter(id -> !originalCompetencyIds.contains(id)).collect(Collectors.toSet());
 
-        updateProgressByCompetencyIds(removedCompetencyIds);
-        if (!addedCompetencyIds.isEmpty()) {
-            updateProgressByCompetencyIdsAndLearningObject(addedCompetencyIds, updatedLearningObject);
+        updateProgressByCompetencyIds(removedCompetencyIds, Set.of());
+        if (updatedLearningObject != null && !addedCompetencyIds.isEmpty()) {
+            updateProgressByCompetencyIds(addedCompetencyIds, findParticipantIds(updatedLearningObject));
         }
     }
 
-    private void updateProgressByCompetencyIds(Set<Long> competencyIds) {
-        for (long competencyId : competencyIds) {
-            List<CompetencyProgress> existingProgress = competencyProgressRepository.findAllByCompetencyId(competencyId);
-            log.debug("Updating competency progress for {} users.", existingProgress.size());
-            existingProgress.stream().map(CompetencyProgress::getUser).forEach(user -> updateCompetencyProgress(competencyId, user));
-        }
+    private Set<Long> findParticipantIds(LearningObject learningObject) {
+        // A newly linked learning object contributes the same users to every affected competency.
+        return switch (learningObject) {
+            case Exercise exercise -> resultRepository.findStudentIdsWithEligibleResults(exercise.getId());
+            case LectureUnit lectureUnit -> lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class))
+                    .findCompletedUsersForLectureUnit(lectureUnit).stream().map(User::getId).collect(Collectors.toSet());
+            default -> throw new IllegalStateException("Unexpected value: " + learningObject);
+        };
     }
 
-    private void updateProgressByCompetencyIdsAndLearningObject(Set<Long> competencyIds, LearningObject learningObject) {
-        LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
+    private void updateProgressByCompetencyIds(Set<Long> competencyIds, Set<Long> participantIds) {
         for (long competencyId : competencyIds) {
-            Set<User> existingCompetencyUsers = competencyProgressRepository.findAllByCompetencyId(competencyId).stream().map(CompetencyProgress::getUser)
-                    .collect(Collectors.toSet());
-            Set<User> existingLearningObjectUsers = switch (learningObject) {
-                case Exercise exercise -> participantScoreService.getAllParticipatedUsersInExercise(exercise);
-                case LectureUnit lectureUnit -> api.findCompletedUsersForLectureUnit(lectureUnit);
-                default -> throw new IllegalStateException("Unexpected value: " + learningObject);
-            };
-            existingCompetencyUsers.addAll(existingLearningObjectUsers);
-            log.debug("Updating competency progress for {} users.", existingCompetencyUsers.size());
-            // TODO: this could be a very expensive operation if many users and competencies are involved, we MUST optimize this in the future
-            // Minimal changes: load all competencies only once outside the loop and reuse them inside
-            existingCompetencyUsers.forEach(user -> updateCompetencyProgress(competencyId, user));
+            // Existing progress needs a refresh even if the user's last eligible result was removed.
+            Set<Long> userIds = new HashSet<>(competencyProgressRepository.findUserIdsByCompetencyId(competencyId));
+            userIds.addAll(participantIds);
+            log.debug("Updating competency progress for {} users.", userIds.size());
+            userIds.forEach(userId -> updateCompetencyProgress(competencyId, new User(userId)));
         }
     }
 
@@ -302,7 +294,7 @@ public class CompetencyProgressService {
             return studentProgress;
         }
 
-        log.debug("Updated progress for user {} in competency {} to {} / {}.", user.getLogin(), competency.getId(), studentProgress.getProgress(), studentProgress.getConfidence());
+        log.debug("Updated progress for user {} in competency {} to {} / {}.", user.getId(), competency.getId(), studentProgress.getProgress(), studentProgress.getConfidence());
 
         learningPathService.updateLearningPathProgress(competency.getCourse().getId(), user.getId());
         return studentProgress;

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
@@ -76,7 +78,7 @@ class CompetencyProgressServiceTest {
     @BeforeEach
     void setUp() {
         competencyProgressService = new CompetencyProgressService(competencyProgressRepository, learningPathService, participantScoreService,
-                Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository);
+                Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository, mock(ResultRepository.class));
 
         Course course = new Course();
         course.setId(COURSE_ID);

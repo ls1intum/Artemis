@@ -63,6 +63,30 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         super.setupTestScenario(TEST_PREFIX, OTHER_PREFIX, course -> competencyUtilService.createCompetency(course, "penguin"));
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void linkingExerciseRefreshesExistingUsersAndIncludesStudentsWithoutStoredScores() {
+        participantScoreScheduleService.shutdown();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, null, null, null);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        participationUtilService.createSubmissionAndResult(participation, 80, false);
+        var first = competencyUtilService.createCompetency(course);
+        var second = competencyUtilService.createCompetency(course);
+        competencyProgressUtilService.createCompetencyProgress(first, other, 100, 1);
+        var links = Set.of(new CompetencyExerciseLink(first, exercise, 1), new CompetencyExerciseLink(second, exercise, 1));
+        competencyExerciseLinkRepository.saveAll(links);
+        exercise.setCompetencyLinks(links);
+
+        competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), exercise);
+
+        await().untilAsserted(() -> {
+            assertThat(competencyProgressRepository.findUserIdsByCompetencyId(first.getId())).containsExactlyInAnyOrder(student.getId(), other.getId());
+            assertThat(competencyProgressRepository.findUserIdsByCompetencyId(second.getId())).containsExactly(student.getId());
+        });
+    }
+
     private Result createExerciseParticipationSubmissionAndResult(Exercise exercise, StudentParticipation studentParticipation, double pointsOfExercise,
             double bonusPointsOfExercise, long scoreAwarded, boolean rated, Supplier<Submission> submissionConstructor, int numberOfSubmissions) {
         if (!exercise.getMaxPoints().equals(pointsOfExercise)) {
