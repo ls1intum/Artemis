@@ -557,6 +557,32 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         }
 
         @Test
+        void shouldReleaseAPausedGenerationEvenOnItsLastAttempt() throws Exception {
+            enable(false, null, null);
+            Submitted own = submitOwnCode("student1");
+            MetisCheck claimed = metisUtilService.saveCheck(own.participation().getId(), MetisCheckStatus.GENERATING);
+            when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any()))
+                    .thenThrow(new MetisLlmException(MetisLlmException.Kind.DEFERRED, "paused"));
+
+            assertThat(generationService.generate(claimed.getId(), MetisUtilService.TEST_CLAIM, true)).isEqualTo(Outcome.DEFERRED);
+            capturedGenerationUserPrompts(1);
+            assertThat(checkRepository.findByIdElseThrow(claimed.getId()).getStatus()).isEqualTo(MetisCheckStatus.PENDING);
+        }
+
+        @Test
+        void shouldSkipWhenConsentIsWithdrawnWhileGenerationWaits() throws Exception {
+            enable(false, null, null);
+            Submitted own = submitOwnCode("student1");
+            when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any()))
+                    .thenThrow(new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "withdrawn"));
+
+            dispatchAt(NOW);
+
+            capturedGenerationUserPrompts(1);
+            assertUnavailable(own, MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT, null);
+        }
+
+        @Test
         void shouldFailACheckWhoseRequestTheEndpointRejects() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
@@ -1119,7 +1145,7 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             assertThat(prompt).contains("--- BEGIN OLD QUESTION ---\n" + question.getQuestionText(), "### Question 1: focus file " + question.getFocusFilePath());
             assertThat(prompt).contains(generated.questions().get(1).getQuestionText(), generated.questions().get(2).getQuestionText());
             assertThat(prompt).contains("--- BEGIN DIFF 1", marker("student1")).doesNotContain(TEST_FILE_CONTENT, "{{");
-            assertThat(attribution.getValue()).isEqualTo(new Attribution(course.getId(), exerciseId, user("instructor1").getId()));
+            assertThat(attribution.getValue()).isEqualTo(new Attribution(course.getId(), exerciseId, user("student1").getId(), user("instructor1").getId()));
             assertThat(checkRepository.findByIdElseThrow(generated.check().getId()).getStatus()).isEqualTo(MetisCheckStatus.READY);
             assertThat(questionRepository.findByIdElseThrow(question.getId()).getQuestionText()).isEqualTo(NEW_QUESTION);
         }
@@ -1154,6 +1180,16 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             assertRegenerationFails(generated.questions().getFirst(), InternalServerErrorAlertException.class, "metis.invalidLlmResponse");
 
             verify(metisLlmService, times(1)).complete(eq(Pipeline.QUESTION_REGENERATION), eq(Mode.INTERACTIVE), anyString(), anyString(), any());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void shouldRefuseRegenerationWhenConsentChangesWhileWaiting() throws Exception {
+            Generated generated = generated(false);
+            when(metisLlmService.complete(eq(Pipeline.QUESTION_REGENERATION), eq(Mode.INTERACTIVE), anyString(), anyString(), any()))
+                    .thenThrow(new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "withdrawn"));
+
+            assertRegenerationFails(generated.questions().getFirst(), ConflictException.class, "metis.aiConsentMissing");
         }
 
         @Test
