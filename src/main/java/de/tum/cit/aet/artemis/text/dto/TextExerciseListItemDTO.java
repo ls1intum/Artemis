@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -31,6 +32,19 @@ public record TextExerciseListItemDTO(@Schema(requiredMode = Schema.RequiredMode
         ZonedDateTime releaseDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore,
         Boolean presentationScoreEnabled, Boolean teamMode, Set<String> categories, List<GradingCriterionDTO> gradingCriteria, Long courseId, CourseRefDTO course, Long examId,
         String examTitle, TextExerciseExamGroupDTO exerciseGroup) implements Serializable {
+
+    /**
+     * @param row        the exercise and its course
+     * @param categories all categories of the exercise
+     * @param criteria   the ordered grading criteria
+     * @return the course management list item
+     */
+    public static TextExerciseListItemDTO forCourse(CourseExerciseListRowDTO row, Set<String> categories, List<GradingCriterionDTO> criteria) {
+        var type = ExerciseType.TEXT;
+        return new TextExerciseListItemDTO(row.id(), row.title(), row.shortName(), type.getValue(), type, row.releaseDate(), row.dueDate(), row.assessmentDueDate(),
+                row.maxPoints(), row.bonusPoints(), row.includedInOverallScore(), row.presentationScoreEnabled(), row.mode() == ExerciseMode.TEAM, categories, criteria,
+                row.courseId(), row.course(), null, null, null);
+    }
 
     /**
      * Creates a {@link TextExerciseListItemDTO} from the given {@link TextExercise}.

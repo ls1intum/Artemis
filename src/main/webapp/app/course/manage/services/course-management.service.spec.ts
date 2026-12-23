@@ -426,7 +426,7 @@ describe('Course Management Service', () => {
             .findGradeScores(course.id!)
             .pipe(take(1))
             .subscribe((res) => expect(res).toEqual(gradeInformation));
-        const req = httpMock.expectOne({ method: 'GET', url: `api/assessment/courses/${course.id}/grade-scores` });
+        const req = httpMock.expectOne({ method: 'GET', url: `api/assessment/courses/${course.id}/grade-scores/overview` });
         req.flush(returnedFromService);
     });
 

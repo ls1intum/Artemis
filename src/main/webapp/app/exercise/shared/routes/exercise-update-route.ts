@@ -16,7 +16,7 @@ export function createExerciseUpdateRoute(config: ExerciseUpdateRouteConfig): (p
         const route: Route = {
             path,
             loadComponent: config.loadComponent,
-            data: { authorities: IS_AT_LEAST_EDITOR, pageTitle },
+            data: { authorities: IS_AT_LEAST_EDITOR, pageTitle, hasFormSections: true },
             canActivate: [UserRouteAccessService],
         };
         if (config.resolve) {

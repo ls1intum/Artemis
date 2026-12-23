@@ -112,7 +112,7 @@ public class AtlasAgentToolsService {
             return toJson(Map.of("error", "Course not found with ID: " + courseId));
         }
 
-        Set<Exercise> exercises = exerciseRepository.findByCourseIds(Set.of(courseId));
+        Set<Exercise> exercises = exerciseRepository.findByCourseIdIn(Set.of(courseId));
         List<AtlasAgentExerciseDTO> exerciseList = exercises.stream()
                 .map(exercise -> new AtlasAgentExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getType(), exercise.getMaxPoints(),
                         exercise.getReleaseDate() != null ? exercise.getReleaseDate().toString() : null, exercise.getDueDate() != null ? exercise.getDueDate().toString() : null))
