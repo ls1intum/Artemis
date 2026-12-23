@@ -206,6 +206,8 @@ verification, cleanup, and rollback procedures.
 
 `LocalDataTest` and `RedissonDistributedDataTest` run the same `AbstractDistributedDataTest` contract suite.
 The multi-node E2E runner exercises cross-process behavior with Valkey.
+[Check the ports and Docker volumes](/developer/e2e-testing-playwright#set-up-playwright-locally) first.
+Use a disposable stack because stopping the runner can remove the development database volume.
 
 ```bash
 ./supporting_scripts/e2e/run-e2e-tests-local-multinode-fast.sh

@@ -85,7 +85,8 @@ command, if the renderer is unreachable or the engine is missing. Details and sy
 
 ## Test users
 
-The users you log in as locally are seeded by Liquibase, not created by a script.
+Liquibase seeds the Playwright accounts with the `e2e` context. The single-node runner sets
+`SPRING_LIQUIBASE_CONTEXTS=dev,e2e`. An ordinary `dev` migration alone does not seed them.
 `src/main/resources/config/liquibase/e2e/users.csv` provides exactly seven, each with its login as
 the password:
 
@@ -100,9 +101,8 @@ the password:
 | `artemis_test_user_16` | `instructor`                 |
 
 The numbering is deliberately not contiguous, so do not assume `artemis_test_user_5` exists. The
-names are exported from `src/test/playwright/support/users.ts`. A database that has run the
-migrations already has these users, and `src/test/playwright/init/importUsers.spec.ts` verifies
-them rather than creating anything.
+names are exported from `src/test/playwright/support/users.ts`.
+`src/test/playwright/init/importUsers.spec.ts` verifies that the accounts can sign in.
 
 `supporting_scripts/create_test_users.sh` is a different, much smaller thing: it creates three
 users, `aa01aaa` through `aa03aaa`, through the admin REST API, and it takes the server as a
@@ -141,15 +141,18 @@ an error: the aggregate answers HTTP 200 and the admin health page names the com
 (HTTP 503) means a critical component fails, such as the database. For "is the server up?" use the
 readiness endpoint and look for "Started ArtemisApp" in the log.
 
-**Port already in use.** `./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --stop` frees 8080 and 9000 by killing the
-server and client. The LocalVC SSH listener on 7921 lives inside the server JVM, so it goes with it.
+**Port already in use.** Inspect `lsof -nP -iTCP -sTCP:LISTEN` and `docker ps -a`. Identify the
+checkout and owner before reusing a service. Leave unrelated processes alone. The E2E runner's
+`--stop` can kill listeners and delete the development database volume `artemis-postgres-data`.
 
 ## Running things
+
+For Playwright, follow [e2e-pr-check](../e2e-pr-check/SKILL.md) before starting a runner.
+Use a disposable stack. Even a fresh single-node start can remove the shared database volume.
 
 ```bash
 ./gradlew test -x webapp        # server tests, needs Docker
 pnpm run vitest                 # client tests, watch mode
-./supporting_scripts/e2e/run-e2e-tests-local-fast.sh   # E2E, brings up everything it needs
 pnpm run lint                   # client lint
 ./gradlew spotlessApply         # fix Java formatting
 ```

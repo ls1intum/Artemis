@@ -19,10 +19,24 @@ Keep unverified checklist items open and require passing checks and the required
 
 ## Identify the failing check
 
+From the PR checkout, identify the head before attributing a result. For a different PR, pass the
+number to both `gh pr view` and `gh pr checks`.
+
 ```bash
-gh pr checks <pr-number>
-gh run view <run-id> --log-failed
+gh pr view --json url,baseRefName,headRefOid,isDraft
+gh pr checks --json name,bucket,link,workflow
+head_sha=$(gh pr view --json headRefOid --jq .headRefOid)
+gh run list --workflow ci.yml --commit "$head_sha" --limit 5 --json databaseId,event,status,conclusion,headSha,url
 ```
+
+Inspect the check buckets even if the command exits nonzero. Exit 8 means checks are pending.
+Match the PR, SHA and event to the run. A metadata-only edit can have the same SHA as the run that tested it.
+Open `gh run view RUN_ID`, then `gh run view RUN_ID --log-failed` for a completed failure.
+For scheduled monitors use [the nightly workflow lookup](../../documentation/docs/developer/nightly-ci.mdx#current-status).
+
+Report the head, run URL, event, selected scope, first failing job and step, evidence and untested scope.
+Separate an omitted job from a pending, cancelled, superseded or failed one. Recheck the PR head before
+reporting. For a diagnosis request, leave reruns, workflow dispatches and issue updates to the maintainer.
 
 The aggregate **All required CI Passed** is defined in `.github/workflows/ci.yml`.
 Trace the failing check through its called workflow; job names are prefixed by the caller
