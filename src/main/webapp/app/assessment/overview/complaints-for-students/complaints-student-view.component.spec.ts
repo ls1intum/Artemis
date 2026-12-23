@@ -9,7 +9,7 @@ import { Participation } from 'app/exercise/shared/entities/participation/partic
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
-import { Observable, of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { ComplaintsFormComponent } from 'app/assessment/overview/complaint-form/complaints-form.component';
@@ -394,6 +394,20 @@ describe('ComplaintsStudentViewComponent', () => {
             expect(component.timeOfComplaintValid()).toBe(false);
         });
 
+        it('should allow a complaint about a newer result that replaces an expired one', () => {
+            const exercise: Exercise = { id: 1, teamMode: false, course } as Exercise;
+            const expiredResult: Result = { ...result, completionDate: dayjs().subtract(complaintTimeLimitDays + 1, 'day') } as Result;
+            fixture.componentRef.setInput('exercise', exercise);
+            fixture.componentRef.setInput('result', expiredResult);
+            fixture.detectChanges();
+            expect(component.timeOfComplaintValid()).toBe(false);
+
+            fixture.componentRef.setInput('result', { ...result, id: 2 } as Result);
+            fixture.detectChanges();
+
+            expect(component.timeOfComplaintValid()).toBe(true);
+        });
+
         it('should not be available if completionDate after assessment due date and date is out of period', () => {
             const exercise: Exercise = {
                 id: 1,
@@ -700,6 +714,54 @@ describe('ComplaintsStudentViewComponent', () => {
         expect(component.isCorrectUserToFileAction()).toBe(true);
         expect(result.submission?.participation).toStrictEqual(participation);
     }
+
+    it('should look up the complaint of the submission the result belongs to, not of the latest one', () => {
+        const lookup = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of());
+        const submissions = [
+            { id: 8, results: [{ id: 80 }] },
+            { id: 7, results: [{ id: result.id }] },
+        ] as Submission[];
+        fixture.componentRef.setInput('exercise', courseExercise);
+        fixture.componentRef.setInput('participation', { ...participation, submissions } as Participation);
+        fixture.componentRef.setInput('result', result);
+
+        fixture.detectChanges();
+
+        expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
+    });
+
+    it('shows an accepted complaint on the corrected result of the same submission', () => {
+        const accepted = { id: 4, complaintIsAccepted: true, result: { id: 80, submission: { id: 7 } } } as ComplaintDTO;
+        const lookup = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: accepted } as EntityResponseType));
+        const corrected = { ...result, id: 81 } as Result;
+        fixture.componentRef.setInput('exercise', courseExercise);
+        fixture.componentRef.setInput('participation', { ...participation, submissions: [{ id: 7, results: [corrected] }] } as Participation);
+        fixture.componentRef.setInput('result', corrected);
+        fixture.detectChanges();
+
+        expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
+        expect(component.complaint()?.id).toBe(4);
+        expect(component.complaint()?.accepted).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="complain"]')).toBeNull();
+    });
+
+    it('should ignore the complaint of the previous result when it arrives after the result changed', () => {
+        const lateResponse = new Subject<EntityResponseType>();
+        vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValueOnce(lateResponse).mockReturnValue(of());
+        const submissions = [
+            { id: 7, results: [{ id: result.id }] },
+            { id: 8, results: [{ id: 80 }] },
+        ] as Submission[];
+        fixture.componentRef.setInput('exercise', courseExercise);
+        fixture.componentRef.setInput('participation', { ...participation, submissions } as Participation);
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('result', { ...result, id: 80 } as Result);
+        fixture.detectChanges();
+        lateResponse.next({ body: complaint } as EntityResponseType);
+
+        expect(component.complaint()).toBeUndefined();
+    });
 
     it('should set time of complaint invalid without completion date', () => {
         const participationWithoutCompletionDate: Participation = { id: 2, results: [resultWithoutCompletionDate], submissions: [submission], student: user } as Participation;

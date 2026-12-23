@@ -127,11 +127,11 @@ describe('MetisExerciseSettingsComponent', () => {
         expect(component['groupWindows']()).toEqual(groupWindows);
         expect(component['tutorialGroups']()).toEqual(tutorialGroups);
         expect(component.isCheckEnabled()).toBe(true);
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
     });
 
-    it('should carry the status-bar id on its heading', () => {
-        expect(query('h3')?.id).toBe('artemisApp.programmingExercise.wizardMode.detailedSteps.metisStepTitle');
+    it('should carry the id that the section list of the form scrolls to on its heading', () => {
+        expect(query('h3')?.id).toBe('artemisApp.exercise.form.sections.comprehension');
     });
 
     it('should hide the cards while the check is disabled and write the toggle to the service', () => {
@@ -155,9 +155,17 @@ describe('MetisExerciseSettingsComponent', () => {
         expect(query('[data-testid="metis-enabled-toggle"]')).not.toBeNull();
     });
 
+    it('should explain the fields without headings that repeat their labels', () => {
+        const section: HTMLElement = fixture.nativeElement;
+        expect(section.querySelectorAll('h4, h5')).toHaveLength(0);
+        for (const hint of ['metis-window-help', 'metis-questions-help', 'metis-timer-help']) {
+            expect(section.querySelector(`#${hint}`)).not.toBeNull();
+        }
+    });
+
     it('should switch the check off with the last written limits while the shortest one exceeds the longest', () => {
         component['onSecondsChange']('minSecondsPerQuestion', 400);
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-min-seconds');
         expect(metisService.saveConfig).not.toHaveBeenCalled();
 
         query<HTMLInputElement>('[data-testid="metis-enabled-toggle"] input')!.click();
@@ -168,7 +176,7 @@ describe('MetisExerciseSettingsComponent', () => {
         expect(metisService.saveConfig.mock.calls[0][0]).toMatchObject({ enabled: false, minSecondsPerQuestion: 60, maxSecondsPerQuestion: 300 });
         expect(component['config']()).toMatchObject({ enabled: false, minSecondsPerQuestion: 60, maxSecondsPerQuestion: 300 });
         expect(component.isMinAboveMax()).toBe(false);
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
         expect(query('[data-testid="metis-timer-card"]')).toBeNull();
     });
 
@@ -186,7 +194,7 @@ describe('MetisExerciseSettingsComponent', () => {
         expect(written.windowEnd?.isSame(config.windowEnd)).toBe(true);
         expect(component['windowEnd']()?.isSame(config.windowEnd)).toBe(true);
         expect(component.isEndBeforeStart()).toBe(false);
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
     });
 
     it('should switch the check off and show the pickers fresh again while a window text is not a date yet', () => {
@@ -209,7 +217,7 @@ describe('MetisExerciseSettingsComponent', () => {
         expect(metisService.saveConfig).toHaveBeenCalledTimes(2);
         expect(metisService.saveConfig.mock.calls[1][0]).toMatchObject({ enabled: true, complexity: 3 });
         expect(query('[data-testid="metis-window-card"]')).not.toBeNull();
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
     });
 
     it('should switch the check off on top of a write that is still on its way', () => {
@@ -235,7 +243,7 @@ describe('MetisExerciseSettingsComponent', () => {
         fixture.detectChanges();
 
         expect(component.isEndBeforeStart()).toBe(true);
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-window-end');
         expect(query('[data-testid="metis-window-order-error"]')).not.toBeNull();
     });
 
@@ -245,7 +253,7 @@ describe('MetisExerciseSettingsComponent', () => {
         fixture.detectChanges();
 
         expect(component.isEndBeforeStart()).toBe(false);
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
         expect(query('[data-testid="metis-window-order-error"]')).toBeNull();
     });
 
@@ -257,7 +265,7 @@ describe('MetisExerciseSettingsComponent', () => {
         startField.dispatchEvent(new Event('blur'));
         fixture.detectChanges();
 
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-window-start');
     });
 
     it('should write the window to the service when a picker commits a date', () => {
@@ -284,14 +292,14 @@ describe('MetisExerciseSettingsComponent', () => {
 
         expect(component['config']().minSecondsPerQuestion).toBe(400);
         expect(component.isMinAboveMax()).toBe(true);
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-min-seconds');
         expect(query('[data-testid="metis-timer-order-error"]')).not.toBeNull();
         expect(saveSpy).not.toHaveBeenCalled();
 
         // Raising the longest limit makes the pair valid again, and the next write carries both.
         component['onSecondsChange']('maxSecondsPerQuestion', 600);
 
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
         expect(saveSpy).toHaveBeenCalledOnce();
         expect(saveSpy.mock.calls[0][0]).toMatchObject({ minSecondsPerQuestion: 400, maxSecondsPerQuestion: 600 });
     });
@@ -304,7 +312,7 @@ describe('MetisExerciseSettingsComponent', () => {
         fixture.detectChanges();
 
         expect(component['config']()[field]).toBe(seconds);
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe(field === 'minSecondsPerQuestion' ? 'metis-min-seconds' : 'metis-max-seconds');
         expect(metisService.saveConfig).not.toHaveBeenCalled();
     });
 
@@ -312,21 +320,21 @@ describe('MetisExerciseSettingsComponent', () => {
         component['windowEnd'].set(dayjs('2026-11-03T09:00'));
         component['persistConfig']();
 
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-window-end');
         expect(metisService.saveConfig).not.toHaveBeenCalled();
     });
 
     it('should write the common window once the text of its picker is a date again', () => {
         const startPicker = datePicker('metis-window-start');
         startPicker.inputValidityChange.emit(false);
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-window-start');
 
         // The picker reports the date that its text became before it reports the text valid again
         startPicker.value.set(dayjs('2026-11-03T09:50'));
         expect(metisService.saveConfig).not.toHaveBeenCalled();
         startPicker.inputValidityChange.emit(true);
 
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
         expect(metisService.saveConfig).toHaveBeenCalledOnce();
         expect(metisService.saveConfig.mock.calls[0][0].windowStart?.isSame(dayjs('2026-11-03T09:50'))).toBe(true);
     });
@@ -335,7 +343,7 @@ describe('MetisExerciseSettingsComponent', () => {
         const startPicker = datePicker('metis-group-window-start-1');
         startPicker.inputValidityChange.emit(false);
         fixture.detectChanges();
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-group-window-start-1');
         // Text that is not a date is no window that ends before it starts
         expect(query('[data-testid="metis-group-window-order-error"]')).toBeNull();
 
@@ -343,7 +351,7 @@ describe('MetisExerciseSettingsComponent', () => {
         expect(metisService.saveGroupWindows).not.toHaveBeenCalled();
         startPicker.inputValidityChange.emit(true);
 
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
         expect(metisService.saveGroupWindows).toHaveBeenCalledOnce();
         expect(metisService.saveGroupWindows.mock.calls[0][1][0].windowStart.isSame(dayjs('2026-11-03T10:10'))).toBe(true);
     });
@@ -352,7 +360,7 @@ describe('MetisExerciseSettingsComponent', () => {
         component['isStartTextValid'].set(false);
         component['updateConfig']({ mainQuestionCount: 4 });
 
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-window-start');
         expect(metisService.saveConfig).not.toHaveBeenCalled();
     });
 
@@ -365,7 +373,7 @@ describe('MetisExerciseSettingsComponent', () => {
         fixture.detectChanges();
 
         expect(component['config']().instructorHint).toHaveLength(2001);
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-instructor-hint');
         expect(metisService.saveConfig).not.toHaveBeenCalled();
     });
 
@@ -792,7 +800,7 @@ describe('MetisExerciseSettingsComponent', () => {
 
         expect(component['groupWindows']()[0].windowEnd.isSame(dayjs('2026-11-03T10:00'))).toBe(true);
         expect(component['hasInvalidGroupWindow']()).toBe(true);
-        expect(component.isFormValid()).toBe(false);
+        expect(component.invalidField()?.elementId).toBe('metis-group-window-end-1');
         expect(query('[data-testid="metis-group-window-order-error"]')).not.toBeNull();
         expect(endField.getAttribute('aria-invalid')).toBe('true');
         expect(saveSpy).not.toHaveBeenCalled();
@@ -803,7 +811,7 @@ describe('MetisExerciseSettingsComponent', () => {
 
         expect(component['groupWindows']()[0].windowStart.isSame(dayjs('2026-11-03T09:30'))).toBe(true);
         expect(component['hasInvalidGroupWindow']()).toBe(false);
-        expect(component.isFormValid()).toBe(true);
+        expect(component.invalidField()).toBeUndefined();
         expect(query('[data-testid="metis-group-window-order-error"]')).toBeNull();
         expect(endField.getAttribute('aria-invalid')).toBe('false');
         expect(saveSpy).toHaveBeenCalledOnce();

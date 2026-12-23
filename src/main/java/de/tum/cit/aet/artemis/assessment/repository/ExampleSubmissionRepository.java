@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -25,6 +27,20 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface ExampleSubmissionRepository extends ArtemisJpaRepository<ExampleSubmission, Long> {
+
+    /**
+     * An example appears once as soon as its submission has any result, including a draft.
+     *
+     * @param exerciseIds exercises displayed on the dashboard
+     * @return example IDs and tutorial flags grouped by their exercise ID in the caller
+     */
+    @Query("""
+            SELECT ex.exercise.id, ex.id, COALESCE(ex.usedForTutorial, FALSE)
+            FROM ExampleSubmission ex
+            WHERE ex.exercise.id IN :exerciseIds
+                AND EXISTS (SELECT 1 FROM Result r WHERE r.submission = ex.submission)
+            """)
+    List<DashboardTutorDTO.ExampleRowDTO> findForAssessmentDashboard(@Param("exerciseIds") Set<Long> exerciseIds);
 
     Long countAllByExerciseId(long exerciseId);
 

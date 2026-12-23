@@ -112,6 +112,8 @@ export class ChecklistPanelComponent {
     exercise = input.required<ProgrammingExercise>();
     courseId = input.required<number>();
     problemStatement = input.required<string>();
+    /** Whether a suggestion for the statement is under review. */
+    readonly suggestionOpen = input(false);
     /** Current declared difficulty of the exercise, passed as a primitive so the panel reacts even when the exercise object is mutated in-place. */
     declaredDifficulty = input<string | undefined>(undefined);
     readonly showCompetencies = input(true);
@@ -171,6 +173,13 @@ export class ChecklistPanelComponent {
             const latest = this.latestProblemStatement();
             if (latest !== undefined && inputPS === latest) {
                 untracked(() => this.latestProblemStatement.set(undefined));
+            }
+        });
+
+        // After the review the editor has the statement that counts, which is not the suggested one if the user discarded or changed it.
+        effect(() => {
+            if (!this.suggestionOpen()) {
+                this.latestProblemStatement.set(undefined);
             }
         });
 

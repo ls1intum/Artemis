@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
@@ -7,6 +7,7 @@ import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
+import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('ProgrammingExerciseBuildTimeWindowComponent', () => {
@@ -39,6 +40,48 @@ describe('ProgrammingExerciseBuildTimeWindowComponent', () => {
         (fixture.nativeElement.querySelector('[data-testid="build-time-window-add"]') as HTMLButtonElement).click();
         fixture.detectChanges();
     };
+
+    it('is folded until it is opened or its window has to be corrected', () => {
+        const trigger = () => fixture.nativeElement.querySelector('[data-testid="build-time-window"] [aria-expanded]') as HTMLButtonElement;
+        expect(trigger().textContent).toContain('artemisApp.programmingExercise.buildTimeWindow.title');
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+        fixture.componentRef.setInput('error', BuildTimeWindowError.OUTSIDE_EXERCISE_DATES);
+        fixture.detectChanges();
+        expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    // A valid window is otherwise invisible while the fold is closed.
+    it.each([
+        [undefined, undefined, undefined],
+        [start, end, 'range'],
+        [start, undefined, 'from'],
+        [undefined, end, 'until'],
+    ])('sums up the window from %s to %s in the header of the fold', (windowStart, windowEnd, key) => {
+        const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        const formatDate = TestBed.inject(ArtemisDatePipe);
+        fixture.componentRef.setInput('buildTimeWindow', windowStart || windowEnd ? { start: windowStart, end: windowEnd } : undefined);
+        fixture.detectChanges();
+        const summary = fixture.nativeElement.querySelector('.form-fold-summary') as HTMLElement | null;
+        if (!key) {
+            expect(summary).toBeNull();
+            return;
+        }
+        const summaryKey = `artemisApp.programmingExercise.buildTimeWindow.summary.${key}`;
+        expect(summary!.textContent).toBe(summaryKey);
+        expect(translate).toHaveBeenCalledWith(summaryKey, { start: formatDate.transform(windowStart), end: formatDate.transform(windowEnd) });
+    });
+
+    it('unfolds for typed text that is not a date yet, because it blocks saving', () => {
+        const trigger = () => fixture.nativeElement.querySelector('[data-testid="build-time-window"] [aria-expanded]') as HTMLButtonElement;
+        openFields();
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+        const startField: HTMLInputElement = fixture.nativeElement.querySelector('#build-time-window-start');
+        startField.value = '01.10.';
+        startField.dispatchEvent(new Event('input'));
+        startField.dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+        expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    });
 
     it('shows only an explanation and a button without a window, and no pickers', () => {
         expect(pickers()).toHaveLength(0);

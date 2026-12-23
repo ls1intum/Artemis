@@ -761,8 +761,8 @@ The text, modeling and file upload exercise forms hold the exercise in an `Exerc
 (`app/exercise/util/exercise-form-state.ts`): a signal declared with `equal: () => false` and three ways to write to
 it — `set(exercise)`, `update(mutator)` and `patch(field, value)`. Every write notifies, while the object stays the same,
 so the children that receive it keep their nested associations. What the form derives from the exercise — the reasons
-the footer lists, the sections of the status bar — is therefore a `computed()`, never a method the template calls or a
-value a `valueChanges` subscription keeps up to date.
+the footer lists, the state of each section in the section list — is therefore a `computed()`, never a method the
+template calls or a value a `valueChanges` subscription keeps up to date.
 
 A computed only follows writes that go through the state, so a form never writes to the exercise directly:
 
@@ -784,7 +784,7 @@ Derive validity from the model, not from the state of a form control: `NgModel.v
 signals, so a computed that reads them goes stale. The checks in `app/exercise/util/exercise-validation.util.ts` take the
 exercise and return the reasons, grouped by the section of the form that shows them
 (`getGeneralSectionInvalidReasons`, `getModeSectionInvalidReasons`, `getGradingSectionInvalidReasons`). A section is
-valid when its reasons are empty, so the status bar and the footer always agree. What a child component knows and the
+valid when its reasons are empty, so the section list and the footer always agree. What a child component knows and the
 model does not — whether the title is already used, which plagiarism control is invalid — it exposes as a signal
 (`isTitleDisallowed`, `invalidControlNames`).
 

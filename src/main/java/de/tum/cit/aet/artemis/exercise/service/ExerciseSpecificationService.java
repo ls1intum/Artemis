@@ -12,7 +12,6 @@ import jakarta.persistence.criteria.Subquery;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
@@ -52,20 +51,16 @@ public class ExerciseSpecificationService {
     }
 
     /**
-     * Creates a {@link Specification} to find exercises with the matching searchTerm.
-     * Allows to filter course for only course or exam exercises.
-     * Results are paged to reduce database load.
+     * Restricts exercise searches to matching course and exam exercises visible to the requesting user.
      *
-     * @param searchTerm     Searches for an exercise id, exercise name or course name matching this input
-     * @param isCourseFilter Whether to search in courses for exercises
-     * @param isExamFilter   Whether to search in exams for exercises
-     * @param user           The user for whom to fetch all available exercises
-     * @param pageable       Defining how to sort the result and on which
-     * @param <T>            The generic exercise type
-     * @return A specification that can get passed to the exercise repository.
-     * @see org.springframework.data.jpa.repository.JpaSpecificationExecutor#findAll(Specification, Pageable)
+     * @param searchTerm     the exercise ID, title or course title
+     * @param isCourseFilter whether to include course exercises
+     * @param isExamFilter   whether to include exam exercises
+     * @param userId         the user whose editor and instructor roles grant access
+     * @param <T>            the exercise type to search
+     * @return the search and authorization predicates
      */
-    public <T extends Exercise> Specification<T> getExerciseSearchSpecification(String searchTerm, boolean isCourseFilter, boolean isExamFilter, User user, Pageable pageable) {
+    public <T extends Exercise> Specification<T> getExerciseSearchSpecification(String searchTerm, boolean isCourseFilter, boolean isExamFilter, long userId) {
         return (root, query, criteriaBuilder) -> {
             Join<T, Course> joinCourse = root.join(Exercise_.COURSE, JoinType.LEFT);
             Join<T, ExerciseGroup> joinExerciseGroup = root.join(Exercise_.EXERCISE_GROUP, JoinType.LEFT);
@@ -96,7 +91,7 @@ public class ExerciseSpecificationService {
                 Subquery<CourseRole> ucrSubqueryCourse = query.subquery(CourseRole.class);
                 var ucrRootCourse = ucrSubqueryCourse.from(UserCourseRole.class);
                 ucrSubqueryCourse.select(ucrRootCourse.get(UserCourseRole_.ROLE))
-                        .where(criteriaBuilder.and(criteriaBuilder.equal(ucrRootCourse.get(UserCourseRole_.USER).get(DomainObject_.ID), user.getId()),
+                        .where(criteriaBuilder.and(criteriaBuilder.equal(ucrRootCourse.get(UserCourseRole_.USER).get(DomainObject_.ID), userId),
                                 criteriaBuilder.equal(ucrRootCourse.get(UserCourseRole_.COURSE).get(DomainObject_.ID), joinCourse.get(DomainObject_.ID)),
                                 ucrRootCourse.get(UserCourseRole_.ROLE).in(CourseRole.INSTRUCTOR, CourseRole.EDITOR)));
                 Predicate atLeastEditorInCourse = criteriaBuilder.exists(ucrSubqueryCourse);
@@ -104,7 +99,7 @@ public class ExerciseSpecificationService {
                 Subquery<CourseRole> ucrSubqueryExam = query.subquery(CourseRole.class);
                 var ucrRootExam = ucrSubqueryExam.from(UserCourseRole.class);
                 ucrSubqueryExam.select(ucrRootExam.get(UserCourseRole_.ROLE))
-                        .where(criteriaBuilder.and(criteriaBuilder.equal(ucrRootExam.get(UserCourseRole_.USER).get(DomainObject_.ID), user.getId()),
+                        .where(criteriaBuilder.and(criteriaBuilder.equal(ucrRootExam.get(UserCourseRole_.USER).get(DomainObject_.ID), userId),
                                 criteriaBuilder.equal(ucrRootExam.get(UserCourseRole_.COURSE).get(DomainObject_.ID), joinExamCourse.get(DomainObject_.ID)),
                                 ucrRootExam.get(UserCourseRole_.ROLE).in(CourseRole.INSTRUCTOR, CourseRole.EDITOR)));
                 Predicate atLeastEditorInExam = criteriaBuilder.exists(ucrSubqueryExam);

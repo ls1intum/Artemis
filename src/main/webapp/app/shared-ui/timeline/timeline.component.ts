@@ -24,6 +24,8 @@ export interface InvalidTimelineItem {
     labelStringKey: string;
     reasonKey: string;
     dateName: string;
+    /** The id of the input of the date. */
+    elementId: string;
 }
 
 export interface TimelineStatus {
@@ -33,6 +35,7 @@ export interface TimelineStatus {
 }
 
 type InternalTimelineItem = TimelineItem & {
+    inputId: string;
     isInputRequiredButUndefined: boolean;
     hasInvalidDateOrder: boolean;
     conflictsWithCollapsedDate: boolean;
@@ -66,6 +69,7 @@ export class TimelineComponent {
     protected readonly showAllDates = showAdvancedField(this.hasCollapsedDates, () =>
         this.internalTimelineItems().some((item) => item.conflictsWithCollapsedDate || (item.collapsed && this.determineInvalidReasonKey(item) !== undefined)),
     );
+    protected readonly visibleItems = computed(() => this.internalTimelineItems().filter((item) => !item.collapsed || this.showAllDates()));
     private readonly invalidItems = computed(() => this.getInvalidTimelineItems());
     timelineStatus = computed<TimelineStatus>(() => this.computeExerciseTimelineStatus());
     timelineStatusChange = output<TimelineStatus>();
@@ -133,6 +137,8 @@ export class TimelineComponent {
             }
 
             return {
+                // Counts the collapsed dates as well, because their rows stay in the page.
+                inputId: `datepicker-${index}`,
                 kind: item.kind,
                 labelStringKey: item.labelStringKey,
                 date: item.date,
@@ -161,18 +167,19 @@ export class TimelineComponent {
             if (reasonKey === undefined) {
                 return [];
             }
-            return [{ labelStringKey: item.labelStringKey, reasonKey, dateName: this.translateService.instant(item.labelStringKey) }];
+            return [{ labelStringKey: item.labelStringKey, reasonKey, dateName: this.translateService.instant(item.labelStringKey), elementId: item.inputId }];
         });
     }
 
     private computeExerciseTimelineStatus(): TimelineStatus {
         const invalidItems = this.invalidItems();
-        const showAllDates = this.showAllDates();
+        const visibleItems = this.visibleItems();
         return {
             // Derived from the reasons rather than enumerated separately, so validity and the explanation of it cannot
             // drift apart. determineInvalidReasonKey covers exactly the flags develop gates validity on.
             valid: invalidItems.length === 0,
-            empty: this.internalTimelineItems().some((item) => (!item.collapsed || showAllDates) && item.date() === undefined),
+            // Most dates are optional, so one that is set is enough to mark the section as filled in.
+            empty: visibleItems.length > 0 && visibleItems.every((item) => item.date() === undefined),
             invalidItems,
         };
     }
