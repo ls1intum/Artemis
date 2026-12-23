@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.course.service.CourseServiceUtil.removeUserVariables;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -32,10 +31,12 @@ import de.tum.cit.aet.artemis.core.dto.CourseRoleMemberDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.StudentDTO;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.UserCourseRoleRepository;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.EnrollmentService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 
@@ -173,18 +174,19 @@ public class CourseAccessService {
     }
 
     /**
-     * Returns all users in a course that have the given role.
+     * Returns the authorized member list, including contact details and registration numbers.
      *
-     * @param course the course
-     * @param role   the course role to query for
-     * @return the set of sanitized users with that role
+     * @param courseId the course identifier
+     * @param role     the requested course role
+     * @return the non-deleted members with this role
      */
     @NonNull
-    public Set<User> getUsersWithRole(Course course, CourseRole role) {
-        Set<User> usersInGroup = userCourseRoleRepository.findUsersByCourse_IdAndRole(course.getId(), role);
-        usersInGroup.forEach(user -> user.setVisibleRegistrationNumber(user.getRegistrationNumber()));
-        removeUserVariables(usersInGroup);
-        return usersInGroup;
+    public Set<CourseMemberDTO> getUsersWithRole(long courseId, CourseRole role) {
+        var members = courseRepository.findMembersByCourseIdAndRole(courseId, role);
+        if (members.isEmpty() && !courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", String.valueOf(courseId));
+        }
+        return members;
     }
 
     /**

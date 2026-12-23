@@ -23,6 +23,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -104,6 +105,7 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
      * @param includeUnverifiedIrisAnswers whether the requester may read pending Iris replies
      * @return returns a Page of Messages
      */
+    @Transactional(readOnly = true) // Both collection fetches must share the same persistence context.
     default Page<Post> findMessages(PostContextFilterDTO postContextFilter, Pageable pageable, long userId, boolean includeUnverifiedIrisAnswers) {
         var specification = getConversationsSpecification(postContextFilter.conversationIds());
         specification = configureSearchSpecification(specification, postContextFilter, userId, includeUnverifiedIrisAnswers);
@@ -118,30 +120,26 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
         log.debug("findPostIdsWithSpecification took {}", TimeLogUtil.formatDurationFrom(start));
         // Fetch all necessary attributes to avoid lazy loading (even though relations are defined as EAGER in the domain class, specification queries do not respect this)
         long start2 = System.nanoTime();
-        List<Post> posts = findByPostIdsWithEagerRelationships(postIds.getContent());
+        if (postIds.isEmpty()) {
+            return new PageImpl<>(List.of(), postIds.getPageable(), postIds.getTotalElements());
+        }
+        // Fetch sibling collections separately so each post reaction is not repeated for every answer and answer reaction.
+        List<Post> posts = findWithAnswersByIdIn(postIds.getContent());
+        findWithReactionsByIdIn(postIds.getContent());
         // Make sure to sort the posts in the same order as the postIds
         Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, post -> post));
         posts = postIds.stream().map(postMap::get).toList();
-        log.debug("findByPostIdsWithEagerRelationships took {}", TimeLogUtil.formatDurationFrom(start2));
+        log.debug("findWithAnswersByIdIn took {}", TimeLogUtil.formatDurationFrom(start2));
         // Recreate the page with the fetched posts
         return new PageImpl<>(posts, postIds.getPageable(), postIds.getTotalElements());
     }
 
-    @Query("""
-            SELECT p
-            FROM Post p
-                LEFT JOIN FETCH p.author
-                LEFT JOIN FETCH p.conversation
-                LEFT JOIN FETCH p.reactions r1
-                LEFT JOIN FETCH r1.user
-                LEFT JOIN FETCH p.answers a
-                LEFT JOIN FETCH a.reactions r2
-                LEFT JOIN FETCH r2.user
-                LEFT JOIN FETCH a.post
-                LEFT JOIN FETCH a.author
-            WHERE p.id IN :postIds
-            """)
-    List<Post> findByPostIdsWithEagerRelationships(@Param("postIds") List<Long> postIds);
+    // FETCH graphs override Post's eager mappings. A fetch join alone would still load the other collection.
+    @EntityGraph(attributePaths = { "author", "conversation", "answers.author", "answers.reactions.user" })
+    List<Post> findWithAnswersByIdIn(List<Long> postIds);
+
+    @EntityGraph(attributePaths = { "reactions.user" })
+    List<Post> findWithReactionsByIdIn(List<Long> postIds);
 
     default Post findMessagePostByIdElseThrow(Long postId) throws EntityNotFoundException {
         return getValueElseThrow(findById(postId).filter(post -> post.getConversation() != null), postId);
@@ -150,12 +148,10 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
     Integer countByConversationId(Long conversationId);
 
     @Query("""
-            SELECT DISTINCT answer.author
-            FROM Post p
-                LEFT JOIN p.answers answer
-                LEFT JOIN p.conversation c
-                LEFT JOIN c.conversationParticipants cp
-            WHERE p.id = :postId AND answer.author = cp.user
+            SELECT DISTINCT answer.author.id
+            FROM AnswerPost answer
+                JOIN ConversationParticipant cp ON cp.conversation = answer.post.conversation AND cp.user = answer.author
+            WHERE answer.post.id = :postId
             """)
-    Set<User> findUsersWhoRepliedInMessage(@Param("postId") Long postId);
+    Set<Long> findUserIdsWhoRepliedInMessage(@Param("postId") Long postId);
 }

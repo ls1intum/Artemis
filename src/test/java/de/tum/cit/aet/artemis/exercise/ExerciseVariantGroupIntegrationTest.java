@@ -144,7 +144,7 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(created.title()).isEqualTo("Loop variants");
         assertThat(created.maxPoints()).isEqualTo(100.0);
         // The group is persisted in the owning course.
-        assertThat(exerciseVariantGroupRepository.findAllByCourseId(course.getId())).extracting(ExerciseVariantGroup::getId).containsExactly(created.id());
+        assertThat(exerciseVariantGroupRepository.findMemberRowsByCourseId(course.getId())).extracting(ExerciseVariantGroupDTO.MemberRowDTO::id).containsExactly(created.id());
     }
 
     @Test
@@ -209,7 +209,7 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(updated.title()).isEqualTo("Renamed");
         assertThat(updated.maxPoints()).isEqualTo(50.0);
         // The group is still owned by the same course: updating its settings cannot move it (course is immutable).
-        assertThat(exerciseVariantGroupRepository.findAllByCourseId(course.getId())).extracting(ExerciseVariantGroup::getId).containsExactly(created.id());
+        assertThat(exerciseVariantGroupRepository.findMemberRowsByCourseId(course.getId())).extracting(ExerciseVariantGroupDTO.MemberRowDTO::id).containsExactly(created.id());
     }
 
     @Test
@@ -225,9 +225,18 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
     void testGetExerciseVariantGroupsForCourse() throws Exception {
         ExerciseVariantGroupDTO created = createGroupAsEditor();
 
-        List<ExerciseVariantGroupDTO> groups = request.getList(groupsUrl(), HttpStatus.OK, ExerciseVariantGroupDTO.class);
+        var empty = createGroupAsEditor();
+        String assignUrl = "/api/exercise/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/variant-group";
+        request.put(assignUrl, new ExerciseVariantGroupAssignmentDTO(created.id()), HttpStatus.OK);
+        var rows = assertThatDb(() -> exerciseVariantGroupRepository.findMemberRowsByCourseId(course.getId())).hasBeenCalledTimes(1);
+        assertThat(rows).extracting(ExerciseVariantGroupDTO.MemberRowDTO::exerciseId).containsExactlyInAnyOrder(exercise.getId(), null);
 
-        assertThat(groups).extracting(ExerciseVariantGroupDTO::id).containsExactly(created.id());
+        List<ExerciseVariantGroupDTO> groups = request.getList(groupsUrl(), HttpStatus.OK, ExerciseVariantGroupDTO.class);
+        assertThat(groups).extracting(ExerciseVariantGroupDTO::id).containsExactlyInAnyOrder(created.id(), empty.id());
+        assertThat(groups).filteredOn(group -> group.id().equals(created.id())).singleElement().satisfies(group -> {
+            assertThat(group.exerciseIds()).containsExactly(exercise.getId());
+            assertThat(group.maxPoints()).isEqualTo(created.maxPoints());
+        });
     }
 
     @Test
@@ -397,15 +406,21 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
         ZonedDateTime buildAndTest = due.plusHours(1);
         programmingExercise.setBuildAndTestStudentSubmissionsAfterDueDate(buildAndTest);
+        programmingExercise.setAllowComplaintsForAutomaticAssessments(true);
+        programmingExercise.setShowTestNamesToStudents(true);
+        programmingExercise.setReleaseTestsWithExampleSolution(true);
         exerciseRepository.save(programmingExercise);
         String assignUrl = "/api/exercise/courses/" + course.getId() + "/exercises/" + programmingExercise.getId() + "/variant-group";
         request.put(assignUrl, new ExerciseVariantGroupAssignmentDTO(created.id()), HttpStatus.OK);
 
-        // The group carries no build-and-test date at all, so it cannot clear the member's.
+        // The group carries no build-and-test date and no assessment options at all, so it cannot clear the member's.
         ProgrammingExercise reloaded = (ProgrammingExercise) exerciseRepository.findByIdElseThrow(programmingExercise.getId());
         assertThat(reloaded.getExerciseVariantGroup()).isNotNull();
         assertThat(reloaded.getBuildAndTestStudentSubmissionsAfterDueDate()).as("the member keeps its own build-and-test date").isNotNull();
         assertThat(reloaded.getDueDate().toInstant()).as("the shared dates are still propagated").isEqualTo(due.toInstant());
+        assertThat(reloaded.getAllowComplaintsForAutomaticAssessments()).isTrue();
+        assertThat(reloaded.getShowTestNamesToStudents()).isTrue();
+        assertThat(reloaded.isReleaseTestsWithExampleSolution()).isTrue();
     }
 
     @Test

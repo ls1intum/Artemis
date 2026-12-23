@@ -76,7 +76,7 @@ class GroupNotificationServiceCourseTest {
 
     private CourseNotification captureSentNotification() {
         var captor = ArgumentCaptor.forClass(CourseNotification.class);
-        verify(courseNotificationService).sendCourseNotification(captor.capture(), any());
+        verify(courseNotificationService).sendCourseNotificationToRecipients(captor.capture(), any());
         return captor.getValue();
     }
 

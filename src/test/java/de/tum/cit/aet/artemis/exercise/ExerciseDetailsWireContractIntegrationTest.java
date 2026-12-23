@@ -383,7 +383,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addRichSubmissions(course);
         addRichSubmissions(course);
         TextExercise textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
-        assertThatDb(() -> request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.OK, String.class)).hasBeenCalledAtMostTimes(11);
+        assertThatDb(() -> request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.OK, String.class)).hasBeenCalledAtMostTimes(7);
     }
 
     @Test
@@ -514,7 +514,8 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
      */
     private JsonNode entityDetailsWire(long exerciseId) {
         User user = userTestRepository.getUserWithAuthorities();
-        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId, user);
+        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId);
+        exerciseService.setAssignedTeamIds(List.of(exercise), user.getId());
         courseAthenaConfigRepository.attachToCourseOf(exercise);
         List<StudentParticipation> participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
         exercise.setStudentParticipations(new HashSet<>());
