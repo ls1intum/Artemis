@@ -727,15 +727,16 @@ public class Result extends DomainObject implements Comparable<Result> {
     }
 
     /**
-     * Removes the assessor and the internal assessment note from the result, can be invoked to make sure that sensitive
-     * information is not sent to the client. E.g. students should not see information about their assessor.
-     * <p>
-     * Does not filter feedbacks.
+     * Removes the assessor, internal assessment note and private grading instructions from a result.
+     * Feedback visibility is handled separately by {@link #filterSensitiveFeedbacks(boolean)}.
      */
     public void filterSensitiveInformation() {
         setAssessor(null);
         if (Hibernate.isInitialized(assessmentNote)) {
             setAssessmentNote(null);
+        }
+        if (Hibernate.isInitialized(feedbacks)) {
+            feedbacks.stream().filter(Objects::nonNull).forEach(Feedback::hideGradingInstructionDetails);
         }
     }
 
