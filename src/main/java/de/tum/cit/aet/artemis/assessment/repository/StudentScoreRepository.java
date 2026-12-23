@@ -65,30 +65,19 @@ public interface StudentScoreRepository extends ArtemisJpaRepository<StudentScor
     Optional<StudentScore> findByExercise_IdAndUser_Id(long exerciseId, long userId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreSumDTO(u.id, COALESCE(SUM(s.lastRatedPoints), 0))
+            SELECT s.user.id, COALESCE(SUM(s.lastRatedPoints), 0.0)
             FROM StudentScore s
-                LEFT JOIN s.user u
-            WHERE s.exercise IN :exercises
-            GROUP BY u.id
+            WHERE s.exercise.id IN :exerciseIds
+            GROUP BY s.user.id
             """)
-    Set<StudentScoreSumDTO> getAchievedPointsOfStudents(@Param("exercises") Set<Exercise> exercises);
+    List<StudentScoreSumDTO> getAchievedPointsOfStudents(@Param("exerciseIds") Set<Long> exerciseIds);
 
     @Query("""
-            SELECT s
+            SELECT s.exercise.id, s.lastRatedScore
             FROM StudentScore s
-            WHERE s.user = :user
-                AND s.exercise IN :exercises
+            WHERE s.exercise IN :exercises AND s.user = :user AND s.lastRatedScore IS NOT NULL
             """)
-    List<StudentScore> findAllByExercisesAndUser(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
-
-    @Query("""
-            SELECT s
-            FROM StudentScore s
-                LEFT JOIN FETCH s.exercise ex
-            WHERE ex IN :exercises
-                AND s.user = :user
-            """)
-    List<StudentScore> findAllByExerciseAndUserWithEagerExercise(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
+    List<OwnExerciseScoreDTO> findChartScores(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
 
     @Query("""
             SELECT stud

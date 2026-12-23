@@ -3,19 +3,16 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProvider } from 'ng-mocks';
 import { ActivatedRoute } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { of } from 'rxjs';
 
 import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
 import { By } from '@angular/platform-browser';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
-import { NgModel } from '@angular/forms';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
-import { TableEditableFieldComponent } from 'app/shared-ui/table/editable-field/table-editable-field.component';
-import { Signal, signal } from '@angular/core';
-import { ProgrammingExerciseEditCheckoutDirectoriesComponent } from 'app/programming/shared/build-details/programming-exercise-edit-checkout-directories/programming-exercise-edit-checkout-directories.component';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
@@ -23,20 +20,6 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-
-/**
- * Typed view onto the component's view-query signals so the spec can stub the child components/form
- * controls that would otherwise only become available after a real render, without a blanket
- * `(component as any)` cast. Each property mirrors the component's declaration and is reassigned with a
- * plain `signal(...)` (a `WritableSignal` is assignable to the declared `Signal<...>` field).
- */
-type InformationInternals = ProgrammingExerciseInformationComponent & {
-    checkoutSolutionRepositoryField: Signal<NgModel | undefined>;
-    recreateBuildPlansField: Signal<NgModel | undefined>;
-    tableEditableFields: Signal<readonly TableEditableFieldComponent[]>;
-    programmingExerciseEditCheckoutDirectories: Signal<ProgrammingExerciseEditCheckoutDirectoriesComponent | undefined>;
-};
-const internals = (c: ProgrammingExerciseInformationComponent): InformationInternals => c as InformationInternals;
 
 describe('ProgrammingExerciseInformationComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseInformationComponent>;
@@ -78,75 +61,38 @@ describe('ProgrammingExerciseInformationComponent', () => {
         expect(comp).not.toBeNull();
     });
 
-    it.each(['file', 'sharing', 'create', 'edit'])('preserves the allowed auxiliary repository edits during %s', async (operation) => {
-        const importing = operation === 'file' || operation === 'sharing';
-        const repo = { id: 12, name: 'fixtures', checkoutDirectory: 'data', description: 'Inputs' };
-        comp.programmingExercise().shortName = 'Sample';
-        comp.programmingExercise().auxiliaryRepositories = [repo];
-        fixture.componentRef.setInput('isImport', importing);
-        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: true, addAuxiliaryRepository: true });
-        fixture.componentRef.setInput('programmingExerciseCreationConfig', {
-            ...programmingExerciseCreationConfigMock,
-            auxiliaryRepositoriesSupported: true,
-            shortNamePattern: /^[A-Za-z]+$/,
-            isEdit: operation === 'edit',
-            isImportFromFile: operation === 'file',
-            isExternalImport: operation === 'sharing',
-        });
+    it('has the fields in the order in which they are shown', async () => {
+        const exercise = comp.programmingExercise();
+        exercise.course = { courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING };
+        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { title: true, channelName: true, shortName: true, categories: true, difficulty: true });
+        await fixture.whenStable();
+        const grid = fixture.nativeElement.querySelector('.form-fields') as HTMLElement;
+        const fields = Array.from(grid.querySelectorAll('input, [data-testid="difficulty-picker"]')).map((field) => field.id || field.getAttribute('data-testid'));
+        expect(fields).toEqual(['field_title', 'field_shortName', 'field_channel_name', 'field_categories', 'difficulty-picker']);
+    });
+
+    it.each([true, false])('shows the difficulty in both modes (simple: %s)', (simple) => {
+        fixture.componentRef.setInput('isSimpleMode', simple);
+        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: !simple, difficulty: true });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelectorAll('jhi-programming-exercise-difficulty')).toHaveLength(1);
+        expect(fixture.nativeElement.querySelector('jhi-programming-exercise-repository-and-build-plan-details')).toBeNull();
+    });
+
+    it('tells the form whether the short name is valid', async () => {
+        fixture.componentRef.setInput('programmingExerciseCreationConfig', { ...programmingExerciseCreationConfigMock, shortNamePattern: /^[A-Za-z]+$/ });
         fixture.detectChanges();
         await fixture.whenStable();
         const shortName = fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement;
-        shortName.value = 'Target';
-        shortName.dispatchEvent(new Event('input'));
-        await fixture.whenStable();
-
-        const table = fixture.nativeElement.querySelector('#auxiliaryRepositoryTable');
-        expect(table.querySelector('[data-column="checkoutDirectory"] input').value).toBe('data');
-        expect(table.querySelector('textarea').value).toBe('Inputs');
-        expect(!!table.querySelector('[data-column="name"] input')).toBe(!importing);
-        expect(!!fixture.nativeElement.querySelector('jhi-add-auxiliary-repository-button')).toBe(!importing);
-        if (importing) {
-            expect(table.textContent).toContain('fixtures');
+        for (const [value, valid] of [
+            ['Target', true],
+            ['no spaces', false],
+        ] as const) {
+            shortName.value = value;
+            shortName.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            expect(comp.isShortNameFieldValid()).toBe(valid);
         }
-    });
-
-    it('should should calculate Form Sections correctly', () => {
-        const calculateFormValidSpy = vi.spyOn(comp, 'calculateFormValid');
-        const editableField = {
-            editingInput: {
-                valueChanges: new Subject(),
-                valid: true,
-            },
-        } as unknown as TableEditableFieldComponent;
-        const checkoutSolutionRepositoryField = { valueChanges: new Subject(), valid: true } as unknown as NgModel;
-        const recreateBuildPlansField = { valueChanges: new Subject(), valid: true } as unknown as NgModel;
-        const programmingExerciseEditCheckoutDirectories = {
-            formValidChanges: new Subject(),
-            formValid: signal(true),
-            areValuesUnique: () => true,
-        } as unknown as ProgrammingExerciseEditCheckoutDirectoriesComponent;
-
-        // Stub the view-query signals so registerInputFields() wires up the valueChanges subscriptions.
-        internals(comp).checkoutSolutionRepositoryField = signal(checkoutSolutionRepositoryField);
-        internals(comp).recreateBuildPlansField = signal(recreateBuildPlansField);
-        internals(comp).tableEditableFields = signal([editableField]);
-        internals(comp).programmingExerciseEditCheckoutDirectories = signal(programmingExerciseEditCheckoutDirectories);
-
-        comp.ngAfterViewInit();
-        (checkoutSolutionRepositoryField.valueChanges as Subject<boolean>).next(false);
-        (recreateBuildPlansField.valueChanges as Subject<boolean>).next(false);
-        (editableField.editingInput.valueChanges as Subject<boolean>).next(false);
-        programmingExerciseEditCheckoutDirectories.formValidChanges.next(false);
-        expect(calculateFormValidSpy).toHaveBeenCalledTimes(4);
-    });
-
-    it('should update checkout directories', () => {
-        comp.onTestRepositoryCheckoutPathChange('test');
-        expect(comp.programmingExercise().buildConfig?.testCheckoutPath).toBe('test');
-        comp.onSolutionRepositoryCheckoutPathChange('solution');
-        expect(comp.programmingExercise().buildConfig?.solutionCheckoutPath).toBe('solution');
-        comp.onAssigmentRepositoryCheckoutPathChange('assignment');
-        expect(comp.programmingExercise().buildConfig?.assignmentCheckoutPath).toBe('assignment');
     });
 
     describe('shortName generation effect', () => {
@@ -182,6 +128,119 @@ describe('ProgrammingExerciseInformationComponent', () => {
             fixture.detectChanges();
 
             expect(comp.programmingExercise().shortName).toMatch('MyNewExercise');
+        });
+
+        describe('field in the simple mode', () => {
+            const shortName = () => fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement | null;
+            const enterTitle = async (title: string) => {
+                comp.programmingExercise().title = title;
+                comp.updateShortName(title);
+                await fixture.whenStable();
+                await fixture.whenStable();
+            };
+
+            beforeEach(async () => {
+                fixture.componentRef.setInput('isSimpleMode', true);
+                fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: false });
+                comp.programmingExercise().title = undefined;
+                comp.programmingExercise().shortName = undefined;
+                fixture.detectChanges();
+                await fixture.whenStable();
+            });
+
+            it('is hidden without a title and while the title yields a short name', async () => {
+                expect(shortName()).toBeNull();
+                await enterTitle('Sorting Lists');
+                expect(comp.programmingExercise().shortName).toBe('SortingLists');
+                expect(shortName()).toBeNull();
+            });
+
+            it('never appears while an ordinary title is typed', async () => {
+                const title = 'Sorting';
+                for (let length = 1; length <= title.length; length++) {
+                    await enterTitle(title.slice(0, length));
+                    expect(shortName(), title.slice(0, length)).toBeNull();
+                }
+                expect(comp.programmingExercise().shortName).toBe('Sorting');
+            });
+
+            it('derives a name from a title of three characters', async () => {
+                await enterTitle('Abc');
+                expect(comp.programmingExercise().shortName).toBe('Abc');
+                expect(shortName()).toBeNull();
+            });
+
+            it.each(['日本語', '日本語の課題', '123 Sorting'])('is shown for the title %s, which yields none', async (title) => {
+                await enterTitle(title);
+                expect(comp.programmingExercise().shortName).toBeUndefined();
+                expect(shortName()).not.toBeNull();
+            });
+
+            const enterShortName = async (value: string) => {
+                shortName()!.value = value;
+                shortName()!.dispatchEvent(new Event('input'));
+                await fixture.whenStable();
+            };
+            const leaveShortName = async () => {
+                shortName()!.dispatchEvent(new Event('blur'));
+                await fixture.whenStable();
+            };
+
+            // An unfinished or taken name is reported by the field and not changed silently.
+            it.each(['kadai', 'ka', 'ka-dai', 'taken'])('keeps the short name %s that the user enters when the title yields another one', async (name) => {
+                comp.alreadyUsedShortNames.set(new Set(['taken']));
+                await enterTitle('日本語の課題');
+                await enterShortName(name);
+                await leaveShortName();
+                for (const title of ['日本語の課題 1', '日本語の課題 Teil A', 'Sorting Lists']) {
+                    await enterTitle(title);
+                    expect(comp.programmingExercise().shortName).toBe(name);
+                    expect(shortName()!.value).toBe(name);
+                }
+            });
+
+            it('returns to the derived short name when the user leaves the field empty', async () => {
+                await enterTitle('日本語の課題');
+                await enterShortName('kadai');
+                await enterTitle('Sorting Lists');
+                await enterShortName('');
+                expect(shortName()).not.toBeNull();
+                await leaveShortName();
+                expect(comp.programmingExercise().shortName).toBe('SortingLists');
+                expect(shortName()).toBeNull();
+                await enterTitle('Sorting Numbers');
+                expect(comp.programmingExercise().shortName).toBe('SortingNumbers');
+            });
+
+            it('stays when the user leaves it empty and the title yields no short name', async () => {
+                await enterTitle('日本語の課題');
+                await enterShortName('kadai');
+                await enterShortName('');
+                await leaveShortName();
+                expect(comp.programmingExercise().shortName).toBeFalsy();
+                expect(shortName()).not.toBeNull();
+            });
+
+            it('hides a short name that was entered in the advanced mode', async () => {
+                fixture.componentRef.setInput('programmingExerciseCreationConfig', { ...programmingExerciseCreationConfigMock, shortNamePattern: /^[A-Za-z]+$/ });
+                fixture.componentRef.setInput('isSimpleMode', false);
+                fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: true });
+                await fixture.whenStable();
+                await enterShortName('advanced');
+                fixture.componentRef.setInput('isSimpleMode', true);
+                fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: false });
+                await fixture.whenStable();
+                expect(shortName()).toBeNull();
+                await enterTitle('Sorting Lists');
+                expect(comp.programmingExercise().shortName).toBe('advanced');
+                expect(shortName()).toBeNull();
+            });
+
+            it('is not shown for a saved exercise, whose short name cannot change', async () => {
+                fixture.componentRef.setInput('programmingExerciseCreationConfig', { ...programmingExerciseCreationConfigMock, isEdit: true });
+                await enterTitle('Abc');
+                expect(shortName()).toBeNull();
+            });
         });
 
         it('should derive shortname from title when directly derived shortname is already taken', () => {

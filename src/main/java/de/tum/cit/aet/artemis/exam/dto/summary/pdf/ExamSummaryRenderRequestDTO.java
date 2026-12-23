@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param labels                every text of the document that is not content, in the language of the document, by key
  * @param document              the document; its timestamps are local times in the zone of {@code document.meta.timeZone}
  * @param markdown              the markdown texts of the document as trees, by the key the template looks them up with, see {@code ExamSummaryRenderRequestService}
+ * @param math                  formula sizes in em by image key, empty for version 2
  * @param images                the pictures of the document by the key the template looks them up with (for example {@code e30.diagram} for the model of exercise 30): an SVG
  *                                  document, or a PNG, JPEG, GIF or WebP file as {@code data:} address in Base64. The service drops an SVG that refers to anything outside of
  *                                  itself
@@ -24,8 +25,13 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExamSummaryRenderRequestDTO(int schemaVersion, long createdAtEpochSeconds, String contentHash, Map<String, String> labels, ExamSummaryDocumentDTO document,
-        Map<String, ExamSummaryMarkdownDTO> markdown, Map<String, String> images) {
+        Map<String, ExamSummaryMarkdownDTO> markdown, Map<String, String> images, Map<String, MathSizeDTO> math) {
 
     /** The version of the wire format. */
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
+
+    /** Height includes the part below the baseline. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record MathSizeDTO(double widthEm, double heightEm, double depthEm) {
+    }
 }

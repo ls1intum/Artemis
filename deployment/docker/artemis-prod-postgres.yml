@@ -5,6 +5,7 @@
 include:
     - plantuml.yml
     - exam-pdf.yml
+    - math-renderer.yml
 
 services:
 
@@ -12,7 +13,7 @@ services:
         extends:
             file: ./artemis.yml
             service: artemis-app
-        networks: [artemis, documents]
+        networks: [artemis, documents, math]
         depends_on:
             postgres:
                 condition: service_healthy
@@ -21,6 +22,7 @@ services:
             - ./.docker-data/artemis-data:/opt/artemis/data
         env_file:
             - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             # listed again, so that it overrides the file above
             - ./artemis/config/prod.env
             - ./artemis/config/postgres.env
