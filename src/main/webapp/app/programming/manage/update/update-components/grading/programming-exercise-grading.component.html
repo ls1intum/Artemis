@@ -151,7 +151,7 @@
         <jhi-form-fold
             titleKey="artemisApp.plagiarism.plagiarismControl"
             [summary]="
-                'artemisApp.exercise.form.folds.' + (plagiarismEnabled() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
+                'artemisApp.exercise.form.folds.' + (plagiarismEnabled() && !teamMode() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
                     | artemisTranslate
             "
             [invalid]="!!plagiarismComponent()?.invalidControlNames()?.length"
