@@ -20,6 +20,9 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseMaterialImportOptionsDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseMaterialImportResultDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseSummaryDTO;
+import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.util.ImportedExerciseAssertions;
@@ -60,6 +63,9 @@ class CourseMaterialImportIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
+
+    @Autowired
+    private ExamTestRepository examRepository;
 
     private Course sourceCourse;
 
@@ -288,6 +294,34 @@ class CourseMaterialImportIntegrationTest extends AbstractSpringIntegrationIndep
     }
 
     // ==================== Exercise content preservation (regression guard for #13268) ====================
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importMaterial_copiesExamGroupsInOrderWithoutChangingTheSource() throws Exception {
+        var exam = ExamFactory.generateExam(sourceCourse);
+        ExamFactory.generateExerciseGroupWithTitle(true, exam, "Second");
+        ExamFactory.generateExerciseGroupWithTitle(true, exam, "First");
+        var saved = examRepository.save(exam);
+        var groups = saved.getExerciseGroups();
+        for (var group : groups) {
+            var exercise = TextExerciseFactory.generateTextExerciseForExam(group);
+            exercise.setTitle(group.getTitle());
+            exerciseRepository.save(exercise);
+        }
+        saved.setExerciseGroups(groups.reversed());
+        examRepository.save(saved);
+
+        var options = new CourseMaterialImportOptionsDTO(sourceCourse.getId(), false, false, true, false, false, false);
+        var result = request.postWithResponseBody("/api/course/courses/" + targetCourse.getId() + "/import-material", options, CourseMaterialImportResultDTO.class, HttpStatus.OK);
+
+        assertThat(result.errors()).isNullOrEmpty();
+        assertThat(result.examsImported()).isOne();
+        var copy = examRepository.findByCourseIdWithExerciseGroupsAndExercises(targetCourse.getId()).getFirst();
+        assertThat(copy.getExerciseGroups()).extracting(ExerciseGroup::getTitle).containsExactly("First", "Second");
+        assertThat(copy.getExerciseGroups()).doesNotContainAnyElementsOf(groups);
+        assertThat(copy.getExerciseGroups()).flatExtracting(ExerciseGroup::getExercises).extracting(Exercise::getTitle).containsExactly("First", "Second");
+        assertThat(examRepository.findByIdWithExerciseGroupsElseThrow(saved.getId()).getExerciseGroups()).containsExactlyElementsOf(groups.reversed());
+    }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")

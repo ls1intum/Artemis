@@ -30,8 +30,6 @@ export class FeedbackNodeComponent {
     readonly feedbackItemNode = input<FeedbackNode>(undefined!);
     readonly snippetLines = input<ReadonlyMap<FeedbackItemCodeReference, FeedbackItemCodeReferenceLine[]>>();
     readonly course = input<Course>();
-    /** While the exam summary is being printed, every group renders expanded regardless of its `open` flag. */
-    readonly isPrinting = input(false);
 
     readonly feedbackItem = computed(() => (isFeedbackGroup(this.feedbackItemNode()) ? undefined : (this.feedbackItemNode() as FeedbackItem)));
     readonly feedbackItemGroup = computed(() => (isFeedbackGroup(this.feedbackItemNode()) ? (this.feedbackItemNode() as FeedbackGroup) : undefined));
@@ -43,14 +41,12 @@ export class FeedbackNodeComponent {
     faAngleDown = faAngleDown;
 
     /**
-     * Whether the group's members should be shown. A group is expanded while printing (so the exam summary PDF
-     * shows everything) or when the user opened it. Replaces the former parent-side mutate-then-restore of `open`.
+     * Whether the group's members should be shown, which is when the user opened it.
      * Implemented as a method (not a computed) because `group.open` is a plain mutable property toggled on click;
-     * the method re-evaluates each change-detection pass, so it tracks both the `isPrinting()` signal and the
-     * synchronous click mutation — exactly like the previous direct `feedbackItemGroup().open` template read.
+     * the method re-evaluates each change-detection pass and so sees the synchronous click mutation.
      */
     isGroupExpanded(): boolean {
-        return this.isPrinting() || !!this.feedbackItemGroup()?.open;
+        return !!this.feedbackItemGroup()?.open;
     }
 
     /**

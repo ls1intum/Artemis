@@ -5,14 +5,23 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -55,6 +64,22 @@ class ArtemisVersionServiceTest {
     @Test
     void noUpdateWhenVersionsMatchTwoPart() throws Exception {
         assertThat(call("9.2", "9.2")).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "10.1, true", "10.10, false" })
+    void distinguishesConfiguredVersionsWithAndWithoutTrailingZero(String version, boolean updateAvailable) throws IOException {
+        // Apply Gradle's version substitution to the shipped configuration before Spring parses the YAML.
+        String yaml = Files.readString(Path.of("src/main/resources/config/application.yml")).replace("#project.version#", version);
+        var resource = new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8));
+        var environment = new MockEnvironment();
+        new YamlPropertySourceLoader().load("application", resource).forEach(environment.getPropertySources()::addLast);
+
+        var versionInfo = fetchWith(environment.getRequiredProperty("artemis.version"), mock(CacheManager.class), release("10.10", false, false), release("10.9", false, false));
+
+        assertThat(versionInfo.currentVersion()).isEqualTo(version);
+        assertThat(versionInfo.latestVersion()).isEqualTo("10.10");
+        assertThat(versionInfo.updateAvailable()).isEqualTo(updateAvailable);
     }
 
     @Test

@@ -1,8 +1,9 @@
 package de.tum.cit.aet.artemis.iris.domain.session;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -13,12 +14,15 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
+import org.hibernate.Hibernate;
 import org.hibernate.annotations.ConcreteProxy;
+import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -51,9 +55,9 @@ public abstract class IrisSession extends DomainObject {
     @Parent
     private long userId;
 
-    @OrderColumn(name = "iris_message_order")
+    @OrderBy("sentAt ASC, id ASC")
     @OneToMany(mappedBy = "session", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<IrisMessage> messages = new ArrayList<>();
+    private Set<IrisMessage> messages = new LinkedHashSet<>();
 
     @Column(name = "title")
     private String title;
@@ -97,12 +101,28 @@ public abstract class IrisSession extends DomainObject {
         return creationDate;
     }
 
+    /** @return the ordered messages for a query that fetched them */
     public List<IrisMessage> getMessages() {
-        return messages;
+        return List.copyOf(messages);
     }
 
+    /** @return the messages for serialization, or null if the query omitted them */
+    @JsonGetter("messages")
+    public @Nullable List<IrisMessage> messagesIfLoaded() {
+        return Hibernate.isInitialized(messages) ? getMessages() : null;
+    }
+
+    /**
+     * Replace the session history and associate each message with this session.
+     *
+     * @param messages the messages in chronological order
+     */
     public void setMessages(List<IrisMessage> messages) {
-        this.messages = messages;
+        this.messages.clear();
+        for (IrisMessage message : messages) {
+            message.setSession(this);
+            this.messages.add(message);
+        }
     }
 
     public String getLatestSuggestions() {
