@@ -69,6 +69,8 @@ export class ProgrammingExerciseEditSelectedComponent {
                 untracked(() => {
                     this.notificationText = undefined;
                     this.newProgrammingExercise = new ProgrammingExercise(undefined, undefined);
+                    // The timeline only sets its default when it is created, which happens before the dialog opens.
+                    this.newProgrammingExercise.assessmentType = AssessmentType.AUTOMATIC;
                     // Without a value until the user changes them: the dialog cannot show the stored values, so the server keeps an option that was not changed.
                     this.newProgrammingExercise.showTestNamesToStudents = undefined;
                     this.newProgrammingExercise.releaseTestsWithExampleSolution = undefined;

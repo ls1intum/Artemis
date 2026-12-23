@@ -203,6 +203,8 @@ describe('ProgrammingExercise Edit Selected Component assessment options', () =>
             return exercise;
         });
         fixture.componentRef.setInput('selectedProgrammingExercises', exercises);
+        // As on the page, the dialog exists before it is opened.
+        fixture.detectChanges();
         fixture.componentRef.setInput('visible', true);
         fixture.detectChanges();
         await fixture.whenStable();
@@ -285,6 +287,9 @@ describe('ProgrammingExercise Edit Selected Component assessment options', () =>
         const bodies = savedBodies();
 
         expect(bodies).toHaveLength(2);
-        bodies.forEach((body) => expect(body.allowComplaintsForAutomaticAssessments).toBe(false));
+        bodies.forEach((body) => {
+            expect(body.assessmentType).toBe(AssessmentType.SEMI_AUTOMATIC);
+            expect(body.allowComplaintsForAutomaticAssessments).toBe(false);
+        });
     });
 });
