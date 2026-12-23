@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAffectedStudentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -51,9 +52,10 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
-import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 
 /**
  * Spring Data JPA repository for the Participation entity.
@@ -80,18 +82,24 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         // @formatter:on
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "team.students" })
-    Set<StudentParticipation> findWithTeamInformationByExerciseId(long exerciseId);
-
     Set<StudentParticipation> findByExerciseId(long exerciseId);
 
     @Query("""
-            SELECT DISTINCT p
+            SELECT s.login, s.firstName, s.lastName
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.student
+                JOIN p.student s
             WHERE p.exercise.id = :exerciseId
             """)
-    List<StudentParticipation> findWithStudentByExerciseId(@Param("exerciseId") long exerciseId);
+    List<UserNameAndLoginDTO> findStudentNamesByExerciseId(long exerciseId);
+
+    @Query("""
+            SELECT p.id, t.name, t.shortName, s.firstName, s.lastName, s.login
+            FROM StudentParticipation p
+                JOIN p.team t
+                LEFT JOIN t.students s
+            WHERE p.exercise.id = :exerciseId
+            """)
+    List<TeamParticipationNameRowDTO> findTeamNamesByExerciseId(long exerciseId);
 
     // NOTE: we have an edge case for quizzes where we need to take the first submission and not the last one
     @Query("""
@@ -968,15 +976,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @param studentId  the id of the student
      * @return the student's participations in that exercise, repeated once per fetched row
      */
-    @Query("""
-            SELECT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-            """)
-    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
+    // The exercise is already loaded. Keep the student and full history, without the exercise/course or masked assessors.
+    @EntityGraph(attributePaths = { "student", "submissions.results.id" })
+    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(long exerciseId, long studentId);
 
     @Query("""
             SELECT DISTINCT p
@@ -1862,14 +1864,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     }
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount(COUNT(a.id), s.id, p.id)
+            SELECT DISTINCT a.submission.participation.id
             FROM SubmittedAnswer a
-                LEFT JOIN a.submission s
-                LEFT JOIN s.participation p
-            WHERE p.exercise.exerciseGroup.exam.id = :examId
-            GROUP BY s.id, p.id
+            WHERE a.submission.participation.exercise.exerciseGroup.exam.id = :examId
             """)
-    List<QuizSubmittedAnswerCount> findSubmittedAnswerCountForQuizzesInExam(@Param("examId") long examId);
+    Set<Long> findParticipationIdsWithQuizAnswersInExam(@Param("examId") long examId);
 
     /**
      * Gets the sum of all presentation scores for the given course and student.
@@ -2241,26 +2240,33 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             @Param("excludedParticipationId") long excludedParticipationId);
 
     /**
-     * Bulk fetch all participations for multiple students and exercises with latest submission and result
+     * Reads the highest-id submission and its highest-id result per participation, as used for the displayed score,
+     * submission status and correction rounds. Apply the rated filter after selecting the result so an unrated latest
+     * result cannot expose an older score. The date-based query for awarded points has separate semantics.
      *
-     * @param studentIds the student IDs to fetch participations for
-     * @param exercises  the exercises to fetch participations for
-     * @return list of student participations with the latest submission and result
+     * @param studentIds  students with a real exam
+     * @param exerciseIds exercises assigned in the exam
+     * @return submission details without the student, exercise, submission or result entities
      */
     @Query("""
-            SELECT DISTINCT p
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO(
+                p.student.id, p.exercise.id, p.id, s.id,
+                CASE WHEN r.completionDate IS NOT NULL AND (r.assessmentType IS NULL
+                    OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                    OR (TYPE(s) <> ProgrammingSubmission AND r.successful = TRUE)) THEN r.score ELSE NULL END,
+                s.type, s.text, s.filePath,
+                s.model, s.explanationText)
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
+                JOIN p.submissions s
+                JOIN s.results r
             WHERE p.testRun = FALSE
                 AND p.student.id IN :studentIds
-                AND p.exercise IN :exercises
-                AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2))
-                AND (r.id = (SELECT MAX(r2.id) FROM s.results r2))
+                AND p.exercise.id IN :exerciseIds
+                AND s.id = (SELECT MAX(s2.id) FROM p.submissions s2)
+                AND r.id = (SELECT MAX(r2.id) FROM s.results r2)
                 AND r.rated = TRUE
             """)
-    List<StudentParticipation> findByStudentIdsAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(@Param("studentIds") Collection<Long> studentIds,
-            @Param("exercises") Collection<Exercise> exercises);
+    List<ExamSubmissionScoreDTO> findLatestExamSubmissionScores(@Param("studentIds") Collection<Long> studentIds, @Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
      * Load participations by their IDs with the latest submission (individual mode).
@@ -2371,35 +2377,29 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
             WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
                 AND e.id = p.exercise.id
                 AND p.testRun = FALSE
             """)
     boolean existsParticipationByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
     /**
-     * Counts the number of unique, active students who have an initialized participation
-     * for a specific exercise and are explicitly assigned this exact exercise variant
-     * in their current exam.
-     * <p>
-     * Should be used for exam dashboard to ignore test run submissions
+     * Counts each student once per assigned exercise variant, even after re-registration.
      *
-     * @param exerciseId the exercise id we are interested in
-     * @param examId     the exam id we are interested in
-     * @return the total number of students who currently participate in given exam and in given exercise
-     *
+     * @param examId the exam whose assignments to check
+     * @return the number of initialized or finished student-exercise pairs
      */
     @Query("""
-            SELECT COUNT(DISTINCT p.student.id)
+            SELECT COUNT(DISTINCT (p.exercise.id, p.student.id))
             FROM StudentParticipation p
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
-            WHERE p.exercise.id = :exerciseId
-                AND se.exam.id = :examId
-                AND e.id = :exerciseId
+            WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
+                AND e.id = p.exercise.id
                 AND p.testRun = FALSE
-                AND(p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
+                AND (p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
                     OR p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.FINISHED)
             """)
-    long countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("examId") long examId);
-
+    long countInitializedParticipationsForExamIgnoreTestRuns(@Param("examId") long examId);
 }
