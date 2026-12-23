@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAffectedStudentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -53,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
 
 /**
@@ -80,18 +82,24 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         // @formatter:on
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "team.students" })
-    Set<StudentParticipation> findWithTeamInformationByExerciseId(long exerciseId);
-
     Set<StudentParticipation> findByExerciseId(long exerciseId);
 
     @Query("""
-            SELECT DISTINCT p
+            SELECT s.login, s.firstName, s.lastName
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.student
+                JOIN p.student s
             WHERE p.exercise.id = :exerciseId
             """)
-    List<StudentParticipation> findWithStudentByExerciseId(@Param("exerciseId") long exerciseId);
+    List<UserNameAndLoginDTO> findStudentNamesByExerciseId(long exerciseId);
+
+    @Query("""
+            SELECT p.id, t.name, t.shortName, s.firstName, s.lastName, s.login
+            FROM StudentParticipation p
+                JOIN p.team t
+                LEFT JOIN t.students s
+            WHERE p.exercise.id = :exerciseId
+            """)
+    List<TeamParticipationNameRowDTO> findTeamNamesByExerciseId(long exerciseId);
 
     // NOTE: we have an edge case for quizzes where we need to take the first submission and not the last one
     @Query("""
@@ -780,7 +788,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     Set<AssessmentPublicationRecipientDTO> findAssessmentPublicationRecipients(@Param("exerciseId") long exerciseId);
 
     /**
-     * Get all participations for an exercise with each latest {@link AssessmentType#AUTOMATIC} result and feedbacks (determined by id).
+     * Get all participations for an exercise with each latest completed {@link AssessmentType#AUTOMATIC} result and feedbacks (determined by id).
      *
      * @param exerciseId Exercise id.
      * @return participations for exercise.
@@ -797,12 +805,13 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     FROM Submission s2 JOIN s2.results r2
                     WHERE s2.participation = p
                       AND r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                      AND r2.completionDate IS NOT NULL
                 ))
             """)
     List<StudentParticipation> findByExerciseIdWithLatestAutomaticResultAndFeedbacks(@Param("exerciseId") long exerciseId);
 
     /**
-     * Get all participations without individual due date for an exercise with each latest {@link AssessmentType#AUTOMATIC} result and feedbacks (determined by id).
+     * Get all participations without individual due date for an exercise with each latest completed {@link AssessmentType#AUTOMATIC} result and feedbacks (determined by id).
      *
      * @param exerciseId Exercise id.
      * @return participations for the exercise.
@@ -823,6 +832,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     FROM Submission s2 JOIN s2.results r2
                     WHERE s2.participation = p
                         AND r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                        AND r2.completionDate IS NOT NULL
                 )
             """)
     Optional<StudentParticipation> findByIdWithLatestAutomaticResultAndFeedbacks(@Param("participationId") long participationId);
@@ -1286,7 +1296,8 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * for the course overview, plus the latest programming submission with a rated automatic result when it differs.
      * This preserves the student's automatic result while a newer manual submission is hidden. Each submission's
      * result side is bounded to the latest result, latest grade-relevant result, and latest rated automatic fallback.
-     * The grade-relevant candidate preserves a released manual grade while a later Athena request is pending or failed. Unlike the
+     * The grade-relevant candidate preserves a released manual grade while a later Athena request is pending or failed, and neither fallback is the
+     * automatic result of a build that is still running (no completion date yet), so the previous grade stays a candidate during a rebuild. Unlike the
      * entity fetch used by the deprecated dashboard, this selects only the programming participation's clone URL from
      * subtype-specific data and selects no student, team, feedback, or exercise entity.
      *
@@ -1337,6 +1348,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         SELECT automaticResult.id
                         FROM Result automaticResult
                         WHERE automaticResult.submission = submission
+                            AND (automaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR automaticResult.completionDate IS NOT NULL)
                             AND automaticResult.rated = TRUE
                             AND automaticResult.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
                     )
@@ -1345,6 +1357,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         FROM Submission newerSubmission
                             JOIN newerSubmission.results newerAutomaticResult
                         WHERE newerSubmission.participation = participation
+                            AND (newerAutomaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR newerAutomaticResult.completionDate IS NOT NULL)
                             AND newerAutomaticResult.rated = TRUE
                             AND newerAutomaticResult.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
                             AND (newerSubmission.submissionDate > submission.submissionDate
@@ -1363,6 +1376,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         SELECT MAX(latestRatedResult.id)
                         FROM Result latestRatedResult
                         WHERE latestRatedResult.submission = submission
+                            AND (latestRatedResult.assessmentType IS NULL OR latestRatedResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR latestRatedResult.completionDate IS NOT NULL)
                             AND latestRatedResult.rated = TRUE
                             AND (latestRatedResult.assessmentType IS NULL
                                 OR latestRatedResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
@@ -1372,6 +1386,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         SELECT MAX(latestAutomaticResult.id)
                         FROM Result latestAutomaticResult
                         WHERE latestAutomaticResult.submission = submission
+                            AND (latestAutomaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR latestAutomaticResult.completionDate IS NOT NULL)
                             AND latestAutomaticResult.rated = TRUE
                             AND (latestAutomaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                                 OR (programmingSubmission.id IS NULL AND latestAutomaticResult.successful = TRUE))
@@ -1562,6 +1577,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         SELECT automaticResult.id
                         FROM Result automaticResult
                         WHERE automaticResult.submission = submission
+                            AND (automaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR automaticResult.completionDate IS NOT NULL)
                             AND automaticResult.rated = TRUE
                             AND automaticResult.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
                     )
@@ -1570,6 +1586,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         FROM Submission newerSubmission
                             JOIN newerSubmission.results newerAutomaticResult
                         WHERE newerSubmission.participation = participation
+                            AND (newerAutomaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR newerAutomaticResult.completionDate IS NOT NULL)
                             AND newerAutomaticResult.rated = TRUE
                             AND newerAutomaticResult.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
                             AND (newerSubmission.submissionDate > submission.submissionDate
@@ -1588,6 +1605,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         SELECT MAX(latestRatedResult.id)
                         FROM Result latestRatedResult
                         WHERE latestRatedResult.submission = submission
+                            AND (latestRatedResult.assessmentType IS NULL OR latestRatedResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR latestRatedResult.completionDate IS NOT NULL)
                             AND latestRatedResult.rated = TRUE
                             AND (latestRatedResult.assessmentType IS NULL
                                 OR latestRatedResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
@@ -1597,6 +1615,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         SELECT MAX(latestAutomaticResult.id)
                         FROM Result latestAutomaticResult
                         WHERE latestAutomaticResult.submission = submission
+                            AND (latestAutomaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR latestAutomaticResult.completionDate IS NOT NULL)
                             AND latestAutomaticResult.rated = TRUE
                             AND (latestAutomaticResult.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                                 OR (programmingSubmission.id IS NULL AND latestAutomaticResult.successful = TRUE))
@@ -2360,35 +2379,29 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
             WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
                 AND e.id = p.exercise.id
                 AND p.testRun = FALSE
             """)
     boolean existsParticipationByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
     /**
-     * Counts the number of unique, active students who have an initialized participation
-     * for a specific exercise and are explicitly assigned this exact exercise variant
-     * in their current exam.
-     * <p>
-     * Should be used for exam dashboard to ignore test run submissions
+     * Counts each student once per assigned exercise variant, even after re-registration.
      *
-     * @param exerciseId the exercise id we are interested in
-     * @param examId     the exam id we are interested in
-     * @return the total number of students who currently participate in given exam and in given exercise
-     *
+     * @param examId the exam whose assignments to check
+     * @return the number of initialized or finished student-exercise pairs
      */
     @Query("""
-            SELECT COUNT(DISTINCT p.student.id)
+            SELECT COUNT(DISTINCT (p.exercise.id, p.student.id))
             FROM StudentParticipation p
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
-            WHERE p.exercise.id = :exerciseId
-                AND se.exam.id = :examId
-                AND e.id = :exerciseId
+            WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
+                AND e.id = p.exercise.id
                 AND p.testRun = FALSE
-                AND(p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
+                AND (p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
                     OR p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.FINISHED)
             """)
-    long countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("examId") long examId);
-
+    long countInitializedParticipationsForExamIgnoreTestRuns(@Param("examId") long examId);
 }

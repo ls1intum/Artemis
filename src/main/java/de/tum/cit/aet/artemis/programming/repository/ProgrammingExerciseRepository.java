@@ -287,6 +287,17 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
 
+    /**
+     * @param courseId the course whose staff tokens are being cleaned up
+     * @return IDs of programming exercises directly assigned to the course, excluding exam exercises
+     */
+    @Query("""
+            SELECT e.id
+            FROM ProgrammingExercise e
+            WHERE e.course.id = :courseId
+            """)
+    List<Long> findIdsByCourseId(long courseId);
+
     @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
     List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);
 
@@ -328,6 +339,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
 
     /**
      * Fetch both participation types together, retaining submissions that have no result yet.
+     * Ignore running automatic builds in both joins so a rebuild cannot hide the previous finished result.
      *
      * @param ids the template and solution participation ids
      * @return the latest submission per participation where one exists
@@ -337,8 +349,9 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
                 r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
             FROM ProgrammingSubmission s
-                LEFT JOIN s.results r
+                LEFT JOIN s.results r ON (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR r.completionDate IS NOT NULL)
                 LEFT JOIN s.results newer ON newer.id > r.id
+                AND (newer.assessmentType IS NULL OR newer.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR newer.completionDate IS NOT NULL)
             WHERE newer.id IS NULL
                 AND s.id IN (
                     SELECT MAX(submission.id)
@@ -877,25 +890,25 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     List<ExerciseMapEntryDTO> countSubmissionsByExerciseIdsSubmittedIgnoreTestRun(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * In distinction to other exercise types, students can have multiple submissions in a programming exercise.
-     * We therefore have to check here that a submission exists, that was submitted before the due date.
-     * Should be used for exam dashboard to ignore test run submissions.
+     * Programming assessments count distinct participations with a completed assessment on a submitted build.
+     * Unlike other course exercises, the rated flag and submission date do not restrict this count.
      *
-     * @param exerciseId the exercise id we are interested in
-     * @return the number of distinct submissions belonging to the exercise id that are assessed
+     * @param exerciseIds programming exercises to include
+     * @return counts by exercise, omitting exercises with no assessments
      */
     @Query("""
-            SELECT COUNT (DISTINCT p)
+            SELECT p.exercise.id, COUNT(DISTINCT p.id)
             FROM ProgrammingExerciseStudentParticipation p
-                LEFT JOIN p.submissions s
-                LEFT JOIN s.results r
-            WHERE p.exercise.id = :exerciseId
+                JOIN p.submissions s
+                JOIN s.results r
+            WHERE p.exercise.id IN :exerciseIds
                 AND p.testRun = FALSE
-                AND r.submission.submitted = TRUE
+                AND s.submitted = TRUE
                 AND r.assessor IS NOT NULL
                 AND r.completionDate IS NOT NULL
+            GROUP BY p.exercise.id
             """)
-    long countAssessmentsByExerciseIdSubmittedIgnoreTestRunSubmissions(@Param("exerciseId") long exerciseId);
+    List<ExerciseMapEntryDTO> countSubmittedAssessmentsByExercise(@Param("exerciseIds") Set<Long> exerciseIds);
 
     @Query("""
             SELECT COUNT (DISTINCT p)
@@ -1172,7 +1185,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      *         We don't need to check for the submission date, because students cannot participate in programming exercises with manual assessment after their due date
      */
     default long countAssessmentsByExerciseIdSubmitted(long exerciseId) {
-        return countAssessmentsByExerciseIdSubmittedIgnoreTestRunSubmissions(exerciseId);
+        return countSubmittedAssessmentsByExercise(Set.of(exerciseId)).stream().mapToLong(ExerciseMapEntryDTO::value).sum();
     }
 
     /**

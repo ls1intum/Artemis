@@ -2,7 +2,7 @@
 id: server-development
 title: Server Development
 sidebar_label: Server Development
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-21
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -139,11 +139,10 @@ For detailed database guidelines, please refer to the [Database Guidelines](/dev
 * Do not deal with `File.separator` manually. Instead, use the Path.of(firstPart, secondPart, ...) method which deals with separators automatically.
 * Existing paths can easily be appended with a new folder using `existingPath.resolve(subfolder)`
 
-### Proper annotation of SQL query parameters
+### Named query parameters
 
-Query parameters for SQL must be annotated with `@Param("variable")`!
-
-Do **not** write
+Spring Data can bind a named parameter directly to a Java parameter with the same name.
+The Gradle build retains parameter names with `-parameters`. Prefer this form for new queries.
 
 ```java
 @Query("""
@@ -155,19 +154,8 @@ Do **not** write
 Optional<Result> findByIdWithEagerFeedbacks(Long resultId);
 ```
 
-but instead annotate the parameter with @Param:
-
-```java
-@Query("""
-        SELECT r
-        FROM Result r
-            LEFT JOIN FETCH r.feedbacks
-        WHERE r.id = :resultId
-        """)
-Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") Long resultId);
-```
-
-The string name inside must match the name of the variable exactly!
+Use `@Param` on all bindable parameters if their names differ from the query or the query uses parameter expressions.
+Infrastructure parameters such as `Pageable` stay unannotated. The repository architecture tests check the names of implicit bindings.
 
 ### SQL statement formatting
 

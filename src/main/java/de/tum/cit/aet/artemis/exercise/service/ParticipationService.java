@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -1341,15 +1342,17 @@ public class ParticipationService {
             buildFailed = progSubmission.isBuildFailed();
         }
 
+        // A draft manual assessment still needs the instructor's confirmation before a rebuild, even while a new build is running.
         Boolean lastResultIsManual = null;
         if (latestSubmission != null && !latestSubmission.getResults().isEmpty()) {
-            Result latestResult = latestSubmission.getResults().stream().filter(r -> r.getId() != null).max(Comparator.comparingLong(DomainObject::getId)).orElse(null);
+            Result latestResult = latestSubmission.getResults().stream().filter(r -> r.getId() != null && !r.isBuildInProgress()).max(Comparator.comparingLong(DomainObject::getId))
+                    .orElse(null);
             if (latestResult != null && latestResult.getAssessmentType() != null) {
                 lastResultIsManual = latestResult.getAssessmentType() != AssessmentType.AUTOMATIC && latestResult.getAssessmentType() != AssessmentType.AUTOMATIC_ATHENA;
             }
         }
 
-        // Newest non-Athena result of the latest submission, which the score columns describe
+        // Newest completed non-Athena result of the latest submission, which the score columns describe
         Result latestResult = submissionId != null ? resultBySubmissionId.get(submissionId) : null;
         ZonedDateTime completionDate = latestResult != null ? latestResult.getCompletionDate() : null;
         Long durationInSeconds = null;
@@ -1385,24 +1388,17 @@ public class ParticipationService {
      * @return list of {@link ParticipationNameExportDTO}, one per participation
      */
     public List<ParticipationNameExportDTO> getParticipationNamesForExport(Exercise exercise) {
-        if (exercise.isTeamMode()) {
-            return studentParticipationRepository.findWithTeamInformationByExerciseId(exercise.getId()).stream().map(p -> {
-                Team team = p.getTeam().orElse(null);
-                if (team == null) {
-                    return null;
-                }
-                List<String> studentNames = team.getStudents() != null ? team.getStudents().stream().map(User::getName).filter(Objects::nonNull).sorted().toList() : List.of();
-                return new ParticipationNameExportDTO(team.getName(), team.getShortName(), studentNames);
-            }).filter(Objects::nonNull).toList();
+        if (!exercise.isTeamMode()) {
+            return studentParticipationRepository.findStudentNamesByExerciseId(exercise.getId()).stream()
+                    .map(student -> new ParticipationNameExportDTO(student.name(), student.login(), null)).toList();
         }
-        else {
-            return studentParticipationRepository.findWithStudentByExerciseId(exercise.getId()).stream().map(p -> {
-                User student = p.getStudent().orElse(null);
-                if (student == null) {
-                    return null;
-                }
-                return new ParticipationNameExportDTO(student.getName(), student.getLogin(), null);
-            }).filter(Objects::nonNull).toList();
-        }
+
+        var rowsByParticipation = studentParticipationRepository.findTeamNamesByExerciseId(exercise.getId()).stream()
+                .collect(Collectors.groupingBy(TeamParticipationNameRowDTO::participationId));
+        return rowsByParticipation.values().stream().map(rows -> {
+            var team = rows.getFirst();
+            List<String> studentNames = rows.stream().map(TeamParticipationNameRowDTO::studentName).filter(Objects::nonNull).sorted().toList();
+            return new ParticipationNameExportDTO(team.teamName(), team.teamShortName(), studentNames);
+        }).toList();
     }
 }

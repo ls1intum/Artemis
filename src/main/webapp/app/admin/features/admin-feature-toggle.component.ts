@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
-import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons/faExternalLinkAlt';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -24,6 +24,7 @@ import {
     MODULE_FEATURE_ATLASLLM,
     MODULE_FEATURE_DEIMOS,
     MODULE_FEATURE_EXAM,
+    MODULE_FEATURE_EXAM_PDF,
     MODULE_FEATURE_FILEUPLOAD,
     MODULE_FEATURE_HYPERION,
     MODULE_FEATURE_HYPERION_EXERCISE_GENERATION,
@@ -31,6 +32,7 @@ import {
     MODULE_FEATURE_LDAP,
     MODULE_FEATURE_LECTURE,
     MODULE_FEATURE_LTI,
+    MODULE_FEATURE_METIS,
     MODULE_FEATURE_MODELING,
     MODULE_FEATURE_PASSKEY,
     MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN,
@@ -104,7 +106,7 @@ export class AdminFeatureToggleComponent implements OnInit {
     readonly moduleFeatures = signal<ModuleFeatureInfo[]>([]);
 
     /** Icons */
-    protected readonly faExternalLinkAlt = faExternalLinkAlt;
+    protected readonly faBookOpen = faBookOpen;
 
     /**
      * Tint and border for a feature card: light green when the feature is active, muted grey when it is not.
@@ -142,11 +144,13 @@ export class AdminFeatureToggleComponent implements OnInit {
         MODULE_FEATURE_LTI,
         MODULE_FEATURE_ATHENA,
         MODULE_FEATURE_APOLLON,
+        MODULE_FEATURE_EXAM_PDF,
         MODULE_FEATURE_LDAP,
         MODULE_FEATURE_SAML2,
         MODULE_FEATURE_PASSKEY,
         MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN,
         MODULE_FEATURE_THEIA,
+        MODULE_FEATURE_METIS,
     ];
 
     /** Documentation links for runtime feature toggles */
@@ -192,11 +196,13 @@ export class AdminFeatureToggleComponent implements OnInit {
         [MODULE_FEATURE_LTI]: 'https://docs.artemis.tum.de/instructor/integrations/lti-configuration',
         [MODULE_FEATURE_ATHENA]: 'https://docs.artemis.tum.de/admin/extensions-setup#athena-service',
         [MODULE_FEATURE_APOLLON]: 'https://docs.artemis.tum.de/instructor/exercises/modeling-exercise',
+        [MODULE_FEATURE_EXAM_PDF]: 'https://docs.artemis.tum.de/admin/extensions-setup#exam-pdf-renderer',
         [MODULE_FEATURE_LDAP]: 'https://docs.artemis.tum.de/admin/production-setup/security#ldap-user-synchronization',
         [MODULE_FEATURE_SAML2]: 'https://docs.artemis.tum.de/admin/saml2-login-registration',
         [MODULE_FEATURE_PASSKEY]: 'https://docs.artemis.tum.de/admin/production-setup/security#passkey-authentication',
         [MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN]: 'https://docs.artemis.tum.de/admin/production-setup/security#passkey-authentication',
         [MODULE_FEATURE_THEIA]: 'https://docs.artemis.tum.de',
+        [MODULE_FEATURE_METIS]: 'https://docs.artemis.tum.de/admin/metis',
     };
 
     ngOnInit(): void {

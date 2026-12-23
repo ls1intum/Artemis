@@ -26,7 +26,7 @@ describe('QuizScoringInfoModalComponent', () => {
     });
 
     it('should have question circle icon defined', () => {
-        expect(component.farQuestionCircle).toBeDefined();
+        expect(fixture.nativeElement.querySelector('button fa-icon')).not.toBeNull();
     });
 
     it('should be hidden by default', () => {

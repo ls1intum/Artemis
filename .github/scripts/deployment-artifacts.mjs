@@ -21,6 +21,9 @@ export function deployImages(revision, cwd = process.cwd()) {
         file,
         build: roles.map((role) => ({ image: role === 'universal' ? 'artemis' : 'artemis-' + role, args: roleBuild ? 'ARTEMIS_ROLE=' + role : '' })),
         verify: specialized ? ['artemis-core', 'artemis-buildagent'] : ['artemis'],
+        // older revisions have no exam PDF renderer
+        examPdf: /^\s*- exam-pdf\.yml$/m.test(files),
+        mathRenderer: /^\s*- math-renderer\.yml$/m.test(files),
     };
 }
 
@@ -30,7 +33,7 @@ export function sameTestServerConfiguration(first, second, cwd = process.cwd()) 
     if (first === second) return true;
     const diff = execFileSync('git', ['diff', '--name-only', first, second, '--', '.env', 'docker', 'deployment/docker'], { cwd, encoding: 'utf8' });
     const inputs =
-        /^(?:deployment\/)?docker\/(?:prepare-test-server-agent\.sh$|test-server-[^/]*\.yml|(?:artemis|mysql|nginx|postgres|redis|broker|broker-registry)\.yml|artemis\/config\/.*\.env|(?:nginx|mysql|postgres|registry)\/)/;
+        /^(?:deployment\/)?docker\/(?:prepare-test-server-agent\.sh$|test-server-[^/]*\.yml|(?:artemis|mysql|nginx|postgres|redis|broker|broker-registry|exam-pdf|math-renderer)\.yml|artemis\/config\/.*\.env|(?:nginx|mysql|postgres|registry)\/)/;
     return !diff.split('\n').some((path) => path === '.env' || inputs.test(path));
 }
 
@@ -70,6 +73,8 @@ function main() {
             'build_matrix=' + JSON.stringify({ include: target.build }),
             'server_image=' + target.verify[0],
             'role_topology=' + target.verify.includes('artemis-buildagent'),
+            'exam_pdf=' + target.examPdf,
+            'math_renderer=' + target.mathRenderer,
             '',
         ].join('\n'),
     );

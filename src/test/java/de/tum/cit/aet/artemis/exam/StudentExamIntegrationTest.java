@@ -132,6 +132,7 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionVersionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
@@ -230,6 +231,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
+
+    @Autowired
+    private SubmissionService submissionService;
 
     @Autowired
     private GradingScaleRepository gradingScaleRepository;
@@ -639,13 +643,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetStudentExamsForExam_asInstructor() throws Exception {
-        // measured baseline is 8 queries (auth + access checks including the user_course_role membership check + findByExamIdWithSessions);
-        // guards against an accidental N+1 regression (e.g. touching a lazy association per element) creeping into the DTO factory
+        var summaries = assertThatDb(() -> studentExamRepository.findStudentExamSummariesByExamId(exam1.getId())).hasBeenCalledTimes(1);
+        assertThat(summaries).filteredOn(dto -> dto.id() == studentExam1.getId()).singleElement().satisfies(dto -> {
+            assertThat(dto.workingTime()).isEqualTo(studentExam1.getWorkingTime());
+            assertThat(dto.testRun()).isFalse();
+        });
         List<StudentExamDTO> studentExams = assertThatDb(
                 () -> request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams", HttpStatus.OK, StudentExamDTO.class))
                 .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
         assertThat(studentExams).hasSize(2);
-        // the nested exam/user are intentionally omitted for this endpoint (see StudentExamDTO#of)
         assertThat(studentExams).allSatisfy(dto -> {
             assertThat(dto.exam()).isNull();
             assertThat(dto.user()).isNull();
@@ -1998,6 +2004,42 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 }
             }
         }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testAutomaticExamFeedbackPreservesResultCreatedAfterSubmissionWasLoaded() throws Exception {
+        var studentExam = prepareStudentExamsForConduction(false, true, 1).getFirst();
+        var participation = studentParticipationRepository
+                .findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getUser().getId(), studentExam.getExercises()).stream()
+                .filter(candidate -> candidate.getExercise() instanceof TextExercise).findFirst().orElseThrow();
+        var submission = participation.findLatestSubmission().orElseThrow();
+        assertThat(submission.getResults()).isEmpty();
+        assertThat(submission.isSubmitted()).isFalse();
+
+        // The tutor commits after the exam assessment loaded the submission.
+        var tutorResult = new Result();
+        tutorResult.setSubmission(submission);
+        tutorResult.setExerciseId(participation.getExercise().getId());
+        tutorResult.setCorrectionRound(0);
+        tutorResult.setAssessmentType(AssessmentType.MANUAL);
+        long tutorResultId = resultRepository.save(tutorResult).getId();
+
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        submissionService.addResultWithFeedbackByCorrectionRound(participation, instructor, 0D, "Empty submission", 0);
+        var submissionAfterOccupiedRound = submissionRepository.findByIdWithResultsElseThrow(submission.getId());
+        assertThat(submissionAfterOccupiedRound.isSubmitted()).isTrue();
+        assertThat(submissionAfterOccupiedRound.getResults()).extracting(Result::getId).containsExactly(tutorResultId);
+
+        submissionService.addResultWithFeedbackByCorrectionRound(participation, instructor, 0D, "Empty submission", 1);
+
+        var storedSubmission = submissionRepository.findByIdWithResultsElseThrow(submission.getId());
+        assertThat(storedSubmission.isSubmitted()).isTrue();
+        assertThat(storedSubmission.getResults()).hasSize(2);
+        assertThat(storedSubmission.getResultForCorrectionRound(0).getId()).isEqualTo(tutorResultId);
+        var automaticResult = resultRepository.findByIdWithEagerFeedbacks(storedSubmission.getResultForCorrectionRound(1).getId()).orElseThrow();
+        assertThat(automaticResult.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
+        assertThat(automaticResult.getFeedbacks()).extracting(Feedback::getDetailText).containsExactly("Empty submission");
     }
 
     @Test
@@ -4577,6 +4619,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamsForCoursePerUser_success() throws Exception {
         examUtilService.addStudentExamForPracticeExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        var attempts = assertThatDb(() -> studentExamRepository.findPracticeAttempts(student1.getId(), course1.getId())).hasBeenCalledTimes(1);
+        assertThat(attempts).extracting(StudentExamDTO.PracticeAttemptDTO::id)
+                .containsExactlyInAnyOrderElementsOf(studentExamListReceived.stream().map(StudentExamDTO::id).toList());
         assertThat(studentExamListReceived).hasSizeGreaterThanOrEqualTo(2);
         assertThat(studentExamListReceived).extracting(StudentExamDTO::id).contains(studentExamForPracticeExam1.getId(), studentExamForPracticeExam2.getId());
         // the client reads exam.id/.course.id (setAccessRightsForCourse) and exam.workingTime/.practiceExam (working-time display)

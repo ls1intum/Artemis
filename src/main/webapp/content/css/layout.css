@@ -131,6 +131,229 @@
     padding: 1rem;
 }
 
+/*
+ * A form with sections: `form-page` holds the section navigation (`jhi-form-section-navigation`) and, beside it, the content, which
+ * still is what scrolls. The navigation and every section are panels of their own on the background of the page, one divider apart.
+ * Where the page is narrow, the navigation is a button above the content. The query is on the page, not the viewport, so it follows
+ * the room beside the sidebar of the shell. A container cannot style itself, so only `form-page` and the elements in it can use it.
+ */
+.page-scroll-layout:has(.form-page) {
+    gap: var(--spacing-divider);
+    background: var(--body-bg);
+    container: form-page / inline-size;
+}
+
+.form-page {
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--spacing-divider);
+    min-height: 0;
+}
+
+/* A grid, because the items of a flexbox column would shrink instead of making the content scroll. */
+.form-page .page-scroll-layout__content {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--spacing-divider);
+    min-width: 0;
+    padding: 0;
+
+    /* The sections that are cut off where the content scrolls have the same corners there. */
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+/* A panel between the sections that has no title of its own, such as a message. It looks like a section (`jhi-form-section`). */
+.form-page-panel {
+    padding: 20px;
+    background: var(--module-bg);
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+/* Folds that follow each other are as far apart as the sections. The view encapsulation does not match two hosts side by side. */
+jhi-form-fold + jhi-form-fold {
+    margin-top: var(--spacing-divider);
+}
+
+/* No other field of a form has a mark while it is valid, so the points do without the green bar of `base.css`. The red one of an invalid value stays. */
+.form-page jhi-points-input.ng-valid[required] {
+    border-left: 0;
+}
+
+/*
+ * One look for everything in a form: controls are 32px high, corners have the radius of the kit, and below the title of the page there
+ * are three text styles: the heading of a section (18px, semibold), the label (14px, medium) and the text (14px). Many parts belong to
+ * components that dialogs, lectures and other pages use as well, in their own sizes, so the rules are here and not in each of them.
+ * The editors for Markdown and for diagrams, and what they render, are content and keep their own look.
+ * The heights are minimums, so that nothing is cut when a text wraps.
+ */
+.page-scroll-layout:has(.form-page) {
+    font-size: 0.875rem;
+}
+
+/* The bars above and below a form take the controls of the form. Less padding keeps them at `--title-bar-height`. */
+:root:has(.form-page) {
+    --title-bar-content-height: 32px;
+    --title-bar-padding-block: 4px;
+}
+
+.form-page
+    :is(
+        .tumaet-ui-input,
+        .tumaet-ui-input-number-input,
+        .tumaet-ui-input-group-addon,
+        .tumaet-ui-date-picker-input,
+        .tumaet-ui-select-trigger,
+        .tumaet-ui-multi-select-trigger,
+        .tumaet-ui-autocomplete-container
+    ) {
+    min-height: 32px;
+    padding-block: 5px;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.form-page .tumaet-ui-autocomplete-input {
+    font-size: inherit;
+    line-height: inherit;
+}
+
+.form-page .tumaet-ui-btn:not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+    min-height: 32px;
+    padding-block: 5px;
+    line-height: 20px;
+}
+
+.form-page .tumaet-ui-select-button-option {
+    min-height: 32px;
+    padding: 5px 12px;
+    line-height: 20px;
+}
+
+/* Labels: buttons, segmented controls, tags, the heads of tables and what a component marks as important. */
+:is(.form-page, .page-bottom-bar)
+    :is(.tumaet-ui-btn, .tumaet-ui-select-button-option, tumaet-ui-tag, tumaet-ui-tag > span):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *),
+:root:has(.form-page) .title-bar-controls :is(.tumaet-ui-btn, .tumaet-ui-select-button-option),
+.form-page :is(th:not(.font-normal), strong, .font-medium, .font-semibold, .font-bold):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.form-page .tumaet-ui-message-text,
+.form-page :is(small, .text-xs):not(jhi-markdown-editor-monaco *),
+.page-bottom-bar .tumaet-ui-input {
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.form-page jhi-competency-selection .rounded {
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+/* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox or around it is an option and keeps the style of the text, as do the labels inside the editors. */
+.form-page
+    :is(label, legend, .form-field-label):not(
+        :is(tumaet-ui-checkbox, tumaet-ui-radio-button) + label,
+        label:has(tumaet-ui-checkbox, tumaet-ui-radio-button),
+        jhi-markdown-editor-monaco *,
+        jhi-modeling-editor *
+    ) {
+    margin-bottom: 4px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 20px;
+    vertical-align: top;
+}
+
+/* The wrapper that covers a feature that is switched off is as wide as its content. The fields in it take the whole width, like the others. */
+.form-page jhi-feature-overlay > .inline-block {
+    display: block;
+}
+
+/* The form field of the kit has a gap of 6px below its label. */
+.form-page .tumaet-ui-form-field-label.tumaet-ui-form-field-label {
+    margin-bottom: -2px;
+}
+
+/*
+ * Related fields of a form side by side. Every child is a field, or takes `display: contents` or `col-span-full`. A row has two fields, with
+ * `form-fields-3` up to three where the page has the room. The fields of the General section are three to a row when
+ * the name of a channel is one of them. The queries are on the page, as for the section navigation, and a narrow page has one field per row.
+ */
+.form-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px 20px;
+    align-items: start;
+}
+
+@container form-page (min-width: 40rem) {
+    .form-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container form-page (min-width: 66rem) {
+    .form-fields:where(.form-fields-3, :has(.channel-name-field:not([hidden]))) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Safari on phones zooms into the page when a field with a smaller font gets the focus. That includes the message to the students in the footer. */
+@container form-page (max-width: 40rem) {
+    .form-page
+        :is(
+            .tumaet-ui-input,
+            .tumaet-ui-input-number-input,
+            .tumaet-ui-input-group-addon,
+            .tumaet-ui-date-picker-input,
+            .tumaet-ui-select-trigger,
+            .tumaet-ui-multi-select-trigger,
+            .tumaet-ui-autocomplete-container
+        ),
+    .page-bottom-bar .tumaet-ui-input {
+        font-size: 1rem;
+    }
+}
+
+@container form-page (max-width: 40rem) {
+    .form-page-panel {
+        padding-inline: 14px;
+    }
+}
+
+@container form-page (max-width: 56rem) {
+    .form-page {
+        flex-direction: column;
+    }
+
+    /* Its height, not its width, is what the column distributes, and outside of a card it is the height of the sections. */
+    .form-page .page-scroll-layout__content {
+        flex-basis: auto;
+    }
+}
+
+/*
+ * The title bar of an exam lets its actions wrap. Above a form it stays on one line like the one of a course: the title of the
+ * exam, which can shrink anyway, and the title of the page (the `div`) are cut with an ellipsis instead. The button that opens the
+ * sidebar and the chevron keep their size.
+ */
+.exam-management-layout:has(.form-page) .title-bar-actions-wrapper {
+    flex-wrap: nowrap;
+}
+
+.exam-management-layout:has(.form-page) .exam-management-title-wrapper > div {
+    flex-shrink: 1;
+}
+
+/* A phone has no room for both titles beside the controls. The breadcrumbs above the bar name the exam and link to it. */
+@container title-bar (max-width: 30rem) {
+    .exam-management-layout:has(.form-page) .exam-management-title-wrapper > :is(h5, fa-icon) {
+        display: none;
+    }
+}
+
 .scrollable-content:has(.page-scroll-layout) {
     position: relative;
     overflow: hidden;
@@ -163,6 +386,12 @@
     box-shadow: inset 0 1px 0 var(--border-color);
     white-space: nowrap;
     container: page-bottom-bar / inline-size;
+}
+
+/* Below a form with sections the bar is a panel of its own, one divider apart, so it needs no line on top. */
+.page-scroll-layout:has(.form-page) .page-bottom-bar {
+    border-radius: var(--tumaet-ui-radius-md);
+    box-shadow: none;
 }
 
 /* The label of the switch button is a plain button title, so it is reached through its class. */

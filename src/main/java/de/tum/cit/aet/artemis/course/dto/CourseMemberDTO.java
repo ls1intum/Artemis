@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 
 /**
  * A privacy-safe course member response.
@@ -35,14 +36,10 @@ public record CourseMemberDTO(long id, @Nullable String login, @Nullable String 
                 user.isInternal());
     }
 
-    /**
-     * Maps a user after the existing course-member sanitization has been applied.
-     *
-     * @param user the sanitized user
-     * @return the course member response
-     */
-    public static CourseMemberDTO of(User user) {
-        return new CourseMemberDTO(user.getId(), user.getLogin(), user.getName(), user.getFirstName(), user.getLastName(), user.getEmail(), user.getVisibleRegistrationNumber(),
-                user.getImageUrl(), user.getActivated(), user.isInternal());
+    /** Builds a member list entry from the authorized role query, including the registration number. */
+    public CourseMemberDTO(long id, String login, @Nullable String firstName, @Nullable String lastName, @Nullable String email, @Nullable String registrationNumber,
+            @Nullable String imageUrl, boolean activated, boolean internal) {
+        this(id, login, User.displayName(firstName, lastName, login), firstName, lastName, email, registrationNumber, ServedFileUrl.profilePicture(id, imageUrl), activated,
+                internal);
     }
 }

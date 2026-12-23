@@ -1,0 +1,65 @@
+:host {
+    display: block;
+}
+
+:host([hidden]) {
+    display: none;
+}
+
+.form-fold {
+    --tumaet-ui-accordion-header-padding: 0 12px;
+    --tumaet-ui-accordion-content-padding: 4px 12px 16px 36px;
+    --tumaet-ui-accordion-icon-size: 12px;
+
+    border: 0;
+    border-radius: var(--tumaet-ui-radius-md);
+    background: var(--hover-slightly-darker-body-bg);
+    color: var(--body-color);
+    font-size: 0.875rem;
+}
+
+.form-fold-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.form-fold-title {
+    font-weight: 500;
+}
+
+.form-fold-summary {
+    min-width: 0;
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The kit shows the arrow at the end of the header. A fold shows it in front of the title, because the summary is at the end. */
+.form-fold ::ng-deep .tumaet-ui-accordion-header {
+    flex-direction: row-reverse;
+    gap: 12px;
+    min-height: 40px;
+}
+
+.form-fold ::ng-deep .tumaet-ui-accordion-header-label {
+    flex: 1;
+}
+
+.form-fold ::ng-deep .tumaet-ui-accordion-icon {
+    width: 12px;
+    text-align: center;
+    transform: rotate(-90deg);
+}
+
+.form-fold[data-expanded='true'] ::ng-deep .tumaet-ui-accordion-icon {
+    transform: none;
+}
+
+@container form-page (max-width: 40rem) {
+    .form-fold {
+        --tumaet-ui-accordion-content-padding: 4px 12px 16px;
+    }
+}

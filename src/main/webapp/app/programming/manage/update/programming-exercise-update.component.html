@@ -1,132 +1,180 @@
-<form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="allowEnter($event)">
-    <div class="page-scroll-layout__content" cdkScrollable>
-        <div class="flex items-center gap-2">
-            @if (!importing() && !programmingExercise.id) {
-                <h2 id="jhi-programming-exercise-heading-create" jhiTranslate="artemisApp.programmingExercise.home.createLabel"></h2>
-            } @else if (!isImportFromExistingExercise && programmingExercise.id) {
-                <h2 id="jhi-programming-exercise-heading-edit" jhiTranslate="artemisApp.programmingExercise.home.editLabel"></h2>
-            } @else if (importing()) {
-                <h2 id="jhi-programming-exercise-heading-import" jhiTranslate="artemisApp.programmingExercise.home.importLabel"></h2>
-            }
-            <jhi-documentation-button [type]="documentationType" />
-        </div>
-        <tumaet-ui-confirm-dialog key="hyperionSettingsReloadConfirmation" />
-        @if (generationSaveBlocked()) {
-            <div role="status" class="my-4 flex flex-wrap items-center gap-2" data-testid="hyperion-settings-save-blocked">
-                @if (generationActivity.statusLoadFailed()) {
-                    <span jhiTranslate="artemisApp.hyperion.generation.run.statusUnavailable"></span>
-                    <button type="button" tumAetUiButton variant="outlined" (click)="generationActivity.retryStatus()" data-testid="hyperion-settings-retry-status">
-                        <span jhiTranslate="artemisApp.hyperion.generationActivity.retryStatus"></span>
-                    </button>
-                } @else if (generationRefreshRequired()) {
-                    <span jhiTranslate="artemisApp.hyperion.generationActivity.settingsContentNotValidated"></span>
-                    <button type="button" tumAetUiButton variant="outlined" (click)="reloadSavedSettings()" data-testid="hyperion-settings-reload-saved">
-                        <span jhiTranslate="artemisApp.hyperion.generationActivity.reloadSavedExercise"></span>
-                    </button>
-                } @else {
-                    <span jhiTranslate="artemisApp.hyperion.generationActivity.checkingStatus"></span>
-                }
-            </div>
+<div *titleBarTitle class="flex items-center gap-1">
+    @switch (formType) {
+        @case ('import') {
+            <h5 id="jhi-programming-exercise-heading-import" class="m-0 truncate" jhiTranslate="artemisApp.programmingExercise.home.importLabel"></h5>
         }
-        <jhi-form-status-bar [formStatusSections]="formStatusSections()" />
-        <jhi-exercise-group-timeline-lock #variantLock [exercise]="programmingExercise" [courseId]="courseId()" (exerciseChange)="programmingExercise = $event" />
-        <div class="update-programming-exercise">
+        @case ('edit') {
+            <h5 id="jhi-programming-exercise-heading-edit" class="m-0 truncate" jhiTranslate="artemisApp.programmingExercise.home.editLabel"></h5>
+        }
+        @default {
+            <h5 id="jhi-programming-exercise-heading-create" class="m-0 truncate" jhiTranslate="artemisApp.programmingExercise.home.createLabel"></h5>
+        }
+    }
+    <jhi-documentation-button [type]="documentationType" />
+</div>
+<div *titleBarActions class="flex items-center gap-2">
+    @if (formType === 'edit') {
+        <jhi-create-variant-with-ai-button
+            styleClass="flex-row! items-center! [&>tumaet-ui-button]:h-(--title-bar-content-height)"
+            [collapsibleLabel]="true"
+            [exercise]="programmingExercise"
+            [disabledReason]="editForm.dirty || variantSourceHasUnsavedChanges || isSaving() ? 'artemisApp.hyperion.generation.blocker.saveBeforeVariant' : undefined"
+        />
+    }
+    @if (formType !== 'import') {
+        <jhi-editor-mode-switch
+            [simple]="isSimpleMode()"
+            [disabledReason]="auxiliaryRepositoriesValid() ? undefined : 'artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode'"
+            (simpleChange)="selectMode($event)"
+        />
+    }
+</div>
+<form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="allowEnter($event)">
+    <div class="form-page">
+        <jhi-form-section-navigation [sections]="getFormSections()" />
+        <div class="page-scroll-layout__content" cdkScrollable>
+            <!-- This dialog and the one of the lock below open in an overlay. Their hosts are hidden, because an empty box would add a gap above the first section. -->
+            <tumaet-ui-confirm-dialog class="hidden" key="hyperionSettingsReloadConfirmation" />
+            @if (generationSaveBlocked()) {
+                <div role="status" class="form-page-panel flex flex-wrap items-center gap-2" data-testid="hyperion-settings-save-blocked">
+                    @if (generationActivity.statusLoadFailed()) {
+                        <span jhiTranslate="artemisApp.hyperion.generation.run.statusUnavailable"></span>
+                        <button
+                            type="button"
+                            tumAetUiButton
+                            size="small"
+                            variant="outlined"
+                            (click)="generationActivity.retryStatus()"
+                            data-testid="hyperion-settings-retry-status"
+                        >
+                            <span jhiTranslate="artemisApp.hyperion.generationActivity.retryStatus"></span>
+                        </button>
+                    } @else if (generationRefreshRequired()) {
+                        <span jhiTranslate="artemisApp.hyperion.generationActivity.settingsContentNotValidated"></span>
+                        <button type="button" tumAetUiButton size="small" variant="outlined" (click)="reloadSavedSettings()" data-testid="hyperion-settings-reload-saved">
+                            <span jhiTranslate="artemisApp.hyperion.generationActivity.reloadSavedExercise"></span>
+                        </button>
+                    } @else {
+                        <span jhiTranslate="artemisApp.hyperion.generationActivity.checkingStatus"></span>
+                    }
+                </div>
+            }
+            <jhi-exercise-group-timeline-lock
+                class="hidden"
+                #variantLock
+                [exercise]="programmingExercise"
+                [courseId]="courseId()"
+                (exerciseChange)="programmingExercise = $event"
+            />
             <jhi-programming-exercise-info
-                [programmingExercise]="programmingExercise"
+                [(programmingExercise)]="programmingExercise"
+                [difficulty]="programmingExercise.difficulty"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isExamMode]="isExamMode()"
                 [isImport]="importing()"
-                [importOptions]="importOptions"
                 [isSimpleMode]="isSimpleMode()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
                 [courseId]="courseId()"
-                [(isAuxiliaryRepositoryInputValid)]="isAuxiliaryRepositoryInputValid"
+                [(isShortNameFieldValid)]="shortNameValid"
             />
-            <hr class="mb-12" />
-            @if (!isSimpleMode()) {
-                <!-- The mode section would only contain the difficulty in the simple mode,
-                in the simple mode the difficulty will be part of the general section -->
-                <jhi-programming-exercise-mode
-                    [onlineIdeAvailable]="onlineIdeAvailable()"
-                    [programmingExercise]="programmingExercise"
-                    [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
-                    [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                    (triggerValidation)="calculateFormStatusSections()"
-                />
-                <hr class="mb-12" />
-            }
-            <jhi-programming-exercise-language
-                [isImport]="importing()"
-                [(programmingExercise)]="programmingExercise"
-                [allowOnlineIde]="!isExamMode() && !!programmingExercise.allowOnlineIde"
-                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
-                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-            />
-            <hr class="mb-12" />
-            @if (!isSimpleMode()) {
-                <jhi-programming-exercise-version-control [programmingExercise]="programmingExercise" [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()" />
-                <hr class="mb-12" />
-            }
-            <!-- Shown in the advanced mode, collapsed until a window is wanted. The simple mode shows it only for a window that a date change there invalidated, which blocks saving -->
-            @if (isBuildTimeWindowDisplayed()) {
-                <jhi-programming-exercise-build-time-window
-                    [programmingExercise]="programmingExercise"
-                    [buildTimeWindow]="programmingExercise.buildConfig?.advancedSettings?.buildTimeWindow"
-                    [error]="getBuildTimeWindowError()"
-                />
-                <hr class="mb-12" />
-            }
             <jhi-programming-exercise-problem
+                [problemStatementLoaded]="problemStatementLoaded()"
+                [startsWithTemplate]="formType === 'create'"
                 [editingLocked]="generationEditingLocked()"
-                [beforeStatementSave]="generationExerciseId() !== undefined ? beforeStatementSave : undefined"
                 [programmingExercise]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                (problemStatementChange)="calculateFormStatusSections()"
-                (problemStatementSaved)="onCanonicalStatementSaved($event)"
                 (programmingExerciseChange)="programmingExercise = $event"
             />
-            <hr class="mb-12" />
+            <jhi-programming-exercise-language
+                [isImport]="importing()"
+                [aiRequestRunning]="!!exerciseProblemComponent()?.isAiRequestRunning()"
+                [(programmingExercise)]="programmingExercise"
+                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
+                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+            />
+            <jhi-programming-exercise-build
+                [programmingExercise]="programmingExercise"
+                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
+                [importOptions]="importOptions"
+                [isImport]="importing()"
+                [isSimpleMode]="isSimpleMode()"
+                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+                [shortNameValid]="shortNameValid()"
+                [displayedSettings]="getDisplayedBuildSettings()"
+                [repositoriesInvalid]="areRepositoriesInvalid()"
+                [buildTimeWindowError]="getBuildTimeWindowError()"
+                [showBuildTimeWindow]="isBuildTimeWindowDisplayed()"
+                [showSandbox]="sandboxCardAvailable()"
+            />
+            <jhi-programming-exercise-participation
+                [programmingExercise]="programmingExercise"
+                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
+                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+                [onlineIdeAvailable]="onlineIdeAvailable()"
+                [programmingLanguage]="programmingExercise.programmingLanguage"
+                [projectType]="programmingExercise.projectType"
+            />
+            @if (!isExamMode()) {
+                <jhi-form-section titleKey="artemisApp.exercise.form.sections.schedule">
+                    @if (variantLock.locked()) {
+                        <jhi-exercise-group-date-notice class="mb-4" (editGroupDates)="variantLock.openModal()" />
+                    }
+                    <ng-container [ngTemplateOutlet]="schedule" />
+                </jhi-form-section>
+            }
             <jhi-programming-exercise-grading
                 [scoreAccuracy]="scoreAccuracy"
                 [originalExercise]="isEdit ? backupExercise : undefined"
-                class="form-step"
                 [programmingExercise]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [importOptions]="importOptions"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                [exercisePartOfExerciseGroup]="variantLock.locked()"
-                (editGroupDates)="variantLock.openModal()"
+                [plagiarismEnabled]="plagiarismEnabled()"
+                [staticCodeAnalysisEnabled]="!!programmingExercise.staticCodeAnalysisEnabled"
+                [assessmentType]="programmingExercise.assessmentType"
+                [dueDate]="programmingExercise.dueDate"
                 [editable]="!isSaving()"
                 (criteriaGenerated)="editForm.form.markAsDirty()"
-            />
-            @if (isEditFieldDisplayedRecord().plagiarismControl && !isExamMode()) {
-                <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
-                    <jhi-exercise-update-plagiarism [(exercise)]="programmingExercise" />
-                </jhi-feature-overlay>
-            }
-            @if (programmingExercise.id && !importing()) {
-                <div class="mb-4 flex flex-wrap items-start gap-2" data-testid="programming-settings-ai-actions">
-                    <jhi-create-variant-with-ai-button
-                        [exercise]="programmingExercise"
-                        [disabledReason]="editForm.dirty || variantSourceHasUnsavedChanges || isSaving() ? 'artemisApp.hyperion.generation.blocker.saveBeforeVariant' : undefined"
-                    />
-                </div>
+            >
+                @if (isExamMode()) {
+                    <ng-container [ngTemplateOutlet]="schedule" />
+                }
+            </jhi-programming-exercise-grading>
+            @if (isMetisSectionDisplayed()) {
+                <jhi-metis-exercise-settings [exercise]="programmingExercise" [courseId]="courseId()" />
             }
         </div>
     </div>
     <jhi-form-footer
+        [sections]="getFormSections()"
         [isCreation]="!programmingExercise.id"
         [isImport]="importing()"
         [isSaving]="isSaving()"
-        [isDisabled]="generationFullSaveBlocked()"
+        [isDisabled]="saveBlocked()"
         [(notificationText)]="notificationText"
-        [isSimpleMode]="isSimpleMode()"
-        [switchEditMode]="importing() ? undefined : switchEditMode"
-        [areAuxiliaryRepositoriesValid]="isAuxiliaryRepositoryInputValid()"
         [invalidReasons]="getInvalidReasons()"
         [revalidate]="revalidate"
         (save)="save()"
         (onCancel)="previousState()"
     />
 </form>
+<!-- The dates and what depends on them. Exams have no section for it. -->
+<ng-template #schedule>
+    <jhi-programming-exercise-timeline
+        [isExamMode]="isExamMode()"
+        [exampleSolutionPublicationDateSet]="!!programmingExercise.exampleSolutionPublicationDate || !!programmingExercise.exerciseGroup?.exam?.exampleSolutionPublicationDate"
+        [isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord]="isEditFieldDisplayedRecord()"
+        [exercise]="programmingExercise"
+        [exercisePartOfExerciseGroup]="variantLock.locked()"
+        (timelineStatus)="timelineStatus.set($event)"
+        [(releaseDate)]="programmingExercise.releaseDate"
+        [(startDate)]="programmingExercise.startDate"
+        [(dueDate)]="programmingExercise.dueDate"
+        [(buildAndTestStudentSubmissionsAfterDueDate)]="programmingExercise.buildAndTestStudentSubmissionsAfterDueDate"
+        [(assessmentDueDate)]="programmingExercise.assessmentDueDate"
+        [(exampleSolutionPublicationDate)]="programmingExercise.exampleSolutionPublicationDate"
+        [(assessmentType)]="programmingExercise.assessmentType"
+        [(releaseTestsWithExampleSolution)]="programmingExercise.releaseTestsWithExampleSolution"
+    />
+</ng-template>

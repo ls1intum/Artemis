@@ -47,6 +47,51 @@ env:
   java: 25
 
 jobs:
+  # Fork PRs build and test the image without publishing it. E2E and test servers use the image of the exact commit.
+  exam-pdf:
+    name: Build Exam PDF Renderer
+    uses: ./.github/workflows/ci-exam-pdf.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
+      aliases: true
+
+  math-renderer:
+    name: Build Math Renderer
+    uses: ./.github/workflows/ci-math-renderer.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
+      aliases: true
+
+  plantuml:
+    name: Build PlantUML Renderer
+    uses: ./.github/workflows/ci-plantuml.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
+      aliases: true
+
+  jplag:
+    name: Build JPlag Worker
+    uses: ./.github/workflows/ci-jplag.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
+      aliases: true
+
   build-war:
     name: Build .war artifact
     runs-on: ubuntu-latest
@@ -387,7 +432,7 @@ jobs:
   # every-PR build, which is the same reason the upload was split out in the first place.
   upload-release:
     name: Upload Release Artifact
-    needs: build-war
+    needs: [build-war, jplag]
     if: ${{ inputs.is_release }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -406,6 +451,11 @@ jobs:
         with:
           name: Artemis-role-wars
           path: build/role-wars
+      - name: Download the JPlag engine distribution
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: artemis-jplag
+          path: build/jplag
       - name: Collect release assets
         # Route the tag through env to keep it out of shell-injection paths.
         env:
@@ -418,6 +468,8 @@ jobs:
           fi
           mkdir -p /tmp/release /tmp/sbom
           mv "build/libs/Artemis-${RELEASE_TAG}.war" /tmp/release/Artemis.war
+          # The JPlag engine is not part of any WAR. A core with the Local provider starts it from this archive.
+          mv build/jplag/artemis-jplag.zip /tmp/release/artemis-jplag.zip
 
           # Publish the SBOMs that are already inside the WAR (gradle/sbom.gradle copies them to
           # build/resources/main/sbom, which a WAR maps to WEB-INF/classes/sbom) rather than
@@ -455,7 +507,7 @@ jobs:
             test -s "/tmp/release/artemis-${role}-sbom.cdx.json"
           done
           cd /tmp/release
-          sha256sum Artemis*.war artemis-*-sbom.cdx.json > SHA256SUMS
+          sha256sum Artemis*.war artemis-jplag.zip artemis-*-sbom.cdx.json > SHA256SUMS
           cat SHA256SUMS
       # The WAR goes up FIRST, on its own. `upload-release` runs on `release: published`, so the
       # release is already public by the time this job starts; if provenance or SBOM work fails
@@ -465,7 +517,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: gh release upload "$RELEASE_TAG" /tmp/release/Artemis*.war --clobber --repo "${GITHUB_REPOSITORY}"
+        run: gh release upload "$RELEASE_TAG" /tmp/release/Artemis*.war /tmp/release/artemis-jplag.zip --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Attest build provenance
         id: release-provenance
@@ -882,3 +934,48 @@ jobs:
         # verify whatever digest the pull resolved to, which for a node-level pull is the
         # per-architecture manifest, and an index-only signature would not apply to it.
         run: cosign sign --yes --recursive "${IMAGE}@${DIGEST}"
+
+  apollon:
+    name: Build and test the private Apollon converter
+    if: ${{ !inputs.is_pr || inputs.build_pr_image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit_sha }}
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: ${{ !inputs.is_pr || inputs.is_internal_pr }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ghcr.io/ls1intum/artemis-apollon
+          labels: org.opencontainers.image.revision=${{ inputs.commit_sha }}
+          tags: |
+            type=raw,value=sha-${{ inputs.commit_sha }}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+            type=ref,event=branch
+            type=ref,event=pr
+      - name: Test and build both Linux architectures
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/apollon
+          platforms: linux/amd64,linux/arm64
+          push: ${{ !inputs.is_pr || inputs.is_internal_pr }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=apollon
+          cache-to: type=gha,scope=apollon,mode=max

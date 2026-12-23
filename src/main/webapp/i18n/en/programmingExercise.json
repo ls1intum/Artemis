@@ -25,9 +25,7 @@
                 "editLabel": "Edit Programming Exercise",
                 "importLabel": "Import Programming Exercise",
                 "linkLabel": "Link new Programming Exercise",
-                "switchToSimpleMode": "Switch to simple mode",
                 "simpleModeTooltip": "The simple mode reduces the view to configuration options that are needed for a basic exercise. Changes made in the advanced mode will be saved.",
-                "switchToAdvancedMode": "Switch to advanced mode",
                 "advancedModeTooltip": "The advanced mode offers extended configuration options."
             },
             "problemStatementGlobalRefinementRequest": {
@@ -96,45 +94,13 @@
                 "GccNotSupportedForC": "The project type is not yet supported for the import from file."
             },
             "wizardMode": {
-                "steps": {
-                    "generalInfoStepTitle": "Information",
-                    "difficultyStepTitle": "Mode",
-                    "buildPlansTitle": "Build Plans",
-                    "languageStepTitle": "Language",
-                    "gradingStepTitle": "Grading",
-                    "problemStepTitle": "Problem",
-                    "infrastructureStepTitle": "Infrastructure"
-                },
                 "detailedSteps": {
                     "generalInfoStepTitle": "General",
-                    "generalInfoStepMessage": "Input essential information that forms the foundation of your programming exercise",
                     "difficultyStepTitle": "Mode",
-                    "buildPlansTitle": "Build Plans",
-                    "difficultyStepMessage": "Configure the settings related to the execution and collaboration aspects of the programming exercise",
                     "languageStepTitle": "Language",
-                    "languageStepMessage": "Configure the specific details related to the programming language and build mechanism used in the exercise",
-                    "versionControlTitle": "Version Control",
-                    "versionControlMessage": "Decide which version control features should be available.",
-                    "versionControlDocumentationLink": "For more information, please refer to the <a target=\"_blank\" href=\"https://docs.artemis.tum.de/instructor/exercises/programming-exercise/create-an-exercise\">documentation</a> on the topic of exercise creation.",
                     "problemStepTitle": "Problem",
                     "problemStepMessage": "Create a comprehensive problem statement for the new exercise, including detailed tasks that clearly outline the required actions and expectations for students.",
-                    "gradingStepTitle": "Grading",
-                    "gradingStepMessage": "Specify how this exercise is graded and how its outcome contributes to the overall course score."
-                },
-                "gradingLabels": {
-                    "points": "There is a total of {maxPoints} points to achieve in this {exerciseType}.",
-                    "noBonus": "There is no bonus to achieve.",
-                    "bonus": "{bonusPoints} bonus points can be achieved.",
-                    "assessment": "This exercise will be assessed {assessmentType}.",
-                    "lockedSubmission": "The repositories will be locked after {submissionLimit} submissions.",
-                    "penaltySubmission": "There will be a penalty of {exceedingPenalty} points for every submission after {submissionLimit} submissions.",
-                    "unrestrictedSubmission": "There is no limit for the amount of allowed submissions.",
-                    "staticAnalysisEnabled": "Static code analysis is enabled for this exercise and there is a maximum penalty of {maxPenalty} points from static code analysis.",
-                    "staticAnalysisDisabled": "Static code analysis is disabled for this exercise.",
-                    "normalExercise": "exercise",
-                    "bonusExercise": "bonus exercise",
-                    "assessmentAutomatic": "automatically",
-                    "assessmentSemiautomatic": "semi-automatically"
+                    "gradingStepTitle": "Grading"
                 }
             },
             "noReleaseDateWarning": "You have not defined a release date for this exercise, this means that it will be immediately published and made visible to the students. But they can only participate after the currently defined start date.",
@@ -150,9 +116,11 @@
             "templateBuildPlanId": "Template Build Plan Id",
             "solutionBuildPlanId": "Solution Build Plan Id",
             "repositories": "Repositories",
+            "repositoryCount": "{{ count }} repositories",
             "buildplans": "Build Plans",
             "buildplan": "Build Plan",
             "buildConfiguration": "Build Configuration",
+            "activeExerciseBuildWarning": "This exercise is in progress. Changing the build settings now may affect students’ scores, especially if builds are still running.",
             "buildPlanEditor": "Build Plan Editor",
             "buildPlanConfiguration": {
                 "saved": "The build plan configuration was saved successfully. The template and solution builds were triggered.",
@@ -171,6 +139,45 @@
                 "branchRegexTooLong": "The branch regex is too long. The maximum allowed length is 128 characters.",
                 "branchRegexInvalid": "The branch regex is not a valid regular expression.",
                 "branchRegexNotSupported": "The branch regex uses syntax that is not supported. Use literal characters, classes such as [a-z0-9-], groups with alternatives, the anchors ^ and $, and the quantifiers * + ? and counted repetitions with counts up to 1000. A repeated group may not contain alternatives, quantifiers or anchors. Every alternative inside a group must require at least one character."
+            },
+            "buildContainersEditor": {
+                "title": "Build Containers",
+                "help": "A build container runs its own Docker image and executes its build phases inside it. Containers are independent of each other, so a container can be given only the repositories its phases need, which keeps student code away from the instructor's test files.",
+                "addContainer": "Add Container",
+                "removeContainerLabel": "Remove container {{ name }}",
+                "removeEnvVarLabel": "Remove environment variable {{ name }}",
+                "removeContainer": "Remove this container",
+                "detailTitle": "Build Containers / Phases",
+                "defaultImage": "Default image of the programming language",
+                "repositories": "Repositories",
+                "exerciseRepositories": "All repositories of the exercise",
+                "containerName": "Container Name",
+                "containerNameHelp": "Use only letters, digits and underscores, and do not start with a digit. The name must be unique within the build plan.",
+                "containerNameInvalid": "Use only letters, digits and underscores, and do not start with a digit.",
+                "containerNameDuplicate": "Another container already uses this name.",
+                "timeout": "Timeout (seconds)",
+                "timeoutHelp": "Leave empty to use the timeout of the exercise. The exercise timeout has to cover the slowest container; a container whose phases are short can be bounded more tightly, so that a hung submission frees its build agent slot, and the merged result reaches the student, sooner.",
+                "timeoutInvalid": "The timeout must be a whole number of seconds between {{ min }} and {{ max }}.",
+                "scopeRepositories": "Check out only selected repositories",
+                "scopeRepositoriesHelp": "By default a container checks out the repositories configured on the exercise. Select the repositories explicitly to give this container access to a subset only, for example to run student-authored tests without the instructor's test repository. The assignment repository is always checked out.",
+                "overrideDockerFlags": "Override Docker flags for this container",
+                "overrideDockerFlagsHelp": "By default a container runs with the Docker flags configured on the exercise. Override them to give this container a network, resource limits or environment variables of its own. A field left empty takes the value of the exercise. The environment variables are added to those of the exercise, and a variable of the same name replaces the exercise's value.",
+                "dockerFlags": "Docker flags",
+                "exerciseNetwork": "Network of the exercise",
+                "network": "Network",
+                "cpuCount": "CPU count",
+                "memory": "Memory limit (MB)",
+                "memorySwap": "Memory swap limit (MB)",
+                "envVars": "Environment variables",
+                "envVarKey": "Key",
+                "envVarValue": "Value",
+                "repositoryTypes": {
+                    "TEMPLATE": "Template",
+                    "SOLUTION": "Solution",
+                    "TESTS": "Tests",
+                    "AUXILIARY": "Auxiliary",
+                    "USER": "Assignment"
+                }
             },
             "buildPhasesEditor": {
                 "title": "Build Phases",
@@ -197,6 +204,7 @@
                 "addResultPath": "Add Result Path",
                 "moveUp": "Move up",
                 "moveDown": "Move down",
+                "deletePhaseLabel": "Delete build phase {{ name }}",
                 "delete": "Delete",
                 "conditions": {
                     "always": "Always",
@@ -209,9 +217,10 @@
                 "customize": "You can customize the checkout path where the repositories are cloned inside the Docker container. Make sure to provide a valid absolute UNIX path. The default path is /var/tmp.",
                 "alert": "Checkout paths must only contain words, '_', '-', and '/' characters, but must not start nor end with a '/' character. The paths must be different for each repository.",
                 "edit": "Edit repositories checkout path",
-                "assignment": "Assignment Repository Checkout Path. This can't be edited after creation.",
-                "solution": "Solution Repository Checkout Path. This can't be edited after creation.",
-                "tests": "Tests Repository Checkout Path. This can't be edited after creation.",
+                "assignment": "Assignment Repository Checkout Path",
+                "solution": "Solution Repository Checkout Path",
+                "tests": "Tests Repository Checkout Path",
+                "fixedAfterCreation": "The checkout paths can't be edited after creation.",
                 "invalid": "Invalid checkout paths.",
                 "warning": "Modifying checkout paths may result in build failures. Some programming languages rely on Docker images that assume specific directory structures for the code.",
                 "warningBuildScript": "Make sure to adjust the build script and repositories accordingly."
@@ -223,29 +232,26 @@
                 "outOfBounds": "The build duration must be between {{ min }} and {{ max }} seconds.",
                 "usesDefault": "(default)"
             },
+            "whereStudentsWork": "Where students work",
             "allowOnlineEditor": {
-                "title": "Allow Online Editor",
+                "title": "Online code editor",
                 "description": "An online text editor featuring a file explorer, coding window, and code highlighting features but without the ability to compile or run code.",
-                "alert": "At least one option (Offline IDE, Online Editor, or Online IDE) must be selected.",
-                "alertNoTheia": "At least one option (Offline IDE or Online Editor) must be selected."
+                "alert": "At least one option (local IDE, online code editor, or online IDE) must be selected.",
+                "alertNoTheia": "At least one option (local IDE or online code editor) must be selected."
             },
             "onlineEditor": "Online",
             "allowOfflineIde": {
-                "title": "Allow Offline IDE",
-                "description": "Enables students to download the exercise via Git and to work on it locally using their preferred IDE.",
-                "alert": "At least one option (Offline IDE, Online Editor, or Online IDE) must be selected",
-                "alertNoTheia": "At least one option (Offline IDE or Online Editor) must be selected"
+                "title": "Local IDE",
+                "description": "Enables students to download the exercise via Git and to work on it locally using their preferred IDE."
             },
             "offlineIde": "IDE",
             "allowOnlineIde": {
-                "title": "Allow Online IDE",
-                "description": "An online coding environment based on Visual Studio Code featuring code highlighting and formatting features. Pre-configured to your exercise's language and with the ability to compile or run code online.",
-                "alert": "At least one option (Offline IDE, Online Editor, or Online IDE) must be selected.",
-                "alertNoTheia": "At least one option (Offline IDE or Online Editor) must be selected"
+                "title": "Online IDE (Theia)",
+                "description": "An online coding environment based on Visual Studio Code featuring code highlighting and formatting features. Pre-configured to your exercise's language and with the ability to compile or run code online."
             },
             "onlineIde": "Online IDE",
             "allowBranching": {
-                "title": "Allow Custom Branches",
+                "title": "Students can create their own branches",
                 "description": "Enables students to push other branches than the default branch. Warning! Custom branches are not shown in the user interface, and there is no merge support in the UI. Students have to manage these branches locally. Only enable this option when it is absolutely required."
             },
             "branchRegex": {
@@ -254,6 +260,11 @@
             },
             "buildTimeWindow": {
                 "title": "Build Time Window",
+                "summary": {
+                    "range": "From {{ start }} to {{ end }}",
+                    "from": "From {{ start }}",
+                    "until": "Until {{ end }}"
+                },
                 "message": "Optionally limit when pushes to student repositories are built. Pushes outside the window are saved, but not built, and do not create a submission. Leave both fields empty to build every push.",
                 "description": "Pushes of students outside of this window are accepted into the repository, but not built, tested or graded. Either bound can stay empty: with only a start, builds begin at that time, with only an end, builds stop at that time. Both bounds are inclusive. Editors and instructors, the practice mode and builds triggered by instructors are not affected. The window must lie between the start date (or release date) and the due date of the exercise. For a student with an individual due date extension, the end of the window moves by the same extension.",
                 "collapsedMessage": "By default every push is built. Set a window if pushes should only be built during a period, for example from a start date a week after the release.",
@@ -276,7 +287,7 @@
             "participationMode": "Participation Mode",
             "noVersionControlAndContinuousIntegrationAvailable": "Setup without connection to the VCS and CI",
             "sequentialTestRuns": {
-                "title": "Sequential Test Runs",
+                "title": "Run structural tests before behavior tests",
                 "description": "Activate to run structural tests first, and then behavior tests afterwards. Does not support static code analysis. This feature can help students to better concentrate on the immediate challenge at hand. If activated, you will be provided with more information in a readme file within the test repository. ATTENTION: Can not be changed after creation!"
             },
             "checkoutSolutionRepository": {
@@ -342,6 +353,11 @@
                 "taskCommand": "Task",
                 "testCaseCommand": "Insert Test Case",
                 "tasksOfExercise": "Tasks:",
+                "draftWithAi": "Draft with AI",
+                "refineWithAi": "Refine with AI",
+                "draftPrompt": "What should the exercise be about?",
+                "refinePrompt": "What should be changed?",
+                "generateDraft": "Generate draft",
                 "generationAssistance": "Generate Draft Problem Statement",
                 "refinementAssistance": "Refine Problem Statement",
                 "generateDraftDescription": "Use this field to draft the exercise brief or refine the current statement. Your input drives both the Problem Statement and the Learning Objectives. Be concrete about requirements, concepts, and constraints.",
@@ -659,18 +675,18 @@
                 "alertNewExampleSolutionPublicationDateAsDueDate": "The example solution publication date has been set to the due date!",
                 "assessmentDueDate": "Assessment Due Date",
                 "assessmentDueDateTooltip": "The due date for manual reviews. As soon as the specified date passes, all manual assessments will be released to students!",
-                "enableManualAssessment": "Enable manual assessment",
+                "enableManualAssessment": "Tutors assess submissions manually after the due date",
+                "enableManualAssessmentInExam": "Tutors assess submissions manually after the exam",
                 "enableManualAssessmentTooltip": "This option is only available if a due date has been configured.",
-                "configureExampleSolutionPublication": "Configure example solution publication date",
                 "notSet": "not set",
                 "feedbackRequestsEnabled": "Feedback requests are enabled.",
                 "feedbackRequestsDisabled": "Feedback requests are disabled.",
-                "complaintOnAutomaticAssessment": "Complaint on Automatic Assessment",
+                "complaintOnAutomaticAssessment": "Students can complain about automatic assessments",
                 "complaintOnAutomaticAssessmentExamModeTooltip": "When manual assessment is disabled, students can complain after receiving an automatic assessment. The complaint will be evaluated by a tutor afterwards.",
                 "complaintOnAutomaticAssessmentTooltip": "When manual assessment is disabled, students can complain after receiving an automatic assessment. The complaint will be evaluated by a tutor afterwards. This option is only available if a due date is configured.",
                 "exampleSolutionPublicationDateTooltip": "The date when the Solution Repository becomes available to download for students. Leave blank to disable.",
                 "exampleSolutionPublicationDateTooltipOnImport": "The date when the Solution Repository becomes available to download for students. Cannot be set on import.",
-                "includeTestsIntoExampleSolution": "Include tests in example solution",
+                "includeTestsIntoExampleSolution": "Publish the tests with the example solution",
                 "includeTestsIntoExampleSolutionTooltip": "In addition to the example solution, the automatic tests can be published. Only available if an example solution publication date is configured.",
                 "setTestCaseVisibilityToAfterReleaseDateOfResults": "Set test case visibility to After Release Date of Results",
                 "setTestCaseVisibilityToAfterReleaseDateOfResultsTooltip": "During the exam students will only see if their code compiles. Details about the test results will be displayed after the Release Date of Results.",
@@ -833,8 +849,11 @@
                 "FACT": "FACT",
                 "GCC": "GCC"
             },
-            "withDependencies": "With exemplary dependency",
+            "withDependencies": "Include an example dependency",
             "withDependenciesTooltip": "Adds an external Apache commons-lang dependency to the generated project as an example how Maven dependencies should be used with Artemis exercises.",
+            "projectIdentityLocked": "The language, package name and project type cannot be changed after creation.",
+            "projectIdentityImported": "The language, package name and project type are taken over from the imported exercise.",
+            "languageLockedByAi": "The language and project type cannot be changed while the AI is working on the problem statement.",
             "coveredLineRatio": "Ratio Test-Covered Lines",
             "studentDownloadTestsTooltip": "Here you can download the tests. The example solution is automatically inserted in the place where you have to put your submission for testing.",
             "commitInfo": {
@@ -903,6 +922,7 @@
             },
             "instructorChecklist": {
                 "title": "Instructor Checklist",
+                "notAnalyzed": "Not analyzed yet",
                 "analyze": "Analyze Problem Statement",
                 "analyzing": "Analyzing...",
                 "defaultMessage": "Click \"Analyze Problem Statement\" to check for competencies, difficulty, and quality issues.",

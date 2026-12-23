@@ -397,15 +397,21 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
         ZonedDateTime buildAndTest = due.plusHours(1);
         programmingExercise.setBuildAndTestStudentSubmissionsAfterDueDate(buildAndTest);
+        programmingExercise.setAllowComplaintsForAutomaticAssessments(true);
+        programmingExercise.setShowTestNamesToStudents(true);
+        programmingExercise.setReleaseTestsWithExampleSolution(true);
         exerciseRepository.save(programmingExercise);
         String assignUrl = "/api/exercise/courses/" + course.getId() + "/exercises/" + programmingExercise.getId() + "/variant-group";
         request.put(assignUrl, new ExerciseVariantGroupAssignmentDTO(created.id()), HttpStatus.OK);
 
-        // The group carries no build-and-test date at all, so it cannot clear the member's.
+        // The group carries no build-and-test date and no assessment options at all, so it cannot clear the member's.
         ProgrammingExercise reloaded = (ProgrammingExercise) exerciseRepository.findByIdElseThrow(programmingExercise.getId());
         assertThat(reloaded.getExerciseVariantGroup()).isNotNull();
         assertThat(reloaded.getBuildAndTestStudentSubmissionsAfterDueDate()).as("the member keeps its own build-and-test date").isNotNull();
         assertThat(reloaded.getDueDate().toInstant()).as("the shared dates are still propagated").isEqualTo(due.toInstant());
+        assertThat(reloaded.getAllowComplaintsForAutomaticAssessments()).isTrue();
+        assertThat(reloaded.getShowTestNamesToStudents()).isTrue();
+        assertThat(reloaded.isReleaseTestsWithExampleSolution()).isTrue();
     }
 
     @Test
