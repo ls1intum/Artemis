@@ -1,15 +1,22 @@
 package de.tum.cit.aet.artemis.shared.architecture.module;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.ConditionEvent.createMessage;
 import static com.tngtech.archunit.lang.SimpleConditionEvent.violated;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.annotation.Annotation;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -39,6 +46,8 @@ import de.tum.cit.aet.artemis.communication.web.LinkPreviewResource;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
+import de.tum.cit.aet.artemis.shared.architecture.util.ReturnedStatusCodes;
+import de.tum.cit.aet.artemis.shared.architecture.util.SpecifiedEndpoint;
 
 public abstract class AbstractModuleResourceArchitectureTest extends AbstractArchitectureTest implements ModuleArchitectureTest {
 
@@ -85,6 +94,53 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
      * a new entry together with a documented plan to move the payload off the request body.
      */
     private static final Set<String> DELETE_REQUEST_BODY_BASELINE = Set.of("de.tum.cit.aet.artemis.notification.web.PushNotificationResource#unregister");
+
+    /**
+     * Endpoints exempted from {@link #specifiedEndpointsShouldDocumentTheirSuccessCodes()}, keyed as {@code fully.qualified.SomeResource#methodName}.
+     * <p>
+     * This list may only shrink. An entry that no longer violates the rule fails the test until it is removed, and new endpoints must not be added. All entries document only 200,
+     * although they answer another code or 204 as well.
+     * <p>
+     * {@code startQuizQuestionPoolBuild} also computes its status in a conditional expression, which the rule cannot read. It has to build its two responses separately.
+     */
+    private static final Set<String> SUCCESS_CODE_BASELINE = Set.of("de.tum.cit.aet.artemis.assessment.web.BonusResource#createBonusForExam",
+            "de.tum.cit.aet.artemis.assessment.web.ComplaintResource#createComplaint", "de.tum.cit.aet.artemis.assessment.web.ComplaintResponseResource#lockComplaint",
+            "de.tum.cit.aet.artemis.assessment.web.GradingScaleResource#createGradingScaleForCourse",
+            "de.tum.cit.aet.artemis.assessment.web.GradingScaleResource#createGradingScaleForExam",
+            "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#createPresentationAssessment",
+            "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessment",
+            "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessmentInstance",
+            "de.tum.cit.aet.artemis.assessment.web.RatingResource#createRatingForResult", "de.tum.cit.aet.artemis.assessment.web.ResultResource#createResultForExternalSubmission",
+            "de.tum.cit.aet.artemis.assessment.web.TutorEffortResource#calculateTutorEfforts",
+            "de.tum.cit.aet.artemis.assessment.web.TutorParticipationResource#initTutorParticipation",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionCodeGenerationResource#generateCode",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionCodeGenerationResource#getActiveCodeGenerationJob",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionExerciseGenerationResource#generateExercise",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionExerciseGenerationResource#getExerciseGenerationStatus",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionExerciseVariantResource#cancelJob",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionProgrammingVariantResource#generateProgrammingVariant",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionQuizQuestionPoolResource#cancelQuizQuestionPoolBuild",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionQuizQuestionPoolResource#deleteQuizQuestionPoolQuestion",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionQuizQuestionPoolResource#startQuizQuestionPoolBuild",
+            "de.tum.cit.aet.artemis.hyperion.web.admin.AdminHyperionGenerationMonitoringResource#cancelGeneration",
+            "de.tum.cit.aet.artemis.hyperion.web.admin.AdminHyperionGenerationResource#recoverWedgedSlot",
+            "de.tum.cit.aet.artemis.lecture.web.ExerciseUnitResource#createExerciseUnit", "de.tum.cit.aet.artemis.lecture.web.LectureResource#createLectureSeries",
+            "de.tum.cit.aet.artemis.lecture.web.LectureResource#importLecture", "de.tum.cit.aet.artemis.lecture.web.OnlineUnitResource#createOnlineUnit",
+            "de.tum.cit.aet.artemis.lecture.web.TextUnitResource#createTextUnit", "de.tum.cit.aet.artemis.lecture.web.TumLiveUploadResource#discardUpload",
+            "de.tum.cit.aet.artemis.quiz.web.QuizExerciseCreationUpdateResource#createCourseQuizExercise",
+            "de.tum.cit.aet.artemis.quiz.web.QuizExerciseCreationUpdateResource#createExamQuizExercise",
+            "de.tum.cit.aet.artemis.quiz.web.QuizExerciseDeletionResource#deleteQuizExercise", "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupFreePeriodResource#create",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupFreePeriodResource#delete",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#batchRegisterStudents",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#deleteTutorialGroup",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#deregisterStudent",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#getTutorialGroupSchedule",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#updateTutorialGroup",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#activateSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#cancelSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#createSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#deleteSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupsConfigurationResource#create");
 
     @Test
     void shouldBeNamedResource() {
@@ -476,6 +532,51 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
                 }
             }
         };
+    }
+
+    /**
+     * The generated client is built from {@code config/openapi/openapi.yaml}, and springdoc documents 200 unless the endpoint says otherwise. An endpoint in the specification must
+     * therefore declare exactly the 2xx codes it answers with. A code that cannot be read from the bytecode is a violation too, whatever the annotations say.
+     * <p>
+     * Endpoints outside the specification are not checked. The rule applies to them as soon as they are added to it. {@code CommittedOpenApiSpecificationTest} checks that the file
+     * lists the declared codes.
+     */
+    @Test
+    void specifiedEndpointsShouldDocumentTheirSuccessCodes() {
+        assertSuccessCodesAreDocumented(getModulePackage());
+    }
+
+    /**
+     * Checks {@link #specifiedEndpointsShouldDocumentTheirSuccessCodes()} for one module. {@code CommittedOpenApiSpecificationTest} uses it for the modules without a subclass of
+     * this class.
+     *
+     * @param modulePackage the package of the module
+     */
+    public static void assertSuccessCodesAreDocumented(String modulePackage) {
+        SortedMap<String, String> violations = new TreeMap<>();
+        for (SpecifiedEndpoint endpoint : SpecifiedEndpoint.in(productionClasses.that(resideInAPackage(modulePackage + "..")))) {
+            ReturnedStatusCodes.Result returned = ReturnedStatusCodes.of(productionClasses, endpoint.controller(), endpoint.handler());
+            if (!returned.unreadable().isEmpty()) {
+                violations.put(endpoint.name(),
+                        "%s: the success codes cannot be determined (%s). Give every ResponseEntity a constant status where it is built, for example with separate return statements instead of a computed status."
+                                .formatted(endpoint.name(), String.join(", ", returned.unreadable())));
+            }
+            else if (!returned.successCodes().equals(endpoint.documentedSuccessCodes())) {
+                String annotations = returned.successCodes().stream().map("@ApiResponse(responseCode = \"%d\", description = \"...\")"::formatted).collect(Collectors.joining(" "));
+                violations.put(endpoint.name(), "%s: returns %s but documents %s. Declare exactly these success codes: %s. Then regenerate the specification and the client: %s"
+                        .formatted(endpoint.name(), returned.successCodes(), endpoint.documentedSuccessCodes(), annotations, SpecifiedEndpoint.REGENERATE));
+            }
+        }
+
+        List<String> problems = new ArrayList<>();
+        violations.forEach((endpoint, violation) -> {
+            if (!SUCCESS_CODE_BASELINE.contains(endpoint)) {
+                problems.add(violation);
+            }
+        });
+        SUCCESS_CODE_BASELINE.stream().filter(entry -> entry.startsWith(modulePackage + ".") && !violations.containsKey(entry)).sorted()
+                .forEach(entry -> problems.add(entry + ": no longer violates the rule. Remove it from SUCCESS_CODE_BASELINE."));
+        assertThat(problems).as("success status codes of the endpoints in the OpenAPI specification").isEmpty();
     }
 
     protected Set<Class<?>> getIgnoredModulePathPrefixResources() {
