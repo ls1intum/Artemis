@@ -66,6 +66,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -77,6 +78,8 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
+import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
+import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
@@ -876,6 +879,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         }
 
         // Scores used for all exercise results
+        long studentWithoutQuizAnswers = registeredStudents.iterator().next().getId();
         double correctionResultScore = 60D;
         double resultScore = 75D;
 
@@ -896,8 +900,18 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
                     submission = participation.getSubmissions().iterator().next();
                 }
 
-                // make sure to create submitted answers
-                if (exercise instanceof QuizExercise quizExercise) {
+                // One student answers the other exercise types instead of the quiz.
+                boolean skipQuiz = participation.getStudent().orElseThrow().getId() == studentWithoutQuizAnswers;
+                if (submission instanceof TextSubmission text) {
+                    text.setText(skipQuiz ? "An answer" : "   ");
+                }
+                else if (skipQuiz && submission instanceof ModelingSubmission model) {
+                    model.setExplanationText("Explanation without a model");
+                }
+                else if (skipQuiz && submission instanceof ProgrammingSubmission programming) {
+                    programming.setType(SubmissionType.MANUAL);
+                }
+                if (!skipQuiz && exercise instanceof QuizExercise quizExercise) {
                     var quizQuestions = quizExerciseRepository.findByIdWithQuestionsElseThrow(exercise.getId()).getQuizQuestions();
                     for (var quizQuestion : quizQuestions) {
                         var submittedAnswer = QuizExerciseFactory.generateSubmittedAnswerFor(quizQuestion, true);
@@ -954,8 +968,11 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             return true;
         });
 
+        queryInterceptor.startQueryCount();
         var examScores = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/scores", HttpStatus.OK, ExamScoresDTO.class);
 
+        // The metadata for the grades must not load a separate user for each student.
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.matches(".* from jhi_user \\w+ where \\w+\\.id=\\?"));
         // Compare generated results to data in ExamScoresDTO
         // Compare top-level DTO properties
         assertThat(examScores.maxPoints()).isEqualTo(exam.getExamMaxPoints());
@@ -1092,14 +1109,12 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
                 assertThat(exerciseResult.title()).isEqualTo(originalExercise.getTitle());
                 assertThat(exerciseResult.maxScore()).isEqualTo(originalExercise.getMaxPoints());
-                assertThat(exerciseResult.achievedScore()).isEqualTo(resultScore);
-                if (originalExercise instanceof QuizExercise) {
-                    assertThat(exerciseResult.hasNonEmptySubmission()).isTrue();
-                }
-                else {
-                    assertThat(exerciseResult.hasNonEmptySubmission()).isFalse();
-                }
-                // TODO: create a test where hasNonEmptySubmission() is false for a quiz
+                assertThat(exerciseResult.achievedScore()).as("display score for %s", originalExercise.getClass().getSimpleName()).isEqualTo(resultScore);
+                boolean answeredOtherExercises = studentResult.userId() == studentWithoutQuizAnswers;
+                boolean expectedAnswer = originalExercise instanceof QuizExercise ? !answeredOtherExercises
+                        : answeredOtherExercises
+                                && (originalExercise instanceof TextExercise || originalExercise instanceof ProgrammingExercise || originalExercise instanceof ModelingExercise);
+                assertThat(exerciseResult.hasNonEmptySubmission()).as("answer for %s", originalExercise.getClass().getSimpleName()).isEqualTo(expectedAnswer);
                 assertThat(exerciseResult.achievedPoints()).isEqualTo(originalExercise.getMaxPoints() * resultScore / 100, withPrecision(epsilon));
             }
         }

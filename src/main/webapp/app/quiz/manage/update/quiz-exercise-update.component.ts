@@ -92,6 +92,7 @@ import { ExerciseFormType } from 'app/exercise/course-exercise-editor/exercise-f
 import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
+import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
 import { isEqual } from 'lodash-es';
 
 /** Largest delay setTimeout accepts before its signed 32-bit truncation makes it fire immediately. */
@@ -125,6 +126,7 @@ function getDateField(elementId: string): ValidationField {
     styleUrls: ['./quiz-exercise-update.component.css', '../../shared/quiz.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
+        SaveShortcutDirective,
         TumAetUiButtonDirective,
         TranslateDirective,
         DocumentationButtonComponent,

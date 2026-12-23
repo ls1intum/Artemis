@@ -170,8 +170,12 @@ public class QuizExerciseBatchResource {
             throw new BadRequestAlertException("Batches cannot be started for exam exercises", ENTITY_NAME, "");
         }
 
-        batch.setStartTime(quizBatchService.quizBatchStartDate(quizExercise, ZonedDateTime.now()));
-        batch = quizBatchService.save(batch);
+        var now = ZonedDateTime.now();
+        var start = quizBatchService.quizBatchStartDate(quizExercise, now);
+        if (quizBatchRepository.startIfPending(quizBatchId, batch.getStartTime(), now, start) == 0) {
+            return ResponseEntity.ok(QuizBatchDTO.of(quizBatchRepository.findByIdElseThrow(quizBatchId)));
+        }
+        batch.setStartTime(start);
 
         // ensure that there is no scheduler that thinks the batch hasn't started yet
         instanceMessageSendService.sendQuizExerciseStartSchedule(quizExercise.getId());

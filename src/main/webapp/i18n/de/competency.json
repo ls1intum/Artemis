@@ -108,17 +108,16 @@
                 "warning": "Es wurden keine Kompetenzen für den Kurs \"{{ courseTitle }}\" gefunden."
             },
             "create": {
-                "title": "Erstelle eine neue Kompetenz",
+                "title": "Kompetenz erstellen",
                 "titlePlaceholder": "Gib der Kompetenz einen Titel",
                 "titleRequiredValidationError": "Eine Kompetenz braucht einen Titel",
                 "titleMaxLengthValidationError": "Der Titel einer Kompetenz ist auf maximal {{max}} Symbole beschränkt",
                 "descriptionMaxLengthValidationError": "Die Beschreibung der Kompetenz ist auf maximal {{max}} Symbole beschränkt",
                 "softDueDate": "Empfohlenes Fertigstellungsdatum",
-                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Kompetenz gemeistert haben sollten. Dies ist keine harte Frist.",
-                "connectWithLectureUnits": "Verbinde die Kompetenz mit Vorlesungsinhalten"
+                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Kompetenz gemeistert haben sollten. Dies ist keine harte Frist."
             },
             "edit": {
-                "title": "Bearbeite eine Kompetenz"
+                "title": "Kompetenz bearbeiten"
             },
             "link": {
                 "title": "Verbundene Kompetenzen",
@@ -185,7 +184,7 @@
             "description": "Beschreibung",
             "taxonomy": "Taxonomie",
             "softDueDate": "Empfohlen bis",
-            "masteryThreshold": "Schwellwert zum Erreichen der Kompetenz",
+            "masteryThreshold": "Schwellwert zum Erreichen der Kompetenz (%)",
             "manage": {
                 "importAllButton": "Alles eines Kurses importieren",
                 "editRelationsButton": "Beziehungen bearbeiten",
@@ -241,23 +240,10 @@
             },
             "create": {
                 "titleUniqueValidationError": "Es gibt bereits eine Kompetenz/Voraussetzung mit diesem Titel in dem Kurs",
+                "softDueDateValidationError": "Gib ein gültiges Datum ein.",
+                "masteryThresholdValidationError": "Der Schwellwert muss zwischen {{min}} und {{max}} liegen.",
                 "suggestedTaxonomy": "Vorschlag",
-                "averageMastery": "Durchschnittliche Kompetenzbeherrschung der Studierenden",
-                "averageStudentScore": "Durchschnittliche Bewertung der Studierenden",
-                "selectLecture": "Wähle eine Vorlesung aus",
-                "noLectures": "Dieser Kurs hat keine Vorlesungen",
-                "dropdown": "{{lectureTitle}} ({{ noOfConnectedUnits }} Vorlesungsinhalte verbunden)",
-                "lectureUnitTable": {
-                    "type": "Typ",
-                    "name": "Vorlesungseinheit",
-                    "releaseDate": "Veröffentlichungsdatum",
-                    "lecture": "Vorlesung",
-                    "scoreAchievedByStudent": "Deine Bewertung",
-                    "averageScoreAchievedByStudent": "Durchschnittliche Bewertung für Teilnehmende",
-                    "totalPointsAchievable": "Erreichbare Punkte",
-                    "noOfParticipants": "Anzahl der Teilnehmenden",
-                    "participationRate": "Teilnahmerate"
-                }
+                "averageMastery": "Durchschnittliche Kompetenzbeherrschung der Studierenden"
             },
             "relations": {
                 "modalTitle": "Beziehungen zwischen Kurskompetenzen",
@@ -361,17 +347,16 @@
                 "selectedTableEmpty": "Keine Kompetenzen zum Import als Voraussetzungen ausgewählt"
             },
             "create": {
-                "title": "Erstelle eine neue Voraussetzung",
+                "title": "Voraussetzung erstellen",
                 "titlePlaceholder": "Gib der Voraussetzung einen Titel",
                 "titleRequiredValidationError": "Eine Voraussetzung braucht einen Titel",
                 "titleMaxLengthValidationError": "Der Titel einer Voraussetzung ist auf maximal {{max}} Symbole beschränkt",
                 "descriptionMaxLengthValidationError": "Die Beschreibung der Voraussetzung ist auf maximal {{max}} Symbole beschränkt",
                 "softDueDate": "Empfohlenes Fertigstellungsdatum",
-                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Voraussetzung gemeistert haben sollten. Dies ist keine harte Frist.",
-                "connectWithLectureUnits": "Verbinde die Voraussetzung mit Vorlesungsinhalten"
+                "softDueDateHint": "Empfehle einen Zeitpunkt, zu dem die Studierenden diese Voraussetzung gemeistert haben sollten. Dies ist keine harte Frist."
             },
             "edit": {
-                "title": "Bearbeite eine Voraussetzung"
+                "title": "Voraussetzung bearbeiten"
             },
             "importAll": {
                 "title": "Alle Kompetenzen eines Kurses importieren",
