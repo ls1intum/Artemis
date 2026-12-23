@@ -1,4 +1,4 @@
-import { AfterViewChecked, AfterViewInit, Component, EventEmitter, OnDestroy, computed, inject, input, model, viewChild } from '@angular/core';
+import { AfterViewChecked, AfterViewInit, ChangeDetectorRef, Component, EventEmitter, OnDestroy, computed, inject, input, model, viewChild } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
@@ -43,6 +43,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 })
 export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, AfterViewInit, OnDestroy {
     private readonly translateService = inject(TranslateService);
+    private readonly changeDetectorRef = inject(ChangeDetectorRef);
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
     readonly ProgrammingLanguage = ProgrammingLanguage;
@@ -86,6 +87,11 @@ export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, A
 
     protected readonly APP_NAME_PATTERN_FOR_SWIFT = APP_NAME_PATTERN_FOR_SWIFT;
     protected readonly MAX_PACKAGE_NAME_LENGTH = MAX_PACKAGE_NAME_LENGTH;
+
+    /** The package name is generated outside this section, and the exercise is not a signal, so the field has to be refreshed explicitly. */
+    showGeneratedPackageName() {
+        this.changeDetectorRef.markForCheck();
+    }
 
     ngAfterViewInit() {
         this.fieldSubscriptions.push(this.selectLanguageField()?.valueChanges?.subscribe(() => setTimeout(() => this.calculateFormValid())));
