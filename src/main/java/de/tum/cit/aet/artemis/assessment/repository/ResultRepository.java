@@ -57,7 +57,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             SELECT ranked.exerciseId, ranked.score
             FROM (
                 SELECT e.id AS exerciseId, r.score AS score,
-                    ROW_NUMBER() OVER (PARTITION BY e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS positionInHistory
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
                 FROM (
                     SELECT p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
                     FROM StudentParticipation p
