@@ -24,6 +24,9 @@ import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 @Primary
 public interface ResultTestRepository extends ResultRepository {
 
+    @EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
+    Optional<Result> findResultWithFeedbacksById(long resultId);
+
     @Transactional // ok because of modifying query
     @Modifying
     @Query("UPDATE Result r SET r.rated = NULL WHERE r.id = :resultId")

@@ -1465,6 +1465,22 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         assertStoredAssessmentOptions(enabled);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = AssessmentType.class, names = { "AUTOMATIC", "SEMI_AUTOMATIC" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateProgrammingExerciseTimeline_keepsMissingAssessmentType(AssessmentType assessmentType) throws Exception {
+        addInstructorToCourse();
+        var exercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        exercise.setAssessmentType(assessmentType);
+        programmingExerciseRepository.save(exercise);
+
+        request.put("/api/programming/programming-exercises/timeline", Map.of("id", programmingExercise.getId(), "dueDate", PAYLOAD_DUE_DATE), HttpStatus.OK);
+
+        var updatedExercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        assertThat(updatedExercise.getAssessmentType()).isEqualTo(assessmentType);
+        assertThat(updatedExercise.getDueDate().toInstant()).isEqualTo(PAYLOAD_DUE_DATE.toInstant());
+    }
+
     /** The full update stores the options as sent, whatever the assessment type and the dates are, so the timeline endpoint must not differ. */
     @ParameterizedTest
     @EnumSource(value = AssessmentType.class, names = { "AUTOMATIC", "SEMI_AUTOMATIC" })

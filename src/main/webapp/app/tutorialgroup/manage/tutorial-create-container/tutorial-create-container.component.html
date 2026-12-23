@@ -1,11 +1,7 @@
-<div>
-    @let courseIdToPass = courseId();
-    @if (courseIdToPass) {
-        <div class="flex flex-col items-center">
-            <jhi-tutorial-edit [courseId]="courseIdToPass" [tutors]="tutors()" (onCreate)="createTutorialGroup($event)" />
-        </div>
-    }
-    @if (isLoading()) {
-        <jhi-loading-indicator-overlay />
-    }
-</div>
+@let courseIdToPass = courseId();
+@if (courseIdToPass) {
+    <jhi-tutorial-edit [courseId]="courseIdToPass" [tutors]="tutors()" [isSaving]="isTutorialGroupLoading()" (onCreate)="createTutorialGroup($event)" />
+}
+@if (isLoading()) {
+    <jhi-loading-indicator-overlay />
+}

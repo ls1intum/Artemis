@@ -21,7 +21,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
  * @param releaseDate                                the release date of the exercise
  * @param startDate                                  the start date of the exercise
  * @param dueDate                                    the due date of the exercise
- * @param assessmentType                             the assessment type
+ * @param assessmentType                             the assessment type, {@code null} keeps the stored value
  * @param assessmentDueDate                          the assessment due date
  * @param exampleSolutionPublicationDate             the date when the example solution is published
  * @param buildAndTestStudentSubmissionsAfterDueDate the date when student submissions are built and tested after due date
@@ -31,12 +31,13 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ProgrammingExerciseTimelineUpdateDTO(@NotNull Long id, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, AssessmentType assessmentType,
-        ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate,
-        @Nullable Boolean allowComplaintsForAutomaticAssessments, @Nullable Boolean showTestNamesToStudents, @Nullable Boolean releaseTestsWithExampleSolution) {
+public record ProgrammingExerciseTimelineUpdateDTO(@NotNull Long id, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
+        @Nullable AssessmentType assessmentType, ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate,
+        ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Boolean allowComplaintsForAutomaticAssessments, @Nullable Boolean showTestNamesToStudents,
+        @Nullable Boolean releaseTestsWithExampleSolution) {
 
     /** Creates an update of the dates that keeps the stored assessment options. */
-    public ProgrammingExerciseTimelineUpdateDTO(Long id, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, AssessmentType assessmentType,
+    public ProgrammingExerciseTimelineUpdateDTO(Long id, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, @Nullable AssessmentType assessmentType,
             ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate) {
         this(id, releaseDate, startDate, dueDate, assessmentType, assessmentDueDate, exampleSolutionPublicationDate, buildAndTestStudentSubmissionsAfterDueDate, null, null, null);
     }
@@ -50,10 +51,12 @@ public record ProgrammingExerciseTimelineUpdateDTO(@NotNull Long id, ZonedDateTi
         exercise.setReleaseDate(releaseDate);
         exercise.setStartDate(startDate);
         exercise.setDueDate(dueDate);
-        exercise.setAssessmentType(assessmentType);
         exercise.setAssessmentDueDate(assessmentDueDate);
         exercise.setExampleSolutionPublicationDate(exampleSolutionPublicationDate);
         exercise.setBuildAndTestStudentSubmissionsAfterDueDate(buildAndTestStudentSubmissionsAfterDueDate);
+        if (assessmentType != null) {
+            exercise.setAssessmentType(assessmentType);
+        }
         if (allowComplaintsForAutomaticAssessments != null) {
             exercise.setAllowComplaintsForAutomaticAssessments(allowComplaintsForAutomaticAssessments);
         }

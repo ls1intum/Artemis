@@ -1,6 +1,16 @@
 import { BASE_API } from '../../constants';
-import { Page, expect } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 import { Commands } from '../../commands';
+
+/** Match the comment and its points on the same feedback card. */
+export async function expectFeedbackCard(container: Locator, points: number, feedbackText: string) {
+    const card = container.locator('jhi-unified-feedback').filter({ hasText: feedbackText });
+    await expect(card.getByTestId('unified-feedback-text').filter({ hasText: feedbackText })).toBeVisible();
+    const pointsLabel = points > 0 ? `+${points}` : String(points);
+    const pointsPill = card.getByTestId('unified-feedback-points');
+    await expect(pointsPill).toBeVisible();
+    await expect(pointsPill).toHaveText(pointsLabel);
+}
 
 /**
  * Parent class for all exercise feedback pages (/course/./exercise/./participate/.)
@@ -9,7 +19,7 @@ export abstract class AbstractExerciseFeedback {
     protected readonly page: Page;
 
     readonly RESULT_SELECTOR = '#result';
-    // Text and file upload render `jhi-general-feedback`; modeling and programming still render `#additional-feedback`.
+    // Text, file upload and modeling render `jhi-general-feedback`; programming still renders `#additional-feedback`.
     readonly ADDITIONAL_FEEDBACK_SELECTOR = '[data-testid="general-feedback"], #additional-feedback';
 
     constructor(page: Page) {
@@ -17,9 +27,7 @@ export abstract class AbstractExerciseFeedback {
     }
 
     async shouldShowAdditionalFeedback(points: number, feedbackText: string) {
-        const additionalFeedbackElement = this.page.locator(this.ADDITIONAL_FEEDBACK_SELECTOR);
-        await expect(additionalFeedbackElement.locator('.unified-feedback-points, .feedback-row__score', { hasText: points.toString() })).toBeVisible();
-        await expect(additionalFeedbackElement.locator('.unified-feedback-text, .feedback-row__text', { hasText: feedbackText })).toBeVisible();
+        await expectFeedbackCard(this.page.locator(this.ADDITIONAL_FEEDBACK_SELECTOR), points, feedbackText);
     }
 
     async shouldShowScore(percentage: number) {
