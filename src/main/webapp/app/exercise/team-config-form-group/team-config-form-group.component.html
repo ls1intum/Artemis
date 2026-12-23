@@ -3,11 +3,25 @@
         <div class="flex flex-wrap gap-6">
             <div class="w-full md:w-auto" data-testid="team-mode-options">
                 <div>
-                    <label jhiTranslate="artemisApp.exercise.participation"></label>
+                    <label jhiTranslate="artemisApp.exercise.workMode"></label>
                     <jhi-help-icon text="artemisApp.exercise.modeTooltip" />
                 </div>
                 <div>
-                    <jhi-mode-picker [options]="modePickerOptions" [value]="exercise.mode" (valueChange)="onExerciseModeChange($event!)" [disabled]="changeExerciseModeDisabled" />
+                    <ng-template #modeOption let-item>
+                        <span data-testid="picker-option">{{ item.label }}</span>
+                    </ng-template>
+                    <tumaet-ui-select-button
+                        size="small"
+                        optionValue="value"
+                        [attr.aria-label]="'artemisApp.exercise.workMode' | artemisTranslate"
+                        [options]="modeOptions()"
+                        [allowEmpty]="false"
+                        [disabled]="changeExerciseModeDisabled"
+                        [itemTemplate]="modeOption"
+                        [ngModel]="exercise.mode"
+                        [ngModelOptions]="{ standalone: true }"
+                        (changed)="onModeChosen($event)"
+                    />
                 </div>
             </div>
             @if (exercise.mode === TEAM) {
@@ -19,7 +33,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <div class="inline-flex">
-                                <label class="rounded-md border border-(--border-color) bg-surface-sunken px-4 py-2" for="field_minTeamSize">Min</label>
+                                <label class="rounded-md border border-(--border-color) bg-surface-sunken px-4 py-1.5 mb-0!" for="field_minTeamSize">Min</label>
                             </div>
                             <input
                                 tumAetUiInput
@@ -35,7 +49,7 @@
                                 #minTeamSize="ngModel"
                             />
                             <div class="inline-flex">
-                                <label class="rounded-md border border-(--border-color) bg-surface-sunken px-4 py-2" for="field_maxTeamSize">Max</label>
+                                <label class="rounded-md border border-(--border-color) bg-surface-sunken px-4 py-1.5 mb-0!" for="field_maxTeamSize">Max</label>
                             </div>
                             <input
                                 tumAetUiInput
