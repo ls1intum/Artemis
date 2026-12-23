@@ -53,16 +53,9 @@
                 "label": "Import Lecture"
             },
             "sections": {
-                "title": "Details",
-                "titleDescription": "The title and description students see for this lecture.",
-                "period": "Period",
-                "periodDescription": "When the lecture takes place. Both dates are optional.",
-                "periodOrderInvalid": "The end has to be after the start.",
+                "scheduleHelp": "When the lecture takes place. Both dates are optional.",
                 "units": "Content",
-                "unitsDescription": "Students see these items in this order. Drag an item to move it. Changes to content are saved automatically.",
-                "navigation": "Sections of the lecture",
-                "needsAttention": "needs attention",
-                "jumpTo": "Jump to"
+                "unitsDescription": "Students see these items in this order. Drag an item to move it. Changes to content are saved automatically."
             },
             "editFooter": {
                 "noChanges": "No unsaved changes",
@@ -72,9 +65,6 @@
                 "contentHint": "Content changes are saved automatically.",
                 "createHint": "Save the lecture to add content to it.",
                 "nothingToSave": "The lecture details have no changes to save. Content is saved automatically.",
-                "detailsIncomplete": "Fill in the required details to save.",
-                "descriptionTooLong": "Shorten the lecture description to save.",
-                "periodInvalid": "Correct the lecture period to save.",
                 "savingContent": "Saving content…"
             },
             "newLectureUnit": "New content item",
@@ -85,12 +75,12 @@
                 "stillSaving": "Saving continues."
             },
             "creationMode": {
-                "singleLectureLabel": "Single Lecture",
-                "lectureSeriesLabel": "Lecture Series"
+                "singleLectureLabel": "Single",
+                "lectureSeriesLabel": "Series"
             },
             "tutorialLecture": {
                 "tutorialLectureTooltip": "A tutorial lecture will only be part of the tutorial tab and can be used to deliver tutorial contents.",
-                "tutorialLectureCheckboxLabel": "Make this a tutorial lecture.",
+                "tutorialLectureCheckboxLabel": "Tutorial lecture",
                 "title": "Lessons"
             },
             "pdfUpload": {
@@ -122,15 +112,20 @@
                 "selectFiles": "Select PDFs"
             },
             "createSeries": {
-                "startAndEndDateExplanation": "Quickly create a lecture series by only defining titles and timing. Add lecture contents later. Start by specifying start and end of at least one lecture, that you would like to repeat weekly:",
-                "seriesEndDateExplanation": "Now define a date on which you would like the repeated lectures to end:",
+                "createLabel": "Create Lectures",
+                "scheduleHelp": "Every date is repeated weekly until the end of the series. You add the content of the lectures later.",
+                "firstLectures": "First lectures",
+                "addWeeklyDate": "Add weekly date",
+                "removeWeeklyDate": "Remove weekly date {{ number }}",
+                "lectures": "Lectures",
+                "scheduleIncomplete": "The lectures appear here as soon as the schedule is complete.",
+                "allRemoved": "You removed all lectures of the series. Change the schedule to generate them again.",
+                "edited": "Edited",
                 "inputLabel": {
                     "startDate": "Start",
                     "endDate": "End",
-                    "seriesEndDate": "Series End Date"
+                    "seriesEndDate": "End of the series"
                 },
-                "addInitialLectureButtonLabel": "Add Initial Lecture",
-                "generatedLecturesHeading": "Generated Lectures",
                 "editLectureModalTitle": "Edit Lecture Details",
                 "seriesCreationError": "Something went wrong while creating the lecture series. Please try again.",
                 "updateNameError": "Something went wrong while updating the names of existing lectures. Please try again.",

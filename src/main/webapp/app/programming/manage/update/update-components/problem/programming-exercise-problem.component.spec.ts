@@ -13,17 +13,20 @@ vi.mock('y-monaco', () => ({
 
 import { MockComponent } from 'ng-mocks';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { setInputs } from 'app/foundation/util/set-inputs.util';
+import { FileService } from 'app/foundation/service/file.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { of, throwError } from 'rxjs';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription, of, throwError } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-banner/diff-review-banner.component';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
 import { ProgrammingExerciseEditableInstructionComponent } from 'app/programming/manage/instructions-editor/programming-exercise-editable-instruction.component';
 import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
+import { Course } from 'app/course/shared/entities/course.model';
+import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { Competency, CompetencyExerciseLink, CompetencyLearningObjectLink } from 'app/atlas/shared/entities/competency.model';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -38,6 +41,9 @@ import { ProblemStatementGenerationResponse } from 'app/openapi/model/problem-st
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ProblemStatementGenerationRequest } from 'app/openapi/model/problem-statement-generation-request';
 import { ProblemStatementRefinementResponse } from 'app/openapi/model/problem-statement-refinement-response';
+import { ChecklistPanelComponent } from 'app/hyperion/problem-statement/checklist-panel/checklist-panel.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { MODULE_FEATURE_HYPERION } from 'app/app.constants';
 import { ProblemStatementAiOperationsHelper } from 'app/hyperion/problem-statement/problem-statement-ai-operations.helper';
 
 /**
@@ -76,10 +82,12 @@ describe('ProgrammingExerciseProblemComponent', () => {
         generateProblemStatement: vi.fn(),
         refineProblemStatementGlobally: vi.fn(),
         refineProblemStatementTargeted: vi.fn(),
+        applyChecklistAction: vi.fn(),
     };
 
     const mockAlertService = {
         success: vi.fn(),
+        info: vi.fn(),
         error: vi.fn(),
         warning: vi.fn(),
     };
@@ -113,6 +121,7 @@ describe('ProgrammingExerciseProblemComponent', () => {
 
         fixture.componentRef.setInput('programmingExercise', new ProgrammingExercise(undefined, undefined));
         fixture.componentRef.setInput('programmingExerciseCreationConfig', programmingExerciseCreationConfigMock);
+        fixture.componentRef.setInput('problemStatementLoaded', false);
     });
 
     afterEach(() => {
@@ -121,10 +130,8 @@ describe('ProgrammingExerciseProblemComponent', () => {
     });
 
     it('binds the shared diff banner to the problem form state and callbacks', () => {
-        fixture.componentRef.setInput(
-            'programmingExerciseCreationConfig',
-            cloneWith(programmingExerciseCreationConfigMock, { problemStatementLoaded: true, templateParticipationResultLoaded: true }),
-        );
+        fixture.componentRef.setInput('programmingExerciseCreationConfig', cloneWith(programmingExerciseCreationConfigMock, { templateParticipationResultLoaded: true }));
+        fixture.componentRef.setInput('problemStatementLoaded', true);
         comp.showDiff.set(true);
         comp.allowSplitView.set(true);
         comp.addedLineCount.set(6);
@@ -145,6 +152,31 @@ describe('ProgrammingExerciseProblemComponent', () => {
         comp.aiOps.isGeneratingOrRefining.set(true);
         fixture.detectChanges();
         expect(banner.actionsDisabled()).toBe(true);
+    });
+
+    it('should compare the problem statement with the template of the selected language', () => {
+        const templates = { [ProgrammingLanguage.JAVA]: new Subject<string>(), [ProgrammingLanguage.PYTHON]: new Subject<string>() };
+        vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => templates[language as keyof typeof templates]);
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        // The update component writes the language and its template onto the same exercise object.
+        const showTemplate = (language: ProgrammingLanguage, problemStatement: string) => {
+            setInputs(fixture.componentRef, { programmingExercise: exercise, problemStatementLoaded: false });
+            fixture.detectChanges();
+            exercise.programmingLanguage = language;
+            exercise.problemStatement = problemStatement;
+            setInputs(fixture.componentRef, { problemStatementLoaded: true });
+            fixture.detectChanges();
+        };
+
+        showTemplate(ProgrammingLanguage.JAVA, '# Java');
+        showTemplate(ProgrammingLanguage.PYTHON, '# Python');
+        templates[ProgrammingLanguage.PYTHON].next('# Python');
+        // A late response for the previous language must not replace the template.
+        templates[ProgrammingLanguage.JAVA].next('# Java');
+        expect(comp.shouldShowGenerateButton()).toBe(true);
+
+        comp.onInstructionChange('# Edited');
+        expect(comp.shouldShowGenerateButton()).toBe(false);
     });
 
     it('should initialize and store exercise', () => {
@@ -290,16 +322,16 @@ describe('ProgrammingExerciseProblemComponent', () => {
         expect(comp.isGeneratingOrRefining()).toBe(false);
     });
 
-    it('should handle onInstructionChange and emit problemStatementChange', () => {
+    it('should store the statement that the editor reports and emit the exercise', () => {
         const programmingExercise = new ProgrammingExercise(undefined, undefined);
         fixture.componentRef.setInput('programmingExercise', programmingExercise);
         fixture.detectChanges();
 
-        const emitSpy = vi.spyOn(comp.problemStatementChange, 'emit');
+        const emitSpy = vi.spyOn(comp.programmingExerciseChange, 'emit');
 
         comp.onInstructionChange('New problem statement');
 
-        expect(emitSpy).toHaveBeenCalledWith('New problem statement');
+        expect(emitSpy).toHaveBeenCalledWith(programmingExercise);
         expect(programmingExercise.problemStatement).toBe('New problem statement');
     });
 
@@ -669,7 +701,6 @@ describe('ProgrammingExerciseProblemComponent', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         fixture.componentRef.setInput('programmingExercise', exercise);
 
-        const problemStatementSpy = vi.spyOn(comp.problemStatementChange, 'emit');
         const programmingExerciseSpy = vi.spyOn(comp.programmingExerciseChange, 'emit');
 
         comp.onInstructionChange('Updated statement');
@@ -677,7 +708,6 @@ describe('ProgrammingExerciseProblemComponent', () => {
         expect(programmingExerciseSpy).toHaveBeenCalledOnce();
         expect(programmingExerciseSpy).toHaveBeenCalledWith(expect.objectContaining({ problemStatement: 'Updated statement' }));
         expect(exercise.problemStatement).toBe('Updated statement');
-        expect(problemStatementSpy).toHaveBeenCalledWith('Updated statement');
     });
 
     it('should delegate onChecklistActionDiffRequest to aiOps.applyChecklistActionDiff', () => {
@@ -689,5 +719,259 @@ describe('ProgrammingExerciseProblemComponent', () => {
 
         expect(applyChecklistSpy).toHaveBeenCalledOnce();
         expect(applyChecklistSpy).toHaveBeenCalledWith('Proposed content', comp.editableInstructions());
+    });
+
+    describe('AI help', () => {
+        const query = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement | null;
+        const byId = (id: string) => fixture.nativeElement.querySelector(`#${id}`) as HTMLButtonElement | null;
+        const fold = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
+        const editor = () =>
+            fixture.debugElement.query(By.directive(MockComponent(ProgrammingExerciseEditableInstructionComponent)))
+                .componentInstance as ProgrammingExerciseEditableInstructionComponent;
+        const click = async (button: HTMLButtonElement | null) => {
+            button!.click();
+            await fixture.whenStable();
+        };
+        const render = async (
+            statement = '',
+            {
+                hyperion = true,
+                config = {},
+                id,
+                startsWithTemplate = false,
+            }: { hyperion?: boolean; config?: Partial<ProgrammingExerciseCreationConfig>; id?: number; startsWithTemplate?: boolean } = {},
+        ) => {
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation((feature) => hyperion && feature === MODULE_FEATURE_HYPERION);
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.id = id;
+            exercise.course = { id: 42 } as Course;
+            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+            exercise.problemStatement = statement;
+            fixture.destroy();
+            fixture = TestBed.createComponent(ProgrammingExerciseProblemComponent);
+            comp = fixture.componentInstance;
+            fixture.componentRef.setInput('isEditFieldDisplayedRecord', { problemStatement: true, linkedCompetencies: true });
+            fixture.componentRef.setInput('programmingExercise', exercise);
+            fixture.componentRef.setInput(
+                'programmingExerciseCreationConfig',
+                cloneWith(programmingExerciseCreationConfigMock, { templateParticipationResultLoaded: true, ...config }),
+            );
+            fixture.componentRef.setInput('problemStatementLoaded', true);
+            fixture.componentRef.setInput('startsWithTemplate', startsWithTemplate);
+            document.body.appendChild(fixture.nativeElement);
+            await fixture.whenStable();
+            return exercise;
+        };
+        const startGeneration = async () => {
+            const response = new Subject<ProblemStatementGenerationResponse>();
+            mockHyperionApiService.generateProblemStatement.mockReturnValue(response);
+            comp.userPrompt.set('A linked list');
+            await fixture.whenStable();
+            await click(query('problem-ai-submit'));
+            return response;
+        };
+
+        it('shows the editor without AI fields until they are asked for', async () => {
+            await render();
+            expect(editor().aiActionsVisible()).toBe(false);
+            expect(query('problem-ai-panel')).toBeNull();
+            expect(byId('userPrompt')).toBeNull();
+            expect(query('problem-ai-toggle')!.closest('.form-section-actions')).not.toBeNull();
+            expect(query('problem-ai-toggle')!.getAttribute('aria-expanded')).toBe('false');
+            await click(query('problem-ai-toggle'));
+            expect(query('problem-ai-toggle')!.getAttribute('aria-expanded')).toBe('true');
+            expect(byId('userPrompt')).not.toBeNull();
+            expect(editor().aiActionsVisible()).toBe(true);
+        });
+
+        it('keeps the AI area open while a draft is written', async () => {
+            await render();
+            await click(query('problem-ai-toggle'));
+            expect(byId('cancel-generation')).toBeNull();
+            await startGeneration();
+            expect(query('problem-ai-toggle')!.disabled).toBe(true);
+            expect(byId('userPrompt')).not.toBeNull();
+            await click(byId('cancel-generation'));
+            expect(query('problem-ai-toggle')!.disabled).toBe(false);
+            expect(query('problem-ai-panel')).not.toBeNull();
+            expect(comp.userPrompt()).toBe('A linked list');
+            expect(document.activeElement).toBe(byId('userPrompt'));
+        });
+
+        it.each([
+            ['', 'draftPrompt', 'generateDraft'],
+            ['Own text', 'refinePrompt', 'refine'],
+        ])('asks for what the AI needs to know for the statement "%s"', async (statement, label, submit) => {
+            await render(statement, { id: 1 });
+            await click(query('problem-ai-toggle'));
+            const prefix = 'artemisApp.programmingExercise.problemStatement.';
+            expect(fixture.nativeElement.querySelector('label[for="userPrompt"]').textContent.trim()).toBe(prefix + label);
+            expect(query('problem-ai-submit')!.textContent!.trim()).toBe(prefix + submit);
+        });
+
+        it('moves the focus to a suggestion that takes the place of the AI area', async () => {
+            await render('Own text', { id: 1 });
+            const response = new Subject<ProblemStatementRefinementResponse>();
+            mockHyperionApiService.refineProblemStatementGlobally.mockReturnValue(response);
+            await click(query('problem-ai-toggle'));
+            comp.userPrompt.set('Shorter');
+            await fixture.whenStable();
+            query('problem-ai-submit')!.focus();
+            await click(query('problem-ai-submit'));
+            response.next({ refinedProblemStatement: 'Text' });
+            response.complete();
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(fixture.nativeElement.querySelector('jhi-diff-review-banner'));
+        });
+
+        it('leaves the focus where the user is working when a suggestion opens', async () => {
+            await render('Own text', { id: 1 });
+            const otherField = document.createElement('input');
+            fixture.nativeElement.appendChild(otherField);
+            otherField.focus();
+            comp.showDiff.set(true);
+            await fixture.whenStable();
+            expect(fixture.nativeElement.querySelector('jhi-diff-review-banner')).not.toBeNull();
+            expect(document.activeElement).toBe(otherField);
+        });
+
+        it.each([
+            ['a new exercise is already the template', true, 0],
+            ['an exercise that is imported from a file is compared with the template', false, 1],
+        ])('loads no more templates than needed: the statement of %s', async (_case, startsWithTemplate, requests) => {
+            const getTemplateFile = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
+            await render('# Template', { startsWithTemplate, config: { isImportFromFile: !startsWithTemplate } });
+            expect(getTemplateFile).toHaveBeenCalledTimes(requests);
+            expect(comp.shouldShowGenerateButton()).toBe(true);
+            comp.onInstructionChange('Own text');
+            expect(comp.shouldShowGenerateButton()).toBe(false);
+        });
+
+        it('sends the statement of the editor to the checklist after a suggestion was discarded', async () => {
+            await render('Own text', { id: 1 });
+            const applyAction = mockHyperionApiService.applyChecklistAction.mockReturnValue(of({ applied: true, updatedProblemStatement: 'Fixed text' }));
+            const checklist = fixture.debugElement.query(By.directive(ChecklistPanelComponent)).componentInstance as ChecklistPanelComponent;
+            const issue = { category: 'CLARITY', severity: 'HIGH', description: 'Unclear' } as const;
+            checklist.fixQualityIssue(issue, 0);
+            await fixture.whenStable();
+            expect(comp.showDiff()).toBe(true);
+            await click(query('revert-diff'));
+            expect(comp.showDiff()).toBe(false);
+
+            checklist.fixQualityIssue(issue, 0);
+            expect(applyAction).toHaveBeenCalledTimes(2);
+            expect(applyAction.mock.calls[1][1].problemStatementMarkdown).toBe('Own text');
+        });
+
+        it('closes an open suggestion when the template of another language is loaded', async () => {
+            await render('# Java template', { startsWithTemplate: true });
+            comp.showDiff.set(true);
+            await fixture.whenStable();
+            fixture.componentRef.setInput('problemStatementLoaded', false);
+            await fixture.whenStable();
+            fixture.componentRef.setInput('problemStatementLoaded', true);
+            await fixture.whenStable();
+            expect(comp.showDiff()).toBe(false);
+        });
+
+        it('opens the AI area for a request that is running', async () => {
+            await render('Statement', { id: 1 });
+            comp.isGeneratingOrRefining.set(true);
+            await fixture.whenStable();
+            expect(byId('cancel-generation')).not.toBeNull();
+            expect(query('problem-ai-toggle')!.disabled).toBe(true);
+        });
+
+        it('keeps the typed prompt when the AI area is closed', async () => {
+            await render();
+            await click(query('problem-ai-toggle'));
+            const prompt = byId('userPrompt') as unknown as HTMLTextAreaElement;
+            prompt.value = 'A linked list';
+            prompt.dispatchEvent(new Event('input'));
+            await click(query('problem-ai-close'));
+            expect(query('problem-ai-panel')).toBeNull();
+            expect(document.activeElement).toBe(query('problem-ai-toggle'));
+            await click(query('problem-ai-toggle'));
+            expect((byId('userPrompt') as unknown as HTMLTextAreaElement).value).toBe('A linked list');
+        });
+
+        it('shows a suggestion instead of the AI area', async () => {
+            await render('Statement', { id: 1 });
+            await click(query('problem-ai-toggle'));
+            comp.showDiff.set(true);
+            await fixture.whenStable();
+            expect(fixture.debugElement.query(By.directive(DiffReviewBannerComponent))).not.toBeNull();
+            expect(query('problem-ai-panel')).toBeNull();
+            await click(query('problem-ai-toggle'));
+            expect(query('problem-ai-panel')).not.toBeNull();
+        });
+
+        it.each([
+            ['', 'draftWithAi'],
+            ['Own text', 'refineWithAi'],
+        ])('names the button after what it does with the statement "%s"', async (statement, key) => {
+            await render(statement, { id: 1 });
+            expect(query('problem-ai-toggle')!.textContent).toContain(`artemisApp.programmingExercise.problemStatement.${key}`);
+        });
+
+        it('offers a draft for the template of every language, and a refinement once it is changed', async () => {
+            const exercise = await render('# Java template', { startsWithTemplate: true });
+            const label = () => query('problem-ai-toggle')!.textContent;
+            expect(label()).toContain('draftWithAi');
+            fixture.componentRef.setInput('problemStatementLoaded', false);
+            await fixture.whenStable();
+            exercise.programmingLanguage = ProgrammingLanguage.PYTHON;
+            exercise.problemStatement = '# Python template';
+            fixture.componentRef.setInput('problemStatementLoaded', true);
+            await fixture.whenStable();
+            expect(label()).toContain('draftWithAi');
+            comp.onInstructionChange('# Python template with a task');
+            await fixture.whenStable();
+            expect(label()).toContain('refineWithAi');
+        });
+
+        it('offers no AI button without the module', async () => {
+            await render('', { hyperion: false });
+            expect(editor()).toBeDefined();
+            expect(query('problem-ai-toggle')).toBeNull();
+            expect(query('problem-ai-panel')).toBeNull();
+            expect(fold('instructor-checklist-fold')).toBeNull();
+        });
+
+        it('offers no AI button for the preview of an imported exercise, which cannot be edited', async () => {
+            await render('Statement', { config: { isImportFromExistingExercise: true } });
+            expect(query('problem-ai-toggle')).toBeNull();
+            expect(fold('instructor-checklist-fold')).not.toBeNull();
+        });
+
+        it('has the checklist in a closed fold below the editor', async () => {
+            await render();
+            const checklist = fold('instructor-checklist-fold')!;
+            expect(checklist.querySelector('[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
+            expect(checklist.querySelector('[data-testid="analyze-button"]')).not.toBeNull();
+            expect(checklist.textContent).toContain('artemisApp.programmingExercise.instructorChecklist.notAnalyzed');
+            expect(byId('field_problemStatement')!.compareDocumentPosition(checklist)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+
+        it('says how many competencies are linked, and has no fold for a course without competencies', async () => {
+            await render();
+            const competencies = () => fold('competencies-fold')!;
+            const summary = () =>
+                fixture.debugElement
+                    .queryAll(By.directive(FormFoldComponent))
+                    .find(({ nativeElement }) => nativeElement === competencies())!
+                    .componentInstance.summary();
+            expect(competencies().hidden).toBe(true);
+            const picker = fixture.debugElement.query(By.directive(CompetencySelectionComponent)).componentInstance as CompetencySelectionComponent;
+            const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            const competency = { id: 1, title: 'Lists' } as Competency;
+            picker.setCompetencyLinks([competency]);
+            await fixture.whenStable();
+            expect(competencies().hidden).toBe(false);
+            picker.setRelevance(new CompetencyLearningObjectLink(competency, 1), 1);
+            await fixture.whenStable();
+            expect(summary()).toContain('artemisApp.exercise.form.folds.linked');
+            expect(translate).toHaveBeenCalledWith('artemisApp.exercise.form.folds.linked', { count: 1 });
+        });
     });
 });

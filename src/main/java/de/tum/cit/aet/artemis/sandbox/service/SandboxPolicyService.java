@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -641,8 +642,8 @@ public class SandboxPolicyService {
 
     /**
      * Whether a commit holds what a change requests: each policy of the change with the requested content, as far as the editor reads it, and assigned to the
-     * requested tests, compared by the test cases the entries stand for, since the save may write the entries of a class as one, and none of the removed
-     * policies or of the old paths of renamed ones.
+     * requested tests, compared by the test cases the entries stand for, since the save may write the entries of a class as one, and by whether they stay
+     * assigned as a whole class, and none of the removed policies or of the old paths of renamed ones.
      */
     private static boolean holdsRequestedOutcome(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {
         RevTree tree = commit.getTree();
@@ -665,6 +666,7 @@ public class SandboxPolicyService {
             }
         }
         SandboxTestStructureDTO structure = PolicyAssignments.testStructure(javaSources);
+        Map<String, List<String>> requestedTests = new HashMap<>();
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
             String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
             String content = TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content();
@@ -677,8 +679,10 @@ public class SandboxPolicyService {
                     || !PolicyAssignments.testCasesOf(assigned.getOrDefault(path, List.of()), structure).equals(PolicyAssignments.testCasesOf(policy.assignedTests(), structure))) {
                 return false;
             }
+            requestedTests.put(path, policy.assignedTests());
         }
-        return true;
+        // The same test cases may be assigned as a class or one by one, which differs for the test methods added to the class later.
+        return PolicyAssignments.assignsWholeClassesAsRequested(javaSources, requestedTests);
     }
 
     /**

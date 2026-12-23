@@ -2,15 +2,15 @@
 id: llm-configuration
 title: LLM Configuration
 sidebar_label: LLM Configuration
-description: Configure the language model endpoints and presets that Hyperion, Atlas, Deimos, the security policy suggestion and global search use.
-last_reviewed: 2026-12-16
+description: Configure the language model endpoints and presets that Hyperion, Atlas, Deimos, Metis, the security policy suggestion and global search use.
+last_reviewed: 2026-12-22
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 import Callout from '../../src/components/Callout/Callout';
 
 Artemis calls language models directly for [Hyperion](./hyperion), the [Atlas agent](./artemis-intelligence#atlas-agent),
-[Deimos](./deimos), [Course Home](./course-home-ai) welcomes, the
+[Deimos](./deimos), [Metis](./metis), [Course Home](./course-home-ai) welcomes, the
 [suggestion of security policies](/instructor/exercises/programming-exercise/security-framework#let-a-language-model-suggest-the-policies)
 and the embeddings of [global search](./global-search-weaviate). All of them read one
 configuration block, `artemis.llm`. Iris and Athena are separate services; configure their models in Pyris and Athena.
@@ -149,11 +149,12 @@ several tasks has an `llm-presets` map: each task can have its own key, and a ta
 | Hyperion exercise generation, `artemis.hyperion.exercise-generation.enabled` | `artemis.hyperion.agent.llm-preset`, and optionally `artemis.hyperion.agent.repair-llm-preset` and `artemis.hyperion.agent.profiles.<name>.llm-preset` / `repair-llm-preset`. These presets need `max-retries: 0`.                                                                                                                      |
 | Atlas agent, `artemis.atlas.atlasllm.enabled`                           | `artemis.atlas.atlasllm.llm-presets` with `default`, `chat`, `orchestrator`, `worker`, `flavor-strip`                                                                                                                                                                  |
 | Deimos, `artemis.deimos.enabled`                                        | `artemis.deimos.llm-preset`                                                                                                                                                                                                                                            |
+| Metis, `artemis.metis.enabled`                                          | `artemis.metis.local-llm-preset` and/or `artemis.metis.cloud-llm-preset`, see [Metis setup](./metis#assign-the-llm-preset)                                                                                                                                                                                           |
 | Course Home, `artemis.course-home.ai.enabled`                          | `artemis.course-home.ai.local-llm-preset` and `artemis.course-home.ai.cloud-llm-preset` for the matching student choices, see [Course Home AI](./course-home-ai)                                                                                                                            |
 | Security policy suggestion, `artemis.sandbox.policy-suggestion.enabled` | `artemis.sandbox.policy-suggestion.llm-preset`                                                                                                                                                                                                                         |
 | Global search, `artemis.weaviate.vectorizer-module: text2vec-openai`    | `artemis.weaviate.embedding-llm-preset`, a preset with `api: embeddings`                                                                                                                                                                                               |
 
-The quiz question pool and Deimos send lecture material or student code to their model, and the security policy
+The quiz question pool, Deimos and Metis send lecture material or student code to their model, and the security policy
 suggestion sends the problem statement and the template, solution and tests repositories of a programming exercise.
 Choose a preset on an endpoint that your institution allows for that data, for example a self-hosted model.
 

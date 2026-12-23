@@ -190,7 +190,7 @@ public final class PolicyChangeRules {
     }
 
     /** @return the refusal of a policy whose content is not valid, naming the problems */
-    private static BadRequestAlertException invalidPolicy(String path, List<String> problems) {
+    static BadRequestAlertException invalidPolicy(String path, List<String> problems) {
         String details = String.join(" ", problems);
         return refused(THE_POLICY + path + " is not valid: " + details, "sandboxPolicyInvalid", Map.of("path", path, DETAILS_PARAMETER, details));
     }

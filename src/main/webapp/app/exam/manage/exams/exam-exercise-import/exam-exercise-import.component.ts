@@ -3,7 +3,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
 import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
-import { Exercise, ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType, ValidationReason, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { CourseExistingExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { EXERCISE_TITLE_NAME_REGEX, SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
@@ -421,25 +421,30 @@ export class ExamExerciseImportComponent implements OnInit {
      * Method to iterate over all exercise groups and exercises to validate, if the exerciseGroup.title & exercise.title & exercise.shortName are correctly set
      */
     public validateUserInput(): boolean {
-        let validConfiguration = true;
-        this.selectedExercises?.forEach((value, key) => {
-            if (this.getExerciseGroupTitleError(key) !== undefined) {
-                validConfiguration = false;
+        return !this.getInvalidReasons().length;
+    }
+
+    /** The errors shown below the fields of the groups and the selected exercises, in the order of the table. */
+    public getInvalidReasons(): ValidationReason[] {
+        const reasons: ValidationReason[] = [];
+        const addError = (translateKey: string | undefined, labelKey: string, elementId: string) => {
+            if (translateKey) {
+                reasons.push({ translateKey, translateValues: {}, field: { labelKey, elementId } });
             }
-            if (value.size > 0) {
-                value.forEach((exercise) => {
-                    if (!validConfiguration) {
-                        return;
-                    }
-                    if (exercise.type === ExerciseType.PROGRAMMING) {
-                        validConfiguration = this.validateTitleOfProgrammingExercise(exercise) && this.validateShortNameOfProgrammingExercise(exercise);
-                    } else {
-                        validConfiguration = this.getNonProgrammingExerciseTitleError(exercise) === undefined;
-                    }
-                });
-            }
+        };
+        this.selectedExercises?.forEach((exercises, group) => {
+            const groupIndex = this.exam().exerciseGroups?.indexOf(group);
+            addError(this.getExerciseGroupTitleError(group), 'artemisApp.examManagement.exerciseGroup.title', `exerciseGroup-${groupIndex}-title`);
+            exercises.forEach((exercise) => {
+                const isProgramming = exercise.type === ExerciseType.PROGRAMMING;
+                const titleError = isProgramming ? this.getProgrammingExerciseTitleError(exercise) : this.getNonProgrammingExerciseTitleError(exercise);
+                addError(titleError, 'artemisApp.exercise.title', `exercise-${exercise.id}-title`);
+                if (isProgramming) {
+                    addError(this.getProgrammingExerciseShortNameError(exercise), 'artemisApp.exercise.shortName', `programming-exercise-${exercise.id}-shortName`);
+                }
+            });
         });
-        return validConfiguration;
+        return reasons;
     }
 
     protected isExerciseTypeEnabled(type: ExerciseType | undefined): boolean {

@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
@@ -189,6 +190,30 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             WHERE s.participation.id = :participationId
             """)
     List<ProgrammingSubmissionCommitHashDTO> findCommitHashesByParticipationId(@Param("participationId") long participationId);
+
+    /**
+     * Test pushes create TEST submissions on the solution participation. Only reject a known tests revision
+     * when the latest TEST submission refers to another commit. Solution-only pushes do not supersede it.
+     *
+     * @param exerciseId      the programming exercise
+     * @param testsCommitHash the tests revision reported by the build, if available
+     * @return whether the build uses a superseded tests revision
+     */
+    @Query("""
+            SELECT COUNT(s) > 0
+            FROM ProgrammingSubmission s
+                JOIN ProgrammingExercise e ON e.solutionParticipation.id = s.participation.id
+            WHERE e.id = :exerciseId AND s.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
+                AND s.commitHash = :testsCommitHash
+                AND s.commitHash <> (
+                    SELECT latest.commitHash
+                    FROM ProgrammingSubmission latest
+                    WHERE latest.participation = s.participation AND latest.type = s.type
+                    ORDER BY latest.submissionDate DESC, latest.id DESC
+                    LIMIT 1
+                )
+            """)
+    boolean isSupersededTestCommit(@Param("exerciseId") long exerciseId, @Param("testsCommitHash") @Nullable String testsCommitHash);
 
     /**
      * Returns the distinct commit hashes of the manual submissions of the participation that already have a result.

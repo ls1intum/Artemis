@@ -38,11 +38,15 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { Subject, of, throwError } from 'rxjs';
 import { ProgrammingExerciseDetailComponent } from 'app/programming/manage/detail/programming-exercise-detail.component';
+import { Signal } from '@angular/core';
 import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
+import { BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
+import { BuildContainer } from 'app/programming/shared/entities/build-plan-phases.model';
+import { DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
+import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { Course } from 'app/course/shared/entities/course.model';
 import dayjs from 'dayjs/esm';
-import { DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { provideTranslateService } from '@ngx-translate/core';
 import { StatisticsService } from 'app/exercise/statistics-graph/service/statistics.service';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
@@ -59,6 +63,7 @@ import { ConsistencyCheckService } from 'app/programming/manage/consistency-chec
 import { ErrorType } from 'app/programming/shared/entities/consistency-check-result.model';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
 import { MockProgrammingExerciseGradingService } from 'test/helpers/mocks/service/mock-programming-exercise-grading.service';
+import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TemplateProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/template-programming-exercise-participation.model';
 import { SolutionProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/solution-programming-exercise-participation.model';
 import { HttpContext, HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
@@ -67,7 +72,11 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION } from 'app/app.constants';
+import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION } from 'app/app.constants';
+import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisService } from 'app/metis/shared/services/metis.service';
+import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
+import { TextDetail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { RepositoryDiffInformation } from 'app/programming/shared/utils/diff.utils';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
 import { HttpHeaders } from '@angular/common/http';
@@ -165,7 +174,25 @@ describe('ProgrammingExerciseDetailComponent', () => {
         activeModuleFeatures: [MODULE_FEATURE_PLAGIARISM],
     } as unknown as ProfileInfo;
 
+    const metisConfig: MetisExerciseConfigDTO = {
+        exerciseId: 123,
+        enabled: true,
+        windowStart: dayjs('2026-11-03T10:00:00'),
+        windowEnd: dayjs('2026-11-03T10:20:00'),
+        mainQuestionCount: 3,
+        maxFollowUpsPerQuestion: 2,
+        minSecondsPerQuestion: 60,
+        maxSecondsPerQuestion: 300,
+        answerLength: 3,
+        complexity: 3,
+        likertScalePoints: 5,
+        followUpThreshold: 3,
+        reviewRequired: true,
+    };
+    const metisService = { config: vi.fn() };
+
     beforeEach(() => {
+        metisService.config.mockReset().mockReturnValue(of(metisConfig));
         TestBed.configureTestingModule({
             imports: [],
             providers: [
@@ -176,6 +203,7 @@ describe('ProgrammingExerciseDetailComponent', () => {
                 LocalStorageService,
                 SessionStorageService,
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
+                { provide: MetisService, useValue: metisService },
                 { provide: ProfileService, useValue: new MockProfileService() },
                 { provide: ProgrammingExerciseGradingService, useValue: new MockProgrammingExerciseGradingService() },
                 { provide: ProgrammingExerciseService, useClass: MockProgrammingExerciseService },
@@ -584,6 +612,68 @@ describe('ProgrammingExerciseDetailComponent', () => {
         });
     });
 
+    it('should list the containers of the build plan with their phases in the language section', () => {
+        const programmingExercise = new ProgrammingExercise(new Course(), undefined);
+        programmingExercise.id = 123;
+        programmingExercise.buildConfig = new ProgrammingExerciseBuildConfig();
+        programmingExercise.buildConfig.buildPlanConfiguration = JSON.stringify({
+            containers: [
+                { name: 'instructor_tests', dockerImage: 'image-a:1', phases: [{ name: 'test', script: 'echo test', condition: 'ALWAYS', forceRun: false, resultPaths: [] }] },
+                { name: 'student_tests', phases: [{ name: 'check', script: 'echo check', condition: 'ALWAYS', forceRun: false, resultPaths: [] }] },
+            ],
+        });
+        comp.localCIEnabled.set(true);
+        comp.defaultDockerImage.set('language-default:1');
+
+        const section = comp.getExerciseDetailsLanguageSection(programmingExercise);
+
+        const containersDetail = section.details.find((detail) => detail && detail.type === DetailType.ProgrammingBuildContainers);
+        expect(containersDetail).toBeDefined();
+        const data = (containersDetail as { data: { containers: BuildContainer[]; defaultDockerImage: Signal<string | undefined> } }).data;
+        expect(data.containers.map((container) => container.name)).toEqual(['instructor_tests', 'student_tests']);
+        expect(data.containers.map((container) => container.phases.map((phase) => phase.name))).toEqual([['test'], ['check']]);
+        expect(data.defaultDockerImage()).toBe('language-default:1');
+    });
+
+    it('should resolve the language default image without rebuilding the rendered sections', () => {
+        const programmingExercise = new ProgrammingExercise(new Course(), undefined);
+        programmingExercise.id = 123;
+        programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        programmingExercise.buildConfig = new ProgrammingExerciseBuildConfig();
+        programmingExercise.buildConfig.buildPlanConfiguration = JSON.stringify({
+            containers: [{ name: 'student_tests', phases: [{ name: 'check', script: 'echo check', condition: 'ALWAYS', forceRun: false, resultPaths: [] }] }],
+        });
+        comp.programmingExercise.set(programmingExercise);
+        // getExerciseDetails reads the build config from this field, not from the exercise
+        comp.programmingExerciseBuildConfig = programmingExercise.buildConfig;
+        comp.localCIEnabled.set(true);
+        comp.exerciseDetailSections.set(comp.getExerciseDetails());
+        const renderedSections = comp.exerciseDetailSections();
+        const containersDetail = renderedSections.flatMap((section) => section.details).find((detail) => detail && detail.type === DetailType.ProgrammingBuildContainers) as {
+            data: { defaultDockerImage: Signal<string | undefined> };
+        };
+        expect(containersDetail.data.defaultDockerImage()).toBeUndefined();
+        const getTemplateStub = vi.spyOn(TestBed.inject(BuildPhasesTemplateService), 'getTemplate').mockReturnValue(of({ dockerImage: 'language-default:1', phases: [] }));
+
+        comp.loadDefaultDockerImage(programmingExercise);
+
+        expect(getTemplateStub).toHaveBeenCalledOnce();
+        expect(comp.defaultDockerImage()).toBe('language-default:1');
+        expect(comp.exerciseDetailSections()).toBe(renderedSections);
+        expect(containersDetail.data.defaultDockerImage()).toBe('language-default:1');
+    });
+
+    it('should not list build containers when the build plan has none', () => {
+        const programmingExercise = new ProgrammingExercise(new Course(), undefined);
+        programmingExercise.id = 123;
+        programmingExercise.buildConfig = new ProgrammingExerciseBuildConfig();
+        comp.localCIEnabled.set(true);
+
+        const section = comp.getExerciseDetailsLanguageSection(programmingExercise);
+
+        expect(section.details.some((detail) => detail && detail.type === DetailType.ProgrammingBuildContainers)).toBe(false);
+    });
+
     it('should create details', () => {
         const programmingExercise = new ProgrammingExercise(new Course(), undefined);
         programmingExercise.id = 123;
@@ -841,6 +931,109 @@ describe('ProgrammingExerciseDetailComponent', () => {
             type: AlertType.DANGER,
             message: 'error',
             disableTranslation: true,
+        });
+    });
+
+    describe('comprehension check entry point', () => {
+        const buttonSelector = '[data-testid="comprehension-check-button"]';
+
+        function createTutorExercise(exerciseGroup?: ExerciseGroup): ProgrammingExercise {
+            const course = new Course();
+            course.id = 6;
+            const exercise = new ProgrammingExercise(exerciseGroup ? undefined : course, exerciseGroup);
+            exercise.id = 123;
+            exercise.isAtLeastTutor = true;
+            return exercise;
+        }
+
+        /** The module flag is read when the component is constructed, so every case renders a component of its own. */
+        function render(activeModuleFeatures: string[], exercise: ProgrammingExercise): HTMLElement {
+            profileInfo.activeModuleFeatures = activeModuleFeatures;
+            const entryFixture = TestBed.createComponent(ProgrammingExerciseDetailComponent);
+            const entryComponent = entryFixture.componentInstance;
+            entryComponent.programmingExercise.set(exercise);
+            entryComponent.isExamExercise.set(!!exercise.exerciseGroup);
+            entryComponent.canAccessParticipationsAndScores.set(true);
+            entryComponent.baseResource.set('/course-management/6/programming-exercises/123/');
+            entryComponent.shortBaseResource.set('/course-management/6/');
+            entryComponent.teamBaseResource.set('/course-management/6/exercises/123/');
+            entryFixture.detectChanges();
+            return entryFixture.nativeElement;
+        }
+
+        afterEach(() => {
+            profileInfo.activeModuleFeatures = [MODULE_FEATURE_PLAGIARISM];
+        });
+
+        it('should show the dashboard button to a tutor of a course exercise when the module is active', () => {
+            const element = render([MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_METIS], createTutorExercise());
+
+            expect(element.querySelector(buttonSelector)).not.toBeNull();
+        });
+
+        it('should hide the dashboard and skip loading the configuration for a team exercise', () => {
+            const exercise = createTutorExercise();
+            exercise.mode = ExerciseMode.TEAM;
+            TestBed.inject(ActivatedRoute).snapshot.data = { programmingExercise: exercise };
+
+            const element = render([MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_METIS], exercise);
+
+            expect(element.querySelector(buttonSelector)).toBeNull();
+            expect(metisService.config).not.toHaveBeenCalled();
+        });
+
+        it('should hide the dashboard button for an exam exercise', () => {
+            const exam = { id: 4, course: { id: 6 } as Course } as Exam;
+            const element = render([MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_METIS], createTutorExercise({ id: 9, exam }));
+
+            expect(element.querySelector(buttonSelector)).toBeNull();
+        });
+
+        it('should hide the dashboard button without the module feature', () => {
+            const element = render([MODULE_FEATURE_PLAGIARISM], createTutorExercise());
+
+            expect(element.querySelector(buttonSelector)).toBeNull();
+        });
+
+        it('should list the comprehension check configuration in the general section when the module is active', async () => {
+            profileInfo.activeModuleFeatures = [MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_METIS];
+            const entryComponent = TestBed.createComponent(ProgrammingExerciseDetailComponent).componentInstance;
+            const route = TestBed.inject(ActivatedRoute);
+            route.snapshot.data = { programmingExercise: createTutorExercise() };
+
+            entryComponent.ngOnInit();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(metisService.config).toHaveBeenCalledWith(123);
+            expect(entryComponent.metisConfig()).toBe(metisConfig);
+            const generalSection = entryComponent.getExerciseDetails()[0];
+            const metisDetail = generalSection.details.find((detail) => !!detail && detail.title === 'artemisApp.metis.detail.title') as TextDetail | undefined;
+            expect(metisDetail).toBeDefined();
+            expect(metisDetail!.data.text).toContain('artemisApp.metis.detail.enabled');
+            expect(metisDetail!.data.text).toContain('artemisApp.metis.detail.window');
+            expect(metisDetail!.data.text).toContain('artemisApp.metis.detail.questions');
+            expect(metisDetail!.data.text).toContain('artemisApp.metis.detail.reviewRequired');
+        });
+
+        it('should describe a disabled comprehension check in one word', () => {
+            profileInfo.activeModuleFeatures = [MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_METIS];
+            const entryComponent = TestBed.createComponent(ProgrammingExerciseDetailComponent).componentInstance;
+            entryComponent.programmingExercise.set(createTutorExercise());
+            entryComponent.metisConfig.set({ ...metisConfig, enabled: false, windowStart: undefined, windowEnd: undefined });
+
+            const generalSection = entryComponent.getExerciseDetails()[0];
+            const metisDetail = generalSection.details.find((detail) => !!detail && detail.title === 'artemisApp.metis.detail.title') as TextDetail | undefined;
+
+            expect(metisDetail!.data.text).toBe('artemisApp.metis.detail.disabled');
+        });
+
+        it('should leave the configuration line out without the module feature', () => {
+            comp.programmingExercise.set(createTutorExercise());
+
+            const generalSection = comp.getExerciseDetails()[0];
+
+            expect(metisService.config).not.toHaveBeenCalled();
+            expect(generalSection.details.find((detail) => !!detail && detail.title === 'artemisApp.metis.detail.title')).toBeUndefined();
         });
     });
 });

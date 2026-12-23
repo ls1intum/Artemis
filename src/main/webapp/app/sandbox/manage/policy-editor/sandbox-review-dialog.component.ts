@@ -15,7 +15,8 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { SandboxPolicyPreview, SandboxPolicyPreviewVerdictEnum } from 'app/openapi/model/sandbox-policy-preview';
+import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
+import { CompatibilityVerdict } from 'app/openapi/model/compatibility-verdict';
 import { DiffRow, diffLines, diffStats } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 const PREFIX = 'artemisApp.sandbox.editor.review.';
@@ -73,7 +74,7 @@ export class SandboxReviewDialogComponent {
     protected readonly faCircleInfo = faCircleInfo;
     protected readonly faCircleXmark = faCircleXmark;
     protected readonly faTriangleExclamation = faTriangleExclamation;
-    protected readonly Verdict = SandboxPolicyPreviewVerdictEnum;
+    protected readonly Verdict = CompatibilityVerdict;
     /** The tab index of the horizontally scrolling diffs: it takes keyboard focus, so keyboard users can scroll it too. */
     protected readonly scrollableRegionTabIndex = 0;
 
@@ -137,7 +138,7 @@ export class SandboxReviewDialogComponent {
     readonly verdict = computed(() => this.preview()?.verdict);
     /** Why the commit would refuse to rewrite the annotations of the test classes, e.g. for an assignment that a reload made invalid. */
     readonly assignmentProblem = computed(() => this.preview()?.assignmentProblem);
-    readonly blocked = computed(() => this.verdict() === SandboxPolicyPreviewVerdictEnum.Incompatible || this.problems().length > 0 || !!this.assignmentProblem());
+    readonly blocked = computed(() => this.verdict() === CompatibilityVerdict.Incompatible || this.problems().length > 0 || !!this.assignmentProblem());
     readonly canSave = computed(
         () =>
             !!this.preview() &&

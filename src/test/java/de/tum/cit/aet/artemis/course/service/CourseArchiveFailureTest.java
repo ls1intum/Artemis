@@ -72,7 +72,7 @@ class CourseArchiveFailureTest {
         quiz.setTitle("Quiz");
         when(quizExport.exportExerciseWithSubmissions(eq(quiz), any(), any(), any())).thenReturn(directory.resolve("quiz.zip"));
         var exporter = new CourseExamExportService(null, zipService, mock(FileService.class), Optional.empty(), Optional.empty(), Optional.empty(), quizExport, messaging,
-                Optional.of(mock(ExamRepositoryApi.class)), mock(CourseStudentDataExportService.class), progress, JsonObjectMapper.get());
+                Optional.of(mock(ExamRepositoryApi.class)), Optional.empty(), mock(CourseStudentDataExportService.class), progress, JsonObjectMapper.get());
         ReflectionTestUtils.setField(exporter, "courseArchivesDirPath", directory.toString());
         var course = new Course();
         course.setId(42L);

@@ -442,9 +442,12 @@ describe('QuizExerciseUpdateComponent', () => {
             it.each([[QuizMode.SYNCHRONIZED], [QuizMode.BATCHED], [QuizMode.INDIVIDUAL]])('should set errors to true for invalid dates for %s mode', (quizMode) => {
                 comp.quizExercise().quizMode = quizMode;
                 comp.cacheValidation();
+                // A saved start time does not apply once every student starts individually.
+                const checksBatches = quizMode !== QuizMode.INDIVIDUAL;
 
                 if (quizMode !== QuizMode.SYNCHRONIZED) {
-                    comp.quizExercise().quizBatches = [...(comp.quizExercise().quizBatches ?? []), new QuizBatch()];
+                    // Only a saved batch counts in these modes.
+                    comp.quizExercise().quizBatches = [Object.assign(new QuizBatch(), { id: 1 })];
                 }
 
                 const now = dayjs();
@@ -454,13 +457,14 @@ describe('QuizExerciseUpdateComponent', () => {
 
                 comp.validateDate();
                 expect(comp.quizExercise().dueDateError).toBeFalsy();
-                expect(comp.hasErrorInQuizBatches()).toBe(true);
+                expect(comp.hasErrorInQuizBatches()).toBe(checksBatches);
 
                 comp.quizExercise().dueDate = now.add(-2, 'days');
 
                 comp.validateDate();
-                expect(comp.quizExercise().dueDateError).toBe(true);
-                expect(comp.hasErrorInQuizBatches()).toBe(true);
+                // A joint start has no field for the due date, so a kept one is not checked.
+                expect(comp.quizExercise().dueDateError).toBe(quizMode !== QuizMode.SYNCHRONIZED);
+                expect(comp.hasErrorInQuizBatches()).toBe(checksBatches);
 
                 comp.quizExercise()!.quizBatches![0].startTime = now.add(1, 'days');
                 comp.quizExercise().dueDate = now.add(1, 'days');
@@ -469,7 +473,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(comp.quizExercise().dueDateError).toBeFalsy();
                 if (quizMode !== QuizMode.SYNCHRONIZED) {
                     // dueDate for SYNCHRONIZED quizzes are calculated so no need to validate.
-                    expect(comp.hasErrorInQuizBatches()).toBe(true);
+                    expect(comp.hasErrorInQuizBatches()).toBe(checksBatches);
                 }
             });
         });
@@ -842,13 +846,24 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(comp.duration.seconds).toBe(4);
             });
 
-            it('should validate batch start times against long durations', () => {
+            it('should ignore a saved joint start once the students start individually, because it has no field then', () => {
                 const now = dayjs();
                 comp.quizExercise().quizMode = QuizMode.INDIVIDUAL;
+                comp.quizExercise().releaseDate = now.add(1, 'hour');
+                comp.quizExercise().quizBatches = [{ id: 1, startTime: now, startTimeError: true } as QuizBatch];
+
+                comp.validateDate();
+
+                expect(comp.quizExercise().quizBatches![0].startTimeError).toBe(false);
+            });
+
+            it('should validate batch start times against long durations', () => {
+                const now = dayjs();
+                comp.quizExercise().quizMode = QuizMode.BATCHED;
                 comp.quizExercise().releaseDate = now.subtract(1, 'hour');
                 comp.quizExercise().dueDate = now.add(6, 'days');
                 comp.quizExercise().duration = 7 * 24 * 60 * 60;
-                comp.quizExercise().quizBatches = [{ startTime: now } as QuizBatch];
+                comp.quizExercise().quizBatches = [{ id: 1, startTime: now } as QuizBatch];
 
                 comp.validateDate();
 
@@ -1229,7 +1244,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().dueDate = now.add(-1, 'day');
                 comp.cacheValidation();
                 expect(comp.quizExercise().dueDateError).toBeFalsy();
-                expect(comp.quizExercise().dueDate).toBeUndefined();
+                expect(comp.quizExercise().dueDate!.isSame(now.add(-1, 'day'))).toBe(true);
             });
 
             it('should not be valid if question point is not in valid range', () => {
@@ -2552,7 +2567,11 @@ describe('QuizExerciseUpdateComponent', () => {
             exercise.dueDateError = true;
             comp.quizExercise.set(exercise);
 
-            expect(comp.computeInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.quizExercise.dueDateError', translateValues: {} });
+            expect(comp.computeInvalidReasons()).toContainEqual({
+                translateKey: 'artemisApp.quizExercise.dueDateError',
+                translateValues: {},
+                field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'pick-dueDate-input' },
+            });
         });
 
         it('should report a batch start time error as an invalid reason', () => {

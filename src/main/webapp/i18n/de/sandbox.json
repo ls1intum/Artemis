@@ -509,6 +509,7 @@
                     "saved": "Gespeichert",
                     "savedText": "Als Commit {{ hash }} gespeichert. Der gestartete Build zeigt, ob Ares2 die neue Richtlinie akzeptiert.",
                     "failed": "Speichern fehlgeschlagen — nichts wurde geändert",
+                    "reviewFailed": "Die Prüfung konnte nicht geöffnet werden — nichts wurde gespeichert",
                     "failedKept": "Deine Änderungen bleiben ungespeichert.",
                     "failedGeneric": "Das Test-Repository konnte nicht geändert werden.",
                     "failedNewer": "{{ author }} hat nach dem Öffnen des Editors Commit {{ hash }} im Test-Repository gespeichert, was der Grund sein kann. Lade ihn neu; deine ungespeicherten Änderungen bleiben erhalten.",

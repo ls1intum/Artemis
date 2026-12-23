@@ -72,6 +72,8 @@ export const MODULE_FEATURE_AIWORKER = 'aiworker';
 
 export const MODULE_FEATURE_DEIMOS = 'deimos';
 
+export const MODULE_FEATURE_METIS = 'metis';
+
 export const MODULE_FEATURE_SANDBOX = 'sandbox';
 
 export const MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION = 'sandbox-policy-suggestion';
@@ -100,6 +102,8 @@ export const MODULE_FEATURE_ATHENA = 'athena';
 
 export const MODULE_FEATURE_APOLLON = 'apollon';
 
+export const MODULE_FEATURE_EXAM_PDF = 'examPdf';
+
 export const MODULE_FEATURE_LDAP = 'ldap';
 
 export const MODULE_FEATURE_SAML2 = 'saml2';
@@ -119,6 +123,7 @@ export type ModuleFeature =
     | typeof MODULE_FEATURE_HYPERION_EXERCISE_GENERATION
     | typeof MODULE_FEATURE_AIWORKER
     | typeof MODULE_FEATURE_DEIMOS
+    | typeof MODULE_FEATURE_METIS
     | typeof MODULE_FEATURE_SANDBOX
     | typeof MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION
     | typeof MODULE_FEATURE_IRIS
@@ -133,6 +138,7 @@ export type ModuleFeature =
     | typeof MODULE_FEATURE_LTI
     | typeof MODULE_FEATURE_ATHENA
     | typeof MODULE_FEATURE_APOLLON
+    | typeof MODULE_FEATURE_EXAM_PDF
     | typeof MODULE_FEATURE_LDAP
     | typeof MODULE_FEATURE_SAML2
     | typeof MODULE_FEATURE_THEIA

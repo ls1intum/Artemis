@@ -8,22 +8,13 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { CompatibilityVerdict } from './compatibility-verdict';
 import type { SandboxPolicyPreviewFile } from './sandbox-policy-preview-file';
 
 export interface SandboxPolicyPreview {
     files?: Array<SandboxPolicyPreviewFile>;
     frameworkVersion?: string;
-    verdict?: SandboxPolicyPreviewVerdictEnum;
+    verdict?: CompatibilityVerdict;
     problems?: Array<string>;
     assignmentProblem?: string;
 }
-
-export type SandboxPolicyPreviewVerdictEnum = 'COMPATIBLE' | 'INCOMPATIBLE' | 'UNVERIFIED';
-
-export const SandboxPolicyPreviewVerdictEnum = {
-    Compatible: 'COMPATIBLE' as const,
-    Incompatible: 'INCOMPATIBLE' as const,
-    Unverified: 'UNVERIFIED' as const,
-} as const;
-
-export const SandboxPolicyPreviewVerdictEnumValues = ['COMPATIBLE', 'INCOMPATIBLE', 'UNVERIFIED'] as const;

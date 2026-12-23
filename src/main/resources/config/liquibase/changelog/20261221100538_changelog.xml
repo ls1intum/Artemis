@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261221100538-01-quiz-question-order" author="krusche">
+        <preConditions onFail="HALT" onError="HALT">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM quiz_question WHERE quiz_questions_order &lt; 0 OR quiz_questions_order &gt; 2147483647
+            </sqlCheck>
+        </preConditions>
+        <comment>Map the existing zero-based quiz positions as Java Integer values. Keep nullable legacy positions.</comment>
+        <modifyDataType tableName="quiz_question" columnName="quiz_questions_order" newDataType="int"/>
+        <rollback>
+            <modifyDataType tableName="quiz_question" columnName="quiz_questions_order" newDataType="bigint"/>
+            <!-- Older servers require dense message indices. New messages have no index and deletes may leave gaps. -->
+            <sql dbms="postgresql">
+                UPDATE iris_message m
+                SET iris_message_order = positions.position
+                FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY sent_at, id) - 1 AS position FROM iris_message) positions
+                WHERE m.id = positions.id
+            </sql>
+            <sql dbms="mysql">
+                UPDATE iris_message m
+                JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY sent_at, id) - 1 AS position FROM iris_message) positions ON m.id = positions.id
+                SET m.iris_message_order = positions.position
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
