@@ -8,7 +8,6 @@
         "pointsInterval": "Points per grade interval",
         "percentageInterval": "Percentage per grade interval",
         "verdictMessage": "Message to the student about the plagiarism verdict",
-        "theiaImage": "Online editor image",
         "participantIdentifiers": "Participant logins or registration numbers",
         "rangeMinimum": "Minimum selected value",
         "rangeMaximum": "Maximum selected value",

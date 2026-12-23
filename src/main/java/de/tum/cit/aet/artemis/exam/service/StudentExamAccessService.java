@@ -180,9 +180,12 @@ public class StudentExamAccessService {
      *
      * @param courseId    the corresponding courseId
      * @param currentUser the user for which the access should be checked
+     * @return the authorized course
      */
-    public void checkCourseAccessForStudentElseThrow(Long courseId, User currentUser) {
-        checkCourseAccessForStudentElseThrow(courseRepository.findByIdElseThrow(courseId), currentUser);
+    public Course checkCourseAccessForStudentElseThrow(Long courseId, User currentUser) {
+        var course = courseRepository.findByIdElseThrow(courseId);
+        checkCourseAccessForStudentElseThrow(course, currentUser);
+        return course;
     }
 
     /**

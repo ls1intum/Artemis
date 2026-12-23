@@ -20,6 +20,10 @@ overrides:
   # Must stay >= 11.0.1, which fixed GHSA-g3hv-75wg-m249 (denial of service through globparts amplification).
   # The 10.x line never got the fix, and eslint and typescript-estree ask for a range that does not reach 11.
   minimatch: '11.0.19'
+  # Only the standalone monocart CLI imports this web server (GHSA-hmmp-q352-cg4j).
+  # Artemis uses the reporter and coverage APIs directly and never serves reports with that CLI.
+  'monocart-reporter>koa': '-'
+  'monocart-reporter>koa-static-resolver': '-'
   shell-quote: '1.12.0'
   # Must stay >= 8.23.0, which fixed GHSA-37g9-w4hg-h9qr. Reached through monocart-coverage-reports.
   'ws@>=8.0.0 <8.23.0': '8.23.2'

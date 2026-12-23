@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.atlas.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
@@ -16,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathInformationDTO;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRepositoryService;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -56,16 +56,16 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
     }
 
     @Query("""
-            SELECT lp
+            SELECT lp.id, lp.user.login, lp.user.firstName, lp.user.lastName, lp.progress
             FROM LearningPath lp
-                JOIN FETCH lp.user
+                JOIN lp.user
             WHERE (lp.course.id = :courseId)
                 AND (
                     LOWER(lp.user.login) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                     OR LOWER(CONCAT(lp.user.firstName, ' ', lp.user.lastName)) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                 )
             """)
-    Page<LearningPath> findWithEagerUserByLoginOrNameInCourse(@Param("searchTerm") String searchTerm, @Param("courseId") long courseId, Pageable pageable);
+    Page<LearningPathInformationDTO> findInformationByLoginOrNameInCourse(@Param("searchTerm") String searchTerm, @Param("courseId") long courseId, Pageable pageable);
 
     @Query("""
             SELECT COUNT (learningPath)
@@ -76,12 +76,16 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
             """)
     long countLearningPathsOfEnrolledStudentsInCourse(@Param("courseId") long courseId);
 
+    /** Sum and count keep the previous rounding rule and also cover an empty course. */
+    record ProgressTotals(long totalProgress, long totalStudents) {
+    }
+
     @Query("""
-            SELECT lp
+            SELECT COALESCE(SUM(lp.progress), 0L), COUNT(lp)
             FROM LearningPath lp
             WHERE lp.course.id = :courseId
                 AND lp.user.deleted = FALSE
                 AND EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = lp.user AND ucr.course.id = lp.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT)
             """)
-    List<LearningPath> findAllByCourseIdForEnrolledStudents(@Param("courseId") long courseId);
+    ProgressTotals findProgressTotalsForEnrolledStudents(@Param("courseId") long courseId);
 }

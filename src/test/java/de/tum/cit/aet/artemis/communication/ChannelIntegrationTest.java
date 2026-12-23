@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -21,6 +22,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
@@ -35,6 +38,7 @@ import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationWebsocketDTO;
 import de.tum.cit.aet.artemis.communication.dto.FeedbackChannelRequestDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
@@ -219,6 +223,36 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         // active messaging again
         setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void searchMembersOfConversation_readsOnePageWithLocalRolesAndModeratorFlags() throws Exception {
+        var channel = createChannel(false, TEST_PREFIX);
+        addUsersToConversation(channel.getId(), "tutor1", "student1", "editor1");
+        grantChannelModeratorRole(channel.getId(), "tutor1");
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        tutor.setImageUrl("member.png");
+        userRepository.save(tutor);
+        userUtilService.enrollUserInCourse(tutor, exampleCourse, CourseRole.EDITOR);
+        userUtilService.enrollUserInCourse(tutor, courseUtilService.createCourse(), CourseRole.INSTRUCTOR);
+        var conversation = conversationRepository.findByIdElseThrow(channel.getId());
+
+        // A full page needs the ID query, the total and one lookup for all members, including moderators.
+        var page = assertThatDb(
+                () -> conversationService.searchMembersOfConversation(exampleCourse, conversation, PageRequest.of(0, 4, Sort.by("firstName")), "", Optional.empty()))
+                .hasBeenCalledTimes(3).map(member -> new ConversationUserDTO(member, true));
+        assertThat(page.getTotalElements()).isEqualTo(4);
+        assertThat(page.getContent()).hasSize(4).filteredOn(user -> user.getId().equals(tutor.getId())).singleElement().satisfies(user -> {
+            assertThat(user.getIsChannelModerator()).isTrue();
+            assertThat(user.getIsTeachingAssistant()).isTrue();
+            assertThat(user.getIsEditor()).isTrue();
+            assertThat(user.getIsInstructor()).isFalse();
+            assertThat(user.getImageUrl()).isEqualTo(tutor.getImageUrl());
+        });
+        assertThat(page.getContent()).filteredOn(user -> user.getLogin().endsWith("student1")).singleElement()
+                .satisfies(user -> assertThat(user.getIsChannelModerator()).isFalse());
+        conversationRepository.deleteById(channel.getId());
     }
 
     @Test
@@ -1135,6 +1169,31 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         channelDTO.setIsCourseWide(true);
 
         request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/channels", channelDTO, ChannelDTO.class, HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createChannel_courseWideNotifiesMembersButSkipsCreator() throws Exception {
+        var channel = new ChannelDTO();
+        channel.setName(TEST_PREFIX + "wide");
+        channel.setIsPublic(true);
+        channel.setIsAnnouncementChannel(false);
+        channel.setIsCourseWide(true);
+        var creator = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var existing = courseNotificationRepository.findAll().stream().map(CourseNotification::getId).collect(Collectors.toSet());
+
+        var created = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/channels", channel, ChannelDTO.class, HttpStatus.CREATED);
+
+        assertThat(created.getIsCourseWide()).isTrue();
+        var notifications = courseNotificationRepository.findAll().stream()
+                .filter(notification -> !existing.contains(notification.getId()) && notification.getCourse().getId().equals(exampleCourseId) && notification.getType() == 19)
+                .toList();
+        assertThat(notifications).singleElement().satisfies(notification -> {
+            var statuses = userCourseNotificationStatusRepository.findAllByCourseNotificationId(notification.getId());
+            assertThat(statuses).extracting(status -> status.getUser().getId()).contains(student.getId()).doesNotContain(creator.getId()).doesNotHaveDuplicates();
+        });
+        conversationRepository.deleteById(created.getId());
     }
 
     @Test
