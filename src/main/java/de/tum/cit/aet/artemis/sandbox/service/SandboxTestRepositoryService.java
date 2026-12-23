@@ -272,9 +272,7 @@ public class SandboxTestRepositoryService {
             ObjectId serverHead = serverRepository.resolve(Constants.R_HEADS + branch);
             Optional<String> unprocessed = serverHead == null ? Optional.empty() : unprocessedSandboxCommit(exercise, serverRepository, serverHead.name());
             if (serverHead != null && unprocessed.isPresent()) {
-                // Git can accept a change before its history write fails. The sandbox lookup preserves an existing author.
-                // The retrying user and a newer branch tip are not evidence of who pushed the original sandbox commit.
-                Long pushId = testPushService.recordPush(new TestRepositoryPush(exercise, null, TestRepositoryPush.Origin.SANDBOX, branch, null, unprocessed.get()));
+                Long pushId = recoverPushId(exercise, branch, unprocessed.get());
                 processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, serverHead.name(), user, pushId);
                 // The processing of the head built the unprocessed sandbox commit, too.
                 completeProcessing(exercise, unprocessed.get());
@@ -282,6 +280,20 @@ public class SandboxTestRepositoryService {
         }
         finally {
             lease.unlock();
+        }
+    }
+
+    private @Nullable Long recoverPushId(ProgrammingExercise exercise, String branch, String hash) {
+        try {
+            // Any repository writer can copy the trailer. Only a pending server-side change justifies recreating a missing entry.
+            if (hash.equals(pendingProcessing().get(pendingProcessingKey(exercise, hash)))) {
+                return testPushService.recordPush(new TestRepositoryPush(exercise, null, TestRepositoryPush.Origin.SANDBOX, branch, null, hash));
+            }
+            return testPushService.findSandboxPush(exercise.getId(), hash);
+        }
+        catch (RuntimeException ex) {
+            log.warn("Could not recover tests push history for exercise {}", exercise.getId(), ex);
+            return null;
         }
     }
 

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -71,27 +73,61 @@ class TestRepositoryPushMigrationTest {
                 assertThat(count(sql, "test_repository_push_build WHERE job_id IN (1, 2, 3, 6)")).isEqualTo(4);
                 assertThat(count(sql, "test_repository_push_build WHERE submission_id = 4")).isEqualTo(2);
                 assertThat(count(sql, "result WHERE checked_out_tests_commit_hash IS NOT NULL")).isZero();
-                // Roll back just the backfill with a live editor push and a live Git push already linked to their jobs.
-                sql.execute("UPDATE test_repository_push SET origin = 'EDITOR' WHERE origin = 'INFERRED'");
-                sql.execute("UPDATE test_repository_push SET origin = 'GIT' WHERE exercise_id = 1 AND new_sha = repeat('a',40)");
+                // A later Git push returns to revision a. Its access log and live history have different timestamps.
+                sql.execute("INSERT INTO vcs_staff_repository_access_log VALUES (1, 3, '2026-12-24 10:00:00', 'TESTS', 5, repeat('a',40))");
+                sql.execute("""
+                        INSERT INTO test_repository_push (id, exercise_id, actor_id, accepted_at, new_sha, origin) VALUES
+                            (11, 1, 3, '2026-12-24 10:00:01', repeat('a',40), 'GIT'),
+                            (12, 2, 3, '2026-12-24 10:00:02', repeat('a',40), 'EDITOR')
+                        """);
+                sql.execute("""
+                        INSERT INTO build_job VALUES
+                            (8, 1, 11, NULL, CURRENT_TIMESTAMP, 'SOLUTION', 'TESTS', repeat('a',40), 0, NULL, 'j8'),
+                            (9, 2, 21, NULL, CURRENT_TIMESTAMP, 'SOLUTION', 'TESTS', repeat('a',40), 0, NULL, 'j9')
+                        """);
+                sql.execute("""
+                        INSERT INTO test_repository_push_build (push_id, job_id, target, requested_at, requested_tests_commit_hash) VALUES
+                            (11, 8, 'SOLUTION', CURRENT_TIMESTAMP, repeat('a',40)),
+                            (12, 9, 'SOLUTION', CURRENT_TIMESTAMP, repeat('a',40))
+                        """);
                 connection.commit();
+                var original = history(sql);
+                assertThat(original).hasSize(8);
                 liquibase.rollback(1, new Contexts(), new LabelExpression());
-                assertThat(count(sql, "test_repository_push")).isEqualTo(2);
+                assertThat(history(sql)).isEqualTo(original);
                 liquibase.update(new Contexts(), new LabelExpression());
-                assertThat(count(sql, "test_repository_push")).isEqualTo(4);
-                assertThat(count(sql, "test_repository_push_build")).isEqualTo(4);
+                assertThat(count(sql, "test_repository_push WHERE origin = 'HISTORICAL' AND new_sha = repeat('a',40)")).isOne();
                 assertThat(count(sql, "test_repository_push WHERE origin = 'HISTORICAL' AND new_sha = repeat('b',40)")).isEqualTo(2);
+                assertThat(history(sql)).isEqualTo(original);
 
                 sql.execute("DELETE FROM jhi_user");
                 sql.execute("DELETE FROM build_job");
                 sql.execute("DELETE FROM submission");
                 assertThat(count(sql, "test_repository_push WHERE actor_id IS NOT NULL")).isZero();
-                assertThat(count(sql, "test_repository_push_build WHERE job_id IS NULL AND submission_id IS NULL")).isEqualTo(4);
-                assertThat(count(sql, "test_repository_push_build WHERE requested_tests_commit_hash = repeat('a',40)")).isEqualTo(4);
+                assertThat(count(sql, "test_repository_push_build WHERE job_id IS NULL AND submission_id IS NULL")).isEqualTo(6);
+                assertThat(count(sql, "test_repository_push_build WHERE requested_tests_commit_hash = repeat('a',40)")).isEqualTo(6);
                 sql.execute("DELETE FROM exercise WHERE id = 1");
-                assertThat(count(sql, "test_repository_push_build")).isOne();
+                assertThat(count(sql, "test_repository_push_build")).isEqualTo(2);
             }
         }
+    }
+
+    private record HistoryRow(long pushId, String origin, Long actorId, String acceptedAt, Long buildId, Long jobId) {
+    }
+
+    private static List<HistoryRow> history(Statement sql) throws SQLException {
+        var rows = new ArrayList<HistoryRow>();
+        try (var result = sql.executeQuery("""
+                SELECT p.id, p.origin, p.actor_id, p.accepted_at, b.id, b.job_id
+                FROM test_repository_push p LEFT JOIN test_repository_push_build b ON b.push_id = p.id
+                ORDER BY p.id, b.id
+                """)) {
+            while (result.next()) {
+                rows.add(new HistoryRow(result.getLong(1), result.getString(2), result.getObject(3, Long.class), result.getString(4), result.getObject(5, Long.class),
+                        result.getObject(6, Long.class)));
+            }
+        }
+        return rows;
     }
 
     private static int count(Statement sql, String from) throws SQLException {

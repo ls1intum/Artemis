@@ -15,7 +15,9 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.Optional;
 
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.transport.ReceiveCommand;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -184,6 +186,23 @@ class LocalVCPushProcessingServiceTest {
 
         verifyNoInteractions(resultRepository, testPushService);
         verify(ciTriggerService).triggerBuild(solution, null, RepositoryType.AUXILIARY);
+    }
+
+    @Test
+    void aCustomBranchDoesNotEnterTheExerciseHistoryOrChangeBuildDispatch() throws IOException {
+        var solution = new SolutionProgrammingExerciseParticipation();
+        var repository = mock(Repository.class);
+        String projectKey = testExercise.getProjectKey();
+        when(repository.getDirectory()).thenReturn(Path.of("/tmp/test-repos", projectKey, projectKey.toLowerCase(java.util.Locale.ROOT) + "-tests.git").toFile());
+        when(repository.getBranch()).thenReturn("main");
+        var update = new ReceiveCommand(ObjectId.fromString("a".repeat(40)), ObjectId.fromString("b".repeat(40)), "refs/heads/experiment");
+        String hash = update.getNewId().name();
+        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), hash)).thenReturn(new ProgrammingSubmission());
+
+        pushProcessingService.processAcceptedPush(update, repository, testUser, Optional.of(testExercise), Optional.of(solution));
+
+        verifyNoInteractions(testPushService);
+        verify(ciTriggerService).triggerBuild(solution, hash, RepositoryType.TESTS);
     }
 
     @Test

@@ -49,9 +49,9 @@ public class AutomaticVcsAccessLogCleanupService {
         var outDatedStaffRepositoryAccessLogs = vcsStaffRepositoryAccessLogRepository.findAllIdsBeforeDate(threshold);
         log.info("Scheduled deletion of expired access log entries: deleting {} vcs access log entries and {} entries of tests and auxiliary repositories",
                 outDatedAccessLogs.size(), outDatedStaffRepositoryAccessLogs.size());
-        // Keep the build history, but retain the actor only as long as the corresponding access log.
-        testPushRepository.clearActorsBefore(threshold);
         vcsAccessLogRepository.deleteAllById(outDatedAccessLogs);
         vcsStaffRepositoryAccessLogRepository.deleteAllById(outDatedStaffRepositoryAccessLogs);
+        // Keep the build history, but retain the actor only as long as the corresponding access log.
+        testPushRepository.clearActorsBefore(threshold);
     }
 }

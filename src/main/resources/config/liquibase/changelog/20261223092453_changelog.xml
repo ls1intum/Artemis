@@ -63,16 +63,20 @@
     </changeSet>
 
     <changeSet id="20261223092453-03-test-repository-history" author="krusche">
-        <!-- RepositoryActionType.PUSH is ordinal 5. Only these entries represent an accepted push. The log lacks the
-             branch, so even a matching job is historical evidence, never proof that the push triggered grading.
-             A backfill-only rollback preserves live pushes and job links. Leave them untouched on replay. -->
+        <!-- The access log and live history do not share an event id. Import once, into empty history only.
+             A backfill-only rollback keeps the snapshot, including repeated pushes, expired evidence and live links.
+             The preceding changeset owns removal of both history tables on a full schema rollback. -->
+        <preConditions onFail="MARK_RAN">
+            <tableIsEmpty tableName="test_repository_push"/>
+        </preConditions>
+        <!-- RepositoryActionType.PUSH is ordinal 5. The log lacks the branch, so even a matching job
+             is historical evidence, never proof that the push triggered grading. -->
         <sql>
             INSERT INTO test_repository_push (exercise_id, actor_id, accepted_at, new_sha, origin)
-            SELECT l.exercise_id, l.user_id, l.timestamp, l.commit_hash, 'HISTORICAL'
-            FROM vcs_staff_repository_access_log l
-            LEFT JOIN test_repository_push p ON p.exercise_id = l.exercise_id AND p.new_sha = l.commit_hash
-            WHERE l.repository_type = 'TESTS' AND l.repository_action_type = 5 AND length(l.commit_hash) = 40
-              AND l.timestamp IS NOT NULL AND l.commit_hash != '0000000000000000000000000000000000000000' AND p.id IS NULL
+            SELECT exercise_id, user_id, timestamp, commit_hash, 'HISTORICAL'
+            FROM vcs_staff_repository_access_log
+            WHERE repository_type = 'TESTS' AND repository_action_type = 5 AND length(commit_hash) = 40
+              AND timestamp IS NOT NULL AND commit_hash != '0000000000000000000000000000000000000000'
         </sql>
         <!-- A solution job identifies a requested revision. Group containers and retries, and never synthesize
              a second push for a revision already in the log. Auxiliary triggers also use TEST submissions. -->
@@ -95,7 +99,7 @@
             FROM build_job j
             JOIN exercise e ON e.id = j.exercise_id
             JOIN (SELECT exercise_id, new_sha, min(id) AS id FROM test_repository_push
-                  GROUP BY exercise_id, new_sha HAVING count(*) = 1 AND min(origin) IN ('HISTORICAL', 'INFERRED')) p
+                  GROUP BY exercise_id, new_sha HAVING count(*) = 1) p
                 ON p.exercise_id = j.exercise_id AND p.new_sha = j.commit_hash
             JOIN (SELECT participation_id, commit_hash FROM build_job
                   WHERE triggered_by_push_to = 'TESTS' AND repository_type IN ('SOLUTION', 'TEMPLATE')
@@ -103,13 +107,10 @@
                   GROUP BY participation_id, commit_hash HAVING count(DISTINCT coalesce(build_group_id, build_job_id)) = 1) original
                 ON original.participation_id = j.participation_id AND original.commit_hash = j.commit_hash
             LEFT JOIN result r ON r.id = j.result_id
-            LEFT JOIN test_repository_push_build existing ON existing.job_id = j.id
-            WHERE existing.id IS NULL AND j.triggered_by_push_to = 'TESTS' AND j.build_submission_date IS NOT NULL AND j.retry_count = 0
+            WHERE j.triggered_by_push_to = 'TESTS' AND j.build_submission_date IS NOT NULL AND j.retry_count = 0
               AND ((j.repository_type = 'SOLUTION' AND e.solution_participation_id = j.participation_id)
                 OR (j.repository_type = 'TEMPLATE' AND e.template_participation_id = j.participation_id))
         </sql>
-        <rollback>
-            <delete tableName="test_repository_push"><where>origin IN ('HISTORICAL', 'INFERRED')</where></delete>
-        </rollback>
+        <rollback/>
     </changeSet>
 </databaseChangeLog>

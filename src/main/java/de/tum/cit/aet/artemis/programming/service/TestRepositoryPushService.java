@@ -97,9 +97,9 @@ public class TestRepositoryPushService {
             // The sandbox serializes processing per exercise and may resume the same generated commit after a failed dispatch.
             // Git resets, in contrast, are separate accepted pushes even if their target revision repeats.
             if (push.getOrigin() == TestRepositoryPush.Origin.SANDBOX) {
-                var previous = pushes.findSandboxPush(push.getExercise().getId(), push.getNewSha());
-                if (previous.isPresent()) {
-                    return previous.get();
+                Long previous = findSandboxPush(push.getExercise().getId(), push.getNewSha());
+                if (previous != null) {
+                    return previous;
                 }
             }
             return pushes.save(push).getId();
@@ -108,6 +108,18 @@ public class TestRepositoryPushService {
             log.warn("Could not record an accepted tests repository push", ex);
             return null;
         }
+    }
+
+    /**
+     * Look up a previously recorded sandbox update without inferring the origin from a Git commit message.
+     *
+     * @param exerciseId exercise owning the tests repository
+     * @param hash       original sandbox commit
+     * @return the existing push id, or null if no sandbox update was recorded
+     */
+    @Nullable
+    public Long findSandboxPush(long exerciseId, String hash) {
+        return pushes.findSandboxPush(exerciseId, hash).orElse(null);
     }
 
     /**

@@ -1176,15 +1176,18 @@ class SandboxActivationServiceTest {
         doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any(),
                 any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        String original = pushedHead();
+        when(testPushService.findSandboxPush(exercise.getId(), original)).thenReturn(42L);
         // Someone pushes on top of the change, whose processing fails as well, and the pending entry is lost with a restart of all nodes.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
         String later = pushedHead();
         distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
 
-        // Nothing built the change, so the retry processes the head, which contains it.
+        // The trailer still permits grading, but cannot by itself prove the origin of a new history entry.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()), any());
+        verify(testPushService).recordPush(any());
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()), eq(42L));
     }
 
     @Test
@@ -1302,7 +1305,8 @@ class SandboxActivationServiceTest {
         // The pending entry expired or was lost with a restart of all nodes.
         distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
 
-        // The submission does not show that the builds were queued, so the retry resumes the processing.
+        // The submission does not show that the builds were queued, so the retry resumes even when history is unavailable.
+        when(testPushService.findSandboxPush(exercise.getId(), pushedHead)).thenThrow(new IllegalStateException("History unavailable"));
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()), any());

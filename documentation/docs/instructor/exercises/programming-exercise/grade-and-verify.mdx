@@ -60,6 +60,8 @@ that have not been loaded are not treated as successful builds.
 ### Trace a change to the tests
 
 On instances with LocalCI, instructors can select **Show push history** under **Tests**.
+For new Git pushes, the history tracks updates to the exercise’s configured tests branch.
+Creating a branch or updating another branch adds no entry, even if a build runs.
 Each change shows the tests commit and its linked solution and template builds. A build with
 multiple containers has one entry per job. Use **Refresh** to check a running build or
 **Load older changes** to see earlier pushes.
@@ -67,6 +69,8 @@ multiple containers has one entry per job. Use **Refresh** to check a running bu
 Scheduled access log cleanup removes the author's name from older entries after the
 configured retention period. The commit and its linked builds remain available.
 A sandbox update recovered after an interruption can have an unknown author.
+If both the pending change and the original history entry are missing, recovery can
+still start a build without adding an entry.
 
 The commit at the top is the pushed revision. For changes from the online editor, LocalCI
 selects the latest tests commit when preparing the solution build. If the branch has
