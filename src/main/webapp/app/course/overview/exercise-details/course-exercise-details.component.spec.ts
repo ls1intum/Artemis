@@ -22,7 +22,6 @@ import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { LiveQuizParticipationStatus, QuizStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
-import { Complaint } from 'app/assessment/shared/entities/complaint.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { HeaderExercisePageWithDetailsComponent } from 'app/exercise/exercise-headers/with-details/header-exercise-page-with-details.component';
 import { ExampleSolutionInfo, ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
@@ -45,7 +44,6 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { MockParticipationWebsocketService } from 'test/helpers/mocks/service/mock-participation-websocket.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { ComplaintService, EntityResponseType } from 'app/assessment/shared/services/complaint.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ExtensionPointDirective } from 'app/foundation/extension-point/extension-point.directive';
@@ -95,7 +93,6 @@ describe('CourseExerciseDetailsComponent', () => {
     let teamService: TeamService;
     let participationService: ParticipationService;
     let participationWebsocketService: ParticipationWebsocketService;
-    let complaintService: ComplaintService;
     let getExerciseDetailsMock: ReturnType<typeof vi.spyOn>;
     let mergeStudentParticipationMock: ReturnType<typeof vi.spyOn>;
     let subscribeForParticipationChangesMock: ReturnType<typeof vi.spyOn>;
@@ -194,7 +191,6 @@ describe('CourseExerciseDetailsComponent', () => {
                 MockProvider(TeamService),
                 MockProvider(QuizExerciseService),
                 MockProvider(ProgrammingSubmissionService),
-                MockProvider(ComplaintService),
                 MockProvider(SubmissionPolicyService),
                 MockProvider(PlagiarismCasesService),
                 MockProvider(AlertService),
@@ -227,8 +223,6 @@ describe('CourseExerciseDetailsComponent', () => {
         participationWebsocketService = TestBed.inject(ParticipationWebsocketService);
         subscribeForParticipationChangesMock = vi.spyOn(participationWebsocketService, 'subscribeForParticipationChanges');
         subscribeForParticipationChangesMock.mockReturnValue(participationWebsocketBehaviorSubject);
-
-        complaintService = TestBed.inject(ComplaintService);
 
         scienceService = TestBed.inject(ScienceService);
         logEventStub = vi.spyOn(scienceService, 'logEvent');
@@ -445,7 +439,6 @@ describe('CourseExerciseDetailsComponent', () => {
 
         // return initial participation for websocketService
         vi.spyOn(participationWebsocketService, 'getParticipationsForExercise').mockReturnValue([studentParticipation]);
-        vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({} as EntityResponseType));
 
         // mock participationService methods
         mergeStudentParticipationMock.mockReturnValue([studentParticipation]);
@@ -578,35 +571,6 @@ describe('CourseExerciseDetailsComponent', () => {
         expect(comp.baseResource()).toBe(`/course-management/${courseId}/${programmingExercise.type}-exercises/${programmingExercise.id}/`);
         expect(comp.allowComplaintsForAutomaticAssessments()).toBe(true);
         expect(comp.submissionPolicy()).toEqual(submissionPolicy);
-    });
-
-    it('should handle error when getting latest rated result', async () => {
-        vi.useFakeTimers();
-        const alertService = TestBed.inject(AlertService);
-        const alertServiceSpy = vi.spyOn(alertService, 'error');
-        const error = { message: 'Error msg' };
-        const complaintServiceSpy = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(throwError(() => error));
-
-        const submissionId = 55;
-        const gradedParticipation = { submissions: [{ id: submissionId }], testRun: false } as StudentParticipation;
-
-        // Mock getSpecificStudentParticipation to return the graded participation
-        vi.spyOn(participationService, 'getSpecificStudentParticipation').mockImplementation((participations, testRun) => {
-            return participations?.find((p) => p.testRun === testRun);
-        });
-
-        comp.studentParticipations = [gradedParticipation];
-        comp.sortedHistoryResults = [{ id: 2 }];
-        comp.exercise = { ...exercise };
-
-        comp.loadComplaintAndLatestRatedResult();
-        await vi.advanceTimersByTimeAsync(0);
-
-        expect(complaintServiceSpy).toHaveBeenCalledOnce();
-        expect(complaintServiceSpy).toHaveBeenCalledWith(submissionId);
-
-        expect(alertServiceSpy).toHaveBeenCalledOnce();
-        expect(alertServiceSpy).toHaveBeenCalledWith(error.message);
     });
 
     it('should handle participation update', async () => {
@@ -1354,6 +1318,18 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.exercise.lateSubmissionResultReceived');
         });
 
+        it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD, ExerciseType.PROGRAMMING])(
+            'should offer the rated result of a %s assessment that arrives while the page is open',
+            (type) => {
+                startWith([{ id: 1, testRun: false, submissions: [{ id: 5, results: [] }] } as unknown as StudentParticipation], type);
+                expect(comp.latestRatedResult()).toBeUndefined();
+
+                participationWebsocketBehaviorSubject.next(changed([{ id: 9, completionDate: dayjs(), rated: true, assessmentType: AssessmentType.MANUAL } as Result]));
+
+                expect(comp.latestRatedResult()?.id).toBe(9);
+            },
+        );
+
         it('should not notify about a late result of a practice participation', () => {
             startWith([
                 { id: 1, testRun: false, submissions: [] } as unknown as StudentParticipation,
@@ -1663,46 +1639,36 @@ describe('CourseExerciseDetailsComponent', () => {
             vi.spyOn(participationService, 'getSpecificStudentParticipation').mockReturnValue(graded);
         });
 
-        it('should load the complaint and the latest rated result of a programming exercise', () => {
-            comp.exercise = { ...exercise, type: ExerciseType.PROGRAMMING } as unknown as Exercise;
-            const complaint = { id: 9 } as Complaint;
-            vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: { id: 9 } } as EntityResponseType));
-            vi.spyOn(complaintService, 'convertComplaintFromServer').mockReturnValue(complaint);
+        it('tracks existing complaints when updated results arrive', () => {
+            const updated = gradedWithResults();
+            const assessed = updated.submissions![0].results![0];
+            assessed.hasComplaint = true;
+            expect(comp.resultWithComplaint()).toBeUndefined();
 
-            comp.loadComplaintAndLatestRatedResult();
+            vi.spyOn(participationService, 'getSpecificStudentParticipation').mockReturnValue(updated);
+            comp.studentParticipations = [updated];
+            expect(comp.resultWithComplaint()).toBe(assessed);
+        });
 
-            expect(comp.complaint()).toBe(complaint);
+        it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])('should offer the latest rated result of a %s exercise to the details panel', (type) => {
+            comp.exercise = { ...exercise, type } as unknown as Exercise;
+
             expect(comp.latestRatedResult()?.id).toBe(2);
         });
 
-        it('should not set a complaint when the submission has none', () => {
-            comp.exercise = { ...exercise, type: ExerciseType.PROGRAMMING } as unknown as Exercise;
-            vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: null } as unknown as EntityResponseType));
-            const convertSpy = vi.spyOn(complaintService, 'convertComplaintFromServer');
+        it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])('should offer the completed tutor assessment of a late %s submission for rating', (type) => {
+            const graded = gradedWithResults();
+            graded.submissions![0].results = [
+                { id: 1, rated: false, completionDate: dayjs().subtract(1, 'hour'), assessmentType: AssessmentType.MANUAL },
+                { id: 2, rated: false, completionDate: dayjs(), assessmentType: AssessmentType.AUTOMATIC_ATHENA },
+                { id: 3, rated: false, assessmentType: AssessmentType.MANUAL },
+            ] as Result[];
+            comp.studentParticipations = [graded];
+            vi.spyOn(participationService, 'getSpecificStudentParticipation').mockReturnValue(graded);
+            comp.exercise = { ...exercise, type } as unknown as Exercise;
 
-            comp.loadComplaintAndLatestRatedResult();
-
-            expect(convertSpy).not.toHaveBeenCalled();
-            expect(comp.complaint()).toBeUndefined();
-        });
-
-        it('should not look for the latest rated result of a text exercise', () => {
-            comp.exercise = { ...exercise, type: ExerciseType.TEXT } as unknown as Exercise;
-            vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: null } as unknown as EntityResponseType));
-
-            comp.loadComplaintAndLatestRatedResult();
-
+            expect(comp.latestTutorAssessment()?.id).toBe(1);
             expect(comp.latestRatedResult()).toBeUndefined();
-        });
-
-        it('should load nothing without a graded submission or results to show', () => {
-            comp.exercise = { ...exercise, type: ExerciseType.PROGRAMMING } as unknown as Exercise;
-            const findSpy = vi.spyOn(complaintService, 'findBySubmissionId');
-            comp.sortedHistoryResults = [];
-
-            comp.loadComplaintAndLatestRatedResult();
-
-            expect(findSpy).not.toHaveBeenCalled();
         });
     });
 
