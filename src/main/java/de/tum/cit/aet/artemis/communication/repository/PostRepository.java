@@ -47,14 +47,6 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     Set<Long> findIdsOfPostsReferencing(@Param("conversationId") long conversationId, @Param("courseId") long courseId, @Param("needle") String needle);
 
     /**
-     * Finds all posts authored by the given user ID.
-     *
-     * @param authorId ID of the author
-     * @return list of posts created by the author
-     */
-    List<Post> findPostsByAuthorId(long authorId);
-
-    /**
      * Deletes all posts associated with the given conversation ID.
      *
      * @param conversationId ID of the conversation
