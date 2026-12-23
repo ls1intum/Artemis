@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.core.config.metric;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+import java.lang.management.ManagementFactory;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +33,17 @@ class ArtemisMetricsIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(response.processMetrics()).isNotNull();
         assertThat(response.processMetrics().systemCpuCount()).isPositive();
         assertThat(response.processMetrics().processUptime()).isPositive();
+    }
+
+    @Test
+    void metricsEndpoint_shouldReturnProcessTimesInMilliseconds() {
+        var runtime = ManagementFactory.getRuntimeMXBean();
+
+        var processMetrics = metricsEndpoint.allMetrics().processMetrics();
+
+        assertThat(processMetrics.processStartTime()).isCloseTo(runtime.getStartTime(), within(1.0));
+        assertThat(processMetrics.processUptime()).isCloseTo(runtime.getUptime(), within(60_000.0));
+        assertThat(processMetrics.processUptime()).isGreaterThan(5_000);
     }
 
     @Test
