@@ -41,6 +41,35 @@ class OpenApiSpecificationTest {
     }
 
     /**
+     * The plagiarism posts and answer posts share the scanned {@code plagiarism.web} package but stay on the handwritten communication client until the
+     * Communication migration, so {@code gradle/openapi.gradle} keeps their paths out of the application specification.
+     */
+    @Test
+    void applicationSpecificationExposesExactlyThePlagiarismCaseAndComparisonOperations() {
+        assertThat(operationsWithPrefix("/api/plagiarism/")).containsExactlyInAnyOrder("put /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/status",
+                "get /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/for-split-view",
+                "delete /api/plagiarism/exercises/{exerciseId}/plagiarism-results/{plagiarismResultId}/plagiarism-comparisons",
+                "get /api/plagiarism/exercises/{exerciseId}/potential-plagiarism-count", "get /api/plagiarism/courses/{courseId}/plagiarism-cases/for-scores",
+                "get /api/plagiarism/courses/{courseId}/plagiarism-cases/for-instructor", "get /api/plagiarism/courses/{courseId}/exams/{examId}/plagiarism-cases/for-instructor",
+                "get /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-instructor",
+                "get /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-cases-count",
+                "put /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/verdict",
+                "get /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-case", "get /api/plagiarism/courses/{courseId}/plagiarism-cases",
+                "get /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-student");
+    }
+
+    @Test
+    void applicationSpecificationExcludesThePlagiarismPostsAndAnswerPosts() {
+        List<String> postPaths = new ArrayList<>();
+        specification.path("paths").properties().forEach(path -> {
+            if (path.getKey().startsWith("/api/plagiarism/") && (path.getKey().contains("/posts") || path.getKey().contains("/answer-posts"))) {
+                postPaths.add(path.getKey());
+            }
+        });
+        assertThat(postPaths).isEmpty();
+    }
+
+    /**
      * The whole {@code fileupload.web} package is scanned, without a path exclusion.
      */
     @Test

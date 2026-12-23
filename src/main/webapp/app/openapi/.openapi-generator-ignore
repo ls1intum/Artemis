@@ -40,12 +40,14 @@ api/hyperion-programming-variant-resources.ts
 api/file-upload-assessment-resources.ts
 api/hyperion-exercise-generation-resources.ts
 api/quiz-exercise-deletion-resources.ts
+api/plagiarism-resources.ts
 api/quiz-training-resources.ts
 api/lecture-transcription-resources.ts
 api/example-submission-resources.ts
 api/metis-exercise-config-resources.ts
 api/sandbox-resources.ts
 api/hyperion-code-generation-resources.ts
+api/plagiarism-case-resources.ts
 api/quiz-participation-resources.ts
 api/hyperion-assessment-criteria-generation-resources.ts
 api/athena-resources.ts
