@@ -2,26 +2,23 @@
 id: local-user-management
 title: Using Local User Management
 sidebar_label: Using Local User Management
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
-
-If you want to test in a local environment using different users, it makes sense to rely on local instead of external user management.
+For a fresh [local development instance](/developer/setup#set-up-artemis), sign in with `artemis_admin` as both the username and password.
+To try different roles in a populated course, use the [demo accounts](/developer/setup#demo-data-optional).
+For a separate test account, create an [internal user](/admin/user-registration#account-types) in the admin user form and set a password.
 
 ## Configuration
 
-Go to the `application-artemis.yml` file, and set `use-external` in the `user-management` section to `false`.
+Local sign-in works with the default development configuration. To test password resets without the institution's account management link,
+add the following setting to your [local overrides](/developer/setup#configuration-setup) and restart the server with the `local` profile.
 
-```yaml title="src/main/resources/config/application-artemis.yml"
+```yaml title="src/main/resources/config/application-local.yml"
 artemis:
-  user-management:
-    use-external: false
+    user-management:
+        use-external: false
 ```
 
-<Callout variant={CalloutVariant.info}>
-`use-external` only decides whether the password reset page points users to an external account management. It does not enable or disable OpenID Connect or SAML2, which have their own properties, and it does not make an external account accept an Artemis password.
-For local testing, create internal accounts, for example with the admin user form, and sign in with their password.
-This is particularly useful for development and testing environments.
-</Callout>
+Use [Mailpit](/developer/mailpit-setup) to inspect reset emails.
+`use-external` controls the password reset page. It leaves OpenID Connect, SAML2 and the account type unchanged.
