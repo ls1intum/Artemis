@@ -305,7 +305,7 @@ describe('ExamScoresComponent', () => {
     });
 
     function mockScores(dto: ExamScoreDTO) {
-        const getAll = vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        const getAll = vi.spyOn(examService, 'getExamScores').mockReturnValue(of(dto));
         vi.spyOn(examService, 'getExamScorePage').mockImplementation(() =>
             of({
                 rows: dto.studentResults,
@@ -350,7 +350,7 @@ describe('ExamScoresComponent', () => {
     it('posts the search and submission status in the request body without exposing the search in the URL', () => {
         const http = TestBed.inject(HttpTestingController);
         fixture.detectChanges();
-        const endpoint = { method: 'POST', url: 'api/exam/courses/123/exams/1/scores/page' };
+        const endpoint = { method: 'POST', url: '/api/exam/courses/123/exams/1/scores/page' };
         const first = http.expectOne(endpoint);
         first.flush({ rows: [studentResult1], total: 3, page: 0, snapshot: 'first', summary: examSummary(examScoreDTO) });
 
@@ -366,7 +366,7 @@ describe('ExamScoresComponent', () => {
     });
 
     it('allows another download after an export error and ignores a late result for another exam', () => {
-        const results = new Subject<HttpResponse<ExamScoreDTO>>();
+        const results = new Subject<ExamScoreDTO>();
         const getAll = mockScores(examScoreDTO)
             .mockReturnValueOnce(throwError(() => ({ status: 403 })))
             .mockReturnValueOnce(results);
@@ -381,14 +381,14 @@ describe('ExamScoresComponent', () => {
         comp.exportExamResults();
         expect(getAll).toHaveBeenCalledTimes(2);
         comp.examScoreDTO.set(examSummary({ ...examScoreDTO, examId: 2 }));
-        results.next(new HttpResponse({ body: examScoreDTO }));
+        results.next(examScoreDTO);
         results.complete();
         expect(exportExcel).not.toHaveBeenCalled();
         expect(comp.exporting()).toBe(false);
     });
 
     it('uses the current grading scale for export even if the table refreshes during the download', () => {
-        const results = new Subject<HttpResponse<ExamScoreDTO>>();
+        const results = new Subject<ExamScoreDTO>();
         mockScores(examScoreDTO).mockReturnValue(results);
         vi.spyOn(gradingService, 'findGradingScaleForExam')
             .mockReturnValueOnce(of(new HttpResponse<GradingScaleDTO>()))
@@ -400,7 +400,7 @@ describe('ExamScoresComponent', () => {
 
         comp.exportExamResults();
         comp.table.changePage(0);
-        results.next(new HttpResponse({ body: examScoreDTO }));
+        results.next(examScoreDTO);
         results.complete();
 
         expect(exportExcel.mock.calls[0][0]).toContain(EXAM_PASSED);

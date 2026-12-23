@@ -94,7 +94,7 @@ public class PlagiarismPostService extends PostingService {
     /**
      * Persists the continuous plagiarism control plagiarism case post
      * and sends a notification to affected users.
-     * Does nothing if the case already has a post, for example because an instructor notified the student at the same time.
+     * Skips cases for which a notification already exists.
      *
      * @param post post to create
      */
@@ -196,13 +196,12 @@ public class PlagiarismPostService extends PostingService {
 
         PlagiarismCase plagiarismCase = post.getPlagiarismCase();
         if (plagiarismCase != null) {
-            // checked and deleted under a lock on the case, so that a verdict set at the same time cannot be lost or left without its notification
             switch (plagiarismCaseRepository.deletePostIfNoVerdict(plagiarismCase.getId(), postId)) {
                 case VERDICT_DETERMINED -> throw new ConflictException("The notification of a plagiarism case with a verdict cannot be deleted",
                         PlagiarismPostCreationDTO.PLAGIARISM_POST_ENTITY_NAME, "verdictAlreadyDetermined");
                 case POST_NOT_FOUND -> throw new EntityNotFoundException("Post", postId);
                 case DELETED -> {
-                    // the post was deleted under the lock, nothing else to do
+                    // The case removed its notification and replies.
                 }
             }
         }

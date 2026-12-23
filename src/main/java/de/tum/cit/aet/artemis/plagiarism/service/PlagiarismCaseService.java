@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotif
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
@@ -80,7 +81,7 @@ public class PlagiarismCaseService {
         ZonedDateTime verdictDate = ZonedDateTime.now(ZoneId.systemDefault());
         User user = userRepository.getUserWithAuthorities();
 
-        int updatedCases = plagiarismCaseRepository.setVerdictIfAbsentLocked(plagiarismCaseId, verdict, verdictMessage, verdictPointDeduction, verdictDate, user);
+        int updatedCases = plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCaseId, verdict, verdictMessage, verdictPointDeduction, verdictDate, user);
         if (updatedCases == 0) {
             PlagiarismCase currentPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCaseId);
             if (currentPlagiarismCase.getVerdict() == null) {
@@ -222,7 +223,7 @@ public class PlagiarismCaseService {
      * @throws ConflictException if the case of either student has a verdict
      */
     public void denyComparisonAndRemoveSubmissionsFromCases(long plagiarismComparisonId) {
-        if (!plagiarismCaseRepository.denyPlagiarismComparisonIfCasesHaveNoVerdict(plagiarismComparisonId, findPlagiarismSubmissionIds(plagiarismComparisonId))) {
+        if (!plagiarismCaseRepository.denyPlagiarismComparisonIfCasesHaveNoVerdict(plagiarismComparisonId)) {
             throw new ConflictException("The comparison belongs to a plagiarism case with a verdict", ENTITY_NAME, "comparisonOfCaseWithVerdict");
         }
     }
@@ -235,14 +236,9 @@ public class PlagiarismCaseService {
      * @throws ConflictException if the case of either student has a verdict
      */
     public void resetComparisonStatus(long plagiarismComparisonId) {
-        if (!plagiarismCaseRepository.resetPlagiarismComparisonStatusIfCasesHaveNoVerdict(plagiarismComparisonId, findPlagiarismSubmissionIds(plagiarismComparisonId))) {
+        if (plagiarismCaseRepository.updateComparisonStatusIfNoVerdict(plagiarismComparisonId, PlagiarismStatus.NONE) == 0) {
             throw new ConflictException("The comparison belongs to a plagiarism case with a verdict", ENTITY_NAME, "comparisonOfCaseWithVerdict");
         }
-    }
-
-    private List<Long> findPlagiarismSubmissionIds(long plagiarismComparisonId) {
-        var plagiarismComparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparisonId);
-        return List.of(plagiarismComparison.getSubmissionAElseThrow().getId(), plagiarismComparison.getSubmissionBElseThrow().getId());
     }
 
     /**

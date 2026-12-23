@@ -9,12 +9,15 @@ import org.hibernate.Hibernate;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.databind.annotation.JsonSerialize;
+
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackSeverity;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
@@ -33,14 +36,30 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
         List<FeedbackDTO> feedbacks, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint, Boolean exampleResult, Integer testCaseCount,
         Integer passedTestCaseCount, Integer codeIssueCount) implements Serializable {
 
+    // An empty description distinguishes a title from a legacy comment in live results.
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record FeedbackDTO(Long id, String text, String detailText, boolean hasLongFeedbackText, String reference, Double credits, Boolean positive, FeedbackType type,
-            Visibility visibility, TestCaseDTO testCase, FeedbackSeverity severity) implements Serializable {
+    public record FeedbackDTO(Long id, String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) String detailText, boolean hasLongFeedbackText, String reference,
+            Double credits, Boolean positive, FeedbackType type, Visibility visibility, TestCaseDTO testCase, FeedbackSeverity severity,
+            GradingInstructionFeedbackDTO gradingInstruction) implements Serializable {
 
+        /**
+         * Maps feedback for the result view, including the student comment of a linked grading instruction.
+         *
+         * @param feedback the feedback to display
+         * @return the feedback without the private grading instructions
+         */
         public static FeedbackDTO of(Feedback feedback) {
+            var instruction = feedback.getGradingInstruction();
+            var gradingInstruction = instruction == null ? null : new GradingInstructionFeedbackDTO(instruction.getId(), instruction.getFeedback(), instruction.getUsageCount());
             return new FeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(),
-                    feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), TestCaseDTO.of(feedback.getTestCase()), feedback.getSeverity());
+                    feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), TestCaseDTO.of(feedback.getTestCase()), feedback.getSeverity(),
+                    gradingInstruction);
         }
+    }
+
+    /** Students see the comment. The editor uses the instruction id and usage limit to mark repeated feedback. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record GradingInstructionFeedbackDTO(Long id, String feedback, int usageCount) implements Serializable {
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
