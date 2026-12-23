@@ -2824,6 +2824,26 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/PresentationAssessmentInstance'}
+  /api/assessment/courses/{courseId}/grade-scores/page:
+    post:
+      tags: [participant-score]
+      operationId: ParticipantScore_getCourseScorePage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScorePageRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScorePageDTOCourseScoreRowDTOCourseScoreSummary'}
   /api/assessment/courses/{courseId}/exams/{examId}/bonuses:
     get:
       tags: [bonus]
@@ -8942,6 +8962,60 @@ components:
           minItems: 1
         assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogins]
+    ScorePageRequest:
+      type: object
+      properties:
+        page: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, maximum: 100, minimum: 1}
+        sort: {type: string, maxLength: 100, minLength: 0}
+        ascending: {type: boolean}
+        search: {type: string, maxLength: 255, minLength: 0}
+        minScore: {type: number, format: double}
+        maxScore: {type: number, format: double}
+        submitted: {type: boolean}
+        snapshot: {type: string, format: uuid}
+      required: [sort]
+    CourseScoreRow:
+      type: object
+      properties:
+        student: {$ref: '#/components/schemas/Student'}
+        points: {$ref: '#/components/schemas/StudentCoursePoints'}
+        score: {type: number, format: double}
+        totalPoints: {type: number, format: double}
+        participated: {type: integer, format: int32}
+        successful: {type: integer, format: int32}
+        plagiarism: {type: boolean}
+    CourseScoreSummary:
+      type: object
+      properties:
+        includedPoints:
+          type: array
+          items: {type: number, format: double}
+        totalPoints:
+          type: array
+          items: {type: number, format: double}
+        average: {$ref: '#/components/schemas/StudentCoursePoints'}
+        averageParticipated: {type: number, format: double}
+        averageSuccessful: {type: number, format: double}
+    ScorePageDTOCourseScoreRowDTOCourseScoreSummary:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/CourseScoreRow'}
+        total: {type: integer, format: int32}
+        page: {type: integer, format: int32}
+        snapshot: {type: string, format: uuid}
+        summary: {$ref: '#/components/schemas/CourseScoreSummary'}
+    StudentCoursePoints:
+      type: object
+      properties:
+        overallPoints: {type: number, format: double}
+        uncappedPoints: {type: number, format: double}
+        presentationPoints: {type: number, format: double}
+        pointsByType:
+          type: object
+          additionalProperties: {type: number, format: double}
     ComplaintRequest:
       type: object
       properties:
@@ -10989,15 +11063,6 @@ components:
         presentationScore: {type: number, format: double}
         type: {$ref: '#/components/schemas/ExerciseType'}
       required: [type]
-    StudentCoursePoints:
-      type: object
-      properties:
-        overallPoints: {type: number, format: double}
-        uncappedPoints: {type: number, format: double}
-        presentationPoints: {type: number, format: double}
-        pointsByType:
-          type: object
-          additionalProperties: {type: number, format: double}
     CourseGradeOverview:
       type: object
       properties:

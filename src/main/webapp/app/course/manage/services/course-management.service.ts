@@ -1,3 +1,4 @@
+import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
 import { onUserChange } from 'app/core/auth/user-change.util';
 import { OnDestroy, Service, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
@@ -71,6 +72,23 @@ export class CourseGradeInformationDTO {
     gradeScores!: GradeScoreDTO[];
     students!: StudentGradeDTO[];
     studentPoints?: Record<number, StudentCoursePointsDTO>;
+}
+
+export interface CourseScoreRow {
+    student: StudentGradeDTO;
+    points: StudentCoursePointsDTO;
+    score: number;
+    participated: number;
+    successful: number;
+    plagiarism: boolean;
+}
+
+export interface CourseScoreSummary {
+    includedPoints?: number[];
+    totalPoints?: number[];
+    average: StudentCoursePointsDTO;
+    averageParticipated: number;
+    averageSuccessful: number;
 }
 
 export interface StudentCoursePointsDTO {
@@ -441,8 +459,12 @@ export class CourseManagementService implements OnDestroy {
         this.scoresStorageService.setStoredAchievedPointsPerVariantGroup(courseId, scores.achievedPointsPerVariantGroup);
     }
 
+    getCourseScorePage(courseId: number, query: ScorePageRequest): Observable<ScorePage<CourseScoreRow, CourseScoreSummary>> {
+        return this.http.post<ScorePage<CourseScoreRow, CourseScoreSummary>>(`api/assessment/courses/${courseId}/grade-scores/page`, query);
+    }
+
     /**
-     * Loads the compact grades and student roster for the course scores page.
+     * Loads the full grade breakdown for export.
      * @param courseId - the id of the course
      */
     findGradeScores(courseId: number): Observable<CourseGradeInformationDTO> {

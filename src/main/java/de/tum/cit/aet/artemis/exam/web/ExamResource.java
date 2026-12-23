@@ -59,7 +59,10 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
+import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
@@ -113,7 +116,9 @@ import de.tum.cit.aet.artemis.exam.dto.ExamImportResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamInformationDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamResponseDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
@@ -133,6 +138,7 @@ import de.tum.cit.aet.artemis.exam.service.ExamDeletionSummaryService;
 import de.tum.cit.aet.artemis.exam.service.ExamImportService;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
+import de.tum.cit.aet.artemis.exam.service.ExamScoreTable;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.service.ExamSessionService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
@@ -183,6 +189,8 @@ public class ExamResource {
 
     private final CourseRepository courseRepository;
 
+    private final ScorePageService scorePageService;
+
     private final ExamService examService;
 
     private final ExamArchiveService examArchiveService;
@@ -232,7 +240,8 @@ public class ExamResource {
             ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
             StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
             Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, StudentParticipationRepository studentParticipationRepository,
-            ExamDeletionSummaryService examDeletionSummaryService) {
+            ExamDeletionSummaryService examDeletionSummaryService, ScorePageService scorePageService) {
+        this.scorePageService = scorePageService;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.examService = examService;
@@ -1004,6 +1013,27 @@ public class ExamResource {
         ExamScoresDTO examScoresDTO = examService.calculateExamScores(examId);
         log.info("get scores for exam {} took {}ms", examId, System.currentTimeMillis() - start);
         return ResponseEntity.ok(examScoresDTO);
+    }
+
+    /**
+     * Returns one page of exam results to an instructor. The export loads full details separately.
+     *
+     * @param courseId course the instructor manages
+     * @param examId   exam in that course
+     * @param request  filters, sort order and requested page
+     * @return the matching rows and, on a fresh calculation, statistics for the complete roster
+     */
+    @FeatureUsage(UserFeature.EXAM_SCORES)
+    @UsageInteraction(FeatureInteraction.VIEW)
+    @PostMapping("courses/{courseId}/exams/{examId}/scores/page")
+    @EnforceAtLeastStudent
+    @ManualConfig
+    public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,
+            @Valid @RequestBody ScorePageRequestDTO request) {
+        var course = examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
+        return ResponseEntity.ok(scorePageService.page("exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
+                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, course.getAccuracyOfScores()),
+                ExamScoreTable.order(request.sort()), Comparator.comparingLong(StudentResultDTO::userId)));
     }
 
     /**

@@ -1,5 +1,19 @@
 {
     "artemisApp": {
+        "scoreTable": {
+            "exportOutdated": "Scoring information has changed or is incomplete. Reload the page before exporting.",
+            "placeholder": "Search students",
+            "search": "Name, login, email or registration number",
+            "min": "Min. %",
+            "max": "Max. %",
+            "status": "Submission status",
+            "all": "All attempts",
+            "submitted": "Submitted",
+            "missing": "Not submitted",
+            "empty": "No matching results",
+            "error": "Could not load scores.",
+            "results": "Student results"
+        },
         "instructorDashboard": {
             "exerciseResultSummery": "{{ exercisesLength }} released exercises, {{ studentsLength }} students with results",
             "name": "Name",
@@ -67,7 +81,6 @@
                 },
                 "successMessage": "Export of submissions was successful. The exported zip file is currently being downloaded."
             },
-            "plagiarismCasesIncompatible": "The scores cannot be shown, because the server answered in a format this page does not support. Please reload the page.",
             "loadingStudents": "Loading the results of all students...",
             "courseScoresTooltip": "Students who have not received a score for an exercise are not included in the statistics."
         }
