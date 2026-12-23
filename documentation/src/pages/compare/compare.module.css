@@ -1,5 +1,114 @@
 .compareMain {
+    --chevron-inset: 0.75rem;
+    --chevron-size: 1rem;
+    --line: var(--ifm-color-emphasis-200);
+    --muted: var(--ifm-color-emphasis-700);
+    --accent: var(--ifm-color-primary-dark);
+    --surface: var(--ifm-background-surface-color);
+    max-width: 74rem;
     width: 100%;
-    max-width: 900px;
     margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3.5rem) clamp(0.75rem, 3vw, 2rem);
+}
+
+[data-theme='dark'] .compareMain {
+    --accent: var(--ifm-color-primary-lightest);
+}
+
+.filters {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 2rem 0 1rem;
+    font-size: 0.9375rem;
+}
+
+.search {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+}
+
+.search svg {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 0.9rem;
+    color: var(--muted);
+    pointer-events: none;
+}
+
+.search input,
+.filters select {
+    background-color: var(--surface);
+    font: inherit;
+    color: inherit;
+    height: 2.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--ifm-color-emphasis-400);
+    padding: 0 0.75rem;
+    min-width: 0;
+}
+
+/* Keep the native picker and give every dropdown the same inset and centered chevron. */
+@media (forced-colors: none) {
+    .compareMain select {
+        appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 5.5 5 5 5-5' fill='none' stroke='%23718091' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right var(--chevron-inset) center;
+        background-size: var(--chevron-size);
+        padding-inline: var(--chevron-inset) calc(var(--chevron-inset) + var(--chevron-size) + 0.375rem);
+        cursor: pointer;
+    }
+}
+
+.search input {
+    width: 100%;
+    padding-left: 2.5rem;
+}
+
+.search input::placeholder {
+    color: var(--muted);
+}
+
+.differences {
+    display: flex;
+    gap: 0.55rem;
+    cursor: pointer;
+    align-items: center;
+    white-space: nowrap;
+    min-height: 2.75rem;
+}
+
+.differences input {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    accent-color: var(--ifm-color-primary);
+    cursor: pointer;
+}
+
+@media (max-width: 54rem) {
+    .compareMain {
+        --chevron-inset: 0.375rem;
+        --chevron-size: 0.75rem;
+    }
+}
+
+@media (max-width: 720px) {
+    .filters {
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-top: 1.25rem;
+        font-size: 0.875rem;
+    }
+
+    .search {
+        flex-basis: 100%;
+    }
+
+    .filters select {
+        flex: 1;
+    }
 }

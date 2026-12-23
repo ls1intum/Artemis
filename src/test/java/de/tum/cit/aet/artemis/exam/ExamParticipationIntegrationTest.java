@@ -834,7 +834,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
         // instructor exam checklist checks
-        ExamChecklistDTO examChecklistDTO = examService.getStatsForChecklist(exam, true);
+        ExamChecklistDTO examChecklistDTO = examService.getStatsForChecklist(exam.getId(), true);
         assertThat(examChecklistDTO).isNotNull();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isEqualTo(exam.getExamUsers().size());
         assertThat(examChecklistDTO.allExamExercisesAllStudentsPrepared()).isTrue();
@@ -843,7 +843,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         // check that an adapted version is computed for tutors
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
 
-        examChecklistDTO = examService.getStatsForChecklist(exam, false);
+        examChecklistDTO = examService.getStatsForChecklist(exam.getId(), false);
         assertThat(examChecklistDTO).isNotNull();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isNull();
         assertThat(examChecklistDTO.allExamExercisesAllStudentsPrepared()).isFalse();
@@ -1114,7 +1114,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         }
 
         // check if stats are set correctly for the instructor
-        examChecklistDTO = examService.getStatsForChecklist(exam, true);
+        examChecklistDTO = examService.getStatsForChecklist(exam.getId(), true);
         assertThat(examChecklistDTO).isNotNull();
         var size = examScores.studentResults().size();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isEqualTo(size);
@@ -1130,7 +1130,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
         // check that a modified version is returned
         // check if stats are set correctly for the tutor
-        examChecklistDTO = examService.getStatsForChecklist(exam, false);
+        examChecklistDTO = examService.getStatsForChecklist(exam.getId(), false);
         assertThat(examChecklistDTO).isNotNull();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isNull();
         assertThat(examChecklistDTO.numberOfExamsSubmitted()).isNull();

@@ -87,12 +87,12 @@ test.describe('Test Exam management', { tag: '@fast' }, () => {
             await expectExerciseInGroup(examAPIRequests, exam, exerciseGroup, { title: modelingExerciseTitle, type: ExerciseType.MODELING, maxPoints: 10 });
         });
 
-        test('Adds a programming exercise', async ({ examAPIRequests, page, examExerciseGroups, programmingExerciseCreation }) => {
+        test('Adds a programming exercise', async ({ examAPIRequests, page, examExerciseGroups, exerciseForm, programmingExerciseCreation }) => {
             await page.goto(`/course-management/${course.id}/exams/${exam.id!}/exercise-groups`);
             await page.waitForLoadState('domcontentloaded');
             await examExerciseGroups.clickAddProgrammingExercise(exerciseGroup.id!);
             const programmingExerciseTitle = 'programming' + uid;
-            await programmingExerciseCreation.changeEditMode();
+            await exerciseForm.switchMode('Advanced');
             await programmingExerciseCreation.setTitle(programmingExerciseTitle);
             await programmingExerciseCreation.setShortName(programmingExerciseTitle);
             await programmingExerciseCreation.setPackageName('de.test');

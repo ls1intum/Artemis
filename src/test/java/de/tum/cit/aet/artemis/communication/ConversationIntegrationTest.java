@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.artemis.communication.dto.OneToOneChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
+import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -63,6 +65,9 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
     @Autowired
     private ConversationUtilService conversationUtilService;
+
+    @Autowired
+    private GroupChatRepository groupChatRepository;
 
     private List<User> users = List.of();
 
@@ -202,6 +207,46 @@ class ConversationIntegrationTest extends AbstractConversationTest {
                         assertThat(member.getIsStudent()).isFalse();
                     });
                 });
+        conversationRepository.deleteById(chat.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getConversationsOfUser_groupsOnlyLocalRolesAndKeepsGroupChatsWithNoCreator() throws Exception {
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        tutor.setImageUrl("profile-picture.png");
+        userRepository.save(tutor);
+        userUtilService.enrollUserInCourse(tutor, exampleCourse, CourseRole.EDITOR);
+        userUtilService.enrollUserInCourse(tutor, courseUtilService.createCourseWithMessagingEnabled(), CourseRole.INSTRUCTOR);
+        var chat = createGroupChat("tutor1", "student1");
+        var group = groupChatRepository.findByIdElseThrow(chat.getId());
+        group.setCreator(null);
+        group.setName("Study group");
+        groupChatRepository.save(group);
+        var participant = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(chat.getId(), tutor.getId());
+        participant.setUnreadMessagesCount(3L);
+        conversationParticipantRepository.save(participant);
+
+        userUtilService.changeUser(tutor.getLogin());
+        var rows = assertThatDb(() -> groupChatRepository.findVisibleChatListEntries(exampleCourseId, tutor.getId())).hasBeenCalledTimes(1);
+        assertThat(rows).filteredOn(row -> row.memberId() == tutor.getId()).extracting(ChatListEntry::memberRole).containsExactlyInAnyOrder(CourseRole.EDITOR,
+                CourseRole.TEACHING_ASSISTANT);
+        var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(conversations).filteredOn(dto -> dto.getId().equals(chat.getId())).singleElement().isInstanceOfSatisfying(GroupChatDTO.class, dto -> {
+            assertThat(dto.getName()).isEqualTo("Study group");
+            assertThat(dto.getCreator()).isNull();
+            assertThat(dto.getIsCreator()).isFalse();
+            assertThat(dto.getLastMessageDate()).isNull();
+            assertThat(dto.getUnreadMessagesCount()).isEqualTo(3L);
+            assertThat(dto.getNumberOfMembers()).isEqualTo(3);
+            assertThat(dto.getMembers()).hasSize(3).filteredOn(member -> member.getId().equals(tutor.getId())).singleElement().satisfies(member -> {
+                assertThat(member.getIsRequestingUser()).isTrue();
+                assertThat(member.getImageUrl()).isEqualTo(tutor.getImageUrl());
+                assertThat(member.getIsTeachingAssistant()).isTrue();
+                assertThat(member.getIsEditor()).isTrue();
+                assertThat(member.getIsInstructor()).isFalse();
+            });
+        });
         conversationRepository.deleteById(chat.getId());
     }
 
@@ -699,6 +744,8 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         var members = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations/" + courseWideChannel.getId() + "/members/search", HttpStatus.OK,
                 ConversationUserDTO.class, params);
         assertThat(members).extracting(ConversationUserDTO::getLogin).contains(testPrefix + "student1", testPrefix + "tutor1", testPrefix + "editor1", testPrefix + "instructor1");
+
+        assertThat(members).allSatisfy(member -> assertThat(member.getIsChannelModerator()).isFalse());
 
         // filtering by a role routes the same search through a second id-only query
         params.set("filter", "STUDENT");

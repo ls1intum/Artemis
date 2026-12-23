@@ -17,8 +17,8 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ComplaintRequest } from '../model/complaint-request';
 import { Complaint } from '../model/complaint';
+import { ComplaintGetComplaintBySubmissionId200Response } from '../model/complaint-get-complaint-by-submission-id200response';
 import { ComplaintType } from '../model/complaint-type';
-import { GetComplaintBySubmissionId200Response } from '../model/get-complaint-by-submission-id200response';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -49,7 +49,7 @@ export class ComplaintApi {
      * @param allComplaintsForTutor
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getComplaintBySubmissionId(submissionId: number, exerciseId: number, complaintType: ComplaintType, courseId: number, examId: number, tutorId?: number, allComplaintsForTutor?: boolean, options?: import('./request-options').RequestOptions): Observable<GetComplaintBySubmissionId200Response> {
+    getComplaintBySubmissionId(submissionId: number, exerciseId: number, complaintType: ComplaintType, courseId: number, examId: number, tutorId?: number, allComplaintsForTutor?: boolean, options?: import('./request-options').RequestOptions): Observable<ComplaintGetComplaintBySubmissionId200Response> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submissionId', submissionId);
         appendQueryParam(queryParams, 'exerciseId', exerciseId);
@@ -60,7 +60,7 @@ export class ComplaintApi {
         appendQueryParam(queryParams, 'examId', examId);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/assessment/complaints${queryString ? `?${queryString}` : ''}`;
-        return this.http.get<GetComplaintBySubmissionId200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<ComplaintGetComplaintBySubmissionId200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

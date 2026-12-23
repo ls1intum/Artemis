@@ -50,8 +50,8 @@ api/example-submission-resources.ts
 api/metis-exercise-config-resources.ts
 api/sandbox-resources.ts
 api/hyperion-code-generation-resources.ts
-api/text-submission-resources.ts
 api/plagiarism-case-resources.ts
+api/text-submission-resources.ts
 api/quiz-participation-resources.ts
 api/hyperion-assessment-criteria-generation-resources.ts
 api/athena-resources.ts

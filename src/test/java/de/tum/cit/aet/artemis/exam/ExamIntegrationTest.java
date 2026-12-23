@@ -47,6 +47,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
@@ -1872,10 +1873,15 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         QuizExercise quizExercise = QuizExerciseFactory.createQuizForExam(exerciseGroup);
         exerciseRepository.save(quizExercise);
 
+        exerciseRepository.save(QuizExerciseFactory.createQuizForExam(exerciseGroup));
+        var otherExam = examUtilService.addExamWithExerciseGroup(courseUtilService.createCourse(), true);
+        exerciseRepository.save(QuizExerciseFactory.createQuizForExam(otherExam.getExerciseGroups().getFirst()));
+        var emptyExam = examUtilService.addExamWithExerciseGroup(course1, true);
+
         // The only consumer of this endpoint is the "add existing questions from an exam" quiz picker, which reads
         // exactly id + title off each returned exam (option value + label) and nothing else — pin that wire contract.
         var exams = request.getList("/api/exam/courses/" + course1.getId() + "/exams-for-user", HttpStatus.OK, ExamForQuestionPoolDTO.class);
-        assertThat(exams).isNotEmpty();
+        assertThat(exams).extracting(ExamForQuestionPoolDTO::id).containsOnlyOnce(quizExam.getId()).doesNotContain(otherExam.getId(), emptyExam.getId());
         assertThat(exams).allSatisfy(exam -> {
             assertThat(exam.id()).isPositive();
             assertThat(exam.title()).isNotBlank();
@@ -1884,6 +1890,25 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
             assertThat(exam.id()).isEqualTo(quizExam.getId());
             assertThat(exam.title()).isEqualTo(quizExam.getTitle());
         });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetExamsForUser_asStudentForbidden() throws Exception {
+        request.getList("/api/exam/courses/" + course1.getId() + "/exams-for-user", HttpStatus.FORBIDDEN, ExamForQuestionPoolDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testGetExamsForUser_asAdminIncludesOtherCourses() throws Exception {
+        var exam = examUtilService.addExamWithExerciseGroup(courseUtilService.createCourse(), true);
+        exerciseRepository.save(QuizExerciseFactory.createQuizForExam(exam.getExerciseGroups().getFirst()));
+        var emptyExam = examUtilService.addExamWithExerciseGroup(course1, true);
+
+        var all = assertThatDb(examRepository::findAllQuestionPoolExams).hasBeenCalledTimes(1);
+        assertThat(all).extracting(ExamForQuestionPoolDTO::id).containsOnlyOnce(exam.getId()).doesNotContain(emptyExam.getId());
+        var exams = request.getList("/api/exam/courses/" + course1.getId() + "/exams-for-user", HttpStatus.OK, ExamForQuestionPoolDTO.class);
+        assertThat(exams).containsExactlyInAnyOrderElementsOf(all);
     }
 
     @Test
@@ -1931,11 +1956,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
-        // Two queries: one resolving the authenticated admin against the database, which @EnforceAdmin does on every
-        // admin request, and one for the exams (the course is fetch-joined). Without the join, each exam row would
-        // trigger a secondary select for its course, so this still guards the data-economy fix rather than just the
-        // response shape.
+        // One query for the authenticated administrator and one for the projected exam and course columns.
         var exams = assertThatDb(() -> request.getList("/api/exam/admin/courses/upcoming-exams", HttpStatus.OK, UpcomingExamDTO.class)).hasBeenCalledAtMostTimes(2);
+        assertThat(exams).extracting(UpcomingExamDTO::startDate).isSorted();
         ZonedDateTime currentDay = now().truncatedTo(ChronoUnit.DAYS);
         for (int i = 0; i < exams.size(); i++) {
             UpcomingExamDTO exam = exams.get(i);
@@ -2283,8 +2306,13 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setNumberOfCorrectionRoundsInExam(numberOfCorrectionRounds);
         examRepository.save(exam);
 
+        queryInterceptor.startQueryCount();
         ExamForAssessmentDashboardDTO receivedExam = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.OK,
                 ExamForAssessmentDashboardDTO.class);
+
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from example_submission ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(1);
 
         // Test that the received exam has two text exercises
         assertThat(receivedExam.exerciseGroups().getFirst().exercises()).as("Two exercises are returned").hasSize(2);
@@ -2296,6 +2324,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // submission stat and the current tutor's participation (with a status) attached by the dashboard service.
         var firstExercise = receivedExam.exerciseGroups().getFirst().exercises().getFirst();
         assertThat(firstExercise.numberOfSubmissions()).as("submission stat is attached").isNotNull();
+        if (numberOfCorrectionRounds == 0) {
+            assertThat(firstExercise.numberOfAssessmentsOfCorrectionRounds()).isNullOrEmpty();
+            assertThat(firstExercise.totalNumberOfAssessments()).isNull();
+        }
+        else {
+            assertThat(firstExercise.numberOfAssessmentsOfCorrectionRounds()).hasSize(numberOfCorrectionRounds);
+            assertThat(firstExercise.totalNumberOfAssessments()).isEqualTo(firstExercise.numberOfAssessmentsOfCorrectionRounds().getFirst());
+        }
         assertThat(firstExercise.tutorParticipations()).as("tutor participation is attached").isNotNull().first().satisfies(tp -> assertThat(tp.status()).isNotNull());
         // Pin the course projection the client turns into access rights + complaint/feedback flags
         assertThat(receivedExam.course()).isNotNull();
@@ -2331,6 +2367,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         var untrainedResult = submissionService.saveNewEmptyResult(untrainedExample.getSubmission(), textExercise.getId());
         untrainedResult.setExampleResult(true);
         resultRepository.save(untrainedResult);
+
+        // A submission without a result must not affect the training graph.
+        exampleSubmissionService.save(participationUtilService.generateExampleSubmission("unassessed example", textExercise, false, true));
 
         // The tutor's status is TRAINED, but they have only trained on example #1.
         TutorParticipation tutorParticipation = tutorParticipationService.createNewParticipation(textExercise, tutor);
@@ -2413,7 +2452,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStatistics() throws Exception {
-        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1, true);
+        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1.getId(), true);
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam1.getCourse().getId() + "/exams/" + exam1.getId() + "/statistics/for-instructor",
                 HttpStatus.OK, ExamChecklistDTO.class);
         assertThat(returnedStatistics.allExamExercisesAllStudentsPrepared()).isEqualTo(actualStatistics.allExamExercisesAllStudentsPrepared());
@@ -2506,6 +2545,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/statistics";
         ExerciseGroup group = exam2.getExerciseGroups().getFirst();
         textExerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(group));
+        exam2.setNumberOfExercisesInExam(1);
+        examRepository.save(exam2);
+        examUtilService.addStudentExamWithUser(exam2, student1);
         queryInterceptor.startQueryCount();
         request.get(path, HttpStatus.OK, ExamChecklistDTO.class);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("count(") && sql.contains("initialization_state"));
@@ -2535,7 +2577,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetExamStatistics_tutorReceivesComplaintCounts() throws Exception {
-        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1, false);
+        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1.getId(), false);
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam1.getCourse().getId() + "/exams/" + exam1.getId() + "/statistics", HttpStatus.OK,
                 ExamChecklistDTO.class);
         // without the complaint counts the exam status of a tutor would claim that 100% of the complaints are done
@@ -2544,6 +2586,26 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // the remaining instructor-only values stay hidden from tutors
         assertThat(returnedStatistics.numberOfGeneratedStudentExams()).isNull();
         assertThat(returnedStatistics.numberOfExamsStarted()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void checklistBatchesCountsAcrossExerciseVariants() {
+        var group = exam2.getExerciseGroups().getFirst();
+        for (int i = 0; i < 5; i++) {
+            textExerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(group));
+        }
+        exam2.setNumberOfCorrectionRoundsInExam(2);
+        exam2.setNumberOfExercisesInExam(1);
+        examRepository.save(exam2);
+        examUtilService.addStudentExamWithUser(exam2, student1);
+
+        var instructor = assertThatDb(() -> examService.getStatsForChecklist(exam2.getId(), true)).hasBeenCalledAtMostTimes(11);
+        assertThat(instructor.numberOfGeneratedStudentExams()).isOne();
+        assertThat(instructor.numberOfTotalExamAssessmentsFinishedByCorrectionRound()).containsExactly(0L, 0L);
+        var tutor = assertThatDb(() -> examService.getStatsForChecklist(exam2.getId(), false)).hasBeenCalledAtMostTimes(8);
+        assertThat(tutor.numberOfGeneratedStudentExams()).isNull();
+        assertThat(tutor.numberOfTotalExamAssessmentsFinishedByCorrectionRound()).isEqualTo(instructor.numberOfTotalExamAssessmentsFinishedByCorrectionRound());
     }
 
     @Test
@@ -2563,7 +2625,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         studentParticipationRepository.save(failedPreparation);
 
         assertThat(studentParticipationRepository.countParticipationsByExerciseIdAndTestRun(textExercise.getId(), false)).isOne();
-        assertThat(studentParticipationRepository.countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(textExercise.getId(), exam2.getId())).isZero();
+        assertThat(studentParticipationRepository.countInitializedParticipationsForExamIgnoreTestRuns(exam2.getId())).isZero();
 
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam2.getCourse().getId() + "/exams/" + exam2.getId() + "/statistics/for-instructor",
                 HttpStatus.OK, ExamChecklistDTO.class);
@@ -3428,6 +3490,20 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     // <editor-fold desc="Get All On Page">
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void examImportPageFetchesCourseLabelsInThePageQuery() {
+        var title = "Import projection";
+        for (int i = 0; i < 3; i++) {
+            var exam = ExamFactory.generateExam(i == 0 ? course1 : course2);
+            exam.setTitle(title + i);
+            examRepository.save(exam);
+        }
+        var page = assertThatDb(() -> examRepository.findAllForImport(title, false, PageRequest.of(0, 2))).hasBeenCalledAtMostTimes(2);
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getContent()).hasSize(2).allSatisfy(row -> assertThat(row.course().title()).isIn(course1.getTitle(), course2.getTitle()));
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetAllExamsOnPage_withoutExercises_asInstructor_returnsExams() throws Exception {
