@@ -32,8 +32,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
@@ -72,7 +72,7 @@ class CompetencyProgressServiceTest {
     private CourseCompetencyRepository courseCompetencyRepository;
 
     @Mock
-    private ResultRepository resultRepository;
+    private ResultTestRepository resultRepository;
 
     private CompetencyProgressService competencyProgressService;
 
