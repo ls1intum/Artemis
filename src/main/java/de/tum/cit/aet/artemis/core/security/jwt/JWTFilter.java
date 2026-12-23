@@ -36,6 +36,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.GenericFilterBean;
 import org.springframework.web.util.WebUtils;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.service.PasskeyTokenRenewalService;
 import io.jsonwebtoken.Claims;
@@ -55,6 +56,8 @@ public class JWTFilter extends GenericFilterBean {
     private final JWTCookieService jwtCookieService;
 
     private final PasskeyTokenRenewalService passkeyTokenRenewalService;
+
+    private final UserSessionService userSessionService;
 
     /** The longest a "remember me" session may live, measured from the original login, however often it is extended. */
     private final long maxSessionLifetimeInSeconds;
@@ -83,10 +86,11 @@ public class JWTFilter extends GenericFilterBean {
     private final long tokenValidityInSecondsForPasskey;
 
     public JWTFilter(TokenProvider tokenProvider, JWTCookieService jwtCookieService, long tokenValidityInSecondsForPasskey, PasskeyTokenRenewalService passkeyTokenRenewalService,
-            long maxSessionLifetimeInSeconds) {
+            UserSessionService userSessionService, long maxSessionLifetimeInSeconds) {
         this.tokenProvider = tokenProvider;
         this.jwtCookieService = jwtCookieService;
         this.passkeyTokenRenewalService = passkeyTokenRenewalService;
+        this.userSessionService = userSessionService;
         this.maxSessionLifetimeInSeconds = maxSessionLifetimeInSeconds;
         this.tokenValidityInSecondsForPasskey = tokenValidityInSecondsForPasskey;
     }
@@ -177,6 +181,11 @@ public class JWTFilter extends GenericFilterBean {
                 // The ceiling has been reached, so there is no window left to hand out.
                 return;
             }
+            Long sessionId = this.tokenProvider.getSessionId(claims);
+            if (sessionId == null) {
+                // Issued before sessions were stored. From now on the session can be ended like any other.
+                sessionId = userSessionService.startSession(authentication.getName(), issuedAt.toInstant(), issuedAt.toInstant().plusSeconds(sessionCeilingInSeconds));
+            }
             // Determine the lifetime of the rotated token
             long rotatedTokenDurationInMs = newTokenExpirationTimeInMs - nowInMs;
             // Create the rotated token with updated expiration and same issued time/tools
@@ -184,7 +193,7 @@ public class JWTFilter extends GenericFilterBean {
             // from that token and carries no details, so deriving them from it would drop the credential id (defeating the
             // check above from the second rotation onwards) and reset the super-admin approval flag.
             var rotatedToken = this.tokenProvider.createToken(authentication, issuedAt, new Date(newTokenExpirationTimeInMs), this.tokenProvider.getTools(claims), isPasskeySession,
-                    passkeyCredentialId, this.tokenProvider.isPasskeySuperAdminApproved(claims), isRememberMeSession);
+                    passkeyCredentialId, this.tokenProvider.isPasskeySuperAdminApproved(claims), isRememberMeSession, sessionId);
 
             // Build and set the new token as a response cookie
             ResponseCookie responseCookie = jwtCookieService.buildRotatedCookie(rotatedToken, rotatedTokenDurationInMs);
@@ -297,6 +306,12 @@ public class JWTFilter extends GenericFilterBean {
             if (tool != null && !errorDispatch && !isReachableWithToolToken(requestPath)) {
                 // A token issued for a tool is meant for the REST endpoints that opt in with @AllowedTools, which ToolsInterceptor checks, and for the native websocket endpoint.
                 // On every other path the token does not authenticate the request, which then continues like a request without credentials.
+                filterChain.doFilter(servletRequest, servletResponse);
+                return;
+            }
+
+            if (!userSessionService.isActive(this.tokenProvider.getSessionId(claims))) {
+                // The session was ended. The request continues like one without credentials, so public endpoints, such as the login, still answer.
                 filterChain.doFilter(servletRequest, servletResponse);
                 return;
             }

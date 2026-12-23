@@ -22,6 +22,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.account.config.OIDCConstants;
 import de.tum.cit.aet.artemis.account.repository.oidc.DistributedOIDCAuthorizationRequestRepository;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTCookieService;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
@@ -50,6 +51,9 @@ class OIDCAuthorizationRequestIntegrationTest extends AbstractSpringIntegrationL
 
     @Autowired
     private TokenProvider tokenProvider;
+
+    @Autowired
+    private UserSessionService userSessionService;
 
     @Test
     void testCallbackWithoutTheSessionOfTheStartingNodeFindsTheAuthorizationRequest() throws Exception {
@@ -123,7 +127,7 @@ class OIDCAuthorizationRequestIntegrationTest extends AbstractSpringIntegrationL
         properties.getSecurity().getAuthentication().getJwt().setCookieSecure(false);
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod");
-        JWTCookieService insecureCookieService = new JWTCookieService(tokenProvider, environment, properties, 2592000);
+        JWTCookieService insecureCookieService = new JWTCookieService(tokenProvider, userSessionService, environment, properties, 2592000, 15552000);
         var repository = new DistributedOIDCAuthorizationRequestRepository(distributedDataProvider, insecureCookieService);
         repository.init();
 

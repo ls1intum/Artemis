@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.account.security.AgentTokenFilter;
 import de.tum.cit.aet.artemis.account.security.ArtemisInternalAuthenticationProvider;
 import de.tum.cit.aet.artemis.account.security.passkey.ArtemisPasskeyWebAuthnConfigurer;
 import de.tum.cit.aet.artemis.account.service.AgentTokenService;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.UploadedFileHeaderWriter;
@@ -98,6 +99,8 @@ public class SecurityConfiguration {
      * accounted for in the bean-instantiation threshold instead.
      */
     private final PasskeyTokenRenewalService passkeyTokenRenewalService;
+
+    private final UserSessionService userSessionService;
 
     /**
      * The longest a "remember me" session may live, measured from the original login. Defaults to the thirty days a single
@@ -171,7 +174,7 @@ public class SecurityConfiguration {
 
     public SecurityConfiguration(CorsFilter corsFilter, Optional<CustomLti13Configurer> customLti13Configurer, Optional<ArtemisPasskeyWebAuthnConfigurer> passkeyWebAuthnConfigurer,
             PasswordService passwordService, TokenProvider tokenProvider, JWTCookieService jwtCookieService, PasskeyTokenRenewalService passkeyTokenRenewalService,
-            ModuleFeatureService moduleFeatureService, ObjectProvider<ElevatedAccessService> elevatedAccessService,
+            UserSessionService userSessionService, ModuleFeatureService moduleFeatureService, ObjectProvider<ElevatedAccessService> elevatedAccessService,
             @Value("${artemis.user-management.max-session-lifetime-in-seconds:2592000}") long maxSessionLifetimeInSeconds) {
         this.corsFilter = corsFilter;
         this.customLti13Configurer = customLti13Configurer;
@@ -180,6 +183,7 @@ public class SecurityConfiguration {
         this.tokenProvider = tokenProvider;
         this.jwtCookieService = jwtCookieService;
         this.passkeyTokenRenewalService = passkeyTokenRenewalService;
+        this.userSessionService = userSessionService;
         this.moduleFeatureService = moduleFeatureService;
         this.elevatedAccessService = elevatedAccessService;
         this.maxSessionLifetimeInSeconds = requireUsableSessionLifetime(maxSessionLifetimeInSeconds);
@@ -537,11 +541,11 @@ public class SecurityConfiguration {
 
                 // All other requests must be authenticated. Additional authorization happens on the endpoints themselves.
                 requests.requestMatchers("/**").authenticated();
-            })
-            // Applies additional configurations defined in a custom security configurer adapter.
-            .with(securityConfigurerAdapter(), configurer -> configurer.configure(http));
-
+            });
         // @formatter:on
+
+        // Called directly rather than through http.with(...), which would configure it a second time while building the chain, so that every request passed the JWTFilter twice.
+        securityConfigurerAdapter().configure(http);
 
         // Configure WebAuthn passkey if enabled
         if (moduleFeatureService.isPasskeyEnabled()) {
@@ -567,7 +571,7 @@ public class SecurityConfiguration {
      * @return JWTConfigurer configured with a token provider that generates and validates JWT tokens.
      */
     private JWTConfigurer securityConfigurerAdapter() {
-        return new JWTConfigurer(tokenProvider, jwtCookieService, tokenValidityInSecondsForPasskey, passkeyTokenRenewalService, maxSessionLifetimeInSeconds);
+        return new JWTConfigurer(tokenProvider, jwtCookieService, tokenValidityInSecondsForPasskey, passkeyTokenRenewalService, userSessionService, maxSessionLifetimeInSeconds);
     }
 
 }

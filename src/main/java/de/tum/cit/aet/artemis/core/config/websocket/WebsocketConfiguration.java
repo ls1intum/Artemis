@@ -71,6 +71,7 @@ import org.springframework.web.util.WebUtils;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.config.InetSocketAddressValidator;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -109,6 +110,9 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
      */
     private final ObjectProvider<WebsocketTopicRegistry> websocketTopicRegistry;
 
+    /** Resolved when the first client connects rather than injected, for the same reason. */
+    private final ObjectProvider<UserSessionService> userSessionService;
+
     /**
      * The origin of the pages of Artemis, e.g. {@code https://artemis.tum.de}, derived from {@code server.url}
      */
@@ -130,11 +134,13 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
     private String brokerPassword;
 
     public WebsocketConfiguration(JsonMapper jsonMapper, TaskScheduler messageBrokerTaskScheduler, TokenProvider tokenProvider,
-            ObjectProvider<WebsocketTopicRegistry> websocketTopicRegistry, @Value("${server.url}") String serverUrl, ArtemisProperties artemisProperties) {
+            ObjectProvider<WebsocketTopicRegistry> websocketTopicRegistry, ObjectProvider<UserSessionService> userSessionService, @Value("${server.url}") String serverUrl,
+            ArtemisProperties artemisProperties) {
         this.jsonMapper = jsonMapper;
         this.messageBrokerTaskScheduler = messageBrokerTaskScheduler;
         this.tokenProvider = tokenProvider;
         this.websocketTopicRegistry = websocketTopicRegistry;
+        this.userSessionService = userSessionService;
         this.serverOrigin = normalizeOrigin(serverUrl);
         this.corsConfiguration = artemisProperties.getCors();
     }
@@ -423,7 +429,7 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
                         attributes.put(IP_ADDRESS, servletRequest.getRemoteAddress());
 
                         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(servletRequest.getServletRequest(), tokenProvider);
-                        if (jwtWithSource == null) {
+                        if (jwtWithSource == null || !userSessionService.getObject().isActive(tokenProvider.getSessionId(jwtWithSource.jwt()))) {
                             // Answered explicitly, so that a client can tell a missing or ended session from a server problem and stop retrying with the same token.
                             response.setStatusCode(HttpStatus.UNAUTHORIZED);
                             return false;

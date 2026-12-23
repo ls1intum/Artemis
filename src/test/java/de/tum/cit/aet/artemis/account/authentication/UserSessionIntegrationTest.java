@@ -1,0 +1,147 @@
+package de.tum.cit.aet.artemis.account.authentication;
+
+import static de.tum.cit.aet.artemis.account.util.UserFactory.USER_PASSWORD;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+
+import jakarta.servlet.http.Cookie;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.web.FilterChainProxy;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.domain.UserSession;
+import de.tum.cit.aet.artemis.account.repository.UserSessionRepository;
+import de.tum.cit.aet.artemis.account.service.UserSessionScheduleService;
+import de.tum.cit.aet.artemis.account.service.user.PasswordService;
+import de.tum.cit.aet.artemis.core.config.Constants;
+import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
+import de.tum.cit.aet.artemis.core.security.jwt.JWTFilter;
+import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+
+/**
+ * Follows a session from the login to its end: a token stops working as soon as its session has ended, although its signature and expiration are still valid.
+ */
+class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+
+    private static final String LOGIN = "usersessionstudent1";
+
+    private static final String PROTECTED_ENDPOINT = "/api/account/agent-tokens";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private PasswordService passwordService;
+
+    @Autowired
+    private TokenProvider tokenProvider;
+
+    @Autowired
+    private UserSessionRepository userSessionRepository;
+
+    @Autowired
+    private UserSessionScheduleService userSessionScheduleService;
+
+    @Autowired
+    private FilterChainProxy filterChainProxy;
+
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        userUtilService.addUsers("usersession", 1, 0, 0, 0);
+        user = userUtilService.getUserByLogin(LOGIN);
+        user.setPassword(passwordService.hashPassword(USER_PASSWORD));
+        user.setInternal(true);
+        user = userTestRepository.save(user);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithAnonymousUser
+    void logoutEndsOnlyTheSessionOfTheRequest(boolean asBearer) throws Exception {
+        String token = login();
+        String tokenOfOtherLogin = login();
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, asBearer)).andExpect(status().isOk());
+
+        mvc.perform(authenticated(post("/api/core/public/logout"), token, asBearer)).andExpect(status().isOk());
+
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, asBearer)).andExpect(status().isUnauthorized());
+        mvc.perform(authenticated(get("/api/core/public/account"), token, asBearer)).andExpect(status().isNoContent());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOfOtherLogin, asBearer)).andExpect(status().isOk());
+        assertThat(userSessionRepository.findById(tokenProvider.getSessionId(token)).orElseThrow().getEndedAt()).isNotNull();
+    }
+
+    @Test
+    @WithAnonymousUser
+    void aTokenOfAnExpiredSessionIsRefused() throws Exception {
+        UserSession expired = userSessionRepository.save(new UserSession(user.getId(), Instant.now().minus(Duration.ofDays(2)), Instant.now().minus(Duration.ofDays(1))));
+
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOf(expired.getId()), true)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void aTokenIssuedBeforeSessionsWereStoredStillWorks() throws Exception {
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOf(null), true)).andExpect(status().isOk());
+        // there is no session to end, but the logout still has to succeed and clear the cookie
+        mvc.perform(authenticated(post("/api/core/public/logout"), tokenOf(null), false)).andExpect(status().isOk());
+    }
+
+    /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */
+    @Test
+    void aRequestPassesTheTokenFilterOnce() {
+        assertThat(filterChainProxy.getFilters(PROTECTED_ENDPOINT)).filteredOn(JWTFilter.class::isInstance).hasSize(1);
+    }
+
+    @Test
+    void theCleanupKeepsAnEndedSessionUntilItExpires() {
+        Instant now = Instant.now();
+        long expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)))).getId();
+        long ended = userSessionRepository.save(new UserSession(user.getId(), now, now.plus(Duration.ofDays(1)))).getId();
+        userSessionRepository.endById(ended, now);
+
+        userSessionScheduleService.deleteExpiredSessions();
+
+        assertThat(userSessionRepository.existsById(expired)).isFalse();
+        assertThat(userSessionRepository.existsById(ended)).isTrue();
+    }
+
+    private String login() throws Exception {
+        LoginVM loginVM = new LoginVM();
+        loginVM.setUsername(LOGIN);
+        loginVM.setPassword(USER_PASSWORD);
+        loginVM.setRememberMe(true);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.USER_AGENT, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/73.0.3683.103 Safari/537.36");
+        return request.postWithoutResponseBody("/api/core/public/authenticate", loginVM, HttpStatus.OK, headers).getCookie(Constants.JWT_COOKIE_NAME).getValue();
+    }
+
+    private String tokenOf(Long sessionId) {
+        var authentication = new UsernamePasswordAuthenticationToken(LOGIN, "token", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        return tokenProvider.createToken(authentication, Duration.ofHours(1).toMillis(), null, false, sessionId);
+    }
+
+    private static MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder builder, String token, boolean asBearer) {
+        return asBearer ? builder.header(HttpHeaders.AUTHORIZATION, Constants.BEARER_PREFIX + token) : builder.cookie(new Cookie(Constants.JWT_COOKIE_NAME, token));
+    }
+}

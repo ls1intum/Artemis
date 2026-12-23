@@ -79,6 +79,9 @@ public class TokenProvider {
     /** Whether the session was established with "remember me", which is what makes it eligible for extension at all. */
     public static final String REMEMBER_ME = "remember-me";
 
+    /** The {@code UserSession} this token belongs to. Tokens issued before sessions were stored do not have it. */
+    private static final String SESSION_ID = "sid";
+
     private SecretKey key;
 
     private long tokenValidityInMilliseconds;
@@ -152,7 +155,7 @@ public class TokenProvider {
     @NonNull
     public String createToken(Authentication authentication, boolean rememberMe) {
         Date now = new Date();
-        return createToken(authentication, now, new Date(now.getTime() + getTokenValidity(rememberMe)), null, null, null, false, rememberMe);
+        return createToken(authentication, now, new Date(now.getTime() + getTokenValidity(rememberMe)), null, null, null, false, rememberMe, null);
     }
 
     /**
@@ -165,7 +168,7 @@ public class TokenProvider {
      */
     @NonNull
     public String createToken(Authentication authentication, long duration, @Nullable ToolTokenType tool) {
-        return createToken(authentication, duration, tool, false);
+        return createToken(authentication, duration, tool, false, null);
     }
 
     /**
@@ -175,10 +178,11 @@ public class TokenProvider {
      * @param duration       the Token lifetime in milliseconds
      * @param tool           tool this token is used for. If null, it's a general access token
      * @param rememberMe     whether the session was established with "remember me", which is what makes it extendable
+     * @param sessionId      the stored session the token belongs to, if any
      * @return JWT Token
      */
     @NonNull
-    public String createToken(Authentication authentication, long duration, @Nullable ToolTokenType tool, boolean rememberMe) {
+    public String createToken(Authentication authentication, long duration, @Nullable ToolTokenType tool, boolean rememberMe, @Nullable Long sessionId) {
         long validity = System.currentTimeMillis() + duration;
         boolean isPasskeyApproved = false;
         String passkeyCredentialId = null;
@@ -188,7 +192,7 @@ public class TokenProvider {
                 passkeyCredentialId = credentialId;
             }
         }
-        return createToken(authentication, null, new Date(validity), tool, null, passkeyCredentialId, isPasskeyApproved, rememberMe);
+        return createToken(authentication, null, new Date(validity), tool, null, passkeyCredentialId, isPasskeyApproved, rememberMe, sessionId);
     }
 
     /**
@@ -232,7 +236,7 @@ public class TokenProvider {
      */
     public String createToken(Authentication authentication, @Nullable Date issuedAt, Date expiration, @Nullable ToolTokenType tool, @Nullable Boolean authenticatedWithPasskey,
             @Nullable String passkeyCredentialId, boolean isPasskeySuperAdminApproved) {
-        return createToken(authentication, issuedAt, expiration, tool, authenticatedWithPasskey, passkeyCredentialId, isPasskeySuperAdminApproved, false);
+        return createToken(authentication, issuedAt, expiration, tool, authenticatedWithPasskey, passkeyCredentialId, isPasskeySuperAdminApproved, false, null);
     }
 
     /**
@@ -248,10 +252,11 @@ public class TokenProvider {
      * @param passkeyCredentialId         the passkey the session belongs to, or {@code null}
      * @param isPasskeySuperAdminApproved whether the passkey is approved for super-admin access
      * @param rememberMe                  whether the session was established with "remember me"
+     * @param sessionId                   the stored session the token belongs to, if any
      * @return the signed token
      */
     public String createToken(Authentication authentication, @Nullable Date issuedAt, Date expiration, @Nullable ToolTokenType tool, @Nullable Boolean authenticatedWithPasskey,
-            @Nullable String passkeyCredentialId, boolean isPasskeySuperAdminApproved, boolean rememberMe) {
+            @Nullable String passkeyCredentialId, boolean isPasskeySuperAdminApproved, boolean rememberMe, @Nullable Long sessionId) {
         String authorities = authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).map(TokenProvider::globalAuthority).distinct()
                 .collect(Collectors.joining(","));
 
@@ -277,6 +282,10 @@ public class TokenProvider {
 
         if (rememberMe) {
             jwtBuilder.claim(REMEMBER_ME, true);
+        }
+
+        if (sessionId != null) {
+            jwtBuilder.claim(SESSION_ID, sessionId);
         }
 
         if (tool != null) {
@@ -419,6 +428,24 @@ public class TokenProvider {
      */
     boolean isRememberMeSession(Claims claims) {
         return Boolean.TRUE.equals(claims.get(REMEMBER_ME, Boolean.class));
+    }
+
+    /**
+     * @param authToken the token to read
+     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored
+     */
+    @Nullable
+    public Long getSessionId(String authToken) {
+        return getSessionId(parseClaims(authToken));
+    }
+
+    /**
+     * @param claims claims of an already parsed token
+     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored
+     */
+    @Nullable
+    Long getSessionId(Claims claims) {
+        return claims.get(SESSION_ID, Long.class);
     }
 
     /**

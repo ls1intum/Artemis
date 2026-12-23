@@ -1,0 +1,54 @@
+package de.tum.cit.aet.artemis.account.repository;
+
+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
+
+import java.time.Instant;
+
+import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import de.tum.cit.aet.artemis.account.domain.UserSession;
+import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+
+@Profile(PROFILE_CORE)
+@Lazy
+@Repository
+public interface UserSessionRepository extends ArtemisJpaRepository<UserSession, Long> {
+
+    boolean existsByIdAndEndedAtIsNullAndExpiresAtAfter(long id, Instant now);
+
+    /**
+     * Ends a session. A session that has already ended keeps its original end.
+     *
+     * @param id  the session
+     * @param now the moment it ends
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE UserSession session
+            SET session.endedAt = :now
+            WHERE session.id = :id
+                AND session.endedAt IS NULL
+            """)
+    void endById(@Param("id") long id, @Param("now") Instant now);
+
+    /**
+     * Deletes the sessions whose tokens have all expired.
+     *
+     * @param now the current time
+     * @return the number of deleted sessions
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            DELETE FROM UserSession session
+            WHERE session.expiresAt < :now
+            """)
+    int deleteExpired(@Param("now") Instant now);
+}

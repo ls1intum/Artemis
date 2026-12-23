@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.account.exception.UserNotActivatedException;
 import de.tum.cit.aet.artemis.account.security.SAML2Service;
 import de.tum.cit.aet.artemis.account.service.ArtemisSuccessfulLoginService;
 import de.tum.cit.aet.artemis.account.service.OIDCExchangeCodeService;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -51,6 +52,9 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceNothing;
 import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.security.jwt.AuthenticationMethod;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTCookieService;
+import de.tum.cit.aet.artemis.core.security.jwt.JWTFilter;
+import de.tum.cit.aet.artemis.core.security.jwt.JwtWithSource;
+import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HttpRequestUtils;
@@ -69,6 +73,10 @@ public class PublicUserJwtResource {
 
     private final JWTCookieService jwtCookieService;
 
+    private final TokenProvider tokenProvider;
+
+    private final UserSessionService userSessionService;
+
     private final Optional<OIDCExchangeCodeService> oidcExchangeCodeService;
 
     private final AuthenticationManager authenticationManager;
@@ -80,13 +88,16 @@ public class PublicUserJwtResource {
     private final RateLimitService rateLimitService;
 
     public PublicUserJwtResource(JWTCookieService jwtCookieService, AuthenticationManager authenticationManager, ArtemisSuccessfulLoginService artemisSuccessfulLoginService,
-            Optional<SAML2Service> saml2Service, Optional<OIDCExchangeCodeService> oidcExchangeCodeService, RateLimitService rateLimitService) {
+            Optional<SAML2Service> saml2Service, Optional<OIDCExchangeCodeService> oidcExchangeCodeService, RateLimitService rateLimitService, TokenProvider tokenProvider,
+            UserSessionService userSessionService) {
         this.rateLimitService = rateLimitService;
         this.jwtCookieService = jwtCookieService;
         this.oidcExchangeCodeService = oidcExchangeCodeService;
         this.authenticationManager = authenticationManager;
         this.artemisSuccessfulLoginService = artemisSuccessfulLoginService;
         this.saml2Service = saml2Service;
+        this.tokenProvider = tokenProvider;
+        this.userSessionService = userSessionService;
     }
 
     /**
@@ -232,7 +243,7 @@ public class PublicUserJwtResource {
     }
 
     /**
-     * Removes the cookie containing the jwt
+     * Ends the session of the request and removes the cookie containing the jwt
      * Is public to make sure a logout can even occur when there is some issue with the authentication
      *
      * @param request  HTTP request
@@ -243,6 +254,11 @@ public class PublicUserJwtResource {
     @EnforceNothing
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) throws ServletException {
         request.logout();
+        JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(request, tokenProvider);
+        Long sessionId = jwtWithSource == null ? null : tokenProvider.getSessionId(jwtWithSource.jwt());
+        if (sessionId != null) {
+            userSessionService.endSession(sessionId);
+        }
         // Logout needs to build the same cookie (secure, httpOnly and sameSite='Lax'), or browsers will ignore the header and not unset the cookie
         ResponseCookie responseCookie = jwtCookieService.buildLogoutCookie();
         response.addHeader(HttpHeaders.SET_COOKIE, responseCookie.toString());

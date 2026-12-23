@@ -26,6 +26,7 @@ import org.springframework.web.socket.WebSocketHandler;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 
@@ -40,11 +41,18 @@ class WebsocketHandshakeAuthenticationTest {
 
     private static final String INVALID_TOKEN = "invalid.payload.signature";
 
+    private static final long SESSION_ID = 42L;
+
     private TokenProvider tokenProvider;
+
+    private UserSessionService userSessionService;
 
     @BeforeEach
     void setUp() {
         tokenProvider = mock(TokenProvider.class);
+        userSessionService = mock(UserSessionService.class);
+        when(tokenProvider.getSessionId(VALID_TOKEN)).thenReturn(SESSION_ID);
+        when(userSessionService.isActive(SESSION_ID)).thenReturn(true);
         when(tokenProvider.validateTokenForAuthority(eq(VALID_TOKEN), anyString())).thenReturn(true);
         when(tokenProvider.validateTokenForAuthority(eq(INVALID_TOKEN), anyString())).thenReturn(false);
     }
@@ -58,6 +66,16 @@ class WebsocketHandshakeAuthenticationTest {
         var cookieRequest = request();
         cookieRequest.setCookies(new Cookie(JWT_COOKIE_NAME, VALID_TOKEN));
         assertThat(handshake(cookieRequest).accepted()).isTrue();
+    }
+
+    @Test
+    void testTokenOfAnEndedSessionIsAnsweredWithUnauthorized() throws Exception {
+        when(userSessionService.isActive(SESSION_ID)).thenReturn(false);
+        var request = request();
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + VALID_TOKEN);
+        var outcome = handshake(request);
+        assertThat(outcome.accepted()).isFalse();
+        assertThat(outcome.status()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
     }
 
     @Test
@@ -121,9 +139,11 @@ class WebsocketHandshakeAuthenticationTest {
     @SuppressWarnings("unchecked")
     private Outcome handshake(MockHttpServletRequest request) throws Exception {
         var properties = new ArtemisProperties();
+        ObjectProvider<UserSessionService> sessionProvider = mock(ObjectProvider.class);
+        when(sessionProvider.getObject()).thenReturn(userSessionService);
         properties.setCors(new CorsConfiguration());
-        var configuration = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), tokenProvider, mock(ObjectProvider.class), SERVER_ORIGIN + "/",
-                properties);
+        var configuration = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), tokenProvider, mock(ObjectProvider.class), sessionProvider,
+                SERVER_ORIGIN + "/", properties);
         var response = new MockHttpServletResponse();
         boolean accepted = configuration.httpSessionHandshakeInterceptor().beforeHandshake(new ServletServerHttpRequest(request), new ServletServerHttpResponse(response),
                 mock(WebSocketHandler.class), new HashMap<>());

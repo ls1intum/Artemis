@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +18,7 @@ import java.util.Map;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -38,6 +41,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.management.SecurityMetersService;
@@ -58,11 +62,15 @@ class JWTFilterTest {
 
     private TokenProvider tokenProvider;
 
+    private static final long SESSION_ID = 42L;
+
     private JWTFilter jwtFilter;
 
     private PasskeyTokenRenewalService passkeyTokenRenewalService;
 
     private JWTCookieService jwtCookieServiceMock;
+
+    private UserSessionService userSessionService;
 
     @BeforeEach
     void setup() {
@@ -89,7 +97,10 @@ class JWTFilterTest {
         when(passkeyTokenRenewalService.mayExtendPasskeySession(any())).thenReturn(true);
         when(passkeyTokenRenewalService.mayExtendSessionForAccount(any(), any())).thenReturn(true);
 
-        jwtFilter = new JWTFilter(tokenProvider, jwtCookieService, 15552000, passkeyTokenRenewalService, MAX_SESSION_LIFETIME_IN_SECONDS);
+        userSessionService = mock(UserSessionService.class);
+        when(userSessionService.isActive(any())).thenReturn(true);
+
+        jwtFilter = new JWTFilter(tokenProvider, jwtCookieService, 15552000, passkeyTokenRenewalService, userSessionService, MAX_SESSION_LIFETIME_IN_SECONDS);
         SecurityContextHolder.getContext().setAuthentication(null);
     }
 
@@ -249,10 +260,51 @@ class JWTFilterTest {
      * Builds a "remember me" password session token that a rotation is due for.
      */
     private String createRotationDueRememberMeToken() {
+        return createRotationDueRememberMeToken(null);
+    }
+
+    private String createRotationDueRememberMeToken(@Nullable Long sessionId) {
         var authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password", List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
         Date issuedAt = new Date(System.currentTimeMillis() - TOKEN_VALIDITY_IN_MILLISECONDS);
         Date expiration = new Date(System.currentTimeMillis() + TOKEN_VALIDITY_IN_MILLISECONDS / 10);
-        return tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true);
+        return tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true, sessionId);
+    }
+
+    @Test
+    void aTokenOfAnEndedSessionDoesNotAuthenticate() throws Exception {
+        when(userSessionService.isActive(SESSION_ID)).thenReturn(false);
+
+        MockHttpServletResponse response = filterWithToken(createRotationDueRememberMeToken(SESSION_ID));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).as("an ended session is not extended").isNull();
+        assertThat(response.getStatus()).as("the request continues without credentials, so public endpoints still answer").isEqualTo(HttpStatus.OK.value());
+    }
+
+    @Test
+    void aRotatedTokenKeepsItsSession() throws Exception {
+        filterWithToken(createRotationDueRememberMeToken(SESSION_ID));
+
+        assertThat(tokenProvider.getSessionId(rotatedToken())).isEqualTo(SESSION_ID);
+        verify(userSessionService, never()).startSession(any(), any(), any());
+    }
+
+    @Test
+    void aTokenWithoutASessionGetsOneWhenItIsRotated() throws Exception {
+        when(userSessionService.startSession(any(), any(), any())).thenReturn(SESSION_ID);
+        String token = createRotationDueRememberMeToken(null);
+
+        filterWithToken(token);
+
+        assertThat(tokenProvider.getSessionId(rotatedToken())).isEqualTo(SESSION_ID);
+        Instant issuedAt = tokenProvider.getIssuedAtDate(token).toInstant();
+        verify(userSessionService).startSession("test-user", issuedAt, issuedAt.plusSeconds(MAX_SESSION_LIFETIME_IN_SECONDS));
+    }
+
+    private String rotatedToken() {
+        ArgumentCaptor<String> rotatedToken = ArgumentCaptor.forClass(String.class);
+        verify(jwtCookieServiceMock).buildRotatedCookie(rotatedToken.capture(), anyLong());
+        return rotatedToken.getValue();
     }
 
     @Test
@@ -271,7 +323,7 @@ class JWTFilterTest {
         var authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password", List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
         Date issuedAt = new Date(System.currentTimeMillis() - Math.multiplyExact(MAX_SESSION_LIFETIME_IN_SECONDS, 1000));
         Date expiration = new Date(System.currentTimeMillis() + TOKEN_VALIDITY_IN_MILLISECONDS / 10);
-        String tokenAtTheCeiling = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true);
+        String tokenAtTheCeiling = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true, null);
 
         MockHttpServletResponse response = filterWithToken(tokenAtTheCeiling);
 
@@ -306,7 +358,7 @@ class JWTFilterTest {
         var authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password", List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
         Date issuedAt = new Date(System.currentTimeMillis() - TOKEN_VALIDITY_IN_MILLISECONDS - 2000);
         Date expiration = new Date(System.currentTimeMillis() + TOKEN_VALIDITY_IN_MILLISECONDS / 10);
-        String otherToken = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true);
+        String otherToken = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true, null);
 
         assertThat(filterWithToken(otherToken).getHeader(HttpHeaders.SET_COOKIE)).as("a different session is judged on its own").isNotNull();
     }
@@ -319,7 +371,7 @@ class JWTFilterTest {
         var authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password", List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
         Date issuedAt = new Date(System.currentTimeMillis() - Math.multiplyExact(MAX_SESSION_LIFETIME_IN_SECONDS, 1000));
         Date expiration = new Date(System.currentTimeMillis() + TOKEN_VALIDITY_IN_MILLISECONDS / 10);
-        String token = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true);
+        String token = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true, null);
 
         MockHttpServletResponse response = filterWithToken(token);
 
@@ -334,7 +386,7 @@ class JWTFilterTest {
         var authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password", List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
         Date issuedAt = new Date(System.currentTimeMillis() - Math.multiplyExact(MAX_SESSION_LIFETIME_IN_SECONDS, 1000) + remainingLifetimeInMs);
         Date expiration = new Date(System.currentTimeMillis() + TOKEN_VALIDITY_IN_MILLISECONDS / 10);
-        String token = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true);
+        String token = tokenProvider.createToken(authentication, issuedAt, expiration, null, false, null, false, true, null);
 
         MockHttpServletResponse response = filterWithToken(token);
 

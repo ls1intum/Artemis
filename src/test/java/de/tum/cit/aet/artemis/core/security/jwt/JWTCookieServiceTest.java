@@ -1,13 +1,20 @@
 package de.tum.cit.aet.artemis.core.security.jwt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.ResponseCookie;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -15,6 +22,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import de.tum.cit.aet.artemis.account.authentication.AuthenticationFactory;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.management.SecurityMetersService;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -39,10 +48,18 @@ class JWTCookieServiceTest {
     /** High enough to leave the token validities above untouched, for the tests that are not about the ceiling. */
     private static final long UNRESTRICTIVE_CEILING_IN_SECONDS = 30 * 24 * 60 * 60L;
 
+    private static final long PASSKEY_CEILING_IN_SECONDS = 180 * 24 * 60 * 60L;
+
+    private static final long SESSION_ID = 42L;
+
     private TokenProvider tokenProvider;
+
+    private UserSessionService userSessionService;
 
     @BeforeEach
     void setup() {
+        userSessionService = mock(UserSessionService.class);
+        when(userSessionService.startSession(any(), any(), any())).thenReturn(SESSION_ID);
         ArtemisProperties jHipsterProperties = new ArtemisProperties();
         String base64Secret = "fd54a45s65fds737b9aafcb3412e07ed99b267f33413274720ddbb7f6c5e64e9f14075f2d7ed041592f0b7657baf8";
         jHipsterProperties.getSecurity().getAuthentication().getJwt().setBase64Secret(base64Secret);
@@ -57,7 +74,7 @@ class JWTCookieServiceTest {
     }
 
     private JWTCookieService cookieServiceWithCeiling(long maxSessionLifetimeInSeconds) {
-        return new JWTCookieService(tokenProvider, new MockEnvironment(), new ArtemisProperties(), maxSessionLifetimeInSeconds);
+        return new JWTCookieService(tokenProvider, userSessionService, new MockEnvironment(), new ArtemisProperties(), maxSessionLifetimeInSeconds, PASSKEY_CEILING_IN_SECONDS);
     }
 
     /** The reported case: a one-day ceiling must not hand out a seven-day remember-me token. */
@@ -106,6 +123,35 @@ class JWTCookieServiceTest {
     }
 
     @Test
+    void aLoginStartsASessionThatTheTokenNames() {
+        ResponseCookie cookie = cookieServiceWithCeiling(UNRESTRICTIVE_CEILING_IN_SECONDS).buildLoginCookie(false);
+
+        assertThat(tokenProvider.getSessionId(cookie.getValue())).isEqualTo(SESSION_ID);
+        assertThat(startedSessionDuration()).isEqualTo(Duration.ofMillis(TOKEN_VALIDITY_IN_MILLISECONDS));
+    }
+
+    /** The session has to last as long as the rotations of its token can, or an active user would be logged out early. */
+    @Test
+    void anExtendableSessionLastsUntilItsCeiling() {
+        cookieServiceWithCeiling(UNRESTRICTIVE_CEILING_IN_SECONDS).buildLoginCookie(true);
+        assertThat(startedSessionDuration()).isEqualTo(Duration.ofSeconds(UNRESTRICTIVE_CEILING_IN_SECONDS));
+    }
+
+    @Test
+    void aPasskeySessionLastsUntilThePasskeyCeiling() {
+        SecurityContextHolder.getContext().setAuthentication(AuthenticationFactory.createWebAuthnAuthentication("test-user"));
+        cookieServiceWithCeiling(UNRESTRICTIVE_CEILING_IN_SECONDS).buildLoginCookie(true);
+        assertThat(startedSessionDuration()).isEqualTo(Duration.ofSeconds(PASSKEY_CEILING_IN_SECONDS));
+    }
+
+    private Duration startedSessionDuration() {
+        ArgumentCaptor<Instant> startedAt = ArgumentCaptor.forClass(Instant.class);
+        ArgumentCaptor<Instant> expiresAt = ArgumentCaptor.forClass(Instant.class);
+        verify(userSessionService).startSession(eq("test-user"), startedAt.capture(), expiresAt.capture());
+        return Duration.between(startedAt.getValue(), expiresAt.getValue());
+    }
+
+    @Test
     void shouldUseSecureCookiesOutsideDevelopmentByDefault() {
         var cookieService = cookieServiceWithProfiles("prod");
 
@@ -124,7 +170,7 @@ class JWTCookieServiceTest {
         var properties = new ArtemisProperties();
         properties.getSecurity().getAuthentication().getJwt().setCookieSecure(false);
         var environment = new MockEnvironment().withProperty("spring.profiles.active", "prod");
-        var cookieService = new JWTCookieService(tokenProvider, environment, properties, UNRESTRICTIVE_CEILING_IN_SECONDS);
+        var cookieService = new JWTCookieService(tokenProvider, userSessionService, environment, properties, UNRESTRICTIVE_CEILING_IN_SECONDS, PASSKEY_CEILING_IN_SECONDS);
 
         assertThat(cookieService.buildLogoutCookie().isSecure()).isFalse();
     }
@@ -132,6 +178,6 @@ class JWTCookieServiceTest {
     private JWTCookieService cookieServiceWithProfiles(String... profiles) {
         var environment = new MockEnvironment();
         environment.setActiveProfiles(profiles);
-        return new JWTCookieService(tokenProvider, environment, new ArtemisProperties(), UNRESTRICTIVE_CEILING_IN_SECONDS);
+        return new JWTCookieService(tokenProvider, userSessionService, environment, new ArtemisProperties(), UNRESTRICTIVE_CEILING_IN_SECONDS, PASSKEY_CEILING_IN_SECONDS);
     }
 }
