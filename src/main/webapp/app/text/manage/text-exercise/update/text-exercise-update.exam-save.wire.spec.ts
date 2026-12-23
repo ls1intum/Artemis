@@ -42,6 +42,15 @@ import { FormsModule } from '@angular/forms';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { AccountService } from 'app/core/auth/account.service';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TextExerciseUpdateComponent } from 'app/text/manage/text-exercise/update/text-exercise-update.component';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
@@ -67,11 +76,7 @@ import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
-import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
@@ -130,9 +135,10 @@ class StubExerciseTitleChannelNameComponent {
     providers: [{ provide: ExerciseUpdatePlagiarismComponent, useExisting: forwardRef(() => StubExerciseUpdatePlagiarismComponent) }],
 })
 class StubExerciseUpdatePlagiarismComponent {
-    exercise = input<TextExercise | undefined>();
+    exercise = input.required<TextExercise>();
     isFormValid = signal(true);
     invalidControlNames = signal<string[]>([]);
+    getMinimumSizeLabel = () => (this.exercise() ? 'artemisApp.plagiarism.minimumSize' : '');
 }
 
 // Stub for TeamConfigFormGroupComponent
@@ -187,6 +193,7 @@ describe('TextExercise exam save wire contract', () => {
         await TestBed.configureTestingModule({
             imports: [TextExerciseUpdateComponent],
             providers: [
+                { provide: AccountService, useValue: { userIdentity: signal(undefined), hasAnyAuthorityDirect: () => true } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 provideRouter([]),
@@ -214,7 +221,15 @@ describe('TextExercise exam save wire contract', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseTitleBarTitleDirective,
+                        CourseTitleBarActionsDirective,
+                        EditorModeSwitchComponent,
+                        FormFoldComponent,
+                        FormSectionComponent,
+                        FormSectionNavigationComponent,
+                        MockComponent(CourseExerciseGeneralSettingsComponent),
                         PointsInputComponent,
+                        TumAetUiMessageComponent,
                         MockDirective(TranslateDirective),
                         FaIconComponent,
                         ArtemisTranslatePipe,
@@ -224,11 +239,7 @@ describe('TextExercise exam save wire contract', () => {
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
-                        MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
-                        MockComponent(CategorySelectorComponent),
-                        MockComponent(DifficultyPickerComponent),
-                        MockComponent(HelpIconComponent),
                         MockComponent(CompetencySelectionComponent),
                         MockMarkdownEditorMonacoComponent,
                         StubExerciseUpdatePlagiarismComponent,

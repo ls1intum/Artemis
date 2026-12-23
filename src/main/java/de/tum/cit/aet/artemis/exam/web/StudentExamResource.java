@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.domain.event.ExamLiveEvent;
 import de.tum.cit.aet.artemis.exam.dto.AthenaFeedbackUsageDTO;
+import de.tum.cit.aet.artemis.exam.dto.CourseForStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
@@ -178,10 +179,7 @@ public class StudentExamResource {
         log.debug("REST request to get all student exams for exam : {}", examId);
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        var studentExams = studentExamRepository.findByExamIdWithSessions(examId);
-        // reduce payload: the nested exam is intentionally omitted (see StudentExamDTO#of)
-        List<StudentExamDTO> studentExamDTOs = studentExams.stream().map(StudentExamDTO::of).toList();
-        return ResponseEntity.ok(studentExamDTOs);
+        return ResponseEntity.ok(studentExamRepository.findStudentExamSummariesByExamId(examId));
     }
 
     /**
@@ -390,12 +388,9 @@ public class StudentExamResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<StudentExamDTO>> getStudentExamsForCoursePerUser(@PathVariable Long courseId) {
         User user = userRepository.getUserWithAuthorities();
-        studentExamAccessService.checkCourseAccessForStudentElseThrow(courseId, user);
-
-        List<StudentExam> studentExamList = studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndCourseId(user.getId(), courseId);
-        List<StudentExamDTO> studentExamDTOs = studentExamList.stream().map(StudentExamDTO::withExam).toList();
-
-        return ResponseEntity.ok(studentExamDTOs);
+        var course = CourseForStudentExamDTO.of(studentExamAccessService.checkCourseAccessForStudentElseThrow(courseId, user));
+        var attempts = studentExamRepository.findPracticeAttempts(user.getId(), courseId);
+        return ResponseEntity.ok(attempts.stream().map(attempt -> attempt.withCourse(course)).toList());
     }
 
     /**

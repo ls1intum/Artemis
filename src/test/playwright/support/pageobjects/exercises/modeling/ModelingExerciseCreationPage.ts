@@ -6,15 +6,8 @@ import { AbstractExerciseCreationPage } from '../AbstractExerciseCreationPage';
 const TIMELINE_DATE_FORMAT = 'DD.MM.YYYY HH:mm';
 
 export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
-    private async openAdvancedMode() {
-        const switcher = this.page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' });
-        if (await switcher.isVisible()) {
-            await switcher.click();
-        }
-    }
-
     async addCategories(categories: string[]) {
-        await this.openAdvancedMode();
+        await this.form.switchMode('Advanced');
         for (const category of categories) {
             const categoriesField = this.page.locator('#field_categories');
             await categoriesField.fill(category);
@@ -40,7 +33,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
         return await responsePromise;
     }
 
-    async includeInOverallScore(selection: string = 'No') {
+    async includeInOverallScore(selection: string = 'Optional') {
         await this.page.locator('[data-testid="modeling-includeInScore-picker"]').getByTestId('picker-option').filter({ hasText: selection }).click({ force: true });
     }
 
@@ -49,7 +42,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     async setStartDate(date: Dayjs) {
-        await this.openAdvancedMode();
+        await this.form.switchMode('Advanced');
         await this.setTimelineDate('Start Date', date);
     }
 
@@ -58,7 +51,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     override async setAssessmentDueDate(date: Dayjs) {
-        await this.openAdvancedMode();
+        await this.form.switchMode('Advanced');
         await this.setTimelineDate('Assessment Due Date', date);
     }
 
@@ -70,7 +63,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     async pickDifficulty(options: { hard?: boolean; medium?: boolean; easy?: boolean }) {
-        await this.openAdvancedMode();
+        await this.form.switchMode('Advanced');
         const difficultyBar = this.page.getByTestId('difficulty-picker');
         if (options.hard) {
             await difficultyBar.getByTestId('picker-option').filter({ hasText: 'Hard' }).click();
@@ -79,7 +72,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
         } else if (options.easy) {
             await difficultyBar.getByTestId('picker-option').filter({ hasText: 'Easy' }).click();
         } else {
-            await difficultyBar.getByTestId('picker-option').filter({ hasText: 'No Level' }).click();
+            await difficultyBar.getByTestId('picker-option').filter({ hasText: 'None' }).click();
         }
     }
 }

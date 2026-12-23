@@ -26,6 +26,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
@@ -264,21 +266,28 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             """)
     long countNumberOfRatedResultsForExercise(@Param("exerciseId") long exerciseId);
 
+    /**
+     * Count distinct participations with an on-time, completed, rated assessment on a submitted non-programming exercise.
+     *
+     * @param exerciseIds exercises displayed on the dashboard
+     * @return finished assessment counts by exercise
+     */
     @Query("""
-            SELECT COUNT(DISTINCT p)
+            SELECT e.id, COUNT(DISTINCT p.id)
             FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
                 JOIN p.exercise e
-            WHERE e.id = :exerciseId
+            WHERE e.id IN :exerciseIds
                 AND p.testRun = FALSE
                 AND r.assessor IS NOT NULL
                 AND r.rated = TRUE
                 AND s.submitted = TRUE
                 AND r.completionDate IS NOT NULL
                 AND (e.dueDate IS NULL OR s.submissionDate <= e.dueDate)
+            GROUP BY e.id
             """)
-    long countNumberOfFinishedAssessmentsForExerciseIgnoreTestRuns(@Param("exerciseId") long exerciseId);
+    List<ExerciseMapEntryDTO> countFinishedAssessmentsByExercise(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Counts the submissions of text, modeling and file upload exercises with at least one finished manual result, ignoring test runs.
@@ -328,25 +337,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     long countNumberOfAssessedProgrammingParticipationsForExerciseIdsIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * @param exerciseId id of exercise
-     * @return a list that contains the count of manual assessments for each studentParticipation of the exercise
-     */
-    @Query("""
-            SELECT COUNT(r.id)
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE p.exercise.id = :exerciseId
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-                AND r.assessor IS NOT NULL
-            GROUP BY p.id
-            """)
-    List<Long> countNumberOfFinishedAssessmentsByExerciseIdIgnoreTestRuns(@Param("exerciseId") long exerciseId);
-
-    /**
      * Use this method only for exams!
      * Given an exerciseId and the tutorId, return the number of locked assessments that have been finished, for that exerciseId and each correctionRound
      *
@@ -369,25 +359,30 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     List<Long> countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRoundsIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("tutorId") long tutorId);
 
     /**
-     * count the number of finished assessments of an exam with given exerciseIds
+     * Count each participation once per completed round, even when its results span submissions.
+     * Group in the database so only one row per exercise crosses the wire.
      *
-     * @param exerciseIds ids of the exercises
-     * @return a list that contains the count of manual assessments for each studentParticipation of the exercise ids
+     * @param exerciseIds exam exercises to include
+     * @return the counts for exercises with finished assessments
      */
     @Query("""
-            SELECT COUNT(r.id)
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE p.exercise.id IN :exerciseIds
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-                AND r.assessor IS NOT NULL
-            GROUP BY p.id
+            SELECT finished.exerciseId, COUNT(*), SUM(CASE WHEN finished.assessments >= 2 THEN 1 ELSE 0 END)
+            FROM (
+                SELECT p.exercise.id AS exerciseId, COUNT(r.id) AS assessments
+                FROM StudentParticipation p
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE p.exercise.id IN :exerciseIds
+                    AND p.testRun = FALSE
+                    AND s.submitted = TRUE
+                    AND r.completionDate IS NOT NULL
+                    AND r.rated = TRUE
+                    AND r.assessor IS NOT NULL
+                GROUP BY p.exercise.id, p.id
+            ) finished
+            GROUP BY finished.exerciseId
             """)
-    List<Long> countNumberOfFinishedAssessmentsByExerciseIdsIgnoreTestRuns(@Param("exerciseIds") Collection<Long> exerciseIds);
+    List<CorrectionRoundCountDTO> countFinishedAssessmentRoundsByExercise(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     @Query("""
             SELECT COUNT(DISTINCT p)
@@ -583,10 +578,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default DueDateStat[] countNumberOfFinishedAssessmentsForExamExerciseForCorrectionRounds(Exercise exercise, int numberOfCorrectionRounds) {
 
-        // here we receive a list which contains an entry for each student participation of the exercise.
-        // the entry simply is the number of already created and submitted manual results, so the number is either 1 or 2
-        List<Long> countList = countNumberOfFinishedAssessmentsByExerciseIdIgnoreTestRuns(exercise.getId());
-        return convertDatabaseResponseToDueDateStats(countList, numberOfCorrectionRounds);
+        return countNumberOfFinishedAssessmentsForExamForCorrectionRounds(Set.of(exercise.getId()), numberOfCorrectionRounds);
     }
 
     /**
@@ -623,10 +615,13 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default DueDateStat[] countNumberOfFinishedAssessmentsForExamForCorrectionRounds(Collection<Long> exerciseIds, int numberOfCorrectionRounds) {
 
-        // here we receive a list which contains an entry for each student participation of the exam.
-        // the entry simply is the number of already created and submitted manual results, so the number is either 1 or 2
-        List<Long> countList = countNumberOfFinishedAssessmentsByExerciseIdsIgnoreTestRuns(exerciseIds);
-        return convertDatabaseResponseToDueDateStats(countList, numberOfCorrectionRounds);
+        if (numberOfCorrectionRounds == 0) {
+            return new DueDateStat[0];
+        }
+        var counts = countFinishedAssessmentRoundsByExercise(exerciseIds);
+        long first = counts.stream().mapToLong(CorrectionRoundCountDTO::firstRound).sum();
+        long second = counts.stream().mapToLong(CorrectionRoundCountDTO::secondRound).sum();
+        return CorrectionRoundCountDTO.forRounds(numberOfCorrectionRounds, first, second);
     }
 
     /**
@@ -673,7 +668,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return a number of assessments for the exercise
      */
     default long countNumberOfFinishedAssessmentsForExercise(long exerciseId) {
-        return countNumberOfFinishedAssessmentsForExerciseIgnoreTestRuns(exerciseId);
+        return countFinishedAssessmentsByExercise(Set.of(exerciseId)).stream().mapToLong(ExerciseMapEntryDTO::value).sum();
     }
 
     /**

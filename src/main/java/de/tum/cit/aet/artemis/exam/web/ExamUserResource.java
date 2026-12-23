@@ -24,7 +24,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -70,7 +69,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 /**
  * REST controller for managing ExamUser.
  */
-@Validated
 @Conditional(ExamEnabled.class)
 @Lazy
 @FeatureUsage(UserFeature.EXAM_REGISTRATION)
@@ -328,7 +326,7 @@ public class ExamUserResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<UserForRegistrationDTO>> searchStudentsForExamRegistration(@PathVariable Long courseId, @PathVariable Long examId, @RequestParam String searchTerm,
-            @RequestParam(defaultValue = "0") @Min(0) int page, @RequestParam(defaultValue = "10") @Min(1) @Max(200) int size) {
+            @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page, @RequestParam(defaultValue = "10") @Min(1) @Max(200) int size) {
         log.debug("REST request to search users for exam {} registration with term: {}", examId, searchTerm);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         Page<UserForRegistrationDTO> result = examUserService.searchStudentsForExamRegistration(courseId, examId, searchTerm, page, size);

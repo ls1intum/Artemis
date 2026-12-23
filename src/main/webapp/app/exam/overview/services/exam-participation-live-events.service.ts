@@ -10,7 +10,7 @@ import { BehaviorSubject, EMPTY, Observable, Subject, Subscription, distinct, fi
 import { convertDateFromServer, convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { StudentExamApi } from 'app/openapi/api/student-exam-api';
-import type { GetExamLiveEvents200ResponseInner } from 'app/openapi/model/get-exam-live-events200response-inner';
+import type { StudentExamGetExamLiveEvents200ResponseInner } from 'app/openapi/model/student-exam-get-exam-live-events200response-inner';
 import { User } from 'app/account/user/user.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { parseJson } from 'app/foundation/util/json.util';
@@ -405,7 +405,7 @@ export class ExamParticipationLiveEventsService {
      * Converts an event of the REST response into the event the client works with, with dayjs dates. An event of an unknown
      * type is skipped: a newer server can send a type that this client does not know yet.
      */
-    private toExamLiveEvent(event: GetExamLiveEvents200ResponseInner): ExamLiveEvent[] {
+    private toExamLiveEvent(event: StudentExamGetExamLiveEvents200ResponseInner): ExamLiveEvent[] {
         const { id, createdDate, eventType, ...fields } = event;
         const type = Object.values(ExamLiveEventType).find((known) => known === eventType);
         if (type === undefined) {

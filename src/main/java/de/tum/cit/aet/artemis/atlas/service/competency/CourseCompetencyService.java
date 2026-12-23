@@ -477,13 +477,7 @@ public class CourseCompetencyService {
      * @return The list of competency contributions
      */
     public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, long userId) {
-        final var competencies = courseCompetencyRepository.findAllByExerciseIdWithExerciseLinks(exerciseId);
-        return competencies.stream().map(competency -> {
-            final var progress = competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), userId);
-            final var mastery = progress.map(CompetencyProgressService::getMastery).orElse(0.0);
-            return new CompetencyContributionDTO(competency.getId(), competency.getTitle(),
-                    competency.getExerciseLinks().stream().findFirst().map(CompetencyExerciseLink::getWeight).orElse(0.0), mastery);
-        }).toList();
+        return courseCompetencyRepository.findExerciseContributions(exerciseId, userId);
     }
 
     /**
@@ -494,12 +488,6 @@ public class CourseCompetencyService {
      * @return The list of competency contributions
      */
     public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, long userId) {
-        final var competencies = courseCompetencyRepository.findAllByLectureUnitIdWithLectureUnitLinks(lectureUnitId);
-        return competencies.stream().map(competency -> {
-            final var progress = competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), userId);
-            final var master = progress.map(CompetencyProgressService::getMastery).orElse(0.0);
-            return new CompetencyContributionDTO(competency.getId(), competency.getTitle(),
-                    competency.getLectureUnitLinks().stream().findFirst().map(CompetencyLectureUnitLink::getWeight).orElse(0.0), master);
-        }).toList();
+        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, userId);
     }
 }

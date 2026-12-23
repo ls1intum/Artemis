@@ -143,7 +143,8 @@ export class ExamTimelineComponent {
             if (reasonKey === undefined) {
                 return [];
             }
-            return [{ labelStringKey: internalItem.item.labelStringKey, reasonKey, dateName: this.translateService.instant(internalItem.item.labelStringKey) }];
+            const labelStringKey = internalItem.item.labelStringKey;
+            return [{ labelStringKey, reasonKey, dateName: this.translateService.instant(labelStringKey), elementId: internalItem.inputId }];
         });
         return {
             valid: invalidItems.length === 0,
