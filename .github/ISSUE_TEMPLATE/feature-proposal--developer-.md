@@ -20,6 +20,15 @@ assignees: ''
 ### Motivation 
 > Describe the motivation WHY the problem needs solving. Specify the affected users/roles.
 
+## Scope contract
+> Agree on this with a maintainer before the implementation starts, see https://docs.artemis.tum.de/developer/development-process#scope-contract
+
+- **Problem:** see above
+- **Done when:** 
+- **Out of scope:** 
+- **Risky mechanisms** (locks, transactions, retries, constraints, migrations, recovery scripts, new configuration): none
+- **Expected size:** about N changed lines of production code
+
 ## Requirements Engineering 
 
 ### Existing (Problematic) Solution / System 

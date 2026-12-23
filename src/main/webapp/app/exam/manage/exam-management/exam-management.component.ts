@@ -1,10 +1,12 @@
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, linkedSignal, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { filter, map } from 'rxjs/operators';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { onError } from 'app/foundation/util/global.utils';
@@ -45,6 +47,7 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
     private eventManager = inject(EventManager);
     private alertService = inject(AlertService);
     private router = inject(Router);
+    private readonly breakpoints = inject(BreakpointObserver);
     public courseTitleBarService = inject(CourseTitleBarService);
 
     protected readonly ExamMode = ExamMode;
@@ -60,14 +63,20 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
     readonly course = signal<Course>(undefined!);
     readonly exams = signal<Exam[]>(undefined!);
 
+    private readonly desktopCollapsed = signal(false);
+    // As in the lectures of a course: a phone shows the sidebar or the page, the page first, and leaves the sidebar of a wide window as it was.
+    protected readonly narrow = toSignal(this.breakpoints.observe('(max-width: 655px)').pipe(map((state) => state.matches)), { initialValue: false });
+    private readonly mobileCollapsed = linkedSignal<boolean, boolean>({ source: this.narrow, computation: () => true });
+
     // SidebarView requirements
-    readonly isCollapsed = signal<boolean>(false);
+    readonly isCollapsed = computed(() => (this.narrow() ? this.mobileCollapsed() : this.desktopCollapsed()));
 
     // exam that is currently in view
     readonly currentExam = signal<Exam | undefined>(undefined);
 
     toggleSidebar(): void {
-        this.isCollapsed.update((state) => !state);
+        const collapsed = this.narrow() ? this.mobileCollapsed : this.desktopCollapsed;
+        collapsed.update((state) => !state);
     }
 
     /**
@@ -86,6 +95,7 @@ export class ExamManagementComponent implements OnInit, OnDestroy, SidebarView {
 
         this.routerSubscription = this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
             this.updateCurrentExam();
+            this.mobileCollapsed.set(true);
         });
         this.updateCurrentExam();
     }

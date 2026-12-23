@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProgrammingExerciseTimelineComponent } from './programming-exercise-timeline.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { BehaviorSubject } from 'rxjs';
 import { ActivatedRoute, UrlSegment, convertToParamMap } from '@angular/router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -16,12 +15,11 @@ import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
-import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { Course } from 'app/course/shared/entities/course.model';
 import { BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
 import { PROFILE_LOCALCI } from 'app/app.constants';
-import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
-import { TimelineComponent } from 'app/shared-ui/timeline/timeline.component';
+import { TimelineComponent, TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 
 describe('ProgrammingExerciseUpdateTimelineComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseTimelineComponent>;
@@ -69,21 +67,11 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         } as ProgrammingExercise;
     });
 
-    /** Finds a button of the open confirmation dialog by its label; the translate mock renders the key. */
-    function findConfirmDialogButton(label: string): HTMLButtonElement {
-        const button = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((candidate) => candidate.textContent?.trim() === label);
-        if (!button) {
-            throw new Error(`No button labelled "${label}" found`);
-        }
-        return button;
-    }
-
     function createTestComponent() {
         fixture = TestBed.createComponent(ProgrammingExerciseTimelineComponent);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('exercise', exercise);
         fixture.componentRef.setInput('isExamMode', false);
-        fixture.componentRef.setInput('complaintsInCourseEnabled', true);
         fixture.componentRef.setInput('exampleSolutionPublicationDateSet', !!exercise.exampleSolutionPublicationDate);
         fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', undefined);
         fixture.componentRef.setInput('startDate', exercise.startDate);
@@ -92,7 +80,6 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         fixture.componentRef.setInput('assessmentDueDate', exercise.assessmentDueDate);
         fixture.componentRef.setInput('exampleSolutionPublicationDate', exercise.exampleSolutionPublicationDate);
         fixture.componentRef.setInput('assessmentType', exercise.assessmentType);
-        fixture.componentRef.setInput('allowComplaintsForAutomaticAssessments', exercise.allowComplaintsForAutomaticAssessments);
         fixture.componentRef.setInput('releaseTestsWithExampleSolution', exercise.releaseTestsWithExampleSolution);
         fixture.detectChanges();
     }
@@ -102,149 +89,206 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should show release date picker if not in exam mode and no current mode record is available', () => {
+    const itemLabels = (items = component.timelineItems()) => items.map((item) => item.labelStringKey.replace('artemisApp.exercise.', ''));
+    const setSimpleMode = () => {
+        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', IS_DISPLAYED_IN_SIMPLE_MODE);
+        fixture.detectChanges();
+    };
+
+    it('shows every date of a course exercise in the order in which they happen', () => {
+        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
         createTestComponent();
 
-        expect(component.isDatePickerForReleaseDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.releaseDate')).toBe(true);
+        expect(itemLabels()).toEqual(['releaseDate', 'startDate', 'dueDate', 'dateForRunningTestsAfterDueDate', 'assessmentDueDate', 'exampleSolutionPublicationDate']);
+        expect(component.timelineItems().some((item) => item.collapsed)).toBe(false);
     });
 
-    it('should show release date picker if not in exam mode and current mode record allows release date', () => {
+    it('keeps hidden dates in the simple mode', () => {
+        exercise.buildAndTestStudentSubmissionsAfterDueDate = undefined;
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { releaseDate: true } as Record<ProgrammingExerciseInputField, boolean>);
-        fixture.detectChanges();
+        setSimpleMode();
 
-        expect(component.isDatePickerForReleaseDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.releaseDate')).toBe(true);
+        expect(component.startDate()).toEqual(startDate);
+        expect(component.exampleSolutionPublicationDate()).toEqual(exampleSolutionPublicationDate);
+        expect(itemLabels(component.timelineItems().filter((item) => item.collapsed))).toEqual(['startDate', 'exampleSolutionPublicationDate']);
     });
 
-    it('should not show release date picker if current mode record prohibits release date', () => {
+    it('keeps the date for running the tests again in the simple mode without showing it', () => {
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { releaseDate: false } as Record<ProgrammingExerciseInputField, boolean>);
-        fixture.detectChanges();
+        setSimpleMode();
 
-        expect(component.isDatePickerForReleaseDateVisible()).toBe(false);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.releaseDate')).toBe(false);
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(afterDueDate);
+        expect(component.timelineItems().find((item) => item.labelStringKey === 'artemisApp.exercise.dateForRunningTestsAfterDueDate')?.collapsed).toBe(true);
+        expect(fixture.nativeElement.querySelector('#defineDateForRunningTestsAfterDueDate')).toBeNull();
     });
 
-    it('should show start date picker if not in exam mode and no current mode record is available', () => {
+    it('keeps the hidden date for running the tests again while there is no due date', () => {
         createTestComponent();
+        setSimpleMode();
 
-        expect(component.isDatePickerForStartDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.startDate')).toBe(true);
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(afterDueDate);
+        expect(itemLabels()).not.toContain('dateForRunningTestsAfterDueDate');
+
+        component.dueDate.set(nextDueDate.add(1, 'hour'));
+        fixture.detectChanges();
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(afterDueDate);
+        expect(itemLabels()).toContain('dateForRunningTestsAfterDueDate');
     });
 
-    it('should show start date picker if not in exam mode and current mode record allows start date', () => {
+    it('does not check the order of the hidden date for running the tests again while there is no due date', () => {
+        exercise.startDate = afterDueDate.add(1, 'hour');
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { startDate: true } as Record<ProgrammingExerciseInputField, boolean>);
+        setSimpleMode();
+        let status: TimelineStatus | undefined;
+        component.timelineStatus.subscribe((value) => (status = value));
+        component.dueDate.set(undefined);
         fixture.detectChanges();
-
-        expect(component.isDatePickerForStartDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.startDate')).toBe(true);
+        // The start date conflicted with the due date, so it is shown and counts.
+        expect(status).toEqual({ valid: true, empty: false, invalidItems: [] });
     });
 
-    it('should not show start date picker if current mode record prohibits start date', () => {
-        exercise.startDate = undefined;
+    it('removes the date for running the tests again when the advanced mode shows it without a due date', () => {
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { startDate: false } as Record<ProgrammingExerciseInputField, boolean>);
+        setSimpleMode();
+        component.dueDate.set(undefined);
         fixture.detectChanges();
-
-        expect(component.isDatePickerForStartDateVisible()).toBe(false);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.startDate')).toBe(false);
+        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', undefined);
+        fixture.detectChanges();
+        expect(component.isDatePickerForRunningTestsAfterDueDateVisible()).toBe(false);
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
     });
 
-    it('should show a populated start date even if the current mode normally hides it', () => {
+    it('keeps the row of the date for running the tests again while the user replaces the date', () => {
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { startDate: false } as Record<ProgrammingExerciseInputField, boolean>);
+        setSimpleMode();
+        component.buildAndTestStudentSubmissionsAfterDueDate.set(undefined);
         fixture.detectChanges();
-
-        expect(component.isDatePickerForStartDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.startDate')).toBe(true);
+        expect(itemLabels()).toContain('dateForRunningTestsAfterDueDate');
     });
 
-    it('should show due date picker if not in exam mode and no current mode record is available', () => {
-        createTestComponent();
+    describe('when another editor changes the exercise', () => {
+        const replaceExercise = (dueDate?: dayjs.Dayjs, runTestsDate?: dayjs.Dayjs) => {
+            fixture.componentRef.setInput('exercise', { ...exercise, dueDate, buildAndTestStudentSubmissionsAfterDueDate: runTestsDate });
+            fixture.componentRef.setInput('dueDate', dueDate);
+            fixture.componentRef.setInput('buildAndTestStudentSubmissionsAfterDueDate', runTestsDate);
+            fixture.detectChanges();
+        };
+        const newerDate = afterDueDate.add(1, 'day');
 
-        expect(component.isDatePickerForDueDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.dueDate')).toBe(true);
+        it.each([true, false])('keeps a new due date with a new date for running the tests again (simple: %s)', (simple) => {
+            createTestComponent();
+            if (simple) {
+                setSimpleMode();
+            }
+            component.dueDate.set(undefined);
+            fixture.detectChanges();
+            // setInput ignores the date that it already set before
+            replaceExercise(nextDueDate.add(1, 'minute'), newerDate);
+            expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(newerDate);
+            expect(component.isDatePickerForRunningTestsAfterDueDateVisible()).toBe(true);
+        });
+
+        it.each([true, false])('does not ask for a date for running the tests again that was removed (due date: %s)', (hasDueDate) => {
+            createTestComponent();
+            setSimpleMode();
+            component.dueDate.set(hasDueDate ? nextDueDate : undefined);
+            fixture.detectChanges();
+            replaceExercise(component.dueDate(), undefined);
+            component.dueDate.set(nextDueDate.add(1, 'hour'));
+            fixture.detectChanges();
+            expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
+            expect(itemLabels()).not.toContain('dateForRunningTestsAfterDueDate');
+        });
     });
 
-    it('should show due date picker if not in exam mode and current mode record allows due date', () => {
+    it('does not restore a date for running the tests again that was removed in the advanced mode', () => {
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { dueDate: true } as Record<ProgrammingExerciseInputField, boolean>);
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        setSimpleMode();
+        component.dueDate.set(nextDueDate);
         fixture.detectChanges();
 
-        expect(component.isDatePickerForDueDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.dueDate')).toBe(true);
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
     });
 
-    it('should not show due date picker if current mode record prohibits due date', () => {
-        exercise.dueDate = undefined;
+    it('shows the hidden dates in the simple mode when their order is wrong', () => {
+        exercise.startDate = dayjs().add(20, 'days');
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { dueDate: false } as Record<ProgrammingExerciseInputField, boolean>);
-        fixture.detectChanges();
+        setSimpleMode();
 
-        expect(component.isDatePickerForDueDateVisible()).toBe(false);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.dueDate')).toBe(false);
+        const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.timeline-item-row'));
+        expect(rows).toHaveLength(5);
+        expect(rows.some((row) => row.hidden)).toBe(false);
     });
 
-    it('should show a populated build-and-test date even if the current mode normally hides it', () => {
+    it.each(['import', 'import-from-file'])('clears the publication date only when importing: %s', (path) => {
         createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { runTestsAfterDueDate: false } as Record<
-            ProgrammingExerciseInputField,
-            boolean
-        >);
-        fixture.detectChanges();
-
-        expect(component.isEnablingToRunTestsAfterDueDateToggleVisible()).toBe(true);
-        expect(component.isDatePickerForRunningTestsAfterDueDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.dateForRunningTestsAfterDueDate')).toBe(true);
-    });
-
-    it('should show a populated example solution publication date even if the current mode normally hides it', () => {
-        createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { exampleSolutionPublicationDate: false } as Record<
-            ProgrammingExerciseInputField,
-            boolean
-        >);
-        fixture.detectChanges();
-
-        expect(component.isExampleSolutionPublicationDateToggleVisible()).toBe(true);
-        expect(component.isDatePickerForExampleSolutionPublicationDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.exampleSolutionPublicationDate')).toBe(true);
-    });
-
-    it('should show the group notice, disable group-managed dates, and keep the programming-specific build-and-test date editable', async () => {
-        createTestComponent();
-        fixture.componentRef.setInput('exercisePartOfExerciseGroup', true);
-        const editGroupDatesSpy = vi.spyOn(component.editGroupDates, 'emit');
-        fixture.detectChanges();
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        const buildAndTestItem = component.timelineItems().find((item) => item.labelStringKey === 'artemisApp.exercise.dateForRunningTestsAfterDueDate');
-        const groupManagedItems = component.timelineItems().filter((item) => item.labelStringKey !== 'artemisApp.exercise.dateForRunningTestsAfterDueDate');
-        const controls = fixture.debugElement.query(By.css('[data-testid="assessment-layout"]'));
-        const notice = controls.query(By.directive(ExerciseGroupDateNoticeComponent));
-        const assessmentSection = controls.query(By.css('[data-testid="assessment-section"]'));
-        const exampleSolutionPublicationDateToggle: HTMLInputElement = fixture.nativeElement.querySelector('#exampleSolutionPublicationDateEnabled');
-
-        expect(controls.nativeElement.firstElementChild).toBe(notice.nativeElement);
-        expect(controls.nativeElement.lastElementChild).toBe(assessmentSection.nativeElement);
-        expect(buildAndTestItem?.disabled).toBeFalsy();
-        expect(groupManagedItems.length).toBeGreaterThan(0);
-        expect(groupManagedItems.every((item) => item.disabled)).toBe(true);
-        expect(exampleSolutionPublicationDateToggle.disabled).toBe(true);
-
-        exampleSolutionPublicationDateToggle.click();
-        fixture.detectChanges();
-
-        expect(component.isDatePickerForExampleSolutionPublicationDateVisible()).toBe(true);
         expect(component.exampleSolutionPublicationDate()).toEqual(exampleSolutionPublicationDate);
 
-        notice.componentInstance.editGroupDates.emit();
+        activatedRouteUrlSubject.next([{ path }] as UrlSegment[]);
+        createTestComponent();
+        expect(component.exampleSolutionPublicationDate()).toBeUndefined();
+        expect(itemLabels()).not.toContain('exampleSolutionPublicationDate');
+    });
 
-        expect(editGroupDatesSpy).toHaveBeenCalledOnce();
+    it('offers the publication date without a checkbox', () => {
+        exercise.exampleSolutionPublicationDate = undefined;
+        createTestComponent();
+
+        expect(itemLabels()).toContain('exampleSolutionPublicationDate');
+        expect(fixture.nativeElement.querySelector('#exampleSolutionPublicationDateEnabled')).toBeNull();
+    });
+
+    it('has no dates in exams, only the date for running the tests again if it is wanted', () => {
+        exercise.buildAndTestStudentSubmissionsAfterDueDate = undefined;
+        createTestComponent();
+        fixture.componentRef.setInput('isExamMode', true);
+        fixture.detectChanges();
+        expect(component.timelineItems()).toEqual([]);
+        expect(fixture.nativeElement.querySelector('jhi-timeline')).toBeNull();
+
+        component.isDatePickerForRunningTestsAfterDueDateVisible.set(true);
+        fixture.detectChanges();
+        expect(itemLabels()).toEqual(['dateForRunningTestsAfterDueDate']);
+    });
+
+    it('is valid again in exams when the missing date for running the tests again is no longer wanted', () => {
+        exercise.buildAndTestStudentSubmissionsAfterDueDate = undefined;
+        createTestComponent();
+        const statuses: TimelineStatus[] = [];
+        component.timelineStatus.subscribe((status) => statuses.push(status));
+        fixture.componentRef.setInput('isExamMode', true);
+        component.isDatePickerForRunningTestsAfterDueDateVisible.set(true);
+        fixture.detectChanges();
+        expect(statuses.at(-1)?.valid).toBe(false);
+
+        component.isDatePickerForRunningTestsAfterDueDateVisible.set(false);
+        fixture.detectChanges();
+        expect(statuses.at(-1)).toEqual({ valid: true, empty: false, invalidItems: [] });
+    });
+
+    it.each([
+        [false, 'enableManualAssessment'],
+        [true, 'enableManualAssessmentInExam'],
+    ])('says when tutors assess: in exams %s', (isExamMode, key) => {
+        createTestComponent();
+        fixture.componentRef.setInput('isExamMode', isExamMode);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('label[for="manualAssessmentEnabled"]').textContent).toContain(`artemisApp.programmingExercise.timeline.${key}`);
+    });
+
+    it('locks the dates of an exercise group, but not the date for running the tests again', () => {
+        createTestComponent();
+        fixture.componentRef.setInput('exercisePartOfExerciseGroup', true);
+        fixture.detectChanges();
+
+        const editableItems = component.timelineItems().filter((item) => !item.disabled);
+        expect(component.timelineItems().length).toBeGreaterThan(1);
+        expect(itemLabels(editableItems)).toEqual(['dateForRunningTestsAfterDueDate']);
     });
 
     it('should display enabling to run tests after due date toggle if in exam mode and no current mode record is available', () => {
@@ -381,64 +425,6 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(component.isDatePickerForRunningTestsAfterDueDateVisible()).toBe(false);
     });
 
-    it('should display example solution publication date toggle if not in exam mode and no current mode record is available', () => {
-        createTestComponent();
-
-        expect(component.isExampleSolutionPublicationDateToggleVisible()).toBe(true);
-        expect(fixture.debugElement.nativeElement.querySelector('#exampleSolutionPublicationDateEnabled')).not.toBeNull();
-    });
-
-    it('should display example solution publication date toggle if not in exam mode and current mode record allows example solution publication date', () => {
-        createTestComponent();
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', { exampleSolutionPublicationDate: true } as Record<
-            ProgrammingExerciseInputField,
-            boolean
-        >);
-        fixture.detectChanges();
-
-        expect(component.isExampleSolutionPublicationDateToggleVisible()).toBe(true);
-        expect(fixture.debugElement.nativeElement.querySelector('#exampleSolutionPublicationDateEnabled')).not.toBeNull();
-    });
-
-    it('should hide example solution publication date picker and clear its date if example solution publication date toggle becomes unavailable', () => {
-        createTestComponent();
-
-        expect(component.isDatePickerForExampleSolutionPublicationDateVisible()).toBe(true);
-        expect(component.exampleSolutionPublicationDate()).toEqual(exampleSolutionPublicationDate);
-
-        fixture.componentRef.setInput('isExamMode', true);
-        fixture.detectChanges();
-
-        expect(component.isExampleSolutionPublicationDateToggleVisible()).toBe(false);
-        expect(component.isDatePickerForExampleSolutionPublicationDateVisible()).toBe(false);
-        expect(component.exampleSolutionPublicationDate()).toBeUndefined();
-    });
-
-    it('should show and hide example solution publication date picker when toggling it', async () => {
-        exercise.exampleSolutionPublicationDate = undefined;
-        createTestComponent();
-
-        expect(component.isExampleSolutionPublicationDateToggleVisible()).toBe(true);
-        expect(component.isDatePickerForExampleSolutionPublicationDateVisible()).toBe(false);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.exampleSolutionPublicationDate')).toBe(false);
-
-        fixture.debugElement.nativeElement.querySelector('#exampleSolutionPublicationDateEnabled').click();
-        fixture.detectChanges();
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        expect(component.isDatePickerForExampleSolutionPublicationDateVisible()).toBe(true);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.exampleSolutionPublicationDate')).toBe(true);
-
-        const enabledCheckbox = fixture.debugElement.nativeElement.querySelector('#exampleSolutionPublicationDateEnabled');
-        enabledCheckbox.checked = true;
-        enabledCheckbox.click();
-        fixture.detectChanges();
-
-        expect(component.isDatePickerForExampleSolutionPublicationDateVisible()).toBe(false);
-        expect(component.timelineItems().some((item) => item.labelStringKey === 'artemisApp.exercise.exampleSolutionPublicationDate')).toBe(false);
-    });
-
     it('should display semi-automatic assessment toggle if in exam mode and no current mode record is available', () => {
         exercise.dueDate = undefined;
         createTestComponent();
@@ -556,29 +542,51 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(component.assessmentDueDate()).toBeUndefined();
     });
 
-    it('should update dependent fields when assessment type changes', () => {
-        exercise.assessmentType = undefined;
+    it.each([true, false])('keeps the assessment due date while there is no due date (simple mode: %s)', (simple) => {
+        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+        exercise.assessmentDueDate = afterDueDate;
         createTestComponent();
+        if (simple) {
+            setSimpleMode();
+        }
 
-        component.allowComplaintsForAutomaticAssessments.set(true);
-        component.assessmentType.set(AssessmentType.SEMI_AUTOMATIC);
+        component.dueDate.set(undefined);
         fixture.detectChanges();
+        expect(itemLabels()).not.toContain('assessmentDueDate');
+        expect(component.assessmentDueDate()).toEqual(afterDueDate);
 
-        expect(component.assessmentType()).toBe(AssessmentType.SEMI_AUTOMATIC);
-        expect(component.allowComplaintsForAutomaticAssessments()).toBe(false);
+        component.dueDate.set(nextDueDate);
+        fixture.detectChanges();
+        expect(itemLabels()).toContain('assessmentDueDate');
+        expect(component.assessmentDueDate()).toEqual(afterDueDate);
+    });
 
+    it('shows the assessment due date of an import only with a due date, but keeps it and the option', () => {
+        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+        exercise.assessmentDueDate = afterDueDate;
+        activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
+        createTestComponent();
+        expect(itemLabels()).toContain('assessmentDueDate');
+
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        expect(itemLabels()).not.toContain('assessmentDueDate');
+        expect(component.assessmentDueDate()).toEqual(afterDueDate);
+        expect(fixture.nativeElement.querySelector('#manualAssessmentEnabled').disabled).toBe(false);
+
+        component.dueDate.set(nextDueDate);
+        fixture.detectChanges();
+        expect(itemLabels()).toContain('assessmentDueDate');
+    });
+
+    it('clears the assessment due date with automatic assessment', () => {
+        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+        createTestComponent();
         component.assessmentDueDate.set(afterDueDate);
-        component.allowComplaintsForAutomaticAssessments.set(true);
-        fixture.detectChanges();
-
         component.assessmentType.set(AssessmentType.AUTOMATIC);
         fixture.detectChanges();
 
-        expect(component.assessmentType()).toBe(AssessmentType.AUTOMATIC);
         expect(component.assessmentDueDate()).toBeUndefined();
-        // Switching to automatic assessment must preserve the user's complaint-on-automatic choice (issue #13070);
-        // only fields that are meaningless in automatic mode (assessment due date) reset.
-        expect(component.allowComplaintsForAutomaticAssessments()).toBe(true);
     });
 
     it('should emit timeline status changes', () => {
@@ -590,61 +598,6 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         timeline.timelineStatusChange.emit({ valid: false, empty: true, invalidItems: [] });
 
         expect(timelineStatusSpy).toHaveBeenCalledWith({ valid: false, empty: true, invalidItems: [] });
-    });
-
-    it('should initialize as valid and not empty if no timeline is rendered', () => {
-        exercise.dueDate = undefined;
-        exercise.buildAndTestStudentSubmissionsAfterDueDate = undefined;
-        exercise.exampleSolutionPublicationDate = undefined;
-        fixture = TestBed.createComponent(ProgrammingExerciseTimelineComponent);
-        component = fixture.componentInstance;
-        fixture.componentRef.setInput('exercise', exercise);
-        fixture.componentRef.setInput('isExamMode', false);
-        fixture.componentRef.setInput('complaintsInCourseEnabled', true);
-        fixture.componentRef.setInput('exampleSolutionPublicationDateSet', false);
-        fixture.componentRef.setInput('dueDate', exercise.dueDate);
-        fixture.componentRef.setInput('buildAndTestStudentSubmissionsAfterDueDate', exercise.buildAndTestStudentSubmissionsAfterDueDate);
-        fixture.componentRef.setInput('assessmentDueDate', exercise.assessmentDueDate);
-        fixture.componentRef.setInput('exampleSolutionPublicationDate', exercise.exampleSolutionPublicationDate);
-        fixture.componentRef.setInput('assessmentType', exercise.assessmentType);
-        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', {
-            releaseDate: false,
-            startDate: false,
-            dueDate: false,
-            runTestsAfterDueDate: false,
-            assessmentDueDate: false,
-            exampleSolutionPublicationDate: false,
-        } as Record<ProgrammingExerciseInputField, boolean>);
-        fixture.detectChanges();
-
-        expect(component.timelineItems()).toHaveLength(0);
-        expect(fixture.debugElement.nativeElement.querySelector('jhi-timeline')).toBeNull();
-    });
-
-    it('should change the value for allowing complaints for exercise with automatic assessment', () => {
-        exercise.allowComplaintsForAutomaticAssessments = false;
-        exercise.assessmentType = AssessmentType.AUTOMATIC;
-        createTestComponent();
-
-        const checkbox: HTMLInputElement = fixture.debugElement.nativeElement.querySelector('#allowComplaintsForAutomaticAssessment');
-
-        expect(component.allowComplaintsForAutomaticAssessments()).toBe(false);
-        expect(checkbox.checked).toBe(false);
-
-        checkbox.click();
-        fixture.detectChanges();
-
-        expect(component.allowComplaintsForAutomaticAssessments()).toBe(true);
-    });
-
-    it('should preserve a persisted allowComplaintsForAutomaticAssessments on load for automatic assessment (issue #13070)', () => {
-        exercise.allowComplaintsForAutomaticAssessments = true;
-        exercise.assessmentType = AssessmentType.AUTOMATIC;
-        createTestComponent();
-
-        // The on-load effect must not reset the persisted value in AUTOMATIC mode, otherwise the setting is lost
-        // (saved as false) every time the exercise editor is opened.
-        expect(component.allowComplaintsForAutomaticAssessments()).toBe(true);
     });
 
     it('should change assessment type from automatic to semi-automatic', () => {
@@ -695,44 +648,6 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(component.releaseTestsWithExampleSolution()).toBe(true);
     });
 
-    it('should enable checkbox for complaints on automatic assessments for exam exercises with automatic assessment', () => {
-        exercise.assessmentType = AssessmentType.AUTOMATIC;
-        exercise.dueDate = undefined;
-        createTestComponent();
-        fixture.componentRef.setInput('isExamMode', true);
-        fixture.detectChanges();
-
-        expect(fixture.debugElement.nativeElement.querySelector('#allowComplaintsForAutomaticAssessment').disabled).toBe(false);
-    });
-
-    it.each([true, false])('should disable checkbox for complaints on automatic assessments for exercises without automatic assessment', async (examMode: boolean) => {
-        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
-        if (!examMode) {
-            exercise.course = new Course();
-            exercise.course.complaintsEnabled = true;
-        }
-        createTestComponent();
-        fixture.componentRef.setInput('isExamMode', examMode);
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        expect(fixture.debugElement.nativeElement.querySelector('#allowComplaintsForAutomaticAssessment').disabled).toBe(true);
-    });
-
-    it('should disable checkbox for complaints on automatic assessments for course exercises with automatic assessment but without due date', async () => {
-        exercise.assessmentType = AssessmentType.AUTOMATIC;
-        exercise.dueDate = undefined;
-        exercise.course = new Course();
-        exercise.course.complaintsEnabled = true;
-        createTestComponent();
-
-        fixture.componentRef.setInput('isExamMode', false);
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        expect(fixture.debugElement.nativeElement.querySelector('#allowComplaintsForAutomaticAssessment').disabled).toBe(true);
-    });
-
     it.each([true, false])('should enable checkbox to include tests in example solution', (examMode: boolean) => {
         if (!examMode) {
             exercise.course = new Course();
@@ -757,90 +672,5 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         fixture.detectChanges();
 
         expect(fixture.debugElement.nativeElement.querySelector('#releaseTestsWithExampleSolution').disabled).toBe(true);
-    });
-
-    it('should show a confirmation dialog when unchecking setTestCaseVisibilityToAfterDueDate in exam mode during import', async () => {
-        activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
-        createTestComponent();
-        fixture.componentRef.setInput('isExamMode', true);
-        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
-        fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
-        const confirmSpy = vi.spyOn(confirmationService, 'confirm');
-
-        const checkbox = fixture.debugElement.nativeElement.querySelector('#setTestCaseVisibilityToAfterDueDate-checkbox');
-        checkbox.click();
-        fixture.detectChanges();
-
-        expect(confirmSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should stay checked when the user cancels the setTestCaseVisibilityToAfterDueDate confirmation dialog', async () => {
-        activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
-        createTestComponent();
-        fixture.componentRef.setInput('isExamMode', true);
-        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
-        fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        const checkbox = fixture.debugElement.nativeElement.querySelector('#setTestCaseVisibilityToAfterDueDate-checkbox');
-        checkbox.click();
-        fixture.detectChanges();
-        await fixture.whenStable();
-
-        const rejectButton = findConfirmDialogButton('entity.action.cancel');
-        rejectButton.click();
-        fixture.detectChanges();
-        await fixture.whenStable();
-
-        expect(component.setTestCaseVisibilityToAfterDueDate()).toBe(true);
-        // The native input has to agree with the drawn box, or the next click would check it again without a prompt.
-        expect(checkbox.checked).toBe(true);
-    });
-
-    it('should uncheck when the user confirms the setTestCaseVisibilityToAfterDueDate confirmation dialog', async () => {
-        activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
-        createTestComponent();
-        fixture.componentRef.setInput('isExamMode', true);
-        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
-        fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        const checkbox = fixture.debugElement.nativeElement.querySelector('#setTestCaseVisibilityToAfterDueDate-checkbox');
-        checkbox.click();
-        fixture.detectChanges();
-        await fixture.whenStable();
-
-        const acceptButton = findConfirmDialogButton('entity.action.confirm');
-        acceptButton.click();
-        fixture.detectChanges();
-        await fixture.whenStable();
-
-        expect(component.setTestCaseVisibilityToAfterDueDate()).toBe(false);
-    });
-
-    it('should not show a confirmation dialog when checking setTestCaseVisibilityToAfterDueDate in exam mode during import', async () => {
-        activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
-        createTestComponent();
-        fixture.componentRef.setInput('isExamMode', true);
-        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
-        fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', false);
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
-        const confirmSpy = vi.spyOn(confirmationService, 'confirm');
-
-        const checkbox = fixture.debugElement.nativeElement.querySelector('#setTestCaseVisibilityToAfterDueDate-checkbox');
-        checkbox.click();
-        fixture.detectChanges();
-
-        expect(confirmSpy).not.toHaveBeenCalled();
-        expect(component.setTestCaseVisibilityToAfterDueDate()).toBe(true);
     });
 });

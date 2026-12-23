@@ -369,10 +369,11 @@ artemis:
       queue-capacity: 25
 
   # Metis asks students comprehension questions about their own solution after the due date of a programming exercise.
-  # It sends student code to its preset, so the preset is always assigned explicitly (see artemis.llm).
+  # Assign only university-hosted models to the local route. Students choose their AI preference in account settings.
   metis:
     enabled: false
-    # llm-preset: selfhosted
+    # local-llm-preset: selfhosted
+    # cloud-llm-preset: azure # Direct Azure HTTPS endpoint covered by the Cloud AI choice.
 
   weaviate:
     enabled: false
