@@ -2,118 +2,113 @@
 id: mailpit-setup
 title: Mailpit Setup
 sidebar_label: Mailpit Setup
-last_reviewed: 2026-11-03
+description: Capture email from a local Artemis server with Mailpit, verify delivery and troubleshoot an empty inbox.
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
-
-This guide explains how to set up Mailpit for local email testing during Artemis development.
-Mailpit captures all outgoing emails from Artemis and displays them in a web UI, making it easy to test email-related features such as password resets, notifications, and account activation.
-
-<Callout variant={CalloutVariant.info}>
-    Mailpit is only needed when developing or testing email-related features.
-    If you don't need email functionality, you can skip this setup.
-</Callout>
+Mailpit accepts SMTP messages from your local Artemis server and displays them at [http://127.0.0.1:8025](http://127.0.0.1:8025).
+Use a disposable local account for tests. The inbox can contain private links, including password resets.
 
 ## Prerequisites
 
-- **Docker** and **Docker Compose** installed on your machine
+From the repository root, [check the Docker context and existing resources](/developer/docker-compose#getting-started-with-docker-compose).
+Define the [`artemis_sandbox` function](/developer/docker-compose#check-the-configuration) in your shell.
+You can run Mailpit alone without starting an Artemis container. Check that ports `1025` and `8025` are free.
 
-## Quick Start
+## Quick start
+
+The [Mailpit example](https://github.com/ls1intum/Artemis/blob/develop/documentation/docs/developer/assets/docker-compose/mailpit.yml)
+uses the repository's Mailpit image, binds both ports to loopback and configures the sender for a containerized Artemis server.
+Add it to the sandbox in the same shell.
+
+```bash
+artemis_mail() {
+    artemis_sandbox -f documentation/docs/developer/assets/docker-compose/mailpit.yml "$@"
+}
+
+artemis_mail config --quiet
+artemis_mail config --services
+```
 
 ### Starting Mailpit
 
-```bash
-docker compose --env-file .env -f deployment/docker/mailpit.yml up -d
-```
+Choose one command according to where the Artemis server runs.
 
-This will start Mailpit with the following configuration:
+- **IntelliJ or Gradle** — run `artemis_mail up -d --wait --no-build --pull missing mailpit`.
+  Only Mailpit starts. [Configure the host JVM](#configuring-artemis-non-containerized) before testing.
+- **Compose** — run `artemis_mail up -d --wait --no-build --pull missing`.
+  This starts the complete [container setup](#configuring-artemis-containerized) or recreates the application with the new mail settings.
 
-| Service  | Port | Description                   |
-|----------|------|-------------------------------|
-| SMTP     | 1025 | SMTP server for capturing emails |
-| Web UI   | 8025 | Web interface for viewing emails |
+### Verifying the installation
 
-### Verifying the Installation
-
-Open the Mailpit web UI in your browser:
-
-```
-http://localhost:8025
-```
-
-You should see an empty inbox. Any emails sent by Artemis will appear here.
+Run `artemis_mail ps` and open the [inbox](http://127.0.0.1:8025).
+A working inbox confirms that Mailpit is reachable. [Trigger an email](#testing) to check delivery from Artemis.
 
 ### Stopping Mailpit
 
-```bash
-docker compose --env-file .env -f deployment/docker/mailpit.yml down
-```
+Use `artemis_mail stop mailpit` for the inbox alone. Use `artemis_mail stop` to stop the whole sandbox if you started it.
+`artemis_mail down` removes the containers, including the temporary inbox, and keeps the named database and application volumes.
 
-## Configuring Artemis (Non-Containerized)
+## Configure a host JVM {/* #configuring-artemis-non-containerized */}
 
-When running Artemis from IntelliJ or via `./gradlew bootRun`, add the following to your `src/main/resources/config/application-local.yml`:
+Merge the following settings into `src/main/resources/config/application-local.yml`.
+Start or restart the local server with the `local` profile active. Keep existing settings under the same YAML keys.
 
 ```yaml
 spring:
     mail:
-        host: localhost
+        host: 127.0.0.1
         port: 1025
-        username:
-        password:
+        username: ""
+        password: ""
 jhipster:
     mail:
-        from: artemis@mailpit.local
+        from: artemis@example.invalid
 ```
 
-This overrides the default mail settings from `application-dev.yml` to route all emails to Mailpit's SMTP server.
+## Configure a containerized server {/* #configuring-artemis-containerized */}
 
-## Configuring Artemis (Containerized)
+The example sets `SPRING_MAIL_HOST=mailpit` because the server reaches Mailpit by its Compose service name.
+Inside the application container, `localhost` points back to Artemis. Both setups use SMTP port `1025`.
 
-When running Artemis as a Docker container, combine the Mailpit compose file with your Artemis compose file:
-
-```bash
-docker compose --env-file .env -f deployment/docker/artemis-dev-postgres.yml -f deployment/docker/mailpit.yml up
-```
-
-Then uncomment the `artemis-app` service section in `deployment/docker/mailpit.yml` to inject the mail settings into the Artemis container:
-
-```yaml
-artemis-app:
-    environment:
-        SPRING_MAIL_HOST: "mailpit"
-        SPRING_MAIL_PORT: "1025"
-        SPRING_MAIL_USERNAME:
-        SPRING_MAIL_PASSWORD:
-```
-
-<Callout variant={CalloutVariant.info}>
-    The containerized setup uses `mailpit` as the hostname (Docker's internal DNS) instead of `localhost`,
-    because the Artemis container communicates with the Mailpit container over the shared Docker network.
-</Callout>
+`JHIPSTER_MAIL_FROM` sets the same sender as `jhipster.mail.from` above.
+[MailSendingService](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/notification/service/notifications/MailSendingService.java)
+disables delivery when the sender is blank or still set to `artemis@localhost`.
+Use `artemis_mail` for subsequent Compose commands so the mail settings stay in effect.
 
 ## Testing
 
-1. Start Mailpit: `docker compose --env-file .env -f deployment/docker/mailpit.yml up -d`
-2. Start Artemis with the mail configuration above
-3. Trigger an email (e.g., request a password reset)
-4. Open `http://localhost:8025` — the email should appear in the inbox
+1. Open [management info](http://127.0.0.1:8080/management/info) on the local server.
+   Check that `mailConfigured` is `true` and the SMTP host points to your local Mailpit instance. Adjust the HTTP port if needed.
+2. Trigger a message for an internal account with an email address. On a fresh disposable sandbox, the command below
+   requests a password reset for the development administrator. Check the target is your local sandbox first.
+3. Refresh the inbox and check the new message's recipient, sender and subject. A successful request alone does not confirm delivery.
+
+```bash
+curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' \
+    -H 'Content-Type: text/plain' --data 'artemis_admin' \
+    http://127.0.0.1:8080/api/core/public/account/reset-password/init
+```
+
+When reporting the result, give the HTTP status, mail configuration flag and whether a new message arrived.
+Keep reset links, message bodies and personal addresses out of reports.
 
 ## Troubleshooting
 
-### Port Conflicts
+### Port conflicts
 
-If port 1025 or 8025 is already in use, stop the conflicting service or modify the ports in `deployment/docker/mailpit.yml`.
+Check `docker ps` and the host listeners. Leave other people's services running.
+If the right Mailpit instance already exists, confirm its SMTP address and use it with the host JVM.
 
-### Emails Not Appearing
+### Emails not appearing
 
-- Verify Mailpit is running: `docker compose --env-file .env -f deployment/docker/mailpit.yml ps`
-- Check that your `application-local.yml` has `spring.mail.host: localhost` and `spring.mail.port: 1025`
-- Check the Artemis server logs for mail-related errors
+- **Mail disabled.** Verify the sender and reapply the settings to the running server.
+- **No SMTP connection.** Check the server's view of the host and port. The web port `8025` does not accept SMTP.
+- **One recipient gets no mail.** Check the address and whether the account is internal for password reset.
+  Artemis can suppress mail to test accounts that have not opted in.
 
-### Container Logs
+### Container logs
 
-```bash
-docker compose --env-file .env -f deployment/docker/mailpit.yml logs mailpit
-```
+For the inbox, run `artemis_mail logs --tail=50 mailpit`.
+If the application also runs under Compose, check `artemis_mail logs --tail=100 artemis-app`.
+For an IDE or Gradle run, check the server console.
