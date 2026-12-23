@@ -2,21 +2,20 @@
 
 ## Invocation
 
-```bash
-pnpm exec vitest run <path/to/spec.ts>   # a single file
-pnpm run vitest                          # watch mode
-pnpm run vitest:run                      # the whole suite
-pnpm run test-diff                       # only specs affected by the diff against develop
-pnpm run compile:tests                   # the strict type check that CI runs
-```
+For the first run, `pnpm run test:one <path>` generates the imports and runs the given file.
+For later runs, use `pnpm exec vitest run <path>`, optionally with `-t 'test title'`.
+Repeat `pnpm run prebuild` when the generated icons, environment or translations need refreshing.
 
-`pnpm run vitest:run -- <path>` does **not** filter. The argument is swallowed and the whole suite
-runs.
+- `pnpm run vitest` watches for changes. For a single default suite run use `pnpm test`.
+- `pnpm run test-diff` runs against `origin/develop` and passes with no tests. Read the actual counts.
+- `pnpm run vitest:coverage` collects coverage for the default suite. Use `pnpm run coverage:check-module`
+  with complete results for the module thresholds.
 
 ## The type check CI runs is stricter than Vitest
 
-`pnpm run compile:tests` type-checks against `config/client/tsconfig.check.json` (the settings of `config/client/tsconfig.spec.json`) and enforces member visibility.
-Vitest does not. A spec reaching a private member directly compiles under Vitest and fails in CI.
+`pnpm run compile:tests` runs prebuild and `pnpm run type-check:client` with `config/client/tsconfig.check.json`.
+Vitest can run a spec that fails the visibility checks. Prefer testing public behavior. When an existing test
+must inspect a private member, TypeScript distinguishes the following forms.
 
 ```typescript
 // fails compile:tests
@@ -125,7 +124,8 @@ pnpm run webapp:prod
 If a large number of specs suddenly fail with errors about reading a property of `undefined` on
 what should be an enum, look for compiled `.js` files sitting next to their `.ts` sources. They are
 gitignored, so they are invisible in `git status`, and they shadow the TypeScript. CI is unaffected,
-which makes it look like a local-only mystery. Delete them.
+which makes it look like a local-only mystery. Confirm the files are generated and belong to this
+checkout before removing any of them. Preserve unrelated work.
 
 ## Committing
 
