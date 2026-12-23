@@ -8,7 +8,9 @@ import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/cou
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faPrint } from '@fortawesome/free-solid-svg-icons/faPrint';
+import { faFilePdf } from '@fortawesome/free-solid-svg-icons/faFilePdf';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MODULE_FEATURE_EXAM_PDF } from 'app/app.constants';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 
 @Component({
@@ -23,10 +25,12 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
             }
         </div>
         <ng-template titleBarActions>
-            <button tumAetUiButton size="small" severity="secondary" (click)="printPDF()">
-                <fa-icon [icon]="faPrint" />
-                <span class="title-bar-collapsible-label" jhiTranslate="artemisApp.exam.examSummary.exportPDF"></span>
-            </button>
+            @if (examPdfEnabled) {
+                <button tumAetUiButton size="small" severity="secondary" [disabled]="summaryComponent()?.isExportingPdf()" (click)="exportPdf()">
+                    <fa-icon [icon]="faFilePdf" />
+                    <span class="title-bar-collapsible-label" jhiTranslate="artemisApp.exam.examSummary.exportPDF"></span>
+                </button>
+            }
         </ng-template>
         <jhi-exam-participation-summary #summary [studentExam]="studentExam()!" [instructorView]="true" [managementGradeInfo]="studentExamWithGrade()" />
     `,
@@ -42,14 +46,17 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 })
 export class StudentExamSummaryComponent implements OnInit {
     private route = inject(ActivatedRoute);
+    private profileService = inject(ProfileService);
 
     readonly studentExamWithGrade = signal<StudentExamWithGradeDTO | undefined>(undefined);
     readonly studentExam = signal<StudentExam | undefined>(undefined);
     readonly summaryComponent = viewChild<ExamResultSummaryComponent>('summary');
-    readonly faPrint = faPrint;
+    readonly faFilePdf = faFilePdf;
+    /** Without the exam PDF renderer the export is not offered. */
+    readonly examPdfEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_EXAM_PDF);
 
-    printPDF(): void {
-        void this.summaryComponent()?.printPDF();
+    exportPdf(): void {
+        this.summaryComponent()?.exportPdf();
     }
 
     /**

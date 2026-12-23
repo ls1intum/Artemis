@@ -156,8 +156,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
     isExamSummary = input(false);
     displayHeader = input(true);
-    isPrinting = input(false);
-    expandProblemStatement = input(false);
     showProblemStatement = input(true);
 
     private subscription?: Subscription;

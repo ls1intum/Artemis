@@ -1,10 +1,5 @@
-<section>
-    <h3
-        jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle"
-        id="artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle"
-    ></h3>
-    <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepMessage"></p>
-    <div class="mb-4">
+<jhi-form-section titleKey="artemisApp.exercise.form.sections.general">
+    <div class="form-fields">
         <jhi-exercise-title-channel-name
             [exercise]="programmingExercise()"
             [course]="programmingExercise().course"
@@ -17,15 +12,12 @@
             [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
             [courseId]="courseId()"
             (onTitleChange)="updateShortName($event)"
-        />
-    </div>
-    @if (isEditFieldDisplayedRecord().shortName || (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().categories)) {
-        <div class="flex flex-wrap -mx-2">
-            @if (isEditFieldDisplayedRecord().shortName) {
-                <div class="mb-4 w-full px-2 min-[992px]:w-1/2">
+        >
+            @if (isShortNameDisplayed()) {
+                <div class="min-w-0">
                     <div>
-                        <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.shortName" for="field_shortName"></label
-                        ><span class="text-state-danger" aria-hidden="true">*</span>
+                        <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.shortName" for="field_shortName"></label>
+                        <span class="text-state-danger" aria-hidden="true">*</span>
                         <jhi-help-icon text="artemisApp.programmingExercise.shortNameTooltip" />
                     </div>
                     <input
@@ -41,6 +33,8 @@
                         [maxlength]="PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH"
                         [pattern]="programmingExerciseCreationConfig().shortNamePattern"
                         [(ngModel)]="programmingExercise().shortName"
+                        (ngModelChange)="onShortNameEntered($event)"
+                        (blur)="onShortNameLeft()"
                         [readOnly]="!programmingExerciseCreationConfig().isImportFromExistingExercise && !!programmingExercise().id"
                         [disabled]="!programmingExerciseCreationConfig().isImportFromExistingExercise && !!programmingExercise().id"
                         notIncludedIn
@@ -56,162 +50,20 @@
                     }
                 </div>
             }
-            @if (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().categories) {
-                <div class="w-full px-2" [class]="isEditFieldDisplayedRecord().shortName ? 'min-[992px]:w-1/2' : ''" id="creation-config-selector">
-                    <div>
-                        <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.categories"></label>
-                        <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
-                    </div>
-                    <jhi-category-selector
-                        [categories]="programmingExerciseCreationConfig().exerciseCategories"
-                        [existingCategories]="programmingExerciseCreationConfig().existingCategories"
-                        (selectedCategories)="programmingExerciseCreationConfig().updateCategories($event)"
-                    />
+        </jhi-exercise-title-channel-name>
+        @if (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().categories) {
+            <div class="min-w-0" id="creation-config-selector">
+                <div>
+                    <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.categories"></label>
+                    <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
                 </div>
-            }
-        </div>
-    }
-    @if (programmingExercise().shortName && isShortNameFieldValid()) {
-        <div class="mb-4">
-            <div>
-                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.preview.label"></label>
-                <jhi-help-icon [text]="'artemisApp.programmingExercise.preview.tooltipLocalVC'" />
-            </div>
-            <jhi-programming-exercise-repository-and-build-plan-details
-                [programmingExercise]="programmingExercise()"
-                [programmingLanguage]="programmingExerciseCreationConfig().selectedProgrammingLanguage"
-                [checkoutSolutionRepository]="programmingExercise().buildConfig?.checkoutSolutionRepository || false"
-                (submissionBuildPlanEvent)="updateSubmissionBuildPlanCheckoutDirectories($event)"
-                [isCreateOrEdit]="true"
-                [isEditMode]="programmingExerciseCreationConfig().isEdit"
-                [programmingExerciseBuildConfig]="programmingExercise().buildConfig"
-            />
-            @if (
-                editRepositoryCheckoutPath() &&
-                isLocalCIEnabled() &&
-                !isImport() &&
-                !programmingExerciseCreationConfig().isEdit &&
-                isEditFieldDisplayedRecord().editRepositoriesCheckoutPath
-            ) {
-                <jhi-programming-exercise-edit-checkout-directories
-                    [programmingExercise]="programmingExercise()"
-                    [submissionBuildPlanCheckoutRepositories]="submissionBuildPlanCheckoutRepositories()"
-                    (assignmentCheckoutPathEvent)="onAssigmentRepositoryCheckoutPathChange($event)"
-                    (testCheckoutPathEvent)="onTestRepositoryCheckoutPathChange($event)"
-                    (solutionCheckoutPathEvent)="onSolutionRepositoryCheckoutPathChange($event)"
-                    [pattern]="programmingExerciseCreationConfig().invalidDirectoryNamePattern"
+                <jhi-category-selector
+                    [categories]="programmingExerciseCreationConfig().exerciseCategories"
+                    [existingCategories]="programmingExerciseCreationConfig().existingCategories"
+                    (selectedCategories)="programmingExerciseCreationConfig().updateCategories($event)"
                 />
-            }
-            @if (!programmingExerciseCreationConfig().isImportFromExistingExercise && programmingExerciseCreationConfig().auxiliaryRepositoriesSupported) {
-                <div class="mb-4">
-                    @if (
-                        programmingExercise().auxiliaryRepositories &&
-                        programmingExercise().auxiliaryRepositories!.length > 0 &&
-                        isEditFieldDisplayedRecord().addAuxiliaryRepository
-                    ) {
-                        <jhi-table-view
-                            id="auxiliaryRepositoryTable"
-                            [cols]="auxiliaryRepoColumns()"
-                            [vals]="programmingExercise().auxiliaryRepositories!"
-                            [rowActions]="auxRepoActionsRef"
-                            [options]="auxiliaryRepoTableOptions"
-                        />
-                    }
-                    @if (programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateNames || programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateDirectories) {
-                        <tumaet-ui-message severity="error" class="mt-1">
-                            @if (programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateNames) {
-                                <span jhiTranslate="artemisApp.programmingExercise.auxiliaryRepository.duplicateRepositoryNames"></span>
-                            }
-                            @if (programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateDirectories) {
-                                <span jhiTranslate="artemisApp.programmingExercise.auxiliaryRepository.duplicateDirectoryNames"></span>
-                            }
-                        </tumaet-ui-message>
-                    }
-                    @if (programmingExerciseCreationConfig() && !isLocalCIEnabled()) {
-                        <tumaet-ui-message severity="info" class="mt-1">
-                            <span jhiTranslate="artemisApp.programmingExercise.auxiliaryRepository.warning"></span>
-                        </tumaet-ui-message>
-                    }
-                    @if (isLocalCIEnabled() && !isImport() && !programmingExerciseCreationConfig().isEdit && isEditFieldDisplayedRecord().editRepositoriesCheckoutPath) {
-                        <jhi-button
-                            [btnType]="ButtonType.WARNING"
-                            [btnSize]="ButtonSize.SMALL"
-                            [icon]="faPlus"
-                            [title]="'artemisApp.programmingExercise.checkoutPath.edit'"
-                            (onClick)="toggleEditRepositoryCheckoutPath()"
-                        />
-                    }
-                    @if (!isImport() && isEditFieldDisplayedRecord().addAuxiliaryRepository) {
-                        <jhi-add-auxiliary-repository-button
-                            [programmingExercise]="programmingExercise()"
-                            (onRefresh)="programmingExerciseCreationConfig().refreshAuxiliaryRepositoryChecks()"
-                            class="ms-2"
-                        />
-                        <jhi-help-icon text="artemisApp.programmingExercise.auxiliaryRepository.usageDescription" />
-                    }
-                </div>
-            }
-        </div>
-    }
-    <div class="mb-4">
-        @if (programmingExerciseCreationConfig().isImportFromExistingExercise) {
-            <div class="flex items-center gap-2 mb-1">
-                <tumaet-ui-checkbox
-                    #recreateBuildPlans="ngModel"
-                    name="recreateBuildPlans"
-                    inputId="field_recreateBuildPlans"
-                    [(ngModel)]="importOptions().recreateBuildPlans"
-                    (changed)="programmingExerciseCreationConfig().recreateBuildPlanChange()"
-                />
-                <label class="mb-0" for="field_recreateBuildPlans" jhiTranslate="artemisApp.programmingExercise.recreateBuildPlans.title"></label>
-                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.recreateBuildPlans.description" />
             </div>
         }
+        <jhi-programming-exercise-difficulty [programmingExercise]="programmingExercise()" [difficulty]="difficulty()" />
     </div>
-    @if (isSimpleMode()) {
-        <jhi-programming-exercise-difficulty [programmingExercise]="programmingExercise()" />
-    }
-</section>
-
-<!-- Auxiliary repository cell templates -->
-<ng-template #auxRepoNameTemplate let-cell>
-    <jhi-table-editable-field
-        [id]="cell.data.id + '-repositoryName'"
-        [value]="cell.data.name || ''"
-        [onValueUpdate]="programmingExerciseCreationConfig().updateRepositoryName(cell.data)"
-        [pattern]="programmingExerciseCreationConfig().invalidRepositoryNamePattern"
-        [isRequired]="true"
-        [translationBase]="'artemisApp.programmingExercise.auxiliaryRepository.repositoryNameRequired'"
-    />
-</ng-template>
-
-<ng-template #auxCheckoutDirTemplate let-cell>
-    <jhi-table-editable-field
-        [id]="cell.data.id + '-checkoutDirectory'"
-        [value]="cell.data.checkoutDirectory || ''"
-        [onValueUpdate]="programmingExerciseCreationConfig().updateCheckoutDirectory(cell.data)"
-        [pattern]="programmingExerciseCreationConfig().invalidDirectoryNamePattern"
-        [translationBase]="'artemisApp.programmingExercise.auxiliaryRepository.invalidDirectoryName'"
-    />
-</ng-template>
-
-<ng-template #auxDescriptionTemplate let-cell>
-    <textarea
-        tumAetUiTextarea
-        class="w-full table-editable-field__input me-2"
-        [id]="cell.data.id + '-description'"
-        [tumAetUiInputId]="cell.data.id + '-description'"
-        [attr.aria-label]="'artemisApp.programmingExercise.auxiliaryRepository.description' | artemisTranslate"
-        [(ngModel)]="cell.data.description"
-        name="description"
-    ></textarea>
-</ng-template>
-
-<ng-template #auxRepoActionsRef let-row>
-    <jhi-remove-auxiliary-repository-button
-        placement="right auto"
-        [programmingExercise]="programmingExercise()"
-        (onRefresh)="programmingExerciseCreationConfig().refreshAuxiliaryRepositoryChecks()"
-        [row]="row"
-    />
-</ng-template>
+</jhi-form-section>

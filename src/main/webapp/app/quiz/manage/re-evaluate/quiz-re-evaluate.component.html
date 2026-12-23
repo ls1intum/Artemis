@@ -78,12 +78,8 @@
                     </div>
                     <div class="col-span-12 flex flex-col lg:col-span-5">
                         <div class="mb-6 flex flex-col">
-                            <span
-                                id="quiz-re-evaluate-included-label"
-                                class="text-base font-bold"
-                                jhiTranslate="artemisApp.exercise.includedInOverallScore{{ quizExercise().course ? 'Course' : 'Exam' }}Label"
-                            ></span>
-                            <div role="group" aria-labelledby="quiz-re-evaluate-included-label">
+                            <span class="text-base font-bold" jhiTranslate="artemisApp.exercise.includedInOverallScore{{ quizExercise().course ? 'Course' : 'Exam' }}Label"></span>
+                            <div>
                                 @if (quizExercise().includedInOverallScore) {
                                     <jhi-included-in-overall-score-picker
                                         [includedInOverallScore]="quizExercise().includedInOverallScore!"
