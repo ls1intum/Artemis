@@ -91,7 +91,6 @@ import { ExerciseDetailHeaderComponent } from 'app/exercise/detail/exercise-deta
 import { ExerciseDetailActionsComponent } from 'app/exercise/detail/exercise-detail-actions.component';
 import { downloadZipFileFromResponse } from 'app/foundation/util/download.util';
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
-import { SandboxConfigurationStatusEnum } from 'app/openapi/model/sandbox-configuration';
 import { SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
 
 @Component({
@@ -859,7 +858,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
             .getConfiguration(exercise.id, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (configuration) => this.policySuggestionAvailable.set(configuration.status === SandboxConfigurationStatusEnum.Configured),
+                next: (configuration) => this.policySuggestionAvailable.set(configuration.status === 'CONFIGURED'),
                 // Without the configuration the action is not offered; the sandbox card of the edit page says why it cannot be read.
                 error: () => this.policySuggestionAvailable.set(false),
             });
