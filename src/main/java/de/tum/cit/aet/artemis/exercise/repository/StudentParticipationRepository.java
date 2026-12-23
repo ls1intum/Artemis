@@ -990,15 +990,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @param studentId  the id of the student
      * @return the student's participations in that exercise, repeated once per fetched row
      */
-    @Query("""
-            SELECT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-            """)
-    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
+    // The exercise is already loaded. Keep the student and full history, without the exercise/course or masked assessors.
+    @EntityGraph(attributePaths = { "student", "submissions.results.id" })
+    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(long exerciseId, long studentId);
 
     @Query("""
             SELECT DISTINCT p

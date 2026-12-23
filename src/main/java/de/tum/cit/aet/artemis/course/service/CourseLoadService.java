@@ -55,20 +55,18 @@ public class CourseLoadService {
     }
 
     /**
-     * Loads a course with all its exercises, lectures, lecture units, competencies, prerequisites and exams.
+     * Attach the course content consumed by chat to the already loaded course. Its payload does not include prerequisites.
      *
-     * @param courseId the ID of the course to load
-     * @return the course with all its related entities loaded
+     * @param course the course selected for the chat
      */
-    public Course loadCourseWithExercisesLecturesLectureUnitsCompetenciesPrerequisitesAndExams(long courseId) {
+    public void loadContentForChat(Course course) {
         ZonedDateTime now = ZonedDateTime.now();
-        Course course = loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(courseId);
+        loadExercisesLecturesAndCompetencies(course, now);
         Set<Exam> visibleExams = new HashSet<>();
         if (examRepositoryApi.isPresent()) {
-            visibleExams = examRepositoryApi.orElseThrow().findAllVisibleByCourseId(courseId, now);
+            visibleExams = examRepositoryApi.orElseThrow().findAllVisibleByCourseId(course.getId(), now);
         }
         course.setExams(visibleExams);
-        return course;
     }
 
     /**
@@ -80,6 +78,17 @@ public class CourseLoadService {
     public Course loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(long courseId) {
         ZonedDateTime now = ZonedDateTime.now();
         Course course = courseRepository.findByIdElseThrow(courseId);
+        loadExercisesLecturesAndCompetencies(course, now);
+        Set<Prerequisite> prerequisites = new HashSet<>();
+        if (prerequisitesApi.isPresent()) {
+            prerequisites = prerequisitesApi.orElseThrow().findAllByCourseId(courseId);
+        }
+        course.setPrerequisites(prerequisites);
+        return course;
+    }
+
+    private void loadExercisesLecturesAndCompetencies(Course course, ZonedDateTime now) {
+        long courseId = course.getId();
         Set<Exercise> releasedExercises = exerciseRepository.findAllReleasedExercisesByCourseId(courseId, now);
         Set<Lecture> lectures = new HashSet<>();
         if (lectureRepositoryApi.isPresent()) {
@@ -89,15 +98,9 @@ public class CourseLoadService {
         if (competencyRepositoryApi.isPresent()) {
             competencies = competencyRepositoryApi.orElseThrow().findAllCompetenciesByCourseId(courseId);
         }
-        Set<Prerequisite> prerequisites = new HashSet<>();
-        if (prerequisitesApi.isPresent()) {
-            prerequisites = prerequisitesApi.orElseThrow().findAllByCourseId(courseId);
-        }
         course.setExercises(releasedExercises);
         course.setLectures(lectures);
         course.setCompetencies(competencies);
-        course.setPrerequisites(prerequisites);
-        return course;
     }
 
 }

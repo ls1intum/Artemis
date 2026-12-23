@@ -163,7 +163,7 @@ public class SubmissionService {
      * @param courseId the id of the course
      */
     public void checkSubmissionLockLimit(long courseId) {
-        long numberOfLockedSubmissions = submissionRepository.countLockedSubmissionsByUserIdAndCourseId(userRepository.getUserWithAuthorities().getId(), courseId);
+        long numberOfLockedSubmissions = submissionRepository.countLockedSubmissionsByUserIdAndCourseId(userRepository.getUserIdElseThrow(), courseId);
         if (numberOfLockedSubmissions >= MAX_NUMBER_OF_LOCKED_SUBMISSIONS_PER_TUTOR) {
             throw new BadRequestAlertException("The limit of locked submissions has been reached", "submission", "lockedSubmissionsLimitReached");
         }
@@ -173,10 +173,11 @@ public class SubmissionService {
      * Get simultaneously locked submissions (i.e. unfinished assessments) for the current user in the given course.
      *
      * @param courseId the id of the course
+     * @param user     the current user
      * @return the locked submissions for the current user in the given course
      */
-    public List<Submission> getLockedSubmissions(long courseId) {
-        return submissionRepository.getLockedSubmissionsAndResultsByUserIdAndCourseId(userRepository.getUserWithAuthorities().getId(), courseId);
+    public List<Submission> getLockedSubmissions(long courseId, User user) {
+        return submissionRepository.getLockedSubmissionsAndResultsByUserIdAndCourseId(user.getId(), courseId);
     }
 
     /**
@@ -661,7 +662,7 @@ public class SubmissionService {
             return result;
         }
         if (result != null && result.getCompletionDate() == null && result.getAssessor() != null
-                && !Objects.equals(result.getAssessor().getId(), userRepository.getUser().getId())) {
+                && !Objects.equals(result.getAssessor().getId(), userRepository.getUserIdElseThrow())) {
             // The draft belongs to another assessor, who may be saving or submitting it right now. Opening it only reads it, and writing back the copy loaded here could
             // overwrite their changes with stale values.
             return result;
