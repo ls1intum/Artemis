@@ -328,6 +328,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
 
     /**
      * Fetch both participation types together, retaining submissions that have no result yet.
+     * Ignore running automatic builds in both joins so a rebuild cannot hide the previous finished result.
      *
      * @param ids the template and solution participation ids
      * @return the latest submission per participation where one exists
@@ -337,8 +338,9 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
                 r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
             FROM ProgrammingSubmission s
-                LEFT JOIN s.results r
+                LEFT JOIN s.results r ON (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR r.completionDate IS NOT NULL)
                 LEFT JOIN s.results newer ON newer.id > r.id
+                AND (newer.assessmentType IS NULL OR newer.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR newer.completionDate IS NOT NULL)
             WHERE newer.id IS NULL
                 AND s.id IN (
                     SELECT MAX(submission.id)

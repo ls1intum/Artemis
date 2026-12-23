@@ -5,7 +5,6 @@ import java.util.Objects;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 
-import de.jplag.Match;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
 /**
@@ -30,20 +29,6 @@ public class PlagiarismMatch {
      * Length of the sequence of identical elements, beginning at startA and startB, respectively.
      */
     private int length;
-
-    /**
-     * Create a new PlagiarismMatch instance from an existing JPlag Match
-     *
-     * @param jplagMatch the JPlag Match to create the PlagiarismMatch from
-     * @return a new PlagiarismMatch instance
-     */
-    public static PlagiarismMatch fromJPlagMatch(Match jplagMatch) {
-        PlagiarismMatch match = new PlagiarismMatch();
-        match.setStartA(jplagMatch.startOfFirst());
-        match.setStartB(jplagMatch.startOfSecond());
-        match.setLength(jplagMatch.minimumLength());
-        return match;
-    }
 
     public int getStartA() {
         return startA;

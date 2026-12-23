@@ -170,8 +170,6 @@ GRANDFATHERED_UNBOUNDED_TEXT: set[tuple[str, str]] = {
     ("programming_exercise_build_config", "docker_flags"),
     ("review_comment", "type"),
     ("review_comment_thread", "target_type"),
-    ("spring_ai_chat_memory", "content"),
-    ("spring_ai_chat_memory", "type"),
     ("submission", "explanation_text"),
     ("submission", "model"),
     ("submission", "text"),
@@ -192,7 +190,7 @@ ALLOWED_TEXT_INTRODUCTIONS: dict[tuple[str, str, str, str, str], str] = {
     ("config/liquibase/changelog/20261124081403_changelog.xml", "20261124081403-01-create-spring-ai-session-tables", "krusche", "ai_session", "metadata"):
         "The metadata JSON of a Spring AI session, a map of attributes that Artemis leaves empty. Written by JdbcSessionRepository, whose own schema declares it unbounded.",
     ("config/liquibase/changelog/20261124081403_changelog.xml", "20261124081403-01-create-spring-ai-session-tables", "krusche", "ai_session_event", "message_content"):
-        "The text of a message of the Atlas chat agent, searchable by the repository. The conversation of a user with an LLM has no sensible bound; it replaces spring_ai_chat_memory.content, which is grandfathered too.",
+        "The text of a message of the Atlas chat agent, searchable by the repository. The conversation of a user with an LLM has no sensible bound; it replaces the former spring_ai_chat_memory.content.",
     ("config/liquibase/changelog/20261124081403_changelog.xml", "20261124081403-01-create-spring-ai-session-tables", "krusche", "ai_session_event", "payload"):
         "The JSON of the parts and metadata of a message, for example the arguments of a tool call. Written by JdbcSessionRepository, whose own schema declares it unbounded.",
     ("config/liquibase/changelog/20261124081403_changelog.xml", "20261124081403-01-create-spring-ai-session-tables", "krusche", "ai_session_event", "metadata"):
