@@ -839,8 +839,13 @@ public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId"
 
 ### Endpoints That Create a Credential
 
-A logout ends the session on the server. Two kinds of tokens name no session and keep working until they expire: tokens that were issued before
-Artemis stored sessions, and tool tokens that were created from a session.
+Logging out ends the session named by the signed `sid` claim, including every renewal. A token issued before Artemis
+stored sessions has no `sid` and remains valid until expiry, even after rotation. All renewals of the same original
+token share one session. They cannot restart that session after logout.
+
+By default, `POST /api/account/tool-token` returns an independent bearer token without `sid`. It remains valid until
+its own expiry. With `as-cookie=true`, the tool cookie replaces the login cookie and inherits its `sid` when present.
+Logging out with this cookie ends the original session too.
 
 A password reset does not end the sessions of the account. A session that was
 in use during an intrusion therefore keeps working until its token expires, even after the password was reset. If that session could add a passkey, an SSH key, a Git token or an agent token, the new

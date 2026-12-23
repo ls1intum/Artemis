@@ -9,7 +9,7 @@
             has no foreign key to jhi_user: a row is only read by its id, and a scheduled job removes it once it expired.
         </comment>
         <createTable tableName="user_session">
-            <column autoIncrement="true" name="id" type="bigint">
+            <column name="id" type="varchar(64)">
                 <constraints nullable="false" primaryKey="true"/>
             </column>
             <column name="user_id" type="bigint">

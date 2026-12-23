@@ -41,7 +41,7 @@ class WebsocketHandshakeAuthenticationTest {
 
     private static final String INVALID_TOKEN = "invalid.payload.signature";
 
-    private static final long SESSION_ID = 42L;
+    private static final String SESSION_ID = "test-session";
 
     private TokenProvider tokenProvider;
 

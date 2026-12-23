@@ -9,7 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.Cookie;
 
@@ -31,9 +37,11 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.UserSession;
 import de.tum.cit.aet.artemis.account.repository.UserSessionRepository;
 import de.tum.cit.aet.artemis.account.service.UserSessionScheduleService;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
+import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTFilter;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -58,6 +66,9 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
     @Autowired
     private UserSessionRepository userSessionRepository;
+
+    @Autowired
+    private UserSessionService userSessionService;
 
     @Autowired
     private UserSessionScheduleService userSessionScheduleService;
@@ -108,6 +119,66 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         mvc.perform(authenticated(post("/api/core/public/logout"), tokenOf(null), false)).andExpect(status().isOk()).andExpect(cookie().maxAge(Constants.JWT_COOKIE_NAME, 0));
     }
 
+    @Test
+    @WithAnonymousUser
+    void repeatedRenewalsOfTheSameLegacyCookieShareTheLogout() throws Exception {
+        var authentication = new UsernamePasswordAuthenticationToken(LOGIN, "token", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        String legacy = tokenProvider.createToken(authentication, new Date(), Date.from(Instant.now().plusSeconds(120)), null, false, null, false, true, null);
+        String first = renew(legacy);
+        String second = renew(legacy);
+        assertThat(tokenProvider.getSessionId(first)).isNotNull().isEqualTo(tokenProvider.getSessionId(second));
+
+        mvc.perform(authenticated(post("/api/core/public/logout"), first, false)).andExpect(status().isOk());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), second, false)).andExpect(status().isUnauthorized());
+        // The original token remains valid until expiry, but must never reopen the ended session.
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), legacy, false)).andExpect(status().isOk()).andExpect(cookie().doesNotExist(Constants.JWT_COOKIE_NAME));
+    }
+
+    @Test
+    void concurrentLegacyRenewalsNeverReplaceTheSession() throws Exception {
+        Instant now = Instant.now();
+        Instant expires = now.plus(Duration.ofHours(1));
+        String digest = UUID.randomUUID().toString().replace("-", "").repeat(2);
+        var ready = new CyclicBarrier(2);
+        Callable<String> renew = () -> {
+            ready.await(10, TimeUnit.SECONDS);
+            return userSessionService.sessionForLegacyToken(digest, LOGIN, now, expires);
+        };
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(renew);
+            var second = executor.submit(renew);
+            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(digest);
+            assertThat(second.get(30, TimeUnit.SECONDS)).isEqualTo(digest);
+        }
+        userSessionService.endSession(digest);
+        assertThat(userSessionService.sessionForLegacyToken(digest, LOGIN, now, expires)).isNull();
+        assertThat(userSessionService.isActive(digest)).isFalse();
+    }
+
+    private String renew(String legacy) throws Exception {
+        return mvc.perform(authenticated(get(PROTECTED_ENDPOINT), legacy, false)).andExpect(status().isOk()).andExpect(cookie().exists(Constants.JWT_COOKIE_NAME)).andReturn()
+                .getResponse().getCookie(Constants.JWT_COOKIE_NAME).getValue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithAnonymousUser
+    void onlyAToolCookieReplacingALoginKeepsItsLogoutHandle(boolean asCookie) throws Exception {
+        String login = login();
+        var exchange = post("/api/account/tool-token").param("tool", ToolTokenType.SCORPIO.toString()).param("as-cookie", Boolean.toString(asCookie));
+        var response = mvc.perform(authenticated(exchange, login, false)).andExpect(status().isOk()).andReturn().getResponse();
+        if (asCookie) {
+            String replacement = response.getCookie(Constants.JWT_COOKIE_NAME).getValue();
+            mvc.perform(authenticated(post("/api/core/public/logout"), replacement, false)).andExpect(status().isOk());
+            mvc.perform(authenticated(get(PROTECTED_ENDPOINT), login, false)).andExpect(status().isUnauthorized());
+        }
+        else {
+            assertThat(response.getCookie(Constants.JWT_COOKIE_NAME)).isNull();
+            assertThat(tokenProvider.getSessionId(response.getContentAsString())).isNull();
+            mvc.perform(authenticated(get(PROTECTED_ENDPOINT), login, false)).andExpect(status().isOk());
+        }
+    }
+
     /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */
     @Test
     void aRequestPassesTheTokenFilterOnce() {
@@ -117,8 +188,8 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     @Test
     void theCleanupKeepsAnEndedSessionUntilItExpires() {
         Instant now = Instant.now();
-        long expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)))).getId();
-        long ended = userSessionRepository.save(new UserSession(user.getId(), now, now.plus(Duration.ofDays(1)))).getId();
+        String expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)))).getId();
+        String ended = userSessionRepository.save(new UserSession(user.getId(), now, now.plus(Duration.ofDays(1)))).getId();
         userSessionRepository.endById(ended, now);
 
         userSessionScheduleService.deleteExpiredSessions();
@@ -137,7 +208,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         return request.postWithoutResponseBody("/api/core/public/authenticate", loginVM, HttpStatus.OK, headers).getCookie(Constants.JWT_COOKIE_NAME).getValue();
     }
 
-    private String tokenOf(Long sessionId) {
+    private String tokenOf(String sessionId) {
         var authentication = new UsernamePasswordAuthenticationToken(LOGIN, "token", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         return tokenProvider.createToken(authentication, Duration.ofHours(1).toMillis(), null, false, sessionId);
     }

@@ -39,24 +39,40 @@ public class UserSessionService {
      * @param expiresAt the latest moment a token of this session can be valid, including all rotations
      * @return the id of the session, which its tokens have to carry
      */
-    public long startSession(String login, Instant startedAt, Instant expiresAt) {
-        long userId = userRepository.findIdByLogin(login).orElseThrow(() -> new EntityNotFoundException("User", login));
-        return userSessionRepository.save(new UserSession(userId, startedAt, expiresAt)).getId();
+    public String startSession(String login, Instant startedAt, Instant expiresAt) {
+        return userSessionRepository.save(new UserSession(userId(login), startedAt, expiresAt)).getId();
+    }
+
+    /**
+     * Gives every renewal of the same pre-upgrade token a single revocation point, even when requests arrive concurrently.
+     *
+     * @param digest    digest of the signed token, never the token itself
+     * @param login     the authenticated user
+     * @param startedAt original login time
+     * @param expiresAt absolute session expiry
+     * @return the shared session ID, or {@code null} if an earlier renewal was already logged out or expired
+     */
+    @Nullable
+    public String sessionForLegacyToken(String digest, String login, Instant startedAt, Instant expiresAt) {
+        userSessionRepository.insertLegacySessionIfAbsent(digest, userId(login), startedAt, expiresAt);
+        return isActive(digest) ? digest : null;
+    }
+
+    private long userId(String login) {
+        return userRepository.findIdByLogin(login).orElseThrow(() -> new EntityNotFoundException("User", login));
     }
 
     /**
      * Whether a token may still be used, as far as its session is concerned.
      *
-     * @param sessionId the session named by the token, or {@code null} for a token that names none, because it was issued before sessions were stored or is a tool token created
-     *                      from a session. Such a token is valid until
-     *                      it expires.
+     * @param sessionId session named by the token, or {@code null} for pre-upgrade tokens and independent bearer credentials
      * @return false if the session was ended, has expired or does not exist
      */
-    public boolean isActive(@Nullable Long sessionId) {
+    public boolean isActive(@Nullable String sessionId) {
         return sessionId == null || userSessionRepository.existsByIdAndEndedAtIsNullAndExpiresAtAfter(sessionId, Instant.now());
     }
 
-    public void endSession(long sessionId) {
+    public void endSession(String sessionId) {
         userSessionRepository.endById(sessionId, Instant.now());
     }
 }

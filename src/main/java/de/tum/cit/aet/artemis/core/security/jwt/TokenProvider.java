@@ -79,7 +79,7 @@ public class TokenProvider {
     /** Whether the session was established with "remember me", which is what makes it eligible for extension at all. */
     public static final String REMEMBER_ME = "remember-me";
 
-    /** The {@code UserSession} this token belongs to. Tokens issued before sessions were stored and tool tokens created from a session do not have it. */
+    /** The {@code UserSession} this token belongs to. Tokens issued before sessions were stored and independent tool tokens do not have it. */
     private static final String SESSION_ID = "sid";
 
     private SecretKey key;
@@ -164,25 +164,12 @@ public class TokenProvider {
      * @param authentication Authentication Object
      * @param duration       the Token lifetime in milliseconds
      * @param tool           tool this token is used for. If null, it's a general access token
-     * @return JWT Token
-     */
-    @NonNull
-    public String createToken(Authentication authentication, long duration, @Nullable ToolTokenType tool) {
-        return createToken(authentication, duration, tool, false, null);
-    }
-
-    /**
-     * Create JWT Token a fully populated <code>Authentication</code> object.
-     *
-     * @param authentication Authentication Object
-     * @param duration       the Token lifetime in milliseconds
-     * @param tool           tool this token is used for. If null, it's a general access token
      * @param rememberMe     whether the session was established with "remember me", which is what makes it extendable
      * @param sessionId      the stored session the token belongs to, if any
      * @return JWT Token
      */
     @NonNull
-    public String createToken(Authentication authentication, long duration, @Nullable ToolTokenType tool, boolean rememberMe, @Nullable Long sessionId) {
+    public String createToken(Authentication authentication, long duration, @Nullable ToolTokenType tool, boolean rememberMe, @Nullable String sessionId) {
         long validity = System.currentTimeMillis() + duration;
         boolean isPasskeyApproved = false;
         String passkeyCredentialId = null;
@@ -256,7 +243,7 @@ public class TokenProvider {
      * @return the signed token
      */
     public String createToken(Authentication authentication, @Nullable Date issuedAt, Date expiration, @Nullable ToolTokenType tool, @Nullable Boolean authenticatedWithPasskey,
-            @Nullable String passkeyCredentialId, boolean isPasskeySuperAdminApproved, boolean rememberMe, @Nullable Long sessionId) {
+            @Nullable String passkeyCredentialId, boolean isPasskeySuperAdminApproved, boolean rememberMe, @Nullable String sessionId) {
         String authorities = authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).map(TokenProvider::globalAuthority).distinct()
                 .collect(Collectors.joining(","));
 
@@ -432,20 +419,20 @@ public class TokenProvider {
 
     /**
      * @param authToken the token to read
-     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored and for a tool token created from a session
+     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored and for an independent tool token
      */
     @Nullable
-    public Long getSessionId(String authToken) {
+    public String getSessionId(String authToken) {
         return getSessionId(parseClaims(authToken));
     }
 
     /**
      * @param claims claims of an already parsed token
-     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored and for a tool token created from a session
+     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored and for an independent tool token
      */
     @Nullable
-    Long getSessionId(Claims claims) {
-        return claims.get(SESSION_ID, Long.class);
+    String getSessionId(Claims claims) {
+        return claims.get(SESSION_ID, String.class);
     }
 
     /**

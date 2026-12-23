@@ -18,9 +18,27 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface UserSessionRepository extends ArtemisJpaRepository<UserSession, Long> {
+public interface UserSessionRepository extends ArtemisJpaRepository<UserSession, String> {
 
-    boolean existsByIdAndEndedAtIsNullAndExpiresAtAfter(long id, Instant now);
+    boolean existsByIdAndEndedAtIsNullAndExpiresAtAfter(String id, Instant now);
+
+    /**
+     * The same legacy cookie can be renewed on several nodes. Only the first renewal may create a row.
+     * A later one must leave the original expiry and any recorded logout intact.
+     *
+     * @param id        the digest of the original token
+     * @param userId    the account that owns the session
+     * @param createdAt the original login time
+     * @param expiresAt the absolute expiry of this login
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            INSERT INTO UserSession (id, userId, createdAt, expiresAt)
+            VALUES (:id, :userId, :createdAt, :expiresAt)
+            ON CONFLICT (id) DO NOTHING
+            """)
+    void insertLegacySessionIfAbsent(@Param("id") String id, @Param("userId") long userId, @Param("createdAt") Instant createdAt, @Param("expiresAt") Instant expiresAt);
 
     /**
      * Ends a session. A session that has already ended keeps its original end.
@@ -36,7 +54,7 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
             WHERE session.id = :id
                 AND session.endedAt IS NULL
             """)
-    void endById(@Param("id") long id, @Param("now") Instant now);
+    void endById(@Param("id") String id, @Param("now") Instant now);
 
     /**
      * Deletes the sessions whose tokens have all expired.

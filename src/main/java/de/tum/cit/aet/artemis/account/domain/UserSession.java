@@ -1,14 +1,18 @@
 package de.tum.cit.aet.artemis.account.domain;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 /**
@@ -16,7 +20,17 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "user_session")
-public class UserSession extends DomainObject {
+public class UserSession implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    // New logins get an opaque ID that cannot be reassigned by resetting a database sequence.
+    // Renewals of a pre-upgrade token instead share the digest of that token.
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(length = 64)
+    private String id;
 
     @Column(name = "user_id", nullable = false)
     @Parent
@@ -45,6 +59,10 @@ public class UserSession extends DomainObject {
         this.userId = userId;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
+    }
+
+    public String getId() {
+        return id;
     }
 
     @Nullable

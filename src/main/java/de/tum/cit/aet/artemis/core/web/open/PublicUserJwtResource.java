@@ -255,7 +255,7 @@ public class PublicUserJwtResource {
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) throws ServletException {
         request.logout();
         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(request, tokenProvider);
-        Long sessionId = jwtWithSource == null ? null : tokenProvider.getSessionId(jwtWithSource.jwt());
+        String sessionId = jwtWithSource == null ? null : tokenProvider.getSessionId(jwtWithSource.jwt());
         if (sessionId != null) {
             userSessionService.endSession(sessionId);
         }

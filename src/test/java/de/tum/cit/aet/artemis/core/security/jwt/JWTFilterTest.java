@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.security.jwt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -62,7 +63,7 @@ class JWTFilterTest {
 
     private TokenProvider tokenProvider;
 
-    private static final long SESSION_ID = 42L;
+    private static final String SESSION_ID = "test-session";
 
     private JWTFilter jwtFilter;
 
@@ -99,6 +100,7 @@ class JWTFilterTest {
 
         userSessionService = mock(UserSessionService.class);
         when(userSessionService.isActive(any())).thenReturn(true);
+        when(userSessionService.sessionForLegacyToken(any(), any(), any(), any())).thenReturn(SESSION_ID);
 
         jwtFilter = new JWTFilter(tokenProvider, jwtCookieService, 15552000, passkeyTokenRenewalService, userSessionService, MAX_SESSION_LIFETIME_IN_SECONDS);
         SecurityContextHolder.getContext().setAuthentication(null);
@@ -263,7 +265,7 @@ class JWTFilterTest {
         return createRotationDueRememberMeToken(null);
     }
 
-    private String createRotationDueRememberMeToken(@Nullable Long sessionId) {
+    private String createRotationDueRememberMeToken(@Nullable String sessionId) {
         var authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password", List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
         Date issuedAt = new Date(System.currentTimeMillis() - TOKEN_VALIDITY_IN_MILLISECONDS);
         Date expiration = new Date(System.currentTimeMillis() + TOKEN_VALIDITY_IN_MILLISECONDS / 10);
@@ -291,14 +293,13 @@ class JWTFilterTest {
 
     @Test
     void aTokenWithoutASessionGetsOneWhenItIsRotated() throws Exception {
-        when(userSessionService.startSession(any(), any(), any())).thenReturn(SESSION_ID);
         String token = createRotationDueRememberMeToken(null);
 
         filterWithToken(token);
 
         assertThat(tokenProvider.getSessionId(rotatedToken())).isEqualTo(SESSION_ID);
         Instant issuedAt = tokenProvider.getIssuedAtDate(token).toInstant();
-        verify(userSessionService).startSession("test-user", issuedAt, issuedAt.plusSeconds(MAX_SESSION_LIFETIME_IN_SECONDS));
+        verify(userSessionService).sessionForLegacyToken(any(), eq("test-user"), eq(issuedAt), eq(issuedAt.plusSeconds(MAX_SESSION_LIFETIME_IN_SECONDS)));
     }
 
     private String rotatedToken() {
@@ -582,6 +583,6 @@ class JWTFilterTest {
     private String createToolToken() {
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken("test-user", "test-password",
                 List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority())));
-        return tokenProvider.createToken(authentication, TOKEN_VALIDITY_IN_MILLISECONDS, ToolTokenType.SCORPIO);
+        return tokenProvider.createToken(authentication, TOKEN_VALIDITY_IN_MILLISECONDS, ToolTokenType.SCORPIO, false, null);
     }
 }

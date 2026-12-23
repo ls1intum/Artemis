@@ -50,7 +50,7 @@ class JWTCookieServiceTest {
 
     private static final long PASSKEY_CEILING_IN_SECONDS = 180 * 24 * 60 * 60L;
 
-    private static final long SESSION_ID = 42L;
+    private static final String SESSION_ID = "test-session";
 
     private TokenProvider tokenProvider;
 

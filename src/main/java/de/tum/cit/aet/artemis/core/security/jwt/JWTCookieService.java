@@ -101,7 +101,7 @@ public class JWTCookieService {
         long duration = Math.min(tokenProvider.getTokenValidity(rememberMe), Math.multiplyExact(maxSessionLifetimeInSeconds, 1000));
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         Instant now = Instant.now();
-        long sessionId = userSessionService.startSession(authentication.getName(), now, now.plus(maxSessionDuration(authentication, rememberMe, duration)));
+        String sessionId = userSessionService.startSession(authentication.getName(), now, now.plus(maxSessionDuration(authentication, rememberMe, duration)));
         String jwt = tokenProvider.createToken(authentication, duration, tool, rememberMe, sessionId);
         return buildJWTCookie(jwt, Duration.of(duration, ChronoUnit.MILLIS));
     }
@@ -123,12 +123,13 @@ public class JWTCookieService {
     /**
      * Builds a cookie with the tool claim in the jwt
      *
-     * @param duration the duration of the cookie in milliseconds and the jwt
-     * @param tool     the tool claim in the jwt
-     * @return the login ResponseCookie containing the JWT
+     * @param duration  the duration of the cookie in milliseconds and the jwt
+     * @param tool      the tool claim in the jwt
+     * @param sessionId session to retain when replacing the login cookie, or {@code null} for an independent credential
+     * @return the cookie containing the tool JWT
      */
-    public ResponseCookie buildLoginCookie(long duration, @Nullable ToolTokenType tool) {
-        String jwt = tokenProvider.createToken(SecurityContextHolder.getContext().getAuthentication(), duration, tool);
+    public ResponseCookie buildToolCookie(long duration, ToolTokenType tool, @Nullable String sessionId) {
+        String jwt = tokenProvider.createToken(SecurityContextHolder.getContext().getAuthentication(), duration, tool, false, sessionId);
         return buildJWTCookie(jwt, Duration.of(duration, ChronoUnit.MILLIS));
     }
 
