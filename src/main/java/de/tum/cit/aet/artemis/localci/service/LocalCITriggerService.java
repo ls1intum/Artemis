@@ -296,37 +296,43 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     private void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
             SharedBuildTriggerData sharedData, boolean restricted, @Nullable TestPushBuildContext context) throws LocalCIException {
 
-        if (context == null) {
-            prepareBuildJobs(participation, commitHashToBuild, triggeredByPushTo, triggerAll, retryCount, sharedData, restricted, null);
-            return;
-        }
-
-        // Track the tests-only path separately so student builds do not need a history lookup or a dispatch record.
-        var target = participation instanceof TemplateProgrammingExerciseParticipation ? RepositoryType.TEMPLATE : RepositoryType.SOLUTION;
-        var dispatch = new TestsDispatch(context, testPushService.request(context, target, retryCount, commitHashToBuild), new HashMap<>());
+        log.info("Triggering build for participation {} and commit hash {}", participation.getId(), commitHashToBuild);
+        long stageStart = System.nanoTime();
+        TestsDispatch dispatch = null;
         try {
-            prepareBuildJobs(participation, commitHashToBuild, triggeredByPushTo, triggerAll, retryCount, sharedData, restricted, dispatch);
+            BuildCommits commits = resolveBuildCommits(participation, commitHashToBuild, triggeredByPushTo, sharedData);
+            long commitHashNanos = System.nanoTime() - stageStart;
+            if (context != null) {
+                // The editor requests the latest tests revision. Keep the same snapshot for every container, even if dispatch is skipped.
+                var requestId = requestTestBuild(context, participation, retryCount, commits.testCommitHash());
+                dispatch = new TestsDispatch(context, requestId, new HashMap<>());
+            }
+            prepareBuildJobs(participation, commits, triggeredByPushTo, triggerAll, retryCount, sharedData, restricted, dispatch, commitHashNanos);
         }
         catch (RuntimeException ex) {
-            if (dispatch.firstId() != null && dispatch.requests().isEmpty()) {
-                testPushService.dispatched(dispatch.firstId(), Dispatch.FAILED);
+            if (context != null && (dispatch == null || dispatch.requests().isEmpty())) {
+                // If Git itself failed, only an explicitly requested revision is known.
+                Long requestId = dispatch == null ? requestTestBuild(context, participation, retryCount, commitHashToBuild) : dispatch.firstId();
+                if (requestId != null) {
+                    testPushService.dispatched(requestId, Dispatch.FAILED);
+                }
             }
             throw ex;
         }
     }
 
+    private @Nullable Long requestTestBuild(TestPushBuildContext context, ProgrammingExerciseParticipation participation, int retryCount, @Nullable String testsCommitHash) {
+        var target = participation instanceof TemplateProgrammingExerciseParticipation ? RepositoryType.TEMPLATE : RepositoryType.SOLUTION;
+        return testPushService.request(context, target, retryCount, testsCommitHash);
+    }
+
     private record TestsDispatch(TestPushBuildContext context, @Nullable Long firstId, Map<String, Long> requests) {
     }
 
-    private void prepareBuildJobs(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
-            SharedBuildTriggerData sharedData, boolean restricted, @Nullable TestsDispatch dispatch) {
-        log.info("Triggering build for participation {} and commit hash {}", participation.getId(), commitHashToBuild);
-
-        long stageStart = System.nanoTime();
-
-        BuildCommits commits = resolveBuildCommits(participation, commitHashToBuild, triggeredByPushTo, sharedData);
+    private void prepareBuildJobs(ProgrammingExerciseParticipation participation, BuildCommits commits, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
+            SharedBuildTriggerData sharedData, boolean restricted, @Nullable TestsDispatch dispatch, long commitHashNanos) {
         // If we couldn't retrieve commit hashes, skip the build - there's nothing to build yet
-        if (commits == null) {
+        if (commits.assignmentCommitHash() == null || commits.testCommitHash() == null) {
             if (dispatch != null && dispatch.firstId() != null) {
                 testPushService.dispatched(dispatch.firstId(), Dispatch.SKIPPED);
             }
@@ -334,8 +340,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             return;
         }
 
-        long commitHashNanos = System.nanoTime() - stageStart;
-        stageStart = System.nanoTime();
+        long stageStart = System.nanoTime();
 
         ProgrammingExercise programmingExercise = participation.getProgrammingExercise();
 
@@ -403,7 +408,8 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             // leading to a failed update operation due to a missing record.
             BuildJob job = buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
             if (dispatch != null) {
-                Long requestId = queueItems.isEmpty() ? dispatch.firstId() : testPushService.request(dispatch.context(), job.getRepositoryType(), retryCount, commitHashToBuild);
+                Long requestId = queueItems.isEmpty() ? dispatch.firstId()
+                        : testPushService.request(dispatch.context(), job.getRepositoryType(), retryCount, commits.testCommitHash());
                 if (requestId != null) {
                     testPushService.link(requestId, job);
                     dispatch.requests().put(jobId, requestId);
@@ -448,10 +454,10 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     /**
      * The commits a build checks out: the one that triggered it and the heads of the assignment and test repositories.
      *
-     * @return the commits, or null while a repository has no commit yet
+     * @return the resolved revisions, with null for a repository that has no commit yet
      */
-    private @Nullable BuildCommits resolveBuildCommits(ProgrammingExerciseParticipation participation, @Nullable String triggeringCommitHash,
-            @Nullable RepositoryType triggeredByPushTo, SharedBuildTriggerData sharedData) {
+    private BuildCommits resolveBuildCommits(ProgrammingExerciseParticipation participation, @Nullable String triggeringCommitHash, @Nullable RepositoryType triggeredByPushTo,
+            SharedBuildTriggerData sharedData) {
         String commitHashToBuild = triggeringCommitHash;
         // Commit hash related to the repository that will be tested
         String assignmentCommitHash;
@@ -475,9 +481,6 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             testCommitHash = testCommitHashFrom(sharedData, participation);
         }
 
-        if (assignmentCommitHash == null || testCommitHash == null) {
-            return null;
-        }
         return new BuildCommits(commitHashToBuild, assignmentCommitHash, testCommitHash);
     }
 
@@ -488,7 +491,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
      * @param assignmentCommitHash the commit of the assignment repository
      * @param testCommitHash       the commit of the test repository
      */
-    private record BuildCommits(@Nullable String commitHashToBuild, String assignmentCommitHash, String testCommitHash) {
+    private record BuildCommits(@Nullable String commitHashToBuild, @Nullable String assignmentCommitHash, @Nullable String testCommitHash) {
     }
 
     /**

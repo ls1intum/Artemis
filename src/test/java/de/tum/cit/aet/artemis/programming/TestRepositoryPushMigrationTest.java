@@ -70,13 +70,13 @@ class TestRepositoryPushMigrationTest {
                 assertThat(count(sql, "test_repository_push_build")).isEqualTo(4);
                 assertThat(count(sql, "test_repository_push_build WHERE job_id IN (1, 2, 3, 6)")).isEqualTo(4);
                 assertThat(count(sql, "test_repository_push_build WHERE submission_id = 4")).isEqualTo(2);
-                assertThat(count(sql, "test_repository_push_build WHERE requested_tests_commit_hash IS NOT NULL")).isZero();
                 assertThat(count(sql, "result WHERE checked_out_tests_commit_hash IS NOT NULL")).isZero();
                 sql.execute("DELETE FROM jhi_user");
                 sql.execute("DELETE FROM build_job");
                 sql.execute("DELETE FROM submission");
                 assertThat(count(sql, "test_repository_push WHERE actor_id IS NOT NULL")).isZero();
                 assertThat(count(sql, "test_repository_push_build WHERE job_id IS NULL AND submission_id IS NULL")).isEqualTo(4);
+                assertThat(count(sql, "test_repository_push_build WHERE requested_tests_commit_hash = repeat('a',40)")).isEqualTo(4);
                 sql.execute("DELETE FROM exercise WHERE id = 1");
                 assertThat(count(sql, "test_repository_push_build")).isOne();
             }

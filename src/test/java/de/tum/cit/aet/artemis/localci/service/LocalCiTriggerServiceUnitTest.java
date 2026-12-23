@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 import de.tum.cit.aet.artemis.localci.service.ci.BulkTriggerThrottle;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -61,6 +62,27 @@ class LocalCiTriggerServiceUnitTest {
         assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> trigger.triggerTestBuild(participation, "abc", context, false))
                 .withMessage("Repository unavailable");
         verify(history).dispatched(8L, Dispatch.FAILED);
+    }
+
+    @Test
+    void editorRequestKeepsTheResolvedTestsRevisionEvenWhenTheAssignmentIsMissing() {
+        var git = mock(GitService.class);
+        var history = mock(TestRepositoryPushService.class);
+        var trigger = new LocalCITriggerService(null, null, null, null, git, null, null, null, null, null, null, null, null, null, history, null, null, 0, 0);
+        var participation = mock(SolutionProgrammingExerciseParticipation.class);
+        var exercise = mock(ProgrammingExercise.class);
+        var tests = mock(LocalVCRepositoryUri.class);
+        when(participation.getProgrammingExerciseElseThrow()).thenReturn(exercise);
+        when(exercise.getVcsTestRepositoryUri()).thenReturn(tests);
+        when(git.getLastCommitHash(tests)).thenReturn("resolved");
+        var context = new TestPushBuildContext(2L, 3L);
+        when(history.request(context, RepositoryType.SOLUTION, 0, "resolved")).thenReturn(7L);
+
+        trigger.triggerTestBuild(participation, null, context, false);
+
+        verify(git).getLastCommitHash(tests);
+        verify(history).request(context, RepositoryType.SOLUTION, 0, "resolved");
+        verify(history).dispatched(7L, Dispatch.SKIPPED);
     }
 
     @Test

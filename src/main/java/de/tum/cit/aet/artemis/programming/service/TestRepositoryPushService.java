@@ -134,7 +134,7 @@ public class TestRepositoryPushService {
      * @param context                  initiating push and submission
      * @param target                   repository being built
      * @param attempt                  retry number, starting at zero
-     * @param requestedTestsCommitHash revision supplied to LocalCI before it resolves the other repositories
+     * @param requestedTestsCommitHash tests revision selected for the build, if known
      * @return the new request id, or null if recording failed
      */
     @Nullable

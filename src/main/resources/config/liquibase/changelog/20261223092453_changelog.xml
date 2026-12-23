@@ -42,6 +42,7 @@
             <column name="target" type="varchar(10)"><constraints nullable="false"/></column>
             <column name="attempt" type="integer"/>
             <column name="dispatch" type="varchar(16)"/>
+            <column name="requested_tests_commit_hash" type="varchar(40)"/>
             <column name="requested_at" type="datetime(3)"><constraints nullable="false"/></column>
         </createTable>
         <addForeignKeyConstraint baseTableName="test_repository_push_build" baseColumnNames="push_id" constraintName="fk_test_push_build_push"
@@ -84,8 +85,8 @@
         <!-- Link only an unambiguous revision and one original build group per target. The result FK gives
              the submission when it still exists. Do not populate result.checked_out_tests_commit_hash. -->
         <sql>
-            INSERT INTO test_repository_push_build (push_id, job_id, submission_id, target, requested_at)
-            SELECT p.id, j.id, r.submission_id, j.repository_type, j.build_submission_date
+            INSERT INTO test_repository_push_build (push_id, job_id, submission_id, target, requested_at, requested_tests_commit_hash)
+            SELECT p.id, j.id, r.submission_id, j.repository_type, j.build_submission_date, j.commit_hash
             FROM build_job j
             JOIN exercise e ON e.id = j.exercise_id
             JOIN (SELECT exercise_id, new_sha, min(id) AS id FROM test_repository_push
@@ -104,12 +105,5 @@
         <rollback>
             <delete tableName="test_repository_push"><where>origin IN ('HISTORICAL', 'INFERRED')</where></delete>
         </rollback>
-    </changeSet>
-
-    <!-- Keep the requested revision when dispatch stops before a job is saved, or the job expires. -->
-    <changeSet id="20261223092453-04-requested-tests-revision" author="krusche">
-        <addColumn tableName="test_repository_push_build">
-            <column name="requested_tests_commit_hash" type="varchar(40)"/>
-        </addColumn>
     </changeSet>
 </databaseChangeLog>
