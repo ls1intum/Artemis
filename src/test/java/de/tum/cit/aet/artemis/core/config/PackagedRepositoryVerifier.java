@@ -122,6 +122,7 @@ public class PackagedRepositoryVerifier {
                                 Map.entry(Constants.EXAM_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.FILEUPLOAD_ENABLED_PROPERTY_NAME, true),
                                 Map.entry(Constants.HYPERION_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.IRIS_ENABLED_PROPERTY_NAME, true),
                                 Map.entry(Constants.LECTURE_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.LTI_ENABLED_PROPERTY_NAME, true),
+                                Map.entry(Constants.METIS_ENABLED_PROPERTY_NAME, true),
                                 Map.entry(Constants.MODELING_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.PASSKEY_ENABLED_PROPERTY_NAME, true),
                                 Map.entry(Constants.PLAGIARISM_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.TEXT_ENABLED_PROPERTY_NAME, true),
                                 Map.entry(Constants.TUTORIAL_GROUP_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.WEAVIATE_ENABLED_PROPERTY_NAME, true),

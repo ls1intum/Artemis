@@ -1138,4 +1138,21 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE e.id = :examId
             """)
     Integer findLongestWorkingTimeForExam(@Param("examId") Long examId);
+
+    /**
+     * The student exams whose summaries belong into the archive of an exam: all that were started or submitted, without test runs. Only the ids, because an exam can have
+     * thousands of them and each is loaded on its own.
+     *
+     * @param examId the id of the exam
+     * @return the ids in ascending order
+     */
+    @Query("""
+            SELECT studentExam.id
+            FROM StudentExam studentExam
+            WHERE studentExam.exam.id = :examId
+                AND (studentExam.testRun IS NULL OR studentExam.testRun = FALSE)
+                AND (studentExam.started = TRUE OR studentExam.submitted = TRUE)
+            ORDER BY studentExam.id
+            """)
+    List<Long> findIdsForSummaryArchive(@Param("examId") long examId);
 }

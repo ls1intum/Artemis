@@ -47,6 +47,18 @@ env:
   java: 25
 
 jobs:
+  # Fork PRs build and test the image without publishing it. E2E and test servers use the image of the exact commit.
+  exam-pdf:
+    name: Build Exam PDF Renderer
+    uses: ./.github/workflows/ci-exam-pdf.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
+      aliases: true
+
   plantuml:
     name: Build PlantUML Renderer
     uses: ./.github/workflows/ci-plantuml.yml
