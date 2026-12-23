@@ -267,3 +267,18 @@ func TestHealthReportsTheVersionOfTheCompiler(t *testing.T) {
 		t.Errorf("status %d, body %v", response.Code, body)
 	}
 }
+
+func TestReportsMissingFormulaDrawings(t *testing.T) {
+	var request map[string]any
+	if err := json.Unmarshal(golden(t), &request); err != nil {
+		t.Fatal(err)
+	}
+	request["schemaVersion"] = 3
+	request["math"] = map[string]any{"math-0": map[string]any{"widthEm": 1, "heightEm": 2, "depthEm": 0.4}}
+	request["images"].(map[string]any)["math-0"] = "<svg"
+	body, _ := json.Marshal(request)
+	res := post(testServer(t), "application/json", body)
+	if res.Code != 200 || res.Header().Get("X-Omitted-Formulas") != "1" {
+		t.Fatalf("status %d, headers %v", res.Code, res.Header())
+	}
+}

@@ -224,6 +224,8 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
             },
             error: () => {
                 this.disabled.set(true);
+                // Without the competencies there is nothing to choose, so a host must not show an empty group.
+                this.availableCount.emit(0);
             },
         });
     }

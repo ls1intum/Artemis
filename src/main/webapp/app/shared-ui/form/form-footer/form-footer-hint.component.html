@@ -1,0 +1,23 @@
+<!-- Not a live region, because it changes while the user types. It gives way first, so the buttons always stay in the bar. -->
+@if (invalidReasons().length) {
+    <div class="flex min-w-0 items-center gap-1 text-sm text-state-danger" data-testid="form-footer-hint">
+        <span
+            class="page-bottom-bar-optional min-w-0 shrink-[100] truncate"
+            [id]="hintTextId"
+            [jhiTranslate]="fieldCount() === 1 ? 'artemisApp.exercise.form.footer.fieldToCorrect' : 'artemisApp.exercise.form.footer.fieldsToCorrect'"
+            [translateValues]="{ count: fieldCount() }"
+        ></span>
+        @if (hintLabel(); as label) {
+            <button
+                type="button"
+                class="min-h-6 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-state-danger underline"
+                [attr.aria-describedby]="hintTextId"
+                [jhiTranslate]="label.key"
+                [translateValues]="label.values"
+                (click)="goToFirstProblem()"
+            ></button>
+        } @else {
+            <span class="min-w-0 truncate" [jhiTranslate]="invalidReasons()[0].translateKey" [translateValues]="invalidReasons()[0].translateValues"></span>
+        }
+    </div>
+}

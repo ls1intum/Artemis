@@ -82,6 +82,11 @@ remove settings when disabling a feature. Backfill existing owners with the Liqu
 reference in the collection mutators, including reorders. See
 [ordered associations](../../documentation/docs/developer/guidelines/database.mdx#ordered-associations).
 
+For a repository `@Query`, prefer matching Java parameter names and named placeholders such as
+`long exerciseId` and `:exerciseId`. The build retains the names. Use `@Param` consistently on all
+bindable parameters of a method if names differ or a parameter expression needs it.
+`testRepositoryParamAnnotation` checks implicit bindings with Spring Data's parser.
+
 **No transaction boundaries in services or controllers.** `@Transactional`,
 `TransactionTemplate`, and `PlatformTransactionManager` belong in repositories, typically on
 modifying queries, and `TransactionSynchronizationManager` is banned outright. Enforced globally by

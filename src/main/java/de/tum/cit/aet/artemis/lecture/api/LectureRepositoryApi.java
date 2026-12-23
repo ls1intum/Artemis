@@ -10,8 +10,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 
+import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
+import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureSearchableEntityDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
@@ -97,5 +99,21 @@ public class LectureRepositoryApi extends AbstractLectureApi {
 
     public List<CourseEntityIdDTO> findLectureIdCourseIdPairsForCourses(Collection<Long> courseIds) {
         return lectureRepository.findLectureIdCourseIdPairsForCourses(courseIds);
+    }
+
+    /**
+     * @param ids items to label
+     * @return lecture labels for the ingestion browser
+     */
+    public List<ContentTitleDTO> findLectureTitles(Collection<Long> ids) {
+        return lectureRepository.findLectureTitles(ids);
+    }
+
+    /**
+     * @param lectureId item to index
+     * @return current metadata if the item exists
+     */
+    public Optional<LectureSearchableEntityDTO> findLectureForIndex(long lectureId) {
+        return lectureRepository.findLectureForIndex(lectureId);
     }
 }
