@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +26,10 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TeamScore;
+import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreSummaryDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScoreDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
@@ -641,6 +645,52 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(overview.students()).extracting(StudentDTO::id).containsExactlyInAnyOrder(student1.getId(), student2.getId());
     }
 
+    private record CoursePage(List<CourseScoreRowDTO> rows, int total, int page, UUID snapshot, CourseScoreSummaryDTO summary) {
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void courseScorePageKeepsStatisticsAndPagesBeforeExport() throws Exception {
+        var student2 = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
+        participationUtilService.createParticipationSubmissionAndResult(idOfIndividualTextExercise, student2, 10.0, 10.0, 80, true);
+        String url = "/api/assessment/courses/" + courseId + "/grade-scores";
+        var first = request.postWithResponseBody(url + "/page", new ScorePageRequestDTO(0, 1, "student.login", true, null, null, null, null, null), CoursePage.class, HttpStatus.OK,
+                null);
+        assertThat(first.total()).isEqualTo(2);
+        assertThat(first.rows()).singleElement().satisfies(row -> assertThat(row.student().id()).isEqualTo(student1.getId()));
+        assertThat(first.summary().includedPoints()).hasSize(2).isSorted();
+        assertThat(first.summary().totalPoints()).hasSize(2);
+        assertThat(first.snapshot()).isNotNull();
+
+        var second = request.postWithResponseBody(url + "/page", new ScorePageRequestDTO(1, 1, "student.login", true, null, null, null, null, first.snapshot()), CoursePage.class,
+                HttpStatus.OK, null);
+        assertThat(second.summary()).isNull();
+        assertThat(second.snapshot()).isEqualTo(first.snapshot());
+        assertThat(second.page()).isOne();
+        var row = second.rows().getFirst();
+        assertThat(row.student().id()).isEqualTo(student2.getId());
+        assertThat(row.participated()).isOne();
+        assertThat(row.successful()).isZero();
+
+        var filtered = request.postWithResponseBody(url + "/page",
+                new ScorePageRequestDTO(3, 1, "sumPointsPerExerciseType.text", false, " STUDENT2 ", row.score(), row.score(), null, first.snapshot()), CoursePage.class,
+                HttpStatus.OK, null);
+        assertThat(filtered.page()).isZero();
+        assertThat(filtered.total()).isOne();
+        assertThat(filtered.rows()).containsExactly(row);
+        var empty = request.postWithResponseBody(url + "/page", new ScorePageRequestDTO(0, 50, "overallPoints", true, "student2", row.score() + 1, null, null, first.snapshot()),
+                CoursePage.class, HttpStatus.OK, null);
+        assertThat(empty.total()).isZero();
+        assertThat(empty.rows()).isNullOrEmpty();
+
+        var full = request.get(url + "/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
+        assertThat(full.students()).hasSize(2);
+        assertThat(full.studentPoints()).containsEntry(student2.getId(), row.points());
+        assertThat(first.summary().average().overallPoints()).isEqualTo((row.points().overallPoints() + first.rows().getFirst().points().overallPoints()) / 2);
+        request.postWithoutResponseBody(url + "/page", new ScorePageRequestDTO(0, 101, "student.login", true, null, null, null, null, null), HttpStatus.BAD_REQUEST);
+        request.postWithoutResponseBody(url + "/page", new ScorePageRequestDTO(0, 50, "unknown", true, null, null, null, null, null), HttpStatus.BAD_REQUEST);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getGradeOverviewKeepsRawGradeAndDeductsPointsOnceFromTotals() throws Exception {
@@ -701,5 +751,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
     void getAllParticipationsForCourse_noInstructorInCourse() throws Exception {
         request.get("/api/assessment/courses/" + course.getId() + "/grade-scores", HttpStatus.FORBIDDEN, CourseGradeInformationDTO.class);
         request.get("/api/assessment/courses/" + course.getId() + "/grade-scores/overview", HttpStatus.FORBIDDEN, CourseGradeOverviewDTO.class);
+        request.postWithoutResponseBody("/api/assessment/courses/" + course.getId() + "/grade-scores/page",
+                new ScorePageRequestDTO(0, 50, "student.login", true, null, null, null, null, null), HttpStatus.FORBIDDEN);
     }
 }

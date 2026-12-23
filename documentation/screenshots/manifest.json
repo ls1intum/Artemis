@@ -762,8 +762,8 @@
                 "width": 1440,
                 "height": 900
             },
-            "selector": "tumaet-ui-table-layout",
-            "source": ["src/main/webapp/app/course/manage/course-scores"]
+            "selector": "[data-testid=student-score-table]",
+            "source": ["src/main/webapp/app/course/manage/course-scores", "src/main/webapp/app/assessment/manage/score-table"]
         },
         {
             "id": "exam-test-runs",

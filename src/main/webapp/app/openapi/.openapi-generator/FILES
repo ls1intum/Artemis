@@ -137,6 +137,8 @@ model/course-grade-overview-row.ts
 model/course-grade-overview.ts
 model/course-grade-score.ts
 model/course-information-sharing-configuration.ts
+model/course-score-row.ts
+model/course-score-summary.ts
 model/course-with-id.ts
 model/course.ts
 model/create-exercise-variant-group.ts
@@ -465,6 +467,8 @@ model/sandbox-policy-file.ts
 model/sandbox-status.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
+model/score-page-dto-course-score-row-dto-course-score-summary.ts
+model/score-page-request.ts
 model/score.ts
 model/scoring-type.ts
 model/search-result-page-dto-feedback-detail.ts

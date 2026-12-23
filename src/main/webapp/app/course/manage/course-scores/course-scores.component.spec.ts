@@ -17,21 +17,17 @@ import {
 } from 'app/shared-ui/export/export-constants';
 import { CourseGradeInformationDTO, CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { Course } from 'app/course/shared/entities/course.model';
-import { Exercise, ExerciseType, IncludedInOverallScore, exerciseTypes } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
-import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
-import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { roundScorePercentSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import dayjs from 'dayjs/esm';
-import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { MockComponent, MockProvider } from 'ng-mocks';
+import { forkJoin, of } from 'rxjs';
+import { CourseScoresStudentStatistics } from './course-scores-student-statistics';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
-import { MockTranslateValuesDirective } from 'test/helpers/mocks/directive/mock-translate-values.directive';
-import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ParticipantScoresDistributionComponent } from 'app/course/participant-scores/participant-scores-distribution/participant-scores-distribution.component';
 import { CsvDecimalSeparator, CsvExportOptions, CsvFieldSeparator, CsvQuoteStrings } from 'app/shared-ui/export/modal/export-modal.component';
 import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button.component';
@@ -39,7 +35,6 @@ import { CommonSpreadsheetCellObject } from 'app/shared-ui/export/row-builder/ex
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { PlagiarismCaseScoreDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
-import { NgClass } from '@angular/common';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
@@ -49,7 +44,6 @@ import { MODULE_FEATURE_PLAGIARISM } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { GradingScaleDTO, toGradingScaleDTO } from 'app/assessment/shared/entities/grading-scale-dto.model';
 
@@ -206,6 +200,36 @@ describe('CourseScoresComponent', () => {
             },
         ],
     };
+    const page = {
+        snapshot: 'course-snapshot',
+        page: 0,
+        total: 2,
+        rows: courseGradeInformation.students.map((student, i) => ({
+            student,
+            points: courseGradeInformation.studentPoints![student.id],
+            participated: i ? 2 : 3,
+            successful: i ? 1 : 3,
+            plagiarism: false,
+            score: i ? 37.5 : 125,
+        })),
+        summary: {
+            includedPoints: [15, 50],
+            totalPoints: [25, 60],
+            average: { overallPoints: 32.5, uncappedPoints: 32.5, presentationPoints: 5, pointsByType: { text: 10, modeling: 7.5, 'file-upload': 10 } },
+            averageParticipated: 2.5,
+            averageSuccessful: 2,
+        },
+    };
+
+    /** Exercise-level details are now calculated only for the full export. */
+    function exportStatistics() {
+        let result: CourseScoresStudentStatistics[] = [];
+        forkJoin([courseManagementService.findGradeScores(1), plagiarismCasesService.getCoursePlagiarismCasesForScores(1)]).subscribe(([grades, cases]) => {
+            result = component['calculateStudentLevelStatistics'](grades, cases);
+        });
+        return result;
+    }
+
     const pointsOfStudent1 = new ExerciseTypeStatisticsMap();
     const pointsOfStudent2 = new ExerciseTypeStatisticsMap();
 
@@ -282,20 +306,8 @@ describe('CourseScoresComponent', () => {
             ],
         })
             .overrideComponent(CourseScoresComponent, {
-                set: {
-                    imports: [
-                        NgClass,
-                        MockComponent(FaIconComponent),
-                        MockComponent(ParticipantScoresDistributionComponent),
-                        MockComponent(ExportButtonComponent),
-                        MockPipe(ArtemisTranslatePipe),
-                        MockPipe(ArtemisDatePipe),
-                        MockDirective(DeleteButtonDirective),
-                        MockDirective(TranslateDirective),
-                        MockTranslateValuesDirective,
-                        MockComponent(HelpIconComponent),
-                    ],
-                },
+                remove: { imports: [ParticipantScoresDistributionComponent, ExportButtonComponent, HelpIconComponent] },
+                add: { imports: [MockComponent(ParticipantScoresDistributionComponent), MockComponent(ExportButtonComponent), MockComponent(HelpIconComponent)] },
             })
             .compileComponents();
 
@@ -305,6 +317,7 @@ describe('CourseScoresComponent', () => {
         gradingService = TestBed.inject(GradingService);
         plagiarismCasesService = TestBed.inject(PlagiarismCasesService);
         vi.spyOn(courseManagementService, 'findGradeScores').mockReturnValue(of(courseGradeInformation));
+        vi.spyOn(courseManagementService, 'getCourseScorePage').mockReturnValue(of(page));
         profileService = fixture.debugElement.injector.get(ProfileService);
         const profileInfo = { activeModuleFeatures: [MODULE_FEATURE_PLAGIARISM] } as ProfileInfo;
         const getProfileInfoMock = vi.spyOn(profileService, 'getProfileInfo');
@@ -342,48 +355,19 @@ describe('CourseScoresComponent', () => {
         expect(textIncludedWith10Points10BonusPoints.title).toBe(`exercise (id=1)`);
     });
 
-    it('should re-sort the student statistics when a column header sort is applied', () => {
+    it.each(['student.login', 'student.name', 'overallPoints', 'sumPointsPerExerciseType.text'])('requests a globally sorted page by %s', (field) => {
         setupMocks();
-
-        component.onSort({ field: 'overallPoints', order: 1 });
-
-        expect(component.predicate()).toBe('overallPoints');
-        expect(component.reverse()).toBe(true);
-        expect(component.studentStatistics().map((statistic) => statistic.overallPoints)).toEqual([15, 50]);
-
-        component.onSort({ field: 'overallPoints', order: -1 });
-
-        expect(component.reverse()).toBe(false);
-        expect(component.studentStatistics().map((statistic) => statistic.overallPoints)).toEqual([50, 15]);
-    });
-
-    it('should sort by the student name and login of the rows', () => {
-        setupMocks();
-        const names = () => component.studentStatistics().map((statistic) => statistic.student.name);
-        const ascending = [...names()].sort((a, b) => (a ?? '').localeCompare(b ?? ''));
-
-        component.onSort({ field: 'student.name', order: 1 });
-        expect(names()).toEqual(ascending);
-
-        component.onSort({ field: 'student.name', order: -1 });
-        expect(names()).toEqual([...ascending].reverse());
-
-        component.onSort({ field: 'student.login', order: 1 });
-        const logins = component.studentStatistics().map((statistic) => statistic.student.login);
-        expect(logins).toEqual([...logins].sort((a, b) => (a ?? '').localeCompare(b ?? '')));
-    });
-
-    it('should sort by the points per exercise type, which are stored in a map', () => {
-        setupMocks();
-        const type = exerciseTypes[0];
-        component.studentStatistics()[0].sumPointsPerExerciseType.set(type, 3);
-        component.studentStatistics()[1].sumPointsPerExerciseType.set(type, 8);
-
-        component.onSort({ field: `sumPointsPerExerciseType.${type}`, order: 1 });
-        expect(component.studentStatistics().map((statistic) => statistic.sumPointsPerExerciseType.get(type))).toEqual([3, 8]);
-
-        component.onSort({ field: `sumPointsPerExerciseType.${type}`, order: -1 });
-        expect(component.studentStatistics().map((statistic) => statistic.sumPointsPerExerciseType.get(type))).toEqual([8, 3]);
+        vi.mocked(courseManagementService.getCourseScorePage).mockReturnValueOnce(of({ rows: [page.rows[1]], total: 1, page: 0, snapshot: page.snapshot }));
+        component.table.changeSort({ field, order: -1 });
+        expect(courseManagementService.getCourseScorePage).toHaveBeenLastCalledWith(
+            1,
+            expect.objectContaining({ sort: field, ascending: false, page: 0, snapshot: page.snapshot }),
+        );
+        expect(component.studentStatistics().map((row) => row.student.login)).toEqual(['user2login']);
+        expect(component.studentCount()).toBe(2);
+        expect(component.averageNumberOfOverallPoints()).toBe(32.5);
+        expect(component.medianPointsIncluded()).toBe(32.5);
+        expect(component.scoresToDisplay()).toEqual([37.5, 125]);
     });
 
     it('should group exercises and calculate exercise max score', () => {
@@ -391,7 +375,7 @@ describe('CourseScoresComponent', () => {
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
         fixture.detectChanges();
 
-        expect(component.gradeScores()).toEqual(courseGradeInformation.gradeScores);
+        expect(courseManagementService.findGradeScores).not.toHaveBeenCalled();
         expect(component.maxNumberOfOverallPoints()).toEqual(overallPoints);
         expect(component.exerciseMaxPointsPerType).toEqual(exerciseMaxPointsPerType);
     });
@@ -406,42 +390,51 @@ describe('CourseScoresComponent', () => {
         );
         setupMocks();
 
-        const [student] = component.studentStatistics();
+        const [student] = exportStatistics();
         expect(student.pointsPerExercise.get(1)).toBe(10);
         expect(student.presentationScore).toBe(100);
-        expect(student.numberOfParticipatedExercises).toBe(1);
+        expect(textIncludedWith10Points10BonusPoints.numberOfParticipationsWithRatedResult).toBe(1);
     });
 
-    it('blocks display and export if the overview omits a student total', () => {
+    it('blocks export if the overview omits a student total', () => {
         vi.mocked(courseManagementService.findGradeScores).mockReturnValue(of({ ...courseGradeInformation, studentPoints: { 1: courseGradeInformation.studentPoints![1] } }));
         setupMocks();
-
+        const exportExcel = vi.spyOn(component, 'exportAsExcel').mockImplementation(() => {});
+        component.exportResults();
         expect(component.scoresUnavailable()).toBe(true);
-        expect(component.studentStatistics()).toHaveLength(0);
-        expect(component.exportReady()).toBe(false);
+        expect(exportExcel).not.toHaveBeenCalled();
     });
 
-    it('loads the grade overview without requesting participant scores', () => {
+    it('requests the entire grade breakdown only for export, even when no rows match', () => {
+        vi.mocked(courseManagementService.getCourseScorePage).mockRestore();
         vi.mocked(courseManagementService.findGradeScores).mockRestore();
         const http = TestBed.inject(HttpTestingController);
         setupMocks();
-
+        const first = http.expectOne({ method: 'POST', url: 'api/assessment/courses/1/grade-scores/page' });
+        expect(first.request.body).toMatchObject({ page: 0, size: 50, sort: 'student.name' });
+        first.flush(page);
+        http.expectNone((req) => req.url.endsWith('/overview') || req.url.endsWith('/course-scores'));
+        component.table.search.set('no match');
+        component.table.changePage(0);
+        http.expectOne('api/assessment/courses/1/grade-scores/page').flush({ total: 0, page: 0, snapshot: page.snapshot });
+        const exportExcel = vi.spyOn(component, 'exportAsExcel').mockImplementation(() => {});
+        component.exportResults();
         http.expectOne({ method: 'GET', url: 'api/assessment/courses/1/grade-scores/overview' }).flush(courseGradeInformation);
-        http.expectNone((request) => request.url.endsWith('/course-scores'));
-        expect(component.studentStatistics()).toHaveLength(2);
+        expect(exportExcel.mock.calls[0][1]).toHaveLength(7);
+        expect(component.studentStatistics()).toHaveLength(0);
         expect(component.exportReady()).toBe(true);
     });
 
     it('should calculate per student score', () => {
         setupMocks();
 
-        expect(component.studentStatistics()[0].pointsPerExerciseType).toEqual(pointsOfStudent1);
+        expect(exportStatistics()[0].pointsPerExerciseType).toEqual(pointsOfStudent1);
         expect(component.studentStatistics()[0].numberOfParticipatedExercises).toBe(3);
         expect(component.studentStatistics()[0].numberOfSuccessfulExercises).toBe(3);
         expect(component.studentStatistics()[0].presentationPoints).toBe(10);
         expect(component.studentStatistics()[0].overallPoints).toBe(50);
 
-        expect(component.studentStatistics()[1].pointsPerExerciseType).toEqual(pointsOfStudent2);
+        expect(exportStatistics()[1].pointsPerExerciseType).toEqual(pointsOfStudent2);
         expect(component.studentStatistics()[1].numberOfParticipatedExercises).toBe(2);
         expect(component.studentStatistics()[1].numberOfSuccessfulExercises).toBe(1);
         expect(component.studentStatistics()[1].presentationPoints).toBe(0);
@@ -475,7 +468,7 @@ describe('CourseScoresComponent', () => {
             bonusPoints: 0,
             exerciseVariantGroup: variantGroup,
         } as Exercise;
-        const variantCourse = { courseId: 1, exercises: [variantA, variantB], accuracyOfScores: 1 } as Course;
+        const variantCourse = { id: 1, exercises: [variantA, variantB], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
             // The student solved both variants fully, which would be 20 points without the cap.
@@ -492,16 +485,16 @@ describe('CourseScoresComponent', () => {
         // Denominator: the group contributes its cap (10), not the sum of both variants' max points (20).
         expect(component.maxNumberOfOverallPoints()).toBe(10);
         // Numerator: the student's combined variant points are capped at the group max (10) instead of summing to 20.
-        expect(component.studentStatistics()[0].overallPoints).toBe(10);
+        expect(exportStatistics()[0].overallPoints).toBe(10);
 
         // The excess-variant-points column reports the 10 points (20 earned - 10 credited) that the cap removed.
         expect(component.variantCapReducesPoints()).toBe(true);
         expect(component.maxNumberOfExcessVariantPoints()).toBe(10);
-        expect(component.studentStatistics()[0].excessVariantPoints).toBe(10);
+        expect(exportStatistics()[0].excessVariantPoints).toBe(10);
 
         // The uncapped column reports the 20 points the student earned before the cap, so that uncapped - excess = overall.
         expect(component.maxNumberOfUncappedPoints()).toBe(20);
-        expect(component.studentStatistics()[0].overallPointsUncapped).toBe(20);
+        expect(exportStatistics()[0].overallPointsUncapped).toBe(20);
     });
 
     it('should keep uncapped - excess = overall when a binding variant cap combines with graded presentations', () => {
@@ -517,7 +510,7 @@ describe('CourseScoresComponent', () => {
                 bonusPoints: 0,
                 exerciseVariantGroup: variantGroup,
             }) as Exercise;
-        const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
+        const variantCourse = { id: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 13.3, uncappedPoints: 23.3, presentationPoints: 3.3, pointsByType: { text: 10 } } },
             // Both variants solved fully (20 uncapped, capped to 10) and both presentations held with full marks.
@@ -536,7 +529,7 @@ describe('CourseScoresComponent', () => {
 
         // Presentations add 25% weight on top of the capped max of 10: (-10 / (25 - 100)) * 100 * 25 / 100 = 3.3 (rounded).
         expect(component.maxNumberOfPresentationPoints()).toBe(3.3);
-        const student = component.studentStatistics()[0];
+        const student = exportStatistics()[0];
         expect(student.presentationPoints).toBe(3.3);
         // Presentation points count toward both the credited and the uncapped totals, while the excess column stays a
         // pure variant-cap difference — so the exported relation uncapped - excess = overall holds for both rows.
@@ -564,7 +557,7 @@ describe('CourseScoresComponent', () => {
                 bonusPoints: 0,
                 exerciseVariantGroup: variantGroup,
             }) as Exercise;
-        const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
+        const variantCourse = { id: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
             gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
@@ -597,7 +590,7 @@ describe('CourseScoresComponent', () => {
                 bonusPoints: 0,
                 exerciseVariantGroup: variantGroup,
             }) as Exercise;
-        const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
+        const variantCourse = { id: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
             gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
@@ -641,7 +634,7 @@ describe('CourseScoresComponent', () => {
             makeVariant(203, ExerciseType.TEXT, 4),
             makeVariant(204, ExerciseType.FILE_UPLOAD, 4),
         ];
-        const variantCourse = { courseId: 1, exercises: variants, accuracyOfScores: 1 } as Course;
+        const variantCourse = { id: 1, exercises: variants, accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 5, uncappedPoints: 18, presentationPoints: 0, pointsByType: { text: 4, modeling: 5, programming: 5, 'file-upload': 4 } } },
             // The student solved every variant fully (18 points), which must still be capped at the group max of 5.
@@ -658,7 +651,7 @@ describe('CourseScoresComponent', () => {
         // Overall max: the cross-type group contributes its cap (5), not the summed 18 points of its four variants.
         expect(component.maxNumberOfOverallPoints()).toBe(5);
         // Overall achieved: the student's combined variant points are capped at the group max (5) instead of summing to 18.
-        expect(component.studentStatistics()[0].overallPoints).toBe(5);
+        expect(exportStatistics()[0].overallPoints).toBe(5);
     });
 
     it('should display the assigned points for a late submission', () => {
@@ -676,12 +669,12 @@ describe('CourseScoresComponent', () => {
 
         fixture.detectChanges();
 
-        expect(component.studentStatistics()).toHaveLength(1);
-        const statistics = component.studentStatistics()[0];
+        expect(exportStatistics()).toHaveLength(1);
+        const statistics = exportStatistics()[0];
         expect(statistics.student.id).toBe(student.id);
         expect(statistics.overallPoints).toBe(6);
         expect(statistics.pointsPerExerciseType.getValue(ExerciseType.TEXT, exercise)).toBe(6);
-        expect(statistics.numberOfParticipatedExercises).toBe(1);
+        expect(exercise.numberOfParticipationsWithRatedResult).toBe(1);
     });
 
     it('should omit student statistics with no participations', () => {
@@ -691,7 +684,7 @@ describe('CourseScoresComponent', () => {
 
         fixture.detectChanges();
 
-        expect(component.studentStatistics()).toHaveLength(0);
+        expect(exportStatistics()).toHaveLength(0);
     });
 
     it('should assign plagiarism grade if there is a PLAGIARISM verdict', () => {
@@ -712,8 +705,8 @@ describe('CourseScoresComponent', () => {
 
         fixture.detectChanges();
 
-        expect(component.studentStatistics()[0].gradeStep?.gradeName).toEqual(GradingScale.DEFAULT_PLAGIARISM_GRADE);
-        expect(component.studentStatistics()[1].gradeStep?.gradeName).toEqual(matchingGradeStep.gradeName);
+        expect(exportStatistics()[0].gradeName).toEqual(GradingScale.DEFAULT_PLAGIARISM_GRADE);
+        expect(exportStatistics()[1].gradeName).toEqual(matchingGradeStep.gradeName);
         expect(component.averageGrade()).toEqual(matchingGradeStep.gradeName);
     });
 
@@ -741,13 +734,13 @@ describe('CourseScoresComponent', () => {
             { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 33 },
         ]);
 
-        const student1 = component.studentStatistics()[0];
+        const student1 = exportStatistics()[0];
         expect(student1.pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(13.4);
         expect(student1.pointsPerExerciseType.getValue(ExerciseType.TEXT, textIncludedWith10Points10BonusPoints)).toBe(13.4);
         expect(student1.sumPointsPerExerciseType.get(ExerciseType.TEXT)).toBe(13.4);
         expect(student1.presentationPoints).toBe(10);
         expect(student1.overallPoints).toBeCloseTo(43.4);
-        expect(component.studentStatistics()[1].overallPoints).toBe(15);
+        expect(exportStatistics()[1].overallPoints).toBe(15);
     });
 
     it('should round the points of the exercise before and after the point deduction, like the server', () => {
@@ -759,7 +752,7 @@ describe('CourseScoresComponent', () => {
             { studentId: user1.id!, exerciseId: modelingIncludedWith10Points0BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 50 },
         ]);
 
-        expect(component.studentStatistics()[0].pointsPerExercise.get(modelingIncludedWith10Points0BonusPoints.id!)).toBe(0.9);
+        expect(exportStatistics()[0].pointsPerExercise.get(modelingIncludedWith10Points0BonusPoints.id!)).toBe(0.9);
     });
 
     it.each([
@@ -770,7 +763,7 @@ describe('CourseScoresComponent', () => {
         const lowerDeduction = { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 10 };
         setupMocksWithPlagiarismCases(higherDeductionFirst ? [higherDeduction, lowerDeduction] : [lowerDeduction, higherDeduction]);
 
-        expect(component.studentStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
+        expect(exportStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
     });
 
     it('should apply a point deduction rather than a warning or a case without verdict of the same exercise', () => {
@@ -780,38 +773,25 @@ describe('CourseScoresComponent', () => {
             { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id! },
         ]);
 
-        expect(component.studentStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
+        expect(exportStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
     });
 
-    it('should show no scores and an error if the plagiarism cases lack the fields the scores are calculated by', () => {
-        // first the scores of a course are shown
-        setupMocksWithPlagiarismCases([]);
-        expect(component.studentStatistics()).not.toHaveLength(0);
-        expect(component.exportReady()).toBe(true);
+    it('refuses to export incompatible plagiarism data', () => {
+        setupMocksWithPlagiarismCases([{} as PlagiarismCaseScoreDTO]);
+        const writer = vi.spyOn(component, 'exportAsExcel').mockImplementation(() => {});
+        component.exportResults();
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#average_points')).not.toBeNull();
-
-        // then the component is reused for another course, and the server of another version answers with whole plagiarism cases without exercise id
-        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(
-            of<PlagiarismCaseScoreDTO[]>([{ id: 3, student: { id: user1.id! }, verdict: PlagiarismVerdict.PLAGIARISM } as unknown as PlagiarismCaseScoreDTO]),
-        );
-        component.ngOnInit();
-
-        expect(component.studentStatistics()).toHaveLength(0);
-        expect(component.scoresToDisplay()).toHaveLength(0);
-        expect(component.exportReady()).toBe(false);
-        // neither the summary of the course shown before nor the loading hint stays visible
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#average_points')).toBeNull();
-        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.instructorDashboard.loadingStudents"]')).toBeNull();
-        // the explanation stays on the page instead of disappearing with a temporary alert
+        expect(writer).not.toHaveBeenCalled();
         expect(fixture.nativeElement.querySelector('[data-testid="course-scores-unavailable"]')).not.toBeNull();
     });
 
     it('should set all points of a student with a PLAGIARISM verdict to zero, like the server', () => {
+        vi.mocked(courseManagementService.getCourseScorePage).mockReturnValue(
+            of({ ...page, summary: { ...page.summary, includedPoints: [0, 15], average: { ...page.summary.average, overallPoints: 7.5, presentationPoints: 0 } } }),
+        );
         setupMocksWithPlagiarismCases([{ studentId: user1.id!, exerciseId: modelingIncludedWith10Points0BonusPoints.id!, verdict: PlagiarismVerdict.PLAGIARISM }]);
 
-        const student1 = component.studentStatistics()[0];
+        const student1 = exportStatistics()[0];
         expect([...student1.pointsPerExercise.values()].every((points) => points === 0)).toBe(true);
         for (const exerciseType of Object.values(ExerciseType)) {
             expect(student1.sumPointsPerExerciseType.get(exerciseType)).toBe(0);
@@ -825,7 +805,7 @@ describe('CourseScoresComponent', () => {
         expect(student1.presentationPoints).toBe(0);
 
         // the other student keeps the points, and the averages and displayed scores include the zeros
-        expect(component.studentStatistics()[1].overallPoints).toBe(15);
+        expect(exportStatistics()[1].overallPoints).toBe(15);
         expect(component.averageNumberOfOverallPoints()).toBe(7.5);
         expect(component.averageNumberOfPresentationPoints()).toBe(0);
         expect(component.scoresToDisplay()[0]).toBe(0);
@@ -922,8 +902,9 @@ describe('CourseScoresComponent', () => {
         vi.spyOn(gradingService, 'maxGrade').mockReturnValue('A');
         vi.spyOn(gradingService, 'findMatchingGradeStep').mockReturnValue(gradeStep);
 
-        component.setUpGradingScale(toGradingScaleDTO(gradingScale));
-        component.calculateGradingScaleInformation();
+        vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(gradingService, 'findGradingScaleForCourse').mockReturnValue(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })));
+        fixture.detectChanges();
 
         expect(component.gradingScaleExists()).toBe(true);
         const entity = component.gradingScale()!;

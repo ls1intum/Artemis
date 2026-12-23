@@ -6,6 +6,7 @@ import {
     AggregatedExamResult,
     AggregatedExerciseGroupResult,
     ExamScoreDTO,
+    ExamScoreSummary,
     ExerciseGroup,
     ExerciseInfo,
     ExerciseResult,
@@ -14,6 +15,8 @@ import {
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { ExamScoresComponent, MedianType } from 'app/exam/manage/exam-scores/exam-scores.component';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { Course } from 'app/course/shared/entities/course.model';
 import { EMPTY, of } from 'rxjs';
 import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button.component';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
@@ -292,6 +295,7 @@ describe('ExamScoresComponent', () => {
         fixture = TestBed.createComponent(ExamScoresComponent);
         comp = fixture.componentInstance;
         examService = TestBed.inject(ExamManagementService);
+        vi.spyOn(TestBed.inject(CourseManagementService), 'findForInstructor').mockReturnValue(of(new HttpResponse({ body: { id: 123, accuracyOfScores: 1 } as Course })));
         gradingService = TestBed.inject(GradingService);
     });
 
@@ -299,17 +303,51 @@ describe('ExamScoresComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('loads the displayed grades without a second participant score request', () => {
-        const getGrades = vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
+    function mockScores(dto: ExamScoreDTO) {
+        const getAll = vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        vi.spyOn(examService, 'getExamScorePage').mockImplementation(() =>
+            of({
+                rows: dto.studentResults,
+                total: dto.studentResults.length,
+                page: 0,
+                snapshot: 'snapshot',
+                summary: examSummary(dto),
+            }),
+        );
+        return getAll;
+    }
+
+    it('loads only one page, keeps the full distribution on search and exports every row', () => {
+        const getAll = mockScores(examScoreDTO);
+        vi.mocked(examService.getExamScorePage)
+            .mockReturnValueOnce(
+                of({
+                    rows: [studentResult1],
+                    total: 3,
+                    page: 0,
+                    snapshot: 'snapshot',
+                    summary: examSummary(examScoreDTO),
+                }),
+            )
+            .mockReturnValueOnce(of({ rows: [studentResult2], total: 1, page: 0, snapshot: 'snapshot' }));
         fixture.detectChanges();
         TestBed.inject(HttpTestingController).expectNone((request) => request.url.endsWith('/exam-scores'));
-        expect(getGrades).toHaveBeenCalledExactlyOnceWith(123, 1);
-        expect(comp.studentResults()).toEqual(examScoreDTO.studentResults);
-        expect(comp.isLoading()).toBe(false);
+        expect(getAll).not.toHaveBeenCalled();
+        expect(comp.studentResults()).toEqual([studentResult1]);
+        expect(comp.studentCount()).toBe(3);
+        comp.table.search.set(studentResult2.login);
+        comp.table.changePage(0);
+        expect(comp.studentResults()).toEqual([studentResult2]);
+        expect(comp.scores()).toHaveLength(3);
+        const exportExcel = vi.spyOn(comp, 'exportAsExcel').mockImplementation(() => {});
+        comp.exportExamResults();
+        expect(getAll).toHaveBeenCalledExactlyOnceWith(123, 1);
+        expect(exportExcel.mock.calls[0][1]).toHaveLength(3);
+        expect(comp.studentResults()).toEqual([studentResult2]);
     });
 
     it('should make duplicated titles unique', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
+        mockScores(examScoreDTO);
 
         const newExerciseGroup = new ExerciseGroup();
         newExerciseGroup.title = 'group';
@@ -326,24 +364,15 @@ describe('ExamScoresComponent', () => {
         examScoreDTO.exerciseGroups[0].title = 'group';
     });
 
-    it('should sort the student results by the column chosen in the table header', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: structuredClone(examScoreDTO) })));
-        vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ status: 404 })));
+    it('requests a globally sorted page when a column header is selected', () => {
+        mockScores(examScoreDTO);
         fixture.detectChanges();
-
-        comp.onSortChange({ field: 'login', order: 1 });
-        const ascendingLogins = comp.studentResults().map((studentResult) => studentResult.login);
-        expect(comp.predicate()).toBe('login');
-        expect(comp.ascending()).toBe(true);
-        expect(ascendingLogins).toEqual([...ascendingLogins].sort());
-
-        comp.onSortChange({ field: 'login', order: -1 });
-        expect(comp.ascending()).toBe(false);
-        expect(comp.studentResults().map((studentResult) => studentResult.login)).toEqual([...ascendingLogins].reverse());
+        comp.table.changeSort({ field: 'login', order: -1 });
+        expect(examService.getExamScorePage).toHaveBeenLastCalledWith(123, 1, expect.objectContaining({ sort: 'login', ascending: false, page: 0, snapshot: 'snapshot' }));
     });
 
     it('histogram should have correct entries', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
+        mockScores(examScoreDTO);
         vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ status: 404 })));
         fixture.detectChanges();
 
@@ -425,7 +454,7 @@ describe('ExamScoresComponent', () => {
     });
 
     it('histogram should skip not submitted exams', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
+        mockScores(examScoreDTO);
         vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ status: 404 })));
         fixture.detectChanges();
         comp.toggleFilterForSubmittedExam();
@@ -520,7 +549,7 @@ describe('ExamScoresComponent', () => {
         dto.studentResults[2].overallPointsAchieved = undefined;
         dto.studentResults[2].overallScoreAchieved = undefined;
         dto.studentResults[2].submitted = true;
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         fixture.detectChanges();
         expect(comp.aggregatedExamResults().meanPointsTotal).toBe(6.2);
         expect(comp.aggregatedExamResults().meanPointsRelativeTotal).toBe(50);
@@ -551,7 +580,7 @@ describe('ExamScoresComponent', () => {
         dto.studentResults[0].overallPointsAchieved = 8.4;
         dto.studentResults[0].overallScoreAchieved = 80;
         dto.studentResults[1].maxPoints = 20;
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         fixture.detectChanges();
         const exported = vi.spyOn(comp, 'exportAsCsv');
         comp.exportExamResults({
@@ -577,7 +606,7 @@ describe('ExamScoresComponent', () => {
             result.submitted = true;
             result.overallGrade = index === 2 ? '5' : undefined;
         });
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         fixture.detectChanges();
         comp.gradingScaleExists.set(true);
         comp.isBonus.set(false);
@@ -623,7 +652,7 @@ describe('ExamScoresComponent', () => {
                 exerciseResult.hasNonEmptySubmission = true;
             }
         }
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         fixture.detectChanges();
         expect(comp.aggregatedExamResults().noOfRegisteredUsers).toBe(3);
         expect(comp.aggregatedExamResults().noOfExamsSubmitted).toBe(2);
@@ -699,7 +728,7 @@ describe('ExamScoresComponent', () => {
                           },
                       };
         });
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         const realGradingService = TestBed.runInInjectionContext(() => new GradingService());
         vi.spyOn(gradingService, 'findMatchingGradeStep').mockImplementation((steps, percentage) => realGradingService.findMatchingGradeStep(steps, percentage));
         fixture.detectChanges();
@@ -723,10 +752,9 @@ describe('ExamScoresComponent', () => {
         expect(comp.aggregatedExamResults().noOfExamsNonEmpty).toBe(3);
         expect(comp.scores()).toEqual([40, 0]);
         expect(fixture.nativeElement.textContent).not.toContain('NaN');
-        const essayCells = Array.from(fixture.nativeElement.querySelectorAll('td') as NodeListOf<HTMLTableCellElement>)
-            .map((cell) => cell.textContent?.replace(/\s+/g, ' ').trim())
-            .filter((text) => text?.startsWith('Essay :'));
-        expect(essayCells).toEqual(['Essay : - ( - %)', 'Essay : - ( - %)']);
+        const cells = Array.from(fixture.nativeElement.querySelectorAll('[data-testid="exercise-score"]') as NodeListOf<HTMLTableCellElement>);
+        expect(cells.filter((cell) => cell.textContent?.trim() === '-')).toHaveLength(4);
+        expect(cells.every((cell) => !cell.textContent?.includes('Essay'))).toBe(true);
         const manualStatistics = Array.from(fixture.nativeElement.querySelectorAll('tr') as NodeListOf<HTMLTableRowElement>).find(
             (row) => row.cells[1]?.textContent?.trim() === 'Manual essay',
         );
@@ -780,7 +808,7 @@ describe('ExamScoresComponent', () => {
         } as DOMRect);
         (TestBed.inject(ActivatedRoute) as MockActivatedRoute).setParameters({ courseId: 123, examId: 1 });
         comp.course.set({ accuracyOfScores: 1 });
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         const navigate = vi.spyOn(TestBed.inject(ArtemisNavigationUtilService), 'routeInNewTab').mockImplementation(() => {});
         fixture.detectChanges();
         await fixture.whenStable();
@@ -842,7 +870,7 @@ describe('ExamScoresComponent', () => {
                         : { exerciseId: 31, title: 'Program', maxScore: 20, hasNonEmptySubmission: true },
             };
         });
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         fixture.detectChanges();
         comp.toggleFilterForNonEmptySubmission();
         fixture.detectChanges();
@@ -875,7 +903,7 @@ describe('ExamScoresComponent', () => {
         dto.studentResults[1].maxPoints = 10;
         dto.studentResults[1].overallPointsAchieved = undefined;
         dto.studentResults[1].overallScoreAchieved = undefined;
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         fixture.detectChanges();
         expect(comp.aggregatedExamResults().noOfRegisteredUsers).toBe(3);
         expect(comp.aggregatedExamResults().noOfExamsSubmitted).toBe(2);
@@ -891,7 +919,7 @@ describe('ExamScoresComponent', () => {
         dto.studentResults[0].overallGrade = '3';
         dto.studentResults[0].gradeWithBonus = { bonusStrategy: BonusStrategy.POINTS, pending: true };
         dto.studentResults[1].gradeWithBonus = { bonusStrategy: BonusStrategy.POINTS, pending: false, finalGrade: '1.0' };
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: dto })));
+        mockScores(dto);
         vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })));
         fixture.detectChanges();
         const finalGrades = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-testid="exam-final-grade"]')).map((cell) => cell.textContent?.trim());
@@ -909,7 +937,7 @@ describe('ExamScoresComponent', () => {
 
     it('should generate csv correctly', () => {
         const noOfSubmittedExercises = examScoreDTO.studentResults.length;
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
+        mockScores(examScoreDTO);
         fixture.detectChanges();
         comp.gradingScale.set(gradingScale);
         comp.gradingScale()!.gradeSteps = [gradeStep1];
@@ -972,9 +1000,7 @@ describe('ExamScoresComponent', () => {
     });
 
     it('should initialize correctly with bonus grades and plagiarism', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(
-            of(new HttpResponse({ body: { ...examScoreDTO, studentResults: studentResultsWithBonusGradesAndPlagiarism } as ExamScoreDTO })),
-        );
+        mockScores({ ...examScoreDTO, studentResults: studentResultsWithBonusGradesAndPlagiarism } as ExamScoreDTO);
         fixture.detectChanges();
         const finalGrades = studentResultsWithBonusGradesAndPlagiarism.map((studentResult) => studentResult.gradeWithBonus.finalGrade);
         expect(comp.hasBonus()).toEqual(BonusStrategy.GRADES_DISCRETE);
@@ -984,7 +1010,7 @@ describe('ExamScoresComponent', () => {
     });
 
     it('should initialize correctly with bonus points', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: { ...examScoreDTO, studentResults: studentResultsWithBonusPoints } as ExamScoreDTO })));
+        mockScores({ ...examScoreDTO, studentResults: studentResultsWithBonusPoints } as ExamScoreDTO);
         fixture.detectChanges();
         const finalGrades = studentResultsWithBonusGradesAndPlagiarism.map((studentResult) => studentResult.gradeWithBonus.finalGrade);
         expect(comp.hasBonus()).toEqual(BonusStrategy.POINTS);
@@ -995,9 +1021,7 @@ describe('ExamScoresComponent', () => {
 
     it('should generate csv correctly with bonus grades and plagiarism', () => {
         const noOfSubmittedExercises = examScoreDTO.studentResults.length;
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(
-            of(new HttpResponse({ body: { ...examScoreDTO, studentResults: studentResultsWithBonusGradesAndPlagiarism } as ExamScoreDTO })),
-        );
+        mockScores({ ...examScoreDTO, studentResults: studentResultsWithBonusGradesAndPlagiarism } as ExamScoreDTO);
         fixture.detectChanges();
         comp.gradingScale.set(gradingScale);
         comp.gradingScale()!.gradeSteps = [gradeStep1];
@@ -1072,7 +1096,7 @@ describe('ExamScoresComponent', () => {
     });
 
     it('should export as csv', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
+        mockScores(examScoreDTO);
         fixture.detectChanges();
 
         const testOptions: CsvExportOptions = {
@@ -1087,14 +1111,14 @@ describe('ExamScoresComponent', () => {
     it('should set grading scale properties', () => {
         const examScoreDTOWithGrades = examScoreDTO;
         examScoreDTOWithGrades.studentResults[0].hasPassed = true;
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTOWithGrades })));
+        mockScores(examScoreDTOWithGrades);
         vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })));
         vi.spyOn(gradingService, 'sortGradeSteps').mockImplementation((steps) => steps);
         vi.spyOn(gradingService, 'findMatchingGradeStep').mockReturnValue(gradingScale.gradeSteps[0]);
         fixture.detectChanges();
 
         expect(comp.gradingScaleExists()).toBe(true);
-        expect(comp.gradingScale()).toEqual(gradingScale);
+        expect(comp.gradingScale()).toEqual({ ...gradingScale, course: comp.course() });
         expect(comp.isBonus()).toBe(false);
     });
 
@@ -1105,7 +1129,7 @@ describe('ExamScoresComponent', () => {
         comp.gradingScaleExists.set(true);
         comp.exerciseGroups.set(examScoreDTO.exerciseGroups);
         comp.studentResults.set(examScoreDTO.studentResults);
-        comp.examScoreDTO.set(examScoreDTO);
+        comp.examScoreDTO.set(examSummary(examScoreDTO));
         comp.aggregatedExamResults.set(new AggregatedExamResult());
         comp.course.set({ accuracyOfScores: 1 });
         vi.spyOn(gradingService, 'findMatchingGradeStep').mockReturnValue(gradingScale.gradeSteps[0]);
@@ -1119,7 +1143,7 @@ describe('ExamScoresComponent', () => {
         const examScoreDTOOnePassing = examScoreDTO;
         examScoreDTOOnePassing.studentResults[0].hasPassed = true;
         it('should set table state correctly if non empty submissions filter is activated', () => {
-            vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTOOnePassing })));
+            mockScores(examScoreDTOOnePassing);
             vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ body: toGradingScaleDTO(gradingScale) })));
             comp.filterForNonEmptySubmissions.set(false);
             comp.ngOnInit();
@@ -1165,7 +1189,7 @@ describe('ExamScoresComponent', () => {
         });
 
         it('should set table state correctly if only submitted exams filter is activated', () => {
-            vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTOOnePassing })));
+            mockScores(examScoreDTOOnePassing);
             vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ body: toGradingScaleDTO(gradingScale) })));
             comp.filterForSubmittedExams.set(false);
             comp.ngOnInit();
@@ -1211,7 +1235,7 @@ describe('ExamScoresComponent', () => {
         });
 
         it('should set table state correctly if both exams are activated', () => {
-            vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTOOnePassing })));
+            mockScores(examScoreDTOOnePassing);
             vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>({ body: toGradingScaleDTO(gradingScale) })));
             comp.ngOnInit();
             comp.filterForNonEmptySubmissions.set(false);
@@ -1261,7 +1285,7 @@ describe('ExamScoresComponent', () => {
     });
 
     it('should toggle median correctly', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
+        mockScores(examScoreDTO);
         comp.isBonus.set(false);
         fixture.detectChanges();
 
@@ -1291,8 +1315,47 @@ describe('ExamScoresComponent', () => {
     });
 });
 
+/** Represent each fixture attempt as a separate bucket so each existing combination of chart filters is exercised. */
+function examSummary({ studentResults, ...exam }: ExamScoreDTO): ExamScoreSummary {
+    const bonuses = studentResults.map((row) => row.gradeWithBonus).filter((bonus) => !!bonus);
+    return {
+        ...exam,
+        bonusStrategy: bonuses[0]?.bonusStrategy,
+        presentationScoreThreshold: bonuses.find((bonus) => bonus.presentationScoreThreshold)?.presentationScoreThreshold,
+        perAttemptMaxima: studentResults.some((row) => row.maxPoints !== undefined),
+        plagiarism: studentResults.some((row) => !!row.mostSeverePlagiarismVerdict),
+        bonusPlagiarism: bonuses.some((bonus) => !!bonus?.mostSeverePlagiarismVerdict),
+        buckets: studentResults.map((row) => {
+            const scored = row.maxPoints === undefined || (row.maxPoints > 0 && Number.isFinite(row.overallPointsAchieved) && Number.isFinite(row.overallScoreAchieved));
+            return {
+                count: 1,
+                submitted: row.submitted,
+                passed: !!row.hasPassed,
+                nonEmpty: Object.values(row.exerciseGroupIdToExerciseResult ?? {}).some((exercise) => exercise.hasNonEmptySubmission),
+                points: scored ? [row.overallPointsAchieved ?? 0] : [],
+                firstPoints: scored ? [row.overallPointsAchievedInFirstCorrection ?? 0] : [],
+                scores: scored ? [row.overallScoreAchieved ?? 0] : [],
+                grades: scored && row.overallGrade != null ? [row.overallGrade] : [],
+                firstGrades: scored && row.overallGradeInFirstCorrection != null ? [row.overallGradeInFirstCorrection] : [],
+                finalGrades: scored && row.gradeWithBonus ? [String(row.gradeWithBonus.finalGrade ?? '')] : [],
+            };
+        }),
+        exerciseTotals: studentResults.flatMap((row) =>
+            Object.entries(row.exerciseGroupIdToExerciseResult ?? {}).map(([groupId, exercise]) => ({
+                groupId: Number(groupId),
+                exerciseId: exercise.exerciseId,
+                submitted: row.submitted,
+                nonEmpty: exercise.hasNonEmptySubmission,
+                count: 1,
+                scored: Number.isFinite(exercise.achievedPoints) && Number.isFinite(exercise.achievedScore) ? 1 : 0,
+                points: exercise.achievedPoints ?? 0,
+            })),
+        ),
+    };
+}
+
 function expectCorrectExamScoreDto(comp: ExamScoresComponent, examScoreDTO: ExamScoreDTO) {
-    expect(comp.examScoreDTO()).toEqual(examScoreDTO);
+    expect(comp.examScoreDTO()).toEqual(examSummary(examScoreDTO));
     expect(comp.studentResults()).toEqual(examScoreDTO.studentResults);
     expect(comp.exerciseGroups()).toEqual(examScoreDTO.exerciseGroups);
 }

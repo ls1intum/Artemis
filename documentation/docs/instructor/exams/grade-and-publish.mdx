@@ -71,12 +71,16 @@ distort an average badly:
 
 <Image src={examStatistics} alt="Exam scores page with distribution and per-exercise statistics" size={ImageSize.large} caption="The scores page of an exam" />
 
-In **Student Results**, each exercise group has a column. The assigned exercise can differ between students in
-the same column.
+Under **Student Results**, search by name, login, email or registration number. Set **Min. %** or **Max. %**
+to limit the overall score, or choose **Submitted** or **Not submitted** to check submission status. These
+filters apply across pages and leave the statistics above the table unchanged.
 
-<Image src={examStudentResults} alt="Student results with the assigned exercise, points and percentage for each exercise group" size={ImageSize.large} caption="Individual exam results" />
+Each exercise group has a column showing the points and percentage for the assigned exercise. To see which
+exercise a student received, hover over the score or use the Tab key to focus it.
 
-**Export** lets you download an Excel workbook or a CSV file. Each row includes the student's name, login, email
+<Image src={examStudentResults} alt="Student results with the assigned exercise title shown above a focused score" size={ImageSize.large} caption="Individual exam results" />
+
+**Export** retrieves all attempts as Excel or CSV, even when filters are active. Each row includes the student's name, login, email
 and registration number, the assigned exercises and their scores, overall points and score, and submission status.
 When a grading key applies, the file also includes the grade and, for graded exams, whether the student passed.
 
