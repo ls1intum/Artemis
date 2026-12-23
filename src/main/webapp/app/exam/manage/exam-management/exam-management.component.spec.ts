@@ -276,6 +276,58 @@ describe('Exam Management Component', () => {
         });
     });
 
+    describe('beside a form with sections', () => {
+        const sidebar = () => fixture.nativeElement.querySelector('.exam-management-sidebar') as HTMLElement;
+        const isListShown = () => {
+            fixture.detectChanges();
+            const isShown = !sidebar().classList.contains('sidebar-collapsed');
+            expect(sidebar().inert).toBe(!isShown);
+            return isShown;
+        };
+        const navigate = (hasFormSections: boolean) => {
+            mockRoute.snapshot.firstChild = { firstChild: undefined, paramMap: convertToParamMap({ examId: exam.id }), data: { hasFormSections } };
+            routerEventsSubject.next(new NavigationEnd(1, '/course-management/456/exams/123', '/course-management/456/exams/123'));
+        };
+
+        beforeEach(() => {
+            vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            vi.spyOn(service, 'findAllExamsForCourse').mockReturnValue(of(new HttpResponse({ body: [exam] })));
+        });
+
+        it('closes the list of exams, also when the form is the first page', () => {
+            mockRoute.snapshot.firstChild = { firstChild: undefined, paramMap: convertToParamMap({}), data: { hasFormSections: true } };
+
+            expect(isListShown()).toBe(false);
+        });
+
+        it('opens the list on request and closes it again for the next form', () => {
+            navigate(true);
+            fixture.detectChanges();
+            (fixture.nativeElement.querySelector('[data-testid="course-sidebar-toggle"]') as HTMLButtonElement).click();
+            expect(isListShown()).toBe(true);
+            // Unlike on a phone, the form stays beside it.
+            expect((fixture.nativeElement.querySelector('.exam-management-content') as HTMLElement).style.display).toBe('');
+
+            navigate(true);
+            expect(isListShown()).toBe(false);
+        });
+
+        it.each([false, true])('leaves the list of the other pages as it was (closed: %s)', (closed) => {
+            if (closed) {
+                comp.toggleSidebar();
+            }
+            expect(isListShown()).toBe(!closed);
+
+            navigate(true);
+            expect(isListShown()).toBe(false);
+            comp.toggleSidebar();
+            expect(isListShown()).toBe(true);
+
+            navigate(false);
+            expect(isListShown()).toBe(!closed);
+        });
+    });
+
     it('should update currentExam when route has child with examId', () => {
         comp.exams.set([exam]);
         mockRoute.snapshot.firstChild = {
