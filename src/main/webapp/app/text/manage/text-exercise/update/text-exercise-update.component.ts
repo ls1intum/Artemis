@@ -1,8 +1,13 @@
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { Component, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
@@ -25,6 +30,8 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
+import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
+import { getExerciseFormType } from 'app/exercise/course-exercise-editor/exercise-form-type';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
@@ -32,7 +39,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
-import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -42,13 +49,7 @@ import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
-import {
-    getCommonExerciseInvalidReasons,
-    getGeneralSectionInvalidReasons,
-    getGradingSectionInvalidReasons,
-    getModeSectionInvalidReasons,
-    getPlagiarismInvalidReasons,
-} from 'app/exercise/util/exercise-validation.util';
+import { getCommonExerciseInvalidReasons, getPlagiarismInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
@@ -56,15 +57,19 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
 @Component({
     selector: 'jhi-text-exercise-update',
     templateUrl: './text-exercise-update.component.html',
-    styleUrl: '../../../../exercise/shared/exercise-update-grading-layout.css',
     imports: [
         CdkScrollable,
         FormsModule,
         TranslateDirective,
         DocumentationButtonComponent,
-        FormStatusBarComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
+        FormFoldComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
-        ExerciseAdvancedSettingsSummaryComponent,
+        TeamConfigFormGroupComponent,
         ExerciseTitleChannelNameComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
@@ -107,7 +112,7 @@ export class TextExerciseUpdateComponent implements OnInit {
     AssessmentType = AssessmentType;
     readonly isPlagiarismEnabled = signal(false);
 
-    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSectionStatus} follow it. */
+    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSections} follow it. */
     readonly exerciseState = new ExerciseFormState<TextExercise>();
     get textExercise(): TextExercise {
         return this.exerciseState.exercise();
@@ -143,35 +148,11 @@ export class TextExerciseUpdateComponent implements OnInit {
         return [...getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()), ...getPlagiarismInvalidReasons(this.exerciseUpdatePlagiarismComponent())];
     });
 
-    readonly formSectionStatus = computed<FormSectionStatus[]>(() => {
-        const exercise = this.exerciseState.exercise();
-        if (!exercise) {
-            return [];
-        }
-        const viewState = this.editorMode.validationViewState();
-        const isExamMode = viewState.isExamMode;
-        return [
-            { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            { title: 'artemisApp.exercise.sections.problem', valid: true, empty: !exercise.problemStatement },
-            ...(this.editorMode.showSolution()
-                ? [
-                      {
-                          title: 'artemisApp.exercise.sections.solution',
-                          valid: !this.editorMode.solutionPublicationDateError(),
-                          empty: !exercise.exampleSolution,
-                      },
-                  ]
-                : []),
-            {
-                // The example solution publication date lives in the timeline (as for programming exercises), so
-                // its validity is part of the grading section.
-                title: 'artemisApp.exercise.sections.grading',
-                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0 && (isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
-                empty: !isExamMode && viewState.timelineStatus.empty,
-            },
-        ];
-    });
+    readonly formSections = computed<FormSectionStatus[]>(() =>
+        this.editorMode.getFormSections({ isPlagiarismValid: this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false }),
+    );
+
+    protected readonly formType = computed(() => getExerciseFormType(this.exerciseState.exercise(), this.isImport()));
 
     get editType(): EditType {
         if (this.isImport()) {
