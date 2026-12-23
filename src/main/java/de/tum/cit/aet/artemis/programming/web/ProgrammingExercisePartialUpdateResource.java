@@ -122,9 +122,9 @@ public class ProgrammingExercisePartialUpdateResource {
     @AllowedScopes(AgentScope.PROGRAMMING_DRAFT)
     @FeatureToggle(Feature.ProgrammingExercises)
     @Operation(summary = "Change the dates of a programming exercise", description = """
-            Replaces the timeline of a programming exercise: releaseDate, startDate, dueDate, assessmentType, assessmentDueDate, \
+            Replaces the timeline of a programming exercise: releaseDate, startDate, dueDate, assessmentDueDate, \
             exampleSolutionPublicationDate and buildAndTestStudentSubmissionsAfterDueDate. One of these fields that is missing from the request is cleared, \
-            so read the exercise first and send the current value of every field that must stay. allowComplaintsForAutomaticAssessments, \
+            so read the exercise first and send the current value of every field that must stay. assessmentType, allowComplaintsForAutomaticAssessments, \
             showTestNamesToStudents and releaseTestsWithExampleSolution are optional and keep their stored value when missing. A request with an agent token can change only an \
             exercise that students cannot see yet and that has no student participations, and releaseDate must stay in the future. \
             The exercise becomes visible automatically at releaseDate, so the instructor must review it before that date \
