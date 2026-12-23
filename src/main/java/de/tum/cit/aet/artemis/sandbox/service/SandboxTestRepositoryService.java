@@ -234,7 +234,7 @@ public class SandboxTestRepositoryService {
         }
         boolean atHead = pushWithLease(exercise, repository, commitHash, branch, checkedOutHead);
         // A retry can resume at a different head. The accepted push and actor are known here, before processing.
-        testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.SANDBOX, branch, checkedOutHead, commitHash));
+        testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.SANDBOX, branch, checkedOutHead, commitHash));
         if (!atHead) {
             // Someone pushed on top of the change before its push was confirmed. That push is processed on its own, at the newer head; processing this commit
             // now would build an older state of the tests, e.g. without test cases the newer commit added. The pending entry stays, so a retry resumes the

@@ -491,7 +491,7 @@ class GenerationPersistenceServiceTest {
 
         var testsSubmission = new ProgrammingSubmission();
         testsSubmission.setId(83L);
-        when(testPushService.record(any())).thenReturn(41L);
+        when(testPushService.recordPush(any())).thenReturn(41L);
         when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(1L, "hash-tests")).thenReturn(testsSubmission);
         GenerationPersistenceService.PersistResult persistResult = service.persist(exercise, user, outcome, "old statement", null, "job-1", () -> true);
 

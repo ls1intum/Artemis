@@ -177,7 +177,7 @@ public class LocalVCPushProcessingService {
     public void processAcceptedPush(ReceiveCommand command, Repository repository, User user, Optional<ProgrammingExercise> exercise,
             Optional<ProgrammingExerciseParticipation> participation) {
         String commit = command.getNewId().name();
-        processNewPush(commit, repository, user, exercise, participation, Optional.empty(), commit, command);
+        processNewPush(new PushRevision(commit, commit, command), repository, user, exercise, participation, Optional.empty());
     }
 
     /**
@@ -197,13 +197,17 @@ public class LocalVCPushProcessingService {
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
             Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash) {
-        processNewPush(commitHash, repository, user, cachedExercise, cachedParticipation, vcsAccessLog, triggeringCommitHash, null);
+        processNewPush(new PushRevision(commitHash, triggeringCommitHash, null), repository, user, cachedExercise, cachedParticipation, vcsAccessLog);
     }
 
-    private void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
-            Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash,
-            @Nullable ReceiveCommand command) {
+    // The editor creates a specific commit but asks to build the latest revision. Only a Git push supplies both branch tips.
+    private record PushRevision(@Nullable String buildHash, @Nullable String createdHash, @Nullable ReceiveCommand command) {
+    }
+
+    private void processNewPush(PushRevision revision, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
+            Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog) {
         long timeNanoStart = System.nanoTime();
+        String commitHash = revision.buildHash();
 
         Path repositoryFolderPath = repository.getDirectory().toPath();
 
@@ -230,10 +234,8 @@ public class LocalVCPushProcessingService {
         }
 
         try {
-            Long pushId = repositoryType == RepositoryType.TESTS && triggeringCommitHash != null
-                    ? recordTestsChange(exercise, repository, user, triggeringCommitHash, command, commitHash == null)
-                    : null;
-            createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, triggeringCommitHash);
+            Long pushId = repositoryType == RepositoryType.TESTS && revision.createdHash() != null ? recordTestsChange(exercise, repository, user, revision) : null;
+            createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, revision.createdHash());
 
             if (repositoryType.equals(RepositoryType.TESTS)) {
                 processNewPushToTestOrAuxRepository(exercise, commitHash, (SolutionProgrammingExerciseParticipation) participation, repositoryType, pushId);
@@ -322,16 +324,18 @@ public class LocalVCPushProcessingService {
         });
     }
 
-    private @Nullable Long recordTestsChange(ProgrammingExercise exercise, Repository repository, User user, String hash, @Nullable ReceiveCommand command, boolean editor) {
+    private @Nullable Long recordTestsChange(ProgrammingExercise exercise, Repository repository, User user, PushRevision revision) {
         try {
             String branch = repository.getBranch();
+            String hash = revision.createdHash();
+            ReceiveCommand command = revision.command();
             if (command != null && !command.getRefName().equals("refs/heads/" + branch)) {
                 return null;
             }
             if (command != null) {
-                return testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.GIT, branch, command.getOldId().name(), hash));
+                return testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.GIT, branch, command.getOldId().name(), hash));
             }
-            return editor ? testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, branch, hash)
+            return revision.buildHash() == null ? testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, branch, hash)
                     : testPushService.sandboxPush(exercise.getId(), hash);
         }
         catch (IOException ex) {

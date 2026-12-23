@@ -77,7 +77,7 @@ public class TestRepositoryPushService {
                     }
                 }
             }
-            return record(new TestRepositoryPush(exercise, user, origin, branch, null, hash));
+            return recordPush(new TestRepositoryPush(exercise, user, origin, branch, null, hash));
         }
         catch (IOException | RuntimeException ex) {
             log.warn("Could not verify a tests repository update for exercise {}", exercise.getId(), ex);
@@ -110,7 +110,7 @@ public class TestRepositoryPushService {
      * @return the saved or resumed push id, or null if recording failed
      */
     @Nullable
-    public Long record(TestRepositoryPush push) {
+    public Long recordPush(TestRepositoryPush push) {
         try {
             // The sandbox serializes processing per exercise and may resume the same generated commit after a failed dispatch.
             // Git resets, in contrast, are separate accepted pushes even if their target revision repeats.

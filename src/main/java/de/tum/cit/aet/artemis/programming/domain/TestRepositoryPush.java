@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.programming.domain;
 
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
 import jakarta.persistence.Column;
@@ -72,7 +73,7 @@ public class TestRepositoryPush extends DomainObject {
         this.exercise = exercise;
         this.actor = actor;
         this.origin = origin;
-        this.acceptedAt = ZonedDateTime.now();
+        this.acceptedAt = ZonedDateTime.now(ZoneOffset.UTC);
         this.branch = branch;
         this.previousSha = previousSha;
         this.newSha = newSha;

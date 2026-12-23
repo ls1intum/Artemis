@@ -62,10 +62,10 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
         String a = "a".repeat(40);
         String b = "b".repeat(40);
         var first = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.EDITOR, "main", null, a);
-        testPushService.record(first);
-        testPushService.record(first);
-        testPushService.record(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.GIT, "main", a, b));
-        testPushService.record(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.REVERT, "main", b, a));
+        testPushService.recordPush(first);
+        testPushService.recordPush(first);
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.GIT, "main", a, b));
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.REVERT, "main", b, a));
 
         var page = request.get(historyUrl() + "?size=2", HttpStatus.OK, TestRepositoryPushPageDTO.class);
         assertThat(page.entries()).extracting(entry -> entry.newSha()).containsExactly(a, b);
@@ -76,9 +76,9 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
         assertThat(last.entries()).singleElement().satisfies(entry -> assertThat(entry.id()).isEqualTo(first.getId()));
         assertThat(last.nextBeforeId()).isNull();
         var sandbox = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.SANDBOX, "main", null, b);
-        var sandboxId = testPushService.record(sandbox);
+        var sandboxId = testPushService.recordPush(sandbox);
         assertThat(sandboxId).isNotNull();
-        assertThat(testPushService.record(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.SANDBOX, "main", null, b))).isEqualTo(sandboxId);
+        assertThat(testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.SANDBOX, "main", null, b))).isEqualTo(sandboxId);
         assertThat(testPushService.history(programmingExercise.getId(), null, 20).entries()).hasSize(4);
         request.get(historyUrl() + "?size=51", HttpStatus.BAD_REQUEST, TestRepositoryPushPageDTO.class);
         request.get(historyUrl() + "?beforeId=0", HttpStatus.BAD_REQUEST, TestRepositoryPushPageDTO.class);

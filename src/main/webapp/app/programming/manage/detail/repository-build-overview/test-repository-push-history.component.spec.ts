@@ -128,9 +128,10 @@ describe('TestRepositoryPushHistoryComponent', () => {
     it('recovers from errors and displays an empty response', async () => {
         history.mockReturnValueOnce(throwError(() => new Error())).mockReturnValueOnce(of({}));
         await click('toggle-tests-history');
-        expect(text()).toContain('error');
+        const status = fixture.nativeElement.querySelector('output') as HTMLOutputElement;
+        expect(status?.textContent).toContain('error');
         await click('refresh-tests-history');
-        expect(text()).toContain('empty');
+        expect(status?.textContent).toContain('empty');
         expect(text()).not.toContain('error');
     });
 

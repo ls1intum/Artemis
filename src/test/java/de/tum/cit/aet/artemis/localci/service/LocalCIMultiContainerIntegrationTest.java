@@ -323,7 +323,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         localVCLocalCITestService.commitFile(templateRepository.workingCopyPath(), templateRepository.workingCopy());
         templateRepository.workingCopy().push().call();
 
-        testPushService.record(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.SANDBOX, "main", null, testsCommitHash));
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.SANDBOX, "main", null, testsCommitHash));
         localVCPushProcessingService.processNewPush(testsCommitHash, testsRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities(),
                 Optional.empty(), Optional.empty());
 
@@ -377,7 +377,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
     void skippedBuildHasARequestedRevisionEvenWithoutAJob() {
-        var pushId = testPushService.record(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
         var requestId = testPushService.request(new TestPushBuildContext(pushId, null), RepositoryType.SOLUTION, 0, "2".repeat(40));
         testPushService.dispatched(requestId, Dispatch.SKIPPED);
 
@@ -405,7 +405,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     private TestPushBuildContext linkTestsJob(BuildJob job, TestRepositoryPush.Origin origin) {
-        var pushId = testPushService.record(new TestRepositoryPush(programmingExercise, null, origin, "main", null, testsCommitHash));
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, origin, "main", null, testsCommitHash));
         var context = new TestPushBuildContext(pushId, null);
         testPushService.link(testPushService.request(context, RepositoryType.SOLUTION, 0, job.getCommitHash()), job);
         return context;
@@ -417,7 +417,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         solutionRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, solutionRepositorySlug);
         localVCLocalCITestService.commitFile(solutionRepository.workingCopyPath(), solutionRepository.workingCopy());
         solutionRepository.workingCopy().push().call();
-        var pushId = testPushService.record(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
         assertThat(pushId).isNotNull();
         var queue = distributedDataAccessService.getDistributedBuildJobQueue();
         sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();

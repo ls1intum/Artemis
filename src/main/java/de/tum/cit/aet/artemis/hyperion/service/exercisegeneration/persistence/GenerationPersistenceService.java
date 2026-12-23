@@ -268,7 +268,7 @@ public class GenerationPersistenceService {
                 if (commitHash != null) {
                     committed.add(repositoryType);
                     if (repositoryType == RepositoryType.TESTS) {
-                        Long pushId = testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, repositoryBranch,
+                        Long pushId = testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, repositoryBranch,
                                 prePersistHashes.get(RepositoryType.TESTS), commitHash));
                         testsBuildSignal = testsBuildSignal.withPush(commitHash, pushId);
                     }
@@ -597,10 +597,19 @@ public class GenerationPersistenceService {
     }
 
     Long recordRevertedTests(ProgrammingExercise exercise, User user, String branch, String from, String to) {
-        return testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.REVERT, branch, from, to));
+        return testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.REVERT, branch, from, to));
     }
 
     private record Compensation(boolean fullyReverted, Long testsPushId) {
+    }
+
+    private static boolean canRevertGeneratedCommit(ProgrammingExercise exercise, RepositoryType repositoryType, String postHash, String currentHash) {
+        if (postHash != null && postHash.equals(currentHash)) {
+            return true;
+        }
+        log.error("Refusing to compensate the {} repository of exercise {}: expected Hyperion's committed HEAD {}, found {}", repositoryType, exercise.getId(), postHash,
+                currentHash);
+        return false;
     }
 
     private Compensation compensate(ProgrammingExercise exercise, User user, String repositoryBranch, List<RepositoryType> committed, Map<RepositoryType, String> prePersistHashes,
@@ -629,16 +638,8 @@ public class GenerationPersistenceService {
                 if (preHash.equals(currentHash)) {
                     continue;
                 }
-                if (postHash == null || currentHash == null) {
+                if (!canRevertGeneratedCommit(exercise, repositoryType, postHash, currentHash)) {
                     fullyReverted = false;
-                    log.error("Refusing to compensate the {} repository of exercise {}: missing current HEAD ({}) or Hyperion's committed HEAD ({})", repositoryType,
-                            exercise.getId(), currentHash, postHash);
-                    continue;
-                }
-                if (!postHash.equals(currentHash)) {
-                    fullyReverted = false;
-                    log.error("Refusing to compensate the {} repository of exercise {}: current HEAD {} differs from Hyperion's committed HEAD {}", repositoryType,
-                            exercise.getId(), currentHash, postHash);
                     continue;
                 }
                 gitService.resetToCommitAndForcePush(repository, preHash, postHash, repositoryBranch);
@@ -710,7 +711,7 @@ public class GenerationPersistenceService {
         catch (Exception e) {
             CommitReconciliation reconciliation = CommitReconciliation.NOT_AMBIGUOUS;
             if (repository != null) {
-                reconciliation = reconcileAmbiguousCommitFailure(exercise, user, repositoryType, uri, repository, repositoryBranch, prePersistHead, e);
+                reconciliation = reconcileAmbiguousCommitFailure(exercise, user, repositoryType, repository, repositoryBranch, prePersistHead, e);
                 try {
                     gitService.resetToOriginHead(repository);
                 }
@@ -762,8 +763,8 @@ public class GenerationPersistenceService {
         static final CommitReconciliation NOT_AMBIGUOUS = new CommitReconciliation(false, null);
     }
 
-    private CommitReconciliation reconcileAmbiguousCommitFailure(ProgrammingExercise exercise, User user, RepositoryType repositoryType, LocalVCRepositoryUri uri,
-            Repository repository, String repositoryBranch, String prePersistHead, Exception commitFailure) {
+    private CommitReconciliation reconcileAmbiguousCommitFailure(ProgrammingExercise exercise, User user, RepositoryType repositoryType, Repository repository,
+            String repositoryBranch, String prePersistHead, Exception commitFailure) {
         if (prePersistHead == null) {
             return CommitReconciliation.NOT_AMBIGUOUS;
         }
@@ -773,7 +774,7 @@ public class GenerationPersistenceService {
             if (localHead == null || prePersistHead.equals(localHead)) {
                 return CommitReconciliation.NOT_AMBIGUOUS;
             }
-            String remoteHead = gitService.getLastCommitHash(uri, repositoryBranch);
+            String remoteHead = gitService.getLastCommitHash(exercise.getRepositoryURI(repositoryType), repositoryBranch);
             if (!localHead.equals(remoteHead)) {
                 if (!prePersistHead.equals(remoteHead)) {
                     IllegalStateException ambiguousFailure = new IllegalStateException("The remote branch advanced after the failed Hyperion commit; manual review is required");
@@ -785,7 +786,7 @@ public class GenerationPersistenceService {
                 return CommitReconciliation.NOT_AMBIGUOUS;
             }
             if (repositoryType == RepositoryType.TESTS) {
-                testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, repositoryBranch, prePersistHead, localHead));
+                testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, repositoryBranch, prePersistHead, localHead));
             }
             gitService.resetToCommitAndForcePush(repository, prePersistHead, localHead, repositoryBranch);
             if (repositoryType == RepositoryType.TESTS) {

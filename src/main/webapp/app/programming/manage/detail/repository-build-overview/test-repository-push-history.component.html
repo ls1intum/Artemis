@@ -73,7 +73,7 @@
             </li>
         }
     </ol>
-    <div role="status" class="mt-2">
+    <output class="mt-2 block">
         @if (loading()) {
             {{ prefix + 'loading' | artemisTranslate }}
         } @else if (failed()) {
@@ -81,7 +81,7 @@
         } @else if (!entries().length) {
             {{ prefix + 'empty' | artemisTranslate }}
         }
-    </div>
+    </output>
     @if (nextBeforeId(); as cursor) {
         <button type="button" tumAetUiButton severity="secondary" size="small" data-testid="older-tests-history" [disabled]="loading()" (click)="load(cursor)">
             {{ prefix + 'older' | artemisTranslate }}

@@ -1084,7 +1084,7 @@ class SandboxActivationServiceTest {
         verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
         // The resumed Git head must not be attributed to the sandbox or to the user retrying the operation.
-        verify(testPushService).record(any());
+        verify(testPushService).recordPush(any());
 
         // Once it has completed, a further retry processes nothing.
         activationService.deactivate(exercise, user);
