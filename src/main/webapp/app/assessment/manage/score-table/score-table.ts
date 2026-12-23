@@ -62,7 +62,7 @@ export class ScoreTable {
                     submitted: this.submitted(),
                     snapshot,
                 };
-                return (debounce ? timer(300) : of(0)).pipe(
+                return (debounce ? timer(500) : of(0)).pipe(
                     switchMap(() => fetch(request)),
                     tap((response) => {
                         // Start each result set at its first row. Keep the horizontal position on wide exams.

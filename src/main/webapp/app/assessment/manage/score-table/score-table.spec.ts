@@ -8,7 +8,7 @@ describe('ScoreTable', () => {
         vi.useRealTimers();
     });
 
-    it('cancels the previous page immediately and debounces text and score filters together', () => {
+    it('cancels the previous page immediately and waits 500 ms after the last text or score filter change', () => {
         vi.useFakeTimers();
         const scrollBody = document.createElement('div');
         const rows = scrollBody.appendChild(document.createElement('table'));
@@ -25,6 +25,9 @@ describe('ScoreTable', () => {
         scrollBody.scrollTop = 300;
         scrollBody.scrollLeft = 100;
         table.changePage(2);
+        table.search.set('Mor');
+        table.filter();
+        vi.advanceTimersByTime(499);
         table.search.set('  Morgan ');
         table.filter();
         vi.advanceTimersByTime(200);
@@ -32,7 +35,8 @@ describe('ScoreTable', () => {
         table.maxScore.set(105);
         table.filter();
         old.next({ ...page, page: 2, rows: [101] });
-        vi.advanceTimersByTime(299);
+        vi.advanceTimersByTime(499);
+        expect(fetch).toHaveBeenCalledTimes(2);
         expect(display).toHaveBeenCalledExactlyOnceWith(page);
         expect(table.loading()).toBe(true);
         vi.advanceTimersByTime(1);
