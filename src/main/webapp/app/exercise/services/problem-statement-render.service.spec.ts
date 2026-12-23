@@ -85,21 +85,24 @@ describe('ProblemStatementRenderService', () => {
             const html = callback.mock.calls[0][0];
             expect(html).toContain('data:image/svg+xml');
             expect(html).toContain('data-test-ids="7"');
-            expect(html).toContain('<path');
+            expect(html).not.toMatch(/<svg|<path/);
             expect(html).not.toMatch(/script|onload|bad\(/);
         }
     });
 
-    it('preserves PlantUML lifelines without allowing arbitrary styles or paint servers', () => {
+    it('keeps a diagram image and its labels while discarding inline SVG and arbitrary styles', () => {
         const callback = vi.fn();
+        const diagram = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg"><line stroke="green" stroke-dasharray="5,5"/></svg>');
         service.render('diagram').subscribe(callback);
         http.expectOne(endpoint).flush({
             mathMode: 'SERVER_SVG',
-            html: '<div class="artemis-problem-statement"><svg><line style="stroke:#181818;stroke-width:0.5;stroke-dasharray:5,5;position:fixed;fill:url(https://example.org)"/></svg></div>',
+            html: `<div class="artemis-problem-statement"><img alt="Class A" src="${diagram}" style="position:fixed" onload="bad()"><svg><line stroke="red"/></svg></div>`,
         });
-        expect(callback.mock.calls[0][0]).toMatch(/stroke="(#181818|rgb\(24, 24, 24\))"/);
-        expect(callback.mock.calls[0][0]).toMatch(/stroke-dasharray="5, *5"/);
-        expect(callback.mock.calls[0][0]).not.toMatch(/fixed|url|style=/);
+        const html = callback.mock.calls[0][0];
+        expect(html).toContain(diagram);
+        expect(html).toContain('alt="Class A"');
+        expect(html).toContain('referrerpolicy="no-referrer"');
+        expect(html).not.toMatch(/<svg|<line|fixed|onload|style=/);
     });
 
     it('keeps a disabled exam pinned when an administrator enables rendering during a reload', () => {
