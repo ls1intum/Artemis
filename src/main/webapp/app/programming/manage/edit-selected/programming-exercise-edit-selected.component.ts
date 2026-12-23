@@ -3,6 +3,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -70,6 +71,11 @@ export class ProgrammingExerciseEditSelectedComponent {
                 untracked(() => {
                     this.notificationText = undefined;
                     this.newProgrammingExercise = new ProgrammingExercise(undefined, undefined);
+                    // The timeline only sets its default when it is created, which happens before the dialog opens.
+                    this.newProgrammingExercise.assessmentType = AssessmentType.AUTOMATIC;
+                    // Without a value until the user changes them: the dialog cannot show the stored values, so the server keeps an option that was not changed.
+                    this.newProgrammingExercise.showTestNamesToStudents = undefined;
+                    this.newProgrammingExercise.releaseTestsWithExampleSolution = undefined;
                     this.savedExercises = 0;
                     this.failedExercises.set([]);
                     this.failureOccurred.set(false);
@@ -119,6 +125,11 @@ export class ProgrammingExerciseEditSelectedComponent {
         programmingExercise.assessmentType = this.newProgrammingExercise.assessmentType;
         programmingExercise.assessmentDueDate = this.newProgrammingExercise.assessmentDueDate;
         programmingExercise.exampleSolutionPublicationDate = this.newProgrammingExercise.exampleSolutionPublicationDate;
+        programmingExercise.showTestNamesToStudents = this.newProgrammingExercise.showTestNamesToStudents;
+        programmingExercise.releaseTestsWithExampleSolution = this.newProgrammingExercise.releaseTestsWithExampleSolution;
+        // The dialog does not show the complaint option and the selected exercises do not contain its stored value, so the server has to keep it.
+        // Manual assessment switches it off, as in the exercise form.
+        programmingExercise.allowComplaintsForAutomaticAssessments = this.newProgrammingExercise.assessmentType === AssessmentType.SEMI_AUTOMATIC ? false : undefined;
         return programmingExercise;
     }
 
