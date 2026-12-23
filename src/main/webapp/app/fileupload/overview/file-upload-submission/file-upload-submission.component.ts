@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { UpperCasePipe } from '@angular/common';
-import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
@@ -22,9 +21,9 @@ import { FileUploadParticipation, FileUploadSubmission } from 'app/fileupload/sh
 import { getExerciseDueDate, hasExerciseDueDatePassed } from 'app/exercise/util/exercise.utils';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { AccountService } from 'app/core/auth/account.service';
-import { getFirstResultWithComplaint, getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
+import { getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { getManualUnreferencedFeedback } from 'app/exercise/result/result.utils';
-import { buildFeedbackTextForReview, checkSubsequentFeedbackInAssessment } from 'app/assessment/shared/entities/feedback.model';
+import { checkSubsequentFeedbackInAssessment } from 'app/assessment/shared/entities/feedback.model';
 import { onError } from 'app/foundation/util/global.utils';
 import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
@@ -32,32 +31,38 @@ import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ExerciseActionButtonComponent } from 'app/shared-ui/components/buttons/exercise-action-button/exercise-action-button.component';
-import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
-import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
+import { GeneralFeedbackComponent } from 'app/exercise/general-feedback/general-feedback.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { FileService } from 'app/foundation/service/file.service';
-import { firstValueFrom, map } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, catchError, filter, firstValueFrom, map, skip, startWith, switchMap, take } from 'rxjs';
+import { AssessmentSubmissionPanelComponent } from 'app/assessment/manage/assessment-submission-panel/assessment-submission-panel.component';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
 @Component({
     selector: 'jhi-file-upload-submission',
     templateUrl: './file-upload-submission.component.html',
+    styleUrl: './file-upload-submission.component.css',
+    // The page gives its panel no padding, so the component adds it, unless the assessed submission panel fills the panel to
+    // its edges; an exam summary has its own frame.
+    host: { class: 'block', '[class.file-upload-submission--fill]': 'showsAssessedSubmission()', '[class.p-2]': '!displayedInExamSummary() && !showsAssessedSubmission()' },
     imports: [
         ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         TumAetUiTagComponent,
         TranslateDirective,
         ExerciseActionButtonComponent,
-        UnifiedFeedbackComponent,
+        GeneralFeedbackComponent,
         RatingComponent,
-        ComplaintsStudentViewComponent,
         FaIconComponent,
         UpperCasePipe,
         ArtemisTranslatePipe,
         ArtemisTimeAgoPipe,
         MarkdownDirective,
+        NgTemplateOutlet,
+        AssessmentSubmissionPanelComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -69,7 +74,6 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
     private participationWebsocketService = inject(ParticipationWebsocketService);
     private accountService = inject(AccountService);
 
-    readonly buildFeedbackTextForReview = buildFeedbackTextForReview;
     readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
     readonly viewingPurpose = input<EditorViewingPurpose>('owner');
@@ -86,10 +90,10 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
     fileUploadExercise = signal<FileUploadExercise | undefined>(undefined);
     participation = signal<StudentParticipation | undefined>(undefined);
     result = signal<Result | undefined>(undefined);
+    readonly displayedResult = this.result.asReadonly();
     submissionFile = signal<File | undefined>(undefined);
 
     // Derived state via computed signals
-    resultWithComplaint = computed(() => getFirstResultWithComplaint(this.submission()));
     course = computed(() => getCourseFromExercise(this.fileUploadExercise()));
     examMode = computed(() => !!this.fileUploadExercise()?.exerciseGroup);
 
@@ -98,14 +102,15 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
         return filePath ? (filePath.split('/').pop() ?? '') : '';
     });
 
+    /**
+     * Whether the assessed submission panel is shown, which then fills the panel of the exercise page. A completed assessment
+     * without any feedback (e.g. 0 points) is framed too, so it does not look unassessed.
+     */
+    readonly showsAssessedSubmission = computed(() => !!this.result()?.completionDate || !!this.result()?.feedbacks?.length);
+
     submittedFileExtension = computed(() => {
         const fileName = this.submittedFileName();
         return fileName ? (fileName.split('.').pop() ?? '') : '';
-    });
-
-    isAfterAssessmentDueDate = computed(() => {
-        const exercise = this.fileUploadExercise();
-        return !exercise?.assessmentDueDate || dayjs().isAfter(exercise.assessmentDueDate);
     });
 
     isLate = computed(() => {
@@ -130,6 +135,8 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
 
     isOwnerOfParticipation = signal(false);
     isSaving = signal(false);
+    /** {@link isSaving} without the delay of toObservable, in which a pending request could still be answered. */
+    private readonly isSaving$ = new BehaviorSubject(false);
 
     // Converted Getters to Computed
     unreferencedFeedback = computed(() => {
@@ -163,12 +170,19 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
                 // Check direct input ID (signal) or route ID (signal)
                 const pId = this.participationId() ?? this.routeParticipationId();
                 if (pId && !Number.isNaN(pId)) {
-                    const sub = this.fileUploadSubmissionService.getDataForFileUploadEditor(pId, this.viewingPurpose()).subscribe({
-                        next: (submission: FileUploadSubmission) => {
-                            this.handleDataLoad(submission);
-                        },
-                        error: (error: HttpErrorResponse) => onError(this.alertService, error),
-                    });
+                    const viewingPurpose = this.viewingPurpose();
+                    const sub = this.newResults(pId, viewingPurpose)
+                        .pipe(
+                            startWith(undefined),
+                            // A request answered during an upload could bring back the replaced file, so it waits for the upload or is repeated after it
+                            switchMap(() =>
+                                this.isSaving$.pipe(
+                                    switchMap((isSaving) => (isSaving ? EMPTY : this.loadData(pId, viewingPurpose))),
+                                    take(1),
+                                ),
+                            ),
+                        )
+                        .subscribe((submission) => this.handleDataLoad(submission));
                     onCleanup(() => sub.unsubscribe());
                 } else if (pId && Number.isNaN(pId)) {
                     // Should be handled better, but alert is side effect
@@ -176,6 +190,32 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
                 }
             }
         });
+    }
+
+    private loadData(participationId: number, viewingPurpose: EditorViewingPurpose): Observable<FileUploadSubmission> {
+        return this.fileUploadSubmissionService.getDataForFileUploadEditor(participationId, viewingPurpose).pipe(
+            // Handled per request, so that a failed one does not end the updates
+            catchError((error: HttpErrorResponse) => {
+                onError(this.alertService, error);
+                return EMPTY;
+            }),
+        );
+    }
+
+    /**
+     * Emits when an assessment of the participation is published or overridden while the page is open. It only announces the result:
+     * the websocket message lacks the linked grading instructions, so the page loads its data again instead of showing the message.
+     */
+    private newResults(participationId: number, viewingPurpose: EditorViewingPurpose): Observable<Result | undefined> {
+        if (viewingPurpose !== 'owner') {
+            // The results are only sent to the participants themselves
+            return EMPTY;
+        }
+        return this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, true).pipe(
+            // The first value is the latest result known when subscribing, which the initial request returns as well
+            skip(1),
+            filter((result) => !!result),
+        );
     }
 
     private handleDataLoad(submission: FileUploadSubmission) {
@@ -266,6 +306,7 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
             return;
         }
         this.isSaving.set(true);
+        this.isSaving$.next(true);
 
         try {
             const newSubmission = await firstValueFrom(this.fileUploadSubmissionService.update(submission, currentExercise.id, file));
@@ -313,6 +354,7 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
             this.submissionFile.set(undefined);
         } finally {
             this.isSaving.set(false);
+            this.isSaving$.next(false);
         }
     }
 
