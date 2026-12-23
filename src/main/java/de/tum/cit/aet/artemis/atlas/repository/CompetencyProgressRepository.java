@@ -64,24 +64,42 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
     /**
      * Write one bounded batch without merging detached users. Check the version read before loading the
      * inputs so a late calculation cannot overwrite a concurrent refresh. Return the keys to recompute.
+     *
+     * @param competencyId competency being refreshed
+     * @param previous     progress read before calculating this batch, keyed by learner id
+     * @param calculated   new values keyed by learner id
+     * @return learner ids whose progress changed concurrently
      */
     @Transactional
     default Set<Long> saveProgressBatch(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
         Set<Long> conflicts = new HashSet<>();
+        Set<Long> unchanged = new HashSet<>();
         Instant now = Instant.now();
         calculated.forEach((userId, value) -> {
             var before = previous.get(userId);
             // Repetition recommendations use this timestamp. Preserve it when recalculation changed nothing.
             if (before != null && value.getProgress().equals(before.progress()) && value.getConfidence().equals(before.confidence())
                     && value.getConfidenceReason() == before.confidenceReason()) {
+                unchanged.add(userId);
                 return;
             }
             int changed = before == null ? insertProgress(competencyId, userId, value.getProgress(), value.getConfidence(), value.getConfidenceReason(), now)
-                    : updateProgressAndConfidence(competencyId, userId, value.getProgress(), value.getConfidence(), value.getConfidenceReason(), now, before.modified());
+                    : updateProgressAndConfidence(competencyId, userId, value.getProgress(), value.getConfidence(), value.getConfidenceReason(), now, before.modified(),
+                            before.progress(), before.confidence(), before.confidenceReason());
             if (changed == 0) {
                 conflicts.add(userId);
             }
         });
+        // A completion followed by an undo can look unchanged even though another refresh wrote in between.
+        // Recheck all skipped rows in one read and reconcile any changed or missing snapshots.
+        if (!unchanged.isEmpty()) {
+            for (var current : findProgressForRefresh(competencyId, unchanged)) {
+                if (current.equals(previous.get(current.userId()))) {
+                    unchanged.remove(current.userId());
+                }
+            }
+            conflicts.addAll(unchanged);
+        }
         return conflicts;
     }
 
@@ -102,10 +120,14 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             SET cp.progress = :progress, cp.confidence = :confidence, cp.confidenceReason = :reason, cp.lastModifiedDate = :now
             WHERE cp.competency.id = :competencyId AND cp.user.id = :userId
                 AND cp.lastModifiedDate IS NOT DISTINCT FROM :previousDate
+                AND cp.progress IS NOT DISTINCT FROM :previousProgress
+                AND cp.confidence IS NOT DISTINCT FROM :previousConfidence
+                AND cp.confidenceReason = :previousReason
             """)
     int updateProgressAndConfidence(@Param("competencyId") long competencyId, @Param("userId") long userId, @Param("progress") Double progress,
             @Param("confidence") Double confidence, @Param("reason") CompetencyProgressConfidenceReason reason, @Param("now") Instant now,
-            @Param("previousDate") Instant previousDate);
+            @Param("previousDate") Instant previousDate, @Param("previousProgress") Double previousProgress, @Param("previousConfidence") Double previousConfidence,
+            @Param("previousReason") CompetencyProgressConfidenceReason previousReason);
 
     @Query("""
             SELECT cp

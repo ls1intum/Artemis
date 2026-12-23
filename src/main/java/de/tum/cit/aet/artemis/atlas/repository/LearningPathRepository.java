@@ -31,7 +31,12 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface LearningPathRepository extends ArtemisJpaRepository<LearningPath, Long> {
 
-    /** Count both competencies and prerequisites. An unattempted competency still contributes to the denominator. */
+    /**
+     * Count both competencies and prerequisites. An unattempted competency still contributes to the denominator.
+     *
+     * @param courseId course containing the affected competencies
+     * @param userIds  learners whose paths need updating
+     */
     @Transactional
     @Modifying
     @Query("""
@@ -58,13 +63,6 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
 
     default LearningPath findWithEagerUserByIdElseThrow(long learningPathId) {
         return getValueElseThrow(findWithEagerUserById(learningPathId), learningPathId);
-    }
-
-    @EntityGraph(type = LOAD, attributePaths = { "course" })
-    Optional<LearningPath> findWithEagerCourseById(long learningPathId);
-
-    default LearningPath findWithEagerCourseByIdElseThrow(long learningPathId) {
-        return getValueElseThrow(findWithEagerCourseById(learningPathId), learningPathId);
     }
 
     @EntityGraph(type = LOAD, attributePaths = { "user", "course" })

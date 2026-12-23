@@ -191,7 +191,12 @@ public class LearningPathService {
         return new SearchResultPageDTO<>(contentDTOs, learningPathPage.getTotalPages());
     }
 
-    /** Refresh each affected path once after all competency changes for the course have been persisted. */
+    /**
+     * Refresh each affected path once after all competency changes for the course have been persisted.
+     *
+     * @param courseId course containing the affected competencies
+     * @param userIds  learners whose paths need updating
+     */
     public void updateLearningPathProgress(long courseId, Set<Long> userIds) {
         if (!userIds.isEmpty()) {
             learningPathRepository.refreshProgress(courseId, userIds);

@@ -47,12 +47,17 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * Rank eligible attempts in scheduler order, filtering out unrated work first when {@code ratedOnly} is set.
      * Use separate indexed paths for the student's own participations and their teams. Individual practice
      * participations on team exercises do not count. Keep separate rows for different teams.
+     *
+     * @param exerciseIds exercises to include
+     * @param studentId   student whose individual and team results are considered
+     * @param ratedOnly   whether to restrict the ranking to rated results
+     * @return the latest eligible score per exercise and team
      */
     @Query("""
             SELECT ranked.exerciseId, ranked.score
             FROM (
                 SELECT e.id AS exerciseId, r.score AS score,
-                    ROW_NUMBER() OVER (PARTITION BY e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS positionInHistory
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
                 FROM (
                     SELECT p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
                     FROM StudentParticipation p
@@ -77,6 +82,9 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     /**
      * Find students affected by a competency link. An eligible result suffices, including unrated practice on
      * individual exercises. Expand team results to current members without loading the user entities.
+     *
+     * @param exerciseId exercise whose competency links changed
+     * @return ids of students with qualifying individual or team results
      */
     @Query("""
             SELECT DISTINCT COALESCE(p.student.id, teammate.id)

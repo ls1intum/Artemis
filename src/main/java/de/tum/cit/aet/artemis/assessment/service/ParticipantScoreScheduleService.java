@@ -424,7 +424,7 @@ public class ParticipantScoreScheduleService {
                     scoreParticipant = teamRepository.findWithStudentsByIdElseThrow(team.getId());
                 }
                 Participant finalScoreParticipant = scoreParticipant;
-                competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectSync(score.getExercise(), finalScoreParticipant.getParticipants()));
+                competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectSync(score.getExercise(), finalScoreParticipant.getParticipants(), resultIdToBeDeleted));
             }
             catch (Exception e) {
                 log.error("Exception while processing participant score for exercise {} and participant {} for participant scores:", exerciseId, participantId, e);

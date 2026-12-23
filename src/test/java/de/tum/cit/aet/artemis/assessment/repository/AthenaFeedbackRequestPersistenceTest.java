@@ -462,7 +462,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
         assertThat(ownGrades).extracting(CourseGradeScoreDTO::score).containsExactly(score);
         assertThat(overview).extracting(CourseGradeScoreDTO::score).containsExactly(score);
         // Mastery must select the same eligible result even when a newer Athena request exists.
-        var mastery = courseCompetencies.findMasteryResults(Set.of(exercise.getId()), Set.of(studentId));
+        var mastery = courseCompetencies.findMasteryResults(Set.of(exercise.getId()), Set.of(studentId), null);
         assertThat(mastery).singleElement().satisfies(info -> {
             assertThat(info.score()).isEqualTo(score);
             assertThat(info.scoreModified()).isNotNull();

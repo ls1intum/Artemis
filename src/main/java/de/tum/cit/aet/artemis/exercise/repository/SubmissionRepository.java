@@ -588,7 +588,13 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             """)
     boolean existsUnsubmittedExercisesByExamId(@Param("examId") long examId);
 
-    /** Return the manual exercises for which this student or one of their teams has submitted work. */
+    /**
+     * Return the manual exercises for which this student or one of their teams has submitted work.
+     *
+     * @param exerciseIds manual exercises to check
+     * @param userId      student whose individual and team submissions are considered
+     * @return ids of the exercises with submitted work
+     */
     @Query("""
             SELECT p.exercise.id
             FROM StudentParticipation p

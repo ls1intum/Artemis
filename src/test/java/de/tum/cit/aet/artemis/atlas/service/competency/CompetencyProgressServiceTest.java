@@ -1,9 +1,12 @@
 package de.tum.cit.aet.artemis.atlas.service.competency;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -31,6 +34,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
+import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
@@ -98,9 +102,9 @@ class CompetencyProgressServiceTest {
         when(courseCompetencyRepository.findCourseIdById(anyLong())).thenReturn(Optional.of(COURSE_ID));
         when(courseCompetencyRepository.findMasteryExercises(anyLong())).thenReturn(List.of(new MasteryExerciseDTO(1, 10.0, null, false, 1.0, 1)));
 
-        competencyProgressService.refreshForUsers(ids, users);
+        competencyProgressService.refreshForUsers(ids, users, null);
 
-        verify(courseCompetencyRepository, times(6)).findMasteryResults(eq(Set.of(1L)), any());
+        verify(courseCompetencyRepository, times(6)).findMasteryResults(eq(Set.of(1L)), any(), isNull());
         verify(competencyProgressRepository, times(6)).saveProgressBatch(anyLong(), any(), any());
         verify(learningPathService).updateLearningPathProgress(COURSE_ID, users.stream().map(User::getId).collect(Collectors.toSet()));
     }
@@ -113,12 +117,12 @@ class CompetencyProgressServiceTest {
         var users = Set.of(USER_ID);
         when(courseCompetencyRepository.findMasteryExercises(COMPETENCY_ID)).thenReturn(List.of(new MasteryExerciseDTO(1, 3.0, null, true, 0.75, 1),
                 new MasteryExerciseDTO(2, 10.0, null, false, 0.5, 1), new MasteryExerciseDTO(3, 10.0, null, false, 0.5, 1)));
-        when(courseCompetencyRepository.findMasteryResults(Set.of(1L, 2L, 3L), users)).thenReturn(List.of(new MasteryResultDTO(USER_ID, 1, 87.0, audit, modified, completion),
+        when(courseCompetencyRepository.findMasteryResults(Set.of(1L, 2L, 3L), users, null)).thenReturn(List.of(new MasteryResultDTO(USER_ID, 1, 87.0, audit, modified, completion),
                 new MasteryResultDTO(USER_ID, 2, 80.0, null, modified, completion), new MasteryResultDTO(USER_ID, 3, 50.0, null, null, completion)));
         when(courseCompetencyRepository.findMasterySubmissionCounts(Set.of(1L, 2L, 3L), users)).thenReturn(List.of(new MasterySubmissionCountDTO(USER_ID, 1, 4)));
         when(courseCompetencyRepository.findMasteryLectureUnits(COMPETENCY_ID, users)).thenReturn(List.of(new MasteryLectureUnitDTO(USER_ID, 9L, 0.5, true, true)));
 
-        var input = CompetencyMasteryInputs.load(courseCompetencyRepository, COMPETENCY_ID, users).get(USER_ID);
+        var input = CompetencyMasteryInputs.load(courseCompetencyRepository, COMPETENCY_ID, users, null).get(USER_ID);
 
         assertThat(input.exercises()).extracting(info -> info.lastModifiedDate()).containsExactlyInAnyOrder(audit, modified, completion.toInstant());
         assertThat(input.exercises()).filteredOn(info -> info.exerciseId() == 1).singleElement().satisfies(info -> {
@@ -130,17 +134,7 @@ class CompetencyProgressServiceTest {
 
     @Test
     void preservesThePreviousSummationOrderOnlyWhenTheInputsStillAgree() {
-        var time = Instant.parse("2026-01-03T00:00:00Z");
-        var scores = List.of(31.0, 60.0, 99.0, 32.0);
-        var links = IntStream.range(0, 4).mapToObj(i -> new MasteryExerciseDTO(i + 1, 10.0, null, false, 1.0, 1)).toList();
-        var rows = IntStream.range(0, 4).mapToObj(i -> new MasteryResultDTO(USER_ID, i + 1, scores.get(i), time, time, null)).toList();
-        var order = IntStream.range(0, 4).mapToObj(i -> new CompetencyExerciseMasteryCalculationDTO(i + 1, 10.0, null, false, 1.0, scores.get(i), scores.get(i) / 10, time, 1))
-                .toList();
-        var counts = IntStream.range(0, 4).mapToObj(i -> new MasterySubmissionCountDTO(USER_ID, i + 1, 1)).toList();
-        when(courseCompetencyRepository.findById(COMPETENCY_ID)).thenReturn(Optional.of(competency));
-        when(courseCompetencyRepository.findMasteryExercises(COMPETENCY_ID)).thenReturn(links);
-        when(courseCompetencyRepository.findMasteryResults(any(), any())).thenReturn(rows);
-        when(courseCompetencyRepository.findMasterySubmissionCounts(any(), any())).thenReturn(counts);
+        var order = prepareRoundingExample(List.of(31.0, 60.0, 99.0, 32.0), List.of(1.0, 1.0, 1.0, 1.0));
         when(courseCompetencyRepository.findExerciseOrderAtRoundingBoundary(eq(COMPETENCY_ID), any())).thenReturn(new LinkedHashSet<>(order))
                 .thenReturn(new LinkedHashSet<>(List.of(order.getLast(), order.get(1), order.get(2), order.getFirst()))).thenReturn(Set.of());
 
@@ -148,6 +142,47 @@ class CompetencyProgressServiceTest {
         assertThat(competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user).getProgress()).isEqualTo(55);
         assertThat(competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user).getProgress()).isEqualTo(56);
         assertThat(competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user).getProgress()).isBetween(55.0, 56.0);
+    }
+
+    @Test
+    void emptyCompetencyIsMasteredWithNeutralConfidence() {
+        when(courseCompetencyRepository.findById(COMPETENCY_ID)).thenReturn(Optional.of(competency));
+        var result = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
+
+        assertThat(result.getProgress()).isEqualTo(100);
+        assertThat(result.getConfidence()).isEqualTo(1);
+        assertThat(result.getConfidenceReason()).isEqualTo(CompetencyProgressConfidenceReason.NO_REASON);
+        assertThat(CompetencyProgressService.getMastery(result)).isEqualTo(100);
+    }
+
+    @Test
+    void preservesWeightedRoundingWhenUnweightedProgressIsFarFromATie() {
+        var order = prepareRoundingExample(List.of(65.0, 36.0, 92.0), List.of(1.0, 0.5, 0.5));
+        when(courseCompetencyRepository.findExerciseOrderAtRoundingBoundary(eq(COMPETENCY_ID), any())).thenReturn(new LinkedHashSet<>(order))
+                .thenReturn(new LinkedHashSet<>(List.of(order.getLast(), order.getFirst(), order.get(1))));
+
+        // Unweighted progress is 64.333… in either order. The weighted value straddles 64.5.
+        var lower = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
+        assertThat(lower.getProgress()).isEqualTo(64);
+        assertThat(lower.getConfidence()).isEqualTo(1);
+        assertThat(CompetencyProgressService.getMastery(lower)).isEqualTo(64);
+        var higher = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
+        assertThat(higher.getProgress()).isEqualTo(64);
+        assertThat(higher.getConfidence()).isEqualTo(1.25);
+        assertThat(CompetencyProgressService.getMastery(higher)).isEqualTo(80);
+    }
+
+    private List<CompetencyExerciseMasteryCalculationDTO> prepareRoundingExample(List<Double> scores, List<Double> weights) {
+        var time = Instant.parse("2026-01-03T00:00:00Z");
+        var links = IntStream.range(0, scores.size()).mapToObj(i -> new MasteryExerciseDTO(i + 1, 10.0, null, false, weights.get(i), 1)).toList();
+        var rows = IntStream.range(0, scores.size()).mapToObj(i -> new MasteryResultDTO(USER_ID, i + 1, scores.get(i), time, time, null)).toList();
+        var counts = IntStream.range(0, scores.size()).mapToObj(i -> new MasterySubmissionCountDTO(USER_ID, i + 1, 1)).toList();
+        when(courseCompetencyRepository.findById(COMPETENCY_ID)).thenReturn(Optional.of(competency));
+        when(courseCompetencyRepository.findMasteryExercises(COMPETENCY_ID)).thenReturn(links);
+        when(courseCompetencyRepository.findMasteryResults(any(), any(), isNull())).thenReturn(rows);
+        when(courseCompetencyRepository.findMasterySubmissionCounts(any(), any())).thenReturn(counts);
+        return IntStream.range(0, scores.size())
+                .mapToObj(i -> new CompetencyExerciseMasteryCalculationDTO(i + 1, 10.0, null, false, weights.get(i), scores.get(i), scores.get(i) / 10, time, 1)).toList();
     }
 
     private MasteryProgressDTO prior(Instant timestamp) {
@@ -167,20 +202,47 @@ class CompetencyProgressServiceTest {
     }
 
     @Test
+    void isolatesDuplicateInsertWithoutDroppingTheOtherLearner() {
+        var other = new User(USER_ID + 1);
+        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
+        // The batch rolls back. The competing row is gone by the time the single insert is reconciled.
+        when(competencyProgressRepository.saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of()), argThat(values -> values.containsKey(USER_ID))))
+                .thenThrow(new DataIntegrityViolationException("duplicate key"));
+
+        competencyProgressService.refreshForUsers(Set.of(COMPETENCY_ID), List.of(user, other), null);
+
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of()), argThat(values -> values.keySet().equals(Set.of(other.getId()))));
+        verify(competencyProgressRepository).findProgressForRefresh(COMPETENCY_ID, Set.of(USER_ID));
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, Set.of(other.getId()));
+    }
+
+    @Test
+    void propagatesIntegrityFailuresOnExistingProgress() {
+        var previous = prior(Instant.EPOCH);
+        var failure = new DataIntegrityViolationException("failed update");
+        when(courseCompetencyRepository.findById(COMPETENCY_ID)).thenReturn(Optional.of(competency));
+        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, Set.of(USER_ID))).thenReturn(List.of(previous));
+        when(competencyProgressRepository.saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, previous)), any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user)).isSameAs(failure);
+        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), any());
+    }
+
+    @Test
     void shouldReconcileConcurrentProgressCreationWithoutDroppingTheUpdate() {
         var winner = prior(Instant.now());
         when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, Set.of(USER_ID))).thenReturn(List.of()).thenReturn(List.of(winner));
         when(competencyProgressRepository.saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of()), any())).thenThrow(new DataIntegrityViolationException("duplicate key"));
         when(courseCompetencyRepository.findMasteryExercises(COMPETENCY_ID)).thenReturn(List.of(new MasteryExerciseDTO(1, 10.0, null, false, 1.0, 1)));
         var newer = new MasteryResultDTO(USER_ID, 1, 80, null, Instant.now(), null);
-        when(courseCompetencyRepository.findMasteryResults(Set.of(1L), Set.of(USER_ID))).thenReturn(List.of()).thenReturn(List.of(newer));
+        when(courseCompetencyRepository.findMasteryResults(Set.of(1L), Set.of(USER_ID), null)).thenReturn(List.of()).thenReturn(List.of(newer));
 
         when(courseCompetencyRepository.findById(COMPETENCY_ID)).thenReturn(Optional.of(competency));
         var result = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
 
         assertThat(result.getProgress()).isEqualTo(80.0);
         verify(competencyProgressRepository).saveProgressBatch(COMPETENCY_ID, Map.of(USER_ID, winner), Map.of(USER_ID, result));
-        verify(courseCompetencyRepository, times(2)).findMasteryResults(Set.of(1L), Set.of(USER_ID));
+        verify(courseCompetencyRepository, times(2)).findMasteryResults(Set.of(1L), Set.of(USER_ID), null);
         verify(learningPathService).updateLearningPathProgress(COURSE_ID, Set.of(USER_ID));
     }
 

@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyWithTailRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
@@ -102,17 +104,57 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         competencyExerciseLinkRepository.save(new CompetencyExerciseLink(competency, exercise, 1));
 
         queryInterceptor.startQueryCount();
-        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student, other));
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student, other), null);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("join result ")).hasSize(1);
         var first = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
         assertThat(first.getProgress()).isEqualTo(80);
         assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), other.getId()).getProgress()).isZero();
 
         queryInterceptor.startQueryCount();
-        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student, other));
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student, other), null);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("update competency_user ") || sql.startsWith("insert into competency_user "));
         var second = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
         assertThat(second.getLastModifiedDate()).isEqualTo(first.getLastModifiedDate());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void ignoresResultPendingDeletionBeforeRankingTheRemainingAttempts() {
+        participantScoreScheduleService.shutdown();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, null, null, null);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        participationUtilService.createSubmissionAndResult(participation, 30, true);
+        var latest = participationUtilService.createSubmissionAndResult(participation, 80, false);
+        var competency = competencyUtilService.createCompetency(course);
+        competencyExerciseLinkRepository.save(new CompetencyExerciseLink(competency, exercise, 1));
+
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student), null);
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId()).getProgress()).isEqualTo(80);
+
+        // The scheduler can run after @PreRemove but before the deleting transaction commits.
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student), latest.getId());
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId()).getProgress()).isEqualTo(30);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void concurrentProgressChangeInvalidatesBothUnchangedAndModifiedCalculations() {
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var competency = competencyUtilService.createCompetency(course);
+        competencyProgressUtilService.createCompetencyProgress(competency, student, 100, 1);
+        var userId = student.getId();
+        var current = competencyProgressRepository.findProgressForRefresh(competency.getId(), Set.of(userId)).getFirst();
+        // Changes within the timestamp precision of the database can share a modification date.
+        var previous = new MasteryProgressDTO(userId, 0.0, current.confidence(), current.confidenceReason(), current.modified());
+        var calculated = new CompetencyProgress();
+        calculated.setConfidence(previous.confidence());
+        calculated.setConfidenceReason(previous.confidenceReason());
+        for (double progress : List.of(0.0, 50.0)) {
+            calculated.setProgress(progress);
+            assertThat(competencyProgressRepository.saveProgressBatch(competency.getId(), Map.of(userId, previous), Map.of(userId, calculated))).containsExactly(userId);
+        }
+        assertThat(competencyProgressRepository.findProgressForRefresh(competency.getId(), Set.of(userId))).containsExactly(current);
     }
 
     private Result createExerciseParticipationSubmissionAndResult(Exercise exercise, StudentParticipation studentParticipation, double pointsOfExercise,
