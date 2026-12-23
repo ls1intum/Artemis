@@ -324,7 +324,7 @@ public class ExamRoomDistributionService {
      * @return A DTO representation of all exam rooms that are used in the exam.
      */
     public Set<ExamRoomForDistributionDTO> getRoomsUsedInExam(long examId) {
-        return examRoomRepository.findAllByExamId(examId).stream().map(ExamRoomForDistributionDTO::from).collect(Collectors.toSet());
+        return examRoomRepository.findRoomsForDistributionByExamId(examId);
     }
 
     /**

@@ -22,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -41,6 +40,7 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUsersNotFoundDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRoomRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
@@ -280,41 +281,27 @@ public class ExamUserService {
      * @return all exam users with their most important data for exporting
      */
     public List<ExportExamUserDTO> exportStudents(long examId) {
-        List<ExamUser> studentsInExam = examUserRepository.findAllByExamId(examId);
-        Set<ExamRoom> roomsUsedInExam = examRoomRepository.findAllByExamId(examId);
-        Map<String, String> roomNumbersToHumanReadable = roomsUsedInExam.stream().collect(Collectors.toMap(ExamRoom::getRoomNumber, examRoomService::humanReadableFormat));
-
-        return studentsInExam.stream()
-                .map(examUser -> new ExportExamUserDTO(examUser, roomNumbersToHumanReadable.getOrDefault(examUser.getPlannedRoom(), examUser.getPlannedRoom()))).toList();
+        Map<String, String> locations = examRoomRepository.findRoomsForDistributionByExamId(examId).stream()
+                .collect(Collectors.toMap(ExamRoomForDistributionDTO::roomNumber, examRoomService::humanReadableFormat));
+        return examUserRepository.findStudentsForExport(examId).stream().map(row -> new ExportExamUserDTO(row, locations.getOrDefault(row.room(), row.room()))).toList();
     }
 
     /**
      * Returns a page of {@link ExamStudentDTO} for the given exam.
-     * Pagination and sorting are applied on a lightweight ID query first, then the current page's
-     * {@link ExamUser} entities and their {@link ExamStudentDTO.StudentExamSummaryDTO} data are fetched in two
-     * targeted queries — one per entity type, both scoped to the current page only.
+     * The registration query applies filtering and sorting. Only students on this page need exam summaries.
      *
      * @param examId the exam to query
      * @param search search term, page index, page size, sort column, sort direction, and an optional filter value (e.g. {@code "Submitted"}, {@code "AttendanceNotChecked"})
      * @return a page of {@link ExamStudentDTO} in the requested order
      */
     public Page<ExamStudentDTO> findExamStudentsForExamPaged(long examId, PagedSearchDTO search) {
-        Page<Long> idPage = examUserRepository.findExamUserIdsForExam(examId, search);
-        List<Long> ids = idPage.getContent();
-        if (ids.isEmpty()) {
-            return new PageImpl<>(List.of(), idPage.getPageable(), idPage.getTotalElements());
-        }
+        var registrations = examUserRepository.findRegistrationsForExam(examId, search);
+        List<Long> userIds = registrations.stream().map(ExamStudentDTO.RegistrationDTO::userId).filter(Objects::nonNull).toList();
+        Map<Long, ExamStudentDTO.StudentExamSummaryDTO> summaryByUserId = userIds.isEmpty() ? Map.of()
+                : studentExamRepository.findSummaryByExamIdAndUserIds(examId, userIds).stream()
+                        .collect(Collectors.toMap(ExamStudentDTO.StudentExamSummaryDTO::userId, Function.identity(), (a, b) -> a));
 
-        List<ExamUser> examUsers = examUserRepository.findByIdsWithUser(ids);
-        Map<Long, ExamUser> examUserById = examUsers.stream().collect(Collectors.toMap(ExamUser::getId, Function.identity()));
-
-        List<Long> userIds = examUsers.stream().map(eu -> eu.getUser() != null ? eu.getUser().getId() : null).filter(Objects::nonNull).toList();
-        Map<Long, ExamStudentDTO.StudentExamSummaryDTO> summaryByUserId = studentExamRepository.findSummaryByExamIdAndUserIds(examId, userIds).stream()
-                .collect(Collectors.toMap(ExamStudentDTO.StudentExamSummaryDTO::userId, Function.identity(), (a, b) -> a));
-
-        List<ExamStudentDTO> dtos = ids.stream().map(examUserById::get).filter(Objects::nonNull).map(eu -> mapToExamStudentDTO(eu, summaryByUserId)).toList();
-
-        return new PageImpl<>(dtos, idPage.getPageable(), idPage.getTotalElements());
+        return registrations.map(row -> mapToExamStudentDTO(row, summaryByUserId));
     }
 
     /**
@@ -332,19 +319,12 @@ public class ExamUserService {
     public Page<UserForRegistrationDTO> searchStudentsForExamRegistration(long courseId, long examId, String searchTerm, int page, int size) {
         // The repository applies a deterministic order for the LIMIT/OFFSET pages, so the pages are stable across
         // requests and no matching user shuffles between pages (see issue #13069).
-        Page<User> users = userRepository.searchNonStaffByLoginOrNameOrEmailOrRegistrationNumber(PageRequest.of(page, size), searchTerm, courseId);
-        return UserForRegistrationDTO.pageOf(users, userIds -> examUserRepository.findRegisteredUserIdsByExamIdAndUserIds(examId, userIds));
+        return examUserRepository.searchRegistrationCandidates(PageRequest.of(page, size), searchTerm, courseId, examId);
     }
 
-    private ExamStudentDTO mapToExamStudentDTO(ExamUser eu, Map<Long, ExamStudentDTO.StudentExamSummaryDTO> summaryByUserId) {
-        User user = eu.getUser();
-        Long userId = user != null ? user.getId() : null;
-        String login = user != null ? user.getLogin() : null;
-        String registrationNumber = user != null ? user.getRegistrationNumber() : null;
-        String firstName = user != null && user.getFirstName() != null ? user.getFirstName() : "";
-        String lastName = user != null && user.getLastName() != null ? user.getLastName() : "";
-        String name = (firstName + " " + lastName).trim();
-
+    private ExamStudentDTO mapToExamStudentDTO(ExamStudentDTO.RegistrationDTO eu, Map<Long, ExamStudentDTO.StudentExamSummaryDTO> summaryByUserId) {
+        Long userId = eu.userId();
+        String name = (Objects.toString(eu.userFirstName(), "") + " " + Objects.toString(eu.userLastName(), "")).trim();
         ExamStudentDTO.StudentExamSummaryDTO se = userId != null ? summaryByUserId.get(userId) : null;
 
         Long studentExamId = se != null ? se.studentExamId() : null;
@@ -354,7 +334,7 @@ public class ExamUserService {
         ZonedDateTime startedDate = se != null ? se.startedDate() : null;
         ZonedDateTime submissionDate = se != null ? se.submissionDate() : null;
         long examSessionCount = se != null ? se.examSessionCount() : 0L;
-        boolean didAttend = eu.getDidCheckImage() && eu.getDidCheckName() && eu.getDidCheckLogin() && eu.getDidCheckRegistrationNumber();
+        boolean didAttend = eu.didCheckImage() && eu.didCheckName() && eu.didCheckLogin() && eu.didCheckRegistrationNumber();
 
         String progress;
         if (se == null) {
@@ -370,8 +350,9 @@ public class ExamUserService {
             progress = ExamStudentDTO.PROGRESS_NOT_STARTED;
         }
 
-        return new ExamStudentDTO(eu.getId(), userId, login, name, registrationNumber, eu.getStudentImagePath(), eu.getPlannedRoom(), eu.getActualRoom(), eu.getPlannedSeat(),
-                eu.getActualSeat(), eu.getDidCheckImage(), eu.getDidCheckName(), eu.getDidCheckLogin(), eu.getDidCheckRegistrationNumber(), eu.getSigningImagePath(), didAttend,
-                studentExamId, workingTime, started, submitted, startedDate, submissionDate, examSessionCount, progress);
+        return new ExamStudentDTO(eu.id(), userId, eu.userLogin(), name, eu.userRegistrationNumber(), ServedFileUrl.examUserImage(eu.id(), eu.studentImagePath()), eu.plannedRoom(),
+                eu.actualRoom(), eu.plannedSeat(), eu.actualSeat(), eu.didCheckImage(), eu.didCheckName(), eu.didCheckLogin(), eu.didCheckRegistrationNumber(),
+                ServedFileUrl.examUserSignature(eu.id(), eu.signingImagePath()), didAttend, studentExamId, workingTime, started, submitted, startedDate, submissionDate,
+                examSessionCount, progress);
     }
 }

@@ -14,7 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
@@ -61,10 +61,7 @@ class ExerciseScoresChartServiceTest {
     void getExerciseScores_roundsScoresAccordingToCourseSettings() {
         var exercise = individualExerciseInCourse();
         var user = new User();
-        var studentScore = new StudentScore();
-        studentScore.setExercise(exercise);
-        studentScore.setLastRatedScore(61.26);
-        when(studentScoreRepository.findAllByExerciseAndUserWithEagerExercise(Set.of(exercise), user)).thenReturn(List.of(studentScore));
+        when(studentScoreRepository.findChartScores(Set.of(exercise), user)).thenReturn(List.of(new OwnExerciseScoreDTO(exercise.getId(), 61.26)));
         when(participantScoreRepository.getAggregatedExerciseScoresInformation(Set.of(exercise)))
                 .thenReturn(List.of(new ExerciseScoresAggregatedInformation(exercise.getId(), 40.04, 99.96)));
 
@@ -74,6 +71,16 @@ class ExerciseScoresChartServiceTest {
         assertThat(result.getFirst().scoreOfStudent()).isEqualTo(61.3);
         assertThat(result.getFirst().averageScoreAchieved()).isEqualTo(40.0);
         assertThat(result.getFirst().maxScoreAchieved()).isEqualTo(100.0);
+    }
+
+    @Test
+    void shouldRejectAmbiguousTeamScoresForTheSameExercise() {
+        var exercise = individualExerciseInCourse();
+        exercise.setMode(ExerciseMode.TEAM);
+        var user = new User();
+        when(teamScoreRepository.findChartScores(Set.of(exercise), user)).thenReturn(List.of(new OwnExerciseScoreDTO(7L, 20.0), new OwnExerciseScoreDTO(7L, 80.0)));
+
+        assertThatThrownBy(() -> exerciseScoresChartService.getExerciseScores(Set.of(exercise), user)).isInstanceOf(IllegalStateException.class).hasMessageContaining("7");
     }
 
     @Test
