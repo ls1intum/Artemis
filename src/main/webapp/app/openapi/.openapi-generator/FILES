@@ -142,6 +142,8 @@ model/course-for-bonus.ts
 model/course-for-quiz-exercise.ts
 model/course-for-search-filter.ts
 model/course-grade-information.ts
+model/course-grade-overview-row.ts
+model/course-grade-overview.ts
 model/course-grade-score.ts
 model/course-information-sharing-configuration.ts
 model/course-ref.ts

@@ -133,9 +133,11 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 se.workingTime,
                 se.startedDate,
                 se.createdDate,
-                (SELECT COUNT(e.id) FROM se.exercises e WHERE e.id = :exerciseId)
+                (SELECT COUNT(e.id) FROM se.exercises e WHERE e.id = :exerciseId),
+                new de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO(exam.startDate, exam.endDate, exam.gracePeriod, exam.examMode, exam.workingTime)
             )
             FROM StudentExam se
+                JOIN se.exam exam
             WHERE (se.testRun = FALSE OR (:practice = FALSE AND se.testRun IS NULL))
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
@@ -286,6 +288,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 JOIN FETCH se.user
                 LEFT JOIN FETCH se.exercises e
+                LEFT JOIN FETCH e.exerciseGroup
             WHERE se.exam.id = :examId
                 AND se.testRun IS NOT TRUE
             """)

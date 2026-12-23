@@ -144,7 +144,7 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(created.title()).isEqualTo("Loop variants");
         assertThat(created.maxPoints()).isEqualTo(100.0);
         // The group is persisted in the owning course.
-        assertThat(exerciseVariantGroupRepository.findAllByCourseId(course.getId())).extracting(ExerciseVariantGroup::getId).containsExactly(created.id());
+        assertThat(exerciseVariantGroupRepository.findMemberRowsByCourseId(course.getId())).extracting(ExerciseVariantGroupDTO.MemberRowDTO::id).containsExactly(created.id());
     }
 
     @Test
@@ -209,7 +209,7 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(updated.title()).isEqualTo("Renamed");
         assertThat(updated.maxPoints()).isEqualTo(50.0);
         // The group is still owned by the same course: updating its settings cannot move it (course is immutable).
-        assertThat(exerciseVariantGroupRepository.findAllByCourseId(course.getId())).extracting(ExerciseVariantGroup::getId).containsExactly(created.id());
+        assertThat(exerciseVariantGroupRepository.findMemberRowsByCourseId(course.getId())).extracting(ExerciseVariantGroupDTO.MemberRowDTO::id).containsExactly(created.id());
     }
 
     @Test
@@ -225,9 +225,18 @@ class ExerciseVariantGroupIntegrationTest extends AbstractSpringIntegrationIndep
     void testGetExerciseVariantGroupsForCourse() throws Exception {
         ExerciseVariantGroupDTO created = createGroupAsEditor();
 
-        List<ExerciseVariantGroupDTO> groups = request.getList(groupsUrl(), HttpStatus.OK, ExerciseVariantGroupDTO.class);
+        var empty = createGroupAsEditor();
+        String assignUrl = "/api/exercise/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/variant-group";
+        request.put(assignUrl, new ExerciseVariantGroupAssignmentDTO(created.id()), HttpStatus.OK);
+        var rows = assertThatDb(() -> exerciseVariantGroupRepository.findMemberRowsByCourseId(course.getId())).hasBeenCalledTimes(1);
+        assertThat(rows).extracting(ExerciseVariantGroupDTO.MemberRowDTO::exerciseId).containsExactlyInAnyOrder(exercise.getId(), null);
 
-        assertThat(groups).extracting(ExerciseVariantGroupDTO::id).containsExactly(created.id());
+        List<ExerciseVariantGroupDTO> groups = request.getList(groupsUrl(), HttpStatus.OK, ExerciseVariantGroupDTO.class);
+        assertThat(groups).extracting(ExerciseVariantGroupDTO::id).containsExactlyInAnyOrder(created.id(), empty.id());
+        assertThat(groups).filteredOn(group -> group.id().equals(created.id())).singleElement().satisfies(group -> {
+            assertThat(group.exerciseIds()).containsExactly(exercise.getId());
+            assertThat(group.maxPoints()).isEqualTo(created.maxPoints());
+        });
     }
 
     @Test
