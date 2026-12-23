@@ -191,15 +191,11 @@ public class LearningPathService {
         return new SearchResultPageDTO<>(contentDTOs, learningPathPage.getTotalPages());
     }
 
-    /**
-     * Updates progress of the learning path specified by course and user id.
-     *
-     * @param courseId id of the course the learning path is linked to
-     * @param userId   id of the user the learning path is linked to
-     */
-    public void updateLearningPathProgress(long courseId, long userId) {
-        final var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(courseId, userId);
-        learningPath.ifPresent(this::updateLearningPathProgress);
+    /** Refresh each affected path once after all competency changes for the course have been persisted. */
+    public void updateLearningPathProgress(long courseId, Set<Long> userIds) {
+        if (!userIds.isEmpty()) {
+            learningPathRepository.refreshProgress(courseId, userIds);
+        }
     }
 
     /**

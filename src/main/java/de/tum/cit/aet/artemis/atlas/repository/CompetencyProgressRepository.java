@@ -2,7 +2,9 @@ package de.tum.cit.aet.artemis.atlas.repository;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -21,6 +23,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -51,35 +54,58 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     Optional<CompetencyProgress> findByCompetencyIdAndUserId(@Param("competencyId") long competencyId, @Param("userId") long userId);
 
+    @Query("""
+            SELECT cp.user.id, cp.progress, cp.confidence, cp.confidenceReason, cp.lastModifiedDate
+            FROM CompetencyProgress cp
+            WHERE cp.competency.id = :competencyId AND cp.user.id IN :userIds
+            """)
+    List<MasteryProgressDTO> findProgressForRefresh(@Param("competencyId") long competencyId, @Param("userIds") Set<Long> userIds);
+
     /**
-     * Idempotently re-applies a freshly computed progress/confidence onto an existing competency-progress row.
-     * <p>
-     * Used on the rare concurrency-conflict reconciliation path in
-     * {@link de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService#updateCompetencyProgress}:
-     * a single targeted UPDATE that touches the existing (competency, user) row, or affects zero rows if it was
-     * concurrently deleted. Unlike a merge/save on a detached entity, it can therefore never resurrect a deleted row.
-     *
-     * @param competencyId     the id of the competency
-     * @param userId           the id of the user
-     * @param progress         the recomputed progress value
-     * @param confidence       the recomputed confidence score
-     * @param confidenceReason the recomputed confidence reason
-     * @param lastModifiedDate the modification timestamp to record (the bulk UPDATE bypasses {@code @LastModifiedDate}
-     *                             auditing, so it is passed explicitly; an {@link Instant} parameter avoids the
-     *                             {@code CURRENT_TIMESTAMP}-to-{@code Instant} type mismatch and stays DB-portable)
-     * @return the number of rows updated (0 if the row no longer exists)
+     * Write one bounded batch without merging detached users. Check the version read before loading the
+     * inputs so a late calculation cannot overwrite a concurrent refresh. Return the keys to recompute.
      */
-    @Transactional // ok: a single targeted, idempotent UPDATE on the concurrency-conflict reconciliation path
+    @Transactional
+    default Set<Long> saveProgressBatch(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
+        Set<Long> conflicts = new HashSet<>();
+        Instant now = Instant.now();
+        calculated.forEach((userId, value) -> {
+            var before = previous.get(userId);
+            // Repetition recommendations use this timestamp. Preserve it when recalculation changed nothing.
+            if (before != null && value.getProgress().equals(before.progress()) && value.getConfidence().equals(before.confidence())
+                    && value.getConfidenceReason() == before.confidenceReason()) {
+                return;
+            }
+            int changed = before == null ? insertProgress(competencyId, userId, value.getProgress(), value.getConfidence(), value.getConfidenceReason(), now)
+                    : updateProgressAndConfidence(competencyId, userId, value.getProgress(), value.getConfidence(), value.getConfidenceReason(), now, before.modified());
+            if (changed == 0) {
+                conflicts.add(userId);
+            }
+        });
+        return conflicts;
+    }
+
+    @Modifying
+    @Query("""
+            INSERT INTO CompetencyProgress (competency, user, progress, confidence, confidenceReason, lastModifiedDate)
+            SELECT c, student, :progress, :confidence, :reason, :now
+            FROM CourseCompetency c, User student
+            WHERE c.id = :competencyId AND student.id = :userId
+                AND NOT EXISTS (SELECT 1 FROM CompetencyProgress cp WHERE cp.competency = c AND cp.user = student)
+            """)
+    int insertProgress(@Param("competencyId") long competencyId, @Param("userId") long userId, @Param("progress") Double progress, @Param("confidence") Double confidence,
+            @Param("reason") CompetencyProgressConfidenceReason reason, @Param("now") Instant now);
+
     @Modifying
     @Query("""
             UPDATE CompetencyProgress cp
-            SET cp.progress = :progress, cp.confidence = :confidence, cp.confidenceReason = :confidenceReason, cp.lastModifiedDate = :lastModifiedDate
-            WHERE cp.competency.id = :competencyId
-                AND cp.user.id = :userId
+            SET cp.progress = :progress, cp.confidence = :confidence, cp.confidenceReason = :reason, cp.lastModifiedDate = :now
+            WHERE cp.competency.id = :competencyId AND cp.user.id = :userId
+                AND cp.lastModifiedDate IS NOT DISTINCT FROM :previousDate
             """)
     int updateProgressAndConfidence(@Param("competencyId") long competencyId, @Param("userId") long userId, @Param("progress") Double progress,
-            @Param("confidence") Double confidence, @Param("confidenceReason") CompetencyProgressConfidenceReason confidenceReason,
-            @Param("lastModifiedDate") Instant lastModifiedDate);
+            @Param("confidence") Double confidence, @Param("reason") CompetencyProgressConfidenceReason reason, @Param("now") Instant now,
+            @Param("previousDate") Instant previousDate);
 
     @Query("""
             SELECT cp

@@ -84,7 +84,35 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         await().untilAsserted(() -> {
             assertThat(competencyProgressRepository.findUserIdsByCompetencyId(first.getId())).containsExactlyInAnyOrder(student.getId(), other.getId());
             assertThat(competencyProgressRepository.findUserIdsByCompetencyId(second.getId())).containsExactly(student.getId());
+            assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(second.getId(), student.getId()).getProgress()).isEqualTo(80);
+            assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(first.getId(), other.getId()).getProgress()).isZero();
         });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void batchRefreshReusesInputsAndPreservesUnchangedProgressDates() {
+        participantScoreScheduleService.shutdown();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, null, null, null);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        participationUtilService.createSubmissionAndResult(participation, 80, false);
+        var competency = competencyUtilService.createCompetency(course);
+        competencyExerciseLinkRepository.save(new CompetencyExerciseLink(competency, exercise, 1));
+
+        queryInterceptor.startQueryCount();
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student, other));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("join result ")).hasSize(1);
+        var first = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
+        assertThat(first.getProgress()).isEqualTo(80);
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), other.getId()).getProgress()).isZero();
+
+        queryInterceptor.startQueryCount();
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student, other));
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("update competency_user ") || sql.startsWith("insert into competency_user "));
+        var second = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
+        assertThat(second.getLastModifiedDate()).isEqualTo(first.getLastModifiedDate());
     }
 
     private Result createExerciseParticipationSubmissionAndResult(Exercise exercise, StudentParticipation studentParticipation, double pointsOfExercise,

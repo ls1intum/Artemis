@@ -4,15 +4,18 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
@@ -27,6 +30,22 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface LearningPathRepository extends ArtemisJpaRepository<LearningPath, Long> {
+
+    /** Count both competencies and prerequisites. An unattempted competency still contributes to the denominator. */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE LearningPath lp
+            SET lp.progress = CAST(COALESCE(ROUND(100.0 * (
+                SELECT COUNT(cp)
+                FROM CompetencyProgress cp
+                    JOIN cp.competency c
+                WHERE cp.user = lp.user AND c.course.id = :courseId
+                    AND cp.progress * cp.confidence >= c.masteryThreshold
+            ) / NULLIF((SELECT COUNT(c) FROM CourseCompetency c WHERE c.course.id = :courseId), 0)), 0) AS integer)
+            WHERE lp.course.id = :courseId AND lp.user.id IN :userIds
+            """)
+    void refreshProgress(@Param("courseId") long courseId, @Param("userIds") Set<Long> userIds);
 
     Optional<LearningPath> findByCourseIdAndUserId(long courseId, long userId);
 

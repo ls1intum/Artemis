@@ -18,6 +18,10 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryLectureUnitDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasterySubmissionCountDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -94,12 +98,51 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     Set<CourseCompetency> findAllByIdWithExercisesAndLectureUnitsAndLecturesAndAttachments(@Param("ids") Set<Long> ids);
 
     /**
-     * Fetches all information related to the calculation of the mastery for exercises in a competency.
-     * The complex grouping by is necessary for postgres
-     *
-     * @param competencyId the id of the competency for which to fetch the exercise information
-     * @param user         the user for which to fetch the exercise information
-     * @return the exercise information for the calculation of the mastery in the competency
+     * Load the shared fields of {@link CompetencyExerciseMasteryCalculationDTO} once for the batch.
+     * Even exercises without attempts contribute to the maximum achievable points.
+     */
+    @Query("""
+            SELECT e.id, e.maxPoints, e.difficulty, CASE WHEN TYPE(e) = ProgrammingExercise THEN TRUE ELSE FALSE END, link.weight, c.course.accuracyOfScores
+            FROM CourseCompetency c
+                JOIN c.exerciseLinks link
+                JOIN link.exercise e
+            WHERE c.id = :competencyId
+            """)
+    List<MasteryExerciseDTO> findMasteryExercises(@Param("competencyId") long competencyId);
+
+    /**
+     * Rank eligible results in scheduler order, including unrated work. Only the audit date of a matching
+     * materialized score is used for recency. A missing or stale score cannot hide a new result.
+     */
+    @Query("""
+            SELECT ranked.userId, ranked.exerciseId, ranked.score, audit.lastModifiedDate, ranked.modified, ranked.completed
+            FROM (
+                SELECT owned.userId AS userId, e.id AS exerciseId, r.id AS resultId, r.score AS score, r.lastModifiedDate AS modified, r.completionDate AS completed,
+                    ROW_NUMBER() OVER (PARTITION BY owned.userId, e.id, owned.teamId ORDER BY owned.participationId DESC, s.id DESC, r.id DESC) AS positionInHistory
+                FROM (
+                    SELECT p.student.id AS userId, p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
+                    FROM StudentParticipation p
+                    WHERE p.student.id IN :userIds AND p.exercise.id IN :exerciseIds AND p.exercise.mode <> TEAM
+                    UNION ALL
+                    SELECT student.id AS userId, p.id AS participationId, p.exercise.id AS exerciseId, p.team.id AS teamId
+                    FROM StudentParticipation p
+                        JOIN p.team.students student
+                    WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds
+                ) owned
+                    JOIN Exercise e ON e.id = owned.exerciseId
+                    JOIN Submission s ON s.participation.id = owned.participationId
+                    JOIN s.results r
+                WHERE r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+                LEFT JOIN ParticipantScore audit ON audit.lastResult.id = ranked.resultId
+            WHERE ranked.positionInHistory = 1
+            """)
+    List<MasteryResultDTO> findMasteryResults(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userIds") Set<Long> userIds);
+
+    /**
+     * Compatibility check for floating-point ties. Keep the original grouping and encounter order.
+     * The caller uses this ordering only if the entire projection agrees with the direct result data.
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO(
@@ -124,32 +167,39 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
                 AND e IS NOT NULL
             GROUP BY e.id, e.maxPoints, e.difficulty, TYPE(e), el.weight, sS.lastScore, tS.lastScore, sS.lastPoints, tS.lastPoints, sS.lastModifiedDate, tS.lastModifiedDate
             """)
-    Set<CompetencyExerciseMasteryCalculationDTO> findAllExerciseInfoByCompetencyIdAndUser(@Param("competencyId") long competencyId, @Param("user") User user);
+    Set<CompetencyExerciseMasteryCalculationDTO> findExerciseOrderAtRoundingBoundary(@Param("competencyId") long competencyId, @Param("user") User user);
+
+    /** Quick-solve counts submissions, including attempts with no result and those with several correction rounds. */
+    @Query("""
+            SELECT owned.userId, owned.exerciseId, COUNT(s)
+            FROM (
+                SELECT p.student.id AS userId, p.exercise.id AS exerciseId, p.id AS participationId
+                FROM StudentParticipation p
+                WHERE p.student.id IN :userIds AND p.exercise.id IN :exerciseIds
+                UNION ALL
+                SELECT student.id AS userId, p.exercise.id AS exerciseId, p.id AS participationId
+                FROM StudentParticipation p
+                    JOIN p.team.students student
+                WHERE student.id IN :userIds AND p.exercise.id IN :exerciseIds
+            ) owned
+                JOIN Submission s ON s.participation.id = owned.participationId
+            GROUP BY owned.userId, owned.exerciseId
+            """)
+    List<MasterySubmissionCountDTO> findMasterySubmissionCounts(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userIds") Set<Long> userIds);
 
     /**
-     * Fetches all information related to the calculation of the mastery for lecture units in a competency.
-     * The complex grouping by is necessary for postgres
-     *
-     * @param competencyId the id of the competency for which to fetch the lecture unit information
-     * @param user         the user for which to fetch the lecture unit information
-     * @return the lecture unit information for the calculation of the mastery in the competency
+     * Preserve the distinct {@link CompetencyLectureUnitMasteryCalculationDTO} values from the original left join.
+     * The old grouping included both a match and an unmatched group when multiple learners completed the unit.
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO(
-                lu.id,
-                CASE WHEN u IS NOT NULL THEN TRUE ELSE FALSE END,
-                lul.weight
-            )
-            FROM CourseCompetency c
-                LEFT JOIN c.lectureUnitLinks lul
-                LEFT JOIN lul.lectureUnit lu
-                LEFT JOIN lu.completedUsers cu
-                LEFT JOIN cu.user u ON u = :user
-            WHERE c.id = :competencyId
-                AND lu IS NOT NULL
-            GROUP BY lu.id, u, lul.weight, u
+            SELECT student.id, link.lectureUnit.id, link.weight, CASE WHEN own.user.id IS NOT NULL THEN TRUE ELSE FALSE END,
+                CASE WHEN EXISTS (SELECT 1 FROM LectureUnitCompletion other WHERE other.lectureUnit = link.lectureUnit AND other.user <> student) THEN TRUE ELSE FALSE END
+            FROM User student
+                JOIN CompetencyLectureUnitLink link ON link.competency.id = :competencyId
+                LEFT JOIN LectureUnitCompletion own ON own.lectureUnit = link.lectureUnit AND own.user = student
+            WHERE student.id IN :userIds
             """)
-    Set<CompetencyLectureUnitMasteryCalculationDTO> findAllLectureUnitInfoByCompetencyIdAndUser(@Param("competencyId") long competencyId, @Param("user") User user);
+    List<MasteryLectureUnitDTO> findMasteryLectureUnits(@Param("competencyId") long competencyId, @Param("userIds") Set<Long> userIds);
 
     @Query("""
             SELECT c
