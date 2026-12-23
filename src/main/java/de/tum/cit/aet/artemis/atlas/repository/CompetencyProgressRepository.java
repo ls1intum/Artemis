@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
+import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -37,6 +38,23 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
     void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
 
     List<CompetencyProgress> findAllByCompetencyId(long competencyId);
+
+    /**
+     * Fetches the progress of a user in each competency of a course, for practice question selection.
+     * Uses a constructor projection, so the eagerly fetched competency of each progress is not loaded.
+     *
+     * @param courseId the ID of the course
+     * @param userId   the ID of the user
+     * @return one entry per competency of the course in which the user has a progress
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyProgressDTO(c.id, cp.progress, cp.confidence)
+            FROM CompetencyProgress cp
+                JOIN cp.competency c
+            WHERE c.course.id = :courseId
+                AND cp.user.id = :userId
+            """)
+    List<PracticeCompetencyProgressDTO> findAllPracticeProgressByCourseIdAndUserId(@Param("courseId") long courseId, @Param("userId") long userId);
 
     @Query("""
             SELECT cp
