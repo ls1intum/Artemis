@@ -73,6 +73,19 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
         assertThat(changes.getLast().id()).isEqualTo(old.getId());
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void historyHidesExpiredLoginsEvenBeforeScheduledCleanup() throws Exception {
+        var expired = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.GIT, "main", null, "a".repeat(40));
+        ReflectionTestUtils.setField(expired, "acceptedAt", ZonedDateTime.now().minusDays(366));
+        testPushService.recordPush(expired);
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.EDITOR, "main", null, "b".repeat(40)));
+
+        var page = request.get(historyUrl(), HttpStatus.OK, TestRepositoryPushPageDTO.class);
+        assertThat(page.entries()).extracting(entry -> entry.actorLogin()).containsExactly(instructor1Login, null);
+        assertThat(page.entries().getLast().id()).isEqualTo(expired.getId());
+    }
+
     private String historyUrl() {
         return "/api/programming/programming-exercises/" + programmingExercise.getId() + "/test-repository-pushes";
     }

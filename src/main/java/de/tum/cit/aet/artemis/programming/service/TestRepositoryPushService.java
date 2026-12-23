@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.io.IOException;
+import java.time.ZonedDateTime;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -12,6 +13,7 @@ import org.eclipse.jgit.revwalk.RevWalk;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
@@ -44,6 +46,9 @@ public class TestRepositoryPushService {
     private final TestRepositoryPushBuildRepository builds;
 
     private final BareGitRepositoryService repositories;
+
+    @Value("${artemis.audit-events.retention-period:365}")
+    private int vcsAccessLogRetentionPeriod;
 
     public TestRepositoryPushService(TestRepositoryPushRepository pushes, TestRepositoryPushBuildRepository builds, BareGitRepositoryService repositories) {
         this.repositories = repositories;
@@ -199,7 +204,9 @@ public class TestRepositoryPushService {
      * @return changes in reverse chronological order and a cursor when more exist
      */
     public TestRepositoryPushPageDTO history(long exerciseId, @Nullable Long beforeId, int size) {
-        var entries = pushes.findHistory(exerciseId, beforeId, PageRequest.ofSize(size + 1));
+        // Enforce the staff log retention period even if the scheduled cleanup has not run yet.
+        var actorCutoff = ZonedDateTime.now().minusDays(vcsAccessLogRetentionPeriod);
+        var entries = pushes.findHistory(exerciseId, beforeId, actorCutoff, PageRequest.ofSize(size + 1));
         Long next = null;
         if (entries.size() > size) {
             entries = entries.subList(0, size);

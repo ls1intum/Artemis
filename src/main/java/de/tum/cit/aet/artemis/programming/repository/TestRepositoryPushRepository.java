@@ -47,12 +47,13 @@ public interface TestRepositoryPushRepository extends ArtemisJpaRepository<TestR
             SELECT new de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO$EntryDTO(
                 p.id, p.acceptedAt, p.origin, p.branch, p.previousSha, p.newSha, actor.login)
             FROM TestRepositoryPush p
-                LEFT JOIN p.actor actor
+                LEFT JOIN p.actor actor ON p.acceptedAt >= :actorCutoff
                 LEFT JOIN TestRepositoryPush boundary ON boundary.id = :beforeId AND boundary.exercise.id = :exerciseId
             WHERE p.exercise.id = :exerciseId
                 AND (:beforeId IS NULL OR p.acceptedAt < boundary.acceptedAt
                     OR (p.acceptedAt = boundary.acceptedAt AND p.id < boundary.id))
             ORDER BY p.acceptedAt DESC, p.id DESC
             """)
-    List<TestRepositoryPushPageDTO.EntryDTO> findHistory(@Param("exerciseId") long exerciseId, @Param("beforeId") Long beforeId, Pageable page);
+    List<TestRepositoryPushPageDTO.EntryDTO> findHistory(@Param("exerciseId") long exerciseId, @Param("beforeId") Long beforeId, @Param("actorCutoff") ZonedDateTime actorCutoff,
+            Pageable page);
 }

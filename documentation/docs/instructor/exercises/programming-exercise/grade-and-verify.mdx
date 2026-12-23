@@ -66,8 +66,8 @@ Each change shows the tests commit and its linked solution and template builds. 
 multiple containers has one entry per job. Use **Refresh** to check a running build or
 **Load older changes** to see earlier pushes.
 
-Scheduled access log cleanup removes the author's name from older entries after the
-configured retention period. The commit and its linked builds remain available.
+The history hides the author's login when the access log retention period expires,
+even if scheduled cleanup is delayed. The commit and its linked builds remain available.
 A sandbox update recovered after an interruption can have an unknown author.
 If both the pending change and the original history entry are missing, recovery can
 still start a build without adding an entry.
