@@ -343,8 +343,12 @@ public class LocalCIBuildGroupService {
             aggregationLocks.lock(participationLock);
         }
         try {
-            AppendedContainerResult appended = programmingExerciseGradingService.appendContainerResult(participation, buildResult, testsExpected, buildGroup.containerName(),
-                    aggregatedResultId, buildJob.jobTimingInfo().submissionDate());
+            String revision = buildResult.checkedOutTestsCommitHash(buildJob);
+            AppendedContainerResult appended = revision == null
+                    ? programmingExerciseGradingService.appendContainerResult(participation, buildResult, testsExpected, buildGroup.containerName(), aggregatedResultId,
+                            buildJob.jobTimingInfo().submissionDate())
+                    : programmingExerciseGradingService.appendContainerResult(participation, buildResult, testsExpected, buildGroup.containerName(), aggregatedResultId,
+                            buildJob.jobTimingInfo().submissionDate(), revision);
             if (appended == null) {
                 return null;
             }

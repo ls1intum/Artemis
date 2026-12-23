@@ -6,6 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import org.eclipse.jgit.lib.ObjectId;
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -35,6 +38,22 @@ public record BuildResult(String assignmentRepoBranchName, String assignmentRepo
 
     public BuildResult(String branch, String assignmentRepoCommitHash, String testsRepoCommitHash, List<BuildLogDTO> buildLogs, boolean isBuildSuccessful) {
         this(branch, assignmentRepoCommitHash, testsRepoCommitHash, isBuildSuccessful, null, null, buildLogs, null, buildLogs != null && !buildLogs.isEmpty(), null);
+    }
+
+    /**
+     * A runner exit code means that the agent completed checkout, even for a failed compilation. A container
+     * without the tests repository still reports the group's tests hash for submission matching.
+     *
+     * @param job the job this agent executed
+     * @return the pinned revision the runner received, or null when the checkout cannot be established
+     */
+    @Nullable
+    public String checkedOutTestsCommitHash(BuildJobQueueItem job) {
+        if (buildScriptExitCode == null || job.repositoryInfo().testRepositoryUri() == null || testsRepoCommitHash == null
+                || !testsRepoCommitHash.equals(job.buildConfig().testCommitHash()) || !ObjectId.isId(testsRepoCommitHash) || ObjectId.zeroId().name().equals(testsRepoCommitHash)) {
+            return null;
+        }
+        return testsRepoCommitHash;
     }
 
     @Override

@@ -70,6 +70,11 @@ public class Result extends DomainObject implements Comparable<Result> {
     @Column(name = "jhi_successful")
     private Boolean successful;
 
+    // Retain the revision after job cleanup. Tests repository details stay out of student responses.
+    @JsonIgnore
+    @Column(name = "checked_out_tests_commit_hash")
+    private String checkedOutTestsCommitHash;
+
     // A multi-container build can earn full points even when a container times out. Keep the verdict after build jobs expire.
     @JsonIgnore
     @Column(name = "build_container_failed", nullable = false)
@@ -178,6 +183,15 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     @Column(name = "exercise_id", nullable = false)
     private long exerciseId;
+
+    @Nullable
+    public String getCheckedOutTestsCommitHash() {
+        return checkedOutTestsCommitHash;
+    }
+
+    public void setCheckedOutTestsCommitHash(@Nullable String checkedOutTestsCommitHash) {
+        this.checkedOutTestsCommitHash = checkedOutTestsCommitHash;
+    }
 
     public ZonedDateTime getCompletionDate() {
         return completionDate;

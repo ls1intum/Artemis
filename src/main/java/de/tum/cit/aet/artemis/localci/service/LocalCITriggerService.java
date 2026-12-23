@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerRepositoryDTO;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildSta
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseBuildConfigService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeature;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /**
  * Service for triggering builds on the local CI system.
@@ -123,6 +125,8 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
     private final ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService;
 
+    private final TestRepositoryPushService testPushService;
+
     private final BuildJobRepository buildJobRepository;
 
     private final BuildPhaseEvaluationService buildPhaseEvaluationService;
@@ -145,7 +149,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             LocalCIBuildConfigurationService localCIBuildConfigurationService, LegacyBuildPlanConverterService legacyBuildPlanConverterService,
             ProgrammingExerciseBuildStatisticsRepository programmingExerciseBuildStatisticsRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, BuildScriptProviderService buildScriptProviderService,
-            ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService, BuildJobRepository buildJobRepository,
+            ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService, BuildJobRepository buildJobRepository, TestRepositoryPushService testPushService,
             BuildPhaseEvaluationService buildPhaseEvaluationService, BuildJobCloneTokenService buildJobCloneTokenService,
             @Value("${artemis.continuous-integration.bulk-trigger.max-build-slot-share-percent:80}") int bulkTriggerMaxBuildSlotSharePercent,
             @Value("${artemis.continuous-integration.bulk-trigger.max-wait-minutes:180}") int bulkTriggerMaxWaitMinutes) {
@@ -176,6 +180,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         this.buildScriptProviderService = buildScriptProviderService;
         this.programmingExerciseBuildConfigService = programmingExerciseBuildConfigService;
         this.programmingExerciseBuildStatisticsRepository = programmingExerciseBuildStatisticsRepository;
+        this.testPushService = testPushService;
         this.buildJobRepository = buildJobRepository;
         this.buildPhaseEvaluationService = buildPhaseEvaluationService;
     }
@@ -241,10 +246,18 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         triggerBuild(participation, commitHashToBuild, triggeredByPushTo, false, 0, SharedBuildTriggerData.NONE, true);
     }
 
+    @Override
+    public void triggerTestBuild(ProgrammingExerciseParticipation participation, String commitHash, TestPushBuildContext context, boolean restricted) {
+        triggerBuild(participation, commitHash, RepositoryType.TESTS, false, 0, SharedBuildTriggerData.NONE, restricted, context);
+    }
+
     public void retryBuildJob(BuildJob buildJob, ProgrammingExerciseParticipation participation) throws LocalCIException {
         log.info("Retrying build for missing build job with id {} (retry count: {})", buildJob.getBuildJobId(), buildJob.getRetryCount() + 1);
+        TestPushBuildContext context = buildJob.getTriggeredByPushTo() == RepositoryType.TESTS
+                ? testPushService.context(participation.getProgrammingExercise().getId(), buildJob.getBuildJobId())
+                : null;
         triggerBuild(participation, buildJob.getCommitHash(), buildJob.getTriggeredByPushTo(), false, buildJob.getRetryCount() + 1, SharedBuildTriggerData.NONE,
-                buildJob.getBuildJobId().startsWith(RESTRICTED_BUILD_PREFIX));
+                buildJob.getBuildJobId().startsWith(RESTRICTED_BUILD_PREFIX), context);
     }
 
     /**
@@ -267,6 +280,11 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
     private void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
             SharedBuildTriggerData sharedData, boolean restricted) throws LocalCIException {
+        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, triggerAll, retryCount, sharedData, restricted, null);
+    }
+
+    private void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
+            SharedBuildTriggerData sharedData, boolean restricted, @Nullable TestPushBuildContext context) throws LocalCIException {
 
         log.info("Triggering build for participation {} and commit hash {}", participation.getId(), commitHashToBuild);
 
@@ -346,7 +364,10 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             // Save the build job before adding it to the queue to ensure it exists in the database.
             // This prevents potential race conditions where a build agent pulls the job from the queue very quickly before it is persisted,
             // leading to a failed update operation due to a missing record.
-            buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
+            BuildJob job = buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
+            if (context != null) {
+                testPushService.link(context, job);
+            }
             queueItems.add(buildJobQueueItem);
         }
         publishBuildJobs(queueItems, programmingExercise, participation, priority, jobTimingInfo);

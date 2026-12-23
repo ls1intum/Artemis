@@ -54,6 +54,8 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
@@ -64,6 +66,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipati
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /**
  * Service responsible for orchestrating the iterative code generation and compilation process.
@@ -167,6 +170,8 @@ public class HyperionCodeGenerationExecutionService {
 
     private final HyperionProgrammingExerciseContextRendererService repositoryStructureService;
 
+    private final TestRepositoryPushService testPushService;
+
     private final ProgrammingSubmissionService programmingSubmissionService;
 
     private final ExerciseVersionService exerciseVersionService;
@@ -181,7 +186,7 @@ public class HyperionCodeGenerationExecutionService {
             BuildLogEntryService buildLogEntryService, FinishedResultRepository finishedResultRepository, ContinuousIntegrationTriggerService continuousIntegrationTriggerService,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, HyperionProgrammingExerciseContextRendererService repositoryStructureService,
             HyperionSolutionRepositoryService solutionStrategy, HyperionTemplateRepositoryService templateStrategy, HyperionTestRepositoryService testStrategy,
-            ProgrammingSubmissionService programmingSubmissionService, HyperionConsistencyCheckService consistencyCheckService,
+            TestRepositoryPushService testPushService, ProgrammingSubmissionService programmingSubmissionService, HyperionConsistencyCheckService consistencyCheckService,
             HyperionReviewCommentContextRendererService reviewCommentContextRendererService, ExerciseVersionService exerciseVersionService,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, GenerationLiveSaveService liveSaves) {
         this.liveSaves = liveSaves;
@@ -199,6 +204,7 @@ public class HyperionCodeGenerationExecutionService {
         this.solutionStrategy = solutionStrategy;
         this.templateStrategy = templateStrategy;
         this.testStrategy = testStrategy;
+        this.testPushService = testPushService;
         this.programmingSubmissionService = programmingSubmissionService;
         this.consistencyCheckService = consistencyCheckService;
         this.reviewCommentContextRendererService = reviewCommentContextRendererService;
@@ -330,7 +336,10 @@ public class HyperionCodeGenerationExecutionService {
 
     private CommitTriggerResult commitAndGetHash(Repository repository, User user, LocalVCRepositoryUri repositoryUri, ProgrammingExercise exercise, RepositoryType repositoryType)
             throws GitAPIException {
-        repositoryService.commitChanges(repository, user);
+        String createdHash = repositoryService.commitChanges(repository, user);
+        Long pushId = repositoryType == RepositoryType.TESTS && createdHash != null
+                ? testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, defaultBranch, null, createdHash))
+                : null;
         String newCommitHash = gitService.getLastCommitHash(repositoryUri);
         boolean buildTriggered = true;
         // TESTS reuses the solution participation: tests-repo builds run against the solution checkout.
@@ -341,7 +350,11 @@ public class HyperionCodeGenerationExecutionService {
         };
         try {
             if (repositoryType == RepositoryType.TESTS) {
-                programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exercise.getId(), newCommitHash);
+                var submission = programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exercise.getId(), newCommitHash);
+                if (pushId != null && submission != null) {
+                    continuousIntegrationTriggerService.triggerTestBuild(exerciseParticipation, newCommitHash, new TestPushBuildContext(pushId, submission.getId()), false);
+                    return new CommitTriggerResult(newCommitHash, true);
+                }
             }
             continuousIntegrationTriggerService.triggerBuild(exerciseParticipation, newCommitHash, repositoryType);
         }

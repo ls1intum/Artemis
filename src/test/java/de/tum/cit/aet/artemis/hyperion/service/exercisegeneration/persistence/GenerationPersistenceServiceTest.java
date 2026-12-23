@@ -79,13 +79,16 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCaseType;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseCreationScheduleService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
@@ -106,6 +109,8 @@ class GenerationPersistenceServiceTest {
     private ProgrammingExerciseParticipationService participationService;
 
     private ContinuousIntegrationTriggerService continuousIntegrationTriggerService;
+
+    private TestRepositoryPushService testPushService;
 
     private ProgrammingSubmissionService programmingSubmissionService;
 
@@ -150,6 +155,7 @@ class GenerationPersistenceServiceTest {
         repositoryService = mock(RepositoryService.class);
         participationService = mock(ProgrammingExerciseParticipationService.class);
         continuousIntegrationTriggerService = mock(ContinuousIntegrationTriggerService.class);
+        testPushService = mock(TestRepositoryPushService.class);
         programmingSubmissionService = mock(ProgrammingSubmissionService.class);
         exerciseVersionService = mock(ExerciseVersionService.class);
         testCaseRepository = mock(ProgrammingExerciseTestCaseTestRepository.class);
@@ -202,7 +208,7 @@ class GenerationPersistenceServiceTest {
     /** Builds the service with a shrunken test-case sync wait, so the build-completion wait runs without sleeping. */
     private GenerationPersistenceService newService(Duration testCaseSyncTimeout) throws Exception {
         GenerationPersistenceService mockedGitBoundary = Mockito
-                .spy(new GenerationPersistenceService("main", gitService, repositoryService, participationService, continuousIntegrationTriggerService,
+                .spy(new GenerationPersistenceService("main", gitService, repositoryService, participationService, continuousIntegrationTriggerService, testPushService,
                         programmingSubmissionService, exerciseVersionService, testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService,
                         programmingExerciseCreationScheduleService, new ProblemStatementMetadataUpdateService(programmingExerciseRepository, programmingExerciseTaskService),
                         tempFileUtilService, testCaseSyncTimeout, Duration.ofMillis(5), buildConfigRepository, liveSaves));
@@ -484,6 +490,10 @@ class GenerationPersistenceServiceTest {
         GenerationOutcome outcome = outcomeWith(Map.of("Template.java", "t"), Map.of("Solution.java", "s"), Map.of("Test.java", "x"), "new statement");
         exerciseProblemStatement.set("old statement");
 
+        var testsSubmission = new ProgrammingSubmission();
+        testsSubmission.setId(83L);
+        when(testPushService.record(any())).thenReturn(41L);
+        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(1L, "hash-tests")).thenReturn(testsSubmission);
         GenerationPersistenceService.PersistResult persistResult = service.persist(exercise, user, outcome, "old statement", null, "job-1", () -> true);
 
         InOrder order = Mockito.inOrder(gitService, resultRepository, programmingSubmissionService, exerciseVersionService);
@@ -501,7 +511,7 @@ class GenerationPersistenceServiceTest {
         order.verify(exerciseVersionService).createExerciseVersionOrThrow(exercise, user,
                 Map.of(RepositoryType.TEMPLATE, "hash-template", RepositoryType.SOLUTION, "hash-solution", RepositoryType.TESTS, "hash-tests"));
         verify(programmingSubmissionService).createSolutionParticipationSubmissionWithTypeTest(1L, "hash-tests");
-        verify(continuousIntegrationTriggerService).triggerRestrictedBuild(solutionParticipation, "hash-tests", RepositoryType.TESTS);
+        verify(continuousIntegrationTriggerService).triggerTestBuild(solutionParticipation, "hash-tests", new TestPushBuildContext(41L, 83L), true);
         verify(programmingExerciseRepository).updateProblemStatementAndTitleIfUnchanged(1L, "new statement", null, "old statement", null);
 
         assertThat(persistResult.prePersistHeads()).containsEntry(RepositoryType.TEMPLATE, "pre-template").containsEntry(RepositoryType.SOLUTION, "pre-solution")

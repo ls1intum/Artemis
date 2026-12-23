@@ -26,6 +26,8 @@ import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-to
 import { FeatureToggleLinkDirective } from 'app/foundation/feature-toggle/feature-toggle-link.directive';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 
+import { TestRepositoryPushHistoryComponent } from './test-repository-push-history.component';
+
 // Removing the repository/status composition or hardcoding checkout paths must break these tests.
 describe('ProgrammingRepositoryBuildOverviewComponent', () => {
     let fixture: ComponentFixture<ProgrammingRepositoryBuildOverviewComponent>;
@@ -61,6 +63,7 @@ describe('ProgrammingRepositoryBuildOverviewComponent', () => {
                         MockComponent(ProgrammingExerciseInstructorTriggerBuildButtonComponent),
                         MockComponent(ProgrammingExerciseInstructorStatusComponent),
                         MockComponent(ProgrammingDiffReportDetailComponent),
+                        MockComponent(TestRepositoryPushHistoryComponent),
                         MockComponent(NoDataComponent),
                     ],
                 },
@@ -116,6 +119,17 @@ describe('ProgrammingRepositoryBuildOverviewComponent', () => {
         fixture.componentRef.setInput('detail', detail);
         await fixture.whenStable();
     }
+
+    it.each([
+        [true, true, true],
+        [false, true, false],
+        [true, false, false],
+    ])('shows tests history for instructor=%s, LocalCI=%s: %s', async (instructor, localCI, visible) => {
+        detail.data.exercise.isAtLeastInstructor = instructor;
+        detail.data.localCIEnabled = localCI;
+        await render();
+        expect(!!fixture.debugElement.query(By.directive(TestRepositoryPushHistoryComponent))).toBe(visible);
+    });
 
     const viewLinks = () => fixture.debugElement.queryAll(By.css('[data-testid="view-repository-button"]'));
     // The links to the read-only code view are navigation next to the build result; the submission links are what the other tests count

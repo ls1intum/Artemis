@@ -33,7 +33,8 @@ class LocalCiTriggerServiceUnitTest {
     }
 
     private static LocalCITriggerService serviceWithBulkTriggerSettings(int maxBuildSlotSharePercent, int maxWaitMinutes) {
-        return new LocalCITriggerService(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, maxBuildSlotSharePercent, maxWaitMinutes);
+        return new LocalCITriggerService(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, maxBuildSlotSharePercent,
+                maxWaitMinutes);
     }
 
     @Test

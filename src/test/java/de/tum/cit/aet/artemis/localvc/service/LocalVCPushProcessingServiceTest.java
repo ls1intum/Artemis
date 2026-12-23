@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -34,11 +35,13 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTestCaseChangedService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionMessagingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -55,6 +58,9 @@ class LocalVCPushProcessingServiceTest {
 
     @Mock
     private ContinuousIntegrationTriggerService ciTriggerService;
+
+    @Mock
+    private TestRepositoryPushService testPushService;
 
     @Mock
     private ProgrammingSubmissionService programmingSubmissionService;
@@ -144,13 +150,15 @@ class LocalVCPushProcessingServiceTest {
         when(repository.getDirectory()).thenReturn(Path.of("/tmp/test-repos", projectKey, projectKey.toLowerCase(java.util.Locale.ROOT) + "-tests.git").toFile());
         // An earlier processing of the commit saved this submission and failed before the build was triggered.
         ProgrammingSubmission unbuilt = new ProgrammingSubmission();
+        unbuilt.setId(8L);
+        when(testPushService.record(any())).thenReturn(42L);
         when(programmingSubmissionService.findTestSubmissionWithoutResult(7L, "commit-hash")).thenReturn(Optional.of(unbuilt));
 
         pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solutionParticipation));
 
         verify(programmingSubmissionService, never()).createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), "commit-hash");
         verify(programmingSubmissionMessagingService).notifyUserAboutSubmission(unbuilt, testExercise.getId());
-        verify(ciTriggerService).triggerBuild(solutionParticipation, "commit-hash", RepositoryType.TESTS);
+        verify(ciTriggerService).triggerTestBuild(solutionParticipation, "commit-hash", new TestPushBuildContext(42L, 8L), false);
     }
 
     @Test

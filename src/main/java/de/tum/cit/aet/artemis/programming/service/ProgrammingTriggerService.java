@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
 import de.tum.cit.aet.artemis.programming.exception.BuildTriggerWebsocketError;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -516,6 +517,12 @@ public class ProgrammingTriggerService {
      */
     public void triggerTemplateBuildAndNotifyUser(long programmingExerciseId, String commitHash, SubmissionType submissionType, RepositoryType triggeredByPushTo)
             throws EntityNotFoundException {
+        triggerTemplateBuildAndNotifyUser(programmingExerciseId, commitHash, submissionType, triggeredByPushTo, null);
+    }
+
+    /** Carry the initiating push across the asynchronous solution-to-template handoff. */
+    public void triggerTemplateBuildAndNotifyUser(long programmingExerciseId, String commitHash, SubmissionType submissionType, RepositoryType triggeredByPushTo,
+            @Nullable Long pushId) {
         // A newer tests push may have arrived since the solution result was processed.
         if (submissionType == SubmissionType.TEST && programmingSubmissionRepository.isSupersededTestCommit(programmingExerciseId, commitHash)) {
             return;
@@ -523,7 +530,7 @@ public class ProgrammingTriggerService {
         TemplateProgrammingExerciseParticipation templateParticipation = programmingExerciseParticipationService
                 .findTemplateParticipationByProgrammingExerciseId(programmingExerciseId);
         // If for some reason the programming exercise does not have a template participation, we can only log and abort.
-        createSubmissionTriggerBuildAndNotifyUser(templateParticipation, commitHash, submissionType, triggeredByPushTo);
+        createSubmissionTriggerBuildAndNotifyUser(templateParticipation, commitHash, submissionType, triggeredByPushTo, pushId);
     }
 
     public void triggerTemplateBuildAndNotifyUser(long programmingExerciseId, String commitHash, SubmissionType submissionType) throws EntityNotFoundException {
@@ -540,10 +547,15 @@ public class ProgrammingTriggerService {
      * @param triggeredByPushTo specifies the type of repository the push was made to.
      */
     private void createSubmissionTriggerBuildAndNotifyUser(ProgrammingExerciseParticipation participation, String commitHash, SubmissionType submissionType,
-            RepositoryType triggeredByPushTo) {
+            RepositoryType triggeredByPushTo, @Nullable Long pushId) {
         ProgrammingSubmission submission = createSubmissionWithCommitHashAndSubmissionType(participation, commitHash, submissionType);
         try {
-            continuousIntegrationTriggerService.orElseThrow().triggerBuild((ProgrammingExerciseParticipation) submission.getParticipation(), commitHash, triggeredByPushTo);
+            if (pushId != null) {
+                continuousIntegrationTriggerService.orElseThrow().triggerTestBuild(participation, commitHash, new TestPushBuildContext(pushId, submission.getId()), false);
+            }
+            else {
+                continuousIntegrationTriggerService.orElseThrow().triggerBuild((ProgrammingExerciseParticipation) submission.getParticipation(), commitHash, triggeredByPushTo);
+            }
             programmingSubmissionMessagingService.notifyUserAboutSubmission(submission, participation.getProgrammingExercise().getId());
         }
         catch (Exception e) {

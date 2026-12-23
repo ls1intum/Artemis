@@ -78,6 +78,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerRepositoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /** End-to-end multi-container builds: one job per container, run by the in-process agent, merged into one result. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -105,6 +106,9 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     @SuppressWarnings("unused")
     @Autowired
     private LocalCIResultProcessingService localCIResultProcessingService;
+
+    @Autowired
+    private TestRepositoryPushService testPushService;
 
     @Autowired
     private TestCaseFeedbackRepository testCaseFeedbackRepository;
@@ -306,8 +310,8 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         configureTwoContainerPlan(instructorImage, studentImage);
         mockContainerLifecycle(instructorImage, "mc-instructor-template");
         mockContainerLifecycle(studentImage, "mc-student-template");
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-instructor-template", RESULTS_DIRECTORY_REGEX, structuralResults());
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-student-template", RESULTS_DIRECTORY_REGEX, behaviorResults());
+        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-instructor-template", RESULTS_DIRECTORY_REGEX, structuralResults(), structuralResults());
+        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-student-template", RESULTS_DIRECTORY_REGEX, behaviorResults(), behaviorResults());
 
         solutionRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, solutionRepositorySlug);
         localVCLocalCITestService.commitFile(solutionRepository.workingCopyPath(), solutionRepository.workingCopy());
@@ -326,6 +330,17 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         // Exactly one template build: two container jobs, not two per solution container.
         var templateJobs = buildJobRepository.findAll().stream().filter(job -> Objects.equals(job.getParticipationId(), templateParticipation.getId())).toList();
         assertThat(templateJobs).hasSize(2);
+
+        var history = testPushService.history(programmingExercise.getId(), null, 20);
+        assertThat(history.entries()).singleElement().satisfies(push -> {
+            assertThat(push.newSha()).isEqualTo(testsCommitHash);
+            assertThat(push.builds()).extracting(build -> build.target()).containsExactlyInAnyOrder(RepositoryType.SOLUTION, RepositoryType.SOLUTION, RepositoryType.TEMPLATE,
+                    RepositoryType.TEMPLATE);
+            assertThat(push.builds()).allSatisfy(build -> {
+                assertThat(build.attributionConflict()).isFalse();
+                assertThat(build.checkedOutTestsCommitHash()).isEqualTo(testsCommitHash);
+            });
+        });
     }
 
     @Test

@@ -57,6 +57,19 @@ bring the score to 100% or more. Fully passing solutions may exceed 100% when
 bonus points are configured and do not show a warning. Results
 that have not been loaded are not treated as successful builds.
 
+### Trace a change to the tests
+
+On instances with LocalCI, instructors can select **Show push history** under **Tests**.
+Each change shows the tests commit and its linked solution and template builds. A build with
+multiple containers has one entry per job. Use **Refresh** to check a running build or
+**Load older changes** to see earlier pushes.
+
+Compare the commit at the top of a change with **Tests checkout** on the result.
+A different revision means the build used other tests. A missing checkout means Artemis
+could not verify which tests ran. Older entries distinguish logged pushes from revisions
+inferred from build jobs. Their links are based on matching revisions and cannot establish
+which push triggered a build.
+
 ## Configure Grading
 
 Open **Grading** in the exercise detail action bar. The grading configuration determines how test cases contribute

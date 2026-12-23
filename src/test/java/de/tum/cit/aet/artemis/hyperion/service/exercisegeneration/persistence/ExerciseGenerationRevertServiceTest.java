@@ -171,7 +171,7 @@ class ExerciseGenerationRevertServiceTest {
                 assertThat(((java.util.function.BooleanSupplier) invocation.getArgument(3)).getAsBoolean()).isTrue();
                 copyExecutor.submit(() -> org.assertj.core.api.Assertions.assertThatThrownBy(() -> live.claimReader(exercise.getId()))
                         .isInstanceOf(de.tum.cit.aet.artemis.core.exception.ConflictException.class)).get(10, java.util.concurrent.TimeUnit.SECONDS);
-                return new GenerationRepositoryRevertService.RepositoryRevertResult(!partial, java.util.List.of(RepositoryType.TEMPLATE), true);
+                return new GenerationRepositoryRevertService.RepositoryRevertResult(!partial, java.util.List.of(RepositoryType.TEMPLATE), true, false);
             });
 
             assertThat(revertService.revert(exercise, user, () -> true)).hasValueSatisfying(result -> assertThat(result.fullyReverted()).isEqualTo(!partial));

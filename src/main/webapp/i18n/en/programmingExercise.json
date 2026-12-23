@@ -2,6 +2,45 @@
     "artemisApp": {
         "programmingExercise": {
             "instructionTableLabel": "Table in the problem statement",
+            "testsHistory": {
+                "show": "Show push history",
+                "hide": "Hide push history",
+                "refresh": "Refresh",
+                "older": "Load older changes",
+                "loading": "Loading changes…",
+                "empty": "No changes recorded.",
+                "error": "Could not load changes. Please try again.",
+                "origin": {
+                    "GIT": "Git push",
+                    "EDITOR": "Online editor",
+                    "HYPERION": "Hyperion",
+                    "SANDBOX": "Sandbox",
+                    "REVERT": "Revert",
+                    "HISTORICAL": "Historical push",
+                    "INFERRED": "Revision inferred from a build"
+                },
+                "historicalHint": "Historical builds are matched by revision. The exact trigger and checkout are unknown.",
+                "SOLUTION": "Solution",
+                "TEMPLATE": "Template",
+                "noBuild": "No linked builds.",
+                "retry": "Retry {{ count }}",
+                "status": {
+                    "QUEUED": "Queued",
+                    "BUILDING": "Building",
+                    "SUCCESSFUL": "Build completed",
+                    "FAILED": "Build failed",
+                    "ERROR": "Build error",
+                    "CANCELLED": "Cancelled",
+                    "TIMEOUT": "Timed out",
+                    "MISSING": "Missing job",
+                    "expired": "Job no longer available"
+                },
+                "checkout": "Tests checkout",
+                "unknown": "Tests checkout unknown",
+                "failedTests": "Result below 100%",
+                "mismatch": "Different tests revision",
+                "conflict": "Result belongs to another submission"
+            },
             "repositoryBuildOverview": {
                 "title": "Repositories and builds",
                 "template": "Template",

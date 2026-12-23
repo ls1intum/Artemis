@@ -1,0 +1,98 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MockPipe } from 'ng-mocks';
+import { Subject, of, throwError } from 'rxjs';
+import { TestRepositoryPushHistoryComponent } from './test-repository-push-history.component';
+import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
+import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+
+describe('TestRepositoryPushHistoryComponent', () => {
+    let fixture: ComponentFixture<TestRepositoryPushHistoryComponent>;
+    const history = vi.fn();
+    const text = () => fixture.nativeElement.textContent as string;
+    const entry = { id: 8, acceptedAt: '2026-10-25T10:00:00Z', origin: 'GIT', newSha: 'abcd12345abcd', actorLogin: 'instructor', branch: 'main' };
+
+    async function click(id: string) {
+        fixture.nativeElement.querySelector(`[data-testid="${id}"]`).click();
+        await fixture.whenStable();
+    }
+
+    beforeEach(async () => {
+        history.mockReset();
+        TestBed.configureTestingModule({
+            imports: [TestRepositoryPushHistoryComponent],
+            providers: [{ provide: ProgrammingExerciseService, useValue: { getTestRepositoryPushes: history } }],
+        }).overrideComponent(TestRepositoryPushHistoryComponent, {
+            remove: { imports: [ArtemisTranslatePipe, ArtemisDatePipe] },
+            add: { imports: [MockPipe(ArtemisTranslatePipe, (key) => key ?? ''), MockPipe(ArtemisDatePipe, (value) => String(value))] },
+        });
+        fixture = TestBed.createComponent(TestRepositoryPushHistoryComponent);
+        fixture.componentRef.setInput('exerciseId', 12);
+        await fixture.whenStable();
+    });
+
+    it('loads on demand and distinguishes historical evidence from checkout and submission conflicts', async () => {
+        history
+            .mockReturnValueOnce(
+                of({
+                    entries: [
+                        {
+                            ...entry,
+                            builds: [
+                                { id: 1, target: 'SOLUTION', status: 'SUCCESSFUL', resultSuccessful: false, checkedOutTestsCommitHash: 'other12345', retryCount: 1 },
+                                { id: 2, target: 'TEMPLATE', status: 'BUILDING', attributionConflict: true },
+                                { id: 3, target: 'TEMPLATE' },
+                            ],
+                        },
+                    ],
+                    nextBeforeId: 8,
+                }),
+            )
+            .mockReturnValueOnce(
+                of({
+                    entries: [
+                        { ...entry, id: 7, origin: 'INFERRED' },
+                        { ...entry, id: 6, origin: 'HISTORICAL' },
+                    ],
+                }),
+            );
+        expect(history).not.toHaveBeenCalled();
+        await click('toggle-tests-history');
+        expect(history).toHaveBeenCalledWith(12, undefined);
+        for (const part of ['instructor', 'main', 'abcd1234', 'SOLUTION', 'TEMPLATE', 'BUILDING', 'failedTests', 'other123', 'retry', 'mismatch', 'conflict', 'expired']) {
+            expect(text()).toContain(part);
+        }
+        await click('older-tests-history');
+        expect(history).toHaveBeenLastCalledWith(12, 8);
+        expect(text()).toContain('INFERRED');
+        expect(text()).toContain('HISTORICAL');
+        expect(text()).toContain('historicalHint');
+        expect(text()).toContain('noBuild');
+        expect(text()).toContain('BUILDING');
+        await click('toggle-tests-history');
+        expect(text()).not.toContain('instructor');
+    });
+
+    it('recovers from errors and displays an empty response', async () => {
+        history.mockReturnValueOnce(throwError(() => new Error())).mockReturnValueOnce(of({}));
+        await click('toggle-tests-history');
+        expect(text()).toContain('error');
+        await click('refresh-tests-history');
+        expect(text()).toContain('empty');
+        expect(text()).not.toContain('error');
+    });
+
+    it('discards delayed responses and closes the history when navigating to another exercise', async () => {
+        const response = new Subject();
+        history.mockReturnValueOnce(response).mockReturnValueOnce(of({}));
+        await click('toggle-tests-history');
+        expect(text()).toContain('loading');
+        fixture.componentRef.setInput('exerciseId', 13);
+        await fixture.whenStable();
+        response.next({ entries: [entry] });
+        expect(text()).not.toContain('instructor');
+        await click('toggle-tests-history');
+        expect(history).toHaveBeenLastCalledWith(13, undefined);
+        expect(text()).toContain('empty');
+    });
+});

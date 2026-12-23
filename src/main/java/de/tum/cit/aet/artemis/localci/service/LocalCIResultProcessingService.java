@@ -61,6 +61,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingServ
 import de.tum.cit.aet.artemis.programming.service.ProgrammingMessagingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionMessagingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingTriggerService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 @Profile(PROFILE_LOCALCI)
 @Lazy
@@ -74,6 +75,8 @@ public class LocalCIResultProcessingService {
     private final ProgrammingExerciseGradingService programmingExerciseGradingService;
 
     private final ProgrammingMessagingService programmingMessagingService;
+
+    private final TestRepositoryPushService testPushService;
 
     private final BuildJobRepository buildJobRepository;
 
@@ -116,11 +119,12 @@ public class LocalCIResultProcessingService {
             ProgrammingTriggerService programmingTriggerService, BuildLogEntryService buildLogEntryService,
             ProgrammingExerciseBuildStatisticsRepository programmingExerciseBuildStatisticsRepository, DistributedDataAccessService distributedDataAccessService,
             ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, ProgrammingExerciseDeletionService programmingExerciseDeletionService,
-            LocalCIBuildGroupService buildGroupService, LocalCIFinishedBuildJobService finishedBuildJobService) {
+            TestRepositoryPushService testPushService, LocalCIBuildGroupService buildGroupService, LocalCIFinishedBuildJobService finishedBuildJobService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.participationRepository = participationRepository;
         this.programmingExerciseGradingService = programmingExerciseGradingService;
         this.programmingMessagingService = programmingMessagingService;
+        this.testPushService = testPushService;
         this.buildJobRepository = buildJobRepository;
         this.programmingTriggerService = programmingTriggerService;
         this.buildLogEntryService = buildLogEntryService;
@@ -349,7 +353,9 @@ public class LocalCIResultProcessingService {
                     }
                 }
                 else {
-                    result = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, buildResult, testsExpected);
+                    String revision = buildResult.checkedOutTestsCommitHash(buildJob);
+                    result = revision == null ? programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, buildResult, testsExpected)
+                            : programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, buildResult, testsExpected, revision);
                 }
             }
             else {
@@ -421,8 +427,15 @@ public class LocalCIResultProcessingService {
         try {
             // Keep lifecycle-lock waits off both result workers and the shared ForkJoinPool.
             // The independent thread establishes its own security context.
-            runFollowUpAsync(() -> SecurityUtils.runAsSystem(() -> runWhileExerciseExists(exerciseId,
-                    () -> programmingTriggerService.triggerTemplateBuildAndNotifyUser(exerciseId, testCommitHash, SubmissionType.TEST, triggeredByPushTo))));
+            runFollowUpAsync(() -> SecurityUtils.runAsSystem(() -> runWhileExerciseExists(exerciseId, () -> {
+                var context = triggeredByPushTo == RepositoryType.TESTS ? testPushService.context(exerciseId, buildJobId) : null;
+                if (context != null) {
+                    programmingTriggerService.triggerTemplateBuildAndNotifyUser(exerciseId, testCommitHash, SubmissionType.TEST, triggeredByPushTo, context.pushId());
+                }
+                else {
+                    programmingTriggerService.triggerTemplateBuildAndNotifyUser(exerciseId, testCommitHash, SubmissionType.TEST, triggeredByPushTo);
+                }
+            })));
         }
         catch (EntityNotFoundException e) {
             // Something went wrong while retrieving the template participation.

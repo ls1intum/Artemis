@@ -94,6 +94,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingServ
 import de.tum.cit.aet.artemis.programming.service.ProgrammingMessagingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionMessagingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingTriggerService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 /**
@@ -143,6 +144,9 @@ class LocalCIResultProcessingServiceTest {
     private DistributedDataAccessService distributedDataAccessService;
 
     @Mock
+    private TestRepositoryPushService testPushService;
+
+    @Mock
     private ProgrammingSubmissionMessagingService programmingSubmissionMessagingService;
 
     @Mock
@@ -183,7 +187,8 @@ class LocalCIResultProcessingServiceTest {
                 distributedDataAccessService, programmingExerciseDeletionService, Optional.of(localCIQueueWebsocketService), finishedBuildJobService);
         resultProcessingService = new LocalCIResultProcessingService(programmingExerciseGradingService, programmingMessagingService, buildJobRepository,
                 programmingExerciseRepository, participationRepository, programmingTriggerService, buildLogEntryService, programmingExerciseBuildStatisticsRepository,
-                distributedDataAccessService, programmingSubmissionMessagingService, programmingExerciseDeletionService, buildGroupService, finishedBuildJobService);
+                distributedDataAccessService, programmingSubmissionMessagingService, programmingExerciseDeletionService, testPushService, buildGroupService,
+                finishedBuildJobService);
         // The production executor hands the work to a pool thread, which would make every assertion below a race. This one
         // runs the same task on the calling thread, so the test observes the finished work rather than polling for it.
         ReflectionTestUtils.setField(resultProcessingService, "resultProcessingExecutor", inlineExecutor());
@@ -706,7 +711,7 @@ class LocalCIResultProcessingServiceTest {
                 distributedDataAccessService, lifecycle, Optional.of(localCIQueueWebsocketService), finishedBuildJobService);
         var service = new LocalCIResultProcessingService(programmingExerciseGradingService, programmingMessagingService, buildJobRepository, programmingExerciseRepository,
                 participationRepository, programmingTriggerService, buildLogEntryService, programmingExerciseBuildStatisticsRepository, distributedDataAccessService,
-                programmingSubmissionMessagingService, lifecycle, buildGroupService, finishedBuildJobService);
+                programmingSubmissionMessagingService, lifecycle, testPushService, buildGroupService, finishedBuildJobService);
         var executor = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
         ReflectionTestUtils.setField(service, "resultProcessingExecutor", executor);
         withParticipation();

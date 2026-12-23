@@ -64,7 +64,7 @@ class LocalVCPostPushHookTest {
         httpsHook(user, commitHash -> {
         }).onPostReceive(receivePack, List.of(update));
 
-        verify(pushProcessingService).processNewPush(NEW_ID.name(), repository, user, Optional.empty(), Optional.empty());
+        verify(pushProcessingService).processAcceptedPush(update, repository, user, Optional.empty(), Optional.empty());
     }
 
     @Test
@@ -79,7 +79,7 @@ class LocalVCPostPushHookTest {
 
         new LocalVCPostPushHook(localVCServletService, pushProcessingService, session, user, new GitOperationAudit()).onPostReceive(receivePack, List.of(update));
 
-        verify(pushProcessingService).processNewPush(NEW_ID.name(), repository, user, Optional.of(exercise), Optional.of(participation));
+        verify(pushProcessingService).processAcceptedPush(update, repository, user, Optional.of(exercise), Optional.of(participation));
     }
 
     @Test
@@ -95,7 +95,7 @@ class LocalVCPostPushHookTest {
 
         InOrder inOrder = inOrder(recorder, pushProcessingService);
         inOrder.verify(recorder).accept(NEW_ID.name());
-        inOrder.verify(pushProcessingService).processNewPush(NEW_ID.name(), repository, user, Optional.empty(), Optional.empty());
+        inOrder.verify(pushProcessingService).processAcceptedPush(update, repository, user, Optional.empty(), Optional.empty());
     }
 
     @Test
@@ -108,7 +108,7 @@ class LocalVCPostPushHookTest {
         // It is part of the repository, so it is part of the access log, and the push processing never hears of it.
         assertThat(recorded).containsExactly(NEW_ID.name());
         verify(receivePack).sendError(anyString());
-        verify(pushProcessingService, never()).processNewPush(anyString(), any(), any(), any(), any());
+        verify(pushProcessingService, never()).processAcceptedPush(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -117,7 +117,7 @@ class LocalVCPostPushHookTest {
         Repository repository = mock(Repository.class);
         when(receivePack.getRepository()).thenReturn(repository);
         when(localVCServletService.isBranchingAllowedForRepository(repository)).thenReturn(true);
-        doThrow(new VersionControlException("not the default branch")).when(pushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("not the default branch")).when(pushProcessingService).processAcceptedPush(any(), any(), any(), any(), any());
         List<String> recorded = new ArrayList<>();
 
         httpsHook(new User(), recorded::add).onPostReceive(receivePack, List.of(update));
