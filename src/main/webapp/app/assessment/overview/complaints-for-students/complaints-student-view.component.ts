@@ -1,5 +1,5 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
@@ -11,6 +11,7 @@ import { ArtemisServerDateService } from 'app/foundation/service/server-date.ser
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
 import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
@@ -65,14 +66,41 @@ export class ComplaintsStudentViewComponent implements OnInit {
 
     faInfoCircle = faInfoCircle;
 
+    /** The result the state above was computed for, by id; undefined until the first initialization. */
+    private initializedResult?: { id?: number };
+    private complaintLookup?: Subscription;
+
+    constructor() {
+        // A host may replace the result while this view stays mounted, as when a newer assessment arrives over the websocket.
+        // The complaint state belongs to the result, so it is computed again for the new one.
+        effect(() => {
+            const resultId = this.result()?.id;
+            untracked(() => {
+                if (this.initializedResult && this.initializedResult.id !== resultId) {
+                    // A late answer for the previous result must not show its complaint on the new one
+                    this.complaintLookup?.unsubscribe();
+                    this.complaint.set(undefined);
+                    this.formComplaintType.set(undefined);
+                    this.showSection.set(false);
+                    this.timeOfFeedbackRequestValid.set(false);
+                    this.timeOfComplaintValid.set(false);
+                    this.ngOnInit();
+                }
+            });
+        });
+    }
+
     ngOnInit(): void {
+        this.initializedResult = { id: this.result()?.id };
         this.course.set(getCourseFromExercise(this.exercise()));
         this.isExamMode.set(this.exam() != undefined);
         const participation = this.participation();
         const result = this.result();
         if (participation && result?.completionDate) {
             if (participation.submissions && participation.submissions.length > 0) {
-                this.submission = participation.submissions.sort((a, b) => b.id! - a.id!)[0];
+                // The complaint is looked up by submission, so it has to be the one the result assesses
+                const assessed = participation.submissions.find((submission) => submission.results?.some((submissionResult) => submissionResult.id === result.id));
+                this.submission = assessed ?? participation.submissions.sort((a, b) => b.id! - a.id!)[0];
             }
             if (this.course()?.complaintsEnabled) {
                 this.courseService.getNumberOfAllowedComplaintsInCourse(this.course()!.id!, this.exercise().teamMode).subscribe((allowedComplaints: number) => {
@@ -104,9 +132,10 @@ export class ComplaintsStudentViewComponent implements OnInit {
 
     loadPotentialComplaint(): void {
         const submissionId = this.submission.id!;
-        (this.forStaff() ? this.complaintService.findBySubmissionIdForAssessment(submissionId) : this.complaintService.findBySubmissionId(submissionId))
+        this.complaintLookup = (this.forStaff() ? this.complaintService.findBySubmissionIdForAssessment(submissionId) : this.complaintService.findBySubmissionId(submissionId))
             .pipe(filter((complaint) => !!complaint))
             .subscribe((complaint) => {
+                // Accepting a complaint creates a new result on the same submission. The complaint stays on the original result.
                 this.complaint.set(this.complaintService.convertComplaintFromServer(complaint, this.result()));
             });
     }
