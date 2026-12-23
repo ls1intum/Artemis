@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.globalsearch.service;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,10 +14,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.SearchableEntityCandidateDTO;
+import de.tum.cit.aet.artemis.globalsearch.repository.SearchMetadataRepository;
 
 /**
  * Pre-fetches entity candidates for the Iris global-search answer path. Runs the SAME filtered
@@ -36,13 +37,13 @@ public class SearchableEntityPrefetchService {
 
     private final SearchableEntityWeaviateService searchableEntityWeaviateService;
 
-    private final CourseRepository courseRepository;
+    private final SearchMetadataRepository metadataRepository;
 
     public SearchableEntityPrefetchService(SearchableEntityAccessFilterService accessFilterService, SearchableEntityWeaviateService searchableEntityWeaviateService,
-            CourseRepository courseRepository) {
+            SearchMetadataRepository metadataRepository) {
         this.accessFilterService = accessFilterService;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
-        this.courseRepository = courseRepository;
+        this.metadataRepository = metadataRepository;
     }
 
     /**
@@ -72,8 +73,8 @@ public class SearchableEntityPrefetchService {
     }
 
     private Map<Long, String> resolveCourseNames(List<Map<String, Object>> rawResults, SearchableEntityAccessFilterService.FilterBuildResult filterResult) {
+        Map<Long, String> names = new HashMap<>();
         if (filterResult.accessibleCoursesById() != null) {
-            Map<Long, String> names = new java.util.HashMap<>();
             filterResult.accessibleCoursesById().forEach((id, course) -> names.put(id, course.getTitle()));
             return names;
         }
@@ -85,8 +86,9 @@ public class SearchableEntityPrefetchService {
                 courseIds.add(courseId);
             }
         }
-        Map<Long, String> names = new java.util.HashMap<>();
-        courseRepository.findAllById(courseIds).forEach(course -> names.put(course.getId(), course.getTitle()));
+        if (!courseIds.isEmpty()) {
+            metadataRepository.findCourseTitles(courseIds).forEach(course -> names.put(course.id(), course.title()));
+        }
         return names;
     }
 

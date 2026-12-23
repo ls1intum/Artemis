@@ -31,13 +31,12 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
-import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatListEntry;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
-import de.tum.cit.aet.artemis.communication.dto.ConversationSummary;
 import de.tum.cit.aet.artemis.communication.dto.ConversationWebsocketDTO;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
 import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRep
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -180,31 +180,26 @@ public class ConversationService {
      * @return list of conversations in the course for which the user is a member
      */
     public List<ConversationDTO> getConversationsOfUser(Course course, User requestingUser) {
-        Map<Long, List<OneToOneChatListEntry>> directChatsById = Map.of();
-        var conversationsOfUser = new ArrayList<Conversation>();
-        List<Channel> channelsOfUser;
+        Map<Long, List<ChatListEntry>> chatsById = Map.of();
         if (course.getCourseInformationSharingConfiguration().isMessagingEnabled()) {
-            directChatsById = oneToOneChatRepository.findVisibleChatListEntries(course.getId(), requestingUser.getId()).stream()
-                    .collect(Collectors.groupingBy(OneToOneChatListEntry::chatId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
-
-            var groupChatsOfUser = groupChatRepository.findGroupChatsOfUserWithParticipantsAndUserCourseRoles(course.getId(), requestingUser.getId());
-            conversationsOfUser.addAll(groupChatsOfUser);
+            var directChats = oneToOneChatRepository.findVisibleChatListEntries(course.getId(), requestingUser.getId());
+            var groupChats = groupChatRepository.findVisibleChatListEntries(course.getId(), requestingUser.getId());
+            chatsById = Stream.concat(directChats.stream(), groupChats.stream())
+                    .collect(Collectors.groupingBy(ChatListEntry::chatId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
         }
 
-        channelsOfUser = channelRepository.findChannelsOfUser(course.getId(), requestingUser.getId());
+        var channelsOfUser = channelRepository.findChannelsOfUser(course.getId(), requestingUser.getId());
 
         // if the user is only a student in the course, we filter out all channels that are not yet open
         var isOnlyStudent = authorizationCheckService.isOnlyStudentInCourse(course, requestingUser);
         var filteredChannels = isOnlyStudent ? filterVisibleChannelsForStudents(channelsOfUser.stream()).toList() : channelsOfUser;
-        conversationsOfUser.addAll(filteredChannels);
 
-        var conversationIds = Stream.concat(directChatsById.keySet().stream(), conversationsOfUser.stream().map(Conversation::getId)).toList();
+        var conversationIds = Stream.concat(chatsById.keySet().stream(), filteredChannels.stream().map(Channel::getId)).toList();
         var userConversationInfos = conversationRepository.getUserInformationForConversations(conversationIds, requestingUser.getId()).stream()
                 .collect(Collectors.toMap(UserConversationInfo::getConversationId, Function.identity()));
         // Every course member takes part in a course-wide channel, so its participants are not counted row by row but taken from the course member count below
-        var conversationsWithParticipantCount = conversationsOfUser.stream().filter(conversation -> !(conversation instanceof Channel channel && channel.getIsCourseWide()))
-                .map(Conversation::getId);
-        var conversationIdsWithParticipantCount = Stream.concat(directChatsById.keySet().stream(), conversationsWithParticipantCount).toList();
+        var channelsWithParticipantCount = filteredChannels.stream().filter(channel -> !channel.getIsCourseWide()).map(Channel::getId);
+        var conversationIdsWithParticipantCount = Stream.concat(chatsById.keySet().stream(), channelsWithParticipantCount).toList();
         Map<Long, GeneralConversationInfo> generalConversationInfos = new HashMap<>();
         if (!conversationIdsWithParticipantCount.isEmpty()) {
             conversationRepository.getGeneralInformationForConversations(conversationIdsWithParticipantCount)
@@ -221,13 +216,12 @@ public class ConversationService {
             }
         }
 
-        var directChatDTOs = directChatsById.entrySet().stream().map(entry -> conversationDTOService.convertOneToOneChatToDto(entry.getValue(), requestingUser.getId(),
+        var chatDTOs = chatsById.entrySet().stream().map(entry -> conversationDTOService.convertChatToDto(entry.getValue(), requestingUser.getId(),
                 userConversationInfos.get(entry.getKey()), generalConversationInfos.get(entry.getKey())));
-        var otherConversationDTOs = conversationsOfUser.stream()
-                .map(conversation -> new ConversationSummary(conversation, userConversationInfos.get(conversation.getId()), generalConversationInfos.get(conversation.getId())))
-                .map(summary -> conversationDTOService.convertToDTO(summary, requestingUser));
+        var channelDTOs = filteredChannels.stream().map(channel -> conversationDTOService.convertChannelToDTO(requestingUser, channel, userConversationInfos.get(channel.getId()),
+                generalConversationInfos.get(channel.getId())));
 
-        List<ConversationDTO> conversationDTOs = Stream.concat(directChatDTOs, otherConversationDTOs).toList();
+        List<ConversationDTO> conversationDTOs = Stream.concat(chatDTOs, channelDTOs).toList();
         conversationDTOService.fillSubTypeReferenceDates(conversationDTOs);
         return conversationDTOs;
     }
@@ -430,40 +424,32 @@ public class ConversationService {
      * @param filter       additional filter to filter by role
      * @return the list of found users that match the criteria
      */
-    public Page<User> searchMembersOfConversation(Course course, Conversation conversation, Pageable pageable, String searchTerm,
+    public Page<MemberSearchDTO> searchMembersOfConversation(Course course, Conversation conversation, Pageable pageable, String searchTerm,
             Optional<ConversationMemberSearchFilters> filter) {
+        var ids = findMatchingMemberIds(course.getId(), conversation, UserRepository.withStableOrder(pageable), searchTerm, filter);
+        return userRepository.getMemberSearchPage(ids, course.getId(), conversation instanceof Channel ? conversation.getId() : null);
+    }
+
+    private Page<Long> findMatchingMemberIds(long courseId, Conversation conversation, Pageable pageable, String searchTerm, Optional<ConversationMemberSearchFilters> filter) {
+        boolean courseWide = conversation instanceof Channel channel && channel.getIsCourseWide();
         if (filter.isEmpty()) {
-            if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
-                return userRepository.searchAllWithCourseRolesByLoginOrNameInCourseAndReturnPage(pageable, searchTerm, course.getId());
-            }
-            return userRepository.searchAllWithCourseRolesByLoginOrNameInConversation(pageable, searchTerm, conversation.getId());
+            return courseWide ? userRepository.findUserIdsByLoginOrNameInCourse(searchTerm, courseId, pageable)
+                    : userRepository.findConversationMemberIds(searchTerm, conversation.getId(), false, pageable);
         }
-        else {
-            var roles = new HashSet<CourseRole>();
-            switch (filter.get()) {
-                case INSTRUCTOR -> roles.add(CourseRole.INSTRUCTOR);
-                case TUTOR -> {
-                    roles.add(CourseRole.TEACHING_ASSISTANT);
-                    // searching for tutors also searches for editors
-                    roles.add(CourseRole.EDITOR);
-                }
-                case STUDENT -> roles.add(CourseRole.STUDENT);
-                case CHANNEL_MODERATOR -> {
-                    if (!(conversation instanceof Channel)) {
-                        throw new IllegalArgumentException("The filter CHANNEL_MODERATOR is only allowed for channels!");
-                    }
-                    return userRepository.searchChannelModeratorsWithCourseRolesByLoginOrNameInConversation(pageable, searchTerm, conversation.getId());
-                }
-                default -> throw new IllegalArgumentException("The filter is not supported.");
+        if (filter.get() == ConversationMemberSearchFilters.CHANNEL_MODERATOR) {
+            if (!(conversation instanceof Channel)) {
+                throw new IllegalArgumentException("The filter CHANNEL_MODERATOR is only allowed for channels!");
             }
-
-            if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
-                return userRepository.searchAllWithCourseRolesByLoginOrNameInCourseNotUserId(pageable, searchTerm, course.getId(), roles, -1L);
-            }
-
-            return userRepository.searchAllWithCourseRolesByLoginOrNameInConversation(pageable, searchTerm, conversation.getId(), course.getId(), roles);
+            return userRepository.findConversationMemberIds(searchTerm, conversation.getId(), true, pageable);
         }
-
+        var roles = switch (filter.get()) {
+            case INSTRUCTOR -> Set.of(CourseRole.INSTRUCTOR);
+            case TUTOR -> Set.of(CourseRole.TEACHING_ASSISTANT, CourseRole.EDITOR);
+            case STUDENT -> Set.of(CourseRole.STUDENT);
+            default -> throw new IllegalArgumentException("The filter is not supported.");
+        };
+        return courseWide ? userRepository.findUserIdsByLoginOrNameInCourseWithRolesNotUserId(searchTerm, courseId, roles, -1L, pageable)
+                : userRepository.findConversationMemberIdsWithRoles(searchTerm, conversation.getId(), courseId, roles, pageable);
     }
 
     /**

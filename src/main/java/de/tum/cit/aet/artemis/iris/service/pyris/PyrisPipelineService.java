@@ -336,16 +336,16 @@ public class PyrisPipelineService {
     }
 
     /**
-     * Load the course with the participation of the student and set the participations on the exercises.
-     * <p>
-     * Spring Boot 3 does not support conditional left joins, so we have to load the participations separately.
+     * Attach chat content and the student's participations to the course already selected for the session.
      *
-     * @param courseId  the id of the course
+     * @param course    the course selected for this chat
      * @param studentId the id of the student
-     * @return the course with exercises, lectures, and student participations loaded
      */
-    public Course loadCourseWithParticipationOfStudent(long courseId, long studentId) {
-        Course course = courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesPrerequisitesAndExams(courseId);
+    public void loadCourseWithParticipationOfStudent(Course course, long studentId) {
+        courseLoadService.loadContentForChat(course);
+        if (course.getExercises().isEmpty()) {
+            return;
+        }
         List<StudentParticipation> participations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentId,
                 course.getExercises());
 
@@ -359,7 +359,5 @@ public class PyrisPipelineService {
             Set<StudentParticipation> exerciseParticipations = participationMap.getOrDefault(exercise.getId(), Set.of());
             exercise.setStudentParticipations(exerciseParticipations);
         });
-
-        return course;
     }
 }

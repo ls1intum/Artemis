@@ -136,7 +136,7 @@ public class ExerciseVariantGroupResource {
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<List<ExerciseVariantGroupDTO>> getExerciseVariantGroupsForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all ExerciseVariantGroups for course {}", courseId);
-        List<ExerciseVariantGroupDTO> groups = exerciseVariantGroupRepository.findAllByCourseId(courseId).stream().map(ExerciseVariantGroupDTO::new).toList();
+        List<ExerciseVariantGroupDTO> groups = ExerciseVariantGroupDTO.fromRows(exerciseVariantGroupRepository.findMemberRowsByCourseId(courseId));
         return ResponseEntity.ok(groups);
     }
 

@@ -2,14 +2,14 @@ package de.tum.cit.aet.artemis.exam.dto;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
-import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
  * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getExamForTestRunAssessmentDashboard} (the instructor test-run
  * dashboard). It is deliberately <em>not</em> the detailed-editor {@link ExamWithExerciseGroupsDTO}: the assessment
  * dashboard carries the per-exercise <em>transient assessment statistics</em> that
- * {@code AssessmentDashboardService.generateStatisticsForExercisesForAssessmentDashboard} attaches to each exercise
+ * {@code AssessmentDashboardService.prepareDashboard} attaches to each exercise
  * (submission / assessment counts, complaint & feedback counts, ratings, the tutor's participation status), which the
  * editor DTO neither computes nor serializes.
  * <p>
@@ -52,11 +52,8 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
  * The tutor-participation graph's {@code calculateClasses} also compares each exercise's example submissions against
  * the current tutor's {@code trainedExampleSubmissions} to decide whether the TRAINED step renders orange (an
  * unreviewed/unassessed example still pending) or green: it filters both lists by {@code usedForTutorial} and compares
- * lengths. Both collections are therefore carried as minimal id + {@code usedForTutorial} leaves — {@code exercise}'s
- * {@code exampleSubmissions} is populated directly (in-memory, not lazy) by
- * {@code AssessmentDashboardService.generateStatisticsForExercisesForAssessmentDashboard}; the tutor participation's
- * {@code trainedExampleSubmissions} is eagerly fetched by the {@code TutorParticipationRepository} query
- * ({@code @EntityGraph} on {@code trainedExampleSubmissions}) so it is already initialised here.
+ * lengths. Both collections come from projections of the example IDs and tutorial flags. An empty tutor map
+ * keeps these fields absent from the test-run dashboard.
  *
  * @param id                             the id of the exam (tutor-leaderboard complaint links read it)
  * @param title                          the exam title
@@ -74,12 +71,14 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
      * Builds the assessment-dashboard response from an exam whose exercise groups and (interesting) exercises are loaded,
      * with the per-exercise assessment statistics attached (tutor dashboard) or absent (test-run dashboard).
      *
-     * @param exam the exam (groups + exercises, optionally with transient assessment stats)
+     * @param exam   the exam (groups + exercises, optionally with transient assessment stats)
+     * @param tutors the requesting tutor’s participation and examples by exercise, empty for test runs
      * @return the assessment-dashboard DTO
      */
-    public static ExamForAssessmentDashboardDTO of(Exam exam) {
+    public static ExamForAssessmentDashboardDTO of(Exam exam, Map<Long, DashboardTutorDTO> tutors) {
         var groups = exam.exerciseGroupsIfLoaded();
-        List<ExerciseGroupForAssessmentDashboardDTO> groupDTOs = groups != null ? groups.stream().map(ExerciseGroupForAssessmentDashboardDTO::of).toList() : null;
+        List<ExerciseGroupForAssessmentDashboardDTO> groupDTOs = groups != null ? groups.stream().map(group -> ExerciseGroupForAssessmentDashboardDTO.of(group, tutors)).toList()
+                : null;
         return new ExamForAssessmentDashboardDTO(exam.getId(), exam.getTitle(), exam.getEndDate(), exam.getPublishResultsDate(), exam.getNumberOfCorrectionRoundsInExam(),
                 CourseForAssessmentDashboardDTO.of(exam.getCourse()), groupDTOs);
     }
@@ -117,10 +116,10 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExerciseGroupForAssessmentDashboardDTO(long id, @Nullable String title, @Nullable List<ExerciseForAssessmentDashboardDTO> exercises) {
 
-        static ExerciseGroupForAssessmentDashboardDTO of(ExerciseGroup group) {
+        static ExerciseGroupForAssessmentDashboardDTO of(ExerciseGroup group, Map<Long, DashboardTutorDTO> tutors) {
             var exercises = group.getExercises();
             List<ExerciseForAssessmentDashboardDTO> exerciseDTOs = Hibernate.isInitialized(exercises) && exercises != null
-                    ? exercises.stream().map(ExerciseForAssessmentDashboardDTO::of).toList()
+                    ? exercises.stream().map(exercise -> ExerciseForAssessmentDashboardDTO.of(exercise, tutors.get(exercise.getId()))).toList()
                     : null;
             return new ExerciseGroupForAssessmentDashboardDTO(group.getId(), group.getTitle(), exerciseDTOs);
         }
@@ -160,15 +159,11 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
             @Nullable Long numberOfMoreFeedbackRequests, @Nullable Long numberOfOpenMoreFeedbackRequests,
             @Nullable List<TutorParticipationForAssessmentDashboardDTO> tutorParticipations, @Nullable List<ExampleSubmissionForAssessmentDashboardDTO> exampleSubmissions) {
 
-        static ExerciseForAssessmentDashboardDTO of(Exercise exercise) {
+        static ExerciseForAssessmentDashboardDTO of(Exercise exercise, @Nullable DashboardTutorDTO tutor) {
             DueDateStat[] correctionRounds = exercise.getNumberOfAssessmentsOfCorrectionRounds();
             List<DueDateStat> correctionRoundsList = correctionRounds != null ? List.of(correctionRounds) : null;
-            var tutorParticipations = exercise.getTutorParticipations();
-            List<TutorParticipationForAssessmentDashboardDTO> tutorParticipationDTOs = Hibernate.isInitialized(tutorParticipations) && tutorParticipations != null
-                    && !tutorParticipations.isEmpty() ? tutorParticipations.stream().map(TutorParticipationForAssessmentDashboardDTO::of).toList() : null;
-            var exampleSubmissions = exercise.getExampleSubmissions();
-            List<ExampleSubmissionForAssessmentDashboardDTO> exampleSubmissionDTOs = Hibernate.isInitialized(exampleSubmissions) && exampleSubmissions != null
-                    && !exampleSubmissions.isEmpty() ? exampleSubmissions.stream().map(ExampleSubmissionForAssessmentDashboardDTO::of).toList() : null;
+            var tutorParticipationDTOs = tutor == null ? null : List.of(TutorParticipationForAssessmentDashboardDTO.of(tutor));
+            var exampleSubmissionDTOs = tutor == null ? null : ExampleSubmissionForAssessmentDashboardDTO.fromRows(tutor.examples());
             return new ExerciseForAssessmentDashboardDTO(exercise.getId(), exercise.getExerciseType(), exercise.getTitle(), exercise.getReleaseDate(),
                     exercise.getIncludedInOverallScore(), exercise.isTeamMode(), exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getSecondCorrectionEnabled(),
                     exercise.getAverageRating(), exercise.getNumberOfRatings(), exercise.getNumberOfSubmissions(), exercise.getTotalNumberOfAssessments(), correctionRoundsList,
@@ -190,11 +185,8 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
     public record TutorParticipationForAssessmentDashboardDTO(@Nullable Long id, @Nullable TutorParticipationStatus status,
             @Nullable List<ExampleSubmissionForAssessmentDashboardDTO> trainedExampleSubmissions) {
 
-        static TutorParticipationForAssessmentDashboardDTO of(TutorParticipation tutorParticipation) {
-            var trainedExampleSubmissions = tutorParticipation.getTrainedExampleSubmissions();
-            List<ExampleSubmissionForAssessmentDashboardDTO> trainedExampleSubmissionDTOs = Hibernate.isInitialized(trainedExampleSubmissions) && trainedExampleSubmissions != null
-                    && !trainedExampleSubmissions.isEmpty() ? trainedExampleSubmissions.stream().map(ExampleSubmissionForAssessmentDashboardDTO::of).toList() : null;
-            return new TutorParticipationForAssessmentDashboardDTO(tutorParticipation.getId(), tutorParticipation.getStatus(), trainedExampleSubmissionDTOs);
+        static TutorParticipationForAssessmentDashboardDTO of(DashboardTutorDTO tutor) {
+            return new TutorParticipationForAssessmentDashboardDTO(tutor.id(), tutor.status(), ExampleSubmissionForAssessmentDashboardDTO.fromRows(tutor.trainedExamples()));
         }
     }
 
@@ -210,8 +202,8 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExampleSubmissionForAssessmentDashboardDTO(long id, boolean usedForTutorial) {
 
-        static ExampleSubmissionForAssessmentDashboardDTO of(ExampleSubmission exampleSubmission) {
-            return new ExampleSubmissionForAssessmentDashboardDTO(exampleSubmission.getId(), exampleSubmission.isUsedForTutorial());
+        static List<ExampleSubmissionForAssessmentDashboardDTO> fromRows(List<DashboardTutorDTO.ExampleRowDTO> rows) {
+            return rows.stream().map(row -> new ExampleSubmissionForAssessmentDashboardDTO(row.id(), row.usedForTutorial())).toList();
         }
     }
 }
