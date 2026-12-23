@@ -191,6 +191,9 @@ class SandboxPolicyServiceTest {
     /** Whether opening the tests repository fails, like {@link BareGitRepositoryService#getBareRepository} does on an I/O error. */
     private boolean testsOpenFails;
 
+    /** How many more times the tests repository opens before every further open fails, see {@link #testsOpenFails}; negative for no limit. */
+    private int testsOpensBeforeFailure = -1;
+
     private LocalVCPushProcessingService localVCPushProcessingService;
 
     private final LocalDataProviderService distributedDataProvider = new LocalDataProviderService();
@@ -261,6 +264,12 @@ class SandboxPolicyServiceTest {
 
         BareGitRepositoryService bareGitRepositoryService = mock(BareGitRepositoryService.class);
         when(bareGitRepositoryService.getBareRepository(any(LocalVCRepositoryUri.class), anyString(), anyBoolean())).thenAnswer(_ -> {
+            if (testsOpensBeforeFailure == 0) {
+                testsOpenFails = true;
+            }
+            else if (testsOpensBeforeFailure > 0) {
+                testsOpensBeforeFailure--;
+            }
             if (testsOpenFails) {
                 throw new GitException("Could not create the bare repository");
             }
@@ -1233,12 +1242,13 @@ class SandboxPolicyServiceTest {
     void aSuggestedChangeThatWroteNothingNewIsAcceptedAlsoIfTheRepositoryCannotBeReadAfterwardsAndARetryFollowsAPush() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO unchanged = change(loaded, edited(loadedPolicy(loaded), loaded.policies().getFirst().assignedTests()));
-        // The tests repository cannot be opened once the change was checked against the commit it was made for.
-        afterNextCheckout = () -> testsOpenFails = true;
+        // After the save looked whether an earlier change still waits for its processing, the tests repository can no longer be opened to read the change back.
+        afterNextCheckout = () -> testsOpensBeforeFailure = 1;
         try {
             assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
         }
         finally {
+            testsOpensBeforeFailure = -1;
             testsOpenFails = false;
         }
 
