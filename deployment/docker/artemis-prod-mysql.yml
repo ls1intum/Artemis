@@ -8,6 +8,7 @@
 include:
     - plantuml.yml
     - exam-pdf.yml
+    - math-renderer.yml
 
 services:
 
@@ -15,9 +16,10 @@ services:
         extends:
             file: ./artemis.yml
             service: artemis-app
-        networks: [artemis, documents]
+        networks: [artemis, documents, math]
         env_file:
             - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             # listed again, so that it overrides the file above
             - ./artemis/config/prod.env
         depends_on:

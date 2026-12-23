@@ -46,8 +46,7 @@ class SshConfigurationKeyExchangeTest {
     private static final List<String> HYBRID_METHODS = List.of("mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "mlkem1024nistp384-sha384",
             "mlkem768nistp256-sha256");
 
-    private static final List<String> CLASSICAL_METHODS = List.of("ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group15-sha512", "diffie-hellman-group16-sha512",
-            "diffie-hellman-group17-sha512", "diffie-hellman-group18-sha512");
+    private static final List<String> CLASSICAL_METHODS = List.of("ecdh-sha2-nistp384", "ecdh-sha2-nistp521");
 
     /** Not key exchange methods: the server announces two protocol extensions in the same list. */
     private static final List<String> EXTENSION_MARKERS = List.of("ext-info-s", "kex-strict-s-v00@openssh.com");
@@ -115,7 +114,7 @@ class SshConfigurationKeyExchangeTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = BuiltinDHFactories.class, names = { "mlkem768x25519", "sntrup761x25519", "ecdhp384", "ecdhp521", "dhg15_512", "dhg16_512" })
+    @EnumSource(value = BuiltinDHFactories.class, names = { "mlkem768x25519", "sntrup761x25519", "ecdhp384", "ecdhp521" })
     void aClientThatOnlyKnowsOneOfTheListedMethodsConnects(BuiltinDHFactories method) throws Exception {
         restrictClientTo(method);
 
@@ -126,7 +125,8 @@ class SshConfigurationKeyExchangeTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = BuiltinDHFactories.class, names = { "curve25519", "curve25519_libssh", "curve448", "ecdhp256", "dhg14_256", "dhgex256" })
+    @EnumSource(value = BuiltinDHFactories.class, names = { "curve25519", "curve25519_libssh", "curve448", "ecdhp256", "dhg14_256", "dhg15_512", "dhg16_512", "dhg17_512",
+            "dhg18_512", "dhgex256" })
     void aClientThatOnlyKnowsAMethodThatIsNotListedCannotConnect(BuiltinDHFactories method) throws Exception {
         restrictClientTo(method);
 

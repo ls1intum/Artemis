@@ -7,16 +7,25 @@ import { generateUUID, readResponseJson } from '../../../support/utils';
 import { test } from '../../../support/fixtures';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
+import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
 
 test.describe('File upload exercise management', { tag: '@fast' }, () => {
-    test('Creates a file upload exercise in the UI', async ({ login, page, navigationBar, courseManagement, courseManagementExercises, fileUploadExerciseCreation }) => {
+    test('Creates a file upload exercise in the UI', async ({
+        login,
+        page,
+        navigationBar,
+        courseManagement,
+        courseManagementExercises,
+        exerciseForm,
+        fileUploadExerciseCreation,
+    }) => {
         await login(admin, '/');
         await navigationBar.openCourseManagement();
         await courseManagement.openExercisesOfCourse(course.id!);
         await courseManagementExercises.createFileUploadExercise();
-        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
+        await exerciseForm.switchMode('Advanced');
 
         // Fill out file upload exercise form
         const exerciseTitle = 'file upload exercise' + generateUUID();
@@ -34,7 +43,7 @@ test.describe('File upload exercise management', { tag: '@fast' }, () => {
         const exampleSolution = 'E = mc^2';
         await fileUploadExerciseCreation.typeProblemStatement(problemStatement);
         await fileUploadExerciseCreation.typeExampleSolution(exampleSolution);
-        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to simple mode', exact: true }).click();
+        await exerciseForm.switchMode('Simple');
         await fileUploadExerciseCreation.setFilePattern('.pdf');
         await expect(page.locator('#save-entity')).toBeDisabled();
         await fileUploadExerciseCreation.setFilePattern('pdf,c');
@@ -61,6 +70,11 @@ test.describe('File upload exercise management', { tag: '@fast' }, () => {
         expect(dayjs(fetched.startDate).isSame(startDate)).toBeTruthy();
         expect(dayjs(fetched.dueDate).isSame(dueDate)).toBeTruthy();
         expect(dayjs(fetched.assessmentDueDate).isSame(assessmentDueDate)).toBeTruthy();
+    });
+
+    test('Keeps the form header on one line and opens a section at every width', async ({ login, page }) => {
+        await login(admin, `/course-management/${course.id}/file-upload-exercises/new`);
+        await expectExerciseFormLayout(page, page.locator('#jhi-file-upload-exercise-heading-create'));
     });
 
     test.describe('File upload exercise deletion', () => {

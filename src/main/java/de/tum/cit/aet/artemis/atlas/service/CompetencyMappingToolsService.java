@@ -148,11 +148,9 @@ public class CompetencyMappingToolsService {
             return errorResponse("Course not found with ID: " + courseId);
         }
 
-        Set<CompetencyRelation> relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(courseId);
-        List<CompetencyRelationDTO> relationList = relations.stream().map(CompetencyRelationDTO::of).toList();
-        record Response(Long courseId, List<CompetencyRelationDTO> relations) {
+        record Response(Long courseId, Set<CompetencyRelationDTO> relations) {
         }
-        return toJson(new Response(courseId, relationList));
+        return toJson(new Response(courseId, competencyRelationRepository.findRelationDTOsByCourseId(courseId)));
     }
 
     /**

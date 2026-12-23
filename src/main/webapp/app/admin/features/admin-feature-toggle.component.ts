@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
-import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons/faExternalLinkAlt';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -106,7 +106,7 @@ export class AdminFeatureToggleComponent implements OnInit {
     readonly moduleFeatures = signal<ModuleFeatureInfo[]>([]);
 
     /** Icons */
-    protected readonly faExternalLinkAlt = faExternalLinkAlt;
+    protected readonly faBookOpen = faBookOpen;
 
     /**
      * Tint and border for a feature card: light green when the feature is active, muted grey when it is not.

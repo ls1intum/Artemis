@@ -28,6 +28,7 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
  * <p>
  * It runs before the other customizers: the schema customizer in {@code OpenAPIConfiguration} keeps only schemas whose names
  * end in {@code DTO}, strips that suffix from them and their references, and strips the {@code -resource} suffix from tags.
+ * The operation id carries its API class prefix here, because {@code OpenAPIConfiguration} prefixes only operations with a controller method.
  */
 @Conditional(LtiEnabled.class)
 @Component
@@ -50,7 +51,7 @@ public class LtiLaunchOpenApiCustomizer implements OpenApiCustomizer, Ordered {
         openApi.getComponents().addSchemas(RESPONSE_SCHEMA, response);
 
         Schema<?> form = new ObjectSchema().addProperty("state", new StringSchema()).addProperty("id_token", new StringSchema()).required(List.of("state", "id_token"));
-        Operation login = new Operation().operationId("lti13AuthLogin").addTagsItem("lti-resource")
+        Operation login = new Operation().operationId("Lti_lti13AuthLogin").addTagsItem("lti-resource")
                 .summary("Completes an LTI 1.3 launch with the state and id token that the platform sent")
                 .requestBody(new RequestBody().required(true).content(new Content().addMediaType(FORM, new MediaType().schema(form))))
                 .responses(new ApiResponses().addApiResponse("200", new ApiResponse().description("The launch succeeded").content(responseContent())).addApiResponse("401",

@@ -64,7 +64,8 @@
                         [(ngModel)]="notificationText"
                     />
                 </div>
-                <form name="editForm" role="form" novalidate (ngSubmit)="saveAll()">
+                <!-- Does not save on submit: the enter key in a date field would save all exercises before the other dates are entered. -->
+                <form name="editForm" novalidate>
                     <div class="mb-[0.2rem] mt-2">
                         @let exampleSolutionPublicationDateSet =
                             !!newProgrammingExercise.exampleSolutionPublicationDate || !!newProgrammingExercise.exerciseGroup?.exam?.exampleSolutionPublicationDate;
@@ -82,8 +83,13 @@
                             [(assessmentDueDate)]="newProgrammingExercise.assessmentDueDate"
                             [(exampleSolutionPublicationDate)]="newProgrammingExercise.exampleSolutionPublicationDate"
                             [(assessmentType)]="newProgrammingExercise.assessmentType"
-                            [(allowComplaintsForAutomaticAssessments)]="newProgrammingExercise.allowComplaintsForAutomaticAssessments"
                             [(releaseTestsWithExampleSolution)]="newProgrammingExercise.releaseTestsWithExampleSolution"
+                        />
+                        <jhi-programming-exercise-assessment-options
+                            [isExamMode]="false"
+                            [assessmentType]="newProgrammingExercise.assessmentType"
+                            [dueDate]="newProgrammingExercise.dueDate"
+                            [(allowComplaintsForAutomaticAssessments)]="newProgrammingExercise.allowComplaintsForAutomaticAssessments"
                             [(showTestNamesToStudents)]="newProgrammingExercise.showTestNamesToStudents"
                         />
                         <jhi-button
@@ -93,6 +99,8 @@
                             [title]="'entity.action.save'"
                             [disabled]="!timelineStatus().valid"
                             [isLoading]="isSaving()"
+                            [shouldSubmit]="false"
+                            (onClick)="saveAll()"
                         >
                             <fa-icon [icon]="faSave" />
                             <span jhiTranslate="entity.action.save"></span>

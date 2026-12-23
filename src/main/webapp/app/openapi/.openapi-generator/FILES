@@ -117,6 +117,7 @@ model/competency-progress-confidence-reason.ts
 model/competency-taxonomy.ts
 model/competency.ts
 model/complaint-action.ts
+model/complaint-get-complaint-by-submission-id200response.ts
 model/complaint-request.ts
 model/complaint-response-update.ts
 model/complaint-response.ts
@@ -227,8 +228,6 @@ model/generated-assessment-instruction.ts
 model/generated-quiz-answer-option.ts
 model/generated-quiz-question.ts
 model/generation-mode.ts
-model/get-complaint-by-submission-id200response.ts
-model/get-lecture-unit-by-id200response.ts
 model/get-lectures.ts
 model/global-search-result.ts
 model/grade-step.ts
@@ -283,6 +282,7 @@ model/lecture-transcription.ts
 model/lecture-unit-combined-status.ts
 model/lecture-unit-details.ts
 model/lecture-unit-for-learning-path-node-details.ts
+model/lecture-unit-get-lecture-unit-by-id200response.ts
 model/lecture-unit-material-versions.ts
 model/lecture-unit-split-information.ts
 model/lecture-unit-split.ts

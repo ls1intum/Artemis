@@ -255,6 +255,8 @@ class AgentAccessProgrammingExerciseIntegrationTest extends AbstractProgrammingI
         exercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         exercise.setAssessmentDueDate(exercise.getReleaseDate().plusDays(5));
         exercise.setExampleSolutionPublicationDate(exercise.getReleaseDate().plusDays(6));
+        exercise.setShowTestNamesToStudents(true);
+        exercise.setReleaseTestsWithExampleSolution(true);
         exercise = exerciseRepository.save(exercise);
         ZonedDateTime newDueDate = exercise.getReleaseDate().plusDays(2);
 
@@ -268,6 +270,8 @@ class AgentAccessProgrammingExerciseIntegrationTest extends AbstractProgrammingI
         assertThat(stored.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
         assertThat(stored.getAssessmentDueDate()).isEqualTo(exercise.getAssessmentDueDate());
         assertThat(stored.getExampleSolutionPublicationDate()).isEqualTo(exercise.getExampleSolutionPublicationDate());
+        assertThat(stored.getShowTestNamesToStudents()).isTrue();
+        assertThat(stored.isReleaseTestsWithExampleSolution()).isTrue();
         // The server derives this date from the automatic-build configuration, which this fixture leaves disabled.
         assertThat(stored.getBuildAndTestStudentSubmissionsAfterDueDate()).isNull();
     }

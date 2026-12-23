@@ -33,7 +33,7 @@ class LtiLaunchOpenApiCustomizerTest {
         customizer.customise(openApi);
 
         Operation login = openApi.getPaths().get(CustomLti13Configurer.LTI13_LOGIN_PATH).getPost();
-        assertThat(login.getOperationId()).isEqualTo("lti13AuthLogin");
+        assertThat(login.getOperationId()).isEqualTo("Lti_lti13AuthLogin");
         assertThat(login.getTags()).containsExactly("lti-resource");
         assertThat(login.getRequestBody().getRequired()).isTrue();
         Schema<?> form = login.getRequestBody().getContent().get("application/x-www-form-urlencoded").getSchema();
