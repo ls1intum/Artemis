@@ -39,16 +39,20 @@ class Svg:
     def __init__(self, w, h, title, desc):
         self.w, self.h, self.title, self.desc = w, h, title, desc
         self.p = []
+        self.markers = set()
 
     # -- primitives
     def rect(self, x, y, w, h, fill="#ffffff", sw=1.4):
         self.p.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}" stroke="{INK}" stroke-width="{sw}"/>')
 
-    def text(self, x, y, s, size=12, weight="400", anchor="middle"):
-        self.p.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" fill="{INK}">{escape(s)}</text>')
+    def text(self, x, y, s, size=12, weight="400", anchor="middle", italic=False):
+        style = ' font-style="italic"' if italic else ""
+        self.p.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}"{style} fill="{INK}">{escape(s)}</text>')
 
     def line(self, pts, dashed=False, arrow=None, sw=1.4):
         d = ' stroke-dasharray="7 4"' if dashed else ""
+        if arrow:
+            self.markers.add(arrow)
         m = f' marker-end="url(#{arrow})"' if arrow else ""
         pl = " ".join(f"{x},{y}" for x, y in pts)
         self.p.append(f'<polyline points="{pl}" fill="none" stroke="{INK}" stroke-width="{sw}"{d}{m}/>')
@@ -102,15 +106,6 @@ class Svg:
         if sub:
             self.text(x + 12 + tw(name, 13, True) + 10, y + 26, sub, 11, anchor="start")
 
-    def package(self, x, y, w, h, name, stereo=None, tab_right=False):
-        """A package. The tab sits at the right when connectors enter the package from above at the left."""
-        t = f"«{stereo}» {name}" if stereo else name
-        tab = max(90, tw(t, 11, True) + 20)
-        tx = x + w - tab if tab_right else x
-        self.rect(x, y + 20, w, h - 20)
-        self.p.append(f'<rect x="{tx}" y="{y}" width="{tab}" height="20" fill="#ffffff" stroke="{INK}" stroke-width="1.4"/>')
-        self.text(tx + 8, y + 14, t, 11, "700", "start")
-
     def assembly(self, pts, name, label_at, stub=14, anchor="middle"):
         """Ball-and-socket assembly. pts[0] is the provider end on the edge of the providing box, pts[-1] the
         requirer end. The ball sits on the first segment, clear of the box by `stub`."""
@@ -127,10 +122,8 @@ class Svg:
         self.line([(cx + ux * big, cy + uy * big)] + list(pts[1:]))
         self.text(label_at[0], label_at[1], name, 11, anchor=anchor)
 
-    def dependency(self, pts, label=None, label_at=None, anchor="start"):
+    def dependency(self, pts):
         self.line(pts, dashed=True, arrow="open")
-        if label:
-            self.text(label_at[0], label_at[1], f"«{label}»", 10, anchor=anchor)
 
     # -- deployment diagram elements
     DEPTH = 12
@@ -149,23 +142,30 @@ class Svg:
         self.text(x + 10, y + 22, name, 12, "700", "start")
 
     def render(self):
+        markers = []
+        if "open" in self.markers:
+            markers.append('<marker id="open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
+                           f'<path d="M1 1 L9 5 L1 9" fill="none" stroke="{INK}" stroke-width="1.4"/></marker>')
+        if "call" in self.markers:
+            markers.append('<marker id="call" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
+                           f'<path d="M0 0 L10 5 L0 10 Z" fill="{INK}"/></marker>')
+        definitions = f'<defs>{"".join(markers)}</defs>' if markers else ""
         head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" font-family="{FONT}" role="img" aria-labelledby="t d">'
-                f'<title id="t">{escape(self.title)}</title><desc id="d">{escape(self.desc)}</desc>'
-                f'<defs><marker id="open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
-                f'<path d="M1 1 L9 5 L1 9" fill="none" stroke="{INK}" stroke-width="1.4"/></marker></defs>'
+                f'<title id="t">{escape(self.title)}</title><desc id="d">{escape(self.desc)}</desc>{definitions}'
                 f'<rect width="{self.w}" height="{self.h}" fill="#ffffff"/>')
         return head + "".join(self.p) + "</svg>\n"
 
 
-def node_size(name, nested, count=1):
-    """The width of a node that holds the given software, and its height for `count` boxes of software."""
+def node_size(name, nested):
+    """Size the node to its title and stack of software boxes."""
+    count = len(nested)
     w = round(max(tw(name, 13, True) + 20, *(tw(n, 12, True) + 24 + 20 for n in nested)))
     return w, 32 + 34 * count + 8 * (count - 1) + 12
 
 
 def node_with(s, x, y, name, nested, w=None):
     """A node and the boxes of software on it. Returns (x, y, w, h)."""
-    nw, h = node_size(name, nested, len(nested))
+    nw, h = node_size(name, nested)
     w = w or nw
     s.node(x, y, w, h, name)
     for i, n in enumerate(nested):
@@ -177,7 +177,7 @@ def node_with(s, x, y, name, nested, w=None):
 def top_level():
     s = Svg(0, 0, "Artemis top-level design (UML component diagram)",
             "The Artemis client and the Android and iOS apps use the REST and WebSocket interface of the core modules in the Artemis server. Git clients and build agents use the Git interface of LocalVC. "
-            "The server requires a database, user management and interfaces to optional AI and rendering services. LocalCI requires the distributed data provider, which the build agents require as well.")
+            "Core accesses the database, private renderers and optional identity and AI services. Core, build agents and workers share state through the distributed data provider.")
 
     pad = 40  # between the inner components and the border of the server, clear of the interface balls
     core_w, core_h = s.size_comp("Core Modules", ["exercise, exam, assessment, ..."])
@@ -196,7 +196,7 @@ def top_level():
     row2_y = core_y + core_h + 38
     cont_h = row2_y + vc_h + 26 - cont_y
     cont_w = inner_w + 2 * pad
-    s.cont(cont_x, cont_y, cont_w, cont_h, "Artemis Server", "Spring Boot, Java 25")
+    s.cont(cont_x, cont_y, cont_w, cont_h, "Artemis Server", "Spring Boot")
     s.comp(cx, core_y, "Core Modules", ["exercise, exam, assessment, ..."], w=inner_w)
     s.comp(cx, row2_y, "LocalVC", ["Git server"], w=vc_w)
     ci_x = cx + inner_w - ci_w
@@ -219,10 +219,10 @@ def top_level():
     s.assembly([(cx, vc_mid), (30 + client_w, vc_mid)], "Git (HTTPS, SSH)", ((30 + client_w + cont_x) / 2, vc_mid - 14), stub=pad + 10)
 
     # what the server requires, one box per interface at the height of its connector
-    right_x = cont_x + cont_w + 125
+    right_x = cont_x + cont_w + 166
     right = [("PostgreSQL", ["relational database"], "Hibernate (JDBC)"),
-             ("User Management", ["SAML2, OIDC"], "Authentication"),
-             ("Optional AI Services", ["Iris, Athena, Hyperion, Weaviate"], "Service APIs"),
+             ("Identity Provider", ["SAML2, OIDC"], "Authentication"),
+             ("Optional AI Services", ["Pyris, Athena, model APIs"], "Service APIs"),
              ("Rendering Services", ["Diagrams, formulas, exam PDFs"], "Rendering APIs")]
     right_w = max(s.size_comp(n, sub)[0] for n, sub, _ in right)
     for i, (name, sub, iface) in enumerate(right):
@@ -233,107 +233,156 @@ def top_level():
     # build agent and distributed data provider below the server. The provider lies under LocalCI, the agent under LocalVC
     below_y = cont_y + cont_h + 72
     ba_w, ba_h = s.size_comp("Build Agent", ["runs build jobs in Docker"])
-    dp_w, dp_h = s.size_comp(PROVIDER, ["Local or Redis"])
+    dp_w, dp_h = s.size_comp(PROVIDER, ["Local, Redis or Valkey"])
     px = ci_x + ci_w // 2
     provider_x = px - 24
     agent_x = provider_x - 106 - ba_w
     s.comp(agent_x, below_y, "Build Agent", ["runs build jobs in Docker"])
-    s.comp(provider_x, below_y, PROVIDER, ["Local or Redis"])
+    s.comp(provider_x, below_y, PROVIDER, ["Local, Redis or Valkey"])
     vx = cx + vc_w // 2 - 10
     s.assembly([(vx, cont_y + cont_h - 26), (vx, below_y)], "Git (HTTPS, SSH)", (vx + 22, below_y - 22), stub=40, anchor="start")
     s.assembly([(px, below_y), (px, cont_y + cont_h - 26)], "Distributed Data", (px + 22, below_y - 22), anchor="start")
     mid = below_y + ba_h // 2
     s.assembly([(provider_x, mid), (agent_x + ba_w, mid)], "Distributed Data", ((agent_x + ba_w + provider_x) / 2 - 10, mid - 14))
-    s.frame("Top-Level Design", max(right_x + right_w, provider_x + dp_w) + 24, below_y + max(ba_h, dp_h) + 24)
+    s.comp(right_x, below_y, "Workers", "JPlag and AI workers", w=right_w)
+    s.assembly([(provider_x + dp_w, mid), (right_x, mid)], "Distributed Data", ((provider_x + dp_w + right_x) / 2 + 8, mid - 14))
+    s.frame("Top-level design", right_x + right_w + 24, below_y + max(ba_h, dp_h) + 24)
     return s
 
 
 # ====================================================================== component diagram: server architecture
 def server_arch():
-    s = Svg(1100, 760, "Artemis server architecture (UML component diagram)",
-            "The server has a web layer, an application layer and a data layer. The application layer consists of the feature modules and the integrated code lifecycle with LocalVC and LocalCI. "
-            "The data layer accesses the database. LocalCI shares state with build agents through the distributed data provider.")
-    gap, margin, pad = 24, 18, 22
-    rest_w, rest_h = s.size_comp("REST Resources")
-    ws_w, _ = s.size_comp("WebSocket Topics")
-    fm_sub = ["exercise, programming, exam, assessment,", "course, communication, lecture, ..."]
-    fm_w = rest_w + gap + ws_w
-    fm_h = s.size_comp("Feature Modules", fm_sub)[1]
-    vc_w, vc_h = s.size_comp("LocalVC", ["Git server"])
-    ci_w, _ = s.size_comp("LocalCI", ["build queue"])
-    icl_w = margin + vc_w + gap + ci_w + margin
-    icl_h = 20 + 20 + vc_h + 16
-    layer_w = margin + fm_w + 52 + icl_w + margin
+    s = Svg(0, 0, "Inside the Artemis server (UML component diagram)",
+            "In the exercise module, a REST resource uses a service, which calls a repository. "
+            "The service can call the exam module through its API. The repository accesses the database.")
+    rows = [
+        ("Web layer", "ExerciseResource", "REST", "API client", "Web or mobile app"),
+        ("Application layer", "ExerciseService", "ExamLiveEventsApi", "Exam module", "Live exam updates"),
+        ("Data layer", "ExerciseRepository", "JDBC", "Database", "PostgreSQL"),
+    ]
+    left_w = max(s.size_comp(name, example)[0] for name, example, *_ in rows)
+    right_w = max(s.size_comp(name, detail)[0] for *_, name, detail in rows)
+    x, y, pad, gap = 30, 52, 22, 38
+    h = s.size_comp(rows[0][0], rows[0][1])[1]
+    module_w = left_w + 2 * pad
+    module_h = 44 + len(rows) * h + (len(rows) - 1) * gap + pad
+    right_x = x + module_w + 182
+    s.cont(x, y, module_w, module_h, "Exercise module")
+    for i, (name, example, interface, other, detail) in enumerate(rows):
+        top = y + 44 + i * (h + gap)
+        s.comp(x + pad, top, name, example, w=left_w)
+        s.comp(right_x, top, other, detail, w=right_w)
+        if i:
+            mid_x = x + pad + left_w // 2
+            s.dependency([(mid_x, top - gap), (mid_x, top)])
+        # The web layer provides REST. The other layers consume interfaces on the right.
+        mid_y = top + h // 2
+        ends = [(x + pad + left_w, mid_y), (right_x, mid_y)]
+        label = ((x + module_w + right_x) // 2, mid_y - 15)
+        s.assembly(ends if i == 0 else ends[::-1], interface, label, stub=pad + 18 if i == 0 else 18)
+    s.frame("Server architecture", right_x + right_w + 30, y + module_h + 24)
+    return s
 
-    cont_x, cont_y = 30, 136
-    lx = cont_x + pad
-    web_y = cont_y + 50
-    web_h = 20 + 16 + rest_h + 16
-    app_y = web_y + web_h + 10
-    app_h = 20 + 16 + max(fm_h, icl_h) + 16
-    data_y = app_y + app_h + 10
-    data_h = 20 + 16 + s.size_comp("Repositories")[1] + 16
-    cont_h = data_y + data_h + pad - cont_y
-    cont_w = layer_w + 2 * pad
-    s.cont(cont_x, cont_y, cont_w, cont_h, "Artemis Server")
 
-    # the tabs of the layers sit at the right, clear of the connectors that enter a layer from above at the left
-    s.package(lx, web_y, layer_w, web_h, "Web Layer", "layer", tab_right=True)
-    fx = lx + margin
-    s.comp(fx, web_y + 36, "REST Resources")
-    s.comp(fx + rest_w + gap, web_y + 36, "WebSocket Topics")
-    s.package(lx, app_y, layer_w, app_h, "Application Layer", "layer", tab_right=True)
-    fm_y = app_y + 36 + (max(fm_h, icl_h) - fm_h) // 2
-    s.comp(fx, fm_y, "Feature Modules", fm_sub, w=fm_w)
-    icl_x = fx + fm_w + 52
-    icl_y = app_y + 36 + (max(fm_h, icl_h) - icl_h) // 2
-    s.package(icl_x, icl_y, icl_w, icl_h, "Integrated Code Lifecycle", "subsystem")
-    s.comp(icl_x + margin, icl_y + 40, "LocalVC", ["Git server"], w=vc_w)
-    ci_x = icl_x + margin + vc_w + gap
-    s.comp(ci_x, icl_y + 40, "LocalCI", ["build queue"], w=ci_w)
-    # the data layer is as wide as the box it holds, which leaves the way below the code lifecycle free
-    s.package(lx, data_y, margin + fm_w + margin, data_h, "Data Layer", "layer", tab_right=True)
-    repo = s.comp(fx, data_y + 36, "Repositories", w=fm_w)
+# ====================================================================== class diagram: course exercise
+def data_model():
+    s = Svg(0, 0, "Individual course exercises (UML class diagram)",
+            "A user holds roles in a course. Each student participation links a user to an exercise. "
+            "One participation can have many submissions, a submission many results and a result many feedback items.")
+    rows = [
+        ["User", "UserCourseRole", "Course"],
+        ["StudentParticipation", None, "Exercise"],
+        ["Submission", "Result", "Feedback"],
+    ]
+    w = round(tw("StudentParticipation", 14, True)) + 30
+    h, gap_x, gap_y = 46, 86, 66
 
-    # the web layer calls the feature modules, straight down from each box
-    s.dependency([(fx + rest_w // 2, web_y + 36 + rest_h), (fx + rest_w // 2, fm_y)])
-    s.dependency([(fx + rest_w + gap + ws_w // 2, web_y + 36 + rest_h), (fx + rest_w + gap + ws_w // 2, fm_y)])
-    mid = fm_y + fm_h // 2
-    s.dependency([(fx + fm_w, mid), (icl_x, mid)])
-    s.dependency([(fx + fm_w // 2, fm_y + fm_h), (fx + fm_w // 2, data_y + 36)], "use", (fx + fm_w // 2 + 10, (fm_y + fm_h + data_y + 36) / 2 + 4))
+    def position(row, col):
+        return 32 + col * (w + gap_x), 62 + row * (h + gap_y)
 
-    # the client uses the web layer
-    cl_w, cl_h = s.size_comp("Artemis Client")
-    mid_x = lx + layer_w // 2
-    s.comp(mid_x - cl_w // 2, 50, "Artemis Client")
-    s.assembly([(mid_x, web_y + 20), (mid_x, 50 + cl_h)], "REST + WebSocket", (mid_x + 22, 50 + cl_h + 34), stub=web_y - cont_y + 32, anchor="start")
+    for row, names in enumerate(rows):
+        for col, name in enumerate(names):
+            if name:
+                x, y = position(row, col)
+                s.rect(x, y, w, h)
+                s.text(x + w / 2, y + 28, name, 14, "700", italic=name in ("Exercise", "Submission"))
 
-    # below the server
-    below_y = cont_y + cont_h + 56
-    db_w, db_h = s.size_comp("Database")
-    s.comp(fx + fm_w // 2 - db_w // 2, below_y, "Database")
-    dx = fx + fm_w // 2
-    s.assembly([(dx, below_y), (dx, data_y + 36 + repo[3])], "Hibernate", (dx + 22, below_y - 22), anchor="start")
-    dp_w, _ = s.size_comp(PROVIDER)
-    px = ci_x + ci_w // 2
-    provider_x = min(px - dp_w // 2, cont_x + cont_w - dp_w)
-    s.comp(provider_x, below_y, PROVIDER)
-    s.assembly([(px, below_y), (px, icl_y + 40 + vc_h)], "Distributed Data", (px + 22, below_y - 22), anchor="start")
-    ba_w, _ = s.size_comp("Build Agent")
-    agent_x = provider_x - 120 - ba_w
-    s.comp(agent_x, below_y, "Build Agent")
-    mid = below_y + db_h // 2
-    s.assembly([(provider_x, mid), (agent_x + ba_w, mid)], "Distributed Data", ((agent_x + ba_w + provider_x) / 2 - 8, mid - 14))
-    s.frame("Server Architecture", cont_x + cont_w + 24, below_y + 62 + 24)
+    # Multiplicity belongs next to the class it counts. Scope the diagram to individual course work.
+    horizontal = [
+        (0, 0, 1, "1", "0..*"), (0, 1, 2, "0..*", "1"),
+        (1, 0, 2, "0..*", "1"),
+        (2, 0, 1, "1", "0..*"), (2, 1, 2, "1", "0..*"),
+    ]
+    for row, left, right, start, end in horizontal:
+        x, y = position(row, left)
+        x1, x2, mid = x + w, position(row, right)[0], y + h // 2
+        s.line([(x1, mid), (x2, mid)])
+        s.text(x1 + 8, mid - 7, start, anchor="start")
+        s.text(x2 - 8, mid - 7, end, anchor="end")
+
+    for row, col in [(0, 0), (0, 2), (1, 0)]:
+        x, y = position(row, col)
+        mid, y1, y2 = x + w / 2, y + h, position(row + 1, col)[1]
+        s.line([(mid, y1), (mid, y2)])
+        s.text(mid + 9, y1 + 16, "1", anchor="start")
+        s.text(mid + 9, y2 - 9, "0..*", anchor="start")
+    right, bottom = position(2, 2)
+    s.frame("Individual course exercises", right + w + 32, bottom + h + 24)
+    return s
+
+
+# ====================================================================== sequence diagram: LocalVC and LocalCI
+def code_lifecycle():
+    s = Svg(0, 0, "From a push to feedback (UML sequence diagram)",
+            "Artemis core registers a push and queues a job. A build agent claims it, fetches the repositories "
+            "from LocalVC, runs the tests in Docker and queues the outcome. Core grades it and notifies the student.")
+    names = ["Student", "Artemis core", "Shared queues", "Build agent"]
+    head_w, head_h, gap = 142, 38, 76
+    centers = [32 + head_w // 2 + i * (head_w + gap) for i in range(len(names))]
+    student, core, queues, agent = centers
+    top, step = 60, 39
+    first = top + head_h + step
+    bottom = first + 13 * step
+    for name, x in zip(names, centers):
+        s.rect(x - head_w // 2, top, head_w, head_h)
+        s.text(x, top + 24, name, 13, "700")
+        s.line([(x, top + head_h), (x, bottom)], dashed=True, sw=1)
+
+    def message(row, sender, receiver, label, reply=False, signal=False):
+        y = first + row * step
+        # The Git request spans two lifelines. Keep its label in the gap beside the agent.
+        label_x = (sender + queues) / 2 if sender == agent and receiver == core else (sender + receiver) / 2
+        s.text(label_x, y - 8, label)
+        s.line([(sender, y), (receiver, y)], dashed=reply, arrow="open" if reply or signal else "call")
+
+    def self_call(row, x, label):
+        y = first + row * step
+        s.text(x - 14, y + 14, label, anchor="end")
+        s.line([(x, y), (x + 42, y), (x + 42, y + 22), (x, y + 22)], arrow="call")
+
+    message(0, student, core, "Push commit to LocalVC")
+    self_call(1, core, "Record submission")
+    message(2.5, core, queues, "Enqueue LocalCI job")
+    message(3.5, agent, queues, "Claim next job")
+    message(4.5, queues, agent, "Job and revisions", reply=True)
+    message(5.5, agent, core, "Fetch code and tests")
+    self_call(6.5, agent, "Run tests in Docker")
+    message(8, agent, queues, "Enqueue build result")
+    message(9, core, queues, "Take result")
+    message(10, queues, core, "Build result", reply=True)
+    self_call(11, core, "Grade submission")
+    message(12.5, core, student, "Send feedback", signal=True)
+    s.frame("sd From a push to feedback", agent + head_w // 2 + 32, bottom + 24)
     return s
 
 
 # ====================================================================== deployment diagram
 def deployment():
     s = Svg(0, 0, "Artemis deployment overview (UML deployment diagram)",
-            "User devices with a web browser, a Git client or a mobile app reach the reverse proxy, which forwards to the core nodes running the Artemis server with LocalVC and LocalCI. "
+            "The reverse proxy forwards web and Git traffic from user devices to core nodes running LocalVC and LocalCI. "
             "A broker node relays websocket messages, a distributed data server hosts Redis or Valkey, and a database server hosts PostgreSQL. "
-            "Build agent nodes run the build jobs. They clone repositories from the Artemis server and share job state through the distributed data server.")
+            "Build agents clone from LocalVC. Build agents, JPlag and AI workers exchange jobs with core through Redis or Valkey. "
+            "The services node hosts JPlag and private renderers. Core and AI workers call renderers over HTTP.")
     d = Svg.DEPTH
     node_h = 78
     row = 44  # between two rows of boxes, the length of a vertical connector
@@ -346,27 +395,29 @@ def deployment():
     chain = core_y + 34  # the height of the horizontal connectors
 
     # the user device ends at the same height as the proxy and the core node
-    ud_h = node_size("User Device", users, len(users))[1]
+    ud_h = node_size("User Device", users)[1]
     ud = node_with(s, 30, core_y + node_h - ud_h, "User Device", users)
     proxy_w = node_size("Reverse Proxy", ["nginx"])[0]
-    proxy_x = ud[0] + ud[2] + d + 66
+    proxy_x = ud[0] + ud[2] + d + 92
     node_with(s, proxy_x, core_y, "Reverse Proxy", ["nginx"], w=proxy_w)
     s.line([(ud[0] + ud[2] + d, chain), (proxy_x, chain)])
-    s.text((ud[0] + ud[2] + d + proxy_x) / 2, chain - 8, "\u00abHTTPS\u00bb", 10)
+    s.text((ud[0] + ud[2] + d + proxy_x) / 2, chain - 8, "«HTTPS, SSH»", 10)
 
     proxy_right = proxy_x + proxy_w + d
     col_x = proxy_right + 160
     s.line([(proxy_right, chain), (col_x, chain)])
-    s.text((proxy_right + col_x) / 2, chain - 8, "\u00abHTTP, WebSocket\u00bb", 10)
+    s.text((proxy_right + col_x) / 2, chain - 8, "«HTTP, WebSocket, SSH»", 10)
     node_with(s, col_x, core_y, "Core Node", ["Artemis Server"], w=core_w)
-    node_with(s, col_x, broker_y, "Broker Node", ["ActiveMQ"], w=core_w)
+    # Leave space to the left of the broker for the database connection.
+    broker_w = node_size("Broker Node", ["ActiveMQ Artemis"])[0]
+    node_with(s, col_x + core_w - broker_w, broker_y, "Broker Node", ["ActiveMQ Artemis"])
     node_with(s, col_x, redis_y, "Distributed Data Server", ["Redis or Valkey"], w=core_w)
 
     vx = col_x + core_w // 2 + d // 2  # inside the width of the front and of the top face of both boxes
     s.line([(vx, broker_y + node_h), (vx, core_y - d)])
-    s.text(vx + 10, (broker_y + node_h + core_y - d) / 2 + 4, "\u00abSTOMP\u00bb", 10, anchor="start")
+    s.text(vx + 10, (broker_y + node_h + core_y - d) / 2 + 4, "«STOMP»", 10, anchor="start")
     s.line([(vx, core_y + node_h), (vx, redis_y - d)])
-    s.text(vx + 10, (core_y + node_h + redis_y - d) / 2 + 4, "\u00abRedis\u00bb", 10, anchor="start")
+    s.text(vx + 10, (core_y + node_h + redis_y - d) / 2 + 4, "«Redis»", 10, anchor="start")
 
     # the build agent node stands beside the distributed data server, below the reverse proxy
     git_x = proxy_right + 60
@@ -375,16 +426,45 @@ def deployment():
     node_with(s, agent_x, redis_y, "Build Agent Node", ["Artemis Build Agent"], w=agent_w)
     mid = redis_y + 34
     s.line([(agent_x + agent_w + d, mid), (col_x, mid)])
-    s.text((agent_x + agent_w + d + col_x) / 2, mid - 8, "\u00abRedis\u00bb", 10)
+    s.text((agent_x + agent_w + d + col_x) / 2, mid - 8, "«Redis»", 10)
     s.line([(col_x, core_y + 64), (git_x, core_y + 64), (git_x, redis_y - d)])
-    s.text(git_x + 8, (core_y + node_h + redis_y - d) / 2 + 4, "\u00abGit (HTTPS, SSH)\u00bb", 10, anchor="start")
+    s.text(git_x + 8, (core_y + node_h + redis_y - d) / 2 + 4, "«Git (HTTPS, SSH)»", 10, anchor="start")
 
-    right_x = col_x + core_w + d + 84
+    # The database sits above the build agent. Only the core connects to it.
     db_w = node_size("Database Server", ["PostgreSQL"])[0]
-    node_with(s, right_x, core_y, "Database Server", ["PostgreSQL"], w=db_w)
-    s.line([(col_x + core_w + d, chain), (right_x, chain)])
-    s.text((col_x + core_w + d + right_x) / 2, chain - 8, "\u00abHibernate\u00bb", 10)
-    s.frame("Deployment Overview", right_x + db_w + d + 24, redis_y + node_h + 24)
+    db_x = agent_x + agent_w - db_w
+    node_with(s, db_x, broker_y, "Database Server", ["PostgreSQL"])
+    db_y = broker_y + 34
+    db_link = col_x + 22
+    s.line([(db_x + db_w + d, db_y), (db_link, db_y), (db_link, core_y - d)])
+    s.text((db_x + db_w + d + db_link) / 2, db_y - 8, "«JDBC»", 10)
+
+    # Group private renderers on one host. JPlag is a queue consumer on the same host.
+    right = col_x + core_w + d
+    services_x = right + 114
+    services = ["Renderers", "JPlag worker"]
+    worker = ["Artemis AI Worker"]
+    host_w = max(node_size("Services Node", services)[0], node_size("AI Worker Node", worker)[0])
+    services_h = node_size("Services Node", services)[1]
+    services_y = core_y + node_h - services_h
+    node_with(s, services_x, services_y, "Services Node", services, w=host_w)
+    node_with(s, services_x, redis_y, "AI Worker Node", worker, w=host_w)
+    http_y = core_y + 12
+    s.line([(right, http_y), (services_x, http_y)])
+    s.text((right + services_x) / 2, http_y - 8, "«HTTP»", 10)
+
+    # The two connections to the shared store end at different heights, leaving both labels clear.
+    bend = services_x - 30
+    jplag_y = core_y + node_h - 24
+    s.line([(services_x, jplag_y), (bend, jplag_y), (bend, redis_y + 12), (right, redis_y + 12)])
+    s.text((right + bend) / 2, redis_y + 4, "«Redis»", 10)
+    s.line([(right, mid + 18), (services_x, mid + 18)])
+    s.text((right + services_x) / 2, mid + 10, "«Redis»", 10)
+    # Hyperion validates generated diagrams with PlantUML over the private network.
+    worker_link = services_x + host_w // 3
+    s.line([(worker_link, core_y + node_h), (worker_link, redis_y - d)])
+    s.text(worker_link + 10, core_y + node_h + row // 2 + 4, "«HTTP» PlantUML", 10, anchor="start")
+    s.frame("Deployment overview", services_x + host_w + d + 24, redis_y + node_h + 24)
     return s
 
 
@@ -456,8 +536,15 @@ def exam_pdf():
     return s
 
 
-DIAGRAMS = {"TopLevelDesign.svg": top_level, "ServerArchitecture.svg": server_arch, "DeploymentOverview.svg": deployment,
-            "ProblemStatementRendering.svg": problem_statement, "ExamSummaryRendering.svg": exam_pdf}
+DIAGRAMS = {
+    "TopLevelDesign.svg": top_level,
+    "ProblemStatementRendering.svg": problem_statement,
+    "ExamSummaryRendering.svg": exam_pdf,
+    "DeploymentOverview.svg": deployment,
+    "DataModel.svg": data_model,
+    "ServerArchitecture.svg": server_arch,
+    "IntegratedCodeLifecycle.svg": code_lifecycle,
+}
 
 
 def main() -> int:
