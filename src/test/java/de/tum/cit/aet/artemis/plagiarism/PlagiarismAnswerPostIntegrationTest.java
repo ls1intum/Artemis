@@ -518,6 +518,7 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
         AnswerPost persistedAnswerPost = answerPostRepository.findById(answerPost.getId()).orElseThrow();
         assertThat(persistedAnswerPost.getContent()).isEqualTo(answerPost.getContent());
         assertThat(persistedAnswerPost.doesResolvePost()).isFalse();
+        assertThat(postRepository.findPostByIdElseThrow(answerPost.getPost().getId()).isResolved()).as("the rejected request must not resolve the post").isFalse();
     }
 
     @Test
