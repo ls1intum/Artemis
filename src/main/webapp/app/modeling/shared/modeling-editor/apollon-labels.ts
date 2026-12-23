@@ -1,5 +1,6 @@
 import { type ApollonLabels, DEFAULT_LABELS } from '@tumaet/apollon';
 import { TranslateService } from '@ngx-translate/core';
+import { translationNotFoundMessage } from 'app/core/config/translation.config';
 
 const APOLLON_TRANSLATION_PREFIX = 'artemisApp.modelingEditor.apollon';
 
@@ -40,11 +41,10 @@ function createTranslatedCallback(translator: ApollonLabelTranslator, key: strin
 
 /** Use the same localized diagram element type on the canvas and in the feedback list. */
 export function getApollonNodeTypeLabel(translator: ApollonLabelTranslator, nodeType?: string): string {
-    if (!nodeType) {
-        return translate(translator, 'node');
-    }
-    const translated = translate(translator, `nodeTypes.${nodeType}`);
-    return translated === `${APOLLON_TRANSLATION_PREFIX}.nodeTypes.${nodeType}` ? DEFAULT_LABELS.nodeTypeLabel(nodeType) : translated;
+    const key = nodeType ? `nodeTypes.${nodeType}` : 'node';
+    const translated = translate(translator, key);
+    // English uses Apollon's built-in labels and has no corresponding Artemis translation keys.
+    return translated === `${APOLLON_TRANSLATION_PREFIX}.${key}` || translated.startsWith(translationNotFoundMessage) ? DEFAULT_LABELS.nodeTypeLabel(nodeType) : translated;
 }
 
 export function createApollonLabels(translator: ApollonLabelTranslator): Partial<ApollonLabels> {
