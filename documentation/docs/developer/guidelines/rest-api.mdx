@@ -843,12 +843,12 @@ Logging out ends the session named by the signed `sid` claim, including every re
 stored sessions has no `sid` and remains valid until expiry, even after rotation. All renewals of the same original
 token share one session. They cannot restart that session after logout.
 
-By default, `POST /api/account/tool-token` returns an independent bearer token without `sid`. It remains valid until
-its own expiry. With `as-cookie=true`, the tool cookie replaces the login cookie and inherits its `sid` when present.
-Logging out with this cookie ends the original session too.
+Both the bearer token and the optional replacement cookie returned by `POST /api/account/tool-token` inherit the
+source session when present. Logging out with a tool token also ends the original login.
 
-A password reset does not end the sessions of the account. A session that was
-in use during an intrusion therefore keeps working until its token expires, even after the password was reset. If that session could add a passkey, an SSH key, a Git token or an agent token, the new
+A password reset, a deactivation and a deletion end all sessions of the account on the server, and a password change ends all sessions but the
+one in which it was made. That one may belong to an intruder, and a token that was issued before Artemis stored sessions keeps working until it
+expires. If such a session could add a passkey, an SSH key, a Git token or an agent token, the new
 credential would outlive the reset. Every endpoint that creates such a credential therefore requires a current session before it does
 anything else:
 

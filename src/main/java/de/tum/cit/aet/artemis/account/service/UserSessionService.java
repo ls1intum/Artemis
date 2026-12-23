@@ -65,7 +65,7 @@ public class UserSessionService {
     /**
      * Whether a token may still be used, as far as its session is concerned.
      *
-     * @param sessionId session named by the token, or {@code null} for pre-upgrade tokens and independent bearer credentials
+     * @param sessionId session named by the token, or {@code null} for a token issued before sessions were stored
      * @return false if the session was ended, has expired or does not exist
      */
     public boolean isActive(@Nullable String sessionId) {
@@ -74,5 +74,29 @@ public class UserSessionService {
 
     public void endSession(String sessionId) {
         userSessionRepository.endById(sessionId, Instant.now());
+    }
+
+    /**
+     * Ends the sessions of a user, so that none of their tokens is accepted any more.
+     *
+     * @param userId        the user
+     * @param keptSessionId the session that stays active, or {@code null} to end all of them
+     */
+    public void endSessions(long userId, @Nullable String keptSessionId) {
+        if (keptSessionId == null) {
+            userSessionRepository.endAllByUserId(userId, Instant.now());
+        }
+        else {
+            userSessionRepository.endOthersByUserId(userId, keptSessionId, Instant.now());
+        }
+    }
+
+    /**
+     * Removes the sessions of a user who is being deleted. A token whose session does not exist is refused.
+     *
+     * @param userId the user
+     */
+    public void deleteSessions(long userId) {
+        userSessionRepository.deleteAllByUserId(userId);
     }
 }

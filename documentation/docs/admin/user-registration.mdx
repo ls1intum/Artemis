@@ -167,16 +167,15 @@ intruder would choose.
 ### Sessions and new credentials
 
 A password reset or change, a deactivation and an administrator setting a password record the moment the credentials changed.
-A logout ends the session on the server, but these events do not. A session in use before that moment would otherwise keep working until its
-token expires, and could use that time to add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password reset.
+They also end the sessions of the account on the server: every browser, app and tool has to sign in again. When users change their own password, the
+session in which they do it stays signed in. A token that was issued before Artemis stored sessions cannot be ended and keeps working until it expires.
+Such a session could add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password change.
 Artemis therefore compares the start of the session, the `iat` claim of its token, to that moment before it creates any of these
 credentials, and refuses a session that started earlier with `401`. The client then asks the user to sign in again. The same check
 applies to turning a session into a tool token.
 
-A token issued before Artemis began storing sessions keeps working until it expires, even if the browser has since received a
-renewed token. Renewals of the same original token share one session. Signing out ends every renewal of that session.
-A tool token returned as a separate bearer credential remains valid until its own expiry. If a tool replaces the login cookie
-instead, the replacement keeps the login's session so the user can still sign out.
+Renewals of the same pre-upgrade token share one session. Signing out ends every renewal and all tool tokens issued
+from the session. The original pre-upgrade token still works until it expires.
 
 Before rolling back or restoring a backup, follow the [session recovery instructions](/admin/production-setup/security#session-recovery).
 
@@ -186,8 +185,7 @@ refuse an outdated session, because the client would otherwise sign the user out
 credential: the deprecated personal VCS token is never sent, only the date on which it expires.
 
 The check is made when a credential is created or read back. Other ordinary requests make no check
-and no database access for it. It does not end the read access of an older session, which stays valid until its token expires,
-and a side effect is that a user who has just changed their own password signs in again before adding a new SSH key or passkey.
+and no database access for it. A side effect is that a user who has just changed their own password signs in again before adding a new SSH key or passkey.
 The student page [Your Account](/student/getting-started/account) describes what the user sees.
 
 ### Deactivation versus deletion

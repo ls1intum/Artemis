@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
+import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 
 @Profile(PROFILE_CORE)
@@ -121,15 +122,14 @@ public class JWTCookieService {
     }
 
     /**
-     * Builds a cookie with the tool claim in the jwt
+     * Builds a cookie with the tool claim in the jwt. The jwt belongs to the session of the current request, so it ends with it.
      *
-     * @param duration  the duration of the cookie in milliseconds and the jwt
-     * @param tool      the tool claim in the jwt
-     * @param sessionId session to retain when replacing the login cookie, or {@code null} for an independent credential
+     * @param duration the duration of the cookie in milliseconds and the jwt
+     * @param tool     the tool claim in the jwt
      * @return the cookie containing the tool JWT
      */
-    public ResponseCookie buildToolCookie(long duration, ToolTokenType tool, @Nullable String sessionId) {
-        String jwt = tokenProvider.createToken(SecurityContextHolder.getContext().getAuthentication(), duration, tool, false, sessionId);
+    public ResponseCookie buildToolCookie(long duration, ToolTokenType tool) {
+        String jwt = tokenProvider.createToken(SecurityContextHolder.getContext().getAuthentication(), duration, tool, false, SecurityUtils.getCurrentSessionId());
         return buildJWTCookie(jwt, Duration.of(duration, ChronoUnit.MILLIS));
     }
 

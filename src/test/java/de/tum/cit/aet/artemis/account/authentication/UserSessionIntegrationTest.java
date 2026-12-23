@@ -22,24 +22,38 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.UserSession;
+import de.tum.cit.aet.artemis.account.dto.UserDeletionResultStatus;
 import de.tum.cit.aet.artemis.account.repository.UserSessionRepository;
 import de.tum.cit.aet.artemis.account.service.UserSessionScheduleService;
 import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
+import de.tum.cit.aet.artemis.account.service.user.UserCreationService;
+import de.tum.cit.aet.artemis.account.service.user.UserService;
+import de.tum.cit.aet.artemis.account.service.user.deletion.PermanentUserDeletionService;
+import de.tum.cit.aet.artemis.account.service.user.deletion.UserDeletionMode;
+import de.tum.cit.aet.artemis.account.service.user.deletion.UserDeletionPlanService;
 import de.tum.cit.aet.artemis.core.config.Constants;
+import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
+import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;
+import de.tum.cit.aet.artemis.core.dto.PasswordResetKeyDTO;
 import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTFilter;
@@ -55,6 +69,9 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
     private static final String PROTECTED_ENDPOINT = "/api/account/agent-tokens";
 
+    /** Unlike {@link #PROTECTED_ENDPOINT}, it accepts tool tokens. */
+    private static final String TOOL_ENDPOINT = "/api/course/courses/for-archive";
+
     @Autowired
     private MockMvc mvc;
 
@@ -68,19 +85,34 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     private UserSessionRepository userSessionRepository;
 
     @Autowired
-    private UserSessionService userSessionService;
-
-    @Autowired
     private UserSessionScheduleService userSessionScheduleService;
 
     @Autowired
     private FilterChainProxy filterChainProxy;
 
+    @Autowired
+    private UserSessionService userSessionService;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private UserCreationService userCreationService;
+
+    @Autowired
+    private UserDeletionPlanService userDeletionPlanService;
+
+    @Autowired
+    private PermanentUserDeletionService permanentUserDeletionService;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
     private User user;
 
     @BeforeEach
     void setUp() {
-        userUtilService.addUsers("usersession", 1, 0, 0, 0);
+        userUtilService.addUsers("usersession", 2, 0, 0, 0);
         user = userUtilService.getUserByLogin(LOGIN);
         user.setPassword(passwordService.hashPassword(USER_PASSWORD));
         user.setInternal(true);
@@ -117,6 +149,68 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOf(null), true)).andExpect(status().isOk());
         // there is no session to end, but the logout still has to succeed and clear the cookie
         mvc.perform(authenticated(post("/api/core/public/logout"), tokenOf(null), false)).andExpect(status().isOk()).andExpect(cookie().maxAge(Constants.JWT_COOKIE_NAME, 0));
+    }
+
+    @Test
+    @WithAnonymousUser
+    void aPasswordChangeEndsAllOtherSessions() throws Exception {
+        String token = login();
+        String tokenOfOtherLogin = login();
+        var passwordChange = new PasswordChangeDTO(USER_PASSWORD, "a-new-password-12", null);
+
+        mvc.perform(
+                authenticated(post("/api/account/change-password"), token, false).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(passwordChange)))
+                .andExpect(status().isOk());
+
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, false)).andExpect(status().isOk());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOfOtherLogin, false)).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    @WithAnonymousUser
+    void everySessionEndsWhenTheAccountIsTakenBackOrClosed(AccountEvent event) throws Exception {
+        String token = login();
+        String tokenOfOtherLogin = login();
+        User otherUser = userUtilService.getUserByLogin("usersessionstudent2");
+        String sessionOfOtherUser = userSessionRepository.save(new UserSession(otherUser.getId(), Instant.now(), Instant.now().plus(Duration.ofDays(1)))).getId();
+
+        switch (event) {
+            case PASSWORD_RESET -> {
+                PasswordResetKeyDTO resetKey = userService.prepareUserForPasswordReset(user).orElseThrow();
+                userService.completePasswordReset("a-new-password-12", resetKey.id(), resetKey.secret(), CredentialRevocationChoiceDTO.none()).orElseThrow();
+            }
+            case DEACTIVATION -> userCreationService.deactivateUser(user);
+            case SOFT_DELETION -> userService.softDeleteUser(LOGIN);
+            case PERMANENT_DELETION -> {
+                var impact = userDeletionPlanService.createImpact(userTestRepository.findByIdForDeletion(user.getId()).orElseThrow(), UserDeletionMode.ADMIN_FORCED);
+                assertThat(permanentUserDeletionService.deleteByAdmin(user.getId(), impact.impactFingerprint(), "an-admin").status()).isEqualTo(UserDeletionResultStatus.DELETED);
+            }
+        }
+
+        for (String endedToken : List.of(token, tokenOfOtherLogin)) {
+            assertThat(userSessionService.isActive(tokenProvider.getSessionId(endedToken))).isFalse();
+            mvc.perform(authenticated(get(PROTECTED_ENDPOINT), endedToken, true)).andExpect(status().isUnauthorized());
+        }
+        assertThat(userSessionService.isActive(sessionOfOtherUser)).as("the session of another user").isTrue();
+    }
+
+    private enum AccountEvent {
+        PASSWORD_RESET, DEACTIVATION, SOFT_DELETION, PERMANENT_DELETION
+    }
+
+    @Test
+    @WithAnonymousUser
+    void aToolTokenEndsWithTheSessionItWasCreatedFrom() throws Exception {
+        String token = login();
+        String toolToken = mvc.perform(authenticated(post("/api/account/tool-token").param("tool", "SCORPIO"), token, false)).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString();
+        assertThat(tokenProvider.getSessionId(toolToken)).isEqualTo(tokenProvider.getSessionId(token));
+        mvc.perform(authenticated(get(TOOL_ENDPOINT), toolToken, true)).andExpect(status().isOk());
+
+        mvc.perform(authenticated(post("/api/core/public/logout"), token, false)).andExpect(status().isOk());
+
+        mvc.perform(authenticated(get(TOOL_ENDPOINT), toolToken, true)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -160,23 +254,16 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
                 .getResponse().getCookie(Constants.JWT_COOKIE_NAME).getValue();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { true, false })
+    @Test
     @WithAnonymousUser
-    void onlyAToolCookieReplacingALoginKeepsItsLogoutHandle(boolean asCookie) throws Exception {
+    void logoutWithTheReplacementToolCookieEndsTheOriginalLogin() throws Exception {
         String login = login();
-        var exchange = post("/api/account/tool-token").param("tool", ToolTokenType.SCORPIO.toString()).param("as-cookie", Boolean.toString(asCookie));
+        var exchange = post("/api/account/tool-token").param("tool", ToolTokenType.SCORPIO.toString()).param("as-cookie", "true");
         var response = mvc.perform(authenticated(exchange, login, false)).andExpect(status().isOk()).andReturn().getResponse();
-        if (asCookie) {
-            String replacement = response.getCookie(Constants.JWT_COOKIE_NAME).getValue();
-            mvc.perform(authenticated(post("/api/core/public/logout"), replacement, false)).andExpect(status().isOk());
-            mvc.perform(authenticated(get(PROTECTED_ENDPOINT), login, false)).andExpect(status().isUnauthorized());
-        }
-        else {
-            assertThat(response.getCookie(Constants.JWT_COOKIE_NAME)).isNull();
-            assertThat(tokenProvider.getSessionId(response.getContentAsString())).isNull();
-            mvc.perform(authenticated(get(PROTECTED_ENDPOINT), login, false)).andExpect(status().isOk());
-        }
+        String replacement = response.getCookie(Constants.JWT_COOKIE_NAME).getValue();
+        assertThat(tokenProvider.getSessionId(replacement)).isEqualTo(tokenProvider.getSessionId(login));
+        mvc.perform(authenticated(post("/api/core/public/logout"), replacement, false)).andExpect(status().isOk());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), login, false)).andExpect(status().isUnauthorized());
     }
 
     /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */
@@ -214,6 +301,8 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     }
 
     private static MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder builder, String token, boolean asBearer) {
+        // MockMvc would otherwise carry the authentication of an earlier request on this thread into this one, which a server never does
+        TestSecurityContextHolder.clearContext();
         return asBearer ? builder.header(HttpHeaders.AUTHORIZATION, Constants.BEARER_PREFIX + token) : builder.cookie(new Cookie(Constants.JWT_COOKIE_NAME, token));
     }
 }
