@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -18,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -429,6 +431,21 @@ public class ProblemStatementRenderingService {
      * @param content the bytes of the file
      */
     public record MarkdownImage(String mime, byte[] content) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof MarkdownImage that && Objects.equals(mime, that.mime) && Arrays.equals(content, that.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hashCode(mime) + Arrays.hashCode(content);
+        }
+
+        @Override
+        public String toString() {
+            return "MarkdownImage[mime=" + mime + ", content=" + content.length + " bytes]";
+        }
     }
 
     /**

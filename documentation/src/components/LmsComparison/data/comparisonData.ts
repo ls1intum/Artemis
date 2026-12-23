@@ -50,7 +50,7 @@ export const highlightCards: HighlightCardData[] = [
         icon: faBrain,
         title: 'Comprehension Checks with Metis',
         description:
-            'After the deadline, students explain their own submitted code in timed questions. Metis asks follow-ups and gives feedback. Instructors can review the questions and see where students need help. Grades stay unchanged.',
+            'After the deadline, students explain their own submitted code in timed questions. Metis gives feedback and can ask follow-up questions. Instructors can review the questions and see where students need help. Grades stay unchanged.',
         link: '/instructor/exercises/programming-exercise/comprehension-checks',
         borderColor: '#0065BD',
     },
@@ -175,9 +175,14 @@ export const featureCategories: FeatureCategory[] = [
             feature('programming', 'Programming Exercises (auto-graded)', [S, N, P, N, N, N], {
                 tooltip: 'Students write code that is automatically compiled, tested, and graded',
                 notes: {
-                    [PlatformId.Artemis]:
-                        'Automated tests check the program. Optional Metis comprehension checks ask each student to explain changes in their submission. Instructors can review questions and compare first answers by file or tutorial group.',
+                    [PlatformId.Artemis]: 'Automated tests check each submission and give students feedback.',
                     [PlatformId.Moodle]: 'CodeRunner plugin',
+                },
+            }),
+            feature('code-comprehension', 'Comprehension Checks on Submitted Code', [S, N, N, N, N, N], {
+                tooltip: 'After the deadline, students answer timed questions about their own code changes. A reply can prompt a follow-up question.',
+                notes: {
+                    [PlatformId.Artemis]: 'Students explain their code and get ungraded feedback from Metis. Instructors can compare first answers by file or tutorial group.',
                 },
             }),
             feature('online-ide', 'Online IDE with Run & Debug', [S, N, N, N, N, N], {

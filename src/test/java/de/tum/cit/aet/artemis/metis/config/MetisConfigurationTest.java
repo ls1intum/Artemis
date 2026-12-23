@@ -33,9 +33,9 @@ class MetisConfigurationTest {
 
     @Test
     void shouldBindThePresetWithoutSurroundingWhitespace() {
-        contextRunner.withPropertyValues("artemis.metis.llm-preset= selfhosted ").run(context -> {
+        contextRunner.withPropertyValues("artemis.metis.local-llm-preset= selfhosted ").run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(MetisProperties.class).llmPreset()).isEqualTo("selfhosted");
+            assertThat(context.getBean(MetisProperties.class).localLlmPreset()).isEqualTo("selfhosted");
         });
     }
 
@@ -92,7 +92,9 @@ class MetisConfigurationTest {
             MetisProperties properties = context.getBean(MetisProperties.class);
             assertThat(properties.enabled()).isTrue();
             assertThat(properties.llmPreset()).as("no preset is assigned by default").isEmpty();
-            assertThat(properties.llm().hosting()).isEqualTo(MetisProperties.Hosting.LOCAL);
+            assertThat(properties.localPreset()).isEmpty();
+            assertThat(properties.cloudPreset()).isEmpty();
+            assertThat(properties.llm().hosting()).isNull();
             assertThat(properties.llm().batchTimeoutSeconds()).isEqualTo(180);
             assertThat(properties.llm().interactiveTimeoutSeconds()).isEqualTo(60);
             assertThat(properties.llm().batchMaxRetries()).isEqualTo(2);
