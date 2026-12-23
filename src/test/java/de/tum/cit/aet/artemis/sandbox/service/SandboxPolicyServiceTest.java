@@ -1230,6 +1230,25 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aSuggestedChangeThatWroteNothingNewIsAcceptedAlsoIfTheRepositoryCannotBeReadAfterwardsAndARetryFollowsAPush() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO unchanged = change(loaded, edited(loadedPolicy(loaded), loaded.policies().getFirst().assignedTests()));
+        // The tests repository cannot be opened once the change was checked against the commit it was made for.
+        afterNextCheckout = () -> testsOpenFails = true;
+        try {
+            assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+        }
+        finally {
+            testsOpenFails = false;
+        }
+
+        // The acceptance was kept, so the same request after an unrelated push gets the same commit instead of a conflict.
+        pushToTests("README.md", "Edited in the online editor");
+
+        assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
     void aSuggestedChangeWhoseCommitIsGoneAfterItsPushDoesNotNameTheCommitItWasMadeFor() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
