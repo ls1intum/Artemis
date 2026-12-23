@@ -1,4 +1,4 @@
-{{- if .Values.apollon.enabled }}
+{{- if (.Values.apollon).enabled }}
 {{- $name := printf "%s-apollon" (include "artemis.fullname" .) -}}
 apiVersion: apps/v1
 kind: Deployment

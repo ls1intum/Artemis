@@ -79,6 +79,7 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamForDetailDTO;
@@ -286,10 +287,6 @@ public class ExamService {
                 lastSubmission.setResults(Set.of());
             }
         }
-    }
-
-    private static Set<Exercise> getAllExercisesForExam(Exam exam) {
-        return getAllExercisesForExamByType(exam, Exercise.class);
     }
 
     private static <T extends Exercise> Set<T> getAllExercisesForExamByType(Exam exam, Class<T> exerciseType) {
@@ -1382,135 +1379,42 @@ public class ExamService {
     }
 
     /**
-     * Gets all statistics for the instructor checklist regarding an exam
+     * Collects checklist counts across all exercises without loading the exam registrations.
      *
-     * @param exam         the exam for which to get statistics for
-     * @param isInstructor flag indicating if the requesting user is instructor
-     * @return a examStatisticsDTO filled with all statistics regarding the exam
+     * @param examId       the exam to summarize
+     * @param isInstructor whether to include preparation and conduction counts
+     * @return the checklist for the requested audience
      */
-    public ExamChecklistDTO getStatsForChecklist(Exam exam, boolean isInstructor) {
-        log.debug("getStatsForChecklist invoked for exam {}", exam.getId());
-        int numberOfCorrectionRoundsInExam = exam.getNumberOfCorrectionRoundsInExam();
-        long start = System.nanoTime();
-
-        List<Long> numberOfComplaintsOpenByExercise = new ArrayList<>();
-        List<Long> numberOfComplaintResponsesByExercise = new ArrayList<>();
-        List<DueDateStat[]> numberOfAssessmentsFinishedOfCorrectionRoundsByExercise = new ArrayList<>();
-        List<Long> numberOfInitializedParticipationsByExercise = new ArrayList<>();
-        List<Long> numberOfParticipationsForAssessmentGeneratedByExercise = new ArrayList<>();
-
-        // loop over all exercises and retrieve all needed counts for the properties at once
-        var exercises = getAllExercisesForExam(exam);
-        exercises.forEach(exercise -> {
-            // number of complaints open
-            numberOfComplaintsOpenByExercise.add(complaintRepository.countByResultParticipationExerciseIdAndComplaintTypeIgnoreTestRuns(exercise.getId(), ComplaintType.COMPLAINT));
-
-            if (log.isDebugEnabled()) {
-                log.debug("StatsTimeLog: number of complaints open done in {} for exercise {}", TimeLogUtil.formatDurationFrom(start), exercise.getId());
-            }
-            // number of complaints finished
-            numberOfComplaintResponsesByExercise
-                    .add(complaintResponseRepository.countComplaintResponseByExerciseIdAndComplaintTypeAndSubmittedTimeIsNotNull(exercise.getId(), ComplaintType.COMPLAINT));
-
-            if (log.isDebugEnabled()) {
-                log.debug("StatsTimeLog: number of complaints finished done in {} for exercise {}", TimeLogUtil.formatDurationFrom(start), exercise.getId());
-            }
-            // number of assessments done
-            if (numberOfCorrectionRoundsInExam > 0) {
-                numberOfAssessmentsFinishedOfCorrectionRoundsByExercise
-                        .add(resultRepository.countNumberOfFinishedAssessmentsForExamExerciseForCorrectionRounds(exercise, numberOfCorrectionRoundsInExam));
-
-                if (log.isDebugEnabled()) {
-                    log.debug("StatsTimeLog: number of assessments done in {} for exercise {}", TimeLogUtil.formatDurationFrom(start), exercise.getId());
-                }
-            }
-
-            if (isInstructor) {
-                // get number of successfully initialized participations for current exercise and exam
-                numberOfInitializedParticipationsByExercise
-                        .add(studentParticipationRepository.countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(exercise.getId(), exam.getId()));
-                if (log.isDebugEnabled()) {
-                    log.debug("StatsTimeLog: number of generated participations in {} for exercise {}", TimeLogUtil.formatDurationFrom(start), exercise.getId());
-                }
-            }
-            if (!(exercise instanceof QuizExercise || AssessmentType.AUTOMATIC == exercise.getAssessmentType())) {
-                numberOfParticipationsForAssessmentGeneratedByExercise.add(submissionRepository.countByExerciseIdSubmittedBeforeDueDateIgnoreTestRuns(exercise.getId()));
-            }
-        });
-
-        long totalNumberOfComplaints = 0;
-        long totalNumberOfComplaintsDone = 0;
-        Long[] totalNumberOfAssessmentsFinished = new Long[numberOfCorrectionRoundsInExam];
-        long totalNumberOfInitializedParticipations = 0;
-        long totalNumberOfParticipationsForAssessment = 0;
-
-        if (isInstructor) {
-            // sum up all counts for the different properties
-            for (Long numberOfInitialized : numberOfInitializedParticipationsByExercise) {
-                totalNumberOfInitializedParticipations += numberOfInitialized != null ? numberOfInitialized : 0;
+    public ExamChecklistDTO getStatsForChecklist(long examId, boolean isInstructor) {
+        var settings = examRepository.findChecklistSettings(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
+        Set<Long> exerciseIds = examRepository.findExerciseIdsByExamId(examId);
+        long complaints = 0;
+        long responses = 0;
+        long forAssessment = 0;
+        // An exam without exercises has no count yet for any correction round.
+        List<Long> finished = Arrays.asList(new Long[settings.correctionRounds()]);
+        if (!exerciseIds.isEmpty()) {
+            complaints = complaintRepository.countByExerciseIdsAndComplaintTypeIgnoreTestRuns(exerciseIds, ComplaintType.COMPLAINT);
+            responses = complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, ComplaintType.COMPLAINT);
+            forAssessment = submissionRepository.countSubmittedForManualAssessment(exerciseIds);
+            if (settings.correctionRounds() > 0) {
+                finished = Arrays.stream(resultRepository.countNumberOfFinishedAssessmentsForExamForCorrectionRounds(exerciseIds, settings.correctionRounds()))
+                        .map(DueDateStat::inTime).toList();
             }
         }
-        // sum up all counts for the different properties
-        for (Long numberOfParticipationsForAssessment : numberOfParticipationsForAssessmentGeneratedByExercise) {
-            totalNumberOfParticipationsForAssessment += numberOfParticipationsForAssessment != null ? numberOfParticipationsForAssessment : 0;
+
+        boolean unassessedQuizzes = submissionRepository.existsUnassessedQuizzesByExamId(examId);
+        boolean unsubmittedExercises = submissionRepository.existsUnsubmittedExercisesByExamId(examId);
+        if (!isInstructor) {
+            return new ExamChecklistDTO(finished, forAssessment, complaints, responses, unassessedQuizzes, unsubmittedExercises);
         }
 
-        for (DueDateStat[] dateStats : numberOfAssessmentsFinishedOfCorrectionRoundsByExercise) {
-            for (int i = 0; i < numberOfCorrectionRoundsInExam; i++) {
-                if (totalNumberOfAssessmentsFinished[i] == null) {
-                    totalNumberOfAssessmentsFinished[i] = 0L;
-                }
-                totalNumberOfAssessmentsFinished[i] += dateStats[i].inTime();
-            }
-        }
-        for (Long numberOfComplaints : numberOfComplaintsOpenByExercise) {
-            totalNumberOfComplaints += numberOfComplaints;
-        }
-        for (Long numberOfComplaintResponse : numberOfComplaintResponsesByExercise) {
-            totalNumberOfComplaintsDone += numberOfComplaintResponse;
-        }
-
-        boolean existsUnassessedQuizzes = submissionRepository.existsUnassessedQuizzesByExamId(exam.getId());
-        boolean existsUnsubmittedExercises = submissionRepository.existsUnsubmittedExercisesByExamId(exam.getId());
-
-        if (isInstructor) {
-            // set number of student exams that have been generated
-            long numberOfGeneratedStudentExams = examRepository.countGeneratedStudentExamsByExamWithoutTestRuns(exam.getId());
-
-            if (log.isDebugEnabled()) {
-                log.debug("StatsTimeLog: number of generated student exams done in {}", TimeLogUtil.formatDurationFrom(start));
-            }
-
-            // set number of test runs
-            long numberOfTestRuns = studentExamRepository.countTestRunsByExamId(exam.getId());
-            if (log.isDebugEnabled()) {
-                log.debug("StatsTimeLog: number of test runs done in {}", TimeLogUtil.formatDurationFrom(start));
-            }
-
-            // check if all exercises have been prepared for all students;
-            // exercises are only considered prepared if ALL participations are properly initialized
-            boolean exercisesPrepared = numberOfGeneratedStudentExams != 0
-                    && (exam.getNumberOfExercisesInExam() * numberOfGeneratedStudentExams) == totalNumberOfInitializedParticipations;
-
-            // set started and submitted exam properties
-            long numberOfStudentExamsStarted = studentExamRepository.countStudentExamsStartedByExamIdIgnoreTestRuns(exam.getId());
-            if (log.isDebugEnabled()) {
-                log.debug("StatsTimeLog: number of student exams started done in {}", TimeLogUtil.formatDurationFrom(start));
-            }
-            long numberOfStudentExamsSubmitted = studentExamRepository.countStudentExamsSubmittedByExamIdIgnoreTestRuns(exam.getId());
-            if (log.isDebugEnabled()) {
-                log.debug("StatsTimeLog: number of student exams submitted done in {}", TimeLogUtil.formatDurationFrom(start));
-            }
-
-            return new ExamChecklistDTO(numberOfGeneratedStudentExams, numberOfTestRuns, Arrays.asList(totalNumberOfAssessmentsFinished), totalNumberOfParticipationsForAssessment,
-                    numberOfStudentExamsSubmitted, numberOfStudentExamsStarted, totalNumberOfComplaints, totalNumberOfComplaintsDone, exercisesPrepared, existsUnassessedQuizzes,
-                    existsUnsubmittedExercises);
-
-        }
-
-        // For non-instructors, consider what limited information they should receive and adjust accordingly
-        return new ExamChecklistDTO(Arrays.asList(totalNumberOfAssessmentsFinished), totalNumberOfParticipationsForAssessment, totalNumberOfComplaints, totalNumberOfComplaintsDone,
-                existsUnassessedQuizzes, existsUnsubmittedExercises);
+        var conduction = getConductionCounts(examId);
+        long generated = conduction.numberOfGeneratedStudentExams();
+        boolean prepared = generated > 0 && settings.numberOfExercises() != null
+                && settings.numberOfExercises() * generated == studentParticipationRepository.countInitializedParticipationsForExamIgnoreTestRuns(examId);
+        return new ExamChecklistDTO(generated, studentExamRepository.countTestRunsByExamId(examId), finished, forAssessment, conduction.numberOfExamsSubmitted(),
+                conduction.numberOfExamsStarted(), complaints, responses, prepared, unassessedQuizzes, unsubmittedExercises);
     }
 
     /**
@@ -1604,30 +1508,15 @@ public class ExamService {
      * have to send hundreds/thousands of exams if there are that many in Artemis.
      *
      * @param search        The search query defining the search term and the size of the returned page
-     * @param user          The user for whom to fetch all available exercises
-     * @param withExercises If only exams with exercises should be searched
-     * @return A wrapper object containing a list of all found exercises and the total number of pages
+     * @param user          The user searching for exams to import
+     * @param withExercises Whether to require at least one exercise group
+     * @return Matching exams and the total number of pages
      */
-    public SearchResultPageDTO<Exam> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final User user, final boolean withExercises) {
+    public SearchResultPageDTO<ExamForImportListDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final User user, final boolean withExercises) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXAM);
         final var searchTerm = search.getSearchTerm();
-        final Page<Exam> examPage;
-        if (authorizationCheckService.isCurrentUserAdminAccessEnabled()) {
-            if (withExercises) {
-                examPage = examRepository.queryNonEmptyBySearchTermInAllCourses(searchTerm, pageable);
-            }
-            else {
-                examPage = examRepository.queryBySearchTermInAllCourses(searchTerm, pageable);
-            }
-        }
-        else {
-            if (withExercises) {
-                examPage = examRepository.queryNonEmptyBySearchTermInCoursesWhereInstructor(searchTerm, user.getId(), pageable);
-            }
-            else {
-                examPage = examRepository.queryBySearchTermInCoursesWhereInstructor(searchTerm, user.getId(), pageable);
-            }
-        }
+        var examPage = authorizationCheckService.isCurrentUserAdminAccessEnabled() ? examRepository.findAllForImport(searchTerm, withExercises, pageable)
+                : examRepository.findForImportByInstructor(searchTerm, withExercises, user.getId(), pageable);
         return new SearchResultPageDTO<>(examPage.getContent(), examPage.getTotalPages());
     }
 

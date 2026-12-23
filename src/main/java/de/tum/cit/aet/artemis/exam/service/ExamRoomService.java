@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.exam.domain.room.LayoutStrategyType;
 import de.tum.cit.aet.artemis.exam.domain.room.SeatCondition;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomDeletionSummaryDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomLayoutStrategyDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomUploadInformationDTO;
@@ -571,19 +572,20 @@ public class ExamRoomService {
     /**
      * Formats the metadata of an exam room into a human-readable format
      *
-     * @param room The exam room
+     * @param room the assigned room
+     * @return the room name, number, alternative labels and building for the student export
      */
-    protected String humanReadableFormat(ExamRoom room) {
-        String namePart = room.getName();
-        if (room.getAlternativeName() != null) {
-            namePart += " (" + room.getAlternativeName() + ")";
+    protected String humanReadableFormat(ExamRoomForDistributionDTO room) {
+        String namePart = room.name();
+        if (room.alternativeName() != null) {
+            namePart += " (" + room.alternativeName() + ")";
         }
 
-        String numberPart = room.getRoomNumber();
-        if (room.getAlternativeRoomNumber() != null) {
-            numberPart += " (" + room.getAlternativeRoomNumber() + ")";
+        String numberPart = room.roomNumber();
+        if (room.alternativeRoomNumber() != null) {
+            numberPart += " (" + room.alternativeRoomNumber() + ")";
         }
 
-        return namePart + " - " + numberPart + " - [" + room.getBuilding() + "]";
+        return namePart + " - " + numberPart + " - [" + room.building() + "]";
     }
 }

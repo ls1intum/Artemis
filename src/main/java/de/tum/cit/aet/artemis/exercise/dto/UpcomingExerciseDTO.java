@@ -6,8 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 
 /**
  * One row of the admin "upcoming exams and exercises" table: the exercise icon and title, the course it belongs to and
@@ -36,15 +35,9 @@ public record UpcomingExerciseDTO(long id, String type, @Nullable String title, 
     public record UpcomingExerciseCourseDTO(long id, @Nullable String title) {
     }
 
-    /**
-     * Maps an upcoming course exercise and its eagerly loaded course.
-     *
-     * @param exercise the exercise to map
-     * @return the table row
-     */
-    public static UpcomingExerciseDTO of(Exercise exercise) {
-        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
-        UpcomingExerciseCourseDTO courseDTO = course == null ? null : new UpcomingExerciseCourseDTO(course.getId(), course.getTitle());
-        return new UpcomingExerciseDTO(exercise.getId(), exercise.getType(), exercise.getTitle(), exercise.getReleaseDate(), exercise.getDueDate(), courseDTO);
+    /** Builds the nested course reference from the upcoming exercise query. */
+    public UpcomingExerciseDTO(long id, Class<?> exerciseType, @Nullable String title, @Nullable ZonedDateTime releaseDate, ZonedDateTime dueDate, long courseId,
+            @Nullable String courseTitle) {
+        this(id, ExerciseType.getExerciseTypeFromClass(exerciseType).getValue(), title, releaseDate, dueDate, new UpcomingExerciseCourseDTO(courseId, courseTitle));
     }
 }

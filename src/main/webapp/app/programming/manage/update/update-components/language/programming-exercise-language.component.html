@@ -1,40 +1,105 @@
 @let projectIdentityLocked = isImport() || !!programmingExercise().id;
-<section>
-    <h3
-        jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepTitle"
-        id="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepTitle"
-    ></h3>
-    <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepMessage"></p>
-    @if (isEditFieldDisplayedRecord().programmingLanguage) {
-        <div class="mb-4">
-            <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.programmingLanguage" for="field_programmingLanguage"></label>
-            <tumaet-ui-select
-                #select="ngModel"
-                required
-                class="w-full"
-                [options]="languageOptions()"
-                optionLabel="label"
-                optionValue="value"
-                [ngModel]="programmingExerciseCreationConfig().selectedProgrammingLanguage"
-                (ngModelChange)="select.model = programmingExerciseCreationConfig().onProgrammingLanguageChange($event)"
-                name="programmingLanguage"
-                inputId="field_programmingLanguage"
-                [disabled]="projectIdentityLocked"
-            />
-        </div>
+@let templateLocked = projectIdentityLocked || aiRequestRunning();
+<jhi-form-section titleKey="artemisApp.exercise.form.sections.language">
+    @if (projectIdentityLocked) {
+        <p
+            class="text-muted-color"
+            data-testid="project-identity-hint"
+            [jhiTranslate]="'artemisApp.programmingExercise.' + (isImport() ? 'projectIdentityImported' : 'projectIdentityLocked')"
+        ></p>
+    } @else if (aiRequestRunning()) {
+        <p class="text-muted-color" jhiTranslate="artemisApp.programmingExercise.languageLockedByAi"></p>
     }
-    @if (programmingExercise().programmingLanguage && programmingExerciseCreationConfig().projectTypes?.length && programmingExerciseCreationConfig().modePickerOptions) {
-        <div class="mb-4 mt-2">
-            @if (isEditFieldDisplayedRecord().projectType) {
-                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.projectType" for="field_projectType"> </label>
-                <jhi-mode-picker
+    <div class="form-fields mb-4">
+        @if (isEditFieldDisplayedRecord().programmingLanguage) {
+            <div class="min-w-0">
+                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.programmingLanguage" for="field_programmingLanguage"></label>
+                <tumaet-ui-select
+                    #select="ngModel"
                     required
-                    [options]="programmingExerciseCreationConfig().modePickerOptions ?? []"
-                    [value]="programmingExerciseCreationConfig().selectedProjectType"
-                    (valueChange)="programmingExerciseCreationConfig().onProjectTypeChange($event!)"
-                    [disabled]="projectIdentityLocked"
-                    name="projectType"
+                    class="w-full"
+                    [options]="languageOptions()"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="programmingExerciseCreationConfig().selectedProgrammingLanguage"
+                    (selectionChange)="onLanguageChosen($event, select)"
+                    name="programmingLanguage"
+                    inputId="field_programmingLanguage"
+                    [disabled]="templateLocked"
+                />
+            </div>
+        }
+        @if (isEditFieldDisplayedRecord().packageName) {
+            @if (programmingExercise().programmingLanguage && programmingExerciseCreationConfig().packageNameRequired && programmingExercise().projectType !== ProjectType.XCODE) {
+                <div class="min-w-0">
+                    <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.packageName" for="field_packageName"></label>
+                    <span class="text-state-danger" aria-hidden="true">*</span>
+                    <input
+                        required
+                        type="text"
+                        [pattern]="programmingExerciseCreationConfig().packageNamePattern"
+                        [maxlength]="MAX_PACKAGE_NAME_LENGTH"
+                        tumAetUiInput
+                        class="w-full"
+                        name="packageName"
+                        id="field_packageName"
+                        tumAetUiInputId="field_packageName"
+                        [tumAetUiInputInvalid]="!!packageName.invalid && !!(packageName.dirty || packageName.touched)"
+                        [(ngModel)]="programmingExercise().packageName"
+                        [readonly]="programmingExercise().id"
+                        #packageName="ngModel"
+                        [tumAetUiInputDescribedBy]="isPackageNameErrorShown(packageName) ? packageNameErrorId : undefined"
+                        [disabled]="projectIdentityLocked"
+                    />
+                    <ng-container [ngTemplateOutlet]="packageNameError" [ngTemplateOutletContext]="{ $implicit: packageName }" />
+                </div>
+            }
+            @if (programmingExercise().programmingLanguage === ProgrammingLanguage.SWIFT && programmingExercise().projectType === ProjectType.XCODE) {
+                <div class="min-w-0">
+                    <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.appName" for="field_appName"></label>
+                    <input
+                        [attr.aria-label]="'artemisApp.programmingExercise.appName' | artemisTranslate"
+                        required
+                        type="text"
+                        [pattern]="APP_NAME_PATTERN_FOR_SWIFT"
+                        [maxlength]="MAX_PACKAGE_NAME_LENGTH"
+                        tumAetUiInput
+                        class="w-full"
+                        name="packageName"
+                        id="field_appName"
+                        tumAetUiInputId="field_appName"
+                        [tumAetUiInputInvalid]="!!packageName.invalid && !!(packageName.dirty || packageName.touched)"
+                        [(ngModel)]="programmingExercise().packageName"
+                        [readonly]="programmingExercise().id"
+                        #packageName="ngModel"
+                        [tumAetUiInputDescribedBy]="isPackageNameErrorShown(packageName) ? packageNameErrorId : undefined"
+                        [disabled]="projectIdentityLocked"
+                    />
+                    <ng-container [ngTemplateOutlet]="packageNameError" [ngTemplateOutletContext]="{ $implicit: packageName }" />
+                </div>
+            }
+        }
+    </div>
+    @if (programmingExercise().programmingLanguage && programmingExerciseCreationConfig().projectTypes?.length && programmingExerciseCreationConfig().modePickerOptions) {
+        <div class="mb-4">
+            @if (isEditFieldDisplayedRecord().projectType) {
+                <label class="block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.projectType" for="field_projectType"> </label>
+                <ng-template #projectTypeOption let-item>
+                    <span data-testid="picker-option">{{ item.label }}</span>
+                </ng-template>
+                <tumaet-ui-select-button
+                    #projectType="ngModel"
+                    size="small"
+                    optionValue="value"
                     id="field_projectType"
+                    [attr.aria-label]="'artemisApp.programmingExercise.projectType' | artemisTranslate"
+                    [options]="projectTypeOptions"
+                    [allowEmpty]="false"
+                    [disabled]="templateLocked"
+                    [itemTemplate]="projectTypeOption"
+                    [ngModel]="programmingExerciseCreationConfig().selectedProjectType"
+                    [ngModelOptions]="{ standalone: true }"
+                    (changed)="onProjectTypeChosen($event, projectType)"
                 />
             }
             @if (
@@ -56,165 +121,38 @@
             }
         </div>
     }
-    @if (isEditFieldDisplayedRecord().packageName) {
-        @if (programmingExercise().programmingLanguage === ProgrammingLanguage.EMPTY) {
-            <div>
-                <p>
-                    <fa-icon [icon]="faExclamationTriangle" size="xl" class="text-state-warning" />
-                    <span jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.title" [translateValues]="{ documentationLink: DOCUMENTATION_LINK }"></span>
-                </p>
-                <ol>
-                    <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.setImage" [translateValues]="DOCKER_REGISTRY_LINKS"></li>
-                    <li>
-                        <p jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.title" class="mb-0"></p>
-                        <ol>
-                            <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.dependencies"></li>
-                            <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.runTests"></li>
-                            <li
-                                jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.moveResults"
-                                [translateValues]="{ resultsDirectory: './results/' }"
-                            ></li>
-                        </ol>
-                    </li>
-                    <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.pushExercise" [translateValues]="{ checkoutDirectory: './assignment/' }"></li>
-                    <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.pushSolution"></li>
-                    <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.pushTest" [translateValues]="{ checkoutDirectory: './' }"></li>
-                </ol>
-            </div>
-        }
-        @if (programmingExercise().programmingLanguage && programmingExerciseCreationConfig().packageNameRequired && programmingExercise().projectType !== ProjectType.XCODE) {
-            <div class="mb-4">
-                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.packageName" for="field_packageName"></label
-                ><span class="text-state-danger" aria-hidden="true">*</span>
-                <input
-                    required
-                    type="text"
-                    [pattern]="programmingExerciseCreationConfig().packageNamePattern"
-                    [maxlength]="MAX_PACKAGE_NAME_LENGTH"
-                    tumAetUiInput
-                    class="w-full"
-                    name="packageName"
-                    id="field_packageName"
-                    tumAetUiInputId="field_packageName"
-                    [tumAetUiInputInvalid]="!!packageName.invalid && !!(packageName.dirty || packageName.touched)"
-                    [(ngModel)]="programmingExercise().packageName"
-                    [readonly]="programmingExercise().id"
-                    #packageName="ngModel"
-                    [disabled]="projectIdentityLocked"
-                />
-                @for (e of packageName.errors! | keyvalue | removekeys: ['required', 'maxlength']; track e) {
-                    @if (packageName.invalid && (packageName.dirty || packageName.touched)) {
-                        <tumaet-ui-message severity="error" class="mt-1">
-                            @if (programmingExercise().projectType === ProjectType.MAVEN_BLACKBOX) {
-                                <div [jhiTranslate]="'artemisApp.exercise.form.packageName' + '.' + e.key + '.' + programmingExercise().programmingLanguage + '_BLACKBOX'"></div>
-                            }
-                            @if (programmingExercise().projectType !== ProjectType.MAVEN_BLACKBOX) {
-                                <div [jhiTranslate]="'artemisApp.exercise.form.packageName' + '.' + e.key + '.' + programmingExercise().programmingLanguage"></div>
-                            }
-                        </tumaet-ui-message>
-                    }
-                }
-                @if (packageName.errors?.['maxlength'] && (packageName.dirty || packageName.touched)) {
-                    <tumaet-ui-message severity="error" class="mt-1">
-                        <div jhiTranslate="artemisApp.exercise.form.packageName.maxlength" [translateValues]="{ max: MAX_PACKAGE_NAME_LENGTH }"></div>
-                    </tumaet-ui-message>
-                }
-            </div>
-        }
-        @if (programmingExercise().programmingLanguage === ProgrammingLanguage.SWIFT && programmingExercise().projectType === ProjectType.XCODE) {
-            <div class="mb-4">
-                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.appName" for="field_packageName"></label>
-                <input
-                    [attr.aria-label]="'artemisApp.programmingExercise.appName' | artemisTranslate"
-                    required
-                    type="text"
-                    [pattern]="APP_NAME_PATTERN_FOR_SWIFT"
-                    [maxlength]="MAX_PACKAGE_NAME_LENGTH"
-                    tumAetUiInput
-                    class="w-full"
-                    name="packageName"
-                    id="field_appName"
-                    tumAetUiInputId="field_appName"
-                    [tumAetUiInputInvalid]="!!packageName.invalid && !!(packageName.dirty || packageName.touched)"
-                    [(ngModel)]="programmingExercise().packageName"
-                    [readonly]="programmingExercise().id"
-                    #packageName="ngModel"
-                    [disabled]="projectIdentityLocked"
-                />
-                @for (e of packageName.errors! | keyvalue | removekeys: ['required', 'maxlength']; track e) {
-                    @if (packageName.invalid && (packageName.dirty || packageName.touched)) {
-                        <tumaet-ui-message severity="error" class="mt-1">
-                            <div [jhiTranslate]="'artemisApp.exercise.form.packageName' + '.' + e.key + '.' + programmingExercise().programmingLanguage"></div>
-                        </tumaet-ui-message>
-                    }
-                }
-                @if (packageName.errors?.['maxlength'] && (packageName.dirty || packageName.touched)) {
-                    <tumaet-ui-message severity="error" class="mt-1">
-                        <div jhiTranslate="artemisApp.exercise.form.packageName.maxlength" [translateValues]="{ max: MAX_PACKAGE_NAME_LENGTH }"></div>
-                    </tumaet-ui-message>
-                }
-            </div>
-        }
-    }
-
-    <!-- Theia Image Selection -->
-    @if (allowOnlineIde() && programmingExercise().programmingLanguage) {
-        <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.theiaImage.title"></label>
-        <jhi-programming-exercise-theia [programmingExercise]="programmingExercise()" [programmingExerciseCreationConfig]="programmingExerciseCreationConfig()" />
-    }
-
-    <!-- Static code analysis checkbox -->
-    @if (isEditFieldDisplayedRecord().enableStaticCodeAnalysis && programmingExercise().programmingLanguage && programmingExerciseCreationConfig().staticCodeAnalysisAllowed) {
+    @if (isEditFieldDisplayedRecord().packageName && programmingExercise().programmingLanguage === ProgrammingLanguage.EMPTY) {
         <div>
-            <div class="flex items-center gap-2 mb-1">
-                <tumaet-ui-checkbox
-                    inputId="field_staticCodeAnalysisEnabled"
-                    name="staticCodeAnalysisEnabled"
-                    [disabled]="
-                        !!programmingExercise().buildConfig?.sequentialTestRuns || (!programmingExerciseCreationConfig().isImportFromExistingExercise && !!programmingExercise().id)
-                    "
-                    [(ngModel)]="programmingExercise().staticCodeAnalysisEnabled"
-                    (changed)="programmingExerciseCreationConfig().onStaticCodeAnalysisChanged()"
-                />
-                <label class="mb-0" for="field_staticCodeAnalysisEnabled" jhiTranslate="artemisApp.programmingExercise.enableStaticCodeAnalysis.title">
-                    Enable Static Code Analysis</label
-                >
-                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.enableStaticCodeAnalysis.description" />
+            <p>
+                <fa-icon [icon]="faExclamationTriangle" size="xl" class="text-state-warning" />
+                <span jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.title" [translateValues]="{ documentationLink: DOCUMENTATION_LINK }"></span>
+            </p>
+            <ol>
+                <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.setImage" [translateValues]="DOCKER_REGISTRY_LINKS"></li>
+                <li>
+                    <p jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.title" class="mb-0"></p>
+                    <ol>
+                        <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.dependencies"></li>
+                        <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.runTests"></li>
+                        <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.buildScript.moveResults" [translateValues]="{ resultsDirectory: './results/' }"></li>
+                    </ol>
+                </li>
+                <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.pushExercise" [translateValues]="{ checkoutDirectory: './assignment/' }"></li>
+                <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.pushSolution"></li>
+                <li jhiTranslate="artemisApp.programmingExercise.otherLanguageHints.pushTest" [translateValues]="{ checkoutDirectory: './' }"></li>
+            </ol>
+        </div>
+    }
+    <ng-template #packageNameError let-packageName>
+        @if (isPackageNameErrorShown(packageName)) {
+            <div [id]="packageNameErrorId" class="mt-1 text-sm text-state-danger" role="alert">
+                @if (packageName.errors?.['maxlength']) {
+                    <span jhiTranslate="artemisApp.exercise.form.packageName.maxlength" [translateValues]="{ max: MAX_PACKAGE_NAME_LENGTH }"></span>
+                } @else {
+                    <span jhiTranslate="artemisApp.exercise.form.packageName.invalid"></span>
+                    <jhi-help-icon [text]="packageNameRulesKey()" />
+                }
             </div>
-        </div>
-    }
-    <!-- Sequential Test Runs checkbox
-    It would be very complicated to change the sequential test run feature after an exercise is created, which is why it can only be activated if the exercise was not yet created.
-    The test repository of an imported exercise already has its final structure, so the imported value is locked on every import path.-->
-    @if (isEditFieldDisplayedRecord().sequentialTestRuns && programmingExerciseCreationConfig().sequentialTestRunsAllowed) {
-        <div>
-            <div class="flex items-center gap-2 mb-1">
-                <tumaet-ui-checkbox
-                    name="sequentialTestRuns"
-                    inputId="field_sequentialTestRuns"
-                    [disabled]="
-                        !!programmingExercise().id ||
-                        programmingExerciseCreationConfig().isImportFromFile ||
-                        programmingExerciseCreationConfig().isExternalImport ||
-                        !!programmingExercise().staticCodeAnalysisEnabled
-                    "
-                    [(ngModel)]="programmingExercise().buildConfig!.sequentialTestRuns"
-                />
-                <label class="mb-0" for="field_sequentialTestRuns" jhiTranslate="artemisApp.programmingExercise.sequentialTestRuns.title"> Sequential Test Runs</label>
-                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.sequentialTestRuns.description" />
-            </div>
-        </div>
-    }
-    @if (!programmingExercise().id && programmingExercise().programmingLanguage && programmingExerciseCreationConfig().checkoutSolutionRepositoryAllowed) {
-        <div class="flex items-center gap-2 mb-1">
-            <tumaet-ui-checkbox
-                #checkoutSolutionRepository="ngModel"
-                name="checkoutSolutionRepository"
-                inputId="field_checkoutSolutionRepository"
-                [(ngModel)]="programmingExercise().buildConfig!.checkoutSolutionRepository"
-            />
-            <label class="mb-0" for="field_checkoutSolutionRepository" jhiTranslate="artemisApp.programmingExercise.checkoutSolutionRepository.title"></label>
-            <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.checkoutSolutionRepository.description" />
-        </div>
-    }
-</section>
+        }
+    </ng-template>
+</jhi-form-section>
