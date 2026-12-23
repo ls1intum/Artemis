@@ -65,7 +65,7 @@
                     />
                 </div>
                 <!-- Does not save on submit: the enter key in a date field would save all exercises before the other dates are entered. -->
-                <form name="editForm" role="form" novalidate>
+                <form name="editForm" novalidate>
                     <div class="mb-[0.2rem] mt-2">
                         @let exampleSolutionPublicationDateSet =
                             !!newProgrammingExercise.exampleSolutionPublicationDate || !!newProgrammingExercise.exerciseGroup?.exam?.exampleSolutionPublicationDate;
