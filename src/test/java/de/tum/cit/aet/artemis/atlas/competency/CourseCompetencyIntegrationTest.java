@@ -113,6 +113,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
         queryInterceptor.startQueryCount();
         competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student, other), null);
+        // Acquire the snapshot lock before calculating, even when an undo leaves the saved values unchanged.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("from competency_user ")).first()
+                .satisfies(sql -> assertThat(sql.contains("for update") || sql.contains("for no key update")).isTrue());
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("update competency_user ") || sql.startsWith("insert into competency_user "));
         var second = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
         assertThat(second.getLastModifiedDate()).isEqualTo(first.getLastModifiedDate());

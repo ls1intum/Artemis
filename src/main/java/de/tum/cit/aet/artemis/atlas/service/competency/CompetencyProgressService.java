@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
@@ -225,8 +226,7 @@ public class CompetencyProgressService {
     }
 
     private void refreshCompetencies(Map<Long, Set<Long>> targets, @Nullable Long excludedResultId, boolean includeExisting) {
-        Map<Long, Set<Long>> paths = new HashMap<>();
-        targets.forEach((competencyId, userIds) -> {
+        withPathUpdates(paths -> targets.forEach((competencyId, userIds) -> {
             // Link changes also affect students who have lost their last eligible result.
             Set<Long> existing = includeExisting ? competencyProgressRepository.findUserIdsWithProgressByCompetencyId(competencyId) : Set.of();
             if (userIds.isEmpty() && existing.isEmpty()) {
@@ -240,17 +240,41 @@ public class CompetencyProgressService {
                 var affected = paths.computeIfAbsent(courseId, ignored -> new HashSet<>());
                 for (int i = 0; i < users.size(); i += REFRESH_BATCH_SIZE) {
                     var batch = new HashSet<>(users.subList(i, Math.min(i + REFRESH_BATCH_SIZE, users.size())));
-                    var previous = readProgress(competencyId, batch);
-                    // Do not recreate a row deleted between the ID lookup and this batch's snapshot.
-                    batch.removeIf(id -> existing.contains(id) && !previous.containsKey(id));
-                    if (!batch.isEmpty()) {
-                        refreshBatch(competencyId, batch, previous, affected, excludedResultId);
-                    }
+                    refreshBatch(competencyId, batch, existing, affected, excludedResultId, null);
                 }
             });
-        });
-        paths.values().removeIf(Set::isEmpty);
-        paths.forEach(learningPathService::updateLearningPathProgress);
+        }));
+    }
+
+    // Only completed transactions contribute learners. Flush them even when a subsequent batch fails.
+    private void withPathUpdates(Consumer<Map<Long, Set<Long>>> refresh) {
+        Map<Long, Set<Long>> paths = new HashMap<>();
+        RuntimeException failure = null;
+        try {
+            refresh.accept(paths);
+        }
+        catch (RuntimeException ex) {
+            failure = ex;
+        }
+        for (var entry : paths.entrySet()) {
+            if (entry.getValue().isEmpty()) {
+                continue;
+            }
+            try {
+                learningPathService.updateLearningPathProgress(entry.getKey(), entry.getValue());
+            }
+            catch (RuntimeException ex) {
+                if (failure == null) {
+                    failure = ex;
+                }
+                else if (failure != ex) {
+                    failure.addSuppressed(ex);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
     }
 
     /**
@@ -262,27 +286,16 @@ public class CompetencyProgressService {
      */
     public Map<Long, CompetencyProgress> updateProgressForLearningPath(Set<CourseCompetency> competencies, User user) {
         Map<Long, CompetencyProgress> results = new HashMap<>();
-        Map<Long, Set<Long>> paths = new HashMap<>();
-        var ids = Set.of(user.getId());
         var cutoff = Instant.now().minusSeconds(1);
-        for (var competency : competencies) {
-            var previous = readProgress(competency.getId(), ids);
-            var row = previous.get(user.getId());
-            CompetencyProgress progress;
-            // Only repeated reads may reuse recent progress. Never discard a committed result, deletion or link change.
-            if (row != null && row.modified() != null && row.modified().isAfter(cutoff)) {
-                progress = fromSnapshot(row);
-            }
-            else {
+        withPathUpdates(paths -> {
+            for (var competency : competencies) {
                 var affected = paths.computeIfAbsent(competency.getCourse().getId(), ignored -> new HashSet<>());
-                progress = refreshBatch(competency.getId(), ids, previous, affected, null).get(user.getId());
+                var progress = refreshBatch(competency.getId(), Set.of(user.getId()), Set.of(), affected, null, cutoff).get(user.getId());
+                progress.setUser(user);
+                progress.setCompetency(competency);
+                results.put(competency.getId(), progress);
             }
-            progress.setUser(user);
-            progress.setCompetency(competency);
-            results.put(competency.getId(), progress);
-        }
-        paths.values().removeIf(Set::isEmpty);
-        paths.forEach(learningPathService::updateLearningPathProgress);
+        });
         return results;
     }
 
@@ -300,26 +313,71 @@ public class CompetencyProgressService {
         return courseCompetencyRepository.findById(competencyId).map(competency -> updateProgressForLearningPath(Set.of(competency), user).get(competencyId)).orElse(null);
     }
 
-    private Map<Long, CompetencyProgress> refreshBatch(long competencyId, Set<Long> userIds, Map<Long, MasteryProgressDTO> previous, Set<Long> affected,
-            @Nullable Long excludedResultId) {
-        var calculated = calculateBatch(competencyId, userIds, excludedResultId);
-        var conflicts = writeBatch(competencyId, previous, calculated);
-        userIds.stream().filter(id -> !conflicts.contains(id)).forEach(affected::add);
-        if (!conflicts.isEmpty()) {
-            // Recompute from the winning state. Never insert again after a conflict because cleanup may have removed the row.
-            var latest = readProgress(competencyId, conflicts);
-            if (!latest.isEmpty()) {
-                var retry = calculateBatch(competencyId, latest.keySet(), excludedResultId);
-                var superseded = competencyProgressRepository.saveProgressBatch(competencyId, latest, retry);
-                calculated.putAll(retry);
-                if (!superseded.isEmpty()) {
-                    // After the bounded retry, return the winning values to the caller without writing again.
-                    readProgress(competencyId, superseded).forEach((id, row) -> calculated.put(id, fromSnapshot(row)));
-                }
-                retry.keySet().stream().filter(id -> !superseded.contains(id)).forEach(affected::add);
-            }
+    private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed) {
+
+        private static ProgressBatch readOnly(Map<Long, CompetencyProgress> values) {
+            return new ProgressBatch(values, Map.of(), Set.of(), Set.of());
         }
-        return calculated;
+    }
+
+    private Map<Long, CompetencyProgress> refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, Set<Long> affected, @Nullable Long excludedResultId,
+            @Nullable Instant cutoff) {
+        var batch = competencyProgressRepository.withProgressForUpdate(competencyId, userIds, rows -> {
+            // Only a repeated single-learner read can reuse a recent result. Mutation events must always recalculate.
+            if (cutoff != null && !rows.isEmpty() && rows.getFirst().modified() != null && rows.getFirst().modified().isAfter(cutoff)) {
+                var row = rows.getFirst();
+                return ProgressBatch.readOnly(Map.of(row.userId(), fromSnapshot(row)));
+            }
+            var previous = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
+            var learners = new HashSet<>(userIds);
+            // Do not recreate rows removed between the ID lookup and this batch.
+            learners.removeIf(id -> existing.contains(id) && !previous.containsKey(id));
+            if (learners.isEmpty()) {
+                return ProgressBatch.readOnly(Map.of());
+            }
+            return saveExisting(competencyId, previous, calculateBatch(competencyId, learners, excludedResultId));
+        });
+        finishBatch(competencyId, batch, affected, excludedResultId);
+        return batch.values();
+    }
+
+    private ProgressBatch saveExisting(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
+        if (previous.isEmpty()) {
+            return new ProgressBatch(calculated, calculated, Set.of(), Set.of());
+        }
+        var inserts = new TreeMap<Long, CompetencyProgress>();
+        var updates = new TreeMap<Long, CompetencyProgress>();
+        calculated.forEach((id, progress) -> (previous.containsKey(id) ? updates : inserts).put(id, progress));
+        var conflicts = updates.isEmpty() ? Set.<Long>of() : competencyProgressRepository.saveProgressBatch(competencyId, previous, updates);
+        var committed = new HashSet<>(updates.keySet());
+        committed.removeAll(conflicts);
+        return new ProgressBatch(calculated, inserts, conflicts, committed);
+    }
+
+    private void finishBatch(long competencyId, ProgressBatch batch, Set<Long> affected, @Nullable Long excludedResultId) {
+        affected.addAll(batch.committed());
+        var conflicts = new HashSet<>(batch.conflicts());
+        if (!batch.inserts().isEmpty()) {
+            // Missing rows cannot be locked. Keep duplicate insert recovery outside the existing rows' transaction.
+            insertBatch(competencyId, batch.inserts(), affected, conflicts);
+        }
+        if (conflicts.isEmpty()) {
+            return;
+        }
+        var retry = competencyProgressRepository.withProgressForUpdate(competencyId, conflicts, rows -> {
+            var latest = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
+            // Never insert again after a conflict because cleanup may have removed the row.
+            if (latest.isEmpty()) {
+                return ProgressBatch.readOnly(Map.of());
+            }
+            return saveExisting(competencyId, latest, calculateBatch(competencyId, latest.keySet(), excludedResultId));
+        });
+        affected.addAll(retry.committed());
+        batch.values().putAll(retry.values());
+        if (!retry.conflicts().isEmpty()) {
+            // After the bounded retry, return the winning values without writing again.
+            competencyProgressRepository.findProgressForRefresh(competencyId, retry.conflicts()).forEach(row -> batch.values().put(row.userId(), fromSnapshot(row)));
+        }
     }
 
     private static CompetencyProgress fromSnapshot(MasteryProgressDTO row) {
@@ -330,26 +388,20 @@ public class CompetencyProgressService {
         return progress;
     }
 
-    private Set<Long> writeBatch(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
+    private void insertBatch(long competencyId, Map<Long, CompetencyProgress> inserts, Set<Long> affected, Set<Long> conflicts) {
         try {
-            return competencyProgressRepository.saveProgressBatch(competencyId, previous, calculated);
+            var skipped = competencyProgressRepository.saveProgressBatch(competencyId, Map.of(), inserts);
+            inserts.keySet().stream().filter(id -> !skipped.contains(id)).forEach(affected::add);
+            conflicts.addAll(skipped);
         }
         catch (DataIntegrityViolationException ex) {
             // A simultaneous insert can race NOT EXISTS. Split a rolled-back batch to isolate the conflicting keys.
-            if (calculated.size() == 1) {
-                if (previous.containsKey(calculated.keySet().iterator().next())) {
-                    throw ex;
-                }
-                return calculated.keySet();
+            if (inserts.size() == 1) {
+                conflicts.addAll(inserts.keySet());
+                return;
             }
-            Set<Long> conflicts = new HashSet<>();
-            calculated.forEach((id, progress) -> conflicts.addAll(writeBatch(competencyId, previous, Map.of(id, progress))));
-            return conflicts;
+            inserts.forEach((id, progress) -> insertBatch(competencyId, Map.of(id, progress), affected, conflicts));
         }
-    }
-
-    private Map<Long, MasteryProgressDTO> readProgress(long competencyId, Set<Long> userIds) {
-        return competencyProgressRepository.findProgressForRefresh(competencyId, userIds).stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
     }
 
     private Map<Long, CompetencyProgress> calculateBatch(long competencyId, Set<Long> userIds, @Nullable Long excludedResultId) {

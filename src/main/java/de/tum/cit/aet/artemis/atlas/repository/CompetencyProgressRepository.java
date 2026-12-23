@@ -7,10 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+
+import jakarta.persistence.LockModeType;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -61,10 +65,28 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     Optional<CompetencyProgress> findByCompetencyIdAndUserId(@Param("competencyId") long competencyId, @Param("userId") long userId);
 
+    /**
+     * Serialize calculation and persistence of existing rows, including refreshes that leave the repetition date untouched.
+     * A competing refresh must read its inputs after the previous writer commits. Inserts are reconciled separately.
+     *
+     * @param competencyId competency being refreshed
+     * @param userIds      learners in this batch
+     * @param refresh      calculate from current inputs and update locked rows
+     * @param <T>          result type
+     * @return the result of the refresh
+     */
+    @Transactional
+    default <T> T withProgressForUpdate(long competencyId, Set<Long> userIds, Function<List<MasteryProgressDTO>, T> refresh) {
+        return refresh.apply(findProgressForRefresh(competencyId, userIds));
+    }
+
+    @Transactional
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT cp.user.id, cp.progress, cp.confidence, cp.confidenceReason, cp.lastModifiedDate
             FROM CompetencyProgress cp
             WHERE cp.competency.id = :competencyId AND cp.user.id IN :userIds
+            ORDER BY cp.id.competencyId, cp.id.userId
             """)
     List<MasteryProgressDTO> findProgressForRefresh(@Param("competencyId") long competencyId, @Param("userIds") Set<Long> userIds);
 

@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -82,6 +84,7 @@ class CompetencyProgressServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(competencyProgressRepository.withProgressForUpdate(anyLong(), any(), any())).thenCallRealMethod();
         competencyProgressService = new CompetencyProgressService(competencyProgressRepository, learningPathService, participantScoreService,
                 Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository, resultRepository);
 
@@ -111,6 +114,21 @@ class CompetencyProgressServiceTest {
         verify(courseCompetencyRepository, times(6)).findMasteryResults(eq(Set.of(1L)), any(), isNull());
         verify(competencyProgressRepository, times(6)).saveProgressBatch(anyLong(), any(), any());
         verify(learningPathService).updateLearningPathProgress(COURSE_ID, users.stream().map(User::getId).collect(Collectors.toSet()));
+    }
+
+    @Test
+    void propagatesCommittedBatchesAndPreservesTheOriginalFailure() {
+        var users = LongStream.rangeClosed(1, 257).mapToObj(User::new).toList();
+        var committed = LongStream.rangeClosed(1, 256).boxed().collect(Collectors.toSet());
+        var failure = new IllegalStateException("second batch failed");
+        var pathFailure = new IllegalStateException("path failed");
+        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
+        when(competencyProgressRepository.saveProgressBatch(eq(COMPETENCY_ID), any(), any())).thenReturn(Set.of()).thenThrow(failure);
+        doThrow(pathFailure).when(learningPathService).updateLearningPathProgress(COURSE_ID, committed);
+
+        assertThatThrownBy(() -> competencyProgressService.refreshForUsers(Set.of(COMPETENCY_ID), users, null)).isSameAs(failure).hasSuppressedException(pathFailure);
+
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, committed);
     }
 
     @Test
@@ -252,7 +270,8 @@ class CompetencyProgressServiceTest {
             SecurityContextHolder.clearContext();
         }
 
-        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, row)), argThat(batch -> batch.keySet().equals(Set.of(USER_ID, 102L))));
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, row)), argThat(batch -> batch.keySet().equals(Set.of(USER_ID))));
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of()), argThat(batch -> batch.keySet().equals(Set.of(102L))));
         verify(learningPathService).updateLearningPathProgress(COURSE_ID, Set.of(USER_ID, 102L));
     }
 
