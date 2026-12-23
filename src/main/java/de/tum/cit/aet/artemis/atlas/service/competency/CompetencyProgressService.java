@@ -100,7 +100,7 @@ public class CompetencyProgressService {
     @Async
     public void updateProgressByLearningObjectForParticipantAsync(LearningObject learningObject, @NonNull Participant participant) {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
-        updateProgressByLearningObjectSync(learningObject, participant.getParticipants());
+        updateProgressByLearningObject(learningObject, participant.getParticipants(), false);
     }
 
     /**
@@ -201,18 +201,23 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Update the progress for all competencies linked to the given learning object synchronously
+     * Update the linked competencies synchronously. A newly stored exercise score must be applied
+     * even if a link refresh just computed progress before that score was available.
      *
      * @param learningObject The learning object for which to fetch the competencies
      * @param users          The users for which to update the progress
      */
     public void updateProgressByLearningObjectSync(LearningObject learningObject, Set<User> users) {
+        updateProgressByLearningObject(learningObject, users, learningObject instanceof Exercise);
+    }
+
+    private void updateProgressByLearningObject(LearningObject learningObject, Set<User> users, boolean scoreChanged) {
         Set<Long> competencyIds = courseCompetencyRepository.findAllIdsByLearningObject(learningObject);
 
         for (long competencyId : competencyIds) {
             log.debug("Updating competency progress synchronously for {} users.", users.size());
 
-            users.forEach(user -> updateCompetencyProgress(competencyId, user));
+            users.forEach(user -> updateCompetencyProgress(competencyId, user, scoreChanged));
         }
     }
 
@@ -224,6 +229,10 @@ public class CompetencyProgressService {
      * @return The updated competency progress, which is also persisted to the database
      */
     public CompetencyProgress updateCompetencyProgress(Long competencyId, User user) {
+        return updateCompetencyProgress(competencyId, user, false);
+    }
+
+    private CompetencyProgress updateCompetencyProgress(Long competencyId, User user, boolean scoreChanged) {
         Optional<CourseCompetency> optionalCompetency = courseCompetencyRepository.findById(competencyId);
 
         if (user == null || optionalCompetency.isEmpty()) {
@@ -237,7 +246,7 @@ public class CompetencyProgressService {
 
         var competencyProgress = competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId());
 
-        if (competencyProgress.isPresent()) {
+        if (!scoreChanged && competencyProgress.isPresent()) {
             var lastModified = competencyProgress.get().getLastModifiedDate();
             if (lastModified != null && lastModified.isAfter(Instant.now().minusSeconds(1))) {
                 log.debug("Competency progress has been updated very recently, skipping.");
