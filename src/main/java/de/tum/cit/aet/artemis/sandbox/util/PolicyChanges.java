@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -142,15 +143,20 @@ public final class PolicyChanges {
     /**
      * Ares refuses to run a policy whose language configuration names another build tool than the one the tests repository is built with, so every test it
      * guards fails. A policy that already names the other build tool may keep it, so that the editor can still change the rest of it; only switching to it,
-     * or a new policy with it, is refused. The save and its preview check this alike, so the review never shows a change that the save refuses.
+     * or a new policy with it, is refused. A name that Ares does not know fails the tests as well and is refused in the same way, also for
+     * a version whose rules Artemis does not know. The save and its preview check this alike, so the review never shows a change that the save refuses.
      *
      * @param path                          the validated path of the policy
      * @param languageConfiguration         the language configuration the policy is saved with
      * @param previousLanguageConfiguration the language configuration of the policy before; null for a new policy
-     * @param buildTool                     the build tool the tests repository is built with; null if it cannot be detected, then nothing is checked
+     * @param buildTool                     the build tool the tests repository is built with; null if it cannot be detected, then it is not compared
      */
     public static void requireMatchingBuildTool(String path, @Nullable String languageConfiguration, @Nullable String previousLanguageConfiguration,
             @Nullable BuildTool buildTool) {
+        if (languageConfiguration != null && !Objects.equals(languageConfiguration, previousLanguageConfiguration)
+                && !SecurityPolicySchema.isLanguageConfiguration(languageConfiguration)) {
+            throw PolicyChangeRules.invalidPolicy(path, List.of("Ares does not know the programming language configuration " + languageConfiguration + "."));
+        }
         Optional<BuildTool> named = buildToolOf(languageConfiguration);
         if (buildTool == null || named.isEmpty() || named.get() == buildTool || named.equals(buildToolOf(previousLanguageConfiguration))) {
             return;
