@@ -677,18 +677,16 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         IrisChatSession session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
         Instant from = Instant.now().minusSeconds(5);
 
-        long thumbsUpBaseline = irisAdminDashboardRepository.countThumbsUp(from, Instant.now().plusSeconds(5), "ALL");
-        long totalBaseline = irisAdminDashboardRepository.countTotalLlmMessages(from, Instant.now().plusSeconds(5), "ALL");
+        var baseline = irisAdminDashboardRepository.findMessageStats(from, Instant.now().plusSeconds(5), "ALL");
 
         // A final (non-intermediate) helpful LLM answer must be counted by the rating aggregates.
         IrisMessage finalMessage = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
         finalMessage.setHelpful(true);
         irisMessageService.saveMessage(finalMessage, session, IrisMessageSender.LLM);
 
-        long thumbsUpAfterFinal = irisAdminDashboardRepository.countThumbsUp(from, Instant.now().plusSeconds(5), "ALL");
-        long totalAfterFinal = irisAdminDashboardRepository.countTotalLlmMessages(from, Instant.now().plusSeconds(5), "ALL");
-        assertThat(thumbsUpAfterFinal).isEqualTo(thumbsUpBaseline + 1);
-        assertThat(totalAfterFinal).isEqualTo(totalBaseline + 1);
+        var afterFinal = irisAdminDashboardRepository.findMessageStats(from, Instant.now().plusSeconds(5), "ALL");
+        assertThat(afterFinal.thumbsUp()).isEqualTo(baseline.thumbsUp() + 1);
+        assertThat(afterFinal.llmMessages()).isEqualTo(baseline.llmMessages() + 1);
 
         // An intermediate helpful LLM message must not inflate the numerator or the denominator.
         IrisMessage intermediateMessage = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
@@ -696,8 +694,9 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         intermediateMessage.setIntermediate(true);
         irisMessageService.saveMessage(intermediateMessage, session, IrisMessageSender.LLM);
 
-        assertThat(irisAdminDashboardRepository.countThumbsUp(from, Instant.now().plusSeconds(5), "ALL")).isEqualTo(thumbsUpAfterFinal);
-        assertThat(irisAdminDashboardRepository.countTotalLlmMessages(from, Instant.now().plusSeconds(5), "ALL")).isEqualTo(totalAfterFinal);
+        var afterIntermediate = irisAdminDashboardRepository.findMessageStats(from, Instant.now().plusSeconds(5), "ALL");
+        assertThat(afterIntermediate.thumbsUp()).isEqualTo(afterFinal.thumbsUp());
+        assertThat(afterIntermediate.llmMessages()).isEqualTo(afterFinal.llmMessages());
     }
 
     @ParameterizedTest

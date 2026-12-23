@@ -67,9 +67,11 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
         var optionalExercise = course.getExercises().stream().findFirst();
         assertThat(optionalExercise).isPresent();
         var programmingExercise = optionalExercise.orElseThrow();
-        studentScoreUtilService.createStudentScore(programmingExercise, student, completed ? 84.0 : 42.0);
+        studentScoreUtilService.createStudentScore(programmingExercise, student, completed ? 80.0 : 79.9);
+        queryInterceptor.startQueryCount();
 
         assertThat(learningObjectService.isCompletedByUser(programmingExercise, student)).isEqualTo(completed);
+        assertThat(queryInterceptor.getQueryCount()).isOne();
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {arguments}")

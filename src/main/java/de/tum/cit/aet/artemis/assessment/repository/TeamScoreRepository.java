@@ -21,7 +21,7 @@ import de.tum.cit.aet.artemis.assessment.domain.TeamScore;
 import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
-import de.tum.cit.aet.artemis.assessment.dto.score.TeamScoreSumDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreSumDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
@@ -81,35 +81,26 @@ public interface TeamScoreRepository extends ArtemisJpaRepository<TeamScore, Lon
     @EntityGraph(type = LOAD, attributePaths = { "team.students", "exercise" })
     Optional<TeamScore> findByExercise_IdAndTeam_Id(Long exerciseId, Long teamId);
 
+    /**
+     * @param exerciseIds team exercises to score
+     * @return the sum for each student across all of their teams
+     */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.score.TeamScoreSumDTO(t.id, COALESCE(SUM(s.lastRatedPoints), 0))
+            SELECT student.id, COALESCE(SUM(s.lastRatedPoints), 0.0)
             FROM TeamScore s
-                LEFT JOIN s.team t
-            WHERE s.exercise IN :exercises
-            GROUP BY t.id
+                JOIN s.team.students student
+            WHERE s.exercise.id IN :exerciseIds
+            GROUP BY student.id
             """)
-    Set<TeamScoreSumDTO> getAchievedPointsOfTeams(@Param("exercises") Set<Exercise> exercises);
+    List<StudentScoreSumDTO> getAchievedPointsByStudent(@Param("exerciseIds") Set<Long> exerciseIds);
 
     @Query("""
-            SELECT s
+            SELECT s.exercise.id, s.lastRatedScore
             FROM TeamScore s
-                LEFT JOIN FETCH s.exercise
-                LEFT JOIN FETCH s.team t
-                LEFT JOIN FETCH t.students
-            WHERE s.exercise IN :exercises
-                AND :user MEMBER OF t.students
+                JOIN s.team.students student
+            WHERE s.exercise IN :exercises AND student = :user AND s.lastRatedScore IS NOT NULL
             """)
-    List<TeamScore> findAllByExerciseAndUserWithEagerExercise(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
-
-    @Query("""
-            SELECT s
-            FROM TeamScore s
-                LEFT JOIN FETCH s.team t
-                LEFT JOIN FETCH t.students
-            WHERE s.exercise IN :exercises
-                AND :user MEMBER OF t.students
-            """)
-    List<TeamScore> findAllByExercisesAndUser(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
+    List<OwnExerciseScoreDTO> findChartScores(@Param("exercises") Set<Exercise> exercises, @Param("user") User user);
 
     @Query("""
             SELECT studs

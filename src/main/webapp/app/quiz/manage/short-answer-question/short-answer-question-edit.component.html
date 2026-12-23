@@ -277,13 +277,13 @@
                 <div class="question-content">
                     <jhi-markdown-editor-monaco
                         #questionEditor
+                        [framed]="true"
                         [enableResize]="false"
                         [enableFileUpload]="false"
                         [showPreviewButton]="false"
                         [defaultActions]="markdownActions()"
                         [colorAction]="undefined"
-                        [initialEditorHeight]="MarkdownEditorHeight.MEDIUM"
-                        [externalHeight]="true"
+                        [initialEditorHeight]="MarkdownEditorHeight.SMALL"
                         [useDefaultMarkdownEditorOptions]="false"
                         [markdown]="questionEditorText()"
                         (markdownChange)="questionEditorText.set($event)"
@@ -514,52 +514,21 @@
             </div>
         }
         <hr />
-        @if (!showVisualMode() && !reEvaluationInProgress()) {
+        @if (!reEvaluationInProgress()) {
             <div class="toolbar">
-                <tumaet-ui-button-group>
-                    <button
-                        type="button"
-                        tumAetUiButton
-                        variant="solid"
-                        severity="secondary"
-                        aria-pressed="true"
-                        jhiTranslate="artemisApp.shortAnswerQuestion.editor.text"
-                    ></button>
-                    <button
-                        type="button"
-                        tumAetUiButton
-                        variant="outlined"
-                        severity="secondary"
-                        aria-pressed="false"
-                        data-testid="short-answer-show-visual"
-                        jhiTranslate="artemisApp.shortAnswerQuestion.editor.visual"
-                        (click)="togglePreview()"
-                    ></button>
-                </tumaet-ui-button-group>
-            </div>
-        }
-        @if (showVisualMode() && !reEvaluationInProgress()) {
-            <div class="toolbar">
-                <tumaet-ui-button-group>
-                    <button
-                        type="button"
-                        tumAetUiButton
-                        variant="outlined"
-                        severity="secondary"
-                        aria-pressed="false"
-                        id="short-answer-show-text"
-                        jhiTranslate="artemisApp.shortAnswerQuestion.editor.text"
-                        (click)="togglePreview()"
-                    ></button>
-                    <button
-                        type="button"
-                        tumAetUiButton
-                        variant="solid"
-                        severity="secondary"
-                        aria-pressed="true"
-                        jhiTranslate="artemisApp.shortAnswerQuestion.editor.visual"
-                    ></button>
-                </tumaet-ui-button-group>
+                <tumaet-ui-select-button
+                    size="small"
+                    [options]="editorOptions"
+                    optionValue="visual"
+                    [itemTemplate]="editorOption"
+                    [allowEmpty]="false"
+                    [ngModel]="showVisualMode()"
+                    [ngModelOptions]="{ standalone: true }"
+                    (changed)="togglePreview()"
+                />
+                <ng-template #editorOption let-option>
+                    <span [attr.data-testid]="option.testId" [jhiTranslate]="option.labelKey"></span>
+                </ng-template>
             </div>
         }
     </div>

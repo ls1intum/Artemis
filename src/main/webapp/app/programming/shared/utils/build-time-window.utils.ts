@@ -150,6 +150,20 @@ export const isPushOutsideBuildWindow = (exercise: Exercise | undefined, partici
 };
 
 /**
+ * Determines which bound of the window lies outside [start date (or release date), due date], where those dates exist.
+ *
+ * @param exercise the programming exercise that is edited
+ * @return the first bound that is outside, or undefined when none is
+ */
+export const getBoundOutsideExerciseDates = (exercise: ProgrammingExercise): keyof BuildTimeWindow | undefined => {
+    const buildTimeWindow = getBuildTimeWindow(exercise);
+    const earliest = toValidDayjs(exercise.startDate) ?? toValidDayjs(exercise.releaseDate);
+    const latest = toValidDayjs(exercise.dueDate);
+    const isOutside = (bound: dayjs.Dayjs | undefined) => !!bound && ((!!earliest && bound.isBefore(earliest)) || (!!latest && bound.isAfter(latest)));
+    return (['start', 'end'] as const).find((bound) => isOutside(buildTimeWindow?.[bound]));
+};
+
+/**
  * Checks the window of an exercise the way the server does: the start has to be before the end,
  * and both bounds have to lie inside [start date (or release date), due date] where those dates exist.
  *
@@ -165,13 +179,7 @@ export const getBuildTimeWindowError = (exercise: ProgrammingExercise): BuildTim
     if (start && end && !end.isAfter(start)) {
         return BuildTimeWindowError.END_NOT_AFTER_START;
     }
-    const earliest = toValidDayjs(exercise.startDate) ?? toValidDayjs(exercise.releaseDate);
-    const latest = toValidDayjs(exercise.dueDate);
-    const bounds = [start, end].filter((bound): bound is dayjs.Dayjs => !!bound);
-    if (bounds.some((bound) => (earliest && bound.isBefore(earliest)) || (latest && bound.isAfter(latest)))) {
-        return BuildTimeWindowError.OUTSIDE_EXERCISE_DATES;
-    }
-    return undefined;
+    return getBoundOutsideExerciseDates(exercise) ? BuildTimeWindowError.OUTSIDE_EXERCISE_DATES : undefined;
 };
 
 /**
