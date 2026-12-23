@@ -26,7 +26,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
-import { SandboxConfiguration, SandboxConfigurationStatusEnum } from 'app/openapi/model/sandbox-configuration';
+import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
+import { SandboxStatus } from 'app/openapi/model/sandbox-status';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { SandboxVersionCompatibility } from 'app/openapi/model/sandbox-version-compatibility';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
@@ -234,7 +235,7 @@ export class SandboxConfigurationCardComponent {
      */
     /** Whether the user may save policies, which editors and instructors of the course may, like they may change the rest of the card. */
     readonly mayEditPolicies = computed(() => this.accountService.isAtLeastEditorForExercise(this.programmingExercise()));
-    readonly showPolicyEditor = computed(() => this.mayEditPolicies() && (this.configuration()?.status === SandboxConfigurationStatusEnum.Configured || this.keepsPolicyDraft()));
+    readonly showPolicyEditor = computed(() => this.mayEditPolicies() && (this.configuration()?.status === SandboxStatus.Configured || this.keepsPolicyDraft()));
     private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
     /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the exercise page asks before it is left. */
     readonly hasUnsavedPolicyChanges = computed(() => (this.policyEditor()?.totalChanges() ?? 0) > 0);
@@ -999,13 +1000,13 @@ export class SandboxConfigurationCardComponent {
      * stays locked with its unsaved changes until they are discarded.
      */
     private followConfiguration(configuration: SandboxConfiguration): void {
-        const configured = configuration.status === SandboxConfigurationStatusEnum.Configured;
+        const configured = configuration.status === SandboxStatus.Configured;
         if (configured) {
             this.keptDraftConfiguration.set(undefined);
         } else if (this.hasUnsavedPolicyChanges() && this.keptDraftConfiguration() === undefined) {
             // The editor would disappear with its unsaved changes, and the page would no longer ask before it is left; it stays, locked, until they are discarded.
             const previous = this.configuration();
-            if (previous?.status === SandboxConfigurationStatusEnum.Configured) {
+            if (previous?.status === SandboxStatus.Configured) {
                 this.keptDraftConfiguration.set(previous);
             }
         }

@@ -151,6 +151,21 @@ describe('BuildPhasesEditorComponent', () => {
         });
     });
 
+    it('should keep the same phase editor through edits, moves and deletion of a sibling', () => {
+        const editor = getBuildPhaseEditors()[0].componentInstance;
+        component.updatePhase(0, { ...initialPhases[0], name: 'renamed' });
+        fixture.detectChanges();
+        expect(getBuildPhaseEditors()[0].componentInstance).toBe(editor);
+
+        component.moveDown(0);
+        fixture.detectChanges();
+        expect(getBuildPhaseEditors()[1].componentInstance).toBe(editor);
+
+        component.deletePhase(0);
+        fixture.detectChanges();
+        expect(getBuildPhaseEditors()[0].componentInstance).toBe(editor);
+    });
+
     describe('moveUp', () => {
         it('should swap phase with previous phase', () => {
             getBuildPhaseEditors()[1].triggerEventHandler('moveUp', undefined);

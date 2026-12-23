@@ -33,7 +33,7 @@ describe('BuildPhaseEditorComponent', () => {
         })
             .overrideComponent(BuildPhaseEditorComponent, {
                 remove: { imports: [MonacoEditorFitTextComponent, TranslateDirective, ArtemisTranslatePipe] },
-                add: { imports: [MockComponent(MonacoEditorFitTextComponent), MockDirective(TranslateDirective), MockPipe(ArtemisTranslatePipe)] },
+                add: { imports: [MockComponent(MonacoEditorFitTextComponent), MockDirective(TranslateDirective), MockPipe(ArtemisTranslatePipe, (key: string) => key)] },
             })
             .compileComponents();
 
@@ -306,6 +306,10 @@ describe('BuildPhaseEditorComponent', () => {
     });
 
     describe('outputs', () => {
+        it('gives the phase delete button an accessible name', () => {
+            expect(getDeletePhaseButton().getAttribute('aria-label')).toBe('artemisApp.programmingExercise.buildPhasesEditor.deletePhaseLabel');
+        });
+
         it('should emit delete event', () => {
             const deleteSpy = vi.fn();
             component.delete.subscribe(deleteSpy);

@@ -57,6 +57,9 @@ public final class AresAgentDetection {
     /** The properties that take the file of a file collection; their getters are named alike, e.g. {@code getSingleFile()}, and so is {@code get()}. */
     private static final Set<String> FILE_PROPERTIES = Set.of("singleFile", "asPath", "absolutePath", "path", "asFile");
 
+    /** The properties of {@link #FILE_PROPERTIES} that a file collection itself has; without one, a string shows its display name instead of a path. */
+    private static final Set<String> COLLECTION_PATHS = Set.of("singleFile", "asPath");
+
     /** A Gradle configuration, e.g. {@code configurations.aresAgent}, before the accesses that take its file; group 1 is the configuration. */
     private static final Pattern CONFIGURATION_FILE = Pattern.compile("configurations\\s*+\\.\\s*+([A-Za-z_$][\\w$]*+)");
 
@@ -78,6 +81,12 @@ public final class AresAgentDetection {
 
     /** An assignment of an empty file collection. */
     private static final Pattern EMPTY_COLLECTION = Pattern.compile("\\s*+=\\s*+(?:files|objects\\s*+\\.\\s*+fileCollection)\\s*+\\(\\s*+\\)\\s*+");
+
+    /** What surrounds the name of a call or the operator that gives a variable its value, see {@link #TAKES_VALUE}, or the name of an access. */
+    private static final Pattern NO_GIVER = Pattern.compile("[\\s.()]++");
+
+    /** An access that gets the value of a property, e.g. {@code .get()}. */
+    private static final Pattern PROPERTY_VALUE = Pattern.compile("\\.\\s*+get\\s*+\\(\\s*+\\)");
 
     /** An interpolation in a Gradle or Maven string, e.g. {@code ${agentJar.singleFile}} or {@code $agentJar}, also one that is not closed. */
     private static final Pattern INTERPOLATION = Pattern.compile("\\$\\{[^}'\"\\n]*+}?|\\$[A-Za-z_]\\w*+");
@@ -768,7 +777,8 @@ public final class AresAgentDetection {
      * Whether an interpolated agent takes its file from the configuration: directly, as in {@code "-javaagent:${configurations.aresAgent.singleFile}"}, or
      * through the variable or property it interpolates, as the templates do with {@code "-javaagent:${agentJar.singleFile.absolutePath}"} and
      * {@code aresJvmArguments.agentJar.from(configurations.aresAgent)}. The interpolation and every value the variable takes have to be exactly such a
-     * file; a value that merely mentions the configuration, e.g. in a condition such as {@code useAres ? configurations.aresAgent : files('jacoco.jar')},
+     * file, and the interpolation its path: without e.g. {@code .singleFile}, a string shows the display name of a configuration or file collection, which
+     * is no JAR the JVM can load. A value that merely mentions the configuration, e.g. in a condition such as {@code useAres ? configurations.aresAgent : files('jacoco.jar')},
      * leaves open which file the agent takes.
      */
     private static boolean takesFileFrom(String code, boolean[] strings, GradleBraces braces, Map<String, Optional<AliasValues>> aliases, String agent, String configuration) {
@@ -784,7 +794,7 @@ public final class AresAgentDetection {
         }
         String expression = interpolatedExpression(interpolation.group());
         if (isFileOf(expression, configuration)) {
-            return true;
+            return takesPath(expression);
         }
         Matcher variable = VARIABLE_FILE.matcher(expression);
         if (!takesFile(variable, expression)) {
@@ -792,7 +802,8 @@ public final class AresAgentDetection {
         }
         // Every statement that gives the variable a value has to take it from the configuration, so a later reassignment to another file does not count.
         Optional<AliasValues> values = aliases.computeIfAbsent(variable.group(1), name -> aliasValues(code, strings, braces, name));
-        return values.filter(found -> found.certain() && found.values().stream().allMatch(value -> isFileOf(value, configuration))).isPresent();
+        return values.filter(found -> found.certain() && found.values().stream().allMatch(value -> isFileOf(value.expression(), configuration) && value.givesPathTo(expression)))
+                .isPresent();
     }
 
     /**
@@ -801,7 +812,28 @@ public final class AresAgentDetection {
      * @param values  every value a statement gives the variable, also one in a string, since an interpolation in it runs code that may give another value
      * @param certain whether a value is certainly given after the variable was last emptied, see {@link #aliasValues}
      */
-    private record AliasValues(Set<String> values, boolean certain) {
+    private record AliasValues(Set<AliasValue> values, boolean certain) {
+    }
+
+    /**
+     * A value a statement gives a variable.
+     *
+     * @param expression the value, e.g. {@code configurations.aresAgent}
+     * @param giver      how the statement gives it: {@code =}, {@code +=} or the name of a call, e.g. {@code from}
+     */
+    private record AliasValue(String expression, String giver) {
+
+        /**
+         * Whether the interpolation of the variable is the path of the JAR rather than the display name of what the variable holds, e.g. {@code file
+         * collection}: it takes the path of a file collection itself, or the variable was assigned a file, or it is a property that was set to one and the
+         * interpolation gets its value, e.g. {@code agentJar.get().asFile}.
+         *
+         * @param interpolated the interpolated expression, e.g. {@code agentJar.singleFile}
+         */
+        private boolean givesPathTo(String interpolated) {
+            boolean holdsFile = "=".equals(giver) || (("set".equals(giver) || "convention".equals(giver)) && PROPERTY_VALUE.matcher(interpolated).find());
+            return takesPath(interpolated) || (holdsFile && takesPath(expression));
+        }
     }
 
     /**
@@ -844,7 +876,7 @@ public final class AresAgentDetection {
         /** For each start of a line read so far, where its statement starts together with a condition on the lines before. */
         private final Map<Integer, Integer> conditionStarts = new HashMap<>();
 
-        private final Set<String> values = new HashSet<>();
+        private final Set<AliasValue> values = new HashSet<>();
 
         private boolean certain;
 
@@ -876,7 +908,7 @@ public final class AresAgentDetection {
             }
             Matcher assignment = TAKES_VALUE.matcher(statement);
             if (assignment.lookingAt() && !empty) {
-                values.add(assignedValue(statement, assignment));
+                values.add(new AliasValue(assignedValue(statement, assignment), NO_GIVER.matcher(assignment.group()).replaceAll("")));
                 // Only a value given on the top level of the build file certainly sets the file: one under a condition or in a closure or method, which may
                 // never be called, may leave it empty, and text in a string sets nothing. A string still counts as a value, since an interpolation in it runs
                 // code that may give another one. Once a value is certain, the conditions of further ones need no reading until the variable is emptied.
@@ -903,6 +935,13 @@ public final class AresAgentDetection {
     private static String interpolatedExpression(String interpolation) {
         String expression = interpolation.substring(interpolation.startsWith("${") ? 2 : 1);
         return (expression.endsWith("}") ? expression.substring(0, expression.length() - 1) : expression).strip();
+    }
+
+    /** @return whether a file expression, see {@link #takesFile}, takes the path of a file collection, e.g. {@code configurations.aresAgent.singleFile} */
+    private static boolean takesPath(String expression) {
+        return FILE_ACCESS.matcher(expression).results().map(MatchResult::group).map(access -> NO_GIVER.matcher(access).replaceAll(""))
+                .map(access -> access.startsWith("get") && access.length() > 3 ? Character.toLowerCase(access.charAt(3)) + access.substring(4) : access)
+                .anyMatch(COLLECTION_PATHS::contains);
     }
 
     private static boolean isFileOf(String expression, String configuration) {

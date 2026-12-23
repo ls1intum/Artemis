@@ -62,14 +62,30 @@ unchecked, so a `catch (IOException)` no longer catches a parse failure.
 Course and exercise settings use permanent default rows. Create courses with
 `CourseRepository.saveWithDefaultConfigurations`; this initializes settings even when an optional module is disabled.
 Every path that stores a new exercise (creation, every kind of import, copies) calls
-`ExerciseConfigurationService.initialize` right after the first save; it inserts the team and plagiarism rows with a plain
-INSERT after an unlocked existence read, and applies the request's settings in place, and nothing creates a missing row later. Programming
-creation/import also persists build settings.
+`ExerciseConfigurationService.initialize` right after the first save (the programming import makes the same repository calls
+itself); it inserts the team and plagiarism rows, and for a programming exercise the Metis configuration row, with a plain
+INSERT after an unlocked existence read, and applies the request's settings in place. Later, only the update of a
+programming, text, modeling or file upload exercise adds a team or plagiarism row that a failed creation left out; a missing
+Metis row is added by the Metis module before its first write, when a request saves its Metis settings or at least one
+tutorial-group window (`MetisExerciseConfigRepository.ensureExistsFor`). Programming
+creation/import also persists build settings. A row of an optional module is written by its owner without any class of the
+module (`CourseDefaultConfigurationsRepository`, `ExerciseDefaultConfigurationsRepository`), because the module's own
+repositories do not exist while it is disabled.
 Use modifying queries for feature switches and settings endpoints, preserving configuration ids. Do not recreate or
 remove settings when disabling a feature. Backfill existing owners with the Liquibase migration skill. See
 [database](../../documentation/docs/developer/guidelines/database.mdx#permanent-configuration-rows).
 
 ## The rules most often broken
+
+**Ordered children.** `testOrderColumnUsage` rejects `@OrderColumn` on `@OneToMany`. Use a
+`LinkedHashSet` with `@OrderBy` on a child property. Maintain any explicit positions and the parent
+reference in the collection mutators, including reorders. See
+[ordered associations](../../documentation/docs/developer/guidelines/database.mdx#ordered-associations).
+
+For a repository `@Query`, prefer matching Java parameter names and named placeholders such as
+`long exerciseId` and `:exerciseId`. The build retains the names. Use `@Param` consistently on all
+bindable parameters of a method if names differ or a parameter expression needs it.
+`testRepositoryParamAnnotation` checks implicit bindings with Spring Data's parser.
 
 **No transaction boundaries in services or controllers.** `@Transactional`,
 `TransactionTemplate`, and `PlatformTransactionManager` belong in repositories, typically on
@@ -147,6 +163,13 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 `QuizOpenApiSpecificationArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/quiz/architecture/`, which compares the
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
+
+**Handler names in the generated client.** A generated client method takes the name of its Java handler method; operation ids are
+`<ApiClass>_<handlerMethod>`, so controllers may share handler names. Each controller needs its own class name, and its own `@Tag` name if it has one, handlers set no tag of their own, and
+within one controller a handler name must stand for one operation: no overloads on different paths or HTTP methods, no mapping without an HTTP method, and keep a legacy URL alias out with `springdoc.paths-to-exclude`; otherwise springdoc numbers
+the operation id (`TutorialGroupFreePeriod_create_1`). Enforced by
+`OpenApiOperationIdArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, and by `pruneOpenApiSpec`
+on regeneration.
 
 ## File upload entry points
 

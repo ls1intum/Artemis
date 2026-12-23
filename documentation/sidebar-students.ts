@@ -21,6 +21,7 @@ const sidebars: SidebarsConfig = {
             link: { type: 'doc', id: 'exercises/intro' },
             items: [
                 'exercises/programming-exercise',
+                'exercises/comprehension-checks',
                 'exercises/quiz-exercise',
                 'exercises/modeling-exercise',
                 'exercises/text-exercise',

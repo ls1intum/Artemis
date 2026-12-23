@@ -46,7 +46,7 @@ export class LectureCreationPage {
      * @param date - The start date for the lecture.
      */
     async setStartDate(date: dayjs.Dayjs) {
-        await fillDateTimePicker(this.page.getByTestId('lecture-start-date').getByRole('combobox'), date);
+        await fillDateTimePicker(this.page.getByTestId('lecture-timeline').getByLabel('Start Date', { exact: true }), date);
     }
 
     /**
@@ -54,7 +54,7 @@ export class LectureCreationPage {
      * @param date - The end date for the lecture.
      */
     async setEndDate(date: dayjs.Dayjs) {
-        await fillDateTimePicker(this.page.getByTestId('lecture-end-date').getByRole('combobox'), date);
+        await fillDateTimePicker(this.page.getByTestId('lecture-timeline').getByLabel('End Date', { exact: true }), date);
     }
 
     /**

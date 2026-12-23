@@ -254,7 +254,16 @@ public enum RateLimitType {
      * Default: 6 requests per minute per user, overridable with
      * {@code artemis.rate-limiting.re-evaluation-requests-per-minute}.
      */
-    RE_EVALUATION(6);
+    RE_EVALUATION(6),
+
+    /**
+     * Rate limit for the export of an exam summary as a PDF, which reads the whole student exam and renders a document. It is counted per signed-in user, because all students of
+     * an exam can share one address when they export their exams at the same time.
+     * <p>
+     * Default: 10 requests per minute per user, overridable with
+     * {@code artemis.rate-limiting.exam-summary-pdf-requests-per-minute}.
+     */
+    EXAM_SUMMARY_PDF(10);
 
     private final int defaultRpm;
 

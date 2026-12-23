@@ -65,6 +65,34 @@ public class StudentExamAccessService {
     }
 
     /**
+     * Checks that a student may read the summary of their own student exam, which is the summary on the screen and its PDF export.
+     * <p>
+     * The student has to be the owner, the exam has to be submitted (otherwise the conduction is used) and, unless it is a test run, the summary has to be published.
+     *
+     * @param courseId    the id of the course in the request
+     * @param examId      the id of the exam in the request
+     * @param studentExam the student exam, fetched from the database with its exam and course
+     * @param user        the current user
+     */
+    public void checkOwnerSummaryAccessElseThrow(Long courseId, Long examId, StudentExam studentExam, User user) {
+        if (!user.equals(studentExam.getUser())) {
+            throw new AccessForbiddenException("Current user is not the user of the requested student exam");
+        }
+        checkCourseAndExamAccessElseThrow(courseId, examId, user, studentExam.isTestRun(), false);
+        validateExamRequestParametersElseThrow(studentExam, examId, courseId);
+
+        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+            throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
+        }
+
+        // If the instructor configured a summary publication date, students may only access the summary (incl. exam questions and the PDF export)
+        // from that date onwards. Genuine test runs retain immediate access.
+        if (!studentExam.isTestRun() && !studentExam.getExam().isExamSummaryPublished()) {
+            throw new AccessForbiddenException("The summary of this student exam is not available yet");
+        }
+    }
+
+    /**
      * Checks if the current user is allowed to see the requested student exam.
      *
      * @param courseId      the if of the course
@@ -152,9 +180,12 @@ public class StudentExamAccessService {
      *
      * @param courseId    the corresponding courseId
      * @param currentUser the user for which the access should be checked
+     * @return the authorized course
      */
-    public void checkCourseAccessForStudentElseThrow(Long courseId, User currentUser) {
-        checkCourseAccessForStudentElseThrow(courseRepository.findByIdElseThrow(courseId), currentUser);
+    public Course checkCourseAccessForStudentElseThrow(Long courseId, User currentUser) {
+        var course = courseRepository.findByIdElseThrow(courseId);
+        checkCourseAccessForStudentElseThrow(course, currentUser);
+        return course;
     }
 
     /**

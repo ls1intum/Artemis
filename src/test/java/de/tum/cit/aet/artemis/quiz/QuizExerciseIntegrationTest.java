@@ -110,6 +110,8 @@ import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithoutQuestionsDTO;
+import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 
@@ -140,8 +142,14 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     private QuizSubmissionTestRepository quizSubmissionTestRepository;
 
     @Autowired
+    private QuizBatchRepository quizBatchRepository;
+
+    @Autowired
 
     private TeamRepository teamRepository;
+
+    @Autowired
+    private QuizQuestionRepository quizQuestionRepository;
 
     @Autowired
     private ExerciseVariantGroupRepository exerciseVariantGroupRepository;
@@ -305,6 +313,35 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         QuizExercise reloadedQuiz = request.get("/api/quiz/quiz-exercises/" + quizExercise.getId(), OK, QuizExercise.class);
         assertThat(textDragItem(reloadedQuiz).getText()).isEqualTo(expectedStatus == OK ? text : originalText);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void omittedQuestionsStayAbsentWhenSerializingADetachedQuiz() throws Exception {
+        var quiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        var detached = quizExerciseTestRepository.findByIdElseThrow(quiz.getId());
+        assertThat(detached.quizQuestionsIfLoaded()).isNull();
+        assertThat(objectMapper.writeValueAsString(detached)).doesNotContain("\"quizQuestions\"");
+        assertThat(detached.quizQuestionsIfLoaded()).isNull();
+        var loaded = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quiz.getId());
+        assertThat(loaded.quizQuestionsIfLoaded()).containsExactlyElementsOf(quiz.getQuizQuestions());
+        assertThat(objectMapper.writeValueAsString(loaded)).contains("\"quizQuestions\"").doesNotContain("\"sortOrder\"");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reorderQuestionsPreservesIdsAndBulkLoadOrder() throws Exception {
+        var quiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        var reordered = quiz.getQuizQuestions().reversed();
+        assertThat(reordered).hasSizeGreaterThan(1);
+        var ids = reordered.stream().map(QuizQuestion::getId).toList();
+        quiz.setQuizQuestions(reordered);
+
+        updateQuizExerciseWithFiles(quiz, List.of(), OK);
+
+        var reloaded = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quiz.getId());
+        assertThat(reloaded.getQuizQuestions()).extracting(QuizQuestion::getId).containsExactlyElementsOf(ids);
+        assertThat(quizQuestionRepository.findAllByExerciseIds(Set.of(quiz.getId()))).extracting(QuizQuestion::getId).containsExactlyElementsOf(ids);
     }
 
     @ParameterizedTest
@@ -667,6 +704,21 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(updatedQuizExercise.getQuizQuestions()).hasSameSizeAs(quizExercise.getQuizQuestions());
     }
 
+    /** The common start only exists in synchronized mode. In the other modes, a start that is left behind would lock the quiz as soon as it passes. */
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    @EnumSource(value = QuizMode.class, mode = EnumSource.Mode.EXCLUDE, names = "SYNCHRONIZED")
+    void testUpdateQuizExercise_leavingSynchronizedModeRemovesCommonStart(QuizMode newMode) throws Exception {
+        QuizExercise quizExercise = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        assertThat(quizExercise.getQuizBatches()).hasSize(1);
+
+        quizExercise.setQuizMode(newMode);
+        QuizExercise updatedQuizExercise = updateQuizExerciseWithFiles(quizExercise, List.of(), OK);
+
+        assertThat(updatedQuizExercise.getQuizMode()).isEqualTo(newMode);
+        assertThat(updatedQuizExercise.getQuizBatches()).isEmpty();
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateQuizExercise_addNewQuestion() throws Exception {
@@ -676,7 +728,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         // Create a new question to add
         MultipleChoiceQuestion newQuestion = QuizExerciseFactory.createMultipleChoiceQuestion();
         newQuestion.setTitle("New MC Question");
-        quizExercise.getQuizQuestions().add(newQuestion);
+        quizExercise.addQuestion(newQuestion);
 
         QuizExercise updatedQuizExercise = updateQuizExerciseWithFiles(quizExercise, List.of(), OK, null);
 
@@ -712,7 +764,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         // Attempt to add a new question after start
         MultipleChoiceQuestion newQuestion = QuizExerciseFactory.createMultipleChoiceQuestion();
-        quizExercise.getQuizQuestions().add(newQuestion);
+        quizExercise.addQuestion(newQuestion);
 
         updateQuizExerciseWithFiles(quizExercise, List.of(), HttpStatus.FORBIDDEN, null);
     }
@@ -860,8 +912,53 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
                 .getList("/api/quiz/courses/" + quizExercise.getCourseViaExerciseGroupOrCourseMember().getId() + "/quiz-exercises", OK, QuizExerciseForCourseDTO.class);
         assertThat(allQuizExercisesForCourse).hasSize(1);
         QuizExerciseForCourseDTO fromServer = allQuizExercisesForCourse.getFirst();
-        assertThat(fromServer)
-                .isEqualTo(QuizExerciseForCourseDTO.of(quizExerciseGet, true, quizExerciseGet.getQuizQuestions().stream().anyMatch(DragAndDropQuestion.class::isInstance)));
+        assertThat(fromServer.id()).isEqualTo(quizExerciseGet.getId());
+        assertThat(fromServer.title()).isEqualTo(quizExerciseGet.getTitle());
+        assertThat(fromServer.quizMode()).isEqualTo(quizMode);
+        assertThat(fromServer.duration()).isEqualTo(quizExerciseGet.getDuration());
+        assertThat(fromServer.maxPoints()).isEqualTo(quizExerciseGet.getMaxPoints());
+        assertThat(fromServer.releaseDate()).isEqualTo(quizExerciseGet.getReleaseDate());
+        assertThat(fromServer.isEditable()).isTrue();
+        assertThat(fromServer.includedInOverallScore()).isEqualTo(quizExerciseGet.getIncludedInOverallScore());
+        assertThat(fromServer.startDate()).isEqualTo(quizExerciseGet.getStartDate());
+        assertThat(fromServer.dueDate()).isEqualTo(quizExerciseGet.getDueDate());
+        assertThat(fromServer.quizStarted()).isEqualTo(quizExerciseGet.isQuizStarted());
+        assertThat(fromServer.quizEnded()).isEqualTo(quizExerciseGet.isQuizEnded());
+        assertThat(fromServer.hasDragAndDropQuestions()).isEqualTo(quizExerciseGet.getQuizQuestions().stream().anyMatch(DragAndDropQuestion.class::isInstance));
+        if (quizMode == QuizMode.SYNCHRONIZED) {
+            assertThat(fromServer.quizBatches()).hasSameSizeAs(quizExerciseGet.getQuizBatches());
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCourseListRespectsBatchOwnershipAndGlobalEditability() throws Exception {
+        var quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.BATCHED);
+        long courseId = quiz.getCourseViaExerciseGroupOrCourseMember().getId();
+        long userId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        var own = new QuizBatch();
+        own.setQuizExercise(quiz);
+        own.setCreator(userId);
+        own.setPassword("visible");
+        own.setStartTime(ZonedDateTime.now().plusMinutes(15));
+        var other = new QuizBatch();
+        other.setQuizExercise(quiz);
+        other.setCreator(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId());
+        other.setStartTime(ZonedDateTime.now().minusMinutes(1));
+        other.setPassword("hidden");
+        quizBatchRepository.saveAll(List.of(own, other));
+
+        var rows = assertThatDb(() -> quizExerciseTestRepository.findCourseListRows(courseId)).hasBeenCalledTimes(1);
+        assertThat(rows).allMatch(row -> row.firstBatchStart().isBefore(ZonedDateTime.now()));
+        var visible = assertThatDb(() -> quizBatchRepository.findVisibleForCourseList(courseId, userId)).hasBeenCalledTimes(1);
+        assertThat(visible).extracting(QuizExerciseForCourseDTO.BatchRowDTO::password).containsExactly("visible");
+        var item = request.get("/api/quiz/courses/" + courseId + "/quiz-exercises", OK, JsonNode.class).get(0);
+        assertThat(item.path("isEditable").asBoolean(true)).isFalse();
+        assertThat(item.path("quizBatches").size()).isOne();
+        var batch = item.path("quizBatches").get(0);
+        assertThat(batch.path("password").asString()).isEqualTo("visible");
+        assertThat(batch.path("started").asBoolean(true)).isFalse();
+        assertThat(batch.path("ended").asBoolean(true)).isFalse();
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -929,10 +1026,19 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testGetQuizExercisesForExam() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
         long examId = quizExercise.getExerciseGroup().getExam().getId();
+        quizExercise.setCategories(Set.of("algebra", "geometry"));
+        quizExerciseTestRepository.save(quizExercise);
 
         List<QuizExerciseForCourseDTO> quizExercises = request.getList("/api/quiz/exams/" + examId + "/quiz-exercises", OK, QuizExerciseForCourseDTO.class);
         assertThat(quizExercises).as("Quiz exercise was retrieved").hasSize(1);
         assertThat(quizExercise.getId()).as("Quiz exercise with the right id was retrieved").isEqualTo(quizExercises.getFirst().id());
+        var item = quizExercises.getFirst();
+        assertThat(item.isEditable()).isFalse();
+        assertThat(item.quizStarted()).isFalse();
+        assertThat(item.quizBatches()).isNull();
+        assertThat(item.categories()).containsExactlyInAnyOrder("algebra", "geometry");
+        assertThat(assertThatDb(() -> quizExerciseTestRepository.findExamListRows(examId)).hasBeenCalledTimes(1)).extracting(QuizExerciseForCourseDTO.QuizRowDTO::id)
+                .containsOnly(quizExercise.getId());
     }
 
     @Test
@@ -1004,6 +1110,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         quizExerciseUtilService.renameAndSaveQuiz(examQuizExercise, searchTerm + "-Morpork");
 
         exerciseIntegrationTestService.testCourseAndExamFilters("/api/quiz/quiz-exercises", searchTerm);
+
+        long userId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        var search = pageableSearchUtilService.configureSearch(searchTerm);
+        search.setPageSize(2);
+        var page = assertThatDb(() -> quizExerciseService.getAllOnPageWithSize(search, true, true, userId)).hasBeenCalledAtMostTimes(2);
+        assertThat(page.getResultsOnPage()).extracting(QuizExerciseForSearchDTO::id).containsExactlyInAnyOrder(quizExercise.getId(), examQuizExercise.getId());
+        assertThat(page.getNumberOfPages()).isOne();
     }
 
     @Test
@@ -1033,8 +1146,9 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
             newMapping.setSolution(newSolution);
             newMapping.setSpot(shortAnswerQuestion.getSpots().getFirst());
             shortAnswerQuestion.addCorrectMapping(newMapping);
-            quizExercise.getQuizQuestions().remove(2);
-            quizExercise.getQuizQuestions().add(shortAnswerQuestion);
+            var questions = new ArrayList<>(quizExercise.getQuizQuestions());
+            questions.set(2, shortAnswerQuestion);
+            quizExercise.setQuizQuestions(questions);
         }
         // PUT Request with the newly modified quizExercise
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
@@ -1338,7 +1452,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.BATCHED);
 
         QuizBatch batch = request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/add-batch", null, QuizBatch.class, OK);
-        request.put("/api/quiz/quiz-batches/" + batch.getId() + "/start-batch", null, OK);
+        String startUrl = "/api/quiz/quiz-batches/" + batch.getId() + "/start-batch";
+        request.put(startUrl, null, OK);
+        var started = quizBatchRepository.findByIdElseThrow(batch.getId());
+        assertThat(started.isStarted()).isTrue();
+
+        request.put(startUrl, null, OK);
+        assertThat(quizBatchRepository.findByIdElseThrow(batch.getId()).getStartTime()).isEqualTo(started.getStartTime());
     }
 
     @Test

@@ -274,7 +274,7 @@ public abstract class ExerciseImportService {
         newResult.setExampleResult(true);
         newResult.setExerciseId(targetExercise.getId());
         newResult.setRated(true);
-        newResult.copyProgrammingExerciseCounters(originalResult);
+        newResult.copyProgrammingExerciseBuildOutcome(originalResult);
         newResult.setFeedbacks(copyFeedback(originalResult.getFeedbacks(), newResult, gradingInstructionCopyTracker));
         newResult.setSubmission(newSubmission);
 

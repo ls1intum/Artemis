@@ -1,7 +1,7 @@
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
-import { Component, DoCheck, OnDestroy, inject, input } from '@angular/core';
+import { Component, DoCheck, OnDestroy, inject, input, signal } from '@angular/core';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { IS_AT_LEAST_EDITOR } from 'app/foundation/constants/authority.constants';
@@ -50,7 +50,7 @@ export class PresentationScoreComponent implements DoCheck, OnDestroy {
 
     readonly exercise = input<Exercise>(undefined!);
 
-    private gradeStepsDTO?: GradeStepsDTO;
+    private readonly gradeStepsDTO = signal<GradeStepsDTO | undefined>(undefined);
     private gradeStepsDTOSub?: Subscription;
 
     ngDoCheck(): void {
@@ -58,7 +58,7 @@ export class PresentationScoreComponent implements DoCheck, OnDestroy {
         if (!this.gradeStepsDTOSub && exercise.course?.id) {
             this.gradeStepsDTOSub = this.gradingService.findGradeStepsForCourse(exercise.course.id).subscribe((gradeStepsDTO) => {
                 if (gradeStepsDTO.body) {
-                    this.gradeStepsDTO = gradeStepsDTO.body;
+                    this.gradeStepsDTO.set(gradeStepsDTO.body);
                 }
             });
         }
@@ -70,15 +70,16 @@ export class PresentationScoreComponent implements DoCheck, OnDestroy {
         }
     }
 
+    /** Also read by a host that hides the group around the checkbox, possibly before the exercise is bound. */
     showPresentationScoreCheckbox(): boolean {
         return this.isBasicPresentation() || this.isGradedPresentation();
     }
 
     private isBasicPresentation(): boolean {
-        return !!this.exercise().course?.presentationScore;
+        return !!this.exercise()?.course?.presentationScore;
     }
 
     private isGradedPresentation(): boolean {
-        return !!(this.exercise().course && (this.gradeStepsDTO?.presentationsNumber ?? 0) > 0);
+        return !!(this.exercise()?.course && (this.gradeStepsDTO()?.presentationsNumber ?? 0) > 0);
     }
 }

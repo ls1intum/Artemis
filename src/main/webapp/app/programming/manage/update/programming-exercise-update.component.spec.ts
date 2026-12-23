@@ -1,11 +1,17 @@
+import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
+import { FileService } from 'app/foundation/service/file.service';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { ExerciseUpdateWarningComponent } from 'app/exercise/exercise-update-warning/exercise-update-warning.component';
+import { HyperionProblemStatementApi } from 'app/openapi/api/hyperion-problem-statement-api';
+import { ChecklistActionResponse } from 'app/openapi/model/checklist-action-response';
+import { ChecklistPanelComponent } from 'app/hyperion/problem-statement/checklist-panel/checklist-panel.component';
+import { ProblemStatementGenerationResponse } from 'app/openapi/model/problem-statement-generation-response';
+import { ProblemStatementRefinementResponse } from 'app/openapi/model/problem-statement-refinement-response';
 import { HyperionExerciseGenerationApi } from 'app/openapi/api/hyperion-exercise-generation-api';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
-import { ProgrammingExerciseEditableInstructionComponent } from 'app/programming/manage/instructions-editor/programming-exercise-editable-instruction.component';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
 import { NgForm } from '@angular/forms';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -13,40 +19,45 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ActivatedRoute, Router, UrlSegment, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Data, Params, Router, UrlSegment, convertToParamMap } from '@angular/router';
 import { ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { Subject, map, of, throwError } from 'rxjs';
+import { BehaviorSubject, EMPTY, NEVER, Subject, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
 import { LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, ProgrammingExerciseUpdateComponent } from 'app/programming/manage/update/programming-exercise-update.component';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
-import { Course } from 'app/course/shared/entities/course.model';
+import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
+import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
-import { LockRepositoryPolicy, SubmissionPenaltyPolicy } from 'app/exercise/shared/entities/submission/submission-policy.model';
+import { LockRepositoryPolicy, SubmissionPenaltyPolicy, SubmissionPolicyType } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
-import { ProgrammingExerciseModeComponent } from 'app/programming/manage/update/update-components/mode/programming-exercise-mode.component';
-import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
+import { ProgrammingExerciseParticipationComponent } from 'app/programming/manage/update/update-components/participation/programming-exercise-participation.component';
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
+import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, MODULE_FEATURE_METIS, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MetisService } from 'app/metis/shared/services/metis.service';
+import { METIS_DEFAULT_CONFIG } from 'app/metis/shared/entities/metis.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
     MAX_PACKAGE_NAME_LENGTH,
     MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH,
+    PACKAGE_NAME_PATTERN_FOR_DART,
+    PACKAGE_NAME_PATTERN_FOR_GO,
     PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN,
     PROGRAMMING_EXERCISE_NAME_MAX_LENGTH,
 } from 'app/foundation/constants/input.constants';
@@ -54,7 +65,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
 import { MockProvider } from 'ng-mocks';
 import { ProgrammingExerciseInstructionAnalysisService } from 'app/programming/manage/instructions-editor/analysis/programming-exercise-instruction-analysis.service';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -62,6 +73,20 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
 import { ChangeDetectorRef, Signal, computed, signal } from '@angular/core';
+import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { PROGRAMMING_FORM_SECTIONS } from 'app/programming/manage/update/programming-exercise-form-sections';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { InvalidTimelineItem } from 'app/shared-ui/timeline/timeline.component';
+import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
+import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { ProgrammingExerciseTimelineComponent } from 'app/programming/shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
+import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
+import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { TheiaService } from 'app/programming/shared/services/theia.service';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
@@ -85,12 +110,45 @@ vi.mock('y-monaco', () => ({
  */
 type ProgrammingExerciseUpdateInternals = ProgrammingExerciseUpdateComponent & {
     exerciseInfoComponent: Signal<ProgrammingExerciseInformationComponent | undefined>;
-    exerciseDifficultyComponent: Signal<ProgrammingExerciseModeComponent | undefined>;
-    exerciseLanguageComponent: Signal<ProgrammingExerciseLanguageComponent | undefined>;
     exerciseGradingComponent: Signal<ProgrammingExerciseGradingComponent | undefined>;
     exercisePlagiarismComponent: Signal<ExerciseUpdatePlagiarismComponent | undefined>;
 };
 const internals = (c: ProgrammingExerciseUpdateComponent): ProgrammingExerciseUpdateInternals => c as ProgrammingExerciseUpdateInternals;
+
+/** The field that a reason must name: the label the user sees and the id of the input. */
+const FIELD_OF_REASON: Record<string, [labelKey: string, elementId: string]> = {
+    'artemisApp.exercise.form.title.': ['artemisApp.lecture.title', 'field_title'],
+    'artemisApp.exercise.form.channelName.': ['artemisApp.lecture.channelName', 'field_channel_name'],
+    'artemisApp.exercise.form.shortName.': ['artemisApp.exercise.shortName', 'field_shortName'],
+    'artemisApp.exercise.form.packageName.': ['artemisApp.programmingExercise.packageName', 'field_packageName'],
+    'artemisApp.exercise.form.points.': ['artemisApp.exercise.points', 'field_points'],
+    'artemisApp.exercise.form.bonusPoints.': ['artemisApp.exercise.bonusPoints', 'field_bonusPoints'],
+    'artemisApp.exercise.form.maxPenalty.': ['artemisApp.programmingExercise.maxStaticCodeAnalysisPenalty.title', 'field_maxPenalty'],
+    'artemisApp.programmingExercise.allowOnlineEditor.': ['artemisApp.programmingExercise.allowOfflineIde.title', 'field_allowOfflineIde'],
+    'artemisApp.programmingExercise.theiaImage.': ['artemisApp.programmingExercise.theiaImage.title', 'field_theiaImage'],
+    'artemisApp.programmingExercise.auxiliaryRepository.': ['artemisApp.programmingExercise.auxiliaryRepository.repositoryName', 'auxiliary-repository-0-name'],
+    'artemisApp.programmingExercise.checkoutPath.': ['artemisApp.programmingExercise.checkoutPath.assignment', 'field_assignmentRepositoryCheckoutPath'],
+    'artemisApp.programmingExercise.timeout.': ['artemisApp.programmingExercise.timeout.title', 'field_timeout'],
+    'artemisApp.programmingExercise.buildTimeWindow.endNotAfterStart': ['artemisApp.programmingExercise.buildTimeWindow.end', 'build-time-window-end'],
+    'artemisApp.programmingExercise.problemStatement.': ['artemisApp.programmingExercise.problemStatement.title', 'field_problemStatement'],
+    'artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.': ['artemisApp.programmingExercise.submissionPolicy.submissionLimitTitle', 'field_submissionLimit'],
+    'artemisApp.programmingExercise.submissionPolicy.submissionPenalty.': [
+        'artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldTitle',
+        'field_submissionLimitExceededPenalty',
+    ],
+};
+
+const invalidDueDate: InvalidTimelineItem = {
+    labelStringKey: 'artemisApp.exercise.dueDate',
+    reasonKey: 'artemisApp.exercise.form.timeline.strictOrder',
+    dateName: 'Due Date',
+    elementId: 'datepicker-2',
+};
+
+const reasonWithField = (translateKey: string, translateValues: ValidationReason['translateValues'] = {}): ValidationReason => {
+    const [, [labelKey, elementId]] = Object.entries(FIELD_OF_REASON).find(([prefix]) => translateKey.startsWith(prefix))!;
+    return { translateKey, translateValues, field: { labelKey, elementId } };
+};
 
 describe('ProgrammingExerciseUpdateComponent', () => {
     const courseId = 1;
@@ -139,6 +197,17 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                         initialSyncFinalized$: of({ contentChangedDuringFinalize: false, contentDivergedFromFallback: false, finalContent: '' }),
                     },
                 },
+                // The Metis section reads the configuration of the exercise it edits; an enabled one, so its validity counts.
+                {
+                    provide: MetisService,
+                    useValue: {
+                        config: vi.fn((exerciseId: number) => of({ ...METIS_DEFAULT_CONFIG, exerciseId, enabled: true })),
+                        groupWindows: vi.fn(() => of([])),
+                        tutorialGroups: vi.fn(() => of([])),
+                        saveConfig: vi.fn((config) => of(config)),
+                        saveGroupWindows: vi.fn((_exerciseId: number, windows) => of(windows)),
+                    },
+                },
             ],
         })
             .overrideComponent(ProgrammingExerciseUpdateComponent, {
@@ -178,7 +247,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             staticCodeAnalysis: true,
             plagiarismCheckSupported: true,
             packageNameRequired: true,
-            checkoutSolutionRepositoryAllowed: true,
+            checkoutSolutionRepositoryAllowed: false,
             projectTypes: [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
             auxiliaryRepositoriesSupported: true,
         } as ProgrammingLanguageFeature;
@@ -204,7 +273,149 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         vi.restoreAllMocks();
     });
 
+    describe('form layout', () => {
+        const auxiliaryRepositoryReason = 'artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode';
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
+
+        // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
+        const renderForm = async (path: string, exercise = new ProgrammingExercise(undefined, undefined)) => {
+            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+            route.data = of({ programmingExercise: exercise });
+            route.url = of([{ path } as UrlSegment]);
+            route.params = of({ courseId });
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            titleBar.detectChanges();
+            await update();
+        };
+        const update = async () => {
+            await fixture.whenStable();
+            await titleBar.whenStable();
+        };
+        const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
+        const modeSwitch = () => titleBar.debugElement.query(By.directive(EditorModeSwitchComponent))?.componentInstance as EditorModeSwitchComponent | undefined;
+        const savedExercise = () => Object.assign(new ProgrammingExercise(undefined, undefined), { id: 42, isAtLeastEditor: true });
+
+        it('puts the title and the mode switch into the title bar', async () => {
+            await renderForm('new');
+            expect(inTitleBar('#jhi-programming-exercise-heading-create')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+            expect(inTitleBar('jhi-create-variant-with-ai-button')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('hr')).toHaveLength(0);
+        });
+
+        it('offers no mode switch when importing', async () => {
+            await renderForm('import');
+            expect(inTitleBar('#jhi-programming-exercise-heading-import')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
+            expect(inTitleBar('jhi-create-variant-with-ai-button')).toBeNull();
+        });
+
+        it('offers the variant only while editing', async () => {
+            await renderForm('edit', savedExercise());
+            expect(inTitleBar('#jhi-programming-exercise-heading-edit')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+            expect(inTitleBar('jhi-create-variant-with-ai-button')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-create-variant-with-ai-button')).toBeNull();
+        });
+
+        // The hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
+        it('gives the hosts of the dialogs no box, and still opens the dialog of the exercise group', async () => {
+            const exercise = savedExercise();
+            exercise.exerciseVariantGroup = { id: 7, title: 'Group' };
+            await renderForm('edit', exercise);
+            const lock = fixture.debugElement.query(By.directive(ExerciseGroupTimelineLockComponent));
+            expect(lock.nativeElement.childElementCount).toBe(1);
+            expect(lock.nativeElement.classList).toContain('hidden');
+            expect(fixture.nativeElement.querySelector('tumaet-ui-confirm-dialog').classList).toContain('hidden');
+
+            (lock.componentInstance as ExerciseGroupTimelineLockComponent).openModal();
+            await update();
+            expect(document.querySelector('.cdk-overlay-container #group-edit-title')).not.toBeNull();
+        });
+
+        it('changes the mode with the switch', async () => {
+            await renderForm('new');
+            const [simple] = Array.from(titleBar.nativeElement.querySelectorAll('[data-testid="editor-mode-switch"] button')) as HTMLButtonElement[];
+            expect(comp.isSimpleMode()).toBe(false);
+            simple.click();
+            await update();
+            expect(comp.isSimpleMode()).toBe(true);
+            expect(simple.getAttribute('aria-pressed')).toBe('true');
+        });
+
+        it('says why the mode cannot be changed while an auxiliary repository is invalid', async () => {
+            await renderForm('new');
+            expect(modeSwitch()!.disabledReason()).toBeUndefined();
+            comp.auxiliaryRepositoriesValid.set(false);
+            await update();
+            expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
+        });
+
+        it('unlocks the mode switch as soon as a missing or duplicate name of an auxiliary repository is corrected', async () => {
+            await renderForm('new');
+            const addRepository = async () => {
+                (fixture.nativeElement.querySelector('jhi-add-auxiliary-repository-button button') as HTMLButtonElement).click();
+                await update();
+            };
+            const enterName = async (index: number, value: string) => {
+                const name = fixture.nativeElement.querySelector(`#auxiliary-repository-${index}-name`) as HTMLInputElement;
+                name.value = value;
+                name.dispatchEvent(new Event('input'));
+                await update();
+                name.dispatchEvent(new Event('blur'));
+                await update();
+            };
+            await addRepository();
+            expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
+            await enterName(0, 'same');
+            expect(modeSwitch()!.disabledReason()).toBeUndefined();
+            await addRepository();
+            await enterName(1, 'same');
+            expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
+
+            await enterName(1, 'other');
+            expect(comp.getInvalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.programmingExercise.auxiliaryRepository.error');
+            expect(modeSwitch()!.disabledReason()).toBeUndefined();
+        });
+
+        it.each([true, false])('renders a panel with a heading for every section of the navigation (simple mode: %s)', async (simple) => {
+            comp.preferredSimpleMode.set(simple);
+            await renderForm('new');
+            const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
+            const titles = navigation.sections().map((section) => section.title);
+            expect(titles).toEqual(
+                (simple ? ['general', 'problem', 'language', 'schedule', 'grading'] : PROGRAMMING_FORM_SECTIONS.filter((section) => section !== 'comprehension')).map(
+                    formSectionKey,
+                ),
+            );
+            const panels = fixture.debugElement
+                .queryAll(By.directive(FormSectionComponent))
+                .filter((panel) => !panel.nativeElement.hidden)
+                .map((panel) => (panel.componentInstance as FormSectionComponent).titleKey());
+            expect(panels).toEqual(titles);
+            expect(navigation.sections()).toBe(comp.getFormSections());
+            expect((fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent).sections()).toBe(comp.getFormSections());
+        });
+    });
+
+    it('shows the build time window without the build plan warning when editing an active exercise', () => {
+        const exercise = new ProgrammingExercise(course, undefined);
+        exercise.id = 42;
+        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        exercise.releaseDate = dayjs().subtract(1, 'day');
+        exercise.dueDate = dayjs().add(1, 'day');
+        route.data = of({ programmingExercise: exercise });
+        route.url = of([{ path: 'edit' } as UrlSegment]);
+        route.params = of({ courseId, exerciseId: exercise.id });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="active-exercise-build-warning"]')).toBeNull();
+    });
+
     it('captures the settings document before saving and acknowledges only its successful response', () => {
+        comp.programmingExercise = Object.assign(new ProgrammingExercise(course, undefined), { id: 42 });
         const response = new Subject<HttpResponse<ProgrammingExercise>>();
         const acknowledge = vi.fn();
         const capture = vi.fn(() => acknowledge);
@@ -217,6 +428,163 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         comp.exerciseProblemComponent = (() => undefined) as unknown as typeof comp.exerciseProblemComponent;
         response.next(new HttpResponse({ body: { id: 42, problemStatement: 'saved by settings' } as ProgrammingExercise }));
         expect(acknowledge).toHaveBeenCalledExactlyOnceWith('saved by settings');
+    });
+
+    describe('problem statement editor of a new exercise', () => {
+        const editorSelector = 'jhi-programming-exercise-editable-instructions';
+
+        // Never calls detectChanges: the editor must appear because the response schedules a render, as it does in the browser.
+        it.each(['template', 'course'])('should show the editor when the %s response arrives last', async (last) => {
+            const template = new Subject<string>();
+            const course = new Subject<HttpResponse<Course>>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(course);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            const respondWithTemplate = () => template.next('# Template');
+            const respondWithCourse = () => course.next(new HttpResponse({ body: { id: 1 } as Course }));
+            for (const respond of last === 'template' ? [respondWithCourse, respondWithTemplate] : [respondWithTemplate, respondWithCourse]) {
+                respond();
+                await creationFixture.whenStable();
+            }
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement .md-frame-status').textContent.trim()).toBe(
+                `${'# Template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
+        it('should ignore the template of a language that is no longer selected', async () => {
+            const javaTemplate = new Subject<string>();
+            const pythonTemplate = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => (language === ProgrammingLanguage.PYTHON ? pythonTemplate : javaTemplate));
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            creationFixture.componentInstance.onProgrammingLanguageChange(ProgrammingLanguage.PYTHON);
+            javaTemplate.next('# Java');
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            pythonTemplate.next('# Python template');
+            await creationFixture.whenStable();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Python template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement .md-frame-status').textContent.trim()).toBe(
+                `${'# Python template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
+        describe('when the course arrives after the template', () => {
+            const templateOf = (language: ProgrammingLanguage) => `# ${language} template`;
+            const createPage = async (inExam: boolean) => {
+                const courseResponse = new Subject<HttpResponse<Course>>();
+                const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+                const getTemplateFile = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => of(templateOf(language)));
+                vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+                vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
+                vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+                fixture.destroy();
+                route.params = of(inExam ? { courseId: 1, examId: 7, exerciseGroupId: 8 } : { courseId: 1 });
+                route.url = of([{ path: 'new' } as UrlSegment]);
+                fixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+                comp = fixture.componentInstance;
+                comp.preferredSimpleMode.set(false);
+                await fixture.whenStable();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.JAVA));
+                const respond = async (defaultProgrammingLanguage?: ProgrammingLanguage) => {
+                    const answer = { id: 1, defaultProgrammingLanguage } as Course;
+                    if (inExam) {
+                        groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: answer } } as ExerciseGroup }));
+                    } else {
+                        courseResponse.next(new HttpResponse({ body: answer }));
+                    }
+                    await fixture.whenStable();
+                };
+                return { respond, getTemplateFile };
+            };
+
+            it.each([false, true])('starts with the default language of the course (exam: %s)', async (inExam) => {
+                const { respond } = await createPage(inExam);
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+            });
+
+            it.each([
+                { language: ProgrammingLanguage.SWIFT, pattern: APP_NAME_PATTERN_FOR_SWIFT },
+                { language: ProgrammingLanguage.GO, pattern: PACKAGE_NAME_PATTERN_FOR_GO },
+                { language: ProgrammingLanguage.DART, pattern: PACKAGE_NAME_PATTERN_FOR_DART },
+            ])('checks the package name with the pattern of the default language $language', async ({ language, pattern }) => {
+                const { respond } = await createPage(false);
+                expect(comp.getProgrammingExerciseCreationConfig().packageNamePattern).toBe(PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN);
+                await respond(language);
+                expect(comp.selectedProgrammingLanguage).toBe(language);
+                expect(comp.getProgrammingExerciseCreationConfig().packageNamePattern).toBe(pattern);
+            });
+
+            it('keeps the pattern of the selected language when the default language is not taken over', async () => {
+                const { respond } = await createPage(false);
+                comp.onProgrammingLanguageChange(ProgrammingLanguage.SWIFT);
+                await respond(ProgrammingLanguage.GO);
+                expect(comp.getProgrammingExerciseCreationConfig().packageNamePattern).toBe(APP_NAME_PATTERN_FOR_SWIFT);
+            });
+
+            it.each([false, true])('keeps a statement that was typed in the meantime (exam: %s)', async (inExam) => {
+                const { respond } = await createPage(inExam);
+                comp.exerciseProblemComponent()!.editableInstructions()!.markdownEditorMonaco()!.monacoEditor()!.setText('Own text');
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+            });
+
+            it('keeps a language that was chosen in the meantime', async () => {
+                const { respond } = await createPage(false);
+                comp.onProgrammingLanguageChange(ProgrammingLanguage.HASKELL);
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.HASKELL);
+            });
+
+            it('keeps a project type that was chosen in the meantime', async () => {
+                const { respond } = await createPage(false);
+                comp.onProjectTypeChange(ProjectType.PLAIN_MAVEN);
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+                expect(comp.selectedProjectType).toBe(ProjectType.PLAIN_MAVEN);
+            });
+
+            it.each([
+                ['the default language is already selected', ProgrammingLanguage.JAVA],
+                ['the course has no default language', undefined],
+            ])('shows the course to the sections and keeps the template when %s', async (_case, language) => {
+                const { respond, getTemplateFile } = await createPage(false);
+                const grading = () => fixture.nativeElement.querySelector('jhi-programming-exercise-grading').textContent;
+                expect(grading()).not.toContain('includedInOverallScoreCourseLabel');
+                await respond(language);
+                expect(getTemplateFile).toHaveBeenCalledOnce();
+                expect(grading()).toContain('includedInOverallScoreCourseLabel');
+            });
+        });
+
+        it('should show an empty editor when the template cannot be loaded', async () => {
+            const template = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            template.error(new Error('not found'));
+            await creationFixture.whenStable();
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+        });
     });
 
     describe('allowEnter', () => {
@@ -396,79 +764,11 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.generationSaveBlocked()).toBe(true);
         });
 
-        it.each([false, true])('keeps both save paths usable after its own asynchronous statement save (newer edit: %s)', async (editDuringSave) => {
-            protectedSettings();
-            const plagiarismDetectionConfig = {
-                id: 514,
-                continuousPlagiarismControlEnabled: false,
-                continuousPlagiarismControlPostDueDateChecksEnabled: false,
-                continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: 7,
-                similarityThreshold: 90,
-                minimumScore: 0,
-                minimumSize: 50,
-            };
-            comp.programmingExercise.plagiarismDetectionConfig = plagiarismDetectionConfig;
-            comp.backupExercise = deepClone(comp.programmingExercise);
-            route.data = of({ programmingExercise: comp.programmingExercise });
-            route.url = of([{ path: 'edit' } as UrlSegment]);
-            route.params = of({ courseId, exerciseId: 42 });
-            vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: comp.programmingExercise.course! })));
-            const canonical = new Subject<HttpResponse<ProgrammingExercise>>();
-            const statementResponse = new Subject<HttpResponse<ProgrammingExercise>>();
-            const canonicalBeforeSave = savedExercise('Original statement');
-            const withoutPlagiarismConfig = savedExercise('Original statement');
-            withoutPlagiarismConfig.body!.plagiarismDetectionConfig = undefined;
-            const find = vi
-                .spyOn(programmingExerciseService, 'find')
-                .mockImplementation((_exerciseId, withPlagiarismDetectionConfig) =>
-                    canonical.pipe(map((response) => (withPlagiarismDetectionConfig ? response : withoutPlagiarismConfig))),
-                );
-            const saveStatement = vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(statementResponse);
-            fixture.detectChanges();
-            await fixture.whenStable();
-            fixture.detectChanges();
-            const problem = fixture.debugElement.query(By.directive(ProgrammingExerciseProblemComponent)).componentInstance as ProgrammingExerciseProblemComponent;
-            const instructions = problem.editableInstructions()!;
-            expect(instructions).toBeInstanceOf(ProgrammingExerciseEditableInstructionComponent);
-            vi.spyOn(instructions, 'getCurrentContent').mockImplementation(() => comp.programmingExercise.problemStatement);
-            instructions.updateProblemStatement('Own saved statement');
-            const event = { stopPropagation: () => {} } as Event;
-
-            instructions.saveInstructions(event);
-            fixture.detectChanges();
-            expect(comp.generationRefreshPending()).toBe(true);
-            expect(instructions.isGeneratingOrRefining()).toBe(false);
-            expect(instructions.savingInstructions()).toBe(true);
-            instructions.saveInstructions(event);
-            expect(find).toHaveBeenCalledOnce();
-            canonical.next(canonicalBeforeSave);
-            expect(saveStatement).toHaveBeenCalledExactlyOnceWith(42, 'Own saved statement');
-            expect(find).toHaveBeenCalledExactlyOnceWith(42, true);
-            comp.saveExercise();
-            comp.save();
-            expect(find).toHaveBeenCalledOnce();
-            expect(comp.generationFullSaveBlocked()).toBe(true);
-            expect(comp.generationRefreshRequired()).toBe(false);
-            if (editDuringSave) instructions.updateProblemStatement('Newer unsaved statement');
-            statementResponse.next(savedExercise('Own saved statement'));
-            statementResponse.complete();
-            expect(comp.backupExercise.problemStatement).toBe('Own saved statement');
-            expect(comp.programmingExercise.problemStatement).toBe(editDuringSave ? 'Newer unsaved statement' : 'Own saved statement');
-            if (editDuringSave) expect(instructions.unsavedChangesValue()).toBe(true);
-            comp.programmingExercise.categories = [new ExerciseCategory('Local category', '#ffffff')];
-            find.mockReturnValue(of(savedExercise('Own saved statement')));
-            const update = vi.spyOn(programmingExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: comp.programmingExercise })));
-            vi.spyOn(comp as any, 'onSaveSuccess').mockImplementation(() => {});
-            comp.saveExercise();
-            expect(update).toHaveBeenCalledOnce();
-            expect(update.mock.calls[0][0].problemStatement).toBe(editDuringSave ? 'Newer unsaved statement' : 'Own saved statement');
-            expect(comp.generationRefreshRequired()).toBe(false);
-        });
-
-        it.each(['generation', 'statement'])('checks both delayed update-modal callbacks while %s is active', async (busy) => {
+        it('checks both delayed update-modal callbacks while the generation is active', async () => {
             const activity = protectedSettings();
-            const savingInstructions = signal(false);
-            comp.exerciseProblemComponent = (() => ({ editableInstructions: () => ({ savingInstructions }) })) as unknown as typeof comp.exerciseProblemComponent;
+            comp.exerciseProblemComponent = (() => ({
+                editableInstructions: () => ({ markdownEditorMonaco: () => undefined }),
+            })) as unknown as typeof comp.exerciseProblemComponent;
             const confirmed = new Subject<void>();
             const reEvaluated = new Subject<void>();
             vi.spyOn(comp['modalService'], 'hasOpenDialogs').mockReturnValue(true);
@@ -480,8 +780,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const reevaluate = vi.spyOn(programmingExerciseService, 'reevaluateAndUpdate');
             comp.save();
             await Promise.resolve();
-            if (busy === 'generation') activity.running.set(true);
-            else savingInstructions.set(true);
+            activity.running.set(true);
             confirmed.next();
             reEvaluated.next();
             expect(find).not.toHaveBeenCalled();
@@ -496,7 +795,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.params = of({ courseId, exerciseId: 42 });
             vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: comp.programmingExercise.course! })));
             const find = vi.spyOn(programmingExerciseService, 'find').mockReturnValue(of(savedExercise('Original statement')));
-            const saveStatement = vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(of(savedExercise('Copied draft')));
+            const update = vi.spyOn(programmingExerciseService, 'update').mockReturnValue(EMPTY);
             fixture.detectChanges();
             await fixture.whenStable();
             fixture.detectChanges();
@@ -512,9 +811,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(instructions.isGeneratingOrRefining()).toBe(false);
             instructions.updateProblemStatement('Draft remains editable');
             expect(comp.programmingExercise.problemStatement).toBe('Draft remains editable');
-            instructions.saveInstructions({ stopPropagation: () => {} } as Event);
+            comp.saveExercise();
             expect(find).not.toHaveBeenCalled();
-            expect(saveStatement).not.toHaveBeenCalled();
+            expect(update).not.toHaveBeenCalled();
             if (state === 'failed') {
                 const retry = fixture.debugElement.query(By.css('[data-testid="hyperion-settings-retry-status"]'));
                 expect(retry).toBeTruthy();
@@ -523,19 +822,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(activity.retryStatus).toHaveBeenCalledOnce();
                 activity.statusLoadFailed.set(false);
                 fixture.detectChanges();
-                instructions.saveInstructions({ stopPropagation: () => {} } as Event);
-                expect(saveStatement).toHaveBeenCalledExactlyOnceWith(42, 'Draft remains editable');
+                comp.saveExercise();
+                expect(update).toHaveBeenCalledOnce();
+                expect(update.mock.calls[0][0].problemStatement).toBe('Draft remains editable');
             }
-        });
-
-        it('does not change an unguarded settings baseline on statement acknowledgement', () => {
-            protectedSettings();
-            comp['generationExerciseId'].set(undefined);
-            comp['onCanonicalStatementSaved']('New statement');
-            expect(comp.backupExercise.problemStatement).toBe('Original statement');
-            comp['generationExerciseId'].set(99);
-            comp['onCanonicalStatementSaved']('Different exercise');
-            expect(comp.backupExercise.problemStatement).toBe('Original statement');
         });
 
         it('blocks save while generation status is active or unknown', () => {
@@ -685,17 +975,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
     });
 
-    it('switchEditMode should toggle isSimpleMode and update local storage', () => {
+    it('selectMode should change isSimpleMode and update local storage', () => {
         localStorageService.store<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, true);
         fixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
         comp = fixture.componentInstance;
         fixture.detectChanges();
         expect(comp.isSimpleMode()).toBeTruthy();
 
-        comp.switchEditMode();
+        comp.selectMode(false);
 
         expect(comp.isSimpleMode()).toBeFalsy();
         expect(localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE)).toBe(false);
+        // selecting the current mode again keeps it and stores nothing
+        const store = vi.spyOn(localStorageService, 'store');
+        comp.selectMode(false);
+        expect(comp.isSimpleMode()).toBeFalsy();
+        expect(store).not.toHaveBeenCalled();
     });
 
     describe('TUM update warning decisions', () => {
@@ -741,6 +1036,200 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.generationRefreshPending.set(true);
             warning.reEvaluated.next();
             expect(updateSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('statement saved with the form', () => {
+        const typed = '# Statement that was just typed';
+        const saveExternally = vi.fn(() => EMPTY);
+        const openForm = async (path: string, generation: boolean) => {
+            const exercise = Object.assign(new ProgrammingExercise(course, undefined), {
+                id: path === 'edit' ? 42 : undefined,
+                title: 'Exercise',
+                programmingLanguage: ProgrammingLanguage.JAVA,
+                projectType: ProjectType.PLAIN_GRADLE,
+                isAtLeastEditor: true,
+                releaseDate: dayjs().add(1, 'day'),
+                problemStatement: '# Original statement',
+            });
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => generation && feature === MODULE_FEATURE_HYPERION_EXERCISE_GENERATION);
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
+            vi.spyOn(programmingExerciseService, 'find').mockImplementation(() => of(new HttpResponse({ body: deepClone(comp.backupExercise) })));
+            const routeData = new BehaviorSubject<Data>(
+                path === 'import-from-sharing' ? { externalImport: { exercise, save: saveExternally } } : { programmingExercise: exercise },
+            );
+            route.data = routeData;
+            route.url = of([{ path } as UrlSegment]);
+            route.params = of({ courseId });
+            window.history.pushState({ programmingExerciseForImportFromFile: exercise }, '');
+            await fixture.whenStable();
+            comp.programmingExercise.releaseDate = exercise.releaseDate;
+            return routeData;
+        };
+        const type = (text: string) => comp.exerciseProblemComponent()!.editableInstructions()!.markdownEditorMonaco()!.monacoEditor()!.setText(text);
+
+        // The editor reports a change with a delay, so a click right after typing must not send the statement from before.
+        it.each([
+            { path: 'edit', generation: false },
+            { path: 'edit', generation: true },
+            { path: 'new', generation: false },
+            { path: 'new', generation: true },
+            { path: 'import-from-file', generation: false },
+            { path: 'import-from-sharing', generation: false },
+        ])('sends what was just typed ($path, exercise generation: $generation)', async ({ path, generation }) => {
+            const saveMethods = [
+                vi.spyOn(programmingExerciseService, 'update').mockReturnValue(EMPTY),
+                vi.spyOn(programmingExerciseService, 'automaticSetup').mockReturnValue(EMPTY),
+                vi.spyOn(programmingExerciseService, 'importFromFile').mockReturnValue(EMPTY),
+                saveExternally,
+            ];
+            await openForm(path, generation);
+            expect(comp['generationExerciseId']()).toBe(generation && path === 'edit' ? 42 : undefined);
+            type(typed);
+            comp.save();
+            const saved = saveMethods.flatMap((method) => method.mock.calls as unknown as [ProgrammingExercise][]);
+            expect(saved.map(([exercise]) => exercise.problemStatement)).toEqual([typed]);
+        });
+
+        // The server keeps the stored statement if an update has none, so the form stores an emptied statement with a request of its own.
+        describe('when it was emptied', () => {
+            const setup = async (generation = false) => {
+                const routeData = await openForm('edit', generation);
+                vi.spyOn(TestBed.inject(ProblemStatementSyncService), 'isAwaitingInitialSync').mockReturnValue(false);
+                const updated = new Subject<HttpResponse<ProgrammingExercise>>();
+                const emptied = new Subject<HttpResponse<ProgrammingExercise>>();
+                return {
+                    routeData,
+                    updated,
+                    emptied,
+                    update: vi.spyOn(programmingExerciseService, 'update').mockReturnValue(updated),
+                    empty: vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(emptied),
+                    leave: vi.spyOn(TestBed.inject(ArtemisNavigationUtilService), 'navigateForwardFromExerciseUpdateOrCreation').mockImplementation(() => {}),
+                    storedResponse: () => new HttpResponse({ body: Object.assign(deepClone(comp.programmingExercise), { problemStatement: '# Original statement' }) }),
+                    emptiedResponse: () => new HttpResponse({ body: Object.assign(deepClone(comp.programmingExercise), { problemStatement: undefined }) }),
+                };
+            };
+
+            it.each([
+                { text: '', generation: false },
+                { text: '', generation: true },
+                { text: ' \n\t ', generation: false },
+            ])('empties the stored statement and leaves the form afterwards ($generation, "$text")', async ({ text, generation }) => {
+                const { updated, emptied, update, empty, leave, storedResponse, emptiedResponse } = await setup(generation);
+                type(text);
+                comp.save();
+                expect(update).toHaveBeenCalledOnce();
+                expect(empty).not.toHaveBeenCalled();
+
+                updated.next(storedResponse());
+                updated.complete();
+                expect(empty).toHaveBeenCalledExactlyOnceWith(42, undefined);
+                expect(leave).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(true);
+
+                emptied.next(emptiedResponse());
+                expect(leave).toHaveBeenCalledOnce();
+                expect(comp.isSaving()).toBe(false);
+            });
+
+            it.each([true, false])('only clears the original exercise when the edit route is reused (clear succeeds: %s)', async (success) => {
+                const { routeData, updated, emptied, empty, leave, storedResponse } = await setup();
+                type('');
+                comp.save();
+                const stored = storedResponse();
+                const other = Object.assign(deepClone(stored.body!), { id: 43, problemStatement: '# Other exercise' });
+                routeData.next({ programmingExercise: other });
+
+                updated.next(stored);
+                expect(empty).toHaveBeenCalledExactlyOnceWith(42, undefined);
+                if (success) {
+                    emptied.next(stored);
+                } else {
+                    vi.spyOn(programmingExerciseService, 'find').mockReturnValue(of(stored));
+                    emptied.error(new HttpErrorResponse({ status: 500 }));
+                }
+
+                expect(leave).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+                expect(comp.backupExercise.id).toBe(43);
+                expect(comp.programmingExercise.problemStatement).toBe('# Other exercise');
+            });
+
+            it('empties the stored statement after a re-evaluation as well', async () => {
+                const { updated, empty, storedResponse } = await setup();
+                const reEvaluated = new Subject<void>();
+                vi.spyOn(comp['modalService'], 'hasOpenDialogs').mockReturnValue(true);
+                vi.spyOn(comp['popupService'], 'checkExerciseBeforeUpdate').mockResolvedValue({
+                    componentInstance: { confirmed: new Subject<void>(), reEvaluated, deleteFeedback: signal(false) },
+                } as unknown as Awaited<ReturnType<(typeof comp)['popupService']['checkExerciseBeforeUpdate']>>);
+                vi.spyOn(programmingExerciseService, 'reevaluateAndUpdate').mockReturnValue(updated);
+                type('');
+                comp.save();
+                await Promise.resolve();
+                reEvaluated.next();
+                updated.next(storedResponse());
+                expect(empty).toHaveBeenCalledExactlyOnceWith(42, undefined);
+            });
+
+            it.each([{ reload: true }, { reload: false }])(
+                'stays in the form and can save again if the statement could not be emptied (reload works: $reload)',
+                async ({ reload }) => {
+                    const { updated, emptied, update, empty, leave, storedResponse, emptiedResponse } = await setup(reload);
+                    const error = vi.spyOn(TestBed.inject(AlertService), 'error');
+                    comp.programmingExercise.maxPoints = 30;
+                    comp.programmingExercise.auxiliaryRepositories = [Object.assign(new AuxiliaryRepository(), { name: 'helpers', checkoutDirectory: 'helpers' })];
+                    comp.notificationText = 'New points';
+                    type('');
+                    comp.save();
+                    const stored = storedResponse();
+                    stored.body!.auxiliaryRepositories![0].id = 7;
+                    vi.spyOn(programmingExerciseService, 'find').mockImplementation(() =>
+                        reload ? of(new HttpResponse({ body: deepClone(stored.body!) })) : throwError(() => new Error('offline')),
+                    );
+                    updated.next(stored);
+                    updated.complete();
+                    emptied.error(new HttpErrorResponse({ status: 500 }));
+
+                    expect(leave).not.toHaveBeenCalled();
+                    expect(comp.isSaving()).toBe(false);
+                    expect(error).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.problemStatementCouldNotBeUpdated');
+                    // The settings are stored: they are the new baseline, the new repository is not created again and the students are not notified again.
+                    expect(comp.backupExercise.maxPoints).toBe(30);
+                    expect(comp.programmingExercise.auxiliaryRepositories[0].id).toBe(7);
+                    expect(comp.notificationText).toBeUndefined();
+                    expect(comp.programmingExercise.problemStatement).toBe('');
+
+                    update.mockReturnValue(of(stored));
+                    empty.mockReturnValue(of(emptiedResponse()));
+                    comp.save();
+                    expect(update).toHaveBeenCalledTimes(2);
+                    expect(empty).toHaveBeenCalledTimes(2);
+                    expect(leave).toHaveBeenCalledOnce();
+                    expect(comp.generationSaveBlocked()).toBe(false);
+                },
+            );
+
+            it('keeps the stored statement if the editor is empty because it is not synchronized yet', async () => {
+                const { updated, update, empty, leave, storedResponse } = await setup();
+                vi.spyOn(TestBed.inject(ProblemStatementSyncService), 'isAwaitingInitialSync').mockReturnValue(true);
+                type('');
+                comp.save();
+                expect(update.mock.calls[0][0].problemStatement).toBe('# Original statement');
+                updated.next(storedResponse());
+                expect(empty).not.toHaveBeenCalled();
+                expect(leave).toHaveBeenCalledOnce();
+            });
+
+            it.each([undefined, '', ' '])('sends one request if no statement was stored (%s)', async (stored) => {
+                const { updated, empty, leave, storedResponse } = await setup();
+                comp.programmingExercise.problemStatement = stored;
+                comp.backupExercise.problemStatement = stored;
+                comp.save();
+                updated.next(storedResponse());
+                expect(empty).not.toHaveBeenCalled();
+                expect(leave).toHaveBeenCalledOnce();
+            });
         });
     });
 
@@ -941,6 +1430,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         describe('should set project type in invalid default value is selected', () => {
             beforeEach(() => {
+                vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
                 const programmingExercise = new ProgrammingExercise(undefined, undefined);
                 programmingExercise.releaseDate = dayjs(); // We will get a warning if we do not set a release date
                 programmingExercise.projectType = ProjectType.PLAIN_GRADLE;
@@ -1192,10 +1682,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
     });
 
     describe('form footer', () => {
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
+        const variantButton = () => titleBar.debugElement.query(By.directive(CreateVariantWithAiButtonComponent));
+        /** The page refreshes the bindings of its actions in the title bar, which then have to be rendered there. */
+        const updatePage = () => {
+            fixture.detectChanges();
+            titleBar.detectChanges();
+        };
         const footer = () => fixture.debugElement.query(By.directive(FormFooterComponent));
         const saveButton = () => footer().nativeElement.querySelector('#save-entity') as HTMLButtonElement;
 
         beforeEach(() => {
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
             const route = TestBed.inject(ActivatedRoute);
             route.params = of({ courseId });
             route.url = of([{ path: 'new' } as UrlSegment]);
@@ -1220,22 +1718,26 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.id = 123;
             comp.backupExercise = deepClone(comp.programmingExercise);
             fixture.detectChanges();
-            const action = fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent));
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            updatePage();
+            const action = variantButton();
             expect(action).not.toBeNull();
             expect(action.componentInstance.exercise()).toBe(comp.programmingExercise);
             expect(action.componentInstance.disabledReason()).toBeUndefined();
+            expect(action.componentInstance.collapsibleLabel()).toBe(true);
 
             const form = fixture.debugElement.query(By.directive(NgForm)).injector.get(NgForm);
             form.form.markAsDirty();
-            fixture.detectChanges();
+            updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
             form.form.markAsPristine();
-            comp.hasUnsavedChanges = true;
-            fixture.detectChanges();
+            const savedStatement = comp.programmingExercise.problemStatement;
+            comp.programmingExercise.problemStatement = 'Edited statement';
+            updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
-            comp.hasUnsavedChanges = false;
+            comp.programmingExercise.problemStatement = savedStatement;
             comp.isSaving.set(true);
-            fixture.detectChanges();
+            updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
         });
 
@@ -1262,8 +1764,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
-            fixture.detectChanges();
-            const action = fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent)).componentInstance;
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            updatePage();
+            const action = variantButton().componentInstance;
             expect(loadCourse).toHaveBeenCalledExactlyOnceWith(courseId);
             expect(comp.programmingExercise.course?.title).toBe('Hydrated course');
             expect(comp.backupExercise.course?.title).toBeUndefined();
@@ -1275,7 +1778,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             title.value = 'Unsaved title';
             title.dispatchEvent(new Event('input'));
             await fixture.whenStable();
-            fixture.detectChanges();
+            updatePage();
             expect(comp.programmingExercise.title).toBe('Unsaved title');
             expect(comp.variantSourceHasUnsavedChanges).toBe(true);
             expect(action.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
@@ -1306,11 +1809,26 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('does not offer a settings variant entry for an unsaved source or import', () => {
-            expect(fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent))).toBeNull();
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            updatePage();
+            expect(variantButton()).toBeNull();
             comp.programmingExercise.id = 123;
             comp.isImportFromExistingExercise = true;
-            fixture.detectChanges();
-            expect(fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent))).toBeNull();
+            updatePage();
+            expect(variantButton()).toBeNull();
+        });
+
+        it('does not ask for the short name after the simple mode derived it from a title that was entered at once', async () => {
+            comp.preferredSimpleMode.set(true);
+            await fixture.whenStable();
+            const title = fixture.nativeElement.querySelector('#field_title') as HTMLInputElement;
+            title.value = 'Sorting Lists';
+            title.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+
+            expect(comp.programmingExercise.shortName).toBe('SortingLists');
+            const reasons = (footer().componentInstance as FormFooterComponent).invalidReasons().map((reason) => reason.translateKey);
+            expect(reasons).toEqual(['artemisApp.exercise.form.packageName.undefined', 'artemisApp.exercise.form.points.undefined']);
         });
 
         // what a user has to fill in to get a valid exercise, written into the exercise the page edits
@@ -1322,7 +1840,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             // the grading section follows the points that were typed in
             internals(comp).exerciseGradingComponent = signal({
                 formValid: true,
-                timelineStatus: signal({ valid: true, empty: false, invalidItems: [] }),
+                plagiarismComponent: signal(undefined),
             } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
         };
 
@@ -1466,14 +1984,39 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('adds a reason when the end is not after the start', () => {
             comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowEnd, end: windowStart } };
 
-            expect(comp.getInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.programmingExercise.buildTimeWindow.endNotAfterStart', translateValues: {} });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.buildTimeWindow.endNotAfterStart'));
         });
 
-        it('adds a reason when the window lies outside the exercise dates', () => {
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
-            comp.programmingExercise.releaseDate = windowStart.add(1, 'minute');
+        describe('outside the exercise dates', () => {
+            const outsideReason = (bound: 'start' | 'end'): ValidationReason => ({
+                translateKey: 'artemisApp.programmingExercise.buildTimeWindow.outsideExerciseDates',
+                translateValues: {},
+                field: { labelKey: `artemisApp.programmingExercise.buildTimeWindow.${bound}`, elementId: `build-time-window-${bound}` },
+            });
+            const windowReasons = () => comp.getInvalidReasons().filter((reason) => reason.translateKey.includes('buildTimeWindow'));
+            const tooEarly = windowStart.subtract(1, 'day');
+            const tooLate = windowEnd.add(1, 'day');
 
-            expect(comp.getInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.programmingExercise.buildTimeWindow.outsideExerciseDates', translateValues: {} });
+            beforeEach(() => {
+                comp.programmingExercise.releaseDate = windowStart;
+                comp.programmingExercise.dueDate = windowEnd;
+            });
+
+            it.each([
+                ['the start when only the start is outside', { start: tooEarly, end: windowEnd }, 'start'],
+                ['the end when only the end is outside', { start: windowStart, end: tooLate }, 'end'],
+                ['the end when only an end is set', { end: tooLate }, 'end'],
+            ] as const)('names %s', (_case, buildTimeWindow, bound) => {
+                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow };
+                expect(windowReasons()).toEqual([outsideReason(bound)]);
+            });
+
+            it('names the end after the start is corrected when both are outside', () => {
+                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: tooEarly, end: tooLate } };
+                expect(windowReasons()).toEqual([outsideReason('start')]);
+                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: tooLate } };
+                expect(windowReasons()).toEqual([outsideReason('end')]);
+            });
         });
 
         it('adds a reason when a picker holds text that is not a date', () => {
@@ -1576,7 +2119,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.data = of({ programmingExercise });
 
             comp.ngOnInit();
-            expect(comp.programmingExercise.exerciseGroup).toBe(exerciseGroup);
+            expect(comp.programmingExercise.exerciseGroup).toEqual(exerciseGroup);
             expect(comp.programmingExercise.course).toBeUndefined();
             expect(comp.isImportFromExistingExercise).toBe(true);
             expect(comp.isExamMode()).toBe(true);
@@ -1606,7 +2149,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.allowOnlineIde).toBe(false);
             expect(comp.validIdeSelection()).toBeFalsy();
             expect(fixture.nativeElement.querySelector('#field_allowOnlineIde')).toBeNull();
-            expect(comp.getInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia', translateValues: {} });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia'));
 
             comp.programmingExercise.allowOnlineEditor = true;
             expect(comp.validIdeSelection()).toBe(true);
@@ -1641,15 +2184,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(fixture.nativeElement.querySelector('[data-testid="team-mode-options"]')).toBeNull();
             expect(comp.programmingExercise.mode).toBe(ExerciseMode.INDIVIDUAL);
             expect(comp.programmingExercise.teamAssignmentConfig).toBeUndefined();
-            const difficultySection = () =>
-                comp.formStatusSections().find((section) => section.title === 'artemisApp.programmingExercise.wizardMode.detailedSteps.difficultyStepTitle');
-            expect(difficultySection()?.valid).toBe(true);
+            const participationSection = () => comp.getFormSections().find((section) => section.title === formSectionKey('participation'));
+            expect(participationSection()?.valid).toBe(true);
 
             comp.programmingExercise.allowOfflineIde = false;
             comp.programmingExercise.allowOnlineEditor = false;
             comp.programmingExercise.allowOnlineIde = false;
-            comp.calculateFormStatusSections();
-            expect(difficultySection()?.valid).toBe(false);
+            expect(participationSection()?.valid).toBe(false);
         });
 
         it('should reset dates, id and project key', () => {
@@ -1680,6 +2221,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 programmingExercise.staticCodeAnalysisEnabled = scaActivatedOriginal;
                 programmingExercise.maxStaticCodeAnalysisPenalty = maxPenalty;
                 route.data = of({ programmingExercise });
+                // The exercise is replaced once the course arrives, which is after ngOnInit().
+                vi.spyOn(courseService, 'findForManagement').mockReturnValue(NEVER);
                 comp.ngOnInit();
                 fixture.detectChanges();
 
@@ -1714,6 +2257,38 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             },
         );
 
+        it.each([
+            { target: 'course', params: { courseId: 1 }, label: 'includedInOverallScoreCourseLabel' },
+            { target: 'exam', params: { courseId: 1, examId: 7, exerciseGroupId: 8 }, label: 'includedInOverallScoreExamLabel' },
+        ])('shows the sections the $target that arrives after the form', async ({ target, params, label }) => {
+            const courseResponse = new Subject<HttpResponse<Course>>();
+            const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+            route.params = of(params);
+            const source = getProgrammingExerciseForImport();
+            source.id = 42;
+            route.data = of({ programmingExercise: source });
+            await fixture.whenStable();
+            const grading = fixture.debugElement.query(By.directive(ProgrammingExerciseGradingComponent));
+            const statement = comp.programmingExercise.problemStatement;
+            comp.programmingExercise.title = 'Typed before the response';
+
+            courseResponse.next(new HttpResponse({ body: { id: 1, defaultProgrammingLanguage: ProgrammingLanguage.PYTHON } as Course }));
+            groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup }));
+            await fixture.whenStable();
+
+            expect(grading.nativeElement.textContent).toContain(label);
+            expect(grading.componentInstance.programmingExercise()).toBe(comp.programmingExercise);
+            expect(comp.programmingExercise.course?.id).toBe(target === 'course' ? 1 : undefined);
+            expect(comp.programmingExercise.exerciseGroup?.id).toBe(target === 'exam' ? 8 : undefined);
+            expect(comp.programmingExercise.title).toBe('Typed before the response');
+            // the imported exercise keeps its own language and statement
+            expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+            expect(comp.programmingExercise.problemStatement).toBe(statement);
+        });
+
         it('should load exercise categories on import', () => {
             const programmingExercise = getProgrammingExerciseForImport();
             route.data = of({ programmingExercise });
@@ -1741,8 +2316,25 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             // THEN
             expect(findSpy).toHaveBeenCalledWith(course.id);
             expect(comp.isExamMode()).toBe(false);
-            expect(comp.exerciseCategories).toBe(categories);
+            expect(comp.exerciseCategories).toEqual(categories);
+            expect(comp.exerciseCategories).toBe(comp.programmingExercise.categories);
             expect(comp.importOptions.setTestCaseVisibilityToAfterDueDate).toBe(false);
+        });
+
+        it('should sync exerciseCategories when the course arrives after the form', () => {
+            const programmingExercise = getProgrammingExerciseForImport();
+            programmingExercise.categories = [new ExerciseCategory('practice', '#237941')];
+            route.data = of({ programmingExercise });
+            const courseResponse = new Subject<HttpResponse<Course>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
+
+            comp.ngOnInit();
+            courseResponse.next(new HttpResponse({ body: course }));
+
+            expect(comp.programmingExercise.course).toEqual(course);
+            expect(comp.exerciseCategories).toHaveLength(1);
+            expect(comp.exerciseCategories).toBe(comp.programmingExercise.categories);
         });
 
         // Ensures that exerciseCategories remain empty in exam-mode imports.
@@ -1800,6 +2392,46 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.isImportFromExistingExercise).toBe(false);
 
             verifyImport(programmingExercise);
+        });
+
+        it.each([
+            { target: 'course', params: { courseId: 1 }, label: 'includedInOverallScoreCourseLabel' },
+            { target: 'exam', params: { courseId: 1, examId: 7, exerciseGroupId: 8 }, label: 'includedInOverallScoreExamLabel' },
+        ])('shows the sections the $target that arrives after the form', async ({ params, label }) => {
+            const courseResponse = new Subject<HttpResponse<Course>>();
+            const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+            route.params = of(params);
+            route.data = of({ programmingExercise: getProgrammingExerciseForImport() });
+            await fixture.whenStable();
+            const grading = fixture.debugElement.query(By.directive(ProgrammingExerciseGradingComponent));
+            const statement = comp.programmingExercise.problemStatement;
+
+            courseResponse.next(new HttpResponse({ body: { id: 1, defaultProgrammingLanguage: ProgrammingLanguage.PYTHON } as Course }));
+            groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup }));
+            await fixture.whenStable();
+
+            expect(grading.nativeElement.textContent).toContain(label);
+            expect(grading.componentInstance.programmingExercise()).toBe(comp.programmingExercise);
+            expect(comp.programmingExercise.zipFileForImport).toBeInstanceOf(File);
+            // the exercise in the file has its own language and statement
+            expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+            expect(comp.programmingExercise.problemStatement).toBe(statement);
+        });
+
+        it.each([true, false])('keeps the checkout of the solution of the file (%s)', (checkoutSolutionRepository) => {
+            const programmingExercise = getProgrammingExerciseForImport();
+            programmingExercise.programmingLanguage = ProgrammingLanguage.HASKELL;
+            programmingExercise.projectType = undefined;
+            programmingExercise.buildConfig!.checkoutSolutionRepository = checkoutSolutionRepository;
+            history.replaceState({ programmingExerciseForImportFromFile: programmingExercise }, '');
+            route.data = of({ programmingExercise });
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+            comp.ngOnInit();
+            expect(comp.programmingExercise.programmingLanguage).toBe(ProgrammingLanguage.HASKELL);
+            expect(comp.programmingExercise.buildConfig!.checkoutSolutionRepository).toBe(checkoutSolutionRepository);
         });
 
         it('should call import-from-file from service on import for entity from file', () => {
@@ -1922,6 +2554,15 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.projectType).toBe(projectType);
         });
 
+        it.each([true, false])('keeps the imported checkout of the solution (%s)', (checkoutSolutionRepository) => {
+            const exercise = getProgrammingExerciseForImport();
+            exercise.programmingLanguage = ProgrammingLanguage.HASKELL;
+            exercise.projectType = undefined;
+            exercise.buildConfig!.checkoutSolutionRepository = checkoutSolutionRepository;
+            openImport(exercise);
+            expect(comp.programmingExercise.buildConfig!.checkoutSolutionRepository).toBe(checkoutSolutionRepository);
+        });
+
         it('submits the edited exercise to the import route', () => {
             const exercise = getProgrammingExerciseForImport();
             const save = vi.fn().mockReturnValue(of(new HttpResponse({ body: exercise })));
@@ -1950,28 +2591,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.bonusPoints = undefined;
             comp.programmingExercise.packageName = undefined;
 
-            const reasons: any[] = comp.getInvalidReasons();
+            const reasons = comp.getInvalidReasons();
             expect(reasons).toHaveLength(5);
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.title.undefined',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.shortName.undefined',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.undefined',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.bonusPoints.undefined',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.undefined'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.undefined'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.bonusPoints.undefined'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('find validation errors for empty input strings', () => {
@@ -1980,19 +2606,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.shortName = '';
             comp.programmingExercise.packageName = '';
 
-            const reasons: any[] = comp.getInvalidReasons();
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.title.undefined',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.shortName.undefined',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            const reasons = comp.getInvalidReasons();
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.undefined'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.undefined'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         const bonusPointReasonKeys = () =>
@@ -2042,14 +2659,14 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             const precisionReasons = () => comp.getInvalidReasons().filter((reason) => reason.translateKey.endsWith('.precision'));
             expect(precisionReasons()).toEqual([
-                { translateKey: 'artemisApp.exercise.form.points.precision', translateValues: { accuracy: 2 } },
-                { translateKey: 'artemisApp.exercise.form.bonusPoints.precision', translateValues: { accuracy: 2 } },
+                reasonWithField('artemisApp.exercise.form.points.precision', { accuracy: 2 }),
+                reasonWithField('artemisApp.exercise.form.bonusPoints.precision', { accuracy: 2 }),
             ]);
 
             comp.isEdit = true;
             expect(precisionReasons()).toEqual([]);
             comp.programmingExercise.bonusPoints = 0.126;
-            expect(precisionReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.bonusPoints.precision', translateValues: { accuracy: 2 } }]);
+            expect(precisionReasons()).toEqual([reasonWithField('artemisApp.exercise.form.bonusPoints.precision', { accuracy: 2 })]);
             comp.programmingExercise.bonusPoints = 0.13;
             expect(precisionReasons()).toEqual([]);
         });
@@ -2094,7 +2711,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 comp.programmingExercise.title = 'Taken title';
                 comp.programmingExercise.shortName = 'taken';
                 internals(comp).exerciseInfoComponent = signal({
-                    exerciseTitleChannelComponent: () => ({ titleChannelNameComponent: () => ({ field_title: { control: { errors: { disallowedValue: true } } } }) }),
+                    exerciseTitleChannelComponent: () => ({
+                        titleChannelNameComponent: () => ({ isValid: signal(true), field_title: { control: { errors: { disallowedValue: true } } } }),
+                    }),
                     shortNameField: () => ({ control: { errors: { disallowedValue: true } } }),
                 } as unknown as ProgrammingExerciseInformationComponent).asReadonly();
 
@@ -2105,7 +2724,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 comp.programmingExercise.title = 'Free title';
                 comp.programmingExercise.shortName = 'free';
                 internals(comp).exerciseInfoComponent = signal({
-                    exerciseTitleChannelComponent: () => ({ titleChannelNameComponent: () => ({ field_title: { control: { errors: null } } }) }),
+                    exerciseTitleChannelComponent: () => ({ titleChannelNameComponent: () => ({ isValid: signal(true), field_title: { control: { errors: null } } }) }),
                     shortNameField: () => ({ control: { errors: null } }),
                 } as unknown as ProgrammingExerciseInformationComponent).asReadonly();
 
@@ -2213,10 +2832,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 comp.programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
                 comp.programmingExercise.packageName = 'a'.repeat(MAX_PACKAGE_NAME_LENGTH + 1);
 
-                expect(comp.getInvalidReasons()).toContainEqual({
-                    translateKey: 'artemisApp.exercise.form.packageName.maxlength',
-                    translateValues: { max: MAX_PACKAGE_NAME_LENGTH },
-                });
+                expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.maxlength', { max: MAX_PACKAGE_NAME_LENGTH }));
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual(['artemisApp.exercise.form.packageName.maxlength']);
             });
         });
@@ -2229,7 +2845,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         ])('validates the whole title %s against the pattern', (title, invalid) => {
             comp.programmingExercise.title = title;
 
-            const titlePatternReason = { translateKey: 'artemisApp.exercise.form.title.pattern', translateValues: {} };
+            const titlePatternReason = reasonWithField('artemisApp.exercise.form.title.pattern');
             if (invalid) {
                 expect(comp.getInvalidReasons()).toContainEqual(titlePatternReason);
             } else {
@@ -2245,65 +2861,35 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.staticCodeAnalysisEnabled = true;
             comp.programmingExercise.maxStaticCodeAnalysisPenalty = -1;
 
-            const reasons: any[] = comp.getInvalidReasons();
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.title.pattern',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.shortName.pattern',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.customMin',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.bonusPoints.customMin',
-                translateValues: {},
-            });
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.maxPenalty.pattern',
-                translateValues: {},
-            });
+            const reasons = comp.getInvalidReasons();
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.pattern'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.pattern'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.bonusPoints.customMin'));
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.maxPenalty.pattern'));
         });
 
         it('find validation errors for package name not matching the pattern', () => {
             comp.programmingExercise.packageName = 'de.tum.in';
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.SWIFT;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.pattern.SWIFT',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.SWIFT'));
 
             comp.programmingExercise.packageName = 'de/';
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.pattern.JAVA',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.JAVA'));
 
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.KOTLIN;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.pattern.KOTLIN',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.KOTLIN'));
         });
 
         it('validateExerciseChannelName', () => {
             comp.programmingExercise.channelName = '';
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.channelName.empty',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.channelName.empty'));
         });
 
         it('validateExerciseShortName', () => {
             comp.programmingExercise.shortName = 'ab';
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.shortName.minlength',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.minlength'));
         });
 
         it('enables saving in the form footer when there are no invalid reasons', () => {
@@ -2319,23 +2905,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('validateExercisePoints', () => {
             comp.programmingExercise.maxPoints = 10_000;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.customMax',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMax'));
         });
 
         const gradingReason = { translateKey: 'artemisApp.programmingExercise.gradingSection.invalidReason', translateValues: {} };
-        const withInvalidGradingForm = (isTimelineValid = true) => {
+        const withInvalidGradingForm = () => {
             internals(comp).exerciseGradingComponent = signal({
                 formValid: false,
-                // The grading component carries the timeline's status itself now, rather than a child lifecycle component.
-                timelineStatus: signal({ valid: isTimelineValid, empty: false, invalidItems: [] }),
+                plagiarismComponent: signal(undefined),
             } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
         };
 
-        // The timeline lives in the grading form and has no validator of its own, so the generic message
-        // is the only thing that can report it.
+        // The grading form can hold an entry that no named check reports, such as a policy value that is not a number.
         it('should report the generic grading reason when no grading field explains it', () => {
             withInvalidGradingForm();
             comp.programmingExercise.maxPoints = 100;
@@ -2350,120 +2931,85 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.bonusPoints = 0;
 
             const reasons = comp.getInvalidReasons();
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.undefined',
-                translateValues: {},
-            });
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
             expect(reasons).not.toContainEqual(gradingReason);
         });
 
-        // An invalid timeline is a separate cause that only the generic message names, so deduplicating it against
-        // a field error would hide it until that field is fixed.
-        it('should keep the generic grading reason alongside a field reason when the timeline is also invalid', () => {
-            withInvalidGradingForm(false);
+        it('should name the invalid date alongside a field reason instead of the generic grading reason', () => {
+            withInvalidGradingForm();
             comp.programmingExercise.maxPoints = undefined;
             comp.programmingExercise.bonusPoints = 0;
+            comp.timelineStatus.set({ valid: false, empty: false, invalidItems: [invalidDueDate] });
 
             const reasons = comp.getInvalidReasons();
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
             expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.undefined',
-                translateValues: {},
+                translateKey: invalidDueDate.reasonKey,
+                translateValues: { dateName: 'Due Date' },
+                field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
             });
-            expect(reasons).toContainEqual(gradingReason);
+            expect(reasons).not.toContainEqual(gradingReason);
         });
 
         it('should require points when exercise is not included in the course score', () => {
             comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
             comp.programmingExercise.maxPoints = undefined;
 
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.undefined',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
         });
 
         it('should reject zero points when exercise is not included in the course score', () => {
             comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
             comp.programmingExercise.maxPoints = 0;
 
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.customMin',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
         });
 
         it('should reject negative points when exercise is not included in the course score', () => {
             comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
             comp.programmingExercise.maxPoints = -1;
 
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.customMin',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
         });
 
         it('validateExerciseBonusPoints', () => {
             comp.programmingExercise.maxPoints = 10_000;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.points.customMax',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMax'));
         });
 
         it('Check that no package name related validation error occurs for language C', () => {
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.C;
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language Empty', () => {
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.EMPTY;
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language Python', () => {
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.PYTHON;
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language Assembler', () => {
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.ASSEMBLER;
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language OCAML', () => {
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.OCAML;
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language VHDL', () => {
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.VHDL;
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('find validation errors for invalid auxiliary repositories', () => {
             comp.auxiliaryRepositoriesValid.set(false);
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.auxiliaryRepository.error',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.auxiliaryRepository.error'));
         });
 
         it.each([
@@ -2472,20 +3018,14 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 {
                     activeModuleFeatures: [MODULE_FEATURE_THEIA],
                 },
-                {
-                    translateKey: 'artemisApp.programmingExercise.allowOnlineEditor.alert',
-                    translateValues: {},
-                },
+                reasonWithField('artemisApp.programmingExercise.allowOnlineEditor.alert'),
             ],
             [
                 'find validation errors for invalid ide selection without theia module feature',
                 {
                     activeModuleFeatures: [],
                 },
-                {
-                    translateKey: 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia',
-                    translateValues: {},
-                },
+                reasonWithField('artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia'),
             ],
         ])('%s', (description: string, profileInfo: Partial<ProfileInfo>, expectedException: ValidationReason) => {
             const newProfileInfo = new ProfileInfo();
@@ -2515,10 +3055,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('find validation errors for invalid online IDE image', () => {
             comp.programmingExercise.allowOnlineIde = true;
             comp.programmingExercise.buildConfig!.theiaImage = undefined;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.theiaImage.alert',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.theiaImage.alert'));
         });
 
         it('should update AuxiliaryRepository checkout directory', () => {
@@ -2563,18 +3100,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('should find validation errors for invalid submission limit value', () => {
             comp.programmingExercise.submissionPolicy = new LockRepositoryPolicy();
             comp.programmingExercise.submissionPolicy.submissionLimit = undefined;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.required',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.required'));
 
             const patternViolatingValues = [0, 501, 30.3];
             for (const value of patternViolatingValues) {
                 comp.programmingExercise.submissionPolicy.submissionLimit = value;
-                expect(comp.getInvalidReasons()).toContainEqual({
-                    translateKey: 'artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.pattern',
-                    translateValues: {},
-                });
+                expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.pattern'));
             }
         });
 
@@ -2582,40 +3113,29 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.submissionPolicy = new SubmissionPenaltyPolicy();
 
             comp.programmingExercise.submissionPolicy.exceedingPenalty = undefined;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldValidationWarning.required',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(
+                reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldValidationWarning.required'),
+            );
 
             comp.programmingExercise.submissionPolicy.exceedingPenalty = 0;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldValidationWarning.pattern',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(
+                reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldValidationWarning.pattern'),
+            );
         });
 
         it('should find no package name related validation error for languages that do not need a package name', () => {
             for (const programmingLanguage of [ProgrammingLanguage.C, ProgrammingLanguage.EMPTY, ProgrammingLanguage.PYTHON]) {
                 comp.programmingExercise.programmingLanguage = programmingLanguage;
-                expect(comp.getInvalidReasons()).not.toContainEqual({
-                    translateKey: 'artemisApp.exercise.form.packageName.undefined',
-                    translateValues: {},
-                });
+                expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
             }
         });
 
         it('should find invalid timeout', () => {
             comp.programmingExercise.buildConfig!.timeoutSeconds = -1;
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.timeout.alert',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.timeout.alert'));
 
             comp.programmingExercise.buildConfig!.timeoutSeconds = 100;
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.timeout.alert',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.timeout.alert'));
         });
 
         it('should find invalid checkoutpaths', () => {
@@ -2623,28 +3143,16 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.buildConfig!.testCheckoutPath = 'assignment';
             comp.programmingExercise.buildConfig!.solutionCheckoutPath = 'solution';
 
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.checkoutPath.invalid',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
 
             comp.programmingExercise.buildConfig!.testCheckoutPath = 'test';
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.checkoutPath.invalid',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
 
             comp.programmingExercise.buildConfig!.assignmentCheckoutPath = 'assignment/';
-            expect(comp.getInvalidReasons()).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.checkoutPath.invalid',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
 
             comp.programmingExercise.buildConfig!.assignmentCheckoutPath = 'assignment';
-            expect(comp.getInvalidReasons()).not.toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.checkoutPath.invalid',
-                translateValues: {},
-            });
+            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
         });
 
         it('should add validation error when title exceeds max length', () => {
@@ -2652,10 +3160,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             const reasons = comp.getInvalidReasons();
 
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.exercise.form.title.maxlength',
-                translateValues: { max: PROGRAMMING_EXERCISE_NAME_MAX_LENGTH },
-            });
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.maxlength', { max: PROGRAMMING_EXERCISE_NAME_MAX_LENGTH }));
         });
 
         it('should not add validation error when title is within max length', () => {
@@ -2663,10 +3168,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             const reasons = comp.getInvalidReasons();
 
-            expect(reasons).not.toContainEqual({
-                translateKey: 'artemisApp.exercise.form.title.maxlength',
-                translateValues: { max: PROGRAMMING_EXERCISE_NAME_MAX_LENGTH },
-            });
+            expect(reasons).not.toContainEqual(reasonWithField('artemisApp.exercise.form.title.maxlength', { max: PROGRAMMING_EXERCISE_NAME_MAX_LENGTH }));
         });
 
         it('should add validation error when problem statement exceeds max length', () => {
@@ -2674,10 +3176,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             const reasons = comp.getInvalidReasons();
 
-            expect(reasons).toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.problemStatement.tooLong',
-                translateValues: { max: MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH },
-            });
+            expect(reasons).toContainEqual(reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH }));
         });
 
         it('should not add validation error when problem statement is within max length', () => {
@@ -2685,10 +3184,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             const reasons = comp.getInvalidReasons();
 
-            expect(reasons).not.toContainEqual({
-                translateKey: 'artemisApp.programmingExercise.problemStatement.tooLong',
-                translateValues: { max: MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH },
-            });
+            expect(reasons).not.toContainEqual(
+                reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH }),
+            );
         });
     });
 
@@ -2850,6 +3348,29 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(comp.withDependencies).toBe(true);
     });
 
+    it.each([
+        { statement: 'plain template', loads: true },
+        { statement: 'plain template, edited', loads: false },
+    ])('loads the template of the project type with dependencies only into an untouched statement ($statement)', ({ statement, loads }) => {
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId });
+        route.url = of([{ path: 'new' } as UrlSegment]);
+        route.data = of({ programmingExercise: new ProgrammingExercise(undefined, undefined) });
+        vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+        const getTemplate = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('plain template'));
+        fixture.detectChanges();
+        comp.selectedProjectType = ProjectType.PLAIN_GRADLE;
+        comp.programmingExercise.problemStatement = statement;
+        getTemplate.mockClear();
+        getTemplate.mockReturnValue(of('template with dependencies'));
+
+        comp.onWithDependenciesChanged(true);
+
+        expect(comp.programmingExercise.projectType).toBe(ProjectType.GRADLE_GRADLE);
+        expect(comp.programmingExercise.problemStatement).toBe(loads ? 'template with dependencies' : statement);
+        expect(getTemplate).toHaveBeenCalledTimes(loads ? 1 : 0);
+    });
+
     it('stores updated categories', () => {
         const route = TestBed.inject(ActivatedRoute);
         route.params = of({ courseId });
@@ -2894,77 +3415,1359 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         comp.programmingExercise = new ProgrammingExercise(undefined, undefined);
         comp.programmingExercise.problemStatement = 'a'.repeat(MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH + 1);
 
-        comp.calculateFormStatusSections();
-
-        const problemSection = comp.formStatusSections().find((section) => section.title === 'artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepTitle');
+        const problemSection = comp.getFormSections().find((section) => section.title === formSectionKey('problem'));
 
         expect(problemSection?.valid).toBe(false);
     });
 
-    it('should validate form sections', () => {
-        const calculateFormValidSectionsSpy = vi.spyOn(comp, 'calculateFormStatusSections');
-        comp.programmingExercise = new ProgrammingExercise(undefined, undefined);
-        const exerciseInfoComponent = {
-            formValidChanges: new Subject(),
-            formValid: true,
-        } as ProgrammingExerciseInformationComponent;
-        const exerciseDifficultyComponent = {
-            teamConfigComponent: {
-                formValidChanges: new Subject(),
-                formValid: true,
-            },
-        } as ProgrammingExerciseModeComponent;
-        const exerciseLanguageComponent = {
-            formValidChanges: new Subject(),
-            formValid: true,
-        } as ProgrammingExerciseLanguageComponent;
-        const exerciseGradingComponent = {
-            formValidChanges: new Subject(),
-            formValid: true,
-        } as ProgrammingExerciseGradingComponent;
+    describe('problems and sections', () => {
+        // an own course, because other tests change the shared one
+        const formCourse = {
+            id: courseId,
+            courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_ONLY,
+            complaintsEnabled: true,
+        } as Course;
+        const setUp = async (
+            path: 'new' | 'edit' | 'import',
+            exercise: ProgrammingExercise,
+            simple = false,
+            params: Params = { courseId },
+            feature = getProgrammingLanguageFeature,
+        ) => {
+            comp.preferredSimpleMode.set(simple);
+            route.data = of({ programmingExercise: exercise });
+            route.url = of([{ path } as UrlSegment]);
+            route.params = of(params);
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: formCourse })));
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(feature);
+            fixture.detectChanges();
+            // The form controls take their first values after the first rendering, which schedules another one.
+            await fixture.whenStable();
+            await fixture.whenStable();
+        };
+        const setUpExam = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise) => {
+            const exerciseGroup = { id: 8, exam: { id: 7, course: formCourse } } as ExerciseGroup;
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            await setUp(path, exercise, false, { courseId, examId: 7, exerciseGroupId: 8 });
+        };
+        const validExercise = (language = ProgrammingLanguage.JAVA) => {
+            const exercise = new ProgrammingExercise(formCourse, undefined);
+            exercise.programmingLanguage = language;
+            exercise.projectType = language === ProgrammingLanguage.JAVA ? ProjectType.PLAIN_MAVEN : undefined;
+            exercise.title = 'Valid title';
+            exercise.shortName = 'validshort';
+            exercise.channelName = 'valid-title';
+            exercise.packageName = language === ProgrammingLanguage.JAVA ? 'de.tum.in' : undefined;
+            exercise.maxPoints = 10;
+            exercise.bonusPoints = 0;
+            return exercise;
+        };
+        const invalidSections = () =>
+            comp
+                .getFormSections()
+                .filter((section) => !section.valid)
+                .map((section) => section.title);
+        const update = async () => {
+            fixture.componentRef.changeDetectorRef.markForCheck();
+            await fixture.whenStable();
+        };
 
-        internals(comp).exerciseInfoComponent = signal<ProgrammingExerciseInformationComponent | undefined>(exerciseInfoComponent).asReadonly();
-        internals(comp).exerciseDifficultyComponent = signal<ProgrammingExerciseModeComponent | undefined>(exerciseDifficultyComponent).asReadonly();
-        internals(comp).exerciseLanguageComponent = signal<ProgrammingExerciseLanguageComponent | undefined>(exerciseLanguageComponent).asReadonly();
-        internals(comp).exerciseGradingComponent = signal<ProgrammingExerciseGradingComponent | undefined>(exerciseGradingComponent).asReadonly();
-        internals(comp).exercisePlagiarismComponent = signal<ExerciseUpdatePlagiarismComponent | undefined>({
-            isFormValid: signal<boolean>(true),
-        } as unknown as ExerciseUpdatePlagiarismComponent).asReadonly();
+        const section = (key: string) => fixture.nativeElement.querySelector(`[id="${formSectionKey(key)}"]`)?.closest('jhi-form-section') as HTMLElement | null;
+        const sectionTitles = async ({ language, simple }: { language: ProgrammingLanguage; simple: boolean }) => {
+            await setUp('new', validExercise(language), simple);
+            return comp.getFormSections().map(({ title }) => title);
+        };
 
-        comp.ngAfterViewInit();
-        // we migrate from subscriptions to signals eventually
-        expect(comp.inputFieldSubscriptions).toHaveLength(4);
-        comp.calculateFormStatusSections();
+        describe('a change of the language or the project type of a new exercise', () => {
+            const templateOf = (language: ProgrammingLanguage, projectType?: ProjectType) => `# ${language} ${projectType ?? ''} template`;
+            const javaTemplate = templateOf(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN);
+            const languageSelect = () => fixture.nativeElement.querySelector('#field_programmingLanguage') as HTMLButtonElement;
+            const projectTypeButtons = () => Array.from(fixture.nativeElement.querySelectorAll('#field_projectType button')) as HTMLButtonElement[];
+            const chosenProjectType = () =>
+                projectTypeButtons()
+                    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+                    .map((button) => button.textContent!.trim().split('.').pop());
+            const problem = () => comp.exerciseProblemComponent()!;
+            const editor = () => problem().editableInstructions()!.markdownEditorMonaco()!.monacoEditor()!;
+            const saveButton = () => fixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
+            const byTestId = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement | null;
+            const lockedReason = () => fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.programmingExercise.languageLockedByAi"]');
+            const settle = async () => {
+                await fixture.whenStable();
+                await fixture.whenStable();
+            };
+            const click = async (button: HTMLElement) => {
+                button.click();
+                await settle();
+            };
+            const chooseLanguage = async (language: ProgrammingLanguage) => {
+                await click(languageSelect());
+                const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((candidate) =>
+                    candidate.textContent!.includes('artemisApp.ProgrammingLanguage.' + language),
+                );
+                await click(option!);
+            };
+            const chooseGradle = () => click(projectTypeButtons().find((button) => button.textContent!.includes(ProjectType.PLAIN_GRADLE))!);
+            const type = async (statement: string) => {
+                problem().editableInstructions()!.instructionChange.emit(statement);
+                await settle();
+            };
+            const askAi = async (prompt: string) => {
+                await click(byTestId('problem-ai-toggle')!);
+                problem().userPrompt.set(prompt);
+                await settle();
+                await click(byTestId('problem-ai-submit')!);
+            };
+            let getTemplateFile: ReturnType<typeof vi.spyOn>;
+            let confirm: ReturnType<typeof vi.spyOn>;
 
-        for (const section of comp.formStatusSections()) {
-            expect(section.valid).toBe(true);
-        }
+            beforeEach(async () => {
+                vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_HYPERION);
+                vi.spyOn(programmingExerciseFeatureService, 'supportsProgrammingLanguage').mockImplementation((language) =>
+                    [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON].includes(language),
+                );
+                getTemplateFile = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language, projectType) => of(templateOf(language, projectType)));
+                confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+                // The sections read the active modules when they are created, which is together with the page.
+                fixture.destroy();
+                fixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+                comp = fixture.componentInstance;
+                await setUp('new', validExercise(), false, { courseId }, (language) =>
+                    language === ProgrammingLanguage.JAVA
+                        ? Object.assign(getProgrammingLanguageFeature(language), { projectTypes: [ProjectType.PLAIN_MAVEN, ProjectType.PLAIN_GRADLE] })
+                        : getProgrammingLanguageFeature(language),
+                );
+            });
 
-        exerciseInfoComponent.formValid = false;
-        (exerciseInfoComponent.formValidChanges as Subject<boolean>).next(false);
+            it('loads the template once when the exercise is created', () => {
+                expect(comp.programmingExercise.problemStatement).toBe(javaTemplate);
+                expect(getTemplateFile).toHaveBeenCalledOnce();
+            });
 
-        expect(comp.formStatusSections()[0].valid).toBe(false);
+            it('follows without a question while the statement is the template', async () => {
+                await chooseGradle();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE));
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+                expect(confirm).not.toHaveBeenCalled();
+            });
 
-        (exerciseLanguageComponent.formValidChanges as Subject<boolean>).next(false);
-        (exerciseGradingComponent.formValidChanges as Subject<boolean>).next(false);
-        (exerciseDifficultyComponent.teamConfigComponent!.formValidChanges as Subject<boolean>).next(false);
+            it('follows without a question when an edit was undone or the statement is empty', async () => {
+                await type('Own text');
+                await type(javaTemplate + '\n');
+                await chooseGradle();
+                await type('');
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+                expect(confirm).not.toHaveBeenCalled();
+            });
 
-        expect(calculateFormValidSectionsSpy).toHaveBeenCalledTimes(5);
+            it('keeps a just-pasted statement and the language when the question is refused', async () => {
+                editor().setText('Own text');
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.unsavedChangesLanguageChange');
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+                expect(comp.programmingExercise.programmingLanguage).toBe(ProgrammingLanguage.JAVA);
+                expect(languageSelect().textContent).toContain('artemisApp.ProgrammingLanguage.JAVA');
+                expect(getTemplateFile).toHaveBeenCalledOnce();
 
-        comp.programmingExercise.allowOfflineIde = false;
-        comp.programmingExercise.allowOnlineEditor = false;
-        comp.programmingExercise.allowOnlineIde = false;
-        comp.calculateFormStatusSections();
-        expect(comp.formStatusSections()[1].valid).toBe(false);
-        comp.programmingExercise.allowOnlineEditor = true;
-        comp.calculateFormStatusSections();
-        expect(comp.formStatusSections()[1].valid).toBe(true);
+                // A second attempt asks again, and accepting it replaces the statement.
+                confirm.mockReturnValue(true);
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledTimes(2);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+                expect(languageSelect().textContent).toContain('artemisApp.ProgrammingLanguage.PYTHON');
+            });
 
-        comp.ngOnDestroy();
+            it('keeps a just-pasted statement and the project type when the question is refused', async () => {
+                editor().setText('Own text');
+                await chooseGradle();
+                expect(confirm).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.unsavedChangesProjectTypeChange');
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+                expect(comp.programmingExercise.projectType).toBe(ProjectType.PLAIN_MAVEN);
+                expect(chosenProjectType()).toEqual([ProjectType.PLAIN_MAVEN]);
 
-        for (const subscription of comp.inputFieldSubscriptions) {
-            expect(subscription?.closed ?? true).toBe(true);
-        }
+                confirm.mockReturnValue(true);
+                await chooseGradle();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE));
+                expect(chosenProjectType()).toEqual([ProjectType.PLAIN_GRADLE]);
+            });
+
+            it.each([true, false])('waits for the new language template before creating the exercise (load succeeds: %s)', async (success) => {
+                comp.programmingExercise.releaseDate = dayjs().add(1, 'day');
+                await type('Java statement');
+                confirm.mockReturnValue(true);
+                const template = new Subject<string>();
+                getTemplateFile.mockReturnValue(template);
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                const http = TestBed.inject(HttpTestingController);
+                const setupUrl = 'api/programming/programming-exercises/setup';
+                expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+                saveButton().click();
+                comp.save();
+                http.expectNone(({ url }) => url === setupUrl);
+
+                if (success) {
+                    template.next('Python statement');
+                } else {
+                    template.error(new Error('Missing template'));
+                }
+                await settle();
+                expect(saveButton().getAttribute('aria-disabled')).toBe('false');
+                saveButton().click();
+                expect(http.expectOne(({ url }) => url === setupUrl).request.body).toMatchObject({
+                    programmingLanguage: ProgrammingLanguage.PYTHON,
+                    problemStatement: success ? 'Python statement' : '',
+                });
+            });
+
+            it('checks the length of a just-pasted statement before creating the exercise', () => {
+                comp.programmingExercise.releaseDate = dayjs().add(1, 'day');
+                const create = vi.spyOn(programmingExerciseService, 'automaticSetup').mockReturnValue(EMPTY);
+                const limit = MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH;
+                editor().setText('123456789\n'.repeat(limit / 10) + 'x');
+                saveButton().click();
+                expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: limit }));
+                expect(create).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
+
+            it('asks before a statement is lost that was typed because the template could not be loaded', async () => {
+                getTemplateFile.mockReturnValue(throwError(() => new Error('not found')));
+                await chooseGradle();
+                expect(comp.programmingExercise.problemStatement).toBe('');
+                await type('Own text');
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+            });
+
+            it('is locked while a draft is written, and asks before the draft is lost', async () => {
+                const response = new Subject<ProblemStatementGenerationResponse>();
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'generateProblemStatement').mockReturnValue(response as never);
+                expect(lockedReason()).toBeNull();
+                await askAi('A linked list');
+                expect(languageSelect().disabled).toBe(true);
+                expect(projectTypeButtons().every((button) => button.disabled)).toBe(true);
+                expect(lockedReason()).not.toBeNull();
+
+                comp.programmingExercise.shortName = 'later';
+                response.next({ draftProblemStatement: 'A draft' });
+                response.complete();
+                await settle();
+                expect(comp.programmingExercise.shortName).toBe('later');
+                expect(languageSelect().disabled).toBe(false);
+                expect(projectTypeButtons().some((button) => button.disabled)).toBe(false);
+                expect(lockedReason()).toBeNull();
+
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.problemStatement).toBe('A draft');
+            });
+
+            it('is possible again after the request was cancelled', async () => {
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'generateProblemStatement').mockReturnValue(new Subject() as never);
+                await askAi('A linked list');
+                await click(fixture.nativeElement.querySelector('#cancel-generation'));
+                expect(languageSelect().disabled).toBe(false);
+                expect(lockedReason()).toBeNull();
+            });
+
+            it('is locked during a refinement, and closes the suggestion only when the user agrees to lose it', async () => {
+                const response = new Subject<ProblemStatementRefinementResponse>();
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'refineProblemStatementGlobally').mockReturnValue(response as never);
+                await type('Own text');
+                await askAi('Shorter');
+                expect(languageSelect().disabled).toBe(true);
+                response.next({ refinedProblemStatement: 'Text' });
+                response.complete();
+                await settle();
+                expect(problem().showDiff()).toBe(true);
+
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(problem().showDiff()).toBe(true);
+
+                // The page renders without the editor until the response arrives, as with a real request.
+                const template = new Subject<string>();
+                getTemplateFile.mockReturnValue(template);
+                confirm.mockReturnValue(true);
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                template.next(templateOf(ProgrammingLanguage.PYTHON));
+                await settle();
+                expect(problem().showDiff()).toBe(false);
+                expect(byTestId('done-reviewing')).toBeNull();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+            });
+
+            it('is locked while a fix from the checklist is written, and asks before its suggestion is lost', async () => {
+                const response = new Subject<ChecklistActionResponse>();
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'applyChecklistAction').mockReturnValue(response as never);
+                const checklist = fixture.debugElement.query(By.directive(ChecklistPanelComponent)).componentInstance as ChecklistPanelComponent;
+                checklist.fixQualityIssue({ category: 'CLARITY', severity: 'HIGH', description: 'Unclear' }, 0);
+                await settle();
+                expect(languageSelect().disabled).toBe(true);
+                expect(projectTypeButtons().every((button) => button.disabled)).toBe(true);
+                expect(lockedReason()).not.toBeNull();
+
+                response.next({ applied: true, updatedProblemStatement: 'Fixed statement' });
+                response.complete();
+                await settle();
+                expect(languageSelect().disabled).toBe(false);
+                expect(lockedReason()).toBeNull();
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.programmingLanguage).toBe(ProgrammingLanguage.JAVA);
+            });
+
+            it('asks only once when the user changes the choice again before the template arrives', async () => {
+                problem().showDiff.set(true);
+                await type('Own text');
+                confirm.mockReturnValue(true);
+                getTemplateFile.mockReturnValue(new Subject<string>());
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                await chooseLanguage(ProgrammingLanguage.JAVA);
+                await chooseGradle();
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.projectType).toBe(ProjectType.PLAIN_GRADLE);
+            });
+
+            it('asks while a suggestion for the untouched template is open', async () => {
+                problem().showDiff.set(true);
+                await settle();
+                await chooseGradle();
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(problem().showDiff()).toBe(true);
+            });
+        });
+
+        it('has no Build section in the simple mode for Java', async () => {
+            expect(await sectionTitles({ language: ProgrammingLanguage.JAVA, simple: true })).not.toContain(formSectionKey('build'));
+            expect(section('build')!.hidden).toBe(true);
+        });
+
+        it('has a Build section in the simple mode for Haskell', async () => {
+            expect(await sectionTitles({ language: ProgrammingLanguage.HASKELL, simple: true })).toContain(formSectionKey('build'));
+            expect(section('build')!.hidden).toBe(false);
+            expect(fixture.nativeElement.querySelector('#field_checkoutSolutionRepository')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="repositories-fold"]')).toBeNull();
+        });
+
+        it('has a Build section only for the options in the advanced mode of an exam exercise', async () => {
+            await setUp('new', validExercise());
+            comp.isExamMode.set(true);
+            await update();
+            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('build'));
+            expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).toBeNull();
+            expect(fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled')).not.toBeNull();
+        });
+
+        it('keeps a running sandbox change mounted in the simple mode', async () => {
+            const exercise = validExercise();
+            exercise.id = 42;
+            await setUp('edit', exercise);
+            comp.sandboxCardAvailable.set(true);
+            await fixture.whenStable();
+            const card = fixture.nativeElement.querySelector('jhi-sandbox-configuration-card');
+            expect(card).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(false);
+            comp.selectMode(true);
+            await fixture.whenStable();
+            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(true);
+            expect(section('build')!.hidden).toBe(true);
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-configuration-card')).toBe(card);
+        });
+
+        // The language section changes the exercise and its config in place, which the inputs of the Build section do not signal.
+        it('shows the build options of the language that is chosen in another section', async () => {
+            await setUp('new', validExercise());
+            const buildConfig = comp.programmingExercise.buildConfig!;
+            buildConfig.assignmentCheckoutPath = 'custom';
+            const analysis = () => fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled') as HTMLInputElement | null;
+            analysis()!.click();
+            await update();
+            expect(comp.programmingExercise.staticCodeAnalysisEnabled).toBe(true);
+            comp.getProgrammingExerciseCreationConfig().onProjectTypeChange(ProjectType.PLAIN_GRADLE);
+            await update();
+            expect(analysis()!.checked).toBe(false);
+            comp.getProgrammingExerciseCreationConfig().onProgrammingLanguageChange(ProgrammingLanguage.HASKELL);
+            await update();
+            expect(analysis()).toBeNull();
+            expect(fixture.nativeElement.querySelector('#field_checkoutSolutionRepository').checked).toBe(true);
+            expect(comp.programmingExercise.buildConfig!.assignmentCheckoutPath).toBeUndefined();
+        });
+
+        const openWithTheia = async (images: () => Record<string, string>) => {
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockImplementation(() => of(images()));
+            await setUp('new', validExercise());
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await update();
+        };
+        const changeLanguage = async (language: ProgrammingLanguage) => {
+            comp.getProgrammingExerciseCreationConfig().onProgrammingLanguageChange(language);
+            await update();
+        };
+
+        it('loads the image of the new language while the section is hidden', async () => {
+            let images: Record<string, string> = { 'Java 17': 'java-17' };
+            await openWithTheia(() => images);
+            expect(comp.programmingExercise.buildConfig!.theiaImage).toBe('java-17');
+            comp.selectMode(true);
+            await update();
+            expect(section('participation')!.hidden).toBe(true);
+            images = { 'Python 3': 'python-3' };
+            await changeLanguage(ProgrammingLanguage.PYTHON);
+            expect(comp.programmingExercise.buildConfig!.theiaImage).toBe('python-3');
+        });
+
+        const participationInNavigation = () => comp.getFormSections().find(({ title }) => title === formSectionKey('participation'));
+
+        it('shows the online IDE in the simple mode when the new language has no image', async () => {
+            let images: Record<string, string> = { 'Java 17': 'java-17' };
+            await openWithTheia(() => images);
+            comp.selectMode(true);
+            await update();
+            expect(participationInNavigation()).toBeUndefined();
+            images = {};
+            await changeLanguage(ProgrammingLanguage.HASKELL);
+            expect(participationInNavigation()?.valid).toBe(false);
+            expect(section('participation')!.hidden).toBe(false);
+            expect(fixture.nativeElement.querySelector('jhi-programming-exercise-theia').hidden).toBe(false);
+
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await update();
+            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(participationInNavigation()?.valid).toBe(true);
+            expect(section('participation')!.hidden).toBe(false);
+            comp.selectMode(false);
+            comp.selectMode(true);
+            await update();
+            expect(participationInNavigation()).toBeUndefined();
+            expect(section('participation')!.hidden).toBe(true);
+        });
+
+        it.each([true, false])('shows the online IDE of an existing exercise in the simple mode when its images cannot be loaded (Theia available: %s)', async (available) => {
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => available && feature === MODULE_FEATURE_THEIA);
+            const images = new Subject<Record<string, string>>();
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockReturnValue(images);
+            const exercise = Object.assign(validExercise(), { id: 42, allowOnlineIde: true });
+            exercise.buildConfig!.theiaImage = 'java-17';
+            await setUp('edit', exercise, true);
+            expect(participationInNavigation()).toBeUndefined();
+            images.error(new Error('not available'));
+            await fixture.whenStable();
+            expect(participationInNavigation()?.valid).toBe(false);
+            expect(section('participation')!.hidden).toBe(false);
+            const checkbox = fixture.nativeElement.querySelector('#field_allowOnlineIde') as HTMLInputElement;
+            checkbox.click();
+            await update();
+            expect(comp.getInvalidReasons()).toEqual([]);
+            // The click can be undone, and the section that stays has something to show.
+            expect(section('participation')!.hidden).toBe(false);
+            expect(section('participation')!.querySelector('#field_allowOnlineIde')).toBe(checkbox);
+            checkbox.click();
+            await update();
+            expect(comp.programmingExercise.allowOnlineIde).toBe(true);
+        });
+
+        it('does not show the online IDE in the simple mode while the images of the new language are loading', async () => {
+            await openWithTheia(() => ({ 'Java 17': 'java-17' }));
+            comp.selectMode(true);
+            const images = new Subject<Record<string, string>>();
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockReturnValue(images);
+            await changeLanguage(ProgrammingLanguage.PYTHON);
+            expect(comp.validOnlineIdeSelection()).toBe(false);
+            expect(section('participation')!.hidden).toBe(true);
+            images.next({ 'Python 3': 'python-3' });
+            images.complete();
+            await fixture.whenStable();
+            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(section('participation')!.hidden).toBe(true);
+        });
+
+        it('does not keep the image of the previous language while the online IDE is switched off', async () => {
+            await openWithTheia(() => ({ 'Java 17': 'java-17' }));
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await changeLanguage(ProgrammingLanguage.PYTHON);
+            expect(comp.programmingExercise.buildConfig!.theiaImage).toBeUndefined();
+        });
+
+        it('follows an image that arrives after the online IDE was allowed', async () => {
+            const images = new Subject<Record<string, string>>();
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockReturnValue(images);
+            await setUp('new', validExercise());
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await fixture.whenStable();
+            expect(footer.invalidReasons()).toEqual([reasonWithField('artemisApp.programmingExercise.theiaImage.alert')]);
+            images.next({ 'Java 17': 'java-17' });
+            images.complete();
+            await fixture.whenStable();
+            expect(footer.invalidReasons()).toEqual([]);
+        });
+
+        it('shows the section in the simple mode when no way to work is allowed', async () => {
+            const exercise = Object.assign(validExercise(), { id: 42, allowOfflineIde: false, allowOnlineEditor: false, allowOnlineIde: false });
+            await setUp('edit', exercise, true);
+            expect(comp.isSimpleMode()).toBe(true);
+            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('participation'));
+            expect(section('participation')!.hidden).toBe(false);
+        });
+
+        it('keeps the short name in the General section and the repositories in the Build section', async () => {
+            await setUp('new', validExercise());
+            expect(section('general')!.querySelector('#field_shortName')).not.toBeNull();
+            expect(section('general')!.querySelector('jhi-programming-exercise-repository-and-build-plan-details')).toBeNull();
+            expect(section('build')!.querySelector('[data-testid="repositories-fold"] jhi-programming-exercise-repository-and-build-plan-details')).not.toBeNull();
+        });
+
+        it('shows the repositories in the simple mode while a checkout path blocks saving', async () => {
+            await setUp('new', validExercise());
+            comp.programmingExercise.buildConfig!.assignmentCheckoutPath = '/invalid/';
+            comp.selectMode(true);
+            await update();
+            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('build'));
+            expect(fixture.nativeElement.querySelector('[data-testid="repositories-fold"] [aria-expanded]').getAttribute('aria-expanded')).toBe('true');
+        });
+
+        it('marks exactly the sections that block saving', async () => {
+            await setUp('new', validExercise());
+            expect(comp.getProblems()).toEqual([]);
+            comp.programmingExercise.maxPoints = undefined;
+            comp.programmingExercise.packageName = '';
+            expect(invalidSections()).toEqual([formSectionKey('language'), formSectionKey('grading')]);
+        });
+
+        it('does not mark a section when an imported Python exercise can be saved', async () => {
+            await setUp('import', validExercise(ProgrammingLanguage.PYTHON));
+            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(comp.getFormSections()).toHaveLength(7);
+            expect(comp.getFormSections().every((section) => section.valid)).toBe(true);
+        });
+
+        it('orders the sections as agreed', async () => {
+            await setUp('new', validExercise());
+            const headings = Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section h3')) as HTMLElement[];
+            // The comprehension check needs an existing exercise.
+            const expected = PROGRAMMING_FORM_SECTIONS.filter((section) => section !== 'comprehension').map(formSectionKey);
+            expect(comp.getFormSections().map(({ title }) => title)).toEqual(expected);
+            expect(headings.map(({ id }) => id)).toEqual(expected);
+        });
+
+        it('keeps a running draft and an open suggestion when the mode changes', async () => {
+            await setUp('new', validExercise());
+            const problem = comp.exerciseProblemComponent()!;
+            problem.userPrompt.set('A linked list');
+            problem.isGeneratingOrRefining.set(true);
+            problem.showDiff.set(true);
+            for (const simple of [true, false]) {
+                comp.selectMode(simple);
+                await update();
+                expect(comp.exerciseProblemComponent()).toBe(problem);
+                expect(problem.userPrompt()).toBe('A linked list');
+                expect(problem.isGeneratingOrRefining()).toBe(true);
+                expect(problem.showDiff()).toBe(true);
+            }
+        });
+
+        const makeEverySettingInvalid = () => {
+            const exercise = comp.programmingExercise;
+            exercise.title = undefined;
+            exercise.channelName = '';
+            exercise.shortName = undefined;
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.teamAssignmentConfig = { minTeamSize: 0, maxTeamSize: 100 } as TeamAssignmentConfig;
+            exercise.allowOfflineIde = false;
+            exercise.allowOnlineEditor = false;
+            exercise.allowOnlineIde = true;
+            exercise.packageName = undefined;
+            exercise.buildConfig!.assignmentCheckoutPath = 'same';
+            exercise.buildConfig!.testCheckoutPath = 'same';
+            const repository = exercise.auxiliaryRepositories?.[0] ?? new AuxiliaryRepository();
+            repository.name = 'valid';
+            repository.checkoutDirectory = '/invalid/';
+            exercise.auxiliaryRepositories = [repository];
+            comp.auxiliaryRepositoriesValid.set(false);
+            exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: dayjs('2026-10-02'), end: dayjs('2026-10-01') } };
+            exercise.buildConfig!.timeoutSeconds = -1;
+            exercise.problemStatement = 'a'.repeat(MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH + 1);
+            exercise.maxPoints = undefined;
+            exercise.bonusPoints = undefined;
+            exercise.staticCodeAnalysisEnabled = true;
+            exercise.maxStaticCodeAnalysisPenalty = -1;
+            exercise.submissionPolicy = { type: SubmissionPolicyType.SUBMISSION_PENALTY, submissionLimit: 0, exceedingPenalty: 0 } as SubmissionPenaltyPolicy;
+            comp.timelineStatus.set({ valid: false, empty: false, invalidItems: [invalidDueDate] });
+            comp.exercisePlagiarismComponent()!.form.controls.continuousPlagiarismControlEnabled.setValue(true);
+            comp.exercisePlagiarismComponent()!.form.controls.similarityThreshold.setValue(-1);
+        };
+
+        it('lists the problems in the order of the page, each with its section, setting and field', async () => {
+            await setUp('new', validExercise());
+            makeEverySettingInvalid();
+            expect(comp.getProblems().map(({ section, setting, reason }) => [section, setting, reason.field?.labelKey, reason.field?.elementId])).toEqual([
+                ['general', ProgrammingExerciseInputField.TITLE, 'artemisApp.lecture.title', 'field_title'],
+                ['general', ProgrammingExerciseInputField.SHORT_NAME, 'artemisApp.exercise.shortName', 'field_shortName'],
+                ['general', ProgrammingExerciseInputField.CHANNEL_NAME, 'artemisApp.lecture.channelName', 'field_channel_name'],
+                ['problem', ProgrammingExerciseInputField.PROBLEM_STATEMENT, 'artemisApp.programmingExercise.problemStatement.title', 'field_problemStatement'],
+                ['language', ProgrammingExerciseInputField.PACKAGE_NAME, 'artemisApp.programmingExercise.packageName', 'field_packageName'],
+                [
+                    'build',
+                    ProgrammingExerciseInputField.EDIT_REPOSITORIES_CHECKOUT_PATH,
+                    'artemisApp.programmingExercise.checkoutPath.assignment',
+                    'field_assignmentRepositoryCheckoutPath',
+                ],
+                [
+                    'build',
+                    ProgrammingExerciseInputField.ADD_AUXILIARY_REPOSITORY,
+                    'artemisApp.programmingExercise.auxiliaryRepository.checkoutDirectory',
+                    'auxiliary-repository-0-directory',
+                ],
+                ['build', ProgrammingExerciseInputField.BUILD_TIME_WINDOW, 'artemisApp.programmingExercise.buildTimeWindow.end', 'build-time-window-end'],
+                ['build', ProgrammingExerciseInputField.TIMEOUT, 'artemisApp.programmingExercise.timeout.title', 'field_timeout'],
+                ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_minTeamSize'],
+                ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_maxTeamSize'],
+                ['participation', ProgrammingExerciseInputField.ALLOW_OFFLINE_IDE, 'artemisApp.programmingExercise.allowOfflineIde.title', 'field_allowOfflineIde'],
+                ['participation', ProgrammingExerciseInputField.ALLOW_ONLINE_IDE, 'artemisApp.programmingExercise.theiaImage.title', 'field_theiaImage'],
+                ['schedule', ProgrammingExerciseInputField.TIMELINE, 'artemisApp.exercise.dueDate', 'datepicker-2'],
+                ['grading', ProgrammingExerciseInputField.POINTS, 'artemisApp.exercise.points', 'field_points'],
+                ['grading', ProgrammingExerciseInputField.BONUS_POINTS, 'artemisApp.exercise.bonusPoints', 'field_bonusPoints'],
+                [
+                    'grading',
+                    ProgrammingExerciseInputField.MAX_STATIC_CODE_ANALYSIS_PENALTY,
+                    'artemisApp.programmingExercise.maxStaticCodeAnalysisPenalty.title',
+                    'field_maxPenalty',
+                ],
+                ['grading', ProgrammingExerciseInputField.SUBMISSION_POLICY, 'artemisApp.programmingExercise.submissionPolicy.submissionLimitTitle', 'field_submissionLimit'],
+                [
+                    'grading',
+                    ProgrammingExerciseInputField.SUBMISSION_POLICY,
+                    'artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldTitle',
+                    'field_submissionLimitExceededPenalty',
+                ],
+                ['grading', ProgrammingExerciseInputField.PLAGIARISM_CONTROL, 'artemisApp.plagiarism.similarityThreshold', 'plagiarism-similarity-threshold'],
+            ]);
+            expect(comp.getInvalidReasons()).toEqual(comp.getProblems().map((problem) => problem.reason));
+            expect(comp.getFormSections().every((section) => !section.valid)).toBe(true);
+        });
+
+        it('lists the problems of a section in the order of its fields', async () => {
+            await setUp('new', validExercise());
+            makeEverySettingInvalid();
+            const ids = comp
+                .getInvalidReasons()
+                .map((reason) => fixture.nativeElement.querySelector(`#${reason.field!.elementId}`) as HTMLElement | null)
+                .filter((element) => !!element);
+            expect(ids.length).toBeGreaterThan(5);
+            const inDocumentOrder = ids.slice().sort((first, second) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+            expect(ids.map((element) => element.id)).toEqual(inDocumentOrder.map((element) => element.id));
+        });
+
+        it('names the field of every problem except the grading fallback', async () => {
+            await setUp('new', validExercise());
+            makeEverySettingInvalid();
+            expect(
+                comp
+                    .getProblems()
+                    .filter((problem) => !problem.reason.field)
+                    .map((problem) => problem.reason.translateKey),
+            ).toEqual([]);
+        });
+
+        it('names inputs that are in the page and can take the focus', async () => {
+            const exercise = validExercise();
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.teamAssignmentConfig = { minTeamSize: 1, maxTeamSize: 5 } as TeamAssignmentConfig;
+            exercise.submissionPolicy = { type: SubmissionPolicyType.SUBMISSION_PENALTY, submissionLimit: 5, exceedingPenalty: 1 } as SubmissionPenaltyPolicy;
+            const repository = new AuxiliaryRepository();
+            repository.name = 'valid';
+            exercise.auxiliaryRepositories = [repository];
+            await setUp('new', exercise);
+            comp.programmingExercise.staticCodeAnalysisEnabled = true;
+            await update();
+            makeEverySettingInvalid();
+            // Only a click in the section itself changes the online IDE in place.
+            fixture.debugElement.query(By.directive(ProgrammingExerciseParticipationComponent)).injector.get(ChangeDetectorRef).markForCheck();
+            document.body.appendChild(fixture.nativeElement);
+            await update();
+            // jsdom does not scroll
+            fixture.nativeElement.querySelector('.page-scroll-layout__content').scrollTo = vi.fn();
+            const notInThePage: string[] = [];
+            for (const { field } of comp.getInvalidReasons()) {
+                if (scrollToFormField(field!.elementId)) {
+                    await vi.waitFor(() => expect(document.activeElement?.id).toBe(field!.elementId));
+                } else {
+                    notInThePage.push(field!.elementId);
+                }
+            }
+            // The checkout paths are only edited after a click and the timeout on another page. There the footer leads to the section.
+            expect(notInThePage).toEqual(['field_assignmentRepositoryCheckoutPath', 'field_timeout']);
+        });
+
+        it('names the app name of a Swift app and the picker with text that is not a date', async () => {
+            await setUp('new', validExercise());
+            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.SWIFT;
+            comp.programmingExercise.projectType = ProjectType.XCODE;
+            comp.programmingExercise.packageName = '';
+            comp.buildTimeWindowComponent()!.isEndTextValid.set(false);
+            expect(comp.getInvalidReasons().map((reason) => reason.field)).toEqual([
+                { labelKey: 'artemisApp.programmingExercise.appName', elementId: 'field_appName' },
+                { labelKey: 'artemisApp.programmingExercise.buildTimeWindow.end', elementId: 'build-time-window-end' },
+            ]);
+        });
+
+        it('names the first auxiliary repository that has to be corrected', async () => {
+            await setUp('new', validExercise());
+            const repositories = ['first', 'second', 'second'].map((name) => {
+                const repository = new AuxiliaryRepository();
+                repository.name = name;
+                return repository;
+            });
+            comp.programmingExercise.auxiliaryRepositories = repositories;
+            comp.auxiliaryRepositoriesValid.set(false);
+            const field = () => comp.getProblems()[0].reason.field;
+            expect(field()).toEqual({ labelKey: 'artemisApp.programmingExercise.auxiliaryRepository.repositoryName', elementId: 'auxiliary-repository-1-name' });
+            repositories[1].name = 'third';
+            repositories[0].checkoutDirectory = repositories[2].checkoutDirectory = 'data';
+            expect(field()).toEqual({ labelKey: 'artemisApp.programmingExercise.auxiliaryRepository.checkoutDirectory', elementId: 'auxiliary-repository-0-directory' });
+        });
+
+        it('returns the same arrays while nothing changed', async () => {
+            await setUp('new', validExercise());
+            comp.programmingExercise.title = undefined;
+            const sections = comp.getFormSections();
+            const reasons = comp.getInvalidReasons();
+            expect(comp.getFormSections()).toBe(sections);
+            expect(comp.getInvalidReasons()).toBe(reasons);
+            comp.programmingExercise.title = 'Valid title';
+            expect(comp.getFormSections()).not.toBe(sections);
+            expect(comp.getInvalidReasons()).toEqual([]);
+        });
+
+        it.each(['new', 'edit'] as const)('shows only the settings of the simple mode while nothing is wrong (%s)', async (path) => {
+            await setUp(path, Object.assign(validExercise(), { id: path === 'edit' ? 42 : undefined }), true);
+            expect(comp.getProblems()).toEqual([]);
+            expect(comp.isEditFieldDisplayedRecord()).toEqual(IS_DISPLAYED_IN_SIMPLE_MODE);
+        });
+
+        it('hides the maximum penalty in the simple mode without blocking the form', async () => {
+            await setUp('edit', Object.assign(validExercise(), { id: 42, staticCodeAnalysisEnabled: true, maxStaticCodeAnalysisPenalty: 20 }), true);
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBeNull();
+            expect(comp.getProblems()).toEqual([]);
+            expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(false);
+            comp.selectMode(false);
+            await update();
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).not.toBeNull();
+            comp.selectMode(true);
+            await update();
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBeNull();
+            expect(comp.getProblems()).toEqual([]);
+        });
+
+        it('shows an invalid maximum penalty in the simple mode', async () => {
+            await setUp('edit', Object.assign(validExercise(), { id: 42, staticCodeAnalysisEnabled: true, maxStaticCodeAnalysisPenalty: -1 }), true);
+            const maxPenalty = fixture.nativeElement.querySelector('#field_maxPenalty') as HTMLInputElement;
+            expect(maxPenalty).not.toBeNull();
+            maxPenalty.value = '20';
+            maxPenalty.dispatchEvent(new Event('input'));
+            await update();
+            expect(comp.getProblems()).toEqual([]);
+            expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBe(maxPenalty);
+        });
+
+        it('keeps an invalid setting visible after switching to the simple mode', async () => {
+            await setUp('new', validExercise());
+            comp.programmingExercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy;
+            comp.selectMode(true);
+            expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(true);
+            comp.selectMode(false);
+            comp.programmingExercise.submissionPolicy!.submissionLimit = 5;
+            comp.selectMode(true);
+            expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(false);
+        });
+
+        it('shows the Participation section in the simple mode while its IDE selection is invalid', async () => {
+            await setUp('new', validExercise());
+            comp.programmingExercise.allowOfflineIde = false;
+            comp.selectMode(true);
+            await update();
+            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'problem', 'language', 'participation', 'schedule', 'grading'].map(formSectionKey));
+            expect(fixture.nativeElement.querySelector('#field_allowOfflineIde')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('#field_allowBranching')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('jhi-programming-exercise-difficulty')).toHaveLength(1);
+        });
+
+        it('shows a hidden setting that blocks saving when the exercise is opened in the simple mode', async () => {
+            const exercise = validExercise();
+            exercise.id = 42;
+            exercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy;
+            await setUp('edit', exercise, true);
+            expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(true);
+            expect(comp.isEditFieldDisplayedRecord().allowBranching).toBe(false);
+        });
+
+        it('does not show the short name of a new exercise in the simple mode, because it follows the title', async () => {
+            await setUp('new', new ProgrammingExercise(formCourse, undefined), true);
+            expect(comp.getProblems().map((problem) => problem.setting)).not.toContain(ProgrammingExerciseInputField.SHORT_NAME);
+            expect(comp.isEditFieldDisplayedRecord().shortName).toBe(false);
+            comp.selectMode(false);
+            comp.selectMode(true);
+            expect(comp.isEditFieldDisplayedRecord().shortName).toBe(false);
+        });
+
+        it('shows the short name of a new exercise in the simple mode when the title does not yield one', async () => {
+            const exercise = validExercise();
+            exercise.title = '日本語の課題';
+            exercise.shortName = undefined;
+            await setUp('new', exercise, true);
+            const shortName = () => fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement | null;
+            expect(comp.getInvalidReasons().map((reason) => reason.field?.elementId)).toEqual(['field_shortName']);
+            expect(shortName()).not.toBeNull();
+            shortName()!.value = 'abcd';
+            shortName()!.dispatchEvent(new Event('input'));
+            await update();
+            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(shortName()!.value).toBe('abcd');
+        });
+
+        it.each([true, false])('removes custom checkout paths when the checkout of the solution is toggled (simple: %s)', async (simple) => {
+            await setUp('new', validExercise(ProgrammingLanguage.HASKELL), simple);
+            const buildConfig = comp.programmingExercise.buildConfig!;
+            buildConfig.assignmentCheckoutPath = 'custom';
+            buildConfig.testCheckoutPath = 'tests';
+            buildConfig.solutionCheckoutPath = 'solution';
+            fixture.nativeElement.querySelector('#field_checkoutSolutionRepository').click();
+            await update();
+            expect(comp.programmingExercise.buildConfig).toMatchObject({ assignmentCheckoutPath: undefined, testCheckoutPath: undefined, solutionCheckoutPath: undefined });
+        });
+
+        it('still blocks a grading entry that no named check reports', async () => {
+            await setUp('new', validExercise());
+            internals(comp).exerciseGradingComponent = signal({
+                formValid: false,
+                plagiarismComponent: signal(undefined),
+            } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
+            expect(comp.getProblems()).toEqual([expect.objectContaining({ section: 'grading' })]);
+        });
+
+        it('reports an invalid team size', async () => {
+            await setUp('new', validExercise());
+            comp.programmingExercise.mode = ExerciseMode.TEAM;
+            comp.programmingExercise.teamAssignmentConfig = { minTeamSize: 5, maxTeamSize: 2 } as TeamAssignmentConfig;
+            expect(comp.getProblems().map((problem) => problem.section)).toContain('participation');
+        });
+
+        const timeline = () => fixture.debugElement.query(By.directive(ProgrammingExerciseTimelineComponent));
+
+        it('marks the schedule section while the timeline reports an invalid or empty date', async () => {
+            await setUp('new', validExercise());
+            const statusOf = (key: string) => comp.getFormSections().find(({ title }) => title === formSectionKey(key));
+            timeline().componentInstance.timelineStatus.emit({ valid: true, empty: true, invalidItems: [] });
+            expect(statusOf('schedule')).toEqual({ title: formSectionKey('schedule'), valid: true, empty: true });
+            timeline().componentInstance.timelineStatus.emit({ valid: false, empty: false, invalidItems: [invalidDueDate] });
+            expect(statusOf('schedule')).toEqual({ title: formSectionKey('schedule'), valid: false, empty: false });
+            expect(statusOf('grading')).toEqual({ title: formSectionKey('grading'), valid: true, empty: undefined });
+        });
+
+        describe('hidden date for running the tests again', () => {
+            const dueDate = dayjs().add(1, 'week');
+            const runTestsDate = dueDate.add(1, 'day');
+            const newerDate = dueDate.add(3, 'days');
+            let receive: (changes: Partial<ProgrammingExercise>) => Promise<void>;
+
+            beforeEach(async () => {
+                const initialize = vi.spyOn(TestBed.inject(ExerciseMetadataSyncService), 'initialize');
+                const exercise = Object.assign(validExercise(), { id: 42, dueDate, buildAndTestStudentSubmissionsAfterDueDate: runTestsDate });
+                await setUp('edit', exercise, true);
+                receive = async (changes) => {
+                    initialize.mock.calls[0][0].setCurrentExercise!({ ...comp.programmingExercise, ...changes } as ProgrammingExercise);
+                    await fixture.whenStable();
+                };
+                await changeDueDate(undefined);
+            });
+
+            const changeDueDate = async (date?: dayjs.Dayjs) => {
+                timeline().componentInstance.dueDate.set(date);
+                await update();
+            };
+
+            it('returns with the next due date', async () => {
+                expect(comp.getProblems()).toEqual([]);
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(runTestsDate);
+            });
+
+            it('does not replace a newer date of another editor', async () => {
+                await receive({ dueDate, buildAndTestStudentSubmissionsAfterDueDate: newerDate });
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(newerDate);
+                await changeDueDate(undefined);
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(newerDate);
+            });
+
+            it('does not return after another editor removed it', async () => {
+                await receive({ buildAndTestStudentSubmissionsAfterDueDate: undefined });
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toBeUndefined();
+                expect(comp.getProblems()).toEqual([]);
+            });
+
+            it('is not saved without a due date and is still there when saving fails', async () => {
+                comp.save();
+                const request = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: 'api/programming/programming-exercises' });
+                expect(request.request.body.dueDate).toBeUndefined();
+                expect(request.request.body.buildAndTestStudentSubmissionsAfterDueDate).toBeUndefined();
+                request.flush('failed', { status: 500, statusText: 'Server error' });
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(runTestsDate);
+            });
+        });
+
+        describe('settings that are sent on save', () => {
+            const resourceUrl = 'api/programming/programming-exercises';
+            const javaTypes = [ProjectType.PLAIN_GRADLE, ProjectType.GRADLE_GRADLE, ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN];
+            const allJavaTypes = (language: ProgrammingLanguage) =>
+                language === ProgrammingLanguage.JAVA
+                    ? Object.assign(getProgrammingLanguageFeature(language), { projectTypes: javaTypes })
+                    : getProgrammingLanguageFeature(language);
+            const open = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise, simple = false) => {
+                vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
+                await setUp(path, exercise, simple, { courseId }, allJavaTypes);
+                // An import starts without dates. Without a release date a dialog asks before the exercise is saved.
+                comp.programmingExercise.releaseDate = dayjs();
+                await update();
+            };
+            const savedExercise = (values: Partial<ProgrammingExercise>, language = ProgrammingLanguage.JAVA) => Object.assign(validExercise(language), { id: 42 }, values);
+            const newExercise = (values: Partial<ProgrammingExercise> = {}, language = ProgrammingLanguage.JAVA) => Object.assign(validExercise(language), values);
+            const sent = () => {
+                comp.save();
+                const request = TestBed.inject(HttpTestingController).expectOne(({ url }) =>
+                    [resourceUrl, `${resourceUrl}/setup`, `${resourceUrl}/import?sourceExerciseId=42`].includes(url),
+                );
+                return request.request.body;
+            };
+            const switchModes = async () => {
+                const simple = comp.isSimpleMode();
+                comp.selectMode(!simple);
+                await update();
+                comp.selectMode(simple);
+                await update();
+            };
+            const withCheckout = (checkoutSolutionRepository: boolean) => {
+                const buildConfig = new ProgrammingExerciseBuildConfig();
+                buildConfig.checkoutSolutionRepository = checkoutSolutionRepository;
+                return { buildConfig };
+            };
+
+            it.each([
+                ['edit', true, false],
+                ['edit', false, false],
+                ['edit', false, true],
+                ['import', false, false],
+                ['import', false, true],
+            ] as const)('keeps the saved checkout of the solution (%s, simple: %s, checkout: %s)', async (path, simple, checkout) => {
+                await open(path, savedExercise(withCheckout(checkout), ProgrammingLanguage.HASKELL), simple);
+                await switchModes();
+                expect(sent().buildConfig.checkoutSolutionRepository).toBe(checkout);
+            });
+
+            it.each([true, false])('checks out the solution of a new Haskell exercise by default (simple: %s)', async (simple) => {
+                await open('new', newExercise({}, ProgrammingLanguage.HASKELL), simple);
+                await switchModes();
+                expect(sent().buildConfig.checkoutSolutionRepository).toBe(true);
+            });
+
+            it('checks out the solution when Haskell is chosen', async () => {
+                await open('new', newExercise());
+                expect(comp.programmingExercise.buildConfig!.checkoutSolutionRepository).toBe(false);
+                comp.getProgrammingExerciseCreationConfig().onProgrammingLanguageChange(ProgrammingLanguage.HASKELL);
+                await update();
+                expect(sent().buildConfig.checkoutSolutionRepository).toBe(true);
+            });
+
+            const dependency = () => fixture.nativeElement.querySelector('#field_with_dependencies') as HTMLInputElement;
+            const toggleDependency = async () => {
+                dependency().click();
+                await update();
+            };
+            const chosenType = () => fixture.nativeElement.querySelector('#field_projectType button[aria-pressed="true"]')?.textContent?.trim();
+
+            it.each([
+                [ProjectType.PLAIN_GRADLE, ProjectType.GRADLE_GRADLE],
+                [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
+            ])('changes the project type %s with the example dependency at once', async (plain, withDependency) => {
+                await open('new', newExercise({ projectType: plain }));
+                comp.programmingExercise.staticCodeAnalysisEnabled = true;
+                comp.programmingExercise.maxStaticCodeAnalysisPenalty = 20;
+                comp.programmingExercise.buildConfig!.sequentialTestRuns = true;
+                const chosen = chosenType();
+                expect(chosen).toContain(plain);
+
+                await toggleDependency();
+                expect(comp.programmingExercise.projectType).toBe(withDependency);
+                expect(chosenType()).toBe(chosen);
+                await toggleDependency();
+                expect(comp.programmingExercise.projectType).toBe(plain);
+                expect(chosenType()).toBe(chosen);
+
+                await toggleDependency();
+                expect(sent()).toMatchObject({
+                    projectType: withDependency,
+                    staticCodeAnalysisEnabled: true,
+                    maxStaticCodeAnalysisPenalty: 20,
+                    buildConfig: { sequentialTestRuns: true },
+                });
+            });
+
+            it.each([
+                [ProjectType.PLAIN_GRADLE, ProjectType.GRADLE_GRADLE],
+                [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
+            ])('keeps the example dependency of %s when the exercise is saved in the simple mode', async (plain, withDependency) => {
+                await open('new', newExercise({ projectType: plain }));
+                await toggleDependency();
+                comp.selectMode(true);
+                await update();
+                expect(comp.isSimpleMode()).toBe(true);
+                expect(sent().projectType).toBe(withDependency);
+            });
+
+            describe('assessment due date', () => {
+                const dueDate = dayjs().add(1, 'week');
+                const assessmentDueDate = dueDate.add(1, 'week');
+                const dates = { dueDate, assessmentDueDate, assessmentType: AssessmentType.SEMI_AUTOMATIC };
+                const exerciseFor = (path: 'new' | 'edit' | 'import') => (path === 'new' ? newExercise(dates) : savedExercise(dates));
+                const changeDueDate = async (date?: dayjs.Dayjs) => {
+                    timeline().componentInstance.dueDate.set(date);
+                    await update();
+                };
+                const openWithDates = async (path: 'new' | 'edit' | 'import', simple: boolean) => {
+                    await open(path, exerciseFor(path), simple);
+                    // An import starts without dates.
+                    if (path === 'import') {
+                        await changeDueDate(dueDate);
+                        timeline().componentInstance.assessmentType.set(AssessmentType.SEMI_AUTOMATIC);
+                        timeline().componentInstance.assessmentDueDate.set(assessmentDueDate);
+                        await update();
+                    }
+                };
+                const cases = [
+                    ['new', true],
+                    ['new', false],
+                    ['edit', true],
+                    ['edit', false],
+                    ['import', false],
+                ] as const;
+
+                it.each(cases)('returns with the next due date (%s, simple: %s)', async (path, simple) => {
+                    await openWithDates(path, simple);
+                    await changeDueDate(undefined);
+                    await switchModes();
+                    await changeDueDate(dueDate.add(1, 'day'));
+                    expect(sent().assessmentDueDate).toEqual(assessmentDueDate.toJSON());
+                });
+
+                it.each(cases)('is not saved without a due date and stays in the form (%s, simple: %s)', async (path, simple) => {
+                    await openWithDates(path, simple);
+                    await changeDueDate(undefined);
+                    await switchModes();
+                    expect(comp.getProblems()).toEqual([]);
+                    const body = sent();
+                    expect(body.dueDate).toBeUndefined();
+                    expect(body.assessmentDueDate).toBeUndefined();
+                    expect(comp.programmingExercise.assessmentDueDate).toEqual(assessmentDueDate);
+                });
+
+                it.each(cases)('is removed with the manual assessment (%s, simple: %s)', async (path, simple) => {
+                    await openWithDates(path, simple);
+                    fixture.nativeElement.querySelector('#manualAssessmentEnabled').click();
+                    await update();
+                    fixture.nativeElement.querySelector('#manualAssessmentEnabled').click();
+                    await update();
+                    expect(sent()).toMatchObject({ assessmentType: AssessmentType.SEMI_AUTOMATIC, assessmentDueDate: undefined });
+                });
+            });
+        });
+
+        describe('a title that is too short', () => {
+            const open = (path: 'new' | 'edit', title: string, simple: boolean) => {
+                const exercise = Object.assign(validExercise(), { title, releaseDate: dayjs() }, path === 'edit' ? { id: 42 } : { shortName: undefined });
+                return setUp(path, exercise, simple);
+            };
+            const reasons = () => comp.getInvalidReasons().map(({ translateKey, translateValues, field }) => [translateKey, translateValues, field?.elementId]);
+            const tooShort = ['artemisApp.exercise.form.title.minlength', { min: 3 }, 'field_title'];
+
+            it.each([
+                ['new', 'A'],
+                ['new', 'AB'],
+                ['edit', 'AB'],
+            ] as const)('is the only reason in the simple mode (%s, %s)', async (path, title) => {
+                await open(path, title, true);
+                expect(reasons()).toEqual([tooShort]);
+                expect(fixture.nativeElement.querySelector('#field_shortName')).toBeNull();
+            });
+
+            it('is the only reason in the simple mode while it is empty', async () => {
+                await open('new', '', true);
+                expect(reasons()).toEqual([['artemisApp.exercise.form.title.undefined', {}, 'field_title']]);
+                comp.selectMode(false);
+                await update();
+                expect(reasons().map(([, , elementId]) => elementId)).toEqual(['field_title', 'field_shortName']);
+            });
+
+            it('is reported next to the short name that the advanced mode shows', async () => {
+                await open('new', 'AB', false);
+                expect(reasons()).toEqual([tooShort, ['artemisApp.exercise.form.shortName.undefined', {}, 'field_shortName']]);
+                comp.programmingExercise.title = 'ABC';
+                await update();
+                expect(reasons()).toEqual([['artemisApp.exercise.form.shortName.undefined', {}, 'field_shortName']]);
+            });
+        });
+
+        it('starts a new exam exercise with automatic assessment', async () => {
+            await setUpExam('new', validExercise());
+            expect(comp.programmingExercise.assessmentType).toBe(AssessmentType.AUTOMATIC);
+            expect(section('schedule')).toBeUndefined();
+            expect(comp.getFormSections().map(({ title }) => title)).not.toContain(formSectionKey('schedule'));
+            expect(section('grading')!.querySelector('#manualAssessmentEnabled')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-fold"]')).toBeNull();
+        });
+
+        it('offers the test case visibility and the complaints for an import into an exam', async () => {
+            await setUpExam('import', Object.assign(validExercise(), { id: 42, assessmentType: AssessmentType.AUTOMATIC }));
+            expect(comp.isExamMode()).toBe(true);
+            const complaints = section('grading')!.querySelector<HTMLInputElement>('#allowComplaintsForAutomaticAssessment')!;
+            expect(complaints.disabled).toBe(false);
+            complaints.click();
+            const visibility = section('grading')!.querySelector<HTMLInputElement>('#setTestCaseVisibilityToAfterDueDate-checkbox')!;
+            expect(visibility.checked).toBe(true);
+            visibility.click();
+            await update();
+            expect(comp.programmingExercise.allowComplaintsForAutomaticAssessments).toBe(true);
+            // Making the tests visible can leak feedback, so it waits for the confirmation.
+            expect(visibility.checked).toBe(true);
+            expect(comp.importOptions.setTestCaseVisibilityToAfterDueDate).toBe(true);
+        });
+
+        it('lists the problem of an exam date between the penalty and the submission policy', async () => {
+            await setUpExam('new', validExercise());
+            const exercise = comp.programmingExercise;
+            exercise.maxPoints = undefined;
+            exercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy;
+            comp.timelineStatus.set({ valid: false, empty: true, invalidItems: [invalidDueDate] });
+            expect(comp.getProblems().map(({ section, setting }) => [section, setting])).toEqual([
+                ['grading', ProgrammingExerciseInputField.POINTS],
+                ['grading', ProgrammingExerciseInputField.TIMELINE],
+                ['grading', ProgrammingExerciseInputField.SUBMISSION_POLICY],
+            ]);
+            expect(comp.getFormSections().at(-1)).toEqual({ title: formSectionKey('grading'), valid: false, empty: true });
+        });
+
+        it('has the dates and the manual assessment in the schedule and no option of it in the grading', async () => {
+            await setUp('new', validExercise());
+            expect(section('schedule')!.querySelector('jhi-timeline')).not.toBeNull();
+            expect(section('schedule')!.querySelector('#manualAssessmentEnabled')).not.toBeNull();
+            expect(section('schedule')!.querySelector('#releaseTestsWithExampleSolution')).not.toBeNull();
+            expect(section('grading')!.querySelector('jhi-programming-exercise-timeline')).toBeNull();
+            expect(section('grading')!.querySelector('#field_showTestNamesToStudents')).not.toBeNull();
+        });
+
+        it('shows the notice of an exercise group above the dates', async () => {
+            const exercise = validExercise();
+            exercise.id = 42;
+            exercise.exerciseVariantGroup = { id: 7, title: 'Group' };
+            await setUp('edit', exercise);
+            const notice = fixture.debugElement.query(By.directive(ExerciseGroupDateNoticeComponent));
+            expect(section('schedule')!.contains(notice.nativeElement)).toBe(true);
+            expect(notice.nativeElement.compareDocumentPosition(timeline().nativeElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            const lock = fixture.debugElement.query(By.directive(ExerciseGroupTimelineLockComponent)).componentInstance as ExerciseGroupTimelineLockComponent;
+            const openModal = vi.spyOn(lock, 'openModal').mockImplementation(() => {});
+            notice.nativeElement.querySelector('button').click();
+            expect(openModal).toHaveBeenCalledOnce();
+        });
+
+        // The Build and the Schedule section change the exercise in place, which the exercise input of the Grading section does not signal.
+        it('shows the maximum penalty as soon as static code analysis is switched on in the Build section', async () => {
+            await setUp('new', validExercise());
+            const maxPenalty = () => section('grading')!.querySelector('#field_maxPenalty');
+            expect(maxPenalty()).toBeNull();
+            fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled').click();
+            await fixture.whenStable();
+            expect(maxPenalty()).not.toBeNull();
+        });
+
+        it('follows the manual assessment of the schedule in the grading', async () => {
+            const exercise = validExercise();
+            exercise.dueDate = dayjs().add(1, 'week');
+            exercise.allowComplaintsForAutomaticAssessments = true;
+            await setUp('new', exercise);
+            const complaints = () => section('grading')!.querySelector('#allowComplaintsForAutomaticAssessment') as HTMLInputElement;
+            expect(complaints().checked).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"]')).toBeNull();
+            section('schedule')!.querySelector<HTMLInputElement>('#manualAssessmentEnabled')!.click();
+            await fixture.whenStable();
+            expect(comp.programmingExercise.allowComplaintsForAutomaticAssessments).toBe(false);
+            expect(complaints().disabled).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"]')).not.toBeNull();
+        });
+
+        it('opens the fold of the plagiarism control for a jump to its invalid setting', async () => {
+            await setUp('new', validExercise());
+            const toggles = () => Array.from(fixture.nativeElement.querySelectorAll('[data-testid="plagiarism-fold"] [aria-expanded]')) as HTMLElement[];
+            expect(toggles().map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['false']);
+            document.body.appendChild(fixture.nativeElement);
+            fixture.nativeElement.querySelector('.page-scroll-layout__content').scrollTo = vi.fn();
+            expect(scrollToFormField('plagiarism-similarity-threshold')).toBe(true);
+            await fixture.whenStable();
+            expect(toggles().map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['true']);
+        });
+
+        it('leads to the assessment instructions each time they cannot be saved, and marks them until they are corrected', async () => {
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
+            const accepted = signal(true);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'isTextAccepted').mockImplementation(accepted);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'prepareForSave').mockImplementation(accepted);
+            const focusText = vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'focusText').mockReturnValue();
+            const saveExercise = vi.spyOn(comp, 'saveExercise').mockReturnValue();
+            const exercise = validExercise();
+            // An exercise without a release date asks for a confirmation before it is saved.
+            exercise.releaseDate = dayjs().add(1, 'day');
+            exercise.dueDate = dayjs().add(1, 'week');
+            exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+            await setUp('new', exercise);
+            document.body.appendChild(fixture.nativeElement);
+            const content = fixture.nativeElement.querySelector('.page-scroll-layout__content') as HTMLElement;
+            content.scrollTo = vi.fn();
+            const trigger = () => fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"] [aria-expanded]') as HTMLElement;
+            const save = () => (fixture.nativeElement.querySelector('#save-entity') as HTMLElement).click();
+            expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            expect(invalidSections()).toEqual([]);
+
+            accepted.set(false);
+            // The user may close the fold without a correction. The next attempt must lead there again, so the button has to stay usable.
+            for (const attempt of [1, 2]) {
+                save();
+                await update();
+                await vi.waitFor(() => expect(focusText).toHaveBeenCalledTimes(attempt));
+                expect(content.scrollTo).toHaveBeenCalledTimes(attempt);
+                expect(trigger().getAttribute('aria-expanded')).toBe('true');
+                expect(trigger().querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
+                expect(invalidSections()).toEqual([formSectionKey('grading')]);
+                expect(comp.getInvalidReasons()).toEqual([]);
+                trigger().click();
+                await update();
+                expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            }
+            expect(saveExercise).not.toHaveBeenCalled();
+
+            accepted.set(true);
+            await update();
+            expect(trigger().querySelector('.form-fold-summary')!.classList).not.toContain('text-state-danger');
+            expect(invalidSections()).toEqual([]);
+            save();
+            expect(saveExercise).toHaveBeenCalledOnce();
+        });
+
+        it('marks the section as soon as a field turns invalid', async () => {
+            await setUp('new', validExercise());
+            const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
+            expect(navigation.sections().every((section) => section.valid)).toBe(true);
+            const packageName = fixture.nativeElement.querySelector('#field_packageName') as HTMLInputElement;
+            packageName.value = 'not valid';
+            packageName.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            expect(
+                navigation
+                    .sections()
+                    .filter((section) => !section.valid)
+                    .map((section) => section.title),
+            ).toEqual([formSectionKey('language')]);
+        });
+    });
+
+    it('should add a valid Metis section when editing a course exercise while the Metis module is active', () => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature: string) => feature === MODULE_FEATURE_METIS);
+        vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(Utils, 'loadCourseExerciseCategories').mockReturnValue(of([]));
+        const programmingExercise = new ProgrammingExercise(undefined, undefined);
+        programmingExercise.id = 42;
+        programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId, exerciseId: 42 });
+        route.url = of([{ path: 'edit' } as UrlSegment]);
+        route.data = of({ programmingExercise });
+
+        const getFeaturesStub = vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature');
+        getFeaturesStub.mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+
+        // Renders the real section on a stubbed MetisService, which reports the configuration of exercise 42 as enabled.
+        fixture.detectChanges();
+
+        expect(comp.isEdit).toBe(true);
+        expect(comp.metisEnabled()).toBe(true);
+        expect(comp.isMetisSectionDisplayed()).toBe(true);
+        expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).not.toBeNull();
+        expect(TestBed.inject(MetisService).config).toHaveBeenCalledWith(42);
+        const metisSection = comp.getFormSections().find((section) => section.title === formSectionKey('comprehension'));
+        expect(metisSection?.valid).toBe(true);
+        expect(metisSection?.empty).toBe(false);
+        expect(comp.getInvalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.metis.settings.invalid');
+
+        // Breaking the section through its own API (the shortest limit above the longest) must reach the section list and the footer.
+        const metisComponent = comp['metisComponent']()!;
+        metisComponent['updateConfig']({ minSecondsPerQuestion: 400 });
+        fixture.detectChanges();
+
+        expect(comp.getFormSections().find((section) => section.title === formSectionKey('comprehension'))?.valid).toBe(false);
+        expect(comp.getInvalidReasons()).toContainEqual({
+            translateKey: 'artemisApp.metis.settings.invalid',
+            translateValues: {},
+            field: { labelKey: 'artemisApp.metis.settings.timer.min', elementId: 'metis-min-seconds' },
+        });
+    });
+
+    it('should leave the Metis section out while creating an exercise', () => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature: string) => feature === MODULE_FEATURE_METIS);
+        vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(Utils, 'loadCourseExerciseCategories').mockReturnValue(of([]));
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId });
+        route.url = of([{ path: 'new' } as UrlSegment]);
+        route.data = of({ programmingExercise: new ProgrammingExercise(undefined, undefined) });
+        vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+
+        fixture.detectChanges();
+
+        expect(comp.metisEnabled()).toBe(true);
+        expect(comp.isCreate).toBe(true);
+        expect(comp.isMetisSectionDisplayed()).toBe(false);
+        expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).toBeNull();
+        expect(comp.getFormSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
+        expect(TestBed.inject(MetisService).config).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['creating or importing an individual exercise', false, ExerciseMode.INDIVIDUAL, false],
+        ['editing an individual exercise', true, ExerciseMode.INDIVIDUAL, true],
+        ['editing an exercise without a mode', true, undefined, true],
+        ['editing a team exercise', true, ExerciseMode.TEAM, false],
+    ])('should decide on the Metis section when %s', (_, isEdit, mode, expected) => {
+        comp.metisEnabled.set(true);
+        comp.isExamMode.set(false);
+        comp.programmingExercise = new ProgrammingExercise(course, undefined);
+        comp.programmingExercise.mode = mode;
+        comp.isEdit = isEdit;
+
+        expect(comp.isMetisSectionDisplayed()).toBe(expected);
+    });
+
+    it('should leave the Metis section out of the form while the Metis module is inactive', () => {
+        comp.programmingExercise = new ProgrammingExercise(course, undefined);
+        comp.isExamMode.set(false);
+
+        expect(comp.isMetisSectionDisplayed()).toBe(false);
+        expect(comp.getFormSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
     });
 
     function verifyImport(importedProgrammingExercise: ProgrammingExercise) {
@@ -3034,8 +4837,18 @@ const getProgrammingLanguageFeature = (programmingLanguage: ProgrammingLanguage)
                 staticCodeAnalysis: true,
                 plagiarismCheckSupported: true,
                 packageNameRequired: true,
-                checkoutSolutionRepositoryAllowed: true,
+                checkoutSolutionRepositoryAllowed: false,
                 projectTypes: [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
+                auxiliaryRepositoriesSupported: true,
+            } as ProgrammingLanguageFeature;
+        case ProgrammingLanguage.PYTHON:
+            return {
+                programmingLanguage: ProgrammingLanguage.PYTHON,
+                sequentialTestRuns: false,
+                staticCodeAnalysis: false,
+                plagiarismCheckSupported: true,
+                packageNameRequired: false,
+                checkoutSolutionRepositoryAllowed: true,
                 auxiliaryRepositoriesSupported: true,
             } as ProgrammingLanguageFeature;
         case ProgrammingLanguage.HASKELL:
@@ -3057,6 +4870,18 @@ const getProgrammingLanguageFeature = (programmingLanguage: ProgrammingLanguage)
                 packageNameRequired: false,
                 checkoutSolutionRepositoryAllowed: true,
                 projectTypes: [ProjectType.FACT, ProjectType.GCC],
+                auxiliaryRepositoriesSupported: true,
+            } as ProgrammingLanguageFeature;
+        case ProgrammingLanguage.GO:
+        case ProgrammingLanguage.DART:
+            return {
+                programmingLanguage,
+                sequentialTestRuns: false,
+                staticCodeAnalysis: true,
+                plagiarismCheckSupported: true,
+                packageNameRequired: true,
+                checkoutSolutionRepositoryAllowed: true,
+                projectTypes: [],
                 auxiliaryRepositoriesSupported: true,
             } as ProgrammingLanguageFeature;
         default:
