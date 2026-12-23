@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, ChildrenOutletContexts, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Exercise, ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -131,6 +131,10 @@ export class ExerciseSplitPanelComponent {
     readonly practiceParticipation = input<StudentParticipation>();
     readonly plagiarismCaseInfo = input<PlagiarismCaseInfo>();
     readonly latestRatedResult = input<Result>();
+    /** The result selected in the history dropdown, shared with the information boxes of the title bar. */
+    readonly displayedResult = model<Result | undefined>(undefined);
+    /** The assessment the rating is for, which is not rated itself for a late submission. */
+    readonly latestTutorAssessment = input<Result>();
     readonly resultWithComplaint = input<Result>();
     readonly allowComplaintsForAutomaticAssessments = input<boolean>(false);
     readonly exampleSolutionInfo = input<ExampleSolutionInfo>();
@@ -230,26 +234,46 @@ export class ExerciseSplitPanelComponent {
         return type === ExerciseType.TEXT || type === ExerciseType.MODELING || type === ExerciseType.FILE_UPLOAD || type === ExerciseType.QUIZ || this.showCodeEditor();
     });
 
+    private readonly detailsOfferAssessmentResponses = computed(() => {
+        const type = this.exercise().type;
+        if (type === ExerciseType.MODELING) {
+            return this.participationMode() === 'graded';
+        }
+        return type === ExerciseType.PROGRAMMING || type === ExerciseType.TEXT || type === ExerciseType.FILE_UPLOAD;
+    });
+
     readonly showComplaintView = computed(() => {
-        const exercise = this.exercise();
-        const result = this.latestRatedResult();
+        const result = this.resultToComplainAbout();
         return (
-            exercise.type === ExerciseType.PROGRAMMING &&
+            this.detailsOfferAssessmentResponses() &&
             !!this.gradedStudentParticipation() &&
             !!result &&
             (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC || this.allowComplaintsForAutomaticAssessments())
         );
     });
 
-    readonly showRating = computed(() => {
-        const result = this.latestRatedResult();
-        return (
-            this.exercise().type === ExerciseType.PROGRAMMING &&
-            !!this.gradedStudentParticipation() &&
-            !!result &&
-            (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC)
-        );
+    /** Only fall back to the latest assessment when the editor has no result of its own. */
+    private readonly submissionResult = computed(() => this._submissionComponent()?.displayedResult?.());
+
+    readonly assessmentToRate = computed(() => {
+        // A programming result can be automatic even if an earlier submission was assessed by a tutor.
+        const result = this.exercise().type === ExerciseType.PROGRAMMING ? this.latestRatedResult() : (this.submissionResult() ?? this.latestTutorAssessment());
+        if (!result?.completionDate) {
+            return undefined;
+        }
+        return result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC ? result : undefined;
     });
+
+    /** An unrated assessment needs the exercise’s explicit opt-in for complaints. */
+    readonly resultToComplainAbout = computed(() => {
+        if (!this.submissionResult()) {
+            return this.resultWithComplaint() ?? this.latestRatedResult();
+        }
+        const assessment = this.assessmentToRate();
+        return assessment?.rated || this.exercise().allowComplaintsForAutomaticAssessments ? assessment : undefined;
+    });
+
+    readonly showRating = computed(() => this.detailsOfferAssessmentResponses() && !!this.gradedStudentParticipation() && !!this.assessmentToRate());
 
     constructor() {
         // Keep _quizBatchStarted / _quizEnded in sync with the exercise input.

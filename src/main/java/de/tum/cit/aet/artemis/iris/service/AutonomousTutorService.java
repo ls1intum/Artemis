@@ -192,11 +192,10 @@ public class AutonomousTutorService {
 
     private void sendNewAnswerNotifications(AnswerPost answerPost, Post originalPost, Conversation conversation, Course course, User botUser,
             Set<ConversationNotificationRecipientSummary> recipientSummaries) {
-        var usersInvolved = conversationMessageRepository.findUsersWhoRepliedInMessage(originalPost.getId());
-        usersInvolved.add(originalPost.getAuthor());
-
-        var filteredUsers = usersInvolved.stream().filter(user -> recipientSummaries.stream().anyMatch(recipient -> recipient.userId() == user.getId()
-                && !Objects.equals(user.getId(), botUser.getId()) && !recipient.isConversationHidden() && !recipient.isConversationMuted()))
+        var usersInvolved = conversationMessageRepository.findUserIdsWhoRepliedInMessage(originalPost.getId());
+        usersInvolved.add(originalPost.getAuthor().getId());
+        var filteredUsers = recipientSummaries.stream().filter(ConversationNotificationRecipientSummary::shouldNotifyRecipient)
+                .filter(recipient -> usersInvolved.contains(recipient.userId()) && recipient.userId() != botUser.getId()).map(ConversationNotificationRecipientSummary::toUser)
                 .collect(Collectors.toCollection(ArrayList::new));
 
         if (!filteredUsers.isEmpty()) {

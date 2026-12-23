@@ -1,18 +1,22 @@
-import { AfterViewInit, Component, EffectCleanupRegisterFn, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { AfterViewInit, Component, EffectCleanupRegisterFn, effect, input, output, signal, untracked, viewChild } from '@angular/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/submission-policy.model';
-import { TranslateService } from '@ngx-translate/core';
 import { IncludedInOverallScore, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
-import { Observable, Subject } from 'rxjs';
+import { assessmentInstructionsSummary } from 'app/exercise/course-exercise-editor/course-exercise-editor';
+import { GradingInstructionsCheck } from 'app/exercise/course-exercise-editor/grading-instructions-check';
+import { Observable } from 'rxjs';
 import { FormsModule, NgModel } from '@angular/forms';
 import { SubmissionPolicyUpdateComponent } from 'app/exercise/submission-policy/submission-policy-update.component';
-import { ProgrammingExerciseTimelineComponent } from '../../../../shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
+import { ProgrammingExerciseAssessmentOptionsComponent } from 'app/programming/shared/programming-exercise-assessment-options/programming-exercise-assessment-options.component';
+import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
+import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { Dayjs } from 'dayjs/esm';
 import { ImportOptions } from 'app/programming/manage/programming-exercises';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -23,14 +27,15 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { KeyValuePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-grading',
     templateUrl: './programming-exercise-grading.component.html',
     styleUrls: ['../../../../shared/programming-exercise-form.css'],
     imports: [
+        FormSectionComponent,
         TranslateDirective,
         IncludedInOverallScorePickerComponent,
         FormsModule,
@@ -41,22 +46,24 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         TumAetUiMessageComponent,
         TumAetUiTooltipDirective,
         SubmissionPolicyUpdateComponent,
-        ProgrammingExerciseTimelineComponent,
+        ProgrammingExerciseAssessmentOptionsComponent,
+        ExerciseUpdatePlagiarismComponent,
+        FeatureOverlayComponent,
+        FormFoldComponent,
         GradingInstructionsDetailsComponent,
         PresentationScoreComponent,
         KeyValuePipe,
         ArtemisTranslatePipe,
         PointsInputComponent,
     ],
+    host: { class: 'contents' },
 })
 export class ProgrammingExerciseGradingComponent implements AfterViewInit {
-    private translateService = inject(TranslateService);
-
     protected readonly IncludedInOverallScore = IncludedInOverallScore;
     protected readonly AssessmentType = AssessmentType;
+    protected readonly assessmentInstructionsSummary = assessmentInstructionsSummary;
     protected readonly faQuestionCircle = faQuestionCircle;
-
-    private translationBasePath = 'artemisApp.programmingExercise.wizardMode.gradingLabels.';
+    protected readonly submissionPolicyKeys = { none: 'none', lock_repository: 'lockRepository', submission_penalty: 'submissionPenalty' };
 
     programmingExercise = input.required<ProgrammingExercise>();
     programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
@@ -64,23 +71,33 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
     scoreAccuracy = input(1);
     originalExercise = input<ProgrammingExercise>();
-    exercisePartOfExerciseGroup = input<boolean>(false);
-    editGroupDates = output<void>();
     editable = input(true);
     criteriaGenerated = output<void>();
+    readonly plagiarismEnabled = input(false);
+    /** Other sections edit these values in place, so the exercise input alone cannot signal a change. */
+    readonly teamMode = input(false);
+    readonly staticCodeAnalysisEnabled = input(false);
+    readonly assessmentType = input<AssessmentType>();
+    readonly dueDate = input<Dayjs>();
 
     submissionPolicyUpdateComponent = viewChild(SubmissionPolicyUpdateComponent);
     gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
+    readonly plagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
+    private readonly gradingInstructionsCheck = new GradingInstructionsCheck(() => this.gradingInstructionsDetails());
+    /** Set when the assessment instructions prevent saving, until their text is accepted again. */
+    readonly gradingInstructionsInvalid = this.gradingInstructionsCheck.invalid;
     maxScoreField = viewChild<NgModel>('maxScore');
     bonusPointsField = viewChild<NgModel>('bonusPoints');
     maxPenaltyField = viewChild<NgModel>('maxPenalty');
 
-    formValidSignal = signal<boolean>(false);
-    timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
+    private readonly formValidity = signal<boolean | undefined>(undefined);
 
-    formValid!: boolean; // assigned in calculateFormStatus(); left unset so parent's `?? false` / `=== false` reads can distinguish "not yet computed"
-    formEmpty!: boolean; // assigned in calculateFormStatus() (see formValid)
-    formValidChanges = new Subject<boolean>();
+    protected readonly submissionPolicyInvalid = signal(false);
+
+    /** Whether the fields of the section except the timeline hold valid values, undefined until the fields exist. */
+    get formValid(): boolean | undefined {
+        return this.formValidity();
+    }
 
     readonly editPolicyUrl = signal<string | undefined>(undefined);
 
@@ -95,7 +112,7 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
 
         // A field that appears or disappears changes what counts for the validity as well, for example an invalid max penalty stops
         // counting when static code analysis is switched off. Nothing is emitted for that, so the status is recalculated here.
-        // The first run only sees the fields before the first render, which the timeline status event already covers.
+        // The first run only sees the fields before the first render.
         let firstRun = true;
         effect(() => {
             this.maxScoreField();
@@ -120,12 +137,12 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     }
 
     /**
-     * Flushes pending text-mode grading-instruction markdown before the host save disables this form.
+     * Flushes pending text-mode grading-instruction markdown before the host save disables this form. Leads the user to a rejected text.
      *
      * @returns false when that text was rejected and the host must abort the save.
      */
     prepareForSave(): boolean {
-        return this.gradingInstructionsDetails()?.prepareForSave() !== false;
+        return this.gradingInstructionsCheck.prepareForSave();
     }
 
     calculateFormStatus() {
@@ -133,21 +150,13 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
         // Bonus points are only entered (and the field only rendered) when the exercise is INCLUDED_COMPLETELY,
         // so its validity must not block the form in the other modes (the field is hidden via [hidden]).
         const bonusPointsValidOrHidden = this.bonusPointsField()?.valid || programmingExercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY;
-        const maxPenaltyValidOrDisabled = this.maxPenaltyField()?.valid || !programmingExercise.staticCodeAnalysisEnabled;
-        const scoreFieldsValid = this.maxScoreField()?.valid && bonusPointsValidOrHidden && maxPenaltyValidOrDisabled;
-        const timelineStatus = this.timelineStatus();
-        const dependentComponentsValid = !this.submissionPolicyUpdateComponent()?.invalid && timelineStatus.valid;
-        const newFormValidValue = Boolean(scoreFieldsValid && dependentComponentsValid);
-
-        this.formValidSignal.set(newFormValidValue);
-        this.formValid = newFormValidValue;
-        this.formEmpty = timelineStatus.empty;
-        this.formValidChanges.next(this.formValid);
-    }
-
-    onTimelineStatusChange(timelineStatus: TimelineStatus): void {
-        this.timelineStatus.set(timelineStatus);
-        this.calculateFormStatus();
+        // The simple mode has no field for the penalty unless its value is invalid.
+        const maxPenaltyValidOrHidden = this.maxPenaltyField()?.valid !== false || !programmingExercise.staticCodeAnalysisEnabled;
+        const scoreFieldsValid = this.maxScoreField()?.valid && bonusPointsValidOrHidden && maxPenaltyValidOrHidden;
+        const submissionPolicy = this.submissionPolicyUpdateComponent();
+        this.formValidity.set(Boolean(scoreFieldsValid && !submissionPolicy?.invalid));
+        // The policy counts as invalid until its form exists, which must not open the fold.
+        this.submissionPolicyInvalid.set(!!submissionPolicy?.invalid && !!submissionPolicy.policyForm());
     }
 
     onIncludedInOverallScoreChange(includedInOverallScore: IncludedInOverallScore): void {
@@ -160,69 +169,6 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
             programmingExercise.bonusPoints = 0;
         }
         this.calculateFormStatus();
-    }
-
-    getGradingSummary() {
-        const summary = [];
-
-        const programmingExercise = this.programmingExercise();
-        if (!programmingExercise.maxPoints) {
-            return '';
-        }
-
-        const exerciseType = programmingExercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_AS_BONUS ? 'bonusExercise' : 'normalExercise';
-        const assessmentType = programmingExercise.assessmentType === AssessmentType.AUTOMATIC ? 'assessmentAutomatic' : 'assessmentSemiautomatic';
-        const replacements = {
-            exerciseType: this.translateService.instant(this.translationBasePath + exerciseType),
-            maxPoints: programmingExercise.maxPoints.toString(),
-            bonusPoints: (programmingExercise.bonusPoints ?? 0).toString(),
-            assessmentType: this.translateService.instant(this.translationBasePath + assessmentType),
-            submissionLimit: programmingExercise.submissionPolicy?.submissionLimit,
-            exceedingPenalty: programmingExercise.submissionPolicy?.exceedingPenalty,
-            maxPenalty: ((programmingExercise.maxPoints * (programmingExercise.maxStaticCodeAnalysisPenalty ?? 100)) / 100).toString(),
-        };
-
-        summary.push(this.translateService.instant(this.translationBasePath + 'points'));
-
-        if (programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
-            summary.push(this.translateService.instant(this.translationBasePath + 'noBonus'));
-        } else if (programmingExercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY) {
-            summary.push(this.translateService.instant(this.translationBasePath + 'bonus'));
-        }
-
-        if (programmingExercise.assessmentType) {
-            summary.push(this.translateService.instant(this.translationBasePath + 'assessment'));
-        }
-
-        if (programmingExercise.submissionPolicy?.type === SubmissionPolicyType.LOCK_REPOSITORY) {
-            if (programmingExercise.submissionPolicy.submissionLimit) {
-                summary.push(this.translateService.instant(this.translationBasePath + 'lockedSubmission'));
-            }
-        } else if (programmingExercise.submissionPolicy?.type === SubmissionPolicyType.SUBMISSION_PENALTY) {
-            if (programmingExercise.submissionPolicy.submissionLimit && programmingExercise.submissionPolicy.exceedingPenalty) {
-                summary.push(this.translateService.instant(this.translationBasePath + 'penaltySubmission'));
-            }
-        } else {
-            summary.push(this.translateService.instant(this.translationBasePath + 'unrestrictedSubmission'));
-        }
-
-        if (programmingExercise.staticCodeAnalysisEnabled) {
-            summary.push(this.translateService.instant(this.translationBasePath + 'staticAnalysisEnabled'));
-        } else {
-            summary.push(this.translateService.instant(this.translationBasePath + 'staticAnalysisDisabled'));
-        }
-
-        return summary.map((s) => this.replacePlaceholders(s, replacements)).join(' ');
-    }
-
-    replacePlaceholders(stringWithPlaceholders: string, replacements: Record<string, string | number | undefined>) {
-        return stringWithPlaceholders.replace(/{(\w+)}/g, (placeholderWithDelimiters, placeholderWithoutDelimiters) =>
-            this.replacePlaceholder(placeholderWithDelimiters, placeholderWithoutDelimiters, replacements),
-        );
-    }
-
-    replacePlaceholder(placeholderWithDelimiters: string, placeholderWithoutDelimiters: string, replacements: Record<string, string | number | undefined>) {
-        return Object.prototype.hasOwnProperty.call(replacements, placeholderWithoutDelimiters) ? String(replacements[placeholderWithoutDelimiters]) : placeholderWithDelimiters;
     }
 
     private setEditPolicyPageLink(): void {
@@ -238,4 +184,4 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
         ];
         this.editPolicyUrl.set(linkParts.join('/'));
     }
-} /* istanbul ignore next */
+}

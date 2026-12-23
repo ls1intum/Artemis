@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.quiz.dto.exercise;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 
 /**
@@ -23,22 +21,19 @@ public record QuizExerciseForSearchDTO(String type, Long id, String title, QuizS
      */
     private static final String TYPE = "quiz";
 
-    /**
-     * Maps a {@link QuizExercise} to a structure-preserving search DTO that exposes only the id, title and the
-     * resolvable course title.
-     *
-     * @param quizExercise the quiz exercise to map
-     * @return the corresponding search DTO
-     */
-    public static QuizExerciseForSearchDTO of(QuizExercise quizExercise) {
-        if (quizExercise.isExamExercise()) {
-            Exam exam = quizExercise.getExerciseGroup() != null ? quizExercise.getExerciseGroup().getExam() : null;
-            Course course = exam != null ? exam.getCourse() : null;
-            QuizSearchCourseDTO courseDTO = course != null ? new QuizSearchCourseDTO(course.getTitle()) : null;
-            return new QuizExerciseForSearchDTO(TYPE, quizExercise.getId(), quizExercise.getTitle(), null,
-                    new QuizSearchExerciseGroupDTO(new QuizSearchExamDTO(exam != null ? exam.getTitle() : null, courseDTO)));
+    /** Property paths for the projection of the existing exercise search specification. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record SearchRowDTO(Long id, String title, Long courseId, String courseTitle, Long exerciseGroupId, String exerciseGroupExamTitle, Long exerciseGroupExamCourseId,
+            String exerciseGroupExamCourseTitle) {
+
+        /** @return the nested course or exam reference used by the import table */
+        public QuizExerciseForSearchDTO toSearchResult() {
+            if (exerciseGroupId != null) {
+                var course = exerciseGroupExamCourseId == null ? null : new QuizSearchCourseDTO(exerciseGroupExamCourseTitle);
+                var group = new QuizSearchExerciseGroupDTO(new QuizSearchExamDTO(exerciseGroupExamTitle, course));
+                return new QuizExerciseForSearchDTO(TYPE, id, title, null, group);
+            }
+            return new QuizExerciseForSearchDTO(TYPE, id, title, courseId == null ? null : new QuizSearchCourseDTO(courseTitle), null);
         }
-        Course course = quizExercise.getCourseViaExerciseGroupOrCourseMember();
-        return new QuizExerciseForSearchDTO(TYPE, quizExercise.getId(), quizExercise.getTitle(), course != null ? new QuizSearchCourseDTO(course.getTitle()) : null, null);
     }
 }

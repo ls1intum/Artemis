@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
@@ -451,12 +452,47 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         User student = userRepository.getUserByLoginElseThrow(TEST_PREFIX + "student1");
 
-        var names = participationService.getParticipationNamesForExport(programmingExercise);
+        var names = assertThatDb(() -> participationService.getParticipationNamesForExport(programmingExercise)).hasBeenCalledTimes(1);
 
         assertThat(names).as("one entry per participation").hasSize(1);
         assertThat(names.getFirst().participantName()).as("the student name is exported").isEqualTo(student.getName());
         assertThat(names.getFirst().participantIdentifier()).as("the student login identifies the participation").isEqualTo(student.getLogin());
         assertThat(names.getFirst().teamStudentNames()).as("an individual participation has no team members").isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getParticipationNamesForExport_usesLoginForMissingNamesAndPreservesParticipations() {
+        var student = userUtilService.createAndSaveUser(TEST_PREFIX + "nameless");
+        student.setFirstName(null);
+        student.setLastName(" ");
+        userRepository.save(student);
+        participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, student.getLogin());
+        participationUtilService.createAndSavePracticeParticipationForExercise(programmingExercise, student.getLogin());
+
+        var names = assertThatDb(() -> participationService.getParticipationNamesForExport(programmingExercise)).hasBeenCalledTimes(1);
+
+        var expected = new ParticipationNameExportDTO(student.getLogin(), student.getLogin(), null);
+        assertThat(names).containsExactly(expected, expected);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getParticipationNamesForExport_keepsEmptyTeamsAndSortsMembersPerParticipation() {
+        var exercise = makeExerciseATeamExercise();
+        var instructor = userRepository.getUserByLoginElseThrow(TEST_PREFIX + "instructor1");
+        var first = userRepository.getUserByLoginElseThrow(TEST_PREFIX + "student1");
+        var second = userRepository.getUserByLoginElseThrow(TEST_PREFIX + "student2");
+        var team = teamUtilService.createTeam(Set.of(first, second), instructor, exercise, "members");
+        var emptyTeam = teamUtilService.createTeam(Set.of(), instructor, exercise, "empty");
+        participationUtilService.addTeamParticipationForExercise(exercise, team.getId());
+        participationUtilService.addTeamParticipationForExercise(exercise, emptyTeam.getId());
+
+        var names = assertThatDb(() -> participationService.getParticipationNamesForExport(exercise)).hasBeenCalledTimes(1);
+
+        assertThat(names).containsExactlyInAnyOrder(
+                new ParticipationNameExportDTO(team.getName(), team.getShortName(), List.of(first.getName(), second.getName()).stream().sorted().toList()),
+                new ParticipationNameExportDTO(emptyTeam.getName(), emptyTeam.getShortName(), List.of()));
     }
 
     @Test

@@ -581,7 +581,7 @@ export class CourseScoresComponent implements OnInit {
                 studentStatistic = new CourseScoresStudentStatistics(studentsById.get(gradeScore.userId)!);
                 studentsMap.set(gradeScore.userId, studentStatistic);
             }
-            // As with the original lookup, the first grade supplies the exercise points. Every presentation counts.
+            // Use the best exercise grade. The server sends each participation’s presentation once per student.
             const best = studentStatistic.gradeScoresByExerciseId.get(gradeScore.exerciseId);
             if (!best || gradeScore.score > best.score) {
                 studentStatistic.gradeScoresByExerciseId.set(gradeScore.exerciseId, gradeScore);

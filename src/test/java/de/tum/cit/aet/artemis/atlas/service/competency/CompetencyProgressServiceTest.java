@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -24,11 +23,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
@@ -72,6 +73,9 @@ class CompetencyProgressServiceTest {
     private ParticipantScoreService participantScoreService;
 
     @Mock
+    private ResultRepository resultRepository;
+
+    @Mock
     private CourseCompetencyRepository courseCompetencyRepository;
 
     private CompetencyProgressService competencyProgressService;
@@ -83,7 +87,7 @@ class CompetencyProgressServiceTest {
     @BeforeEach
     void setUp() {
         competencyProgressService = new CompetencyProgressService(competencyProgressRepository, learningPathService, participantScoreService,
-                Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository, mock(ResultRepository.class));
+                Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository, resultRepository);
 
         Course course = new Course();
         course.setId(COURSE_ID);
@@ -104,27 +108,101 @@ class CompetencyProgressServiceTest {
         exercise.setId(11L);
         var recent = spy(new CompetencyProgress());
         recent.setProgress(0.0);
-        when(recent.getLastModifiedDate()).thenAnswer(invocation -> Instant.now());
+        var modified = Instant.now();
+        when(recent.getLastModifiedDate()).thenReturn(modified);
         when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.of(recent));
         when(courseCompetencyRepository.findAllIdsByLearningObject(exercise)).thenReturn(Set.of(COMPETENCY_ID));
         var score = new CompetencyExerciseMasteryCalculationDTO(exercise.getId(), 10.0, DifficultyLevel.MEDIUM, false, 1.0, 80.0, 8.0, Instant.now(), 1);
         when(courseCompetencyRepository.findAllExerciseInfoByCompetencyIdAndUser(COMPETENCY_ID, user)).thenReturn(Set.of(score));
 
         // The ordinary refresh still coalesces repeated events within one second.
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), eq(80.0), any(), any(), any(), eq(modified))).thenReturn(1);
+
         assertThat(competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user).getProgress()).isZero();
         verify(competencyProgressRepository, never()).save(any());
 
         competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(user));
 
-        verify(competencyProgressRepository).save(recent);
-        assertThat(recent.getProgress()).isEqualTo(80.0);
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), eq(80.0), any(), any(), any(), eq(modified));
+        assertThat(recent.getProgress()).isZero();
         verify(learningPathService).updateLearningPathProgress(COURSE_ID, USER_ID);
     }
 
-    private void simulateConcurrentInsert() {
-        when(courseCompetencyRepository.findAllExerciseInfoByCompetencyIdAndUser(anyLong(), any(User.class))).thenReturn(Set.of());
-        when(courseCompetencyRepository.findAllLectureUnitInfoByCompetencyIdAndUser(anyLong(), any(User.class))).thenReturn(Set.of());
-        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.empty());
+    @Test
+    void scoreWriterRecalculatesWhenAConcurrentLinkRefreshCommitsZeroFirst() {
+        var exercise = new TextExercise();
+        exercise.setId(11L);
+        var original = new CompetencyProgress();
+        var linked = spy(new CompetencyProgress());
+        var modified = Instant.now();
+        when(linked.getLastModifiedDate()).thenReturn(modified);
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.of(original)).thenReturn(Optional.of(linked));
+        when(courseCompetencyRepository.findAllIdsByLearningObject(exercise)).thenReturn(Set.of(COMPETENCY_ID));
+        var score = new CompetencyExerciseMasteryCalculationDTO(exercise.getId(), 10.0, DifficultyLevel.MEDIUM, false, 1.0, 80.0, 8.0, Instant.now(), 1);
+        var newer = new CompetencyExerciseMasteryCalculationDTO(exercise.getId(), 10.0, DifficultyLevel.MEDIUM, false, 1.0, 90.0, 9.0, Instant.now(), 1);
+        when(courseCompetencyRepository.findAllExerciseInfoByCompetencyIdAndUser(COMPETENCY_ID, user)).thenReturn(Set.of(score)).thenReturn(Set.of(newer));
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(0, 1);
+
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(user));
+
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), eq(90.0), any(), any(), any(), eq(modified));
+        verify(courseCompetencyRepository, times(2)).findAllExerciseInfoByCompetencyIdAndUser(COMPETENCY_ID, user);
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, USER_ID);
+    }
+
+    @Test
+    void refreshesExistingProgressAndNewParticipantsOnceAndSkipsDeletedRows() {
+        var exercise = new TextExercise();
+        exercise.setId(123L);
+        exercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, exercise, 1)));
+        var newParticipant = new User(102L);
+        long deletedUserId = 103L;
+        var progress = new CompetencyProgress();
+        progress.setUser(user);
+        progress.setCompetency(competency);
+        when(resultRepository.findStudentIdsWithEligibleResults(exercise.getId())).thenReturn(Set.of(USER_ID, newParticipant.getId()));
+        when(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(COMPETENCY_ID)).thenReturn(Set.of(USER_ID, deletedUserId));
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.of(progress));
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, deletedUserId)).thenReturn(Optional.empty());
+
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(1);
+
+        try {
+            competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), exercise);
+        }
+        finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        var saved = ArgumentCaptor.forClass(CompetencyProgress.class);
+        verify(competencyProgressRepository).save(saved.capture());
+        assertThat(saved.getValue().getUser()).isEqualTo(newParticipant);
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, USER_ID);
+        verify(courseCompetencyRepository).findById(COMPETENCY_ID);
+        verify(competencyProgressRepository).findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID);
+        verify(learningPathService, never()).updateLearningPathProgress(COURSE_ID, deletedUserId);
+    }
+
+    @Test
+    void returnsTheConcurrentRefreshWithoutPropagatingStaleProgress() {
+        var original = new CompetencyProgress();
+        original.setProgress(20.0);
+        var winner = new CompetencyProgress();
+        winner.setProgress(80.0);
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.of(original)).thenReturn(Optional.of(winner));
+
+        var result = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
+
+        assertThat(result).isSameAs(winner);
+        assertThat(original.getProgress()).isEqualTo(20.0);
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any());
+        verify(competencyProgressRepository, never()).save(any());
+        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), anyLong());
+    }
+
+    private void simulateConcurrentCreation() {
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.empty()).thenReturn(Optional.of(new CompetencyProgress()))
+                .thenReturn(Optional.empty());
         // Our own INSERT loses the race with a concurrent creator -> unique-constraint violation.
         doThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint \"competency_user_pkey\"")).when(competencyProgressRepository)
                 .save(any(CompetencyProgress.class));
@@ -132,9 +210,9 @@ class CompetencyProgressServiceTest {
 
     @Test
     void shouldReconcileConcurrentProgressCreationWithoutDroppingTheUpdate() {
-        simulateConcurrentInsert();
+        simulateConcurrentCreation();
         // The reconcile UPDATE finds the row the winning thread created and updates it.
-        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any())).thenReturn(1);
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(1);
 
         assertThatCode(() -> competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user)).doesNotThrowAnyException();
 
@@ -145,7 +223,7 @@ class CompetencyProgressServiceTest {
 
         ArgumentCaptor<Double> progressCaptor = ArgumentCaptor.forClass(Double.class);
         ArgumentCaptor<Double> confidenceCaptor = ArgumentCaptor.forClass(Double.class);
-        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), progressCaptor.capture(), confidenceCaptor.capture(), any(), any());
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), progressCaptor.capture(), confidenceCaptor.capture(), any(), any(), any());
         assertThat(progressCaptor.getValue()).isEqualTo(ownAttempt.getProgress());
         assertThat(confidenceCaptor.getValue()).isEqualTo(ownAttempt.getConfidence());
 
@@ -160,9 +238,9 @@ class CompetencyProgressServiceTest {
 
     @Test
     void shouldSkipPersistenceWhenTheRowVanishedDuringReconciliation() {
-        simulateConcurrentInsert();
+        simulateConcurrentCreation();
         // The row the winner created was deleted again before the reconcile UPDATE -> zero rows affected.
-        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any())).thenReturn(0);
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(0);
 
         CompetencyProgress result = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
 
@@ -171,7 +249,7 @@ class CompetencyProgressServiceTest {
         assertThat(result).isNotNull();
         // No resurrection (a targeted UPDATE, not a merge/insert), and no learning-path propagation for a row that
         // no longer exists.
-        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any());
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any());
         verify(learningPathService, never()).updateLearningPathProgress(anyLong(), anyLong());
     }
 }

@@ -7,6 +7,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { ExerciseUpdatePlagiarismComponent } from './exercise-update-plagiarism.component';
 import { DEFAULT_PLAGIARISM_DETECTION_CONFIG, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { getPlagiarismInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('Exercise Update Plagiarism Component', () => {
@@ -41,16 +42,44 @@ describe('Exercise Update Plagiarism Component', () => {
         expect(comp.exercise()?.plagiarismDetectionConfig).toEqual(cfg);
     });
 
-    it('opens the settings when a course editor needs a correction and keeps them open while editing', () => {
-        fixture.componentRef.setInput('revealInvalidFields', true);
+    it.each([
+        { type: ExerciseType.PROGRAMMING, minimumSizeLabel: 'artemisApp.plagiarism.minimumTokenCount' },
+        { type: ExerciseType.TEXT, minimumSizeLabel: 'artemisApp.plagiarism.minimumSize' },
+    ])('names the label and the input of every invalid setting of a $type exercise', ({ type, minimumSizeLabel }) => {
+        fixture.componentRef.setInput('exercise', { type } as Exercise);
         fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(true);
-        comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 110 });
+        comp.form.patchValue({
+            continuousPlagiarismControlEnabled: true,
+            similarityThreshold: 110,
+            minimumScore: 110,
+            minimumSize: -1,
+            continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: 1,
+        });
         fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(false);
-        comp.form.patchValue({ similarityThreshold: 90 });
+
+        const fields = getPlagiarismInvalidReasons(comp).map((reason) => reason.field!);
+
+        expect(fields.map((field) => field.labelKey)).toEqual([
+            'artemisApp.plagiarism.similarityThreshold',
+            'artemisApp.plagiarism.minimumScore',
+            minimumSizeLabel,
+            'artemisApp.plagiarism.plagiarismCaseResponsePeriod',
+        ]);
+        fields.forEach((field) => {
+            expect(fixture.nativeElement.querySelector(`input#${field.elementId}`)).not.toBeNull();
+            expect(fixture.nativeElement.querySelector(`label[for="${field.elementId}"]`).textContent).toBe(field.labelKey);
+        });
+    });
+
+    it('leaves opening and closing to the fold around it', () => {
         fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[aria-expanded], [hidden]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('#continuous_plagiarism_control_enabled')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('jhi-help-icon')).not.toBeNull();
+        // The explanation and the mark for beta belong to the option that turns the control on.
+        const option = fixture.nativeElement.querySelector('label[for="continuous_plagiarism_control_enabled"]').parentElement;
+        expect(option.querySelector('jhi-help-icon')).not.toBeNull();
+        expect(option.querySelector('tumaet-ui-tag')).not.toBeNull();
     });
 
     it('should use default if exercise does not have plagiarism checks config', () => {

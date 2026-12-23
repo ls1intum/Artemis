@@ -376,6 +376,7 @@
         "correctionRoundViolation": "Invalid number of correction rounds: Practice exams must have 0 correction rounds, real exams must have 1 or 2 correction rounds.",
         "attendanceCheckViolation": "Practice exams cannot have attendance check enabled.",
         "examWorkingTimeTooHigh": "The working time is too long. The maximum is 43200 minutes (30 days). Please adjust the start and/or end of working time.",
+        "examWorkingTimeInvalid": "The working time must be at least one minute and must not be longer than the working window.",
         "examGracePeriodTooHigh": "The grace period is too long. Please enter a value between 0 and 3600 seconds.",
         "examMaxPointsTooHigh": "The maximum points value is too high. Please enter a value between 1 and 9999.",
         "examMaxPointsWholeNumber": "The maximum points value must be a whole number.",
