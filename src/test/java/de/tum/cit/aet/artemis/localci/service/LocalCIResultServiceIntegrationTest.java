@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ResultOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService.MergedBuildRun;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
@@ -1751,5 +1752,62 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         var buildGroup = new BuildJobQueueItem.BuildGroupMembership(buildGroupId, 2, containerName);
         return new BuildJobQueueItem(id, "plan", buildAgent, participation.getId(), programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId(),
                 programmingExercise.getId(), 0, 1, null, repositoryInfo, jobTimingInfo, jobBuildConfig, null, buildGroup, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void lateSolutionResultKeepsItsGradeWithoutPublishingSupersededTestsOrTriggeringTheirTemplate(boolean multiContainer) {
+        solutionParticipation.setProgrammingExercise(programmingExercise);
+        long exerciseId = programmingExercise.getId();
+        var earlier = programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exerciseId, "tests-a");
+        var later = programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exerciseId, "tests-b");
+
+        var current = programmingExerciseGradingService.processNewProgrammingExerciseResult(solutionParticipation, solutionBuild("tests-b", "replacement"));
+        assertThat(current.getSubmission().getId()).isEqualTo(later.getId());
+        Result late;
+        if (multiContainer) {
+            var report = programmingExerciseGradingService.appendContainerResult(solutionParticipation, solutionBuild("tests-a", "retired"), true, "container_a", null,
+                    ZonedDateTime.now().minusMinutes(1));
+            late = programmingExerciseGradingService.finalizeContainerResult(report.result().getId(), solutionParticipation, true, false, ZonedDateTime.now(),
+                    new MergedBuildRun("solution", "tests-a", true));
+        }
+        else {
+            late = programmingExerciseGradingService.processNewProgrammingExerciseResult(solutionParticipation, solutionBuild("tests-a", "retired"));
+        }
+        assertThat(late.getSubmission().getId()).isEqualTo(earlier.getId());
+        assertThat(resultRepository.existsById(late.getId())).isTrue();
+        assertThat(testCaseRepository.findByExerciseId(exerciseId)).filteredOn(ProgrammingExerciseTestCase::isActive).extracting(ProgrammingExerciseTestCase::getTestName)
+                .containsExactly("replacement");
+
+        programmingTriggerService.triggerTemplateBuildAndNotifyUser(exerciseId, "tests-a", SubmissionType.TEST);
+        assertThat(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(templateParticipation.getId(), "tests-a")).isFalse();
+    }
+
+    @Test
+    void onlyADifferentRecordedTestsRevisionSupersedesABuild() {
+        long exerciseId = programmingExercise.getId();
+        programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exerciseId, "tests-a");
+        programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exerciseId, "tests-b");
+        var solutionEdit = new ProgrammingSubmission();
+        solutionEdit.setParticipation(solutionParticipation);
+        solutionEdit.setType(SubmissionType.INSTRUCTOR);
+        solutionEdit.setCommitHash("solution-only");
+        solutionEdit.setSubmissionDate(ZonedDateTime.now().plusSeconds(1));
+        programmingSubmissionRepository.saveAndFlush(solutionEdit);
+
+        assertThat(programmingSubmissionRepository.isSupersededTestCommit(exerciseId, "tests-b")).isFalse();
+        assertThat(programmingSubmissionRepository.isSupersededTestCommit(exerciseId, "untracked")).isFalse();
+        assertThat(programmingSubmissionRepository.isSupersededTestCommit(exerciseId, null)).isFalse();
+
+        // Returning to a previous tests commit makes it current again.
+        programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exerciseId, "tests-a");
+        assertThat(programmingSubmissionRepository.isSupersededTestCommit(exerciseId, "tests-a")).isFalse();
+        assertThat(programmingSubmissionRepository.isSupersededTestCommit(exerciseId, "tests-b")).isTrue();
+    }
+
+    private BuildResult solutionBuild(String testsHash, String testName) {
+        var job = new LocalCIJobDTO(List.of(), List.of(new LocalCITestJobDTO(testName, List.of())));
+        return new BuildResult(defaultBranch, "solution", testsHash, true, ZonedDateTime.now(), List.of(job), List.of(), List.of(), false, 0);
     }
 }

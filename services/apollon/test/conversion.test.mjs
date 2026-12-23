@@ -134,12 +134,30 @@ test('keeps concurrent SVG and PDF exports separate', async () => {
     await Promise.all(jobs);
 });
 
-test('embeds Inter by default and rejects unsupported font options', async () => {
-    const raw = JSON.stringify({ model: activityDiagram });
-    const output = await request('/api/converter/svg', raw);
-    assert.equal(output.status, 200);
-    assert.equal(((await output.text()).match(/@font-face/g) ?? []).length, 4);
-    assert.equal((await request('/api/converter/svg?embedFonts=invalid', raw)).status, 400);
+test('embeds exactly the font styles a diagram uses', async () => {
+    const withAbstractClass = classDiagram(20);
+    withAbstractClass.nodes[0].data.stereotype = 'Abstract';
+    for (const [diagram, styles] of [
+        [activityDiagram, ['700 normal']],
+        [classDiagram(20), ['400 normal', '700 normal']],
+        [withAbstractClass, ['400 normal', '700 normal', '700 italic']],
+    ]) {
+        const response = await request('/api/converter/svg', JSON.stringify({ model: diagram }));
+        assert.equal(response.status, 200);
+        const svg = await response.text();
+        // Every embedded font must be a compressed one.
+        const compressed = svg.matchAll(/@font-face\{[^}]*?font-weight:(\d+);font-style:(\w+);src:url\(data:font\/woff2;base64,/g);
+        assert.deepEqual(
+            Array.from(compressed, ([, weight, style]) => weight + ' ' + style),
+            styles,
+        );
+        assert.equal(svg.match(/@font-face/g).length, styles.length);
+        assert.ok(svg.length < 400_000, `the SVG has ${svg.length} characters`);
+    }
+});
+
+test('rejects unsupported font options', async () => {
+    assert.equal((await request('/api/converter/svg?embedFonts=invalid', JSON.stringify({ model: activityDiagram }))).status, 400);
 });
 
 test('legacy v2 and v3 render the same documents as v4 without modifying the source', async () => {

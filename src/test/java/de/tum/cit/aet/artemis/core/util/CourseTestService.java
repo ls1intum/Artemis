@@ -891,7 +891,7 @@ public class CourseTestService {
 
         // Verify tutorial group registrations exist before reset
         tutorialGroupRegistrationRepository.ifPresent(repo -> {
-            var registrations = repo.findAllByTutorialGroupCourseId(courseId);
+            var registrations = repo.findRegistrationsForCourseExport(courseId);
             assertThat(registrations).as("Tutorial group has registrations before reset").isNotEmpty();
         });
 
@@ -926,7 +926,7 @@ public class CourseTestService {
         });
 
         tutorialGroupRegistrationRepository.ifPresent(repo -> {
-            var registrations = repo.findAllByTutorialGroupCourseId(courseId);
+            var registrations = repo.findRegistrationsForCourseExport(courseId);
             assertThat(registrations).as("Tutorial group registrations are deleted after reset").isEmpty();
         });
 
@@ -1769,8 +1769,14 @@ public class CourseTestService {
     public void testGetCourseForAssessmentDashboardWithStats() throws Exception {
         List<Course> testCourses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(userPrefix, true, 5);
         for (Course testCourse : testCourses) {
+            queryInterceptor.startQueryCount();
             CourseAssessmentDashboardDTO course = request.get("/api/course/courses/" + testCourse.getId() + "/for-assessment-dashboard", HttpStatus.OK,
                     CourseAssessmentDashboardDTO.class);
+            if (course.exercises() != null && !course.exercises().isEmpty()) {
+                assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from example_submission ") || sql.contains("trained_example_submissions"));
+                assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
+                assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(1);
+            }
             // @JsonInclude(NON_EMPTY) omits the field entirely when there are no exercises, so it round-trips as null.
             for (CourseAssessmentDashboardDTO.AssessmentExerciseDTO exercise : Objects.requireNonNullElse(course.exercises(),
                     Set.<CourseAssessmentDashboardDTO.AssessmentExerciseDTO>of())) {

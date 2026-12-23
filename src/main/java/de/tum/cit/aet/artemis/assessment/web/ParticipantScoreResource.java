@@ -89,7 +89,7 @@ public class ParticipantScoreResource {
     public ResponseEntity<List<ScoreDTO>> getScoresOfCourse(@PathVariable Long courseId) {
         long start = System.currentTimeMillis();
         log.debug("REST request to get course scores for course : {}", courseId);
-        Course course = courseRepository.findByIdWithEagerExercisesElseThrow(courseId);
+        Course course = courseRepository.findByIdElseThrow(courseId);
         List<ScoreDTO> scoreDTOS = participantScoreService.calculateCourseScores(course);
         log.info("getScoresOfCourse took {}ms", System.currentTimeMillis() - start);
         return ResponseEntity.ok().body(scoreDTOS);
@@ -118,9 +118,9 @@ public class ParticipantScoreResource {
         log.debug("REST request to get exam scores for exam : {}", examId);
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
 
-        Exam exam = api.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
+        Exam exam = api.findByIdElseThrow(examId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, exam.getCourse(), null);
-        List<ScoreDTO> scoreDTOS = participantScoreService.calculateExamScores(exam);
+        List<ScoreDTO> scoreDTOS = participantScoreService.calculateExamScores(exam, api.findExamScoreParticipants(examId));
         log.info("getScoresOfExam took {}ms", System.currentTimeMillis() - start);
         return scoreDTOS.isEmpty() ? ResponseEntity.notFound().build() : ResponseEntity.ok().body(scoreDTOS);
     }

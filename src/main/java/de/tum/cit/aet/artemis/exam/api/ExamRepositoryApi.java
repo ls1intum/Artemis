@@ -13,11 +13,14 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 
+import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
+import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
@@ -61,10 +64,6 @@ public class ExamRepositoryApi extends AbstractExamApi {
         return examRepository.findExamIdsAfter(afterId, PageRequest.ofSize(limit));
     }
 
-    public Optional<Exam> findById(long id) {
-        return examRepository.findById(id);
-    }
-
     public Set<Exam> findActiveExams(Set<Long> courseIds, long userId, ZonedDateTime visible, ZonedDateTime end) {
         return examRepository.findActiveExams(courseIds, userId, visible, end);
     }
@@ -77,16 +76,12 @@ public class ExamRepositoryApi extends AbstractExamApi {
         return examRepository.findExamIdCourseIdPairsForCourses(courseIds);
     }
 
-    public List<Exam> findAllById(Iterable<Long> examIds) {
-        return examRepository.findAllById(examIds);
-    }
-
     public Set<Exam> findByCourseIdForUser(Long courseId, long userId, ZonedDateTime now) {
         return examRepository.findByCourseIdForUser(courseId, userId, now);
     }
 
-    public Exam findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(long examId) {
-        return examRepository.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
+    public List<UserWithIdAndLoginDTO> findExamScoreParticipants(long examId) {
+        return examRepository.findExamScoreParticipants(examId);
     }
 
     public void save(Exam exam) {
@@ -172,5 +167,21 @@ public class ExamRepositoryApi extends AbstractExamApi {
      */
     public List<Exam> findByCourseIdWithExerciseGroupsAndExercises(long courseId) {
         return examRepository.findByCourseIdWithExerciseGroupsAndExercises(courseId);
+    }
+
+    /**
+     * @param ids items to label
+     * @return exam labels for the ingestion browser
+     */
+    public List<ContentTitleDTO> findExamTitles(Collection<Long> ids) {
+        return examRepository.findExamTitles(ids);
+    }
+
+    /**
+     * @param examId item to index
+     * @return current metadata if the item exists
+     */
+    public Optional<ExamSearchMetadataDTO> findExamForIndex(long examId) {
+        return examRepository.findExamForIndex(examId);
     }
 }

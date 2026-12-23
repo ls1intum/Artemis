@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
@@ -551,6 +552,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(examService.calculateExamScores(examId).studentResults()).extracting(result -> result.userId()).containsExactly(student1.getId());
         assertThat(studentExamRepository.findAllUnsubmittedWithExercisesByExamId(examId)).containsExactly(legacy);
         assertThat(studentExamRepository.findByExamIdWithSessions(examId)).containsExactly(legacy);
+        assertThat(studentExamRepository.findStudentExamSummariesByExamId(examId)).containsExactly(StudentExamDTO.of(legacy));
         var summaries = studentExamRepository.findSummaryByExamIdAndUserIds(examId, List.of(student1.getId()));
         assertThat(summaries).extracting(summary -> summary.studentExamId()).containsExactly(legacy.getId());
 
@@ -700,11 +702,8 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var student = new StudentDTO(OTHER_PREFIX + "student1", "", "", "", "");
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students", List.of(student), HttpStatus.OK, null);
         long examId = exam.getId();
-        var exerciseIds = exam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).map(exercise -> exercise.getId()).toList();
         long expectedParticipations = 2L * exam.getNumberOfExercisesInExam();
-        await().untilAsserted(() -> assertThat(exerciseIds.stream()
-                .mapToLong(exerciseId -> studentParticipationRepository.countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(exerciseId, examId)).sum())
-                .isEqualTo(expectedParticipations));
+        await().untilAsserted(() -> assertThat(studentParticipationRepository.countInitializedParticipationsForExamIgnoreTestRuns(examId)).isEqualTo(expectedParticipations));
     }
 
     @Test

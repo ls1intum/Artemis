@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
 import de.tum.cit.aet.artemis.communication.dto.SavedPostDTO;
+import de.tum.cit.aet.artemis.communication.dto.SavedPostExportDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
@@ -98,6 +99,14 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
      * @return List of saved posts of the given user.
      */
     List<SavedPost> findSavedPostsByUserId(Long userId);
+
+    /**
+     * Reads the user's bookmarks without fetching the owner.
+     *
+     * @param userId user requesting the export
+     * @return the bookmarked post identifiers, types, statuses and completion dates
+     */
+    List<SavedPostExportDTO> findAllForExportByUserId(long userId);
 
     /***
      * Query to get all SavedPosts that are completed before a certain cutoff date. E.g. for cleanup.

@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -215,6 +215,29 @@ Check the Apollon entry under **Administration → Health**. In the management v
 with a solution diagram, choose **Export** in the solution section and open the downloaded PDF.
 The converter also supports internal SVG output. Keep all converter routes off the public reverse proxy.
 The [converter guide](https://github.com/ls1intum/Artemis/tree/develop/services/apollon) describes local tests and limits.
+
+### Math Renderer
+
+The optional [RaTeX service](https://github.com/ls1intum/Artemis/tree/develop/services/math-renderer) turns LaTeX into scalable images for problem statements and exam PDFs. The server sends only formula bodies, local identifiers, display mode and theme. No JavaScript runs on the server.
+
+Production and test-server Compose stacks run `ghcr.io/ls1intum/artemis-math-renderer` with the Artemis tag. Only the core server shares its internal `math` network. Keep the renderer off the public reverse proxy. For local development, start `deployment/docker/math-renderer-local.yml` with Docker Compose and use `http://localhost:8077`.
+
+Deploy the renderer and the PDF service that reads versions 2 and 3 before enabling these settings on the core nodes. Both switches default to `false`.
+
+```yaml
+artemis:
+    math-renderer:
+        url: http://math-renderer:8080
+        pdf-enabled: true
+        html-enabled: true
+```
+
+- `pdf-enabled` typesets formulas in individual PDFs and exam archives. When the math service is unavailable, the export reports a temporary error. An unsupported formula remains readable as source.
+- `html-enabled` enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). Existing POST clients keep legacy math unless they request `SERVER_SVG`. If a batch fails, affected formulas show their source and the response carries `Cache-Control: no-store`.
+
+HTML and PDF requests share the same RaTeX worker queue. No slots are reserved for exports. Before enabling both, test the [combined rendering load](/developer/system-design#rendering-services) with the expected number of readers and a concurrent archive. If exports need all available capacity, leave HTML math disabled.
+
+Check `GET /health` inside the private network for the renderer version. Each instance processes two batches concurrently and queues up to 16 more for at most 250 ms. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
 
 ### Exam PDF Renderer
 

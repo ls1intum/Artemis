@@ -256,7 +256,7 @@ Below the problem statement editor, Artemis continuously analyses the bindings a
 - **Missing test cases** — a test that exists in the test repository but is not referenced by any task, so students never see its result attributed to anything.
 - **Repeated test cases** — a test referenced by more than one task, which makes the task statuses ambiguous.
 
-<Image src={programmingEditStatus} alt="Problem statement analysis status" size={ImageSize.large} caption="Problem statement analysis below the editor" />
+<Image src={programmingEditStatus} alt="Status below the editor: test case issues, tasks ok" size={ImageSize.large} caption="Problem statement analysis below the editor" />
 
 The status reads *Test cases ok.* when none of the three apply. Artemis also warns when an exercise has more than 15 tasks, which is usually a sign the exercise should be split.
 
@@ -334,7 +334,7 @@ Check the build plan results:
 
 <Callout variant={CalloutVariant.warning}>
 
-  <strong>Hint:</strong> Test cases should only reference code available in the template repository. If this is not possible, try the <strong>Sequential Test Runs</strong> option.
+  <strong>Hint:</strong> Test cases should only reference code available in the template repository. If this is not possible, try the <strong>Run structural tests before behavior tests</strong> option.
 
 </Callout>
 
