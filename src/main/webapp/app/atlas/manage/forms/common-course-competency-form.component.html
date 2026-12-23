@@ -17,6 +17,7 @@
                             tumAetUiInput
                             class="w-full"
                             id="title"
+                            [attr.aria-label]="'artemisApp.courseCompetency.title' | artemisTranslate"
                             formControlName="title"
                             [placeholder]="translationBase() + '.create.titlePlaceholder' | artemisTranslate"
                         />
@@ -78,6 +79,7 @@
                             class="w-full"
                             name="masteryThreshold"
                             id="masteryThreshold"
+                            [attr.aria-label]="'artemisApp.courseCompetency.masteryThreshold' | artemisTranslate"
                             [min]="MASTERY_THRESHOLD_MIN"
                             [max]="competencyValidators.MASTERY_THRESHOLD_MAX"
                             formControlName="masteryThreshold"
