@@ -83,9 +83,30 @@ Both show on the admin health page in the group Integrations (**PlantUML diagram
 command, if the renderer is unreachable or the engine is missing. Details and symptoms are in
 `documentation/docs/developer/setup.mdx`.
 
+## Choose a local account
+
+Check the target is your own local server and identify its database and active profiles. Use a separate
+browser profile per user. Start at `/sign-in`, enter the login and select **Continue**.
+
+- For manual role checks, use [demo accounts](../../documentation/docs/developer/local-user-management.mdx#try-a-course-role).
+  Seeding needs `demo`, `core` and `scheduling`. Verify the course and role before testing the action.
+  An administrator can mask missing access.
+- For a specific permission, [create a local account](../../documentation/docs/developer/local-user-management.mdx#create-an-internal-account)
+  and assign the role on the course. The global Student role alone grants no course membership.
+- For [OIDC](../../documentation/docs/developer/keycloak-oidc-setup.mdx) or
+  [SAML2](../../documentation/docs/developer/keycloak-saml2-setup.mdx), use one provider at a time with
+  [local Keycloak](../../documentation/docs/developer/local-user-management.mdx#start-local-keycloak).
+  Confirm the redirect stays local before entering test credentials. An internal login always takes the password path.
+  `use-external` controls password reset links.
+
+[Check the sign-in method](../../documentation/docs/developer/local-user-management.mdx#verify-the-sign-in-method)
+separately from successful sign-in and course access. Report the profile, method, role and observed behavior.
+Keep credentials, tokens and cookies private.
+
 ## Test users
 
-The users you log in as locally are seeded by Liquibase, not created by a script.
+Liquibase seeds the Playwright accounts with the `e2e` context. The single-node runner sets
+`SPRING_LIQUIBASE_CONTEXTS=dev,e2e`. An ordinary `dev` migration alone does not seed them.
 `src/main/resources/config/liquibase/e2e/users.csv` provides exactly seven, each with its login as
 the password:
 
@@ -100,9 +121,8 @@ the password:
 | `artemis_test_user_16` | `instructor`                 |
 
 The numbering is deliberately not contiguous, so do not assume `artemis_test_user_5` exists. The
-names are exported from `src/test/playwright/support/users.ts`. A database that has run the
-migrations already has these users, and `src/test/playwright/init/importUsers.spec.ts` verifies
-them rather than creating anything.
+names are exported from `src/test/playwright/support/users.ts`.
+`src/test/playwright/init/importUsers.spec.ts` verifies that the accounts can sign in.
 
 `supporting_scripts/create_test_users.sh` is a different, much smaller thing: it creates three
 users, `aa01aaa` through `aa03aaa`, through the admin REST API, and it takes the server as a
