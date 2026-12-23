@@ -15,9 +15,11 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.calendar.dto.LectureCalendarEventDTO;
+import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureSearchableEntityDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.dto.LectureForOverviewDTO;
@@ -241,4 +243,26 @@ public interface LectureRepository extends ArtemisJpaRepository<Lecture, Long> {
     Optional<Lecture> findByIdWithLectureUnitsWithCompetencyLinks(@Param("lectureId") Long lectureId);
 
     long countByCourse_Id(long courseId);
+
+    /**
+     * @param ids items to label
+     * @return lecture labels for the requested ids
+     */
+    @Query("""
+            SELECT item.id, item.title
+            FROM Lecture item
+            WHERE item.id IN :ids
+            """)
+    List<ContentTitleDTO> findLectureTitles(@Param("ids") Collection<Long> ids);
+
+    /**
+     * @param lectureId item to index
+     * @return current metadata if the item exists
+     */
+    @Query("""
+            SELECT l.id, l.course.id, l.title, l.description, l.startDate, l.endDate
+            FROM Lecture l
+            WHERE l.id = :lectureId
+            """)
+    Optional<LectureSearchableEntityDTO> findLectureForIndex(@Param("lectureId") long lectureId);
 }
