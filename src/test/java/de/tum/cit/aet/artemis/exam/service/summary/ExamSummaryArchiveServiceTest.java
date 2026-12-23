@@ -116,7 +116,8 @@ class ExamSummaryArchiveServiceTest {
     @Test
     void writeSummaries_aBusyRenderer_isTriedAgain() {
         studentExams(1);
-        when(pdfService.print(any())).thenThrow(new ServiceUnavailableException("busy")).thenThrow(new ServiceUnavailableException("busy")).thenReturn(download());
+        when(pdfService.prepare(any(), any(), any(), any())).thenReturn(PREPARED);
+        when(pdfService.print(PREPARED)).thenThrow(new ServiceUnavailableException("busy")).thenThrow(new ServiceUnavailableException("busy")).thenReturn(download());
 
         write();
 
@@ -124,6 +125,20 @@ class ExamSummaryArchiveServiceTest {
         assertThat(directory.resolve("student-exams/7-1-ge1.pdf")).exists();
         // the data is read and the pictures are drawn only once
         verify(pdfService, times(1)).prepare(any(), any(), any(), any());
+    }
+
+    @Test
+    void writeSummaries_retriesUnavailableMathAndReusesThePreparedDocument() {
+        studentExams(1);
+        when(pdfService.prepare(any(), any(), any(), any())).thenThrow(new ServiceUnavailableException("math busy")).thenReturn(PREPARED);
+        when(pdfService.print(PREPARED)).thenThrow(new ServiceUnavailableException("pdf busy")).thenReturn(download());
+
+        write();
+
+        assertThat(errors).isEmpty();
+        assertThat(directory.resolve("student-exams/7-1-ge1.pdf")).exists();
+        verify(pdfService, times(2)).prepare(any(), any(), any(), any());
+        verify(pdfService, times(2)).print(PREPARED);
     }
 
     @Test

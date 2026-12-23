@@ -2,7 +2,7 @@ import { AfterViewInit, Component, EventEmitter, OnDestroy, OnInit, TemplateRef,
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
 import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { TranslateService } from '@ngx-translate/core';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { CourseOverviewExercisesService } from 'app/course/overview/services/course-overview-exercises.service';
@@ -322,7 +322,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
 
     // Icons
     readonly faFilter = faFilter;
-    faQuestionCircle = faQuestionCircle;
+    faBookOpen = faBookOpen;
     faClipboard = faClipboard;
 
     // The extracted controls template from our template to be rendered in the top bar of "CourseOverviewComponent"

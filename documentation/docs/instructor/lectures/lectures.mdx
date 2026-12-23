@@ -19,8 +19,6 @@ import importLecture from './assets/lectures/import-lecture.png';
 import unitsManagementEmpty from './assets/lectures/units-management-empty.png';
 import unitsManagement from './assets/lectures/units-management.png';
 import createAttachmentVideoUnit from './assets/lectures/create-attachment-video-unit.png';
-import sendAllLecturesToIris from './assets/lectures/send-all-lectures-to-iris.png';
-import sendOneUnitIris from './assets/lectures/send-one-unit-iris.png';
 import viewAttachmentUnit from './assets/lectures/view-attachment-unit.png';
 import createExerciseUnit from './assets/lectures/create-exercise-unit.png';
 import createOnlineUnit from './assets/lectures/create-online-unit.png';
@@ -183,17 +181,17 @@ To add a video with automatic transcription:
 
 #### Iris Integration
 
-Either all Attachment Video Units of a lecture or specific Attachment Video Units can be sent to Iris, over the ingestion button in the lecture unit overview.
-Those transcriptions can be used to answer students' questions in the Iris chat.
+When Iris is available on your Artemis instance, Artemis sends the slides and the video transcripts of attachment video units to
+Iris automatically, and Iris uses them to answer the questions of students in the chat. In the lecture content, the status badge
+of a unit shows the progress until the unit is *Indexed*. If a badge says *Processing Failed*, click **Retry processing** next to it.
+
+Iris only indexes units with a PDF or a video from YouTube or TUM Live. A unit that only links another video shows *Not indexed*,
+and units of tutorial lectures are not processed. If processing does not start for a suitable unit, ask your administrator
+whether lecture content processing is enabled.
 
 Iris can cite the ingested slides and video transcripts in its answers. Students can open a citation at its page or
 video moment. If you replace the slides or video, a citation pinned to the older version still opens the lecture unit, but
 does not jump to the old position: that position may now refer to different content.
-
-<div style={{display: 'flex', gap: '1rem', flexWrap: 'wrap'}}>
-    <Image src={sendAllLecturesToIris} alt="Send All Lectures to Iris" size={ImageSize.large} caption={"Lecture Management Page (with Send All Lectures To Iris Button)"}></Image>
-    <Image src={sendOneUnitIris} alt="Send One Unit to Iris" size={ImageSize.large} caption={"Lecture View (with Send Unit to Iris Button for attachment lecture units)"}></Image>
-</div>
 
 #### Attachment Unit Management
 

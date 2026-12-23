@@ -85,8 +85,14 @@
 
 .edit-dnd-question .drag-item-file {
     display: flex;
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
     margin-bottom: 0.5rem;
     margin-top: 0.5rem;
+}
+
+.edit-dnd-question .drag-item-file button {
+    white-space: normal;
 }
 
 .edit-dnd-question .background-area {
