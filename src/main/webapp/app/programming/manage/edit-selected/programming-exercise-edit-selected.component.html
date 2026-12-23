@@ -82,8 +82,13 @@
                             [(assessmentDueDate)]="newProgrammingExercise.assessmentDueDate"
                             [(exampleSolutionPublicationDate)]="newProgrammingExercise.exampleSolutionPublicationDate"
                             [(assessmentType)]="newProgrammingExercise.assessmentType"
-                            [(allowComplaintsForAutomaticAssessments)]="newProgrammingExercise.allowComplaintsForAutomaticAssessments"
                             [(releaseTestsWithExampleSolution)]="newProgrammingExercise.releaseTestsWithExampleSolution"
+                        />
+                        <jhi-programming-exercise-assessment-options
+                            [isExamMode]="false"
+                            [assessmentType]="newProgrammingExercise.assessmentType"
+                            [dueDate]="newProgrammingExercise.dueDate"
+                            [(allowComplaintsForAutomaticAssessments)]="newProgrammingExercise.allowComplaintsForAutomaticAssessments"
                             [(showTestNamesToStudents)]="newProgrammingExercise.showTestNamesToStudents"
                         />
                         <jhi-button
