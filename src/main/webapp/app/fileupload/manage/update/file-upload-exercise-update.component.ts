@@ -1,9 +1,13 @@
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
-import { NgTemplateOutlet } from '@angular/common';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -17,7 +21,7 @@ import { PresentationScoreComponent } from 'app/exercise/presentation-score/pres
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { FileUploadExerciseService } from '../services/file-upload-exercise.service';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
-import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationField, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils';
@@ -25,6 +29,8 @@ import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/c
 
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
+import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
+import { getExerciseFormType } from 'app/exercise/course-exercise-editor/exercise-form-type';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -33,7 +39,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
@@ -41,10 +47,10 @@ import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
 import {
-    getCommonExerciseInvalidReasons,
     getGeneralSectionInvalidReasons,
     getGradingSectionInvalidReasons,
     getModeSectionInvalidReasons,
+    getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -65,18 +71,21 @@ function normalizedExtension(extension: string): string {
 @Component({
     selector: 'jhi-file-upload-exercise-update',
     templateUrl: './file-upload-exercise-update.component.html',
-    styleUrl: '../../../exercise/shared/exercise-update-grading-layout.css',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         CdkScrollable,
         FormsModule,
-        NgTemplateOutlet,
         TumAetUiButtonDirective,
         TranslateDirective,
         DocumentationButtonComponent,
-        FormStatusBarComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
+        FormFoldComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
-        ExerciseAdvancedSettingsSummaryComponent,
+        TeamConfigFormGroupComponent,
         ExerciseTitleChannelNameComponent,
         HelpIconComponent,
         MarkdownEditorMonacoComponent,
@@ -110,7 +119,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
     private readonly markdownEditors = viewChildren<MarkdownEditorMonacoComponent>('assignmentMarkdown');
 
-    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formStatusSections} follow it. */
+    /** Every write to the exercise goes through this, so that {@link invalidReasons} and {@link formSections} follow it. */
     readonly exerciseState = new ExerciseFormState<FileUploadExercise>(new FileUploadExercise(undefined, undefined));
     readonly fileUploadExercise = this.exerciseState.exercise;
     backupExercise = signal<FileUploadExercise>(new FileUploadExercise(undefined, undefined));
@@ -143,6 +152,11 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
         return this.fileUploadExercise().id == undefined ? EditType.CREATE : EditType.UPDATE;
     });
 
+    /** Whether the exercise of the route has arrived. Until then, {@link fileUploadExercise} is an empty placeholder. */
+    private readonly loaded = signal(false);
+
+    protected readonly formType = computed(() => getExerciseFormType(this.loaded() ? this.fileUploadExercise() : undefined, this.isImport()));
+
     // Route signals
     private routeData = toSignal(this.activatedRoute.data);
     private routeUrl = toSignal(this.activatedRoute.url);
@@ -159,44 +173,34 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
 
     private readonly filePatternInvalidReasons = computed<ValidationReason[]>(() => {
         const filePattern = this.fileUploadExercise().filePattern;
+        const field: ValidationField = {
+            labelKey: this.editorMode.simple() ? 'artemisApp.fileUploadExercise.allowedFileFormats' : 'artemisApp.fileUploadExercise.filePattern',
+            elementId: 'field_filePattern',
+        };
         if (!filePattern) {
-            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.undefined', translateValues: {} }];
+            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.undefined', translateValues: {}, field }];
         }
         if (!FILE_PATTERN.test(filePattern)) {
-            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.invalid', translateValues: {} }];
+            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.invalid', translateValues: {}, field }];
         }
         return [];
     });
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
-    readonly invalidReasons = computed<ValidationReason[]>(() => [
-        ...getCommonExerciseInvalidReasons(this.fileUploadExercise(), this.editorMode.validationViewState()),
-        ...this.filePatternInvalidReasons(),
-    ]);
-
-    readonly formStatusSections = computed<FormSectionStatus[]>(() => {
+    readonly invalidReasons = computed<ValidationReason[]>(() => {
         const exercise = this.fileUploadExercise();
         const viewState = this.editorMode.validationViewState();
+        // In the order of the page, because the footer leads to the field of the first reason.
         return [
-            { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            { title: 'artemisApp.exercise.sections.problem', valid: !this.editorMode.simple() || !this.filePatternInvalidReasons().length, empty: !exercise.problemStatement },
-            ...(this.editorMode.showSolution()
-                ? [
-                      {
-                          title: 'artemisApp.exercise.sections.solution',
-                          valid: !this.editorMode.solutionPublicationDateError(),
-                          empty: !exercise.exampleSolution,
-                      },
-                  ]
-                : []),
-            {
-                title: 'artemisApp.exercise.sections.grading',
-                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0 && (this.editorMode.simple() || !this.filePatternInvalidReasons().length),
-                empty: !viewState.isExamMode && viewState.timelineStatus.empty,
-            },
+            ...getGeneralSectionInvalidReasons(exercise, viewState),
+            ...this.filePatternInvalidReasons(),
+            ...getModeSectionInvalidReasons(exercise),
+            ...getScheduleSectionInvalidReasons(exercise, viewState),
+            ...getGradingSectionInvalidReasons(exercise),
         ];
     });
+
+    readonly formSections = computed<FormSectionStatus[]>(() => this.editorMode.getFormSections({ isProblemValid: !this.filePatternInvalidReasons().length }));
 
     constructor() {
         effect(() => {
@@ -209,6 +213,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
             this.isExamMode.set(segments.some((segment) => segment.path === 'exercise-groups'));
             this.exerciseState.set(exercise);
             this.backupExercise.set(deepClone(exercise));
+            this.loaded.set(true);
             untracked(() => {
                 this.handleExerciseSettings();
                 if (this.isImport()) {

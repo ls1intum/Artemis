@@ -63,6 +63,7 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TableR
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TaskDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.TextDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryMarkdownDTO.ThematicBreakDTO;
+import de.tum.cit.aet.artemis.exercise.service.MarkdownCodeMask;
 import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor;
 import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
 import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Segment;
@@ -101,9 +102,6 @@ final class ExamSummaryMarkdownConverter {
     private static final Pattern TRAILING_LINE_BREAK = Pattern.compile("\\R$");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-
-    /** Fenced code and code spans, found the way the client finds them before it looks for formulas, so that a dollar sign in code is no formula. */
-    private static final Pattern CODE_PATTERN = Pattern.compile("```[\\s\\S]*?```|`[^`\n]+`");
 
     /** The extractor delimits its placeholders with NUL, which the parser replaces; the parser gets this noncharacter instead. */
     private static final char PARSER_SAFE_NUL = '\uFDD0';
@@ -164,7 +162,7 @@ final class ExamSummaryMarkdownConverter {
     private List<BlockDTO> convertText(String markdown) {
         // NUL and the noncharacters delimit placeholders, so a text cannot bring its own
         String source = markdown.replace('\u0000', '\uFFFD').replace(PARSER_SAFE_NUL, '\uFFFD').replace(CODE_MASK, '\uFFFD').replace(INSERTION_MASK, '\uFFFD');
-        source = maskCode(source);
+        source = MarkdownCodeMask.mask(source, maskedCode, index -> CODE_MASK + String.valueOf(index) + CODE_MASK);
         source = insertDiagrams(source);
         source = insertTasks(source);
         source = insertSpots(source);
@@ -175,17 +173,6 @@ final class ExamSummaryMarkdownConverter {
         source = restoreCode(source).replace('\u0000', PARSER_SAFE_NUL);
         Node document = PARSER.parse(source);
         return blocksOf(document, 0);
-    }
-
-    private String maskCode(String markdown) {
-        Matcher matcher = CODE_PATTERN.matcher(markdown);
-        StringBuilder masked = new StringBuilder(markdown.length());
-        while (matcher.find()) {
-            matcher.appendReplacement(masked, Matcher.quoteReplacement(CODE_MASK + String.valueOf(maskedCode.size()) + CODE_MASK));
-            maskedCode.add(matcher.group());
-        }
-        matcher.appendTail(masked);
-        return masked.toString();
     }
 
     private String insert(String source, InlineDTO node) {
@@ -420,7 +407,7 @@ final class ExamSummaryMarkdownConverter {
         for (Segment segment : MathFormulaExtractor.splitAtFormulas(withNul(text), formulas)) {
             switch (segment) {
                 case Segment.Text part -> inlines.add(new TextDTO(part.text()));
-                case Segment.FormulaAt part -> inlines.add(new FormulaDTO(part.formula().latex(), part.formula().displayMode()));
+                case Segment.FormulaAt part -> inlines.add(new FormulaDTO(part.formula().latex(), part.formula().displayMode(), context.register(part.formula())));
             }
         }
     }

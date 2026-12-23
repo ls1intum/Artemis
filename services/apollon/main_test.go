@@ -131,6 +131,16 @@ func TestNormalizedModelSizeLimit(t *testing.T) {
 	}
 }
 
+func TestShutdownLimit(t *testing.T) {
+	if longest := readLimit + queueWait + renderLimit; shutdownLimit <= longest {
+		t.Errorf("a shutdown after %v cuts off an admitted request, which can take %v", shutdownLimit, longest)
+	}
+	// Kubernetes kills the container after 30 seconds by default.
+	if shutdownLimit >= 30*time.Second {
+		t.Errorf("a shutdown must end before the container is killed, got %v", shutdownLimit)
+	}
+}
+
 func TestTimeoutAndRecovery(t *testing.T) {
 	p := newPool(1, 1)
 	defer p.close()

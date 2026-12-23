@@ -10,7 +10,6 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.DoubleStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,7 +68,7 @@ class LearningPathRecommendationServiceTest {
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, easy, 1.0), new CompetencyExerciseLink(competency, medium, 0.5),
                 new CompetencyExerciseLink(competency, hard, 0.3), new CompetencyExerciseLink(competency, completed, 1.0)));
         when(objects.isCompletedByUser(completed, user)).thenReturn(true);
-        when(scores.getStudentAndTeamParticipationPointsAsDoubleStream(any(), any())).thenAnswer(call -> DoubleStream.of(0));
+        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
         var profile = new CourseLearnerProfile();
         profile.setAimForGradeOrBonus(aim);
         var result = service.getRecommendedOrderOfLearningObjects(user, profile, competency, 1.0, true);
@@ -106,7 +105,7 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(scores.getStudentAndTeamParticipationPointsAsDoubleStream(any(), any())).thenAnswer(call -> DoubleStream.of(0));
+        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
         var state = state(Map.of(2L, competency), List.of(2L), Map.of(2L, 10d));
         var profile = new CourseLearnerProfile();
         var result = service.findLearningObject(user, profile, state, List.of(),
@@ -136,7 +135,7 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(scores.getStudentAndTeamParticipationPointsAsDoubleStream(any(), any())).thenAnswer(call -> DoubleStream.of(0));
+        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
         when(relations.getMatchingCompetenciesByCompetencyId(2L)).thenReturn(Set.of(2L));
         var path = new de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath();
         path.setUser(user);

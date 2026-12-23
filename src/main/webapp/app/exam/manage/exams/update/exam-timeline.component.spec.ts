@@ -131,9 +131,15 @@ describe('ExamTimelineComponent', () => {
         expect(status.valid).toBe(false);
         expect(status.empty).toBe(false);
         expect(status.invalidItems).toEqual([
-            { labelStringKey: 'artemisApp.examManagement.startDate', reasonKey: 'artemisApp.exercise.form.timeline.strictOrder', dateName: 'artemisApp.examManagement.startDate' },
+            {
+                labelStringKey: 'artemisApp.examManagement.startDate',
+                reasonKey: 'artemisApp.exercise.form.timeline.strictOrder',
+                dateName: 'artemisApp.examManagement.startDate',
+                elementId: 'exam-startDate',
+            },
         ]);
         expect(fixture.nativeElement.querySelector('[data-testid="exam-startDate-info"]')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('#exam-startDate')).not.toBeNull();
     });
 
     it('should report a typed text that is not a date as invalid', () => {

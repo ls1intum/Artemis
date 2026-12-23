@@ -11,13 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
+import org.apache.commons.collections4.ListUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +35,7 @@ import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationPageableDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationParameterDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationWithStatusDTO;
 import de.tum.cit.aet.artemis.notification.repository.CourseNotificationParameterRepository;
 import de.tum.cit.aet.artemis.notification.repository.CourseNotificationRepository;
 
@@ -49,6 +49,8 @@ import de.tum.cit.aet.artemis.notification.repository.CourseNotificationReposito
 public class CourseNotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(CourseNotificationService.class);
+
+    private static final int PARAMETER_BATCH_SIZE = 5000;
 
     private static final String NOTIFICATION_MODULE = "notification";
 
@@ -168,14 +170,8 @@ public class CourseNotificationService {
      * Retrieves course notifications for a specific user and course.
      *
      * <p>
-     * This method fetches non-archived course notifications from the repository,
-     * converts each notification entity to its corresponding DTO using reflection,
-     * and returns the results as a paginated list. Results are cached unless empty.
-     * </p>
-     *
-     * <p>
-     * Since there may be some issues with serializing a Spring Boot {@link Page}, we created a wrapper class
-     * {@link CourseNotificationPageableDTO} which lets us cache the paging result without any issues.
+     * Page the non-archived notifications first, then load their parameters together. Joining parameters before paging
+     * would split notifications across pages and distort the total.
      * </p>
      *
      * @param pageable The pagination information
@@ -186,14 +182,17 @@ public class CourseNotificationService {
     public CourseNotificationPageableDTO<CourseNotificationDTO> getCourseNotifications(Pageable pageable, long courseId, long userId) {
         var courseNotificationPage = courseNotificationRepository.findCourseNotificationsByUserIdAndCourseIdAndStatusNotArchived(userId, courseId, pageable);
 
-        return CourseNotificationPageableDTO.from(courseNotificationPage.map((courseNotificationDTO) -> {
+        var notificationIds = courseNotificationPage.getContent().stream().map(CourseNotificationWithStatusDTO::notificationId).toList();
+        var parametersByNotification = loadParameters(notificationIds);
+
+        return CourseNotificationPageableDTO.from(courseNotificationPage.map(courseNotificationDTO -> {
             var classType = courseNotificationRegistryService.getNotificationClass(courseNotificationDTO.notificationType());
 
             try {
-                var parameters = courseNotificationParameterRepository.findByCourseNotificationIdEquals(courseNotificationDTO.notificationId());
+                var parameters = parametersByNotification.getOrDefault(courseNotificationDTO.notificationId(), Map.of());
 
                 CourseNotification courseNotification = classType.getDeclaredConstructor(Long.class, Long.class, ZonedDateTime.class, Map.class)
-                        .newInstance(courseNotificationDTO.notificationId(), courseNotificationDTO.courseId(), courseNotificationDTO.creationDate(), parametersToMap(parameters));
+                        .newInstance(courseNotificationDTO.notificationId(), courseNotificationDTO.courseId(), courseNotificationDTO.creationDate(), parameters);
 
                 return convertToCourseNotificationDTO(courseNotification, courseNotificationDTO.status());
             }
@@ -205,20 +204,15 @@ public class CourseNotificationService {
         }));
     }
 
-    /**
-     * Converts a set of {@link CourseNotificationParameterDTO} records to a map of key-value pairs.
-     *
-     * @param parameterSet The set of CourseNotificationParameterDTO records to convert
-     * @return A map containing parameter keys and their corresponding values
-     */
-    private Map<String, String> parametersToMap(Set<CourseNotificationParameterDTO> parameterSet) {
-        var params = new HashMap<String, String>();
-
-        for (CourseNotificationParameterDTO parameter : parameterSet) {
-            params.put(parameter.key(), parameter.value());
+    private Map<Long, Map<String, String>> loadParameters(List<Long> notificationIds) {
+        Map<Long, Map<String, String>> parameters = new HashMap<>();
+        // Bound the number of bind parameters even for an unpaged request. An empty page needs no parameter query.
+        for (var batch : ListUtils.partition(notificationIds, PARAMETER_BATCH_SIZE)) {
+            for (CourseNotificationParameterDTO parameter : courseNotificationParameterRepository.findParametersByNotificationIds(batch)) {
+                parameters.computeIfAbsent(parameter.notificationId(), ignored -> new HashMap<>()).put(parameter.key(), parameter.value());
+            }
         }
-
-        return params;
+        return parameters;
     }
 
     /**
