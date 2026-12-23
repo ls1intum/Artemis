@@ -235,7 +235,10 @@ public class ProgrammingExerciseExportImportResource {
         newExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
 
         newExercise.validateGeneralSettings();
-        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(newExercise, ENTITY_NAME);
+        // the import keeps the default plagiarism detection settings for an exam exercise, so only those of a course exercise are validated
+        if (!newExercise.isExamExercise()) {
+            PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(newExercise, ENTITY_NAME);
+        }
         programmingExerciseValidationService.validateBuildConfigSize(newBuildConfig);
         programmingExerciseValidationService.validateDockerImageRegistry(newBuildConfig);
 

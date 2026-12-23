@@ -819,6 +819,29 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testImportProgrammingExerciseIntoExam_withInvalidPlagiarismDetectionConfig_importsWithDefaults() throws Exception {
+        mockDockerForAnImportThatDoesNotRecreateBuildPlans();
+        var exam = examUtilService.addExamWithExerciseGroup(course, true);
+        ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportIntoExamInvalidPlagiarismConfig",
+                "importexaminvalidplag", programmingExercise, null);
+        exerciseToBeImported.setExerciseGroup(exam.getExerciseGroups().getFirst());
+        exerciseToBeImported.setReleaseDate(null);
+        exerciseToBeImported.setDueDate(null);
+        exerciseToBeImported.setAssessmentDueDate(null);
+        var config = PlagiarismDetectionConfig.createDefault();
+        // invalid, but an exam exercise does not use the settings of the request
+        config.setSimilarityThreshold(101);
+        exerciseToBeImported.setPlagiarismDetectionConfig(config);
+
+        var importedExercise = importWithoutRecreatingBuildPlans(exerciseToBeImported);
+
+        var storedConfig = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(importedExercise.id()).orElseThrow()
+                .getPlagiarismDetectionConfig();
+        assertThat(storedConfig.getSimilarityThreshold()).isEqualTo(PlagiarismDetectionConfig.createDefault().getSimilarityThreshold());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importFromFile_missingExerciseDetailsJson_badRequest() throws Exception {
         programmingExerciseTestService.importFromFile_missingExerciseDetailsJson_badRequest();
     }
