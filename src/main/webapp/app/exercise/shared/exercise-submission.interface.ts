@@ -1,4 +1,5 @@
 import { Signal } from '@angular/core';
+import { Result } from 'app/exercise/shared/entities/result/result.model';
 
 /** The purpose of an editor read, chosen by its route or container. */
 export type EditorViewingPurpose = 'owner' | 'staff-preview';
@@ -18,6 +19,9 @@ export interface ExerciseSubmission {
      * A signal rather than a method, because the shell reads it from a computed.
      */
     readonly canSubmitExercise?: Signal<boolean>;
+
+    /** The result on screen, which can differ from the latest one the shell knows, so the shell asks for the rating of the assessment the student reads. */
+    readonly displayedResult?: Signal<Result | undefined>;
 }
 
 /**

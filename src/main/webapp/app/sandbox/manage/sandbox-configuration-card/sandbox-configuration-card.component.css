@@ -14,7 +14,7 @@
     container-type: inline-size;
     border: 1px solid var(--tumaet-ui-border-color);
     border-color: color-mix(in srgb, var(--sf-accent) 30%, var(--tumaet-ui-border-color));
-    border-radius: 0.5rem;
+    border-radius: var(--tumaet-ui-radius-md);
     overflow: hidden;
     background: color-mix(in srgb, var(--sf-accent) 9%, transparent);
 }
@@ -92,6 +92,7 @@
 .sf-desc {
     margin-top: 0.3rem;
     color: var(--tumaet-ui-muted-color);
+
     /* A policy path or class name has no break point; unlike break-word, anywhere also lowers the minimum width of a flex item. */
     overflow-wrap: anywhere;
 }
@@ -119,8 +120,7 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    align-items: flex-end;
-    gap: 0.35rem;
+    align-items: flex-start;
 }
 
 /* The option list is exactly as wide as the select, so it needs room for a label like "2.2.1 (latest)" next to the check mark. */
@@ -150,17 +150,10 @@
     }
 }
 
-.sf-caps {
+.sf-version-label {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
     gap: 0.3rem;
-    margin: 0;
-    font-size: 0.65rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--tumaet-ui-muted-color);
 }
 
 .sf-syncline {
@@ -169,7 +162,6 @@
     gap: 0.4rem;
     padding: 0.45rem 1.1rem;
     border-top: 1px solid var(--tumaet-ui-border-color);
-    font-size: 0.78rem;
     color: var(--sf-syncline-color);
 }
 
@@ -184,8 +176,7 @@
     gap: 0.35rem;
     padding: 0.12rem 0.55rem;
     border-radius: 999px;
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-weight: 500;
     background: color-mix(in srgb, var(--sf-accent) 18%, transparent);
     color: var(--sf-foreground);
 }
@@ -204,7 +195,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: inherit;
+    color: var(--ui-text-muted-color);
     cursor: help;
 }
 
@@ -216,7 +207,7 @@
     border: none;
     background: none;
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--tumaet-ui-primary-color);
     cursor: pointer;
 }

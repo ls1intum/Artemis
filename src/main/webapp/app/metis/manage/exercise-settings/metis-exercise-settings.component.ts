@@ -23,6 +23,8 @@ import { ArtemisServerDateService } from 'app/foundation/service/server-date.ser
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { METIS_DEFAULT_CONFIG, METIS_SCALE_MAX, METIS_SCALE_MIN, MetisExerciseConfigDTO, MetisGroupWindowDTO, MetisTutorialGroupDTO } from 'app/metis/shared/entities/metis.model';
+import { ValidationField } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { MetisSettingsQueue } from 'app/metis/manage/exercise-settings/metis-settings-queue.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -93,17 +95,17 @@ type QueuedWrite = SettingsWrite & { exerciseId: number; version: number };
  * writes but still sends the ones it holds, and a section opened again reads the stored state only after them. The edit page
  * is reused when its route moves to another exercise and then hands that exercise to the section, which starts over for it
  * the same way: the writes queued for the exercise before still go to that one, and nothing of it stays in the form. The
- * parent reads {@link isFormValid} and {@link isCheckEnabled} for its status bar.
+ * parent reads {@link invalidField} and {@link isCheckEnabled} for its section list and footer.
  */
 @Component({
     selector: 'jhi-metis-exercise-settings',
     templateUrl: './metis-exercise-settings.component.html',
-    styleUrl: './metis-exercise-settings.component.css',
     imports: [
         FormsModule,
         TranslateDirective,
         ArtemisTranslatePipe,
         FaIconComponent,
+        FormSectionComponent,
         TumAetUiButtonDirective,
         TumAetUiDatePickerComponent,
         TumAetUiInputDirective,
@@ -183,7 +185,7 @@ export class MetisExerciseSettingsComponent implements OnInit {
     /** Set once the server refused a new rating scale: a student has started the check, so the scale stays as it is. */
     protected readonly scaleLocked = signal(false);
 
-    /** Whether the check runs for this exercise; the parent's status bar shows the section as empty while it does not. */
+    /** Whether the check runs for this exercise; the section list of the parent shows the section as empty while it does not. */
     readonly isCheckEnabled = computed(() => this.config().enabled);
 
     readonly isEndBeforeStart = computed(() => {
@@ -218,8 +220,8 @@ export class MetisExerciseSettingsComponent implements OnInit {
             (this.config().instructorHint?.length ?? 0) <= MAX_HINT_LENGTH,
     );
 
-    /** Read by the parent form. A disabled check hides its fields, so nothing can be wrong with them. */
-    readonly isFormValid = computed(() => !this.isCheckEnabled() || (this.isConfigWritable() && !this.hasUnwritableGroupWindow()));
+    /** Read by the parent form, which leads to the first field that cannot be stored. A disabled check hides its fields, so nothing can be wrong with them. */
+    readonly invalidField = computed<ValidationField | undefined>(() => (this.isCheckEnabled() ? this.findInvalidField() : undefined));
 
     /** The tutorial groups without a window row: the candidates for a new row. */
     protected readonly availableGroups = computed(() => {
@@ -249,6 +251,32 @@ export class MetisExerciseSettingsComponent implements OnInit {
                 }
             });
         });
+    }
+
+    /** The first field, in the order of the page, that holds a value the server would refuse. */
+    private findInvalidField(): ValidationField | undefined {
+        const field = (label: string, elementId: string): ValidationField => ({ labelKey: `artemisApp.metis.settings.${label}`, elementId });
+        if (!this.isStartTextValid()) {
+            return field('window.start', 'metis-window-start');
+        }
+        if (!this.isEndTextValid() || this.isEndBeforeStart()) {
+            return field('window.end', 'metis-window-end');
+        }
+        for (const groupWindow of this.groupWindows()) {
+            if (this.invalidGroupWindowTexts().has(textKey(groupWindow, 'windowStart'))) {
+                return field('groupWindows.start', `metis-group-window-start-${groupWindow.tutorialGroupId}`);
+            }
+            if (this.invalidGroupWindowTexts().has(textKey(groupWindow, 'windowEnd')) || this.isGroupWindowInvalid(groupWindow)) {
+                return field('groupWindows.end', `metis-group-window-end-${groupWindow.tutorialGroupId}`);
+            }
+        }
+        if ((this.config().instructorHint?.length ?? 0) > MAX_HINT_LENGTH) {
+            return field('hint.title', 'metis-instructor-hint');
+        }
+        if (this.isMinSecondsOutOfRange() || this.isMinAboveMax()) {
+            return field('timer.min', 'metis-min-seconds');
+        }
+        return this.isMaxSecondsOutOfRange() ? field('timer.max', 'metis-max-seconds') : undefined;
     }
 
     ngOnInit(): void {

@@ -56,6 +56,18 @@ describe('QuizQuestionListEditComponent', () => {
         expect(onQuestionAddedEmit).toHaveBeenCalledOnce();
     });
 
+    it('should offer the kinds of questions in a named group and report whether the existing questions are shown', () => {
+        const group: HTMLElement = fixture.nativeElement.querySelector('[role="group"]');
+        expect(group.getAttribute('aria-label')).toContain('addQuestion');
+        const buttons = Array.from(group.querySelectorAll('button'));
+        expect(buttons).toHaveLength(5);
+        const existing = buttons[4];
+        expect(existing.getAttribute('aria-expanded')).toBe('false');
+        existing.click();
+        fixture.detectChanges();
+        expect(existing.getAttribute('aria-expanded')).toBe('true');
+    });
+
     it('should open the Apollon import dialog without a header and pass the course id', async () => {
         const dialogService = TestBed.inject(TumAetUiDialogService);
         const openSpy = vi.spyOn(dialogService, 'open');
