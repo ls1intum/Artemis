@@ -62,7 +62,7 @@ import * as ExamUtils from 'app/exam/overview/exam.utils';
 import { ProgrammingExamSummaryComponent } from 'app/exam/overview/summary/exercises/programming-exam-summary/programming-exam-summary.component';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -1234,6 +1234,24 @@ describe('ExamResultSummaryComponent', () => {
                 expect(button.classList).toContain('tumaet:text-sm');
                 expect(button.classList).not.toContain('tumaet:text-base');
             }
+        });
+
+        it('links each exercise to its plagiarism case as the server sends it', () => {
+            const httpMock = TestBed.inject(HttpTestingController);
+            fixture.detectChanges();
+
+            // The server keys the infos by exercise id as JSON object keys, and sends the verdict as the name of the Java enum constant.
+            httpMock
+                .expectOne((request) => request.method === 'GET' && request.url.startsWith('/api/plagiarism/courses/1/plagiarism-cases'))
+                .flush({
+                    [textExercise.id!]: { id: 5, verdict: 'PLAGIARISM', createdByContinuousPlagiarismControl: false },
+                    [modelingExercise.id!]: { id: 6, verdict: 'NO_PLAGIARISM', createdByContinuousPlagiarismControl: true },
+                });
+            fixture.detectChanges();
+
+            const links = fixture.debugElement.queryAll(By.css('a[tumAetUiButton]'));
+            expect(links.map((link) => link.nativeElement.getAttribute('href'))).toEqual(['/courses/1/plagiarism-cases/5', '/courses/1/plagiarism-cases/6']);
+            expect(links.map((link) => link.injector.get(TumAetUiButtonDirective).severity())).toEqual(['danger', 'info']);
         });
     });
 

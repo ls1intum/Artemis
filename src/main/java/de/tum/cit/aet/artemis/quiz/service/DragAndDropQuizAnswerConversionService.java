@@ -69,11 +69,7 @@ public class DragAndDropQuizAnswerConversionService {
      */
     public void convertDragAndDropQuizAnswerAndStoreAsPdf(DragAndDropSubmittedAnswer dragAndDropSubmittedAnswer, Path outputDir, boolean showResult) throws IOException {
         DragAndDropQuestion question = (DragAndDropQuestion) dragAndDropSubmittedAnswer.getQuizQuestion();
-        String backgroundFilePath = question.getBackgroundFilePath();
-        if (backgroundFilePath == null) {
-            throw new IOException("The drag and drop question " + question.getId() + " has no background image");
-        }
-        BufferedImage backgroundImage = ImageIO.read(new FileSystemLocation.DragAndDropBackground(backgroundFilePath).path().toFile());
+        BufferedImage backgroundImage = ImageIO.read(backgroundPath(question).toFile());
 
         generateDragAndDropSubmittedAnswerImage(backgroundImage, dragAndDropSubmittedAnswer, showResult);
         Path dndSubmissionPathPdf = outputDir.resolve(
@@ -92,20 +88,25 @@ public class DragAndDropQuizAnswerConversionService {
      * @throws IOException if the question has no background or one of its files cannot be read
      */
     public byte[] drawAnswerAsPng(DragAndDropQuestion question, @Nullable DragAndDropSubmittedAnswer answer, boolean showResult) throws IOException {
-        if (question.getBackgroundFilePath() == null) {
-            throw new IOException("The drag and drop question " + question.getId() + " has no background image");
-        }
         DragAndDropSubmittedAnswer drawnAnswer = answer;
         if (drawnAnswer == null) {
             drawnAnswer = new DragAndDropSubmittedAnswer();
             drawnAnswer.setQuizQuestion(question);
         }
-        BufferedImage picture = readForPicture(new FileSystemLocation.DragAndDropBackground(question.getBackgroundFilePath()).path());
+        BufferedImage picture = readForPicture(backgroundPath(question));
         generateDragAndDropSubmittedAnswerImage(picture, drawnAnswer, showResult);
         drawNumbers(picture, question.getDropLocations());
         var png = new ByteArrayOutputStream();
         ImageIO.write(picture, "png", png);
         return png.toByteArray();
+    }
+
+    private static Path backgroundPath(DragAndDropQuestion question) throws IOException {
+        String backgroundFilePath = question.getBackgroundFilePath();
+        if (backgroundFilePath == null) {
+            throw new IOException("The drag and drop question " + question.getId() + " has no background image");
+        }
+        return new FileSystemLocation.DragAndDropBackground(backgroundFilePath).path();
     }
 
     /** Reads an image without decoding one that declares too many pixels, and copies it into the RGB canvas that is drawn on. */

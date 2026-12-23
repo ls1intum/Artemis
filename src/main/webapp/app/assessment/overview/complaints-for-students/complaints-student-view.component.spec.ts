@@ -730,17 +730,19 @@ describe('ComplaintsStudentViewComponent', () => {
         expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
     });
 
-    it('does not attach a different result’s complaint to the selected assessment', () => {
-        const otherComplaint = { id: 4, result: { id: 80 } } as ComplaintDTO;
-        vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: otherComplaint } as EntityResponseType));
-        const convert = vi.spyOn(complaintService, 'convertComplaintFromServer');
+    it('shows an accepted complaint on the corrected result of the same submission', () => {
+        const accepted = { id: 4, complaintIsAccepted: true, result: { id: 80, submission: { id: 7 } } } as ComplaintDTO;
+        const lookup = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: accepted } as EntityResponseType));
+        const corrected = { ...result, id: 81 } as Result;
         fixture.componentRef.setInput('exercise', courseExercise);
-        fixture.componentRef.setInput('participation', participation);
-        fixture.componentRef.setInput('result', result);
+        fixture.componentRef.setInput('participation', { ...participation, submissions: [{ id: 7, results: [corrected] }] } as Participation);
+        fixture.componentRef.setInput('result', corrected);
         fixture.detectChanges();
 
-        expect(convert).not.toHaveBeenCalled();
-        expect(component.complaint()).toBeUndefined();
+        expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
+        expect(component.complaint()?.id).toBe(4);
+        expect(component.complaint()?.accepted).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="complain"]')).toBeNull();
     });
 
     it('should ignore the complaint of the previous result when it arrives after the result changed', () => {

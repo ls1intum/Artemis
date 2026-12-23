@@ -29,8 +29,10 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.filter.Filter;
 import ch.qos.logback.core.read.ListAppender;
 import ch.qos.logback.core.spi.FilterReply;
+import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Mode;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Pipeline;
@@ -63,7 +65,10 @@ class MetisLlmServiceLoggingTest {
         when(llmClientService.isolatedChatModel(eq("selfhosted"), any(Duration.class), anyInt())).thenReturn(batchModel);
         when(llmClientService.preset("selfhosted"))
                 .thenReturn(new LlmProperties.Preset("local", "configured-model", LlmProperties.Api.RESPONSES, null, null, null, null, null, null, null, null));
-        llmService = new MetisLlmService(llmClientService, MetisTestProperties.with(Map.of("llm-preset", "selfhosted")), mock(LLMTokenUsageService.class));
+        var properties = MetisTestProperties.with(Map.of("local-llm-preset", "selfhosted"));
+        var preferences = mock(UserAiPreferenceService.class);
+        when(preferences.findDecision(3L)).thenReturn(AiSelectionDecision.LOCAL_AI);
+        llmService = new MetisLlmService(llmClientService, properties, mock(LLMTokenUsageService.class), new MetisAiConsentService(preferences, properties));
 
         originalLevel = logger.getLevel();
         logger.setLevel(Level.DEBUG);

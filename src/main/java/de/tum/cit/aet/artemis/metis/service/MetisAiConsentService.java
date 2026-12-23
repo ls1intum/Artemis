@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.metis.service;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -18,11 +19,8 @@ import de.tum.cit.aet.artemis.metis.config.MetisProperties;
 import de.tum.cit.aet.artemis.metis.domain.MetisFailureReason;
 
 /**
- * Decides whether a student's recorded AI decision allows Metis to send their code to the model of its preset.
- * <p>
- * Cloud AI consent covers every model. Local AI consent covers a model that runs on university-owned
- * infrastructure ({@code artemis.metis.llm.hosting: LOCAL}) and not a cloud service. A student who opted out of AI, or
- * who has not decided yet, does not take part. The consent is checked before any repository of the student is read.
+ * Chooses the model using the student's account preference. A local-only installation can serve students
+ * who allow cloud AI locally. A local choice never authorizes a cloud request.
  */
 @Conditional(MetisEnabled.class)
 @Lazy
@@ -31,29 +29,39 @@ public class MetisAiConsentService {
 
     private final UserAiPreferenceService userAiPreferenceService;
 
-    private final MetisProperties.Hosting hosting;
+    private final MetisProperties properties;
 
     public MetisAiConsentService(UserAiPreferenceService userAiPreferenceService, MetisProperties properties) {
         this.userAiPreferenceService = userAiPreferenceService;
-        this.hosting = properties.llm().hosting();
+        this.properties = properties;
     }
 
     /**
-     * Whether a decision allows Metis to use the model of its preset: cloud AI always, local AI only for a model on
-     * university-owned infrastructure, no AI and no decision never.
+     * Reads the current decision when a model call is ready to leave the server.
      *
-     * @param decision the student's recorded decision, null if they have not decided
-     * @return true if the student takes part
+     * @param studentId the student whose code or answers are in the prompt
+     * @return the authorized preset, empty when the call must be skipped
+     */
+    public Optional<String> presetForStudent(long studentId) {
+        return presetFor(decisionOf(studentId));
+    }
+
+    private Optional<String> presetFor(@Nullable AiSelectionDecision decision) {
+        String preset = switch (decision) {
+            case CLOUD_AI -> properties.cloudPreset().isEmpty() ? properties.localPreset() : properties.cloudPreset();
+            case LOCAL_AI -> properties.localPreset();
+            case NO_AI -> "";
+            case null -> "";
+        };
+        return preset.isEmpty() ? Optional.empty() : Optional.of(preset);
+    }
+
+    /**
+     * @param decision the student's recorded AI choice, or null if undecided
+     * @return whether the student's choice permits processing on a configured route
      */
     public boolean allows(@Nullable AiSelectionDecision decision) {
-        if (decision == null) {
-            return false;
-        }
-        return switch (decision) {
-            case CLOUD_AI -> true;
-            case LOCAL_AI -> hosting == MetisProperties.Hosting.LOCAL;
-            case NO_AI -> false;
-        };
+        return presetFor(decision).isPresent();
     }
 
     /**
@@ -97,7 +105,7 @@ public class MetisAiConsentService {
      * @return {@code CLOUD_AI_REQUIRED} for local AI consent under cloud hosting, {@code NO_AI_CONSENT} otherwise
      */
     public String skipReasonFor(@Nullable AiSelectionDecision decision) {
-        if (decision == AiSelectionDecision.LOCAL_AI && hosting == MetisProperties.Hosting.CLOUD) {
+        if (decision == AiSelectionDecision.LOCAL_AI && properties.localPreset().isEmpty() && !properties.cloudPreset().isEmpty()) {
             return MetisFailureReason.CLOUD_AI_REQUIRED.name();
         }
         return MetisFailureReason.NO_AI_CONSENT.name();
@@ -134,8 +142,7 @@ public class MetisAiConsentService {
         }
         return switch (decision) {
             case NO_AI -> MetisFailureReason.AI_OPTED_OUT.name();
-            case LOCAL_AI -> hosting == MetisProperties.Hosting.CLOUD ? MetisFailureReason.CLOUD_AI_REQUIRED.name() : MetisFailureReason.NO_AI_CONSENT.name();
-            case CLOUD_AI -> MetisFailureReason.NO_AI_CONSENT.name();
+            case LOCAL_AI, CLOUD_AI -> skipReasonFor(decision);
         };
     }
 }
