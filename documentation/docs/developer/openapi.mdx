@@ -93,7 +93,7 @@ To fix a failure, regenerate the specification and the client as described above
 ./gradlew test --tests QuizOpenApiSpecificationArchitectureTest -x webapp
 ```
 
-The test covers only the quiz operations. The other modules in the specification are not compared. File downloads declared
+The test covers only the quiz operations. For the other modules, only the 2xx codes are compared, by `CommittedOpenApiSpecificationTest`. File downloads declared
 as Spring `Resource` responses use inline binary schemas, not DTO references. Other quiz response objects must use DTOs:
 `pruneOpenApiSpec` removes an operation whose body is an entity, and the test then reports that operation as missing.
 

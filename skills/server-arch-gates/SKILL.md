@@ -159,6 +159,11 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
 
+**Success codes in the OpenAPI specification.** An endpoint in `config/openapi/openapi.yaml` declares every 2xx code it returns with
+`@ApiResponse`, and builds each `ResponseEntity` with a constant status so that the rule can read it. Enforced by
+`specifiedEndpointsShouldDocumentTheirSuccessCodes` in `AbstractModuleResourceArchitectureTest` and by
+`CommittedOpenApiSpecificationTest`. `SUCCESS_CODE_BASELINE` may only shrink.
+
 ## File upload entry points
 
 Use `FileUploadService` for files uploaded by users. Keep authorization and ownership updates in the calling module.
