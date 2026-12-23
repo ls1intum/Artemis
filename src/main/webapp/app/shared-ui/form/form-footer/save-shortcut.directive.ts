@@ -22,7 +22,7 @@ export class SaveShortcutDirective {
     protected readonly osDetector = inject(OsDetectorService);
 
     protected onKeydown(event: KeyboardEvent): void {
-        if (event.defaultPrevented || event.key?.toLowerCase() !== 's' || !this.osDetector.isActionKey(event) || event.shiftKey || event.altKey) {
+        if (event.defaultPrevented || !this.isSaveKey(event) || !this.osDetector.isActionKey(event) || event.shiftKey || event.altKey) {
             return;
         }
         // The browser would offer to save the page as a file, which nobody wants in a form.
@@ -39,5 +39,11 @@ export class SaveShortcutDirective {
         }
         // Right after typing, the button still shows whether the previous text could be saved.
         afterNextRender(() => this.button.click(), { injector: this.injector });
+    }
+
+    /** The S key, or its position on a keyboard whose layout has no Latin letters, such as a Russian one. */
+    private isSaveKey(event: KeyboardEvent): boolean {
+        const key = event.key?.toLowerCase();
+        return key === 's' || (event.code === 'KeyS' && !/^[a-z]$/.test(key ?? ''));
     }
 }

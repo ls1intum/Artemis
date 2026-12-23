@@ -59,6 +59,14 @@ describe('SaveShortcutDirective', () => {
         expect(button().getAttribute('aria-keyshortcuts')).toBe('Control+S');
     });
 
+    it('saves with the same key on a keyboard without Latin letters, but not when that key is another letter', async () => {
+        expect((await press({ ctrlKey: true, key: 'ы', code: 'KeyS' })).defaultPrevented).toBe(true);
+        expect(host.save).toHaveBeenCalledOnce();
+        // On a Dvorak keyboard, this key is Ctrl+O.
+        expect((await press({ ctrlKey: true, key: 'o', code: 'KeyS' })).defaultPrevented).toBe(false);
+        expect(host.save).toHaveBeenCalledOnce();
+    });
+
     it('saves with Cmd+S on macOS and leaves Ctrl+S alone there', async () => {
         isMac.set(true);
         await fixture.whenStable();

@@ -195,7 +195,12 @@ describe('MonacoEditorComponent', () => {
         vi.useRealTimers();
     });
 
-    it.each([{ ctrlKey: true }, { metaKey: true }])('should emit a pending change before the page handles the save keys %o', (modifier) => {
+    it.each([
+        { key: 's', ctrlKey: true },
+        { key: 's', metaKey: true },
+        { key: 'ы', code: 'KeyS', ctrlKey: true },
+        { key: 'ы', code: 'KeyS', metaKey: true },
+    ])('should emit a pending change before the page handles the save keys %o', (keys) => {
         vi.useFakeTimers();
         const received: string[] = [];
         fixture.componentRef.setInput('textChangedEmitDelay', 200);
@@ -208,7 +213,7 @@ describe('MonacoEditorComponent', () => {
         document.addEventListener('keydown', save, { once: true });
         comp.setText(singleLineText);
 
-        host.firstElementChild!.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true, ...modifier }));
+        host.firstElementChild!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...keys }));
 
         expect(savedTexts).toEqual([singleLineText]);
         host.remove();
