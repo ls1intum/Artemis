@@ -228,7 +228,7 @@
                 "networkError": {
                     "updateGroup": "Beim Bearbeiten der Gruppe ist etwas schief gegangen. Bitte versuche es erneut.",
                     "createGroup": "Beim Erstellen der Gruppe ist etwas schief gegangen. Bitte versuche es erneut.",
-                    "fetchSchedule": "Beim laden des Sessionplans ist etwas schief gegangen. Bitte versuche es erneut, indem du die Seite neu lädst.",
+                    "fetchSchedule": "Der Terminplan der Übungsgruppe konnte nicht geladen werden.",
                     "fetchLanguages": "Beim laden der vom Kurs benutzten Sprachen ist etwas schief gegangen. Bitte lade die Seite neu, falls du beim Auswählen der Sprache bereits benutzte Sprachen vorgeschlagen bekommen willst."
                 },
                 "confirmSaveDialog": {

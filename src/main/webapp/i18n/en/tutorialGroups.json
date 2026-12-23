@@ -228,7 +228,7 @@
                 "networkError": {
                     "updateGroup": "Something went wrong while updating the tutorial group. Please try again.",
                     "createGroup": "Something went wrong while creating the tutorial group. Please try again.",
-                    "fetchSchedule": "Something went wrong while loading the schedule for the tutorial group. Please try again by refreshing the page.",
+                    "fetchSchedule": "The tutorial group schedule could not be loaded.",
                     "fetchLanguages": "Something went wrong while loading the languages that this course already uses. Please refresh the page if you wish to be proposed already used languages while selecting the language for this group."
                 },
                 "confirmSaveDialog": {

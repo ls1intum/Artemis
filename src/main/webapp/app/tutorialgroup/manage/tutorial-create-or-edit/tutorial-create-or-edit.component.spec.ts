@@ -442,20 +442,36 @@ describe('TutorialCreateOrEditComponent', () => {
         expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.tutorRequired');
     });
 
-    it('should let an existing group be saved without a change, as the other forms do', async () => {
+    it.each([false, true])('returns without replacing the tutor or schedule on an unchanged save (scheduled: %s)', async (scheduled) => {
         await createComponentWithLanguageValues(of(['English', 'German']));
-
-        const tutorialGroup = createTutorialGroupDetailData();
-        const schedule = createTutorialGroupSchedule();
-
-        fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
-        fixture.componentRef.setInput('schedule', schedule);
+        const update = vi.fn();
+        component.onUpdate.subscribe(update);
+        fixture.componentRef.setInput('tutorialGroup', createTutorialGroupDetailData());
+        fixture.componentRef.setInput('schedule', scheduled ? createTutorialGroupSchedule() : undefined);
         fixture.detectChanges();
         await fixture.whenStable();
 
         expect(component.isEditMode()).toBe(true);
         expect(component.invalidReasons()).toEqual([]);
         expect(isSaveBlocked()).toBe(false);
+        fixture.nativeElement.querySelector('#save-entity').click();
+
+        expect(update).not.toHaveBeenCalled();
+        expect(router.navigate).toHaveBeenCalledWith(['/course-management', 1, 'tutorial-groups']);
+    });
+
+    it('sends an update when only the assigned tutor changes', async () => {
+        await createComponentWithLanguageValues(of(['English', 'German']));
+        const update = vi.fn();
+        component.onUpdate.subscribe(update);
+        fixture.componentRef.setInput('tutorialGroup', createTutorialGroupDetailData());
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        component.selectedTutorId.set(13);
+        component.save();
+
+        expect(update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ updateTutorialGroupDTO: expect.objectContaining({ tutorId: 13 }) }));
     });
 
     it('should name the first field to correct and mark the sections that need attention', async () => {

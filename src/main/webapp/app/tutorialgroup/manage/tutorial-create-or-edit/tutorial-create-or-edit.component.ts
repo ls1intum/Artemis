@@ -205,6 +205,11 @@ export class TutorialCreateOrEditComponent {
         if (tutorialGroup) {
             const tutorialGroupId = tutorialGroup.id;
             if (!tutorialGroupId) return;
+            // The update replaces the tutor and schedule, which another editor may have changed since we loaded the form.
+            if (!this.hasChanges(tutorialGroup)) {
+                void this.router.navigate(['/course-management', courseId, 'tutorial-groups']);
+                return;
+            }
             if (this.scheduleChangeOverwritesSessions()) {
                 this.confirmScheduleChangingSave(courseId, tutorialGroupId, request);
             } else {
@@ -217,6 +222,20 @@ export class TutorialCreateOrEditComponent {
 
     protected cancel() {
         void this.router.navigate(['..'], { relativeTo: this.activatedRoute });
+    }
+
+    private hasChanges(group: TutorialGroupDetailData): boolean {
+        return (
+            this.title() !== group.title ||
+            this.selectedTutorId() !== group.tutorId ||
+            this.selectedLanguage() !== group.language ||
+            (this.selectedMode() === Mode.ONLINE) !== group.isOnline ||
+            this.campus() !== (group.campus ?? '') ||
+            this.capacity() !== group.capacity ||
+            this.additionalInformation() !== (group.additionalInformation ?? '') ||
+            this.configureSessionPlan() !== !!this.schedule() ||
+            this.scheduleChangeOverwritesSessions()
+        );
     }
 
     private confirmScheduleChangingSave(courseId: number, tutorialGroupId: number, updateTutorialGroupRequest: CreateOrUpdateTutorialGroupRequest) {
