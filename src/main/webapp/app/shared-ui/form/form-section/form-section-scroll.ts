@@ -35,7 +35,7 @@ export function scrollToFormSection(title: string): void {
  * @param focus moves the focus, for a field that cannot take it itself
  * @returns whether the field is in the page
  */
-export function scrollToFormField(elementId: string, focus = (field: HTMLElement) => field.focus({ preventScroll: true })): boolean {
+export function scrollToFormField(elementId: string, focus = focusField): boolean {
     const field = document.getElementById(elementId);
     if (!field) {
         return false;
@@ -47,6 +47,12 @@ export function scrollToFormField(elementId: string, focus = (field: HTMLElement
         focusInTheMiddle(field, focus);
     }
     return true;
+}
+
+/** A Markdown editor cannot take the focus itself, but the text area inside it can. */
+function focusField(field: HTMLElement): void {
+    const textArea = field.querySelector<HTMLElement>('.monaco-editor :is(textarea, .native-edit-context)');
+    (textArea ?? field).focus({ preventScroll: true });
 }
 
 /**
