@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing grading scale
@@ -144,6 +145,7 @@ public class GradingScaleResource {
      */
     @PostMapping("courses/{courseId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The grading scale was created.")
     public ResponseEntity<GradingScaleDTO> createGradingScaleForCourse(@PathVariable Long courseId, @Valid @RequestBody GradingScaleUpdateDTO dto) throws URISyntaxException {
         log.debug("REST request to create a grading scale for course: {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
@@ -184,6 +186,7 @@ public class GradingScaleResource {
      */
     @PostMapping("courses/{courseId}/exams/{examId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The grading scale was created.")
     public ResponseEntity<GradingScaleDTO> createGradingScaleForExam(@PathVariable Long courseId, @PathVariable Long examId, @Valid @RequestBody GradingScaleUpdateDTO dto)
             throws URISyntaxException {
         log.debug("REST request to create a grading scale for exam: {}", examId);

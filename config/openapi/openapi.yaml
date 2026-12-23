@@ -1108,8 +1108,8 @@ paths:
             schema: {$ref: '#/components/schemas/GradingScaleUpdate'}
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: The grading scale was created.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GradingScale'}
@@ -1183,8 +1183,8 @@ paths:
             schema: {$ref: '#/components/schemas/GradingScaleUpdate'}
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: The grading scale was created.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GradingScale'}
