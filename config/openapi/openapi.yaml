@@ -259,7 +259,12 @@ paths:
         required: true
       responses:
         '200':
-          description: OK
+          description: The exercise was updated.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TextExerciseResponse'}
+        '201':
+          description: The request had no exercise id, so a new exercise was created.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TextExerciseResponse'}
@@ -2041,8 +2046,8 @@ paths:
             schema: {$ref: '#/components/schemas/UpdateTextExercise'}
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: The text exercise was imported.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TextExerciseResponse'}
@@ -2099,7 +2104,7 @@ paths:
             schema: {$ref: '#/components/schemas/TextAssessmentEventInput'}
         required: true
       responses:
-        '200': {description: OK}
+        '201': {description: The assessment event was stored.}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
     post:
       tags: [sandbox]
@@ -4070,7 +4075,7 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       responses:
-        '200': {description: OK}
+        '202': {description: The deletion of the text exercise has started.}
   /api/text/text-exercises/{exerciseId}/plagiarism-result:
     get:
       tags: [text-exercise-plagiarism]

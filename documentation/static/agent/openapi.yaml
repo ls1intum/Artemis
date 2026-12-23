@@ -35,7 +35,12 @@ paths:
         required: true
       responses:
         '200':
-          description: OK
+          description: The exercise was updated.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TextExerciseResponseDTO'}
+        '201':
+          description: The request had no exercise id, so a new exercise was created.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TextExerciseResponseDTO'}

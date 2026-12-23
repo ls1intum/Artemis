@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.service.TextExerciseImportService;
 import de.tum.cit.aet.artemis.text.service.TextExerciseWithSubmissionsExportService;
 import de.tum.cit.aet.artemis.text.service.TextSubmissionExportService;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing TextExercise.
@@ -102,13 +103,14 @@ public class TextExerciseExportImportResource {
      * @param sourceExerciseId  The ID of the original exercise which should get imported
      * @param importExerciseDTO The new exercise containing values that should get overwritten in the
      *                              imported exercise, s.a. the title or difficulty
-     * @return The imported exercise (200), a not found error (404) if the template does not exist,
+     * @return The imported exercise (201), a not found error (404) if the template does not exist,
      *         or a forbidden error (403) if the user is not at least an instructor in the target course.
      * @throws URISyntaxException When the URI of the response entity is invalid
      */
     @PostMapping("text-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "201", description = "The text exercise was imported.")
     public ResponseEntity<TextExerciseResponseDTO> importTextExercise(@RequestParam long sourceExerciseId, @RequestBody UpdateTextExerciseDTO importExerciseDTO)
             throws URISyntaxException {
         // Build a transient entity from the dumb DTO, attaching managed Course/ExerciseGroup loaded by id.
