@@ -262,9 +262,9 @@ export class ExamApi {
      * @param examId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getDeletionProgress(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<EntityDeletionProgress> {
+    getDeletionProgress(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<(EntityDeletionProgress) | null> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/deletion-progress`;
-        return this.http.get<EntityDeletionProgress>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(EntityDeletionProgress) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

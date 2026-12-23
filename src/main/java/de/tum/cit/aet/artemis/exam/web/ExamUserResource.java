@@ -208,6 +208,7 @@ public class ExamUserResource {
     @PutMapping("courses/{courseId}/exams/{examId}/exam-users/{examUserId}/attendance")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "204", description = "The attendance was updated.")
     public ResponseEntity<Void> updateAttendance(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long examUserId,
             @Valid @RequestBody ExamAttendanceUpdateDTO update) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);

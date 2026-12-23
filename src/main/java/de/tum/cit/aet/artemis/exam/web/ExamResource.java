@@ -279,6 +279,7 @@ public class ExamResource {
      */
     @PostMapping("courses/{courseId}/exams")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The exam was created.")
     public ResponseEntity<ExamDTO> createExam(@PathVariable Long courseId, @Valid @RequestBody ExamUpdateDTO examDTO) throws URISyntaxException {
         log.debug("REST request to create an exam : {}", examDTO);
         if (examDTO.id() != null) {
@@ -558,6 +559,7 @@ public class ExamResource {
      */
     @PostMapping("courses/{courseId}/exam-import")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The exam was imported.")
     public ResponseEntity<ExamImportResultDTO> importExamWithExercises(@PathVariable Long courseId, @Valid @RequestBody ExamImportDTO examImportDTO,
             @RequestParam(required = false) String importId) throws URISyntaxException, IOException {
         log.debug("REST request to import an exam : {}", examImportDTO);
@@ -1186,6 +1188,7 @@ public class ExamResource {
     @DeleteMapping("courses/{courseId}/exams/{examId}")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "202", description = "The exam is being deleted in the background.")
     public ResponseEntity<Void> deleteExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.info("REST request to delete exam : {}", examId);
 
@@ -1757,6 +1760,8 @@ public class ExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}/deletion-progress")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "200", description = "The latest progress of the running deletion.")
+    @ApiResponse(responseCode = "204", description = "Neither the exam nor one of its exercise groups is being deleted.", content = @Content)
     public ResponseEntity<EntityDeletionProgressDTO> getDeletionProgress(@PathVariable long courseId, @PathVariable long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         log.debug("REST request to get the deletion progress of exam : {}", examId);
