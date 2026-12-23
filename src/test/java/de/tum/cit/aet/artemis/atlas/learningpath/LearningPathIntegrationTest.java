@@ -611,9 +611,28 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         void shouldStartLearningPath() throws Exception {
             final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
             final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+            queryInterceptor.startQueryCount();
             request.patch("/api/atlas/learning-paths/" + learningPath.getId() + "/start", null, HttpStatus.NO_CONTENT);
             final var updatedLearningPath = learningPathRepository.findByIdElseThrow(learningPath.getId());
             assertThat(updatedLearningPath.isStartedByStudent()).isTrue();
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update learning_path ")).singleElement().asString().contains("started_by_student")
+                    .doesNotContain("progress");
+        }
+
+        @Test
+        @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+        void progressRefreshWritesOnlyProgressSoItCannotUndoAConcurrentStart() {
+            var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+            var path = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+            path.setProgress(70);
+            learningPathRepository.save(path);
+
+            queryInterceptor.startQueryCount();
+            learningPathService.updateLearningPathProgress(course.getId(), student.getId());
+
+            assertThat(learningPathRepository.findByIdElseThrow(path.getId()).getProgress()).isZero();
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update learning_path ")).singleElement().asString().contains("progress")
+                    .doesNotContain("started_by_student");
         }
     }
 
