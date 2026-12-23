@@ -2,7 +2,7 @@
 id: user-deletion
 title: Deleting User Accounts
 sidebar_label: User Deletion
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 ---
 
 There are two ways to take an account out of service, and they are very different. **Deactivating** it locks the person
@@ -121,9 +121,8 @@ dialog with the current numbers so that you confirm what is actually about to ha
 Once you confirm, Artemis works through the account in this order:
 
 1. It deactivates the account and drops its course memberships, so no new sign-in succeeds and the courses are out of
-   reach while the deletion runs. Someone already signed in is not thrown out: their session token stays valid until
-   it expires, and unlike an ordinary deactivation this path does not even stop it being renewed. If that matters,
-   deactivate the account first and delete it once the token has expired.
+   reach while the deletion runs. Someone who is still signed in is signed out, because all sessions of the
+   account end. Only a token that was issued before Artemis stored sessions stays valid until it expires.
 2. It revokes the credentials and removes the person's name from records that belong to other people.
 3. It deletes what belongs to the person alone: participations, submissions and results, exam registrations and exam
    sittings, complaints they filed, plagiarism cases against them, their posts, replies and reactions, their tutor
