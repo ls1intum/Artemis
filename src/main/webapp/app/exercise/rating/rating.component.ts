@@ -111,11 +111,18 @@ export class RatingComponent {
         }
 
         observable
-            .subscribe((rating) => {
-                // The result may have been replaced while its rating was being saved
-                if (this.result()?.id === result.id) {
-                    this.rating.set(rating);
-                }
+            .subscribe({
+                next: (rating) => {
+                    if (this.result()?.id === result.id) {
+                        this.rating.set(rating);
+                    }
+                },
+                error: () => {
+                    // The next click must create or update the rating according to what the server actually saved.
+                    if (this.result()?.id === result.id) {
+                        this.loadRating();
+                    }
+                },
             })
             .add(() => this.disableRating.set(false));
     }

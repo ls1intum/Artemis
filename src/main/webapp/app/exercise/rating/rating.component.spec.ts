@@ -169,6 +169,19 @@ describe('RatingComponent', () => {
         request.flush(2);
     });
 
+    it('restores the saved state after a failed first rating so another click creates the rating', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(null);
+        ratingComponent.onRate({ oldValue: 0, newValue: 3 });
+        http.expectOne({ method: 'POST', url: `${ratingUrl(89)}/3` }).flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+        http.expectOne({ method: 'GET', url: ratingUrl(89) }).flush(null);
+        expect(ratingComponent.rating()).toBe(0);
+        ratingComponent.onRate({ oldValue: 0, newValue: 2 });
+        http.expectOne({ method: 'POST', url: `${ratingUrl(89)}/2` }).flush(2);
+        expect(ratingComponent.rating()).toBe(2);
+    });
+
     it('should load the stored rating again before saving a choice when loading it has failed', () => {
         ratingComponentFixture.detectChanges();
         http.expectOne(ratingUrl(89)).flush(null, { status: 500, statusText: 'Internal Server Error' });
