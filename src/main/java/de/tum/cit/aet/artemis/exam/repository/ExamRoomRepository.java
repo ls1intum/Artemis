@@ -34,6 +34,14 @@ import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 @Repository
 public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long> {
 
+    @Query("""
+            SELECT r.id, r.roomNumber, r.alternativeRoomNumber, r.name, r.alternativeName, r.building
+            FROM ExamRoomExamAssignment a
+                JOIN a.examRoom r
+            WHERE a.exam.id = :examId
+            """)
+    Set<ExamRoomForDistributionDTO> findRoomsForDistributionByExamId(@Param("examId") long examId);
+
     /**
      * Finds and returns all IDs of outdated and unused exam rooms.
      * An exam room is outdated if there exists a newer entry with the same room number.

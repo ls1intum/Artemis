@@ -11,7 +11,6 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
     checkoutSolutionRepositoryAllowed: false,
     exerciseCategories: [],
     existingCategories: [],
-    hasUnsavedChanges: false,
     inProductionEnvironment: false,
     invalidDirectoryNamePattern: new RegExp('(?!)'),
     invalidRepositoryNamePattern: new RegExp('(?!)'),
@@ -29,6 +28,7 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
         return projectType;
     },
     onStaticCodeAnalysisChanged(): void {},
+    onCheckoutSolutionRepositoryChanged(): void {},
     onWithDependenciesChanged(_withDependencies: boolean): boolean {
         return false;
     },
@@ -43,7 +43,6 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
     selectedProjectType: ProjectType.PLAIN_GRADLE,
     sequentialTestRunsAllowed: false,
     shortNamePattern: new RegExp('(?!)'),
-    showSummary: false,
     staticCodeAnalysisAllowed: false,
     supportedLanguages: [],
     templateParticipationResultLoaded: false,

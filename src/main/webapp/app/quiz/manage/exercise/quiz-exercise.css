@@ -98,11 +98,6 @@
     margin-bottom: 14px;
 }
 
-.edit-dnd-question .markupEditorArea .markdown-editor,
-.edit-sa-question .markupEditorArea .markdown-editor {
-    border: 1px solid var(--border-color);
-}
-
 .edit-dnd-question .mapping-numbers-wrapper,
 .edit-sa-question .mapping-numbers-wrapper {
     position: absolute;

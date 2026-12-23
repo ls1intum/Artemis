@@ -1,8 +1,8 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiButtonGroupComponent } from '@tumaet/ui-angular/button-group';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { QuestionReevaluationActionsComponent } from '../question-reevaluation-actions/question-reevaluation-actions.component';
 import {
@@ -76,7 +76,6 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
         FormsModule,
         TranslateDirective,
         TumAetUiTooltipDirective,
-        TumAetUiButtonGroupComponent,
         QuizScoringInfoModalComponent,
         MatchPercentageInfoModalComponent,
         MarkdownEditorMonacoComponent,
@@ -88,6 +87,7 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
         CdkDragPreview,
         ArtemisTranslatePipe,
         TumAetUiSelectComponent,
+        TumAetUiSelectButtonComponent,
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
         PointsInputComponent,
@@ -134,6 +134,10 @@ export class ShortAnswerQuestionEditComponent implements OnInit, AfterViewInit, 
 
     readonly questionEditorText = signal('');
     readonly showVisualMode = signal<boolean>(undefined!);
+    protected readonly editorOptions = [
+        { visual: false, labelKey: 'artemisApp.shortAnswerQuestion.editor.text', testId: 'short-answer-show-text' },
+        { visual: true, labelKey: 'artemisApp.shortAnswerQuestion.editor.visual', testId: 'short-answer-show-visual' },
+    ];
 
     /** Status boolean for collapse status **/
     readonly isQuestionCollapsed = signal<boolean>(undefined!);

@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAffectedStudentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -53,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
 
 /**
@@ -80,18 +82,24 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         // @formatter:on
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "team.students" })
-    Set<StudentParticipation> findWithTeamInformationByExerciseId(long exerciseId);
-
     Set<StudentParticipation> findByExerciseId(long exerciseId);
 
     @Query("""
-            SELECT DISTINCT p
+            SELECT s.login, s.firstName, s.lastName
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.student
+                JOIN p.student s
             WHERE p.exercise.id = :exerciseId
             """)
-    List<StudentParticipation> findWithStudentByExerciseId(@Param("exerciseId") long exerciseId);
+    List<UserNameAndLoginDTO> findStudentNamesByExerciseId(long exerciseId);
+
+    @Query("""
+            SELECT p.id, t.name, t.shortName, s.firstName, s.lastName, s.login
+            FROM StudentParticipation p
+                JOIN p.team t
+                LEFT JOIN t.students s
+            WHERE p.exercise.id = :exerciseId
+            """)
+    List<TeamParticipationNameRowDTO> findTeamNamesByExerciseId(long exerciseId);
 
     // NOTE: we have an edge case for quizzes where we need to take the first submission and not the last one
     @Query("""
@@ -2371,35 +2379,29 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
             WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
                 AND e.id = p.exercise.id
                 AND p.testRun = FALSE
             """)
     boolean existsParticipationByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
     /**
-     * Counts the number of unique, active students who have an initialized participation
-     * for a specific exercise and are explicitly assigned this exact exercise variant
-     * in their current exam.
-     * <p>
-     * Should be used for exam dashboard to ignore test run submissions
+     * Counts each student once per assigned exercise variant, even after re-registration.
      *
-     * @param exerciseId the exercise id we are interested in
-     * @param examId     the exam id we are interested in
-     * @return the total number of students who currently participate in given exam and in given exercise
-     *
+     * @param examId the exam whose assignments to check
+     * @return the number of initialized or finished student-exercise pairs
      */
     @Query("""
-            SELECT COUNT(DISTINCT p.student.id)
+            SELECT COUNT(DISTINCT (p.exercise.id, p.student.id))
             FROM StudentParticipation p
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
-            WHERE p.exercise.id = :exerciseId
-                AND se.exam.id = :examId
-                AND e.id = :exerciseId
+            WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
+                AND e.id = p.exercise.id
                 AND p.testRun = FALSE
-                AND(p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
+                AND (p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
                     OR p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.FINISHED)
             """)
-    long countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("examId") long examId);
-
+    long countInitializedParticipationsForExamIgnoreTestRuns(@Param("examId") long examId);
 }
