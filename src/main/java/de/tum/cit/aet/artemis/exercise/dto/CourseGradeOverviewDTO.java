@@ -41,15 +41,16 @@ public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores
      * @return the fields required for statistics and exports
      */
     public static CourseGradeOverviewDTO of(CourseGradeInformationDTO information) {
-        record Presentation(long userId, long participationId) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        record PresentationKeyDTO(long userId, long participationId) {
         }
 
         // Tied results share a presentation, but each team member must receive it. The client cannot distinguish participations after projection.
-        var presentations = new HashSet<Presentation>();
+        var presentations = new HashSet<PresentationKeyDTO>();
         var grades = new ArrayList<CourseGradeOverviewRowDTO>(information.gradeScores().size());
         for (var grade : information.gradeScores()) {
             var presentationScore = grade.presentationScore();
-            if (presentationScore != null && !presentations.add(new Presentation(grade.userId(), grade.participationId()))) {
+            if (presentationScore != null && !presentations.add(new PresentationKeyDTO(grade.userId(), grade.participationId()))) {
                 presentationScore = null;
             }
             grades.add(new CourseGradeOverviewRowDTO(grade.userId(), grade.exerciseId(), grade.score(), presentationScore));
