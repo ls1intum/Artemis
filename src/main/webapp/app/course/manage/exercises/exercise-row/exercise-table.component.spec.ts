@@ -343,8 +343,8 @@ describe('ExerciseTableComponent', () => {
         });
 
         it('builds the quiz mode translation key', () => {
-            expect(component.quizModeKey({ quizMode: QuizMode.SYNCHRONIZED } as QuizExercise)).toBe('artemisApp.quizExercise.quizMode.synchronized');
-            expect(component.quizModeKey({} as QuizExercise)).toBe('artemisApp.quizExercise.quizMode.');
+            expect(component.quizModeKey({ quizMode: QuizMode.SYNCHRONIZED } as QuizExercise)).toBe('artemisApp.quizExercise.quizMode.badge.synchronized');
+            expect(component.quizModeKey({} as QuizExercise)).toBe('artemisApp.quizExercise.quizMode.badge.');
         });
 
         it('tracks quiz rows by lifecycle-relevant state and other rows by id', () => {
@@ -482,7 +482,7 @@ describe('ExerciseTableComponent', () => {
             const tags = Array.from(element.querySelectorAll('tumaet-ui-tag')).map((tag) => tag.textContent ?? '');
 
             expect(tags.some((text) => text.includes('artemisApp.quizExercise.quizStatus.visible'))).toBe(true);
-            expect(tags.some((text) => text.includes('artemisApp.quizExercise.quizMode.synchronized'))).toBe(true);
+            expect(tags.some((text) => text.includes('artemisApp.quizExercise.quizMode.badge.synchronized'))).toBe(true);
         });
 
         it('renders the "none" placeholder only when a row has neither categories nor a quiz badge', () => {

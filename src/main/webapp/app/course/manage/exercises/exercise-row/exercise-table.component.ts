@@ -441,9 +441,9 @@ export class ExerciseTableComponent {
         }
     }
 
-    /** Translation key for the quiz mode badge (e.g. `artemisApp.quizExercise.quizMode.synchronized`). */
+    /** Translation key for the quiz mode badge (e.g. `artemisApp.quizExercise.quizMode.badge.synchronized`). */
     quizModeKey(exercise: QuizExercise): string {
-        return `artemisApp.quizExercise.quizMode.${(exercise.quizMode ?? '').toLowerCase()}`;
+        return `artemisApp.quizExercise.quizMode.badge.${(exercise.quizMode ?? '').toLowerCase()}`;
     }
 
     /**

@@ -138,16 +138,20 @@ public class ExamSummaryArchiveService {
 
     private void writeSummary(Exam exam, long studentExamId, Locale locale, Path target, CSVPrinter manifest) throws IOException {
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
-        var document = printWithRetries(pdfService.prepare(studentExam, ExamSummaryViewProfile.INSTRUCTOR, locale, zone));
+        var document = printWithRetries(studentExam, locale);
         User user = studentExam.getUser();
         String fileName = FileUtil.sanitizeFilename(exam.getId() + "-" + studentExamId + "-" + user.getLogin() + ".pdf");
         FileUtils.writeByteArrayToFile(target.resolve(fileName).toFile(), document.content());
         manifest.printRecord(studentExamId, user.getLogin(), user.getRegistrationNumber(), fileName, document.contentHash(), document.generatedAt());
     }
 
-    private ExamSummaryPdfService.Download printWithRetries(ExamSummaryPdfService.PreparedDocument document) {
+    private ExamSummaryPdfService.Download printWithRetries(StudentExam studentExam, Locale locale) {
+        ExamSummaryPdfService.PreparedDocument document = null;
         for (int attempt = 1;; attempt++) {
             try {
+                if (document == null) {
+                    document = pdfService.prepare(studentExam, ExamSummaryViewProfile.INSTRUCTOR, locale, zone);
+                }
                 return pdfService.print(document);
             }
             catch (ServiceUnavailableException unavailable) {
