@@ -2,12 +2,15 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,8 +64,6 @@ public class ExamSummaryPdfService {
 
     private static final Pattern NOT_A_FILE_NAME_CHARACTER = Pattern.compile("[^a-z0-9]+");
 
-    private static final Pattern EDGE_HYPHENS = Pattern.compile("^-+|-+$");
-
     private static final int MAX_FILE_NAME_TITLE_LENGTH = 60;
 
     private final Semaphore slots = new Semaphore(MAX_CONCURRENT_DOCUMENTS, true);
@@ -105,6 +106,22 @@ public class ExamSummaryPdfService {
      * @param generatedAt when the data of the document was read
      */
     public record Download(byte[] content, String fileName, String contentHash, Instant generatedAt) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Download that && Objects.equals(fileName, that.fileName) && Objects.equals(contentHash, that.contentHash)
+                    && Objects.equals(generatedAt, that.generatedAt) && Arrays.equals(content, that.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(fileName, contentHash, generatedAt, Arrays.hashCode(content));
+        }
+
+        @Override
+        public String toString() {
+            return "Download[content=" + content.length + " bytes]";
+        }
     }
 
     /**
@@ -143,6 +160,22 @@ public class ExamSummaryPdfService {
      * @param generatedAt when the data was read
      */
     record PreparedDocument(byte[] request, String fileName, String contentHash, Instant generatedAt) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof PreparedDocument that && Objects.equals(fileName, that.fileName) && Objects.equals(contentHash, that.contentHash)
+                    && Objects.equals(generatedAt, that.generatedAt) && Arrays.equals(request, that.request);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(fileName, contentHash, generatedAt, Arrays.hashCode(request));
+        }
+
+        @Override
+        public String toString() {
+            return "PreparedDocument[request=" + request.length + " bytes]";
+        }
     }
 
     /**
@@ -208,7 +241,7 @@ public class ExamSummaryPdfService {
     static String fileName(String examTitle, String login) {
         String title = NOT_A_FILE_NAME_CHARACTER.matcher(examTitle == null ? "" : examTitle.toLowerCase(Locale.ROOT)).replaceAll("-");
         title = title.length() > MAX_FILE_NAME_TITLE_LENGTH ? title.substring(0, MAX_FILE_NAME_TITLE_LENGTH) : title;
-        title = EDGE_HYPHENS.matcher(title).replaceAll("");
+        title = StringUtils.strip(title, "-");
         String student = NOT_A_FILE_NAME_CHARACTER.matcher(login == null ? "" : login.toLowerCase(Locale.ROOT)).replaceAll("-");
         return "exam-summary" + (title.isEmpty() ? "" : "-" + title) + (student.isEmpty() ? "" : "-" + student) + ".pdf";
     }
