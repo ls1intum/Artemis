@@ -122,7 +122,7 @@ artemis:
     deimos:
         llm-preset: testchat
     metis:
-        llm-preset: testchat
+        local-llm-preset: testchat
     apollon:
         enabled: true
         conversion-service-url: http://localhost:8080

@@ -30,6 +30,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
@@ -64,7 +65,7 @@ import de.tum.cit.aet.artemis.metis.service.MetisQuestionGenerationService.Outco
  * backfill, then the pending checks, the earliest student window first. A finishing task claims the next work itself, so the slots never wait for the next
  * tick while work is left. An answer whose backfill rating failed waits a few minutes before its next attempt, and so does one whose student does not consent
  * now. A check whose generation task failed before it could store the outcome, for example because the database was unavailable, goes back into the queue
- * on a later tick. No work is claimed while a circuit breaker pauses after the endpoint was unavailable (60 seconds, doubling up to 15 minutes), or while
+ * on a later tick. An unavailable preset pauses claims for that preset alone (60 seconds, doubling up to 15 minutes). All claims wait while
  * live ratings on this node wait for a permit of the LLM.
  * <p>
  * The state kept here (the slots, the circuit, the failure counters and when an exercise was first seen enabled) is meaningful on the scheduling node only
@@ -162,12 +163,14 @@ public class MetisGenerationDispatchService {
     /** Whether the next sweep is the first since the node started, which counts every enabled exercise as settled. */
     private volatile boolean startupSweep = true;
 
-    /** Until when the circuit breaker pauses claims, or null while it is closed. Guarded by {@code this}. */
-    @Nullable
-    private ZonedDateTime pausedUntil;
+    /**
+     * Workers read pauses after checking consent and must never wait for the claim loop's database work.
+     * Updates are serialized by the dispatcher. Expired entries retain their backoff until a successful model result.
+     */
+    private final Map<String, Pause> pauses = new ConcurrentHashMap<>();
 
-    /** The pause of the next opening of the circuit breaker. Guarded by {@code this}. */
-    private Duration backoff = INITIAL_BACKOFF;
+    private record Pause(ZonedDateTime until, Duration duration) {
+    }
 
     public MetisGenerationDispatchService(MetisProperties properties, MetisExerciseConfigRepository configRepository, MetisCheckRepository checkRepository,
             MetisQuestionRepository questionRepository, MetisAiConsentService consentService, MetisLlmService llmService, MetisQuestionGenerationService generationService,
@@ -223,12 +226,12 @@ public class MetisGenerationDispatchService {
      * enabled. The next sweep counts every enabled exercise as settled. The slots and the tasks in flight are left alone, because tasks may still be running.
      * Tests call it before every method, since all methods of a test lane share this dispatcher.
      */
-    public void resetAfterStartup() {
+    public synchronized void resetAfterStartup() {
         int released = checkRepository.releaseAllGenerating();
         if (released > 0) {
             log.info("Put {} Metis checks that a crash or a shutdown left in generation back into the queue", released);
         }
-        resetCircuit();
+        pauses.clear();
         transientFailures.clear();
         ratingFailures.clear();
         ratingRetryAfter.clear();
@@ -375,10 +378,17 @@ public class MetisGenerationDispatchService {
      */
     private synchronized void claim(ZonedDateTime now) {
         ZonedDateTime cutoff = cutoff(now);
-        while (!isPaused(now) && llmService.interactiveWaiting() == 0 && reserveSlot()) {
+        while (llmService.interactiveWaiting() == 0) {
+            boolean localPaused = isPaused(properties.localPreset(), now);
+            boolean cloudPaused = isPaused(properties.cloudPreset(), now);
+            boolean allPaused = (localPaused || properties.localPreset().isEmpty()) && (cloudPaused || properties.cloudPreset().isEmpty());
+            if (allPaused || !reserveSlot()) {
+                return;
+            }
+            AiSelectionDecision pausedDecision = localPaused ? AiSelectionDecision.LOCAL_AI : cloudPaused ? AiSelectionDecision.CLOUD_AI : null;
             boolean handedOver = false;
             try {
-                handedOver = submitNextTask(now, cutoff);
+                handedOver = submitNextTask(now, cutoff, pausedDecision);
             }
             finally {
                 if (!handedOver) {
@@ -406,12 +416,12 @@ public class MetisGenerationDispatchService {
      *
      * @return whether a task took the slot over; false if there is no work or the executor refused the task
      */
-    private boolean submitNextTask(ZonedDateTime now, ZonedDateTime cutoff) {
-        Optional<Long> unratedAnswer = nextUnratedAnswer(now);
+    private boolean submitNextTask(ZonedDateTime now, ZonedDateTime cutoff, @Nullable AiSelectionDecision pausedDecision) {
+        Optional<Long> unratedAnswer = nextUnratedAnswer(now, pausedDecision);
         if (unratedAnswer.isPresent()) {
             return submitRating(unratedAnswer.get());
         }
-        Optional<Claim> claimedCheck = claimNextCheck(cutoff);
+        Optional<Claim> claimedCheck = claimNextCheck(cutoff, pausedDecision);
         return claimedCheck.isPresent() && submitGeneration(claimedCheck.get());
     }
 
@@ -419,7 +429,7 @@ public class MetisGenerationDispatchService {
      * The next answer for the rating backfill: answered and unrated, in a check started within the horizon, old enough that the request which stored it cannot
      * still wait for its rating, neither being rated nor given up on, and not waiting for another attempt after a failed rating or a missing consent.
      */
-    private Optional<Long> nextUnratedAnswer(ZonedDateTime now) {
+    private Optional<Long> nextUnratedAnswer(ZonedDateTime now, @Nullable AiSelectionDecision pausedDecision) {
         Set<Long> excluded = new HashSet<>(ratingsInFlight);
         excluded.addAll(ratingsGivenUp);
         ratingRetryAfter.values().removeIf(retryAfter -> !retryAfter.isAfter(now));
@@ -427,7 +437,7 @@ public class MetisGenerationDispatchService {
         excluded.add(NO_QUESTION_ID);
         ZonedDateTime startedAfter = now.minusDays(properties.generation().horizonDays());
         ZonedDateTime answeredBefore = now.minus(properties.answerSettleTime());
-        return questionRepository.findUnratedAnsweredQuestionIds(startedAfter, answeredBefore, excluded, PageRequest.of(0, 1)).stream().findFirst();
+        return questionRepository.findUnratedAnsweredQuestionIds(startedAfter, answeredBefore, excluded, pausedDecision, PageRequest.of(0, 1)).stream().findFirst();
     }
 
     /**
@@ -442,8 +452,8 @@ public class MetisGenerationDispatchService {
     /**
      * Claims the first pending check, in the order of the students' windows, that no other claimer takes first.
      */
-    private Optional<Claim> claimNextCheck(ZonedDateTime cutoff) {
-        for (long checkId : checkRepository.findClaimableCheckIds(cutoff, PageRequest.of(0, CLAIM_CANDIDATES))) {
+    private Optional<Claim> claimNextCheck(ZonedDateTime cutoff, @Nullable AiSelectionDecision pausedDecision) {
+        for (long checkId : checkRepository.findClaimableCheckIds(cutoff, pausedDecision, PageRequest.of(0, CLAIM_CANDIDATES))) {
             long claim = ThreadLocalRandom.current().nextLong();
             if (!checksInFlight.contains(checkId) && checkRepository.claimForGeneration(checkId, claim) == 1) {
                 return Optional.of(new Claim(checkId, claim));
@@ -498,7 +508,9 @@ public class MetisGenerationDispatchService {
     private void runGeneration(Claim claimed, boolean lastAttempt) {
         long checkId = claimed.checkId();
         try {
-            recordGeneration(checkId, generationService.generate(checkId, claimed.claim(), lastAttempt), lastAttempt);
+            var route = new MetisLlmService.BatchRoute(preset -> isPaused(preset, TimeUtil.now()));
+            Outcome outcome = ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).call(() -> generationService.generate(checkId, claimed.claim(), lastAttempt));
+            recordGeneration(checkId, outcome, lastAttempt, route);
         }
         catch (RuntimeException e) {
             // The generation service ends every check it claimed itself, so an exception that reaches this point may have kept it from storing the outcome
@@ -517,7 +529,9 @@ public class MetisGenerationDispatchService {
      */
     private void runRating(long questionId) {
         try {
-            recordRating(questionId, ratingService.rateStoredAnswer(questionId));
+            var route = new MetisLlmService.BatchRoute(preset -> isPaused(preset, TimeUtil.now()));
+            BackfillOutcome outcome = ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).call(() -> ratingService.rateStoredAnswer(questionId));
+            recordRating(questionId, outcome, route);
         }
         catch (RuntimeException e) {
             log.error("The Metis rating task of question {} failed", questionId, e);
@@ -579,11 +593,11 @@ public class MetisGenerationDispatchService {
      * its last attempt, forgets the check, which has failed for good. The circuit opens on the last attempt as well, since the next check would meet the same
      * endpoint.
      */
-    private void recordGeneration(long checkId, Outcome outcome, boolean lastAttempt) {
+    private void recordGeneration(long checkId, Outcome outcome, boolean lastAttempt, MetisLlmService.BatchRoute route) {
         switch (outcome) {
             case GENERATED -> {
                 transientFailures.remove(checkId);
-                closeCircuit();
+                closeCircuit(route);
             }
             case SKIPPED, FAILED -> transientFailures.remove(checkId);
             case LLM_UNAVAILABLE -> {
@@ -593,7 +607,7 @@ public class MetisGenerationDispatchService {
                 else {
                     transientFailures.merge(checkId, 1, Integer::sum);
                 }
-                openCircuit(TimeUtil.now());
+                openCircuit(route, TimeUtil.now());
             }
             case DEFERRED -> {
                 // the check left the generation or went back into the queue; nothing to count
@@ -608,11 +622,11 @@ public class MetisGenerationDispatchService {
      * student consents again; an answer with nothing left to rate, or whose rating failed {@link #MAX_RATING_FAILURES} times, is given up on until the next
      * restart.
      */
-    private void recordRating(long questionId, BackfillOutcome outcome) {
+    private void recordRating(long questionId, BackfillOutcome outcome, MetisLlmService.BatchRoute route) {
         switch (outcome) {
             case RATED -> {
                 forgetRatingFailures(questionId);
-                closeCircuit();
+                closeCircuit(route);
             }
             case RATED_WITHOUT_MODEL -> forgetRatingFailures(questionId);
             case SKIPPED -> {
@@ -620,8 +634,8 @@ public class MetisGenerationDispatchService {
                 ratingsGivenUp.add(questionId);
             }
             // Neither a failure nor a reason to give up: the failures before and after a gap in the consent add up
-            case NO_CONSENT -> ratingRetryAfter.put(questionId, TimeUtil.now().plus(RATING_RETRY_DELAY));
-            case UNAVAILABLE -> openCircuit(TimeUtil.now());
+            case NO_CONSENT, DEFERRED -> ratingRetryAfter.put(questionId, TimeUtil.now().plus(RATING_RETRY_DELAY));
+            case UNAVAILABLE -> openCircuit(route, TimeUtil.now());
             case FAILED -> {
                 if (ratingFailures.merge(questionId, 1, Integer::sum) >= MAX_RATING_FAILURES) {
                     forgetRatingFailures(questionId);
@@ -640,37 +654,39 @@ public class MetisGenerationDispatchService {
         ratingRetryAfter.remove(questionId);
     }
 
-    /**
-     * Pauses all claims for the current backoff and doubles it, up to {@link #MAX_BACKOFF}.
-     *
-     * @param now the current time
-     */
-    private synchronized void openCircuit(ZonedDateTime now) {
-        pausedUntil = now.plus(backoff);
-        log.warn("The Metis LLM endpoint is unavailable; generation and rating backfill pause until {}", pausedUntil);
-        Duration doubled = backoff.multipliedBy(2);
-        backoff = doubled.compareTo(MAX_BACKOFF) > 0 ? MAX_BACKOFF : doubled;
-    }
-
-    /**
-     * Ends a pause of the circuit breaker and resets its backoff.
-     */
-    private synchronized void closeCircuit() {
-        if (pausedUntil != null || !backoff.equals(INITIAL_BACKOFF)) {
-            log.info("The Metis LLM endpoint answers again; the circuit breaker is closed");
+    /** Before a call reaches the model (e.g. on permit interruption), only a single configured route is unambiguous. */
+    @Nullable
+    private String batchPreset(MetisLlmService.BatchRoute route) {
+        if (properties.cloudPreset().isEmpty()) {
+            return properties.localPreset();
         }
-        resetCircuit();
+        return properties.localPreset().isEmpty() ? properties.cloudPreset() : route.preset();
     }
 
-    /**
-     * Closes the circuit breaker and resets its backoff without a log line, for the reset after the startup.
-     */
-    private synchronized void resetCircuit() {
-        pausedUntil = null;
-        backoff = INITIAL_BACKOFF;
+    private synchronized void openCircuit(MetisLlmService.BatchRoute route, ZonedDateTime now) {
+        String preset = batchPreset(route);
+        if (preset == null) {
+            return;
+        }
+        Pause previous = pauses.get(preset);
+        Duration duration = previous == null ? INITIAL_BACKOFF : previous.duration().multipliedBy(2);
+        if (duration.compareTo(MAX_BACKOFF) > 0) {
+            duration = MAX_BACKOFF;
+        }
+        Pause pause = new Pause(now.plus(duration), duration);
+        pauses.put(preset, pause);
+        log.warn("Metis preset {} is unavailable, generation and rating backfill for this preset pause until {}", preset, pause.until());
     }
 
-    private synchronized boolean isPaused(ZonedDateTime now) {
-        return pausedUntil != null && now.isBefore(pausedUntil);
+    private synchronized void closeCircuit(MetisLlmService.BatchRoute route) {
+        String preset = batchPreset(route);
+        if (preset != null && pauses.remove(preset) != null) {
+            log.info("Metis preset {} answers again, its circuit breaker is closed", preset);
+        }
+    }
+
+    private boolean isPaused(String preset, ZonedDateTime now) {
+        Pause pause = pauses.get(preset);
+        return pause != null && now.isBefore(pause.until());
     }
 }
