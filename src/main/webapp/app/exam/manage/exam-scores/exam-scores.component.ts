@@ -191,7 +191,7 @@ export class ExamScoresComponent implements OnInit {
 
             forkJoin([getExamScoresObservable, gradingScaleObservable]).subscribe({
                 next: ([getExamScoresResponse, gradingScaleResponse]) => {
-                    this.examScoreDTO.set(getExamScoresResponse.body!);
+                    this.examScoreDTO.set(getExamScoresResponse);
                     if (this.examScoreDTO()) {
                         this.hasSecondCorrectionAndStarted.set(this.examScoreDTO().hasSecondCorrectionAndStarted);
                         this.studentResults.set(this.examScoreDTO().studentResults);
