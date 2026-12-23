@@ -588,6 +588,13 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
         team.getStudents().forEach(s -> userUtilService.enrollUserInCourse(s, course, CourseRole.STUDENT));
         User teamStudent = team.getStudents().iterator().next();
 
+        var matches = assertThatDb(() -> teamRepo.searchStudentsWithTeam(course.getId(), exercise.getId(), teamStudent.getLogin())).hasBeenCalledTimes(1);
+        assertThat(matches).containsExactly(new TeamSearchUserDTO(teamStudent.getId(), teamStudent.getLogin(), teamStudent.getName(), teamStudent.getFirstName(),
+                teamStudent.getLastName(), teamStudent.getEmail(), team.getId()));
+        var otherExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now(), ZonedDateTime.now().plusDays(1), null);
+        assertThat(teamRepo.searchStudentsWithTeam(course.getId(), otherExercise.getId(), teamStudent.getLogin())).singleElement()
+                .satisfies(user -> assertThat(user.assignedTeamId()).isNull());
+
         List<TeamSearchUserDTO> users4 = request.getList(resourceUrlSearchUsersInCourse(teamStudent.getLogin()), HttpStatus.OK, TeamSearchUserDTO.class);
         assertThat(users4).as("User from team was found").hasSize(1);
         assertThat(users4.getFirst().assignedTeamId()).as("User from team was correctly marked as being assigned to a team already").isEqualTo(team.getId());

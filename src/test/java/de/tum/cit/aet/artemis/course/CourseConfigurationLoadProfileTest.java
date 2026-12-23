@@ -4,22 +4,28 @@ import static de.tum.cit.aet.artemis.core.util.QueryCountAssert.assertThatDb;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
+import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -51,6 +57,9 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
 
     @Autowired
     private CourseTestRepository courseRepository;
+
+    @Autowired
+    private CourseLinkRepository courseLinkRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -120,6 +129,55 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void aStudentReadingTheCourseDoesNotReadItsConfigurations() throws Exception {
         assertThat(tablesRead(() -> request.get("/api/course/courses/" + courseId, HttpStatus.OK, CourseManagementDTO.class))).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void activeCourseListsShareMembershipAndReturnEachCourseOnlyOnce() throws Exception {
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        Course memberCourse = courseRepository.findByIdElseThrow(courseId);
+        memberCourse.setStartDate(ZonedDateTime.now().minusDays(1));
+        memberCourse.setEndDate(ZonedDateTime.now().plusDays(1));
+        memberCourse.setCourseIcon("course-icon.png");
+        courseRepository.save(memberCourse);
+        userUtilService.enrollUserInCourse(student, memberCourse, CourseRole.TEACHING_ASSISTANT);
+        Course foreignCourse = courseUtilService.createCourse();
+
+        var dropdown = request.getList("/api/course/courses/for-dropdown", HttpStatus.OK, CourseDropdownDTO.class);
+        assertThat(dropdown).extracting(CourseDropdownDTO::id).containsOnlyOnce(courseId).doesNotContain(foreignCourse.getId());
+        var entry = dropdown.stream().filter(row -> row.id() == courseId).findFirst().orElseThrow();
+        assertThat(entry.title()).isEqualTo(memberCourse.getTitle());
+        assertThat(entry.courseIcon()).isEqualTo(memberCourse.getCourseIcon()).endsWith("/icons/course-icon.png");
+
+        var subscriptions = request.getList("/api/course/courses/for-notifications", HttpStatus.OK, CourseWithIdDTO.class);
+        assertThat(subscriptions).extracting(CourseWithIdDTO::id).containsExactlyInAnyOrderElementsOf(dropdown.stream().map(CourseDropdownDTO::id).toList());
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void activeCourseListsIncludeCoursesWithoutMembershipForAdministrators() throws Exception {
+        Course course = courseUtilService.createCourse();
+        course.setStartDate(ZonedDateTime.now().minusDays(1));
+        course.setEndDate(ZonedDateTime.now().plusDays(1));
+        courseRepository.save(course);
+        assertThat(request.getList("/api/course/courses/for-dropdown", HttpStatus.OK, CourseDropdownDTO.class)).extracting(CourseDropdownDTO::id).contains(course.getId());
+        assertThat(request.getList("/api/course/courses/for-notifications", HttpStatus.OK, CourseWithIdDTO.class)).extracting(CourseWithIdDTO::id).contains(course.getId());
+    }
+
+    @Test
+    void courseListsLeaveTheDescriptionAndOtherUnusedColumnsInTheDatabase() {
+        var userId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        queryInterceptor.startQueryCount();
+        var ids = courseRepository.findActiveForUser(userId, false, ZonedDateTime.now(), CourseWithIdDTO.class);
+        assertThat(ids).contains(new CourseWithIdDTO(courseId));
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("course_icon") || sql.contains("description"));
+        var dropdown = courseRepository.findActiveForUser(userId, false, ZonedDateTime.now(), CourseDropdownDTO.class);
+        assertThat(dropdown).extracting(CourseDropdownDTO::id).contains(courseId);
+        var page = PageRequest.of(0, 10);
+        var imports = courseLinkRepository.findByTitleInCoursesWhereInstructorOrEditor("", userId, null, null, null, null, page);
+        assertThat(imports.getContent()).anyMatch(course -> course.id() == courseId);
+        assertThat(courseLinkRepository.findByTitleRankedForImport("", null, null, null, null, page).getContent()).isNotEmpty();
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("description"));
     }
 
     @Test

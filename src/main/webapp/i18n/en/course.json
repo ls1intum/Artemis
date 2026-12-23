@@ -232,7 +232,7 @@
                 "mainCourse": "This is the test course of",
                 "noMainCourse": "This test course is not linked to a course.",
                 "previousCourse": "Previous instance of this course",
-                "previousCourseHint": "The earlier instance of this course, for example last year. Artemis offers its material first when you import, and keeps the instances together.",
+                "previousCourseHint": "The earlier instance of this course, for example last year. Artemis offers its material first when you import, and keeps the instances together. You need instructor access to both courses to link them.",
                 "save": "Save link",
                 "removeFromSeries": "Remove from series",
                 "inSeriesAsTestCourse": "This course is in a series, and a test course cannot be. Remove it from the series before you save.",

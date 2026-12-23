@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.iris;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -9,22 +10,23 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
-import de.tum.cit.aet.artemis.iris.config.IrisDashboardAiSelection;
 import de.tum.cit.aet.artemis.iris.config.IrisDashboardProperties;
 import de.tum.cit.aet.artemis.iris.dto.IrisDashboardAlertDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisDashboardOverviewDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardResponseCountsDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisAdminDashboardService;
 import de.tum.cit.aet.artemis.iris.service.IrisDashboardEmailService;
@@ -44,7 +46,7 @@ class IrisUsageAlertServiceTest {
 
     private DistributedDataProvider distributedDataProvider;
 
-    private DistributedMap<String, java.time.Instant> scheduleStateMap;
+    private DistributedMap<String, Instant> scheduleStateMap;
 
     private IrisUsageAlertService alertService;
 
@@ -61,16 +63,13 @@ class IrisUsageAlertServiceTest {
         when(profileService.isDevActive()).thenReturn(false);
         properties.getAlert().setEnabled(true);
         when(emailService.canSendAlert()).thenReturn(true);
-        when(dashboardRepository.countUserMessages(any(), any())).thenReturn(100L);
-        when(dashboardRepository.countSessionsWithUserMessages(any(), any())).thenReturn(50L);
-
         distributedDataProvider = mock(DistributedDataProvider.class);
         scheduleStateMap = mock(DistributedMap.class);
         DistributedLock alertLock = mock(DistributedLock.class);
         doReturn(scheduleStateMap).when(distributedDataProvider).getMap("iris-dashboard-schedule-state");
         doReturn(alertLock).when(distributedDataProvider).getLock(any());
         doReturn(true).when(alertLock).tryLock(any());
-        when(scheduleStateMap.get("last-alert-sent-at")).thenReturn(null).thenReturn(java.time.Instant.parse("2026-05-27T12:00:00Z"));
+        when(scheduleStateMap.get("last-alert-sent-at")).thenReturn(null).thenReturn(Instant.parse("2026-05-27T12:00:00Z"));
 
         alertService = new IrisUsageAlertService(profileService, properties, dashboardService, emailService, dashboardRepository, false, distributedDataProvider);
 
@@ -130,33 +129,21 @@ class IrisUsageAlertServiceTest {
         // but the message-time-based eligible-session count is below it. The gate must key off the latter and skip,
         // so that a high no-response rate driven by too few active sessions does not trigger a noisy alert.
         mockHighNoResponseRate();
-        when(dashboardRepository.countSessionsWithUserMessages(any(), any())).thenReturn(1L);
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(100L, 1, 15L, 1));
         when(emailService.sendAlert(any())).thenReturn(1);
         alertService.checkAlertThresholds();
         verify(emailService, never()).sendAlert(any());
     }
 
-    // IrisDashboardOverviewDTO has 20 fields:
-    // (totalSessions, activeSessions, engagementRate, totalMessages, uniqueUsers, noResponseRate,
-    // noResponseMessageCount, noResponseSessionCount, thumbsUpRatio, thumbsDownRatio,
-    // thumbsUpAbsoluteRate, thumbsDownAbsoluteRate, sessionsWithThumbsUp, sessionsWithThumbsDown,
-    // thumbsUpCount, thumbsDownCount,
-    // avgResponseTimeSeconds, p50ResponseTimeSeconds, p95ResponseTimeSeconds, totalTokenCostUsd)
-
     private void mockHighNoResponseRate() {
-        // noResponseRate=15.0 which is > default threshold of 10.0
-        // activeSessions=50 which is >= default minimumEligibleSessions of 10
-        // The alert has no AI selection filter, so it must evaluate all users.
-        when(dashboardService.computeOverview(any(), any(), eq(IrisDashboardAiSelection.ALL)))
-                .thenReturn(new IrisDashboardOverviewDTO(100, 50, 50.0, 200, 20, 15.0, 30, 15, 80.0, 20.0, 60.0, 15.0, 40, 10, 20, 5, 5.0, 4.0, 8.0, 10.0, 0L));
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(100L, 50, 15L, 10));
         when(dashboardService.computeStaleBefore(any(), any())).thenReturn(ZonedDateTime.of(2026, 5, 27, 11, 55, 0, 0, ZoneOffset.UTC).toInstant());
     }
 
     private void mockLowNoResponseRate() {
         // noResponseRate=5.0 which is <= default threshold of 10.0
         // The alert has no AI selection filter, so it must evaluate all users.
-        when(dashboardService.computeOverview(any(), any(), eq(IrisDashboardAiSelection.ALL)))
-                .thenReturn(new IrisDashboardOverviewDTO(100, 50, 50.0, 200, 20, 5.0, 10, 5, 80.0, 20.0, 60.0, 15.0, 40, 10, 20, 5, 5.0, 4.0, 8.0, 10.0, 0L));
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(100L, 50, 5L, 5));
         when(dashboardService.computeStaleBefore(any(), any())).thenReturn(ZonedDateTime.of(2026, 5, 27, 11, 55, 0, 0, ZoneOffset.UTC).toInstant());
     }
 
@@ -177,7 +164,7 @@ class IrisUsageAlertServiceTest {
         }
         alertService.validateConfig();
         alertService.checkAlertThresholds();
-        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider);
+        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider, dashboardService, dashboardRepository);
         verify(emailService, never()).sendAlert(any());
     }
 
@@ -191,7 +178,7 @@ class IrisUsageAlertServiceTest {
             default -> throw new IllegalArgumentException(gate);
         }
         alertService.checkAlertThresholds();
-        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider, dashboardService);
+        org.mockito.Mockito.verifyNoInteractions(distributedDataProvider, dashboardService, dashboardRepository);
         verify(emailService, never()).sendAlert(any());
     }
 
@@ -207,8 +194,9 @@ class IrisUsageAlertServiceTest {
 
     @Test
     void insufficientMessagesUnlocksWithoutSending() {
-        mockHighNoResponseRate();
-        when(dashboardRepository.countUserMessages(any(), any())).thenReturn(0L);
+        // Ten eligible sessions and a 50% unanswered rate satisfy both other gates. Only the 20-message minimum prevents delivery.
+        when(dashboardService.computeStaleBefore(any(), any())).thenReturn(ZonedDateTime.of(2026, 5, 27, 11, 55, 0, 0, ZoneOffset.UTC).toInstant());
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(10L, 10, 5L, 5));
         alertService.checkAlertThresholds();
         verify(distributedDataProvider.getLock("unused")).unlock();
         verify(emailService, never()).sendAlert(any());
@@ -232,15 +220,21 @@ class IrisUsageAlertServiceTest {
 
     @Test
     void deliveredAlertContainsExactEligibleWindowAndCounts() {
+        properties.getAlert().setLookbackMinutes(45);
+        var start = Instant.parse("2026-05-27T11:15:00Z");
+        var end = Instant.parse("2026-05-27T11:55:00Z");
         mockHighNoResponseRate();
         when(emailService.sendAlert(any())).thenReturn(2);
         alertService.checkAlertThresholds();
-        var captured = org.mockito.ArgumentCaptor.forClass(IrisDashboardAlertDTO.class);
+        verify(dashboardRepository).findResponseCounts(start, end, "ALL");
+        var captured = ArgumentCaptor.forClass(IrisDashboardAlertDTO.class);
         verify(emailService).sendAlert(captured.capture());
         var dto = captured.getValue();
-        org.assertj.core.api.Assertions.assertThat(dto.noResponseRate()).isEqualTo(15.0);
-        org.assertj.core.api.Assertions.assertThat(dto.eligibleSessions()).isEqualTo(50L);
-        org.assertj.core.api.Assertions.assertThat(dto.userMessageCount()).isEqualTo(100L);
-        verify(scheduleStateMap).put("last-alert-sent-at", java.time.Instant.parse("2026-05-27T12:00:00Z"));
+        assertThat(dto.windowStart()).isEqualTo(start);
+        assertThat(dto.windowEnd()).isEqualTo(end);
+        assertThat(dto.noResponseRate()).isEqualTo(15.0);
+        assertThat(dto.eligibleSessions()).isEqualTo(50L);
+        assertThat(dto.userMessageCount()).isEqualTo(100L);
+        verify(scheduleStateMap).put("last-alert-sent-at", Instant.parse("2026-05-27T12:00:00Z"));
     }
 }

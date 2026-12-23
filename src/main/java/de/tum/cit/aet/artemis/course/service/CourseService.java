@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -34,8 +33,11 @@ import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseRelation;
+import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseImportCandidateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
@@ -97,53 +99,52 @@ public class CourseService {
      * test courses or its main course.
      *
      * @param search         The search query defining the search term and the size of the returned page
-     * @param user           The user for whom to fetch all available courses
+     * @param userId         The ID of the user searching for courses to import
      * @param targetCourseId The course the material is imported into, null if it is not known
      * @return A wrapper object containing a list of all found courses and the total number of pages
      * @throws AccessForbiddenException if the user is no editor of the target course
      */
-    public SearchResultPageDTO<CourseForImportDTO> getCoursesForImport(final SearchTermPageableSearchDTO<String> search, final User user, @Nullable final Long targetCourseId) {
+    public SearchResultPageDTO<CourseForImportDTO> getCoursesForImport(final SearchTermPageableSearchDTO<String> search, long userId, @Nullable final Long targetCourseId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.COURSE);
 
-        Course targetCourse = null;
         CourseLinksDTO links = new CourseLinksDTO(null, null, null);
         if (targetCourseId != null) {
-            targetCourse = courseRepository.findByIdElseThrow(targetCourseId);
-            if (!authCheckService.isAtLeastEditorInCourse(targetCourse, user)) {
+            Course targetCourse = courseRepository.findByIdElseThrow(targetCourseId);
+            if (!authCheckService.isAtLeastEditorInCourse(targetCourseId)) {
                 throw new AccessForbiddenException("course", targetCourseId);
             }
             links = courseLinkService.getLinks(targetCourse);
         }
 
         final var searchTerm = search.getSearchTerm();
-        final Page<Course> coursePage;
+        final Page<CourseImportCandidateDTO> coursePage;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
             coursePage = courseLinkRepository.findByTitleRankedForImport(searchTerm, targetCourseId, links.previousCourseId(), links.seriesId(), links.mainCourseId(), pageable);
         }
         else {
-            coursePage = courseLinkRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, user.getId(), targetCourseId, links.previousCourseId(), links.seriesId(),
+            coursePage = courseLinkRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, userId, targetCourseId, links.previousCourseId(), links.seriesId(),
                     links.mainCourseId(), pageable);
         }
-        final Course target = targetCourse;
         final CourseLinksDTO targetLinks = links;
-        var courses = coursePage.getContent().stream().map(course -> new CourseForImportDTO(course, relationOf(course, target, targetLinks))).toList();
+        var courses = coursePage.getContent().stream().map(course -> new CourseForImportDTO(course.id(), course.title(), course.shortName(), course.semester(), course.testCourse(),
+                relationOf(course, targetCourseId, targetLinks))).toList();
         return new SearchResultPageDTO<>(courses, coursePage.getTotalPages());
     }
 
-    private static CourseRelation relationOf(Course candidate, @Nullable Course target, CourseLinksDTO targetLinks) {
-        if (target == null || candidate.getId().equals(target.getId())) {
+    private static CourseRelation relationOf(CourseImportCandidateDTO candidate, @Nullable Long targetCourseId, CourseLinksDTO targetLinks) {
+        if (targetCourseId == null || targetCourseId.equals(candidate.id())) {
             return CourseRelation.OTHER;
         }
-        if (candidate.getId().equals(targetLinks.previousCourseId())) {
+        if (Objects.equals(candidate.id(), targetLinks.previousCourseId())) {
             return CourseRelation.PREVIOUS_INSTANCE;
         }
-        if (targetLinks.seriesId() != null && targetLinks.seriesId().equals(candidate.getSeriesId())) {
+        if (targetLinks.seriesId() != null && targetLinks.seriesId().equals(candidate.seriesId())) {
             return CourseRelation.SAME_SERIES;
         }
-        if (target.getId().equals(candidate.getMainCourseId())) {
+        if (targetCourseId.equals(candidate.mainCourseId())) {
             return CourseRelation.TEST_COURSE;
         }
-        if (candidate.getId().equals(targetLinks.mainCourseId())) {
+        if (Objects.equals(candidate.id(), targetLinks.mainCourseId())) {
             return CourseRelation.MAIN_COURSE;
         }
         return CourseRelation.OTHER;
@@ -174,20 +175,19 @@ public class CourseService {
     }
 
     /**
-     * Get all courses for the given user
-     *
-     * @param user the user entity
-     * @return an unmodifiable set of all courses for the user
+     * @param userId the current user
+     * @return visible active courses with the labels and icons shown in the dropdown
      */
-    public Set<Course> findAllActiveForUser(User user) {
-        ZonedDateTime now = ZonedDateTime.now();
-        // Admins see every active course — no per-course visibility check needed since isAdmin always returns true.
-        if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            return new HashSet<>(courseRepository.findAllActive(now));
-        }
-        // Non-admins only see courses they are a member of: push that filter into the query (indexed join) so we load
-        // only the user's own courses instead of all active courses + an in-memory visibility check per course.
-        return new HashSet<>(courseRepository.findAllActiveWhereUserHasAnyRole(user.getId(), now));
+    public Set<CourseDropdownDTO> getCoursesForDropdown(long userId) {
+        return courseRepository.findActiveForUser(userId, authCheckService.isCurrentUserAdminAccessEnabled(), ZonedDateTime.now(), CourseDropdownDTO.class);
+    }
+
+    /**
+     * @param userId the current user
+     * @return IDs of active courses for the user's notification subscriptions
+     */
+    public Set<CourseWithIdDTO> getCoursesForNotifications(long userId) {
+        return courseRepository.findActiveForUser(userId, authCheckService.isCurrentUserAdminAccessEnabled(), ZonedDateTime.now(), CourseWithIdDTO.class);
     }
 
     /**

@@ -2,7 +2,7 @@
 id: modeling-exercise
 title: Modeling Exercise
 sidebar_label: Modeling Exercise
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -60,33 +60,32 @@ comments to matching elements in others, so a large cohort costs far less than t
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-New course modeling exercises open in **Simple** unless you have already chosen **Advanced**. In Simple,
-enter a title and problem statement, choose the diagram type in the **Solution** editor, and set the
-release date, due date and points. You can draw an example solution and explain it in either mode.
+The form is one page with the sections below; [The Exercise Form](/instructor/exercises/intro#the-exercise-form) describes how to move through it and
+what the **Simple** and **Advanced** switch does. It starts in **Simple** mode. Enter a title and a problem
+statement, choose the diagram type, and set the release date, due date and points. You can draw an example
+solution and explain it in either mode.
 
-Choose **Switch to advanced mode** at the bottom of the form to link competencies under **Problem**, set up team
-participation or configure additional dates and grading options. Switching back to Simple keeps your
-settings and any work in the diagram editor. Your mode preference also applies when you edit or
-import a course exercise.
+| Section | Simple mode | Advanced mode adds |
+|---|---|---|
+| **General** | **Title**, **Diagram Type** | **Channel Name**, **Categories**, **Difficulty** |
+| **Problem statement** | The statement editor | **Competencies** |
+| **Participation** | Not shown | **Work mode**, **Team Size** |
+| **Example solution** | The diagram editor with the explanation of the solution | Nothing more |
+| **Schedule** | **Release Date**, **Due Date** | **Start Date**, **Assessment Due Date**, **Example Solution Publication Date** |
+| **Grading** | **Counts toward the course score**, **Points** | **Bonus Points**, **Assessment Instructions**, **Presentation** |
 
-The Advanced form has five sections.
-
-- **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
-  the **Categories** it is filed under.
-- **Mode** — the **Difficulty**, and **Participation**, which is where an exercise is made a
-  [team exercise](/instructor/exercises/team-exercise). Participation cannot be changed once the exercise exists.
-- **Problem** — the **Problem Statement** students read, with files you can attach to it.
-- **Solution** — the **Example Solution**, and **Diagram Type**, which is the field specific to this exercise type.
-- **Grading** — the dates and the value. **Release Date** makes the exercise visible, **Start Date** lets students
-  begin, **Due Date** stops them working, **Assessment Due Date** publishes the feedback, and **Example Solution
-  Publication Date** releases the solution; leave that last one empty and the solution stays with the tutors.
-  **Points** and **Bonus Points** set the value, **Include this exercise in the course score
-  calculation** takes **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from.
-
+**Work mode** makes the exercise a [team exercise](/instructor/exercises/team-exercise) and cannot be changed
+once the exercise exists. **Counts toward the course score** takes **Included**, **Bonus** or **Optional**, and
+**Bonus Points** apply to **Included** only. **Release Date** makes the exercise visible, **Start Date** lets
+students begin, **Due Date** stops them working, **Assessment Due Date** publishes the feedback, and **Example
+Solution Publication Date** releases the solution; leave that one empty and the solution stays with the tutors.
+**Assessment Instructions** and **Presentation** are folds, and **Presentation** appears only if the course uses
+presentations. Exam exercises have no channel, categories, competencies, participation or schedule. The
+explanation of the example solution is not shown while importing.
 
 <Image src={createFormGeneral} alt="Creating a course modeling exercise in Simple mode" size={ImageSize.large} caption="Creating a modeling exercise in Simple mode" />
 
-<Image src={createFormContent} alt="Problem and Solution sections of the modeling exercise form, with the diagram type" size={ImageSize.large} caption="Problem and Solution" />
+<Image src={createFormContent} alt="Problem statement and Example solution sections of the modeling exercise form" size={ImageSize.large} caption="Problem statement and example solution" />
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -106,7 +105,7 @@ The Advanced form has five sections.
 
 <Image src={createModelingExerciseFormHint} alt="A hint shown after hovering the icon beside a field" size={ImageSize.large} caption="A field's hint" />
 
-<Image src={createFormGrading} alt="Grading section of the modeling exercise form" size={ImageSize.large} caption="Grading in Advanced mode" />
+<Image src={createFormGrading} alt="Schedule and Grading sections of the modeling exercise form" size={ImageSize.large} caption="Schedule and Grading in Advanced mode" />
 
 Assessment help is not switched on here. It follows the course: with grading feedback suggestions enabled there,
 Athena proposes assessments for this exercise from ones already given in it — see

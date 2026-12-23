@@ -115,13 +115,20 @@ public class LoggingAspect {
         // Method is empty as this is just a Pointcut, the implementations are in the advices.
     }
 
+    /** Statements, exams and formula images can disclose unreleased exam content even on a development server. */
+    @Pointcut("!within(de.tum.cit.aet.artemis.exercise.service.MathRenderingService)" + " && !within(de.tum.cit.aet.artemis.exercise.service.ProblemStatementRenderingService)"
+            + " && !within(de.tum.cit.aet.artemis.exercise.web.ProblemStatementRenderingResource)" + " && !within(de.tum.cit.aet.artemis.exam.service.summary..*)")
+    public void notARenderingBean() {
+        // Pointcut only.
+    }
+
     /**
      * Advice that logs methods throwing exceptions.
      *
      * @param joinPoint join point for advice.
      * @param e         exception.
      */
-    @AfterThrowing(pointcut = "applicationPackagePointcut() && springBeanPointcut() && notAMailHandlingBean() && notAMetisBean()", throwing = "e")
+    @AfterThrowing(pointcut = "applicationPackagePointcut() && springBeanPointcut() && notAMailHandlingBean() && notAMetisBean() && notARenderingBean()", throwing = "e")
     public void logAfterThrowing(JoinPoint joinPoint, Throwable e) {
         if (AbstractVersionControlService.isReadFullyShortReadOfBlockException(e)) {
             // ignore
@@ -189,7 +196,7 @@ public class LoggingAspect {
      * @return result.
      * @throws Throwable throws {@link IllegalArgumentException}.
      */
-    @Around("applicationPackagePointcut() && springBeanPointcut() && notACredentialHandlingBean() && notAMailHandlingBean() && notAMetisBean()")
+    @Around("applicationPackagePointcut() && springBeanPointcut() && notACredentialHandlingBean() && notAMailHandlingBean() && notAMetisBean() && notARenderingBean()")
     public Object logAround(ProceedingJoinPoint joinPoint) throws Throwable {
         if (log.isDebugEnabled()) {
             log.debug("Enter: {}.{}() with argument[s] = {}", joinPoint.getSignature().getDeclaringTypeName(), joinPoint.getSignature().getName(),

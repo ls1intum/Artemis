@@ -14,7 +14,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +21,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseImportCandidateDTO;
 
 /**
  * The links of a course to other courses: the series of a recurring course and, for a test course, the course it exists for, and the search of the courses to
@@ -42,7 +42,7 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
             FROM Course c
             WHERE c.id = :courseId
             """)
-    Optional<Long> findSeriesIdByCourseId(@Param("courseId") long courseId);
+    Optional<Long> findSeriesIdByCourseId(long courseId);
 
     @Transactional // ok because of update
     @Modifying
@@ -51,7 +51,7 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
             SET c.seriesId = :seriesId
             WHERE c.id = :courseId
             """)
-    void updateSeriesId(@Param("courseId") long courseId, @Param("seriesId") Long seriesId);
+    void updateSeriesId(long courseId, Long seriesId);
 
     @Transactional // ok because of update
     @Modifying
@@ -60,7 +60,7 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
             SET c.mainCourseId = :mainCourseId
             WHERE c.id = :courseId
             """)
-    void updateMainCourseId(@Param("courseId") long courseId, @Param("mainCourseId") Long mainCourseId);
+    void updateMainCourseId(long courseId, Long mainCourseId);
 
     Optional<Course> findFirstBySeriesIdAndStartDateBeforeAndIdNotOrderByStartDateDescIdDesc(long seriesId, ZonedDateTime startDate, long excludedCourseId);
 
@@ -90,7 +90,7 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
             FROM Course c
             WHERE c.id = :courseId
             """)
-    Optional<Long> lockCourseById(@Param("courseId") long courseId);
+    Optional<Long> lockCourseById(long courseId);
 
     /**
      * Stores the settings of a course without losing a link to a series that was made after the course was read. The series is written only by the statements
@@ -133,7 +133,7 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
             FROM Course c
             WHERE c.id = :courseId
             """)
-    Optional<Boolean> lockCourseAndFindTestCourseById(@Param("courseId") long courseId);
+    Optional<Boolean> lockCourseAndFindTestCourseById(long courseId);
 
     /**
      * Links a test course to the course it exists for. Both courses are locked, in the order of their ids so that two links cannot wait for each other, and their test
@@ -183,7 +183,7 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
      * @return Page with course results
      */
     @Query(value = """
-            SELECT c
+            SELECT c.id, c.title, c.shortName, c.semester, c.testCourse, c.seriesId, c.mainCourseId
             FROM Course c
             WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
                 AND c.id <> COALESCE(:targetCourseId, 0L)
@@ -212,8 +212,8 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
                                      de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                 )
             """)
-    Page<Course> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, @Param("targetCourseId") Long targetCourseId,
-            @Param("previousCourseId") Long previousCourseId, @Param("seriesId") Long seriesId, @Param("mainCourseId") Long mainCourseId, Pageable pageable);
+    Page<CourseImportCandidateDTO> findByTitleInCoursesWhereInstructorOrEditor(String partialTitle, Long userId, Long targetCourseId, Long previousCourseId, Long seriesId,
+            Long mainCourseId, Pageable pageable);
 
     /**
      * Searches all courses by a part of their title, for an administrator. Courses that are related to the target course come first: the previous instance, then
@@ -229,7 +229,7 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
      * @return the matching courses of the requested page
      */
     @Query(value = """
-            SELECT c
+            SELECT c.id, c.title, c.shortName, c.semester, c.testCourse, c.seriesId, c.mainCourseId
             FROM Course c
             WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
                 AND c.id <> COALESCE(:targetCourseId, 0L)
@@ -246,6 +246,5 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
             WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
                 AND c.id <> COALESCE(:targetCourseId, 0L)
             """)
-    Page<Course> findByTitleRankedForImport(@Param("partialTitle") String partialTitle, @Param("targetCourseId") Long targetCourseId,
-            @Param("previousCourseId") Long previousCourseId, @Param("seriesId") Long seriesId, @Param("mainCourseId") Long mainCourseId, Pageable pageable);
+    Page<CourseImportCandidateDTO> findByTitleRankedForImport(String partialTitle, Long targetCourseId, Long previousCourseId, Long seriesId, Long mainCourseId, Pageable pageable);
 }
