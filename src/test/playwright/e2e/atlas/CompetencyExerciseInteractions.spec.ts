@@ -27,7 +27,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
 
     // Seed courses are persistent — no cleanup needed
 
-    test('Keeps German relevance headings readable in a narrow editor', async ({ page, login, courseManagementAPIRequests, userManagementAPIRequests }) => {
+    test('Keeps German relevance headings readable in a narrow editor', async ({ page, login, exerciseForm, courseManagementAPIRequests, userManagementAPIRequests }) => {
         const owner = { username: 'picker' + generateUUID(), password: randomUUID() };
         expect((await userManagementAPIRequests.createUser(owner.username, owner.password, UserRole.Instructor)).status()).toBe(201);
         try {
@@ -37,7 +37,8 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
             expect(language.ok()).toBe(true);
             await page.setViewportSize({ width: 390, height: 844 });
             await page.goto(`/course-management/${course.id}/text-exercises/${exercise.id}/edit`);
-            await page.getByTestId('switch-edit-mode-button').getByRole('button').click();
+            await exerciseForm.switchMode('Advanced', 'de');
+            await exerciseForm.openFold('Kompetenzen');
             const headings = page.getByRole('table', { name: 'Relevanz', exact: true }).getByRole('columnheader');
             await expect(headings).toContainText(['Kompetenz', 'Nicht verknüpft', 'Niedrig', 'Mittel', 'Hoch']);
             const overflowing = await headings.evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim()));
@@ -53,12 +54,13 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         }
     });
 
-    test('Links exercise to single competency', async ({ page, courseManagementExercises, competencyManagement }) => {
+    test('Links exercise to single competency', async ({ page, courseManagementExercises, exerciseForm, competencyManagement }) => {
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
-        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
+        await exerciseForm.switchMode('Advanced');
 
         // Link competency
+        await exerciseForm.openFold('Competencies');
         await competencyManagement.setRelevance(competenciesData[0].title, 'medium');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
@@ -68,7 +70,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await expect(page.getByRole('button', { name: 'Start exercise' })).toBeVisible();
     });
 
-    test('Updates competency-exercise linking', async ({ page, courseManagementExercises, competencyManagement }) => {
+    test('Updates competency-exercise linking', async ({ page, courseManagementExercises, exerciseForm, competencyManagement }) => {
         // This test does 4 exercise-list page navigations + 2 competencyManagement.goto +
         // multiple saves; under heavy multi-node load even test.slow()'s 180s budget can run
         // tight (observed ~230s wallclock in CI run 26360071860). Use an explicit 6-minute
@@ -77,7 +79,8 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         // Link to first competency
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
-        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
+        await exerciseForm.switchMode('Advanced');
+        await exerciseForm.openFold('Competencies');
         await competencyManagement.setRelevance(competenciesData[0].title, 'medium');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
@@ -86,6 +89,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
 
+        await exerciseForm.openFold('Competencies');
         // Remove first competency
         await competencyManagement.setRelevance(competenciesData[0].title, 'notLinked');
         // Add second competency
@@ -106,11 +110,12 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await expect(page.getByRole('button', { name: 'Start exercise' })).toBeVisible();
     });
 
-    test('Removes competency from exercise when unlinking', async ({ page, courseManagementExercises, competencyManagement }) => {
+    test('Removes competency from exercise when unlinking', async ({ page, courseManagementExercises, exerciseForm, competencyManagement }) => {
         // Link exercise first
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
-        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
+        await exerciseForm.switchMode('Advanced');
+        await exerciseForm.openFold('Competencies');
         await competencyManagement.setRelevance(competenciesData[0].title, 'medium');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
@@ -118,6 +123,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         // Unlink exercise
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
+        await exerciseForm.openFold('Competencies');
         await competencyManagement.setRelevance(competenciesData[0].title, 'notLinked');
         await page.getByRole('button', { name: 'Save' }).click();
 

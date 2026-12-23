@@ -33,6 +33,7 @@ describe('DifficultyPickerComponent', () => {
         fixture = TestBed.createComponent(DifficultyPickerComponent);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('difficulty', exercise.difficulty);
         fixture.detectChanges();
     });
 
@@ -52,5 +53,40 @@ describe('DifficultyPickerComponent', () => {
         component.setDifficulty(DifficultyLevel.MEDIUM);
 
         expect(emitSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should follow a difficulty that is changed elsewhere in the same exercise, so that it can be cleared again', async () => {
+        exercise.difficulty = DifficultyLevel.HARD;
+        fixture.componentRef.setInput('difficulty', exercise.difficulty);
+        await fixture.whenStable();
+        expect(options()[3].closest('button')?.getAttribute('aria-pressed')).toBe('true');
+
+        options()[0].click();
+
+        expect(exercise.difficulty).toBeUndefined();
+    });
+
+    const options = () => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-testid="picker-option"]'));
+
+    it('is one segmented control that reports the chosen value', async () => {
+        const emitSpy = vi.spyOn(component.ngModelChange, 'emit');
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelectorAll('tumaet-ui-select-button')).toHaveLength(1);
+        expect(options()).toHaveLength(4);
+        // A value without a difficulty selects "None", and showing it reports nothing.
+        expect(options()[0].textContent?.trim()).toBe('artemisApp.exercise.noDifficulty');
+        expect(options()[0].closest('button')?.getAttribute('aria-pressed')).toBe('true');
+        expect(emitSpy).not.toHaveBeenCalled();
+        options()[2].click();
+        expect(exercise.difficulty).toBe(DifficultyLevel.MEDIUM);
+        expect(emitSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the difficulty when "None" is chosen', async () => {
+        fixture.componentRef.setInput('exercise', Object.assign(createExercise(), { difficulty: DifficultyLevel.HARD }));
+        fixture.componentRef.setInput('difficulty', DifficultyLevel.HARD);
+        await fixture.whenStable();
+        options()[0].click();
+        expect(component.exercise().difficulty).toBeUndefined();
     });
 });

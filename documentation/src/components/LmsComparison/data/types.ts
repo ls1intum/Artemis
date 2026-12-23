@@ -24,6 +24,7 @@ export interface Feature {
     id: string;
     name: string;
     tooltip?: string;
+    tutorial?: { link: string; label: string };
     support: Record<PlatformId, SupportLevel>;
     notes?: Partial<Record<PlatformId, string>>;
 }
@@ -40,5 +41,4 @@ export interface HighlightCardData {
     title: string;
     description: string;
     link?: string;
-    borderColor: string;
 }

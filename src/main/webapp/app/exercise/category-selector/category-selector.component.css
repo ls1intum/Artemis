@@ -3,6 +3,61 @@
     margin-bottom: 1rem;
 }
 
+/*
+ * In a form with sections the chips are inside the field, so that the field stays in line with the ones beside it. The box around both
+ * then is the field: it takes the border, the height and the focus ring that the autocomplete has elsewhere.
+ */
+:host-context(.form-page) {
+    position: relative;
+    margin-bottom: 0;
+}
+
+/* Below the field, which is higher with a second row of chips. The color selector sets a fixed distance as an inline style. */
+:host-context(.form-page) jhi-color-selector ::ng-deep .color-selector {
+    top: calc(100% + 4px) !important;
+}
+
+:host-context(.form-page) .category-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    min-height: 32px;
+    padding: 2px 4px;
+    background: var(--tumaet-ui-control-background);
+    border: 1px solid var(--tumaet-ui-control-border-color);
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+:host-context(.form-page) .category-field:focus-within {
+    outline: 2px solid var(--tumaet-ui-focus-color);
+    outline-offset: 2px;
+}
+
+:host-context(.form-page) .category-chips {
+    display: contents;
+}
+
+:host-context(.form-page) .custom-tag {
+    max-width: 100%;
+    padding-block: 2px;
+    border-radius: var(--tumaet-ui-radius-md);
+    line-height: 20px;
+}
+
+:host-context(.form-page) .category-field tumaet-ui-autocomplete {
+    flex: 1 1 6rem;
+    min-width: 0;
+}
+
+:host-context(.form-page) .category-field ::ng-deep .tumaet-ui-autocomplete-container {
+    min-height: 26px;
+    padding: 2px 8px;
+    border: 0;
+    outline: 0;
+}
+
 .category-name,
 .category-chip-remove {
     border: 0;
