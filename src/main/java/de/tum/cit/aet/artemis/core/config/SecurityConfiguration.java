@@ -100,8 +100,6 @@ public class SecurityConfiguration {
      */
     private final PasskeyTokenRenewalService passkeyTokenRenewalService;
 
-    private final UserSessionService userSessionService;
-
     /**
      * The longest a "remember me" session may live, measured from the original login. Defaults to the thirty days a single
      * non-rotating token was valid for before rotation existed, so the maximum session length is unchanged.
@@ -174,7 +172,7 @@ public class SecurityConfiguration {
 
     public SecurityConfiguration(CorsFilter corsFilter, Optional<CustomLti13Configurer> customLti13Configurer, Optional<ArtemisPasskeyWebAuthnConfigurer> passkeyWebAuthnConfigurer,
             PasswordService passwordService, TokenProvider tokenProvider, JWTCookieService jwtCookieService, PasskeyTokenRenewalService passkeyTokenRenewalService,
-            UserSessionService userSessionService, ModuleFeatureService moduleFeatureService, ObjectProvider<ElevatedAccessService> elevatedAccessService,
+            ModuleFeatureService moduleFeatureService, ObjectProvider<ElevatedAccessService> elevatedAccessService,
             @Value("${artemis.user-management.max-session-lifetime-in-seconds:2592000}") long maxSessionLifetimeInSeconds) {
         this.corsFilter = corsFilter;
         this.customLti13Configurer = customLti13Configurer;
@@ -183,7 +181,6 @@ public class SecurityConfiguration {
         this.tokenProvider = tokenProvider;
         this.jwtCookieService = jwtCookieService;
         this.passkeyTokenRenewalService = passkeyTokenRenewalService;
-        this.userSessionService = userSessionService;
         this.moduleFeatureService = moduleFeatureService;
         this.elevatedAccessService = elevatedAccessService;
         this.maxSessionLifetimeInSeconds = requireUsableSessionLifetime(maxSessionLifetimeInSeconds);
@@ -418,12 +415,13 @@ public class SecurityConfiguration {
      *                                   when {@code artemis.agent-access.enabled} is true, and no request without an agent token needs it.
      *                                   A parameter of this method rather than of the constructor keeps the constructor within the dependency limit.
      * @param monitoringAccessPolicy Decides which peer addresses may read {@code /management/prometheus}, from addresses and CIDR blocks.
+     * @param userSessionService     Tells whether the session of a token is still active. A parameter for the same reason as {@code agentTokenService}.
      * @return The configured {@link SecurityFilterChain}.
      * @throws Exception If an error occurs during the configuration process.
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint, AccessDeniedHandler deniedHandler,
-            ObjectProvider<AgentTokenService> agentTokenService, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
+            ObjectProvider<AgentTokenService> agentTokenService, MonitoringAccessPolicy monitoringAccessPolicy, UserSessionService userSessionService) throws Exception {
         // @formatter:off
         http
             // Disables Spring Security's CSRF token protection. Note what does and does not make that safe here:
@@ -545,7 +543,7 @@ public class SecurityConfiguration {
         // @formatter:on
 
         // Called directly rather than through http.with(...), which would configure it a second time while building the chain, so that every request passed the JWTFilter twice.
-        securityConfigurerAdapter().configure(http);
+        securityConfigurerAdapter(userSessionService).configure(http);
 
         // Configure WebAuthn passkey if enabled
         if (moduleFeatureService.isPasskeyEnabled()) {
@@ -568,9 +566,10 @@ public class SecurityConfiguration {
      * Creates and returns a JWTConfigurer instance. This configurer is responsible for integrating JWT-based authentication
      * into the Spring Security filter chain. It configures how the security framework handles JWTs for authorizing requests.
      *
+     * @param userSessionService tells whether the session of a token is still active
      * @return JWTConfigurer configured with a token provider that generates and validates JWT tokens.
      */
-    private JWTConfigurer securityConfigurerAdapter() {
+    private JWTConfigurer securityConfigurerAdapter(UserSessionService userSessionService) {
         return new JWTConfigurer(tokenProvider, jwtCookieService, tokenValidityInSecondsForPasskey, passkeyTokenRenewalService, userSessionService, maxSessionLifetimeInSeconds);
     }
 

@@ -839,8 +839,8 @@ public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId"
 
 ### Endpoints That Create a Credential
 
-A token that has been issued cannot be revoked, so a session that was in use during an intrusion keeps working until its token
-expires, even after the password was reset. If that session could add a passkey, an SSH key, a Git token or an agent token, the new
+A logout ends the session on the server, but a password reset does not end the other sessions of the account. A session that was
+in use during an intrusion therefore keeps working until its token expires, even after the password was reset. If that session could add a passkey, an SSH key, a Git token or an agent token, the new
 credential would outlive the reset. Every endpoint that creates such a credential therefore requires a current session before it does
 anything else:
 

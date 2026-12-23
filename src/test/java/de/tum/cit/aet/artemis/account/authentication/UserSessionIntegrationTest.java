@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.account.util.UserFactory.USER_PASSWORD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
@@ -104,7 +105,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     void aTokenIssuedBeforeSessionsWereStoredStillWorks() throws Exception {
         mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOf(null), true)).andExpect(status().isOk());
         // there is no session to end, but the logout still has to succeed and clear the cookie
-        mvc.perform(authenticated(post("/api/core/public/logout"), tokenOf(null), false)).andExpect(status().isOk());
+        mvc.perform(authenticated(post("/api/core/public/logout"), tokenOf(null), false)).andExpect(status().isOk()).andExpect(cookie().maxAge(Constants.JWT_COOKIE_NAME, 0));
     }
 
     /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */

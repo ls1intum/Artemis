@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.Date;
 import java.util.HexFormat;
 import java.util.Map;
@@ -112,9 +113,9 @@ public class JWTFilter extends GenericFilterBean {
      * <b>Security:</b>
      * </p>
      * <p>
-     * This mechanism relies on secure cookie storage and HTTPS. An issued token is still not revocable on demand - it is
-     * validated from its claims alone - but a passkey session is no longer extended once the passkey it was issued for has
-     * been deleted, so deleting a passkey bounds the session to its current token. Role changes are not checked, as
+     * This mechanism relies on secure cookie storage and HTTPS. A session that was ended is refused before this method is
+     * reached. Deleting a passkey does not end its sessions, but a passkey session is no longer extended once the passkey it
+     * was issued for has been deleted, so deleting a passkey bounds the session to its current token. Role changes are not checked, as
      * resources for non-admin roles will validate the current role during access.
      * </p>
      *
@@ -150,9 +151,8 @@ public class JWTFilter extends GenericFilterBean {
         // Trigger rotation if token has less than half of its validity period remaining
         boolean isRemainingLifetimeBelowHalf = remainingLifetime < tokenValidityInMs / 2;
         if (isRemainingLifetimeBelowHalf) {
-            // A rotation is the one moment in a session's life where a database lookup is affordable - it happens once per
-            // rotation interval, not per request - so it is where everything that cannot reach an issued token is
-            // re-checked: the passkey still exists, the account is still active, and its credentials have not changed since
+            // A rotation happens once per rotation interval, not per request, so it is where everything that does not end the
+            // session itself is re-checked: the passkey still exists, the account is still active, and its credentials have not changed since
             // the session started.
             // Asked before the lookups, so a token already refused costs nothing further.
             if (isRenewalAlreadyRefused(jwtToken, nowInMs)) {
@@ -181,11 +181,7 @@ public class JWTFilter extends GenericFilterBean {
                 // The ceiling has been reached, so there is no window left to hand out.
                 return;
             }
-            Long sessionId = this.tokenProvider.getSessionId(claims);
-            if (sessionId == null) {
-                // Issued before sessions were stored. From now on the session can be ended like any other.
-                sessionId = userSessionService.startSession(authentication.getName(), issuedAt.toInstant(), issuedAt.toInstant().plusSeconds(sessionCeilingInSeconds));
-            }
+            long sessionId = getOrStartSession(claims, authentication.getName(), sessionCeilingInSeconds);
             // Determine the lifetime of the rotated token
             long rotatedTokenDurationInMs = newTokenExpirationTimeInMs - nowInMs;
             // Create the rotated token with updated expiration and same issued time/tools
@@ -199,6 +195,18 @@ public class JWTFilter extends GenericFilterBean {
             ResponseCookie responseCookie = jwtCookieService.buildRotatedCookie(rotatedToken, rotatedTokenDurationInMs);
             response.addHeader(HttpHeaders.SET_COOKIE, responseCookie.toString());
         }
+    }
+
+    /**
+     * Returns the session of the token. A token issued before sessions were stored has none, so one is started: from then on it can be ended like any other.
+     */
+    private long getOrStartSession(Claims claims, String login, long sessionCeilingInSeconds) {
+        Long sessionId = this.tokenProvider.getSessionId(claims);
+        if (sessionId != null) {
+            return sessionId;
+        }
+        Instant startedAt = claims.getIssuedAt().toInstant();
+        return userSessionService.startSession(login, startedAt, startedAt.plusSeconds(sessionCeilingInSeconds));
     }
 
     /**

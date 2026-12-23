@@ -167,7 +167,7 @@ intruder would choose.
 ### Sessions and new credentials
 
 A password reset or change, a deactivation and an administrator setting a password record the moment the credentials changed.
-Tokens that are already issued cannot be revoked, so the session in use before that moment would otherwise keep working until its
+A logout ends the session on the server, but these events do not. A session in use before that moment would otherwise keep working until its
 token expires, and could use that time to add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password reset.
 Artemis therefore compares the start of the session, the `iat` claim of its token, to that moment before it creates any of these
 credentials, and refuses a session that started earlier with `401`. The client then asks the user to sign in again. The same check

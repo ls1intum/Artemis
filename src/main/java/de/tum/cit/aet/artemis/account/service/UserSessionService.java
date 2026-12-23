@@ -47,7 +47,8 @@ public class UserSessionService {
     /**
      * Whether a token may still be used, as far as its session is concerned.
      *
-     * @param sessionId the session named by the token, or {@code null} for a token that names none, because it was issued before sessions were stored. Such a token is valid until
+     * @param sessionId the session named by the token, or {@code null} for a token that names none, because it was issued before sessions were stored or is a tool token created
+     *                      from a session. Such a token is valid until
      *                      it expires.
      * @return false if the session was ended, has expired or does not exist
      */

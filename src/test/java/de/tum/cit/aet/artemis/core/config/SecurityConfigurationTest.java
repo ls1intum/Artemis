@@ -27,7 +27,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.account.security.passkey.ArtemisPasskeyWebAuthnConfigurer;
-import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTCookieService;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
@@ -71,8 +70,7 @@ class SecurityConfigurationTest {
         // Never resolved here: these tests only exercise the session lifetime validation in the constructor.
         ObjectProvider<ElevatedAccessService> elevatedAccessService = mock();
         return new SecurityConfiguration(mock(CorsFilter.class), Optional.empty(), Optional.empty(), mock(PasswordService.class), mock(TokenProvider.class),
-                mock(JWTCookieService.class), mock(PasskeyTokenRenewalService.class), mock(UserSessionService.class), moduleFeatureService, elevatedAccessService,
-                maxSessionLifetimeInSeconds);
+                mock(JWTCookieService.class), mock(PasskeyTokenRenewalService.class), moduleFeatureService, elevatedAccessService, maxSessionLifetimeInSeconds);
     }
 
     @Test
