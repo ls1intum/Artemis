@@ -718,6 +718,36 @@ class SandboxPolicyServiceTest {
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "NOPE", "JAVA_USING_GRADLE_NOPE" })
+    void refusesALanguageConfigurationThatAresDoesNotKnow(String languageConfiguration) throws Exception {
+        // Artemis does not know the rules of this version, so the check of the whole policy against them does not apply.
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO unknown = withLanguageConfiguration(loadedPolicy(loaded), languageConfiguration);
+        String headBefore = pushedHead();
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, edited(unknown, BOTH_CLASSES))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalid"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(unknown, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalid"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void keepsAnUnknownLanguageConfigurationThatThePolicyAlreadyNames() throws Exception {
+        // Artemis does not know the rules of this version, so the check of the whole policy against them does not apply.
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY.replace("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", "JAVA_USING_GRADLE_NOPE"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+
+        policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME))
+                .hasValueSatisfying(content -> assertThat(content).contains("JAVA_USING_GRADLE_NOPE").contains("onThisPathAndAllPathsBelow: \"logs/\""));
+    }
+
     @Test
     void keepsAPolicyThatAlreadyNamesTheOtherBuildTool() throws Exception {
         pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY.replace("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", "JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ"));

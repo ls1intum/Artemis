@@ -509,6 +509,7 @@
                     "saved": "Saved",
                     "savedText": "Saved as commit {{ hash }}. The build it started shows whether Ares2 accepts the new policy.",
                     "failed": "Saving failed — nothing was changed",
+                    "reviewFailed": "The review could not be opened — nothing was saved",
                     "failedKept": "Your changes stay unsaved.",
                     "failedGeneric": "The tests repository could not be changed.",
                     "failedNewer": "{{ author }} saved commit {{ hash }} to the tests repository after you opened the editor, which may be the reason. Reload to read it; your unsaved changes are kept.",
