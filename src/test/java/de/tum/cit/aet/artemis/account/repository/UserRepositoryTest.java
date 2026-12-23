@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.UserCourseAccessDTO;
 import de.tum.cit.aet.artemis.core.dto.UserPublicInfoDTO;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -301,6 +302,23 @@ class UserRepositoryTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(actual).doesNotContain(inactiveAdmin.getLogin());
         assertThat(actual).doesNotContain(deletedAdmin.getLogin());
         assertThat(actual).doesNotContain(regularUser.getLogin());
+    }
+
+    @Test
+    void courseAccessDistinguishesUnknownUsersAndNonmembersAndCombinesMatchingRoles() {
+        var user = userUtilService.createAndSaveUser(TEST_PREFIX + "viewer");
+        var course = courseUtilService.createCourse();
+        var roles = CourseRole.valuesAtLeast(CourseRole.EDITOR);
+        var login = user.getLogin();
+        assertThat(userRepository.findCourseAccessByLogin(TEST_PREFIX + "missing", course.getId(), roles)).isEmpty();
+        userUtilService.enrollUserInCourse(user, courseUtilService.createCourse(), CourseRole.INSTRUCTOR);
+        var nonmember = new UserCourseAccessDTO(user.getId(), login, false);
+        assertThat(userRepository.findCourseAccessByLogin(login, course.getId(), roles)).contains(nonmember);
+        userUtilService.enrollUserInCourse(user, course, CourseRole.STUDENT);
+        assertThat(userRepository.findCourseAccessByLogin(login, course.getId(), roles)).contains(nonmember);
+        userUtilService.enrollUserInCourse(user, course, CourseRole.EDITOR);
+        userUtilService.enrollUserInCourse(user, course, CourseRole.INSTRUCTOR);
+        assertThat(userRepository.findCourseAccessByLogin(login, course.getId(), roles)).contains(new UserCourseAccessDTO(user.getId(), login, true));
     }
 
     @Test

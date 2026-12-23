@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -103,7 +102,7 @@ class PostingServiceUnitTest {
         savedAnswer2 = new SavedPost();
         savedAnswer2.setPostId(testAnswer2.getId());
 
-        when(userRepository.getUser()).thenReturn(testUser);
+        when(userRepository.getUserIdElseThrow()).thenReturn(testUser.getId());
     }
 
     @AfterEach
@@ -265,9 +264,10 @@ class PostingServiceUnitTest {
 
     @Test
     void shouldSetCorrectFlagsWhenPostsAreSaved() {
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.POST)).thenReturn(List.of(savedPost.getPostId()));
+        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.POST, Set.of(savedPost.getPostId()))).thenReturn(Set.of(savedPost.getPostId()));
 
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.ANSWER)).thenReturn(List.of(savedAnswer.getPostId(), savedAnswer2.getPostId()));
+        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.ANSWER, Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId())))
+                .thenReturn(Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId()));
 
         postingService.preparePostForBroadcast(testPost);
 
@@ -277,9 +277,9 @@ class PostingServiceUnitTest {
 
     @Test
     void shouldSetCorrectFlagsWhenPostsAreNotSaved() {
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.POST)).thenReturn(List.of());
+        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.POST, Set.of(savedPost.getPostId()))).thenReturn(Set.of());
 
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.ANSWER)).thenReturn(List.of());
+        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.ANSWER, Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId()))).thenReturn(Set.of());
 
         postingService.preparePostForBroadcast(testPost);
 

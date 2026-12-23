@@ -164,9 +164,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     Optional<Result> findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(long participationId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
-    Optional<Result> findResultWithFeedbacksById(long resultId);
-
     @EntityGraph(type = LOAD, attributePaths = { "feedbacks", "submission" })
     Optional<Result> findResultWithSubmissionAndFeedbacksById(long resultId);
 
@@ -828,19 +825,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return totalPoints;
     }
 
-    /**
-     * Finds the highest visible result id for a participation. Completed automatic results, Athena results, and completed manual assessments after the
-     * assessment due date or when no due date is set are visible. A multi-container build's result stays without a completion date until its last container
-     * has finished, so the previous finished result stays visible meanwhile. Selecting only the id avoids loading the result history. The caller applies exam
-     * masking.
-     *
-     * @param participationId the participation to load the latest visible result id for
-     * @param dateTime        the reference time compared against the assessment due date (usually now)
-     * @return the latest visible result id, or empty if none is visible
-     */
-    @Query("""
-            SELECT r.id
-            FROM Result r
+    // Both fetch variants must use the same release rules. A multi-container build stays incomplete until its last container finishes.
+    String LATEST_VISIBLE_RESULT_FILTER = """
             WHERE r.id = (
                 SELECT MAX(r2.id) FROM Result r2
                     JOIN r2.submission s2 JOIN s2.participation p2 LEFT JOIN p2.exercise e2
@@ -850,8 +836,22 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     OR (r2.completionDate IS NOT NULL AND (e2.assessmentDueDate IS NULL OR e2.assessmentDueDate < :dateTime))
                 )
             )
-            """)
-    Optional<Long> findLatestVisibleResultIdForParticipation(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
+            """;
+
+    @Query("""
+            SELECT r
+            FROM Result r
+                LEFT JOIN FETCH r.feedbacks
+            """ + LATEST_VISIBLE_RESULT_FILTER)
+    Optional<Result> findLatestVisibleWithFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
+
+    @Query("""
+            SELECT r
+            FROM Result r
+                LEFT JOIN FETCH r.feedbacks
+                LEFT JOIN FETCH r.submission
+            """ + LATEST_VISIBLE_RESULT_FILTER)
+    Optional<Result> findLatestVisibleWithSubmissionAndFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
 
     /**
      * Get the latest result a student may see for a participation, together with the list of feedback items, applying the course release gate.
@@ -862,15 +862,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return an optional result (might exist or not).
      */
     default Optional<Result> findLatestVisibleResultWithFeedbacksForParticipation(long participationId, boolean withSubmission, ZonedDateTime dateTime) {
-        Optional<Long> latestVisibleResultId = findLatestVisibleResultIdForParticipation(participationId, dateTime);
-        if (latestVisibleResultId.isEmpty()) {
-            return Optional.empty();
-        }
-        long id = latestVisibleResultId.get();
-        if (withSubmission) {
-            return findResultWithSubmissionAndFeedbacksById(id);
-        }
-        return findResultWithFeedbacksById(id);
+        return withSubmission ? findLatestVisibleWithSubmissionAndFeedbacks(participationId, dateTime) : findLatestVisibleWithFeedbacks(participationId, dateTime);
     }
 
     default Result findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(long resultId) {
