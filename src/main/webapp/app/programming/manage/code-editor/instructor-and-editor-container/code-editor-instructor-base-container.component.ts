@@ -4,7 +4,7 @@ import { EMPTY, Observable, Subject, Subscription, of, throwError } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
+import { catchError, distinctUntilChanged, filter, map, switchMap, tap } from 'rxjs/operators';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
@@ -19,7 +19,6 @@ import { DomainChange, DomainType, RepositoryType } from 'app/programming/shared
 import { Course } from 'app/course/shared/entities/course.model';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { isExamExercise } from 'app/foundation/util/utils';
-import { debounceTime, shareReplay } from 'rxjs/operators';
 import { TranslateService } from '@ngx-translate/core';
 import { CodeEditorFileSyncService, FileSyncState } from 'app/exercise/synchronization/services/code-editor-file-sync.service';
 import { ExerciseEditorSyncService, repositoryTypeToSyncTarget } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
@@ -54,8 +53,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
 
     readonly codeEditorContainer = viewChild(CodeEditorContainerComponent);
 
-    /** Raw markdown changes from the center editor for debounce logic */
-    private problemStatementChanges$ = new Subject<string>();
+    private readonly problemStatementChanges$ = new Subject<string>();
 
     private currentFileBinding?: MonacoBinding;
     private previousSyncedFile?: string;
@@ -104,11 +102,10 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
     readonly loadingState = signal(LOADING_STATE.CLEAR);
 
     protected isCreateAssignmentRepoDisabled!: boolean; // set in ngOnInit()'s participation-fetch subscribe
-    /** Debounced tick stream consumed by the sidebar preview */
-    previewEvents$ = this.problemStatementChanges$.pipe(
-        debounceTime(200),
-        map(() => void 0), // Observable<void>
-        shareReplay({ bufferSize: 1, refCount: true }), // replay latest for late subscribers
+    /** Monaco already waits for a pause in typing. Forward each changed draft to the sidebar immediately. */
+    readonly previewEvents$ = this.problemStatementChanges$.pipe(
+        distinctUntilChanged(),
+        map(() => void 0),
     );
 
     /**
@@ -116,11 +113,6 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
      * On route param change load the exercise and the selected participation OR the test repository.
      */
     ngOnInit(): void {
-        /** Initial render if we already have content */
-        const loadedExercise = this.exercise();
-        if (loadedExercise?.problemStatement != undefined) {
-            this.problemStatementChanges$.next(loadedExercise.problemStatement);
-        }
         if (this.paramSub) {
             this.paramSub.unsubscribe();
         }
@@ -143,10 +135,6 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
                             this.course = exercise.course! ?? exercise.exerciseGroup!.exam!.course!;
                             if (exercise.id) {
                                 this.exerciseEditorSyncService.connect(exercise.id);
-                            }
-                            // Emit initial markdown to drive the preview after loading the exercise
-                            if (exercise.problemStatement != undefined) {
-                                this.problemStatementChanges$.next(exercise.problemStatement);
                             }
                         }),
                         // Set selected participation

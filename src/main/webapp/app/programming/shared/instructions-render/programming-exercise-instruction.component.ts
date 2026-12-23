@@ -102,6 +102,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     private readonly resultReset = new Subject<void>();
     private renderRevision = 0;
     private statementSubscription?: Subscription;
+    private previewExerciseId?: number;
     private participationSubscription?: Subscription;
     private testCasesSubscription?: Subscription;
 
@@ -182,11 +183,10 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                 if (participationChanged) {
                     this.resultReset.next();
                     this.statementSubscription?.unsubscribe();
-                    this.renderRevision++;
+                    this.resetRenderedContent();
                     this.latestResult = undefined;
                     this.tasks.set([]);
                     this.renderedMarkdown.set(undefined);
-                    this.destroyTaskComponents();
                     this.isLoading.set(false);
                     this.lastSeenProblemStatement = undefined;
                     this.lastRenderedProblemStatement = undefined;
@@ -270,9 +270,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                             switchMap(() => this.loadInitialResult()),
                             takeUntil(this.resultReset),
                             tap((latestResult) => {
-                                this.latestResult = latestResult;
-                            }),
-                            tap(() => {
+                                // An empty HTTP response arrives as null. It must not restart the issued exam render.
+                                this.latestResult = latestResult ?? undefined;
                                 if (!showIssued || this.latestResult !== undefined || currentExercise.problemStatement?.trim() !== this.lastRenderedProblemStatement) {
                                     this.updateMarkdown();
                                 }
@@ -357,10 +356,6 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
         }
         this.lastRenderedProblemStatement = currentProblemStatement;
 
-        this.destroyTaskComponents();
-        // Reset task index to start fresh for this render
-        this.taskIndex = 0;
-        this.injectableContentForMarkdownCallbacks = [];
         this.renderMarkdown();
     }
 
@@ -474,9 +469,17 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
         this.injectableContentForMarkdownCallbacks = [];
     }
 
-    private renderMarkdown(): void {
+    /** Retire the task controls together with the markup that owns their anchors. */
+    private resetRenderedContent(): void {
         this.renderRevision++;
-        this.statementSubscription?.unsubscribe();
+        this.previewExerciseId = undefined;
+        this.destroyTaskComponents();
+        this.taskIndex = 0;
+        this.injectableContentForMarkdownCallbacks = [];
+    }
+
+    private renderMarkdown(): void {
+        const previousRequest = this.statementSubscription;
         // Highlight differences between previous and current markdown
         const examExerciseUpdateHighlighterComponent = this.examExerciseUpdateHighlighterComponent();
         if (
@@ -484,6 +487,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             examExerciseUpdateHighlighterComponent.outdatedProblemStatement &&
             examExerciseUpdateHighlighterComponent.updatedProblemStatement
         ) {
+            this.resetRenderedContent();
             this.bindLocalExtensions();
             const outdatedMarkdown = htmlForMarkdown(examExerciseUpdateHighlighterComponent.outdatedProblemStatement, this.markdownExtensions ?? []);
             const updatedMarkdown = htmlForMarkdown(examExerciseUpdateHighlighterComponent.updatedProblemStatement, this.markdownExtensions ?? []);
@@ -495,18 +499,26 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             // Differences between UMLs are ignored, and we only inject the current one (last callback)
             this.scheduleContentInjection(true);
         } else if (this.exercise()?.problemStatement?.trim()) {
-            this.injectableContentForMarkdownCallbacks = [];
             const source = this.exercise()!.problemStatement!;
-            const render = this.statementRenderer.enabled(this.liveExam()) ? this.statementRenderer.render(source, this.latestResult, this.sourceForRender()) : of(undefined);
-            // Stay readable while an online device waits for a slow or unreachable server. Never expose raw markup to innerHTML.
-            const issued = document.createElement('pre');
-            issued.textContent = source;
-            this.renderedMarkdown.set(issued.outerHTML);
-            this.tasks.set([]);
+            const origin = this.sourceForRender();
+            const render = this.statementRenderer.enabled(this.liveExam()) ? this.statementRenderer.render(source, this.latestResult, origin) : of(undefined);
+            const keepPreview = origin?.kind === 'preview' && this.previewExerciseId === origin.exerciseId;
+            if (!keepPreview) {
+                this.resetRenderedContent();
+                // Keep issued exam text readable while the server is pending, even on a slow connection.
+                const issued = document.createElement('pre');
+                issued.textContent = source;
+                this.renderedMarkdown.set(issued.outerHTML);
+                this.tasks.set([]);
+            }
             this.statementSubscription = render.subscribe((html) => {
                 if (this.exercise()?.problemStatement !== source) {
                     return;
                 }
+                if (keepPreview) {
+                    this.resetRenderedContent();
+                }
+                this.previewExerciseId = origin?.kind === 'preview' ? origin.exerciseId : undefined;
                 if (html === undefined) {
                     this.bindLocalExtensions();
                 }
@@ -517,10 +529,12 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                 this.scheduleContentInjection(false);
             });
         } else {
-            // Clear the rendered markdown when problem statement is empty or whitespace-only
+            this.resetRenderedContent();
+            this.tasks.set([]);
             this.renderedMarkdown.set(undefined);
-            this.injectableContentForMarkdownCallbacks = [];
         }
+        // Join an identical in-flight request before dropping its previous subscription on exam reactivation.
+        previousRequest?.unsubscribe();
     }
 
     /**

@@ -12,7 +12,7 @@ import { ProgrammingExerciseEditableInstructionComponent } from 'app/programming
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
 import { ProblemStatementSyncService, ProblemStatementSyncState } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { HyperionJobRegistryService } from 'app/hyperion/exercise-generation/state/hyperion-job-registry.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -510,6 +510,37 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         window.history.replaceState({}, '', window.location.href);
         fixture?.destroy();
         vi.clearAllMocks();
+    });
+
+    it('forwards a debounced Monaco edit to the sidebar immediately and only once', () => {
+        const preview = vi.fn();
+        const subscription = comp.previewEvents$.subscribe(preview);
+        comp.onInstructionChanged('Updated draft');
+        expect(comp.exercise()?.problemStatement).toBe('Updated draft');
+        expect(preview).toHaveBeenCalledOnce();
+        comp.onInstructionChanged('Updated draft');
+        expect(preview).toHaveBeenCalledOnce();
+        subscription.unsubscribe();
+    });
+
+    it('keeps the draft preview when the instructor creates and removes a practice repository', () => {
+        vi.spyOn(TestBed.inject(CourseExerciseService), 'startExercise').mockReturnValue(of({ id: 422 }));
+        const remove = vi.fn(() => of(new HttpResponse<void>()));
+        TestBed.inject(ParticipationService).delete = remove;
+        const preview = vi.fn(() => comp.exercise()?.problemStatement);
+        const subscription = comp.previewEvents$.subscribe(preview);
+        comp.onInstructionChanged('First draft');
+        comp.createAssignmentParticipation();
+        expect(comp.exercise()?.studentParticipations?.[0].id).toBe(422);
+        comp.selectedRepository = RepositoryType.ASSIGNMENT;
+        comp.deleteAssignmentParticipation();
+        expect(remove).toHaveBeenCalledWith(422, { deleteBuildPlan: true, deleteRepository: true });
+        expect(comp.selectTemplateParticipation).toHaveBeenCalledOnce();
+        expect(comp.exercise()?.problemStatement).toBe('First draft');
+        expect(preview).toHaveBeenCalledOnce();
+        comp.onInstructionChanged('Second draft');
+        expect(preview).toHaveLastReturnedWith('Second draft');
+        subscription.unsubscribe();
     });
 
     describe('Review Comments', () => {

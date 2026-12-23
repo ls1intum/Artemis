@@ -9,7 +9,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
-import { Subject, Subscription, of, throwError } from 'rxjs';
+import { Subject, Subscription, defer, of, shareReplay, throwError } from 'rxjs';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MockResultService } from 'test/helpers/mocks/service/mock-result.service';
@@ -164,6 +164,66 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         expect(pending.observed).toBe(false);
     });
 
+    it('keeps the original exam request when an empty feedback response arrives first', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        const statement = new Subject<string>();
+        const render = vi.spyOn(renderer, 'render').mockReturnValue(statement);
+        const feedback = new Subject<Result | null>();
+        getLatestResultWithFeedbacks.mockReturnValue(feedback);
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(new Subject<Result>());
+        fixture.componentRef.setInput('liveExam', true);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Issued' });
+        fixture.componentRef.setInput('participation', { id: 1 });
+        fixture.detectChanges();
+
+        // HttpClient emits null for a successful response with no body.
+        feedback.next(null);
+        expect(render).toHaveBeenCalledOnce();
+        expect(comp.latestResult).toBeUndefined();
+        statement.next('<p>Rendered once</p>');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Rendered once');
+    });
+
+    it('keeps an identical request alive when the exam tab is reactivated', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        const response = new Subject<string>();
+        const startRequest = vi.fn(() => response);
+        const request = defer(startRequest).pipe(shareReplay({ bufferSize: 1, refCount: true }));
+        vi.spyOn(renderer, 'render').mockReturnValue(request);
+        fixture.componentRef.setInput('liveExam', true);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Issued' });
+        comp.updateMarkdown(true);
+        comp.forceReRenderProblemStatement();
+        expect(startRequest).toHaveBeenCalledOnce();
+        response.next('<p>Rendered once</p>');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Rendered once');
+    });
+
+    it('replaces an in-flight exam statement when feedback changes the test results', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        const statement = new Subject<string>();
+        const render = vi.spyOn(renderer, 'render').mockReturnValueOnce(statement).mockReturnValueOnce(of('<p>Graded</p>'));
+        const feedback = new Subject<Result>();
+        getLatestResultWithFeedbacks.mockReturnValue(feedback);
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(new Subject<Result>());
+        fixture.componentRef.setInput('liveExam', true);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Issued' });
+        fixture.componentRef.setInput('participation', { id: 1 });
+        fixture.detectChanges();
+
+        const result = { id: 21, feedbacks: [{ testCase: { id: 7 }, positive: true }] };
+        feedback.next(result);
+        expect(statement.observed).toBe(false);
+        expect(render).toHaveBeenLastCalledWith('Issued', result, { kind: 'exam', exerciseId: 3 });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Graded');
+    });
+
     it('treats the first websocket result as the initial result when it arrives before HTTP', () => {
         const pending = new Subject<Result>();
         const websocket = new Subject<Result>();
@@ -233,6 +293,41 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         expect(internals(second.componentInstance).taskComponentRefs).toHaveLength(1);
         expect(comp.latestResult?.id).toBe(10);
         expect(second.componentInstance.latestResult?.id).toBe(11);
+    });
+
+    it('keeps the formatted preview and interactive tasks until the newest draft replaces them', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        const edits = new Subject<void>();
+        const stale = new Subject<string>();
+        const latest = new Subject<string>();
+        const first = '<p>Formatted</p><span class="artemis-task" data-test-ids="1" data-task-name="A">A</span>';
+        vi.spyOn(renderer, 'render').mockReturnValueOnce(of(first)).mockReturnValueOnce(stale).mockReturnValueOnce(latest);
+        getLatestResultWithFeedbacks.mockReturnValue(of(undefined));
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(new Subject<Result>());
+        const exercise = { id: 3, problemStatement: 'first' };
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('participation', { id: 1 });
+        fixture.componentRef.setInput('statementSource', 'preview');
+        fixture.componentRef.setInput('generateHtmlEvents', edits);
+        fixture.detectChanges();
+
+        const [task] = internals(comp).taskComponentRefs;
+        exercise.problemStatement = 'second';
+        edits.next();
+        exercise.problemStatement = 'third';
+        edits.next();
+        fixture.detectChanges();
+        expect(stale.observed).toBe(false);
+        expect(fixture.nativeElement.textContent).toContain('Formatted');
+        expect(task.hostView.destroyed).toBe(false);
+        expect(internals(comp).tasks()).toHaveLength(1);
+
+        latest.next('<p>Final</p>');
+        fixture.detectChanges();
+        expect(task.hostView.destroyed).toBe(true);
+        expect(internals(comp).tasks()).toEqual([]);
+        expect(fixture.nativeElement.textContent).toContain('Final');
     });
 
     it('keeps task anchors and discards late server previews', () => {

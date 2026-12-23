@@ -128,6 +128,36 @@ describe('ProblemStatementRenderService', () => {
         service.render('x'.repeat(100001)).subscribe();
         http.expectNone(endpoint);
     });
+    it('shares an ongoing exam prefetch with a reader and stops the queue on close', () => {
+        vi.useFakeTimers();
+        try {
+            const exam = {
+                id: 91,
+                exam: { id: 5 },
+                exercises: [
+                    { id: 7, problemStatement: 'issued', studentParticipations: [{ id: 8 }] },
+                    { id: 9, problemStatement: 'later', studentParticipations: [{ id: 10 }] },
+                ],
+            } as StudentExam;
+            service.openExam(exam);
+            vi.advanceTimersByTime(2199);
+            http.expectNone(endpoint);
+            vi.advanceTimersByTime(1);
+            const first = http.expectOne(endpoint);
+            const reader = vi.fn();
+            service.render('issued', undefined, { kind: 'exam', exerciseId: 7 }).subscribe(reader);
+            vi.advanceTimersByTime(2500);
+            http.expectNone(endpoint);
+            first.flush(output);
+            expect(reader).toHaveBeenCalledOnce();
+            service.closeExam();
+            vi.advanceTimersByTime(2200);
+            http.verify();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('reopens only the issued revision for the same participation and reader without changing exam data', () => {
         const exam = { id: 44, exam: { id: 5 }, exercises: [{ id: 7, problemStatement: 'issued', studentParticipations: [{ id: 8 }] }] } as StudentExam;
         const original = JSON.stringify(exam);
