@@ -277,6 +277,72 @@ class LocalCIResultProcessingServiceTest {
     }
 
     @Test
+    void overlappingSuccessfulBuildsShareOneTrailingStatisticsRefresh() throws InterruptedException {
+        afterASuccessfulBuild();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(buildJobRepository.findBuildJobStatisticsByExerciseId(EXERCISE_ID)).thenAnswer(invocation -> {
+            entered.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return new BuildJobStatisticsDTO(0.0, 0L, EXERCISE_ID);
+        }).thenReturn(new BuildJobStatisticsDTO(42.4, 4L, EXERCISE_ID));
+
+        resultProcessingService.processResultAsync();
+        try {
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            for (int i = 0; i < 3; i++) {
+                resultProcessingService.processResultAsync();
+            }
+            verify(buildJobRepository).findBuildJobStatisticsByExerciseId(EXERCISE_ID);
+        }
+        finally {
+            release.countDown();
+        }
+        ArgumentCaptor<ProgrammingExerciseBuildStatistics> saved = ArgumentCaptor.captor();
+        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.timeout(2000)).save(saved.capture());
+        assertThat(saved.getValue().getBuildCountWhenUpdated()).isEqualTo(4L);
+        verify(buildJobRepository, org.mockito.Mockito.times(2)).findBuildJobStatisticsByExerciseId(EXERCISE_ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void refreshesStatisticsWhenABuildArrivesDuringOrAfterAFatalWorkerFailure(boolean overlapping) throws InterruptedException {
+        afterASuccessfulBuild();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var failed = new CountDownLatch(1);
+        var failure = new AssertionError("Unexpected statistics failure");
+        when(buildJobRepository.findBuildJobStatisticsByExerciseId(EXERCISE_ID)).thenAnswer(invocation -> {
+            Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> {
+                if (error == failure) {
+                    failed.countDown();
+                }
+            });
+            entered.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            throw failure;
+        }).thenReturn(new BuildJobStatisticsDTO(42.4, 4L, EXERCISE_ID));
+
+        resultProcessingService.processResultAsync();
+        try {
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            if (overlapping) {
+                resultProcessingService.processResultAsync();
+            }
+        }
+        finally {
+            release.countDown();
+        }
+        assertThat(failed.await(5, TimeUnit.SECONDS)).isTrue();
+        if (!overlapping) {
+            resultProcessingService.processResultAsync();
+        }
+
+        verify(programmingExerciseBuildStatisticsRepository, timeout(2000)).save(any());
+        verify(buildJobRepository, times(2)).findBuildJobStatisticsByExerciseId(EXERCISE_ID);
+    }
+
+    @Test
     void aSuccessfulBuildRecordsTheAverageDurationOfAnExerciseThatHasNoneYet() {
         // The queue estimate a waiting student sees is computed from this average, so the first build has to establish it.
         afterASuccessfulBuild();

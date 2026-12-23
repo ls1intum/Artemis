@@ -509,20 +509,19 @@
             }
         },
         "examManagement": {
-            "reviewDatesInvalidWarning": "Das Ende der Klausureinsicht ist falsch definiert oder fehlt",
             "reviewDatesInvalidExplanation": "Ist ein Beginn der Klausureinsicht definiert, muss auch ein Ende definiert werden. Zusätzlich muss das Ende der Klausureinsicht immer nach dem Beginn datiert sein.",
             "titleMissingOrNotValid": "'Titel' fehlt/ungültig",
             "sections": {
-                "configuration": "Klausurkonfiguration",
-                "conduction": "Klausurdurchführung",
-                "assessment": "Klausurbewertung und Klausureinsicht",
-                "assessmentEmptyDates": "Wenn du ein Datum leer lässt, wird dieser Schritt nicht stattfinden",
-                "exercises": "Klausuraufgaben",
-                "text": "Klausurtexte",
-                "examSolutions": "Klausurlösungen"
+                "exercises": "Aufgaben",
+                "results": "Ergebnisse",
+                "review": "Klausureinsicht",
+                "text": "Texte",
+                "emptyDates": "Wenn du ein Datum leer lässt, findet dieser Schritt der Klausur nicht statt."
             },
             "title": "Klausuren",
             "createExam": "Erstelle eine neue Klausur",
+            "create": "Klausur erstellen",
+            "dateInvalid": "Gib ein gültiges Datum ein.",
             "importExam": "Importiere eine Klausur",
             "empty": {
                 "title": "Noch keine Klausuren",
