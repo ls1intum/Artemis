@@ -17,6 +17,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithAnonymousUser;
@@ -173,6 +175,27 @@ class SystemNotificationIntegrationTest extends AbstractSpringIntegrationIndepen
     void testUpdateSystemNotification_BadRequest() throws Exception {
         SystemNotification systemNotification = generateSystemNotification(ZonedDateTime.now().minusDays(3), ZonedDateTime.now().plusDays(3));
         request.put("/api/notification/admin/system-notifications", toUpdateDTO(systemNotification), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void projectedNotificationsPreserveExpiryOrderingAndPagination() {
+        var permanent = generateSystemNotification(ZonedDateTime.now().minusHours(2), null);
+        permanent.setTitle("Permanent");
+        permanent.setType(SystemNotificationType.WARNING);
+        systemNotificationRepo.save(permanent);
+
+        var active = assertThatDb(() -> systemNotificationRepo.findAllActiveAndFutureSystemNotifications(ZonedDateTime.now())).hasBeenCalledTimes(1);
+        assertThat(active).extracting(SystemNotificationDTO::id).containsExactly(permanent.getId(), systemNotificationActive.getId(), systemNotificationFuture.getId());
+        var page = assertThatDb(() -> systemNotificationRepo.findAllProjectedBy(PageRequest.of(0, 2, Sort.by("notificationDate").descending()))).hasBeenCalledTimes(2);
+        assertThat(page.getTotalElements()).isEqualTo(4);
+        assertThat(page.getContent()).extracting(SystemNotificationDTO::id).containsExactly(systemNotificationFuture.getId(), systemNotificationActive.getId());
+        assertThat(active).first().satisfies(dto -> {
+            assertThat(dto.title()).isEqualTo(permanent.getTitle());
+            assertThat(dto.type()).isEqualTo(permanent.getType());
+            assertThat(dto.text()).isNull();
+            assertThat(dto.expireDate()).isNull();
+        });
     }
 
     @Test

@@ -64,9 +64,7 @@ public class UserCourseNotificationSettingResource {
     public ResponseEntity<CourseNotificationSettingInfoDTO> getSettingInfo(@PathVariable Long courseId) {
         log.debug("REST request to get notification setting info for course {}", courseId);
 
-        var user = userRepository.getUser();
-
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(courseNotificationSettingService.getSettingInfo(user.getId(), user.isTestUser(), courseId));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(courseNotificationSettingService.getSettingInfo(userRepository.getCurrentUserLogin(), courseId));
     }
 
     /**
@@ -89,9 +87,9 @@ public class UserCourseNotificationSettingResource {
             throw new BadRequestAlertException("The provided preset could not be found.", "notification", "presetDoesNotExist");
         }
 
-        var user = userRepository.getUser();
+        var user = userRepository.getCurrentNotificationSettingsUser();
 
-        courseNotificationSettingService.applyPreset(presetId, user.getId(), user.isTestUser(), courseId);
+        courseNotificationSettingService.applyPreset(presetId, user.id(), user.testUser(), courseId);
 
         return ResponseEntity.ok().build();
     }
@@ -110,9 +108,9 @@ public class UserCourseNotificationSettingResource {
     public ResponseEntity<Void> setSettingSpecification(@PathVariable Long courseId, @RequestBody CourseNotificationSettingSpecificationRequestDTO notificationSpecifications) {
         log.debug("REST request to update notification setting specification in course {}", courseId);
 
-        var user = userRepository.getUser();
+        var user = userRepository.getCurrentNotificationSettingsUser();
 
-        courseNotificationSettingService.applySpecification(notificationSpecifications.notificationTypeChannels(), user.getId(), user.isTestUser(), courseId);
+        courseNotificationSettingService.applySpecification(notificationSpecifications.notificationTypeChannels(), user.id(), user.testUser(), courseId);
 
         return ResponseEntity.ok().build();
     }

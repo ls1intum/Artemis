@@ -6,6 +6,7 @@ import java.util.Map;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
+import de.tum.cit.aet.artemis.globalsearch.dto.ChannelSearchMetadataDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.WeaviateDateUtil;
 
 /**
@@ -36,8 +37,19 @@ public record ChannelSearchableEntityDTO(Long channelId, Long courseId, String n
      * @throws org.hibernate.LazyInitializationException if required relationships are not loaded
      */
     public static ChannelSearchableEntityDTO fromChannel(Channel channel) {
-        return new ChannelSearchableEntityDTO(channel.getId(), channel.getCourse().getId(), channel.getName(), buildDescription(channel), channel.getIsCourseWide(),
-                channel.getIsPublic(), visibleToStudentsFrom(channel));
+        var exercise = channel.getExercise();
+        return fromMetadata(new ChannelSearchMetadataDTO(channel.getId(), channel.getCourse().getId(), channel.getName(), channel.getTopic(), channel.getDescription(),
+                channel.getIsCourseWide(), channel.getIsPublic(), exercise != null, exercise != null && exercise.isExamExercise(),
+                exercise == null ? null : exercise.getReleaseDate(), channel.getExam() == null ? null : channel.getExam().getVisibleDate()));
+    }
+
+    /**
+     * @param channel projected fields of an indexable channel
+     * @return the channel entry with its student visibility date and display description
+     */
+    public static ChannelSearchableEntityDTO fromMetadata(ChannelSearchMetadataDTO channel) {
+        return new ChannelSearchableEntityDTO(channel.id(), channel.courseId(), channel.name(), buildDescription(channel.topic(), channel.description()), channel.courseWide(),
+                channel.isPublic(), visibleToStudentsFrom(channel));
     }
 
     /**
@@ -54,23 +66,17 @@ public record ChannelSearchableEntityDTO(Long channelId, Long courseId, String n
      * When students may see the channel, as on the communication page ({@link Channel#isVisibleToStudents()}): the channel
      * of an exercise from its release, the channel of an exam from its visible date, any other channel always.
      */
-    private static ZonedDateTime visibleToStudentsFrom(Channel channel) {
-        if (channel.getExercise() != null) {
-            if (channel.getExercise().isExamExercise()) {
+    private static ZonedDateTime visibleToStudentsFrom(ChannelSearchMetadataDTO channel) {
+        if (channel.exerciseChannel()) {
+            if (channel.examExercise()) {
                 return NEVER_VISIBLE;
             }
-            ZonedDateTime releaseDate = channel.getExercise().getReleaseDate();
-            return releaseDate != null ? releaseDate : ALWAYS_VISIBLE;
+            return channel.releaseDate() == null ? ALWAYS_VISIBLE : channel.releaseDate();
         }
-        if (channel.getExam() != null && channel.getExam().getVisibleDate() != null) {
-            return channel.getExam().getVisibleDate();
-        }
-        return ALWAYS_VISIBLE;
+        return channel.examVisibleDate() == null ? ALWAYS_VISIBLE : channel.examVisibleDate();
     }
 
-    private static String buildDescription(Channel channel) {
-        String topic = channel.getTopic();
-        String description = channel.getDescription();
+    private static String buildDescription(String topic, String description) {
         boolean hasTopic = topic != null && !topic.isBlank();
         boolean hasDescription = description != null && !description.isBlank();
         if (hasTopic && hasDescription) {

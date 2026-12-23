@@ -89,9 +89,9 @@ public class AdminSystemNotificationResource {
     @GetMapping("system-notifications")
     public ResponseEntity<List<SystemNotificationDTO>> getAllSystemNotifications(@ParameterObject Pageable pageable) {
         log.debug("REST request to get all SystemNotifications");
-        final Page<SystemNotification> page = systemNotificationRepository.findAll(pageable);
+        final Page<SystemNotificationDTO> page = systemNotificationRepository.findAllProjectedBy(pageable);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
-        return new ResponseEntity<>(page.getContent().stream().map(SystemNotificationDTO::from).toList(), headers, HttpStatus.OK);
+        return new ResponseEntity<>(page.getContent(), headers, HttpStatus.OK);
     }
 
     /**

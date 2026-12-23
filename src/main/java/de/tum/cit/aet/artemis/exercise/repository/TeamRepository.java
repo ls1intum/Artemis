@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.exception.StudentsAlreadyAssignedException;
 
 /**
@@ -111,13 +112,24 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
     List<ExerciseTeamAssignmentDTO> findAssignmentsForCourseOverview(@Param("exerciseIds") Collection<Long> exerciseIds, @Param("userId") long userId);
 
     @Query("""
-            SELECT student.id, team.id
-            FROM Team team
-                LEFT JOIN team.students student
-            WHERE team.exercise.id = :exerciseId
-                AND student.id IN :userIds
+            SELECT u.id, u.login, u.firstName, u.lastName, u.email, assignment.teamId
+            FROM UserCourseRole membership
+                JOIN membership.user u
+                LEFT JOIN (
+                    SELECT student.id AS studentId, team.id AS teamId
+                    FROM Team team
+                        JOIN team.students student
+                    WHERE team.exercise.id = :exerciseId
+                ) assignment ON assignment.studentId = u.id
+            WHERE membership.course.id = :courseId
+                AND membership.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND u.deleted = FALSE
+                AND (
+                    LOWER(u.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
+                    OR LOWER(CONCAT(u.firstName, ' ', u.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
+                )
             """)
-    List<long[]> findAssignedUserIdsWithTeamIdsByExerciseIdAndUserIds(@Param("exerciseId") Long exerciseId, @Param("userIds") List<Long> userIds);
+    List<TeamSearchUserDTO> searchStudentsWithTeam(@Param("courseId") long courseId, @Param("exerciseId") long exerciseId, @Param("loginOrName") String loginOrName);
 
     @Query("""
             SELECT DISTINCT team

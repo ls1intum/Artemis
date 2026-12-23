@@ -80,11 +80,11 @@ class SystemNotificationServiceTest {
         notification.setNotificationDate(notificationDate);
         notification.setExpireDate(notificationDate.plusHours(1));
         notification.setType(SystemNotificationType.WARNING);
-        when(systemNotificationRepository.findAllActiveAndFutureSystemNotifications(any(ZonedDateTime.class))).thenReturn(List.of(notification));
+        List<SystemNotificationDTO> expectedNotifications = List.of(SystemNotificationDTO.from(notification));
+        when(systemNotificationRepository.findAllActiveAndFutureSystemNotifications(any(ZonedDateTime.class))).thenReturn(expectedNotifications);
 
         systemNotificationService.distributeActiveAndFutureNotificationsToClients();
 
-        List<SystemNotificationDTO> expectedNotifications = List.of(SystemNotificationDTO.from(notification));
         verify(websocketMessagingService).sendMessage(topic("/topic/notification/system-notification"), eq(expectedNotifications));
         // The retired /topic/system-notification mirror must not come back: one send, not two.
         verifyNoMoreInteractions(websocketMessagingService);

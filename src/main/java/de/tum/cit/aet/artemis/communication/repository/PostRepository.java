@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.communication.dto.CoursePostExportDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -44,14 +45,6 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
                 AND LOCATE(:needle, post.content) > 0
             """)
     Set<Long> findIdsOfPostsReferencing(@Param("conversationId") long conversationId, @Param("courseId") long courseId, @Param("needle") String needle);
-
-    /**
-     * Finds all posts authored by the given user ID.
-     *
-     * @param authorId ID of the author
-     * @return list of posts created by the author
-     */
-    List<Post> findPostsByAuthorId(long authorId);
 
     /**
      * Deletes all posts associated with the given conversation ID.
@@ -153,6 +146,18 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
             WHERE p.conversation.course.id = :courseId
             """)
     List<Post> findAllByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * @param courseId course being archived
+     * @return posts with their author login and conversation ID, including posts without an author
+     */
+    @Query("""
+            SELECT p.id, author.login, p.creationDate, p.content, p.conversation.id, NULL
+            FROM Post p
+                LEFT JOIN p.author author
+            WHERE p.conversation.course.id = :courseId
+            """)
+    List<CoursePostExportDTO> findPostsForCourseExport(@Param("courseId") long courseId);
 
     /**
      * Finds all posts whose IDs are in the given list.

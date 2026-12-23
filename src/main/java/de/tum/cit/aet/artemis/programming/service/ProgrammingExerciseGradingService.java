@@ -305,7 +305,7 @@ public class ProgrammingExerciseGradingService {
                 log.info("Leaving the test cases of exercise {} unchanged: a newer build of solution submission {} has already finalized",
                         participation.getProgrammingExercise().getId(), submission.getId());
             }
-            else {
+            else if (!programmingSubmissionRepository.isSupersededTestCommit(participation.getProgrammingExercise().getId(), buildResult.testsRepoCommitHash())) {
                 feedbackCreationService.extractTestCasesFromResultAndBroadcastUpdates(buildResult, participation.getProgrammingExercise(), deactivateAbsentTestCases);
             }
         }
@@ -530,7 +530,9 @@ public class ProgrammingExerciseGradingService {
                 log.info("Skipping the test case reconciliation of exercise {}: a container of the solution build failed, so its test cases are absent without being removed",
                         participation.getProgrammingExercise().getId());
             }
-            else {
+            // A newer tests push can arrive between the first container report and finalization.
+            else if (mergedBuildRun == null
+                    || !programmingSubmissionRepository.isSupersededTestCommit(participation.getProgrammingExercise().getId(), mergedBuildRun.testsCommitHash())) {
                 reconcileTestCasesOfMergedSolutionBuild(aggregatedResult, participation.getProgrammingExercise(), mergedBuildRun);
             }
         }

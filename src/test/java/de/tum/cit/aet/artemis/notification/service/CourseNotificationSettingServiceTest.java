@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNot
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotificationDeliveryPolicy;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewPostNotification;
 import de.tum.cit.aet.artemis.notification.domain.setting_presets.DefaultUserCourseNotificationSettingPreset;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationPresetDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSettingPresetEntryDTO;
 import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSettingSpecificationEntryDTO;
@@ -345,7 +347,7 @@ class CourseNotificationSettingServiceTest {
 
         verify(userCourseNotificationSettingPresetRepository, times(1)).findSettingPresetsByUserIdsAndCourseId(anySet(), eq(123L));
         verify(userCourseNotificationSettingSpecificationRepository, times(1)).findAllByUserIdsAndCourseId(anySet(), eq(123L));
-        verify(userCourseNotificationSettingPresetRepository, never()).findSettingPresetByUserIdAndCourseId(anyLong(), anyLong());
+        verify(userCourseNotificationSettingPresetRepository, never()).findUserAndPresetByLoginAndCourseId(any(), anyLong());
         verify(userCourseNotificationSettingSpecificationRepository, never()).findAllByUserIdAndCourseId(anyLong(), anyLong());
     }
 
@@ -425,13 +427,14 @@ class CourseNotificationSettingServiceTest {
     @Test
     void shouldShowTestUserThatChoseNothingACustomPresetWithTheChannelsThatApply() {
         when(courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class)).thenReturn(1);
-        when(userCourseNotificationSettingPresetRepository.findSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn(null);
+        when(userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId("student", courseId))
+                .thenReturn(Optional.of(new CourseNotificationPresetDTO(userId, true, null)));
         when(courseNotificationSettingPresetRegistryService.getPresetById((short) 1)).thenReturn(mockPreset);
         when(mockPreset.getPresetMap()).thenReturn(
                 Map.of(NewPostNotification.class, Map.of(NotificationChannelOption.EMAIL, true, NotificationChannelOption.WEBAPP, true, NotificationChannelOption.PUSH, false)));
         when(courseNotificationRegistryService.getNotificationIdentifier(NewPostNotification.class)).thenReturn(notificationTypeId);
 
-        var info = courseNotificationSettingService.getSettingInfo(userId, true, courseId);
+        var info = courseNotificationSettingService.getSettingInfo("student", courseId);
 
         // The default preset delivers e-mail, so reporting it as selected would make the client show e-mail for an account that gets none.
         assertThat(info.selectedPreset()).isEqualTo(customPresetId);
@@ -443,13 +446,14 @@ class CourseNotificationSettingServiceTest {
     @Test
     void shouldShowTestUserThatChoseThePresetsTheChosenPresetWithEmail() {
         when(courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class)).thenReturn(1);
-        when(userCourseNotificationSettingPresetRepository.findSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn((short) 1);
+        when(userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId("student", courseId))
+                .thenReturn(Optional.of(new CourseNotificationPresetDTO(userId, true, (short) 1)));
         when(courseNotificationSettingPresetRegistryService.getPresetById((short) 1)).thenReturn(mockPreset);
         when(mockPreset.getPresetMap()).thenReturn(
                 Map.of(NewPostNotification.class, Map.of(NotificationChannelOption.EMAIL, true, NotificationChannelOption.WEBAPP, true, NotificationChannelOption.PUSH, false)));
         when(courseNotificationRegistryService.getNotificationIdentifier(NewPostNotification.class)).thenReturn(notificationTypeId);
 
-        var info = courseNotificationSettingService.getSettingInfo(userId, true, courseId);
+        var info = courseNotificationSettingService.getSettingInfo("student", courseId);
 
         assertThat(info.selectedPreset()).isEqualTo((short) 1);
         assertThat(info.notificationTypeChannels().get(notificationTypeId)).containsEntry(NotificationChannelOption.EMAIL, true);
@@ -458,13 +462,14 @@ class CourseNotificationSettingServiceTest {
     @Test
     void shouldShowRegularUserThatChoseNothingTheDefaultPresetWithEmail() {
         when(courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class)).thenReturn(1);
-        when(userCourseNotificationSettingPresetRepository.findSettingPresetByUserIdAndCourseId(userId, courseId)).thenReturn(null);
+        when(userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId("student", courseId))
+                .thenReturn(Optional.of(new CourseNotificationPresetDTO(userId, testUser, null)));
         when(courseNotificationSettingPresetRegistryService.getPresetById((short) 1)).thenReturn(mockPreset);
         when(mockPreset.getPresetMap()).thenReturn(
                 Map.of(NewPostNotification.class, Map.of(NotificationChannelOption.EMAIL, true, NotificationChannelOption.WEBAPP, true, NotificationChannelOption.PUSH, false)));
         when(courseNotificationRegistryService.getNotificationIdentifier(NewPostNotification.class)).thenReturn(notificationTypeId);
 
-        var info = courseNotificationSettingService.getSettingInfo(userId, testUser, courseId);
+        var info = courseNotificationSettingService.getSettingInfo("student", courseId);
 
         assertThat(info.notificationTypeChannels().get(notificationTypeId)).containsEntry(NotificationChannelOption.EMAIL, true);
     }

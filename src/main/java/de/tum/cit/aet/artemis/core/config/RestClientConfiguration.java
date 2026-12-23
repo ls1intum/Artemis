@@ -42,6 +42,17 @@ import de.tum.cit.aet.artemis.modeling.config.ApollonEnabled;
 @Lazy
 public class RestClientConfiguration {
 
+    /**
+     * A batch runs for up to two seconds inside the private RaTeX worker.
+     *
+     * @param builder the application REST client builder
+     * @return the client with short connection and batch read timeouts
+     */
+    @Bean
+    public RestClient mathRendererRestClient(RestClient.Builder builder) {
+        return configured(builder, 500, 3000).build();
+    }
+
     private static final int SHORT_CONNECTION_TIMEOUT = 10 * 1000;
 
     private static final int SHORT_READ_TIMEOUT = 10 * 1000;
@@ -106,7 +117,7 @@ public class RestClientConfiguration {
     // ---- Apollon
 
     /**
-     * Allow five seconds in the converter queue, thirty seconds for rendering and a margin for the transport.
+     * Allow five seconds in the converter queue, ten seconds for rendering and a margin for the transport.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client for the Apollon conversion service
@@ -114,7 +125,7 @@ public class RestClientConfiguration {
     @Bean
     @Conditional(ApollonEnabled.class)
     public RestClient apollonRestClient(RestClient.Builder restClientBuilder) {
-        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, 45_000).build();
+        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, 25_000).build();
     }
 
     /**
