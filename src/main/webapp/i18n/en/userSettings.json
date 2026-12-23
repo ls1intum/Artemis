@@ -25,7 +25,7 @@
                 "endLabel": "End session: {{client}}",
                 "endQuestion": "End this session? The browser or app loses access immediately. A page that is still open there stays visible until it is used again.",
                 "endAll": "End all sessions",
-                "endAllQuestion": "End all sessions? You are signed out everywhere, including in this browser.",
+                "endAllQuestion": "End all sessions? You are signed out everywhere, including in this browser. Only a sign-in from before this page existed can stay active until it expires.",
                 "endSuccess": "The session was ended.",
                 "endFailure": "The session could not be ended. Please try again.",
                 "endAllFailure": "Your sessions could not be ended. Please try again.",

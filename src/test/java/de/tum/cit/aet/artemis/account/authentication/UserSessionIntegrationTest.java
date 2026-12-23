@@ -348,6 +348,25 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         verify(connectionOfOtherSession).close(CloseStatus.POLICY_VIOLATION);
     }
 
+    /** A connection can outlive its session until the nightly cleanup, which skips sessions that were ended. */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void endingAllSessionsClosesTheConnectionOfAnExpiredSession(boolean isAccountDeleted) throws Exception {
+        Instant now = Instant.now();
+        String expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofHours(1)), null)).getId();
+        WebSocketSession connection = mock(WebSocketSession.class);
+        websocketConnectionService.add(expired, connection);
+
+        if (isAccountDeleted) {
+            userSessionService.deleteSessions(user.getId());
+        }
+        else {
+            userSessionService.endSessions(user.getId(), null);
+        }
+
+        verify(connection).close(CloseStatus.POLICY_VIOLATION);
+    }
+
     /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */
     @Test
     void aRequestPassesTheTokenFilterOnce() {

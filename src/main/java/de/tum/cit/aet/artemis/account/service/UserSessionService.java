@@ -3,10 +3,8 @@ package de.tum.cit.aet.artemis.account.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -116,15 +114,14 @@ public class UserSessionService {
      * @param keptSessionId the session that stays active, or {@code null} to end all of them
      */
     public void endSessions(long userId, @Nullable String keptSessionId) {
-        Set<String> endedSessionIds = findActiveSessionIds(userId);
-        endedSessionIds.remove(keptSessionId);
         if (keptSessionId == null) {
             userSessionRepository.endAllByUserId(userId, Instant.now());
         }
         else {
             userSessionRepository.endOthersByUserId(userId, keptSessionId, Instant.now());
         }
-        eventPublisher.publishEvent(new UserSessionsEndedEvent(endedSessionIds));
+        // Read afterwards and including the sessions that ended earlier, so that no ended session is missed. An expired one can still have an open connection.
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(userSessionRepository.findIdsOfEndedByUserId(userId)));
     }
 
     /**
@@ -133,12 +130,7 @@ public class UserSessionService {
      * @param userId the user
      */
     public void deleteSessions(long userId) {
-        Set<String> deletedSessionIds = findActiveSessionIds(userId);
+        endSessions(userId, null);
         userSessionRepository.deleteAllByUserId(userId);
-        eventPublisher.publishEvent(new UserSessionsEndedEvent(deletedSessionIds));
-    }
-
-    private Set<String> findActiveSessionIds(long userId) {
-        return findActiveSessions(userId).stream().map(UserSession::getId).collect(Collectors.toCollection(HashSet::new));
     }
 }

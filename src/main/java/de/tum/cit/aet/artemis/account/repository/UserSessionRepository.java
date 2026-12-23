@@ -97,6 +97,14 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
             """)
     void endOthersByUserId(@Param("userId") long userId, @Param("keptSessionId") String keptSessionId, @Param("now") Instant now);
 
+    @Query("""
+            SELECT session.id
+            FROM UserSession session
+            WHERE session.userId = :userId
+                AND session.endedAt IS NOT NULL
+            """)
+    Set<String> findIdsOfEndedByUserId(@Param("userId") long userId);
+
     @Modifying
     @Transactional // ok because of modifying query
     @Query("""

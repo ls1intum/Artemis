@@ -25,7 +25,7 @@
                 "endLabel": "Sitzung beenden: {{client}}",
                 "endQuestion": "Diese Sitzung beenden? Der Browser oder die App verliert sofort den Zugriff. Eine dort noch geöffnete Seite bleibt sichtbar, bis sie wieder benutzt wird.",
                 "endAll": "Alle Sitzungen beenden",
-                "endAllQuestion": "Alle Sitzungen beenden? Du wirst überall abgemeldet, auch in diesem Browser.",
+                "endAllQuestion": "Alle Sitzungen beenden? Du wirst überall abgemeldet, auch in diesem Browser. Nur eine Anmeldung aus der Zeit vor dieser Seite kann aktiv bleiben, bis sie abläuft.",
                 "endSuccess": "Die Sitzung wurde beendet.",
                 "endFailure": "Die Sitzung konnte nicht beendet werden. Bitte versuche es erneut.",
                 "endAllFailure": "Deine Sitzungen konnten nicht beendet werden. Bitte versuche es erneut.",
