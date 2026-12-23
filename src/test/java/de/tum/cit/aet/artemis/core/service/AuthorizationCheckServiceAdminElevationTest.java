@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
+import de.tum.cit.aet.artemis.core.dto.UserCourseAccessDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
@@ -68,6 +70,37 @@ class AuthorizationCheckServiceAdminElevationTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void unreleasedExerciseDeniesEnrolledStudentsWithoutReportingMissingCourseAccess() {
+        authenticate("student");
+        when(userRepository.getCurrentUserLogin()).thenReturn("student");
+        when(userRepository.findCourseAccessByLogin("student", 2L, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT)))
+                .thenReturn(Optional.of(new UserCourseAccessDTO(3L, "student", false)));
+        when(userRepository.isAtLeastStudentInCourse("student", 2L)).thenReturn(true);
+
+        assertThatExceptionOfType(AccessForbiddenException.class)
+                .isThrownBy(() -> authorizationCheckService.getCurrentUserWithCourseAccessElseThrow(2L, CourseRole.TEACHING_ASSISTANT))
+                .withMessage(AccessForbiddenException.NOT_ALLOWED);
+    }
+
+    @Test
+    void projectedCourseAccessRequiresBothElevationAndAnActiveAdministratorWhenMembershipIsMissing() {
+        when(userRepository.getCurrentUserLogin()).thenReturn("admin");
+        when(userRepository.findCourseAccessByLogin("admin", 2L, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT)))
+                .thenReturn(Optional.of(new UserCourseAccessDTO(1L, "admin", false)));
+
+        assertThatExceptionOfType(AccessForbiddenException.class)
+                .isThrownBy(() -> authorizationCheckService.getCurrentUserWithCourseAccessElseThrow(2L, CourseRole.TEACHING_ASSISTANT))
+                .withMessage("You are not allowed to access the Course with id 2");
+        verify(userRepository, never()).isAdmin("admin");
+
+        authenticate("admin", Role.ADMIN);
+        when(userRepository.isAdmin("admin")).thenReturn(false, true);
+        assertThatExceptionOfType(AccessForbiddenException.class)
+                .isThrownBy(() -> authorizationCheckService.getCurrentUserWithCourseAccessElseThrow(2L, CourseRole.TEACHING_ASSISTANT));
+        assertThat(authorizationCheckService.getCurrentUserWithCourseAccessElseThrow(2L, CourseRole.TEACHING_ASSISTANT).id()).isEqualTo(1L);
     }
 
     @Test

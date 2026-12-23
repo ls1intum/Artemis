@@ -55,6 +55,28 @@ describe('FormFooterComponent', () => {
         TestBed.inject(ApplicationRef).tick();
     };
 
+    it('uses the texts of other entities and leaves out the message to the students', async () => {
+        fixture.componentRef.setInput('createKey', 'some.create');
+        fixture.componentRef.setInput('hasNotification', false);
+        fixture.componentRef.setInput('isCreation', true);
+        expect(comp.saveTitle()).toBe('some.create');
+
+        fixture.componentRef.setInput('isCreation', false);
+        await fixture.whenStable();
+        expect(comp.saveTitle()).toBe('entity.action.save');
+        expect(fixture.debugElement.query(By.directive(ExerciseUpdateNotificationComponent))).toBeNull();
+    });
+
+    it('saves with Enter only where the form asks for it', async () => {
+        const button = (): HTMLButtonElement => fixture.nativeElement.querySelector('#save-entity');
+        await fixture.whenStable();
+        expect(button().type).toBe('button');
+
+        fixture.componentRef.setInput('submitsWithEnter', true);
+        await fixture.whenStable();
+        expect(button().type).toBe('submit');
+    });
+
     it('update title depending on input signals', () => {
         fixture.componentRef.setInput('isCreation', true);
         fixture.componentRef.setInput('isImport', false);

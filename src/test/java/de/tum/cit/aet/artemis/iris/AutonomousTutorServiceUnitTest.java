@@ -113,7 +113,7 @@ class AutonomousTutorServiceUnitTest {
         });
         if (verified) {
             when(users.findAllNotificationRecipientsInCourseForConversation(3L, 1L)).thenReturn(Set.of());
-            when(messages.findUsersWhoRepliedInMessage(7L)).thenReturn(new HashSet<>());
+            when(messages.findUserIdsWhoRepliedInMessage(7L)).thenReturn(new HashSet<>());
         }
         else {
             when(users.findStaffNotificationRecipientsInCourseForConversation(3L, 1L)).thenReturn(Set.of());
@@ -191,7 +191,7 @@ class AutonomousTutorServiceUnitTest {
         var muted = user(4L);
         var hidden = user(5L);
         var outsider = user(6L);
-        when(messages.findUsersWhoRepliedInMessage(7L)).thenReturn(new HashSet<>(Set.of(visible, muted, hidden, outsider, bot)));
+        when(messages.findUserIdsWhoRepliedInMessage(7L)).thenReturn(new HashSet<>(Set.of(visible.getId(), muted.getId(), hidden.getId(), outsider.getId(), bot.getId())));
         when(users.findAllNotificationRecipientsInCourseForConversation(3L, 1L))
                 .thenReturn(Set.of(new ConversationNotificationRecipientSummary(post.getAuthor(), false, false, false),
                         new ConversationNotificationRecipientSummary(visible, false, false, true), new ConversationNotificationRecipientSummary(muted, true, false, true),

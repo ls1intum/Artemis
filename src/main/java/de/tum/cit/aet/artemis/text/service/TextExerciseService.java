@@ -13,9 +13,12 @@ import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
+import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseSpecificationService;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.dto.TextExerciseGradingRowDTO;
+import de.tum.cit.aet.artemis.text.dto.TextExerciseListItemDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 
 @Conditional(TextEnabled.class)
@@ -57,6 +60,22 @@ public class TextExerciseService {
         Specification<TextExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
         Page<TextExercise> exercisePage = textExerciseRepository.findAll(specification, pageable);
         return new SearchResultPageDTO<>(exercisePage.getContent(), exercisePage.getTotalPages());
+    }
+
+    /**
+     * Read the ordered rubrics separately to avoid multiplying instructions by categories.
+     *
+     * @param courseId the course to list
+     * @return the course's text exercises with categories and grading criteria
+     */
+    public List<TextExerciseListItemDTO> getCourseExerciseList(long courseId) {
+        var rows = textExerciseRepository.findCourseListRows(courseId);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        var criteria = TextExerciseGradingRowDTO.byExercise(textExerciseRepository.findCourseGradingRows(courseId));
+        return CourseExerciseListRowDTO.mapWithCategories(rows,
+                (row, categories) -> TextExerciseListItemDTO.forCourse(row, categories, criteria.getOrDefault(row.id(), List.of())));
     }
 
     public void cancelScheduledOperations(long exerciseId) {
