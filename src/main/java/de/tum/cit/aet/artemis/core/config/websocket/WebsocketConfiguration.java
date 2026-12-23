@@ -99,6 +99,8 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
     /** The attribute of a connection that names the user session whose token opened it. Missing for a token issued before sessions were stored. */
     private static final String USER_SESSION_ID = "USER_SESSION_ID";
 
+    private static final String REVOCATION_VERSION = "REVOCATION_VERSION";
+
     /**
      * The prefix of the destinations clients send messages to. They are handled by {@code @MessageMapping} methods, which check the permissions of the sender themselves,
      * and never reach the broker, so a client cannot publish to a {@code /topic} destination.
@@ -424,10 +426,28 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
 
             @Override
             public void afterConnectionEstablished(@NonNull WebSocketSession session) throws Exception {
-                if (session.getAttributes().get(USER_SESSION_ID) instanceof String userSessionId) {
-                    websocketConnectionService.getObject().add(userSessionId, session);
+                if (!(session.getAttributes().get(USER_SESSION_ID) instanceof String userSessionId)) {
+                    super.afterConnectionEstablished(session);
+                    return;
                 }
-                super.afterConnectionEstablished(session);
+                var connections = websocketConnectionService.getObject();
+                connections.add(userSessionId, session);
+                boolean established = false;
+                try {
+                    // A logout before registration could not close this socket. Recheck only if a notification overlapped the upgrade.
+                    if (!Long.valueOf(connections.revocationVersion()).equals(session.getAttributes().get(REVOCATION_VERSION))
+                            && !userSessionService.getObject().isActive(userSessionId)) {
+                        session.close(CloseStatus.POLICY_VIOLATION);
+                        return;
+                    }
+                    super.afterConnectionEstablished(session);
+                    established = true;
+                }
+                finally {
+                    if (!established) {
+                        connections.remove(userSessionId, session);
+                    }
+                }
             }
 
             @Override
@@ -466,6 +486,10 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
 
                         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(servletRequest.getServletRequest(), tokenProvider);
                         String userSessionId = jwtWithSource == null ? null : tokenProvider.getSessionId(jwtWithSource.jwt());
+                        if (userSessionId != null) {
+                            // Subscribe and record the version before the database read, even for the first socket on this node.
+                            attributes.put(REVOCATION_VERSION, websocketConnectionService.getObject().revocationVersion());
+                        }
                         if (jwtWithSource == null || !userSessionService.getObject().isActive(userSessionId)) {
                             // Answered explicitly, so that a client can tell a missing or ended session from a server problem and stop retrying with the same token.
                             response.setStatusCode(HttpStatus.UNAUTHORIZED);

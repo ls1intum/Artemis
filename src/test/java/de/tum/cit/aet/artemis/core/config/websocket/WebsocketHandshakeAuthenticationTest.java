@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.Cookie;
 
@@ -36,7 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
+import de.tum.cit.aet.artemis.core.service.UserSessionsEndedEvent;
 import de.tum.cit.aet.artemis.core.service.WebsocketConnectionService;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 
 /**
  * Checks how a websocket handshake answers a missing, invalid or ambiguous credential. A client relies on the status to tell an ended session from a server problem.
@@ -55,10 +60,11 @@ class WebsocketHandshakeAuthenticationTest {
 
     private UserSessionService userSessionService;
 
-    private final WebsocketConnectionService websocketConnectionService = mock(WebsocketConnectionService.class);
+    private final WebsocketConnectionService websocketConnectionService = spy(new WebsocketConnectionService(new LocalDataProviderService()));
 
     @BeforeEach
     void setUp() {
+        websocketConnectionService.subscribe();
         tokenProvider = mock(TokenProvider.class);
         userSessionService = mock(UserSessionService.class);
         when(tokenProvider.getSessionId(VALID_TOKEN)).thenReturn(SESSION_ID);
@@ -86,18 +92,57 @@ class WebsocketHandshakeAuthenticationTest {
         var connection = mock(WebSocketSession.class);
         var attributes = handshake(request).attributes();
         when(connection.getAttributes()).thenReturn(attributes);
-        var transport = new InspectableTransportRegistration();
-        configuration().configureWebSocketTransport(transport);
-        WebSocketHandler handler = mock(WebSocketHandler.class);
-        for (var factory : transport.getDecoratorFactories()) {
-            handler = factory.decorate(handler);
-        }
+        var handler = decorate(mock(WebSocketHandler.class));
 
         handler.afterConnectionEstablished(connection);
         verify(websocketConnectionService).add(SESSION_ID, connection);
+        verify(userSessionService).isActive(SESSION_ID);
 
         handler.afterConnectionClosed(connection, CloseStatus.NORMAL);
         verify(websocketConnectionService).remove(SESSION_ID, connection);
+    }
+
+    @Test
+    void closesAConnectionWhenLogoutHappensBetweenAuthenticationAndRegistration() throws Exception {
+        var request = request();
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + VALID_TOKEN);
+        var connection = mock(WebSocketSession.class);
+        var attributes = handshake(request).attributes();
+        when(connection.getAttributes()).thenReturn(attributes);
+        var delegate = mock(WebSocketHandler.class);
+
+        when(userSessionService.isActive(SESSION_ID)).thenReturn(false);
+        websocketConnectionService.closeConnections(new UserSessionsEndedEvent(Set.of(SESSION_ID)));
+        decorate(delegate).afterConnectionEstablished(connection);
+
+        verify(connection).close(CloseStatus.POLICY_VIOLATION);
+        verify(delegate, never()).afterConnectionEstablished(connection);
+        verify(websocketConnectionService).remove(SESSION_ID, connection);
+    }
+
+    @Test
+    void anUnrelatedLogoutDoesNotCloseAConnectionBeingOpened() throws Exception {
+        var request = request();
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + VALID_TOKEN);
+        var connection = mock(WebSocketSession.class);
+        var attributes = handshake(request).attributes();
+        when(connection.getAttributes()).thenReturn(attributes);
+        var delegate = mock(WebSocketHandler.class);
+
+        websocketConnectionService.closeConnections(new UserSessionsEndedEvent(Set.of("other")));
+        decorate(delegate).afterConnectionEstablished(connection);
+
+        verify(connection, never()).close(CloseStatus.POLICY_VIOLATION);
+        verify(delegate).afterConnectionEstablished(connection);
+    }
+
+    private WebSocketHandler decorate(WebSocketHandler handler) {
+        var transport = new InspectableTransportRegistration();
+        configuration().configureWebSocketTransport(transport);
+        for (var factory : transport.getDecoratorFactories()) {
+            handler = factory.decorate(handler);
+        }
+        return handler;
     }
 
     private static class InspectableTransportRegistration extends WebSocketTransportRegistration {

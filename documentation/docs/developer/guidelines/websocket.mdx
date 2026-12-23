@@ -117,8 +117,11 @@ apply the topic rule. Checks never run per editor keystroke. Keep each check to 
 
 ## When the session of a user ends
 
-The token is checked when a connection is opened. When the user session ends afterwards, for example by a logout or a
-password reset, `WebsocketConnectionService` closes its open connections on all nodes. Features do not have to handle this.
+The handshake checks the token and its stored session. When the user session ends, for example after a logout or
+password reset, `WebsocketConnectionService` closes the associated connections on each node that receives the event.
+A node starts listening before it checks the session. If it receives a session end notification between that check
+and registering the socket, it checks the session again after registration. This closes a connection whose logout
+arrived too early to find it. The usual handshake makes one session lookup. Features do not have to handle this.
 A connection that was opened with a token from before Artemis stored sessions stays open until the client closes it.
 
 ## Messages from the client

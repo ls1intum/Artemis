@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import jakarta.annotation.PostConstruct;
 
@@ -40,6 +41,8 @@ public class WebsocketConnectionService {
     /** The connections of this node by user session. */
     private final Map<String, Set<WebSocketSession>> connections = new ConcurrentHashMap<>();
 
+    private final AtomicLong revocationVersion = new AtomicLong();
+
     private DistributedTopic<HashSet<String>> endedSessionsTopic;
 
     public WebsocketConnectionService(DistributedDataProvider distributedDataProvider) {
@@ -53,6 +56,13 @@ public class WebsocketConnectionService {
     public void subscribe() {
         endedSessionsTopic = distributedDataProvider.getTopic(ENDED_SESSIONS_TOPIC);
         endedSessionsTopic.addMessageListener(this::closeLocalConnections);
+    }
+
+    /**
+     * @return the local version of session end notifications, used to detect a logout during an upgrade
+     */
+    public long revocationVersion() {
+        return revocationVersion.get();
     }
 
     /**
@@ -105,6 +115,7 @@ public class WebsocketConnectionService {
     }
 
     private void closeLocalConnections(Set<String> userSessionIds) {
+        revocationVersion.incrementAndGet();
         for (String userSessionId : userSessionIds) {
             Set<WebSocketSession> ofSession = connections.remove(userSessionId);
             if (ofSession != null) {
