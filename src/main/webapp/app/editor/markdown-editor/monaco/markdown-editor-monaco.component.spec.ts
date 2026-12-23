@@ -169,7 +169,7 @@ describe('MarkdownEditorMonacoComponent', () => {
 
     it('immediately replaces the previous preview with escaped current text while waiting for the server', () => {
         vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'enabled').mockReturnValue(true);
-        fixture.componentRef.setInput('exerciseStatementPreview', true);
+        fixture.componentRef.setInput('statementPreviewRenderer', TestBed.inject(ProblemStatementRenderService));
         fixture.detectChanges();
         comp.defaultPreviewHtml.set('Old preview');
         vi.spyOn(comp.monacoEditor()!, 'getText').mockReturnValue('<b>New draft</b>');
@@ -932,7 +932,7 @@ describe('MarkdownEditorMonacoComponent', () => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('[artemis-exercise-statement]')).toBeNull();
 
-            fixture.componentRef.setInput('exerciseStatementPreview', true);
+            fixture.componentRef.setInput('statementPreviewRenderer', TestBed.inject(ProblemStatementRenderService));
             fixture.detectChanges();
 
             const styledElements = fixture.nativeElement.querySelectorAll('[artemis-exercise-statement]');

@@ -56,7 +56,7 @@ import { TextEditorDomainAction } from 'app/editor/monaco-editor/model/actions/t
 import { TextEditorDomainActionWithOptions } from 'app/editor/monaco-editor/model/actions/text-editor-domain-action-with-options.model';
 import { MonacoEditorOptionPreset } from 'app/editor/monaco-editor/model/monaco-editor-option-preset.model';
 import { Subscription, of, switchMap, timer } from 'rxjs';
-import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
+import type { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, Router } from '@angular/router';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
@@ -150,7 +150,6 @@ const TAB_VISUAL_ID = 'editor_visual';
     ],
 })
 export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterViewInit, OnDestroy {
-    private readonly statementRenderer = inject(ProblemStatementRenderService);
     private readonly statementSanitizer = inject(DomSanitizer);
     private readonly alertService = inject(AlertService);
     private readonly translateService = inject(TranslateService);
@@ -199,7 +198,8 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     readonly showPreviewButton = input<boolean>(true);
     readonly showVisualButton = input<boolean>(false);
     readonly showDefaultPreview = input<boolean>(true);
-    readonly exerciseStatementPreview = input(false);
+    /** Only exercise forms supply this service. Other Markdown editors need no rendering dependencies. */
+    readonly statementPreviewRenderer = input<ProblemStatementRenderService>();
     readonly useDefaultMarkdownEditorOptions = input<boolean>(true);
     readonly showEditButton = input<boolean>(true);
 
@@ -906,13 +906,14 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
         const markdown = this.currentMarkdown();
         this.previewSubscription?.unsubscribe();
         if (this.showDefaultPreview()) {
-            const serverPreview = this.exerciseStatementPreview() && markdown && this.statementRenderer.enabled();
+            const renderer = this.statementPreviewRenderer();
+            const serverPreview = markdown && renderer && renderer.enabled();
             if (serverPreview) {
                 const pending = document.createElement('pre');
                 pending.textContent = markdown;
                 this.defaultPreviewHtml.set(pending.outerHTML);
             }
-            const render = serverPreview ? timer(600).pipe(switchMap(() => this.statementRenderer.render(markdown))) : of(undefined);
+            const render = serverPreview ? timer(600).pipe(switchMap(() => renderer.render(markdown))) : of(undefined);
             this.previewSubscription = render.subscribe((html) => {
                 // The statement service has extracted and sanitized the body with DOMPurify.
                 this.defaultPreviewHtml.set(html === undefined ? this.artemisMarkdown.safeHtmlForMarkdown(markdown) : this.statementSanitizer.bypassSecurityTrustHtml(html)); // NOSONAR // nosemgrep

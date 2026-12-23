@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
@@ -105,6 +106,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
     private static readonly SCROLL_SNAP_CLASS = 'modeling-exercise-editor-scroll-snap';
     private static readonly DIAGRAM_TYPE_CONFIRMATION_KEY = 'modeling-diagram-type-change';
 
+    protected readonly statementPreviewRenderer = inject(ProblemStatementRenderService);
     private readonly document = inject(DOCUMENT);
     private readonly alertService = inject(AlertService);
     private readonly modelingExerciseService = inject(ModelingExerciseService);

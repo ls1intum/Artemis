@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
@@ -88,6 +89,7 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
     ],
 })
 export class TextExerciseUpdateComponent implements OnInit {
+    protected readonly statementPreviewRenderer = inject(ProblemStatementRenderService);
     private readonly activatedRoute = inject(ActivatedRoute);
     private readonly alertService = inject(AlertService);
     private readonly textExerciseService = inject(TextExerciseService);
