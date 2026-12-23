@@ -606,8 +606,9 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         }
         const dueDate = isSynchronized ? undefined : this.quizExercise().dueDate;
         this.quizExercise()?.quizBatches?.forEach((batch) => {
-            if (!isSynchronized && batch.id === undefined) {
+            if (!isSynchronized && (batch.id === undefined || this.quizExercise().quizMode === QuizMode.INDIVIDUAL)) {
                 // The start time that the user chose for a joint start. It has no field in the other modes and only stays for the way back.
+                // When all students start individually, that also applies to a saved start time, which is not sent then.
                 batch.startTimeError = false;
                 return;
             }

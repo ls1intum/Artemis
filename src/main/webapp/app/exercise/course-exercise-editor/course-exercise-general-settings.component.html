@@ -11,7 +11,7 @@
             }
             <fieldset class="min-w-0" [hidden]="editorMode().simple()">
                 <legend jhiTranslate="artemisApp.exercise.difficulty"></legend>
-                <jhi-difficulty-picker data-testid="difficulty-picker" [exercise]="exercise()" />
+                <jhi-difficulty-picker data-testid="difficulty-picker" [exercise]="exercise()" [difficulty]="exercise().difficulty" />
             </fieldset>
         }
         <ng-content select="[generalSettingsEnd]" />

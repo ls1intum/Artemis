@@ -14,9 +14,10 @@ export function toUpdateQuizExercise(quizExercise: QuizExercise): UpdateQuizExer
         duration: quizExercise.duration,
         randomizeQuestionOrder: quizExercise.randomizeQuestionOrder,
         quizMode: quizExercise.quizMode,
-        // The editor may still hold a new start time from before the mode changed. The server would check it, although only a joint start has one.
+        // The editor may still hold a start time from before the mode changed. The server would check it, although only a joint start has one.
+        // Without a joint start or batches, a saved start time does not apply any more either.
         quizBatches: quizExercise.quizBatches
-            ?.filter((batch) => quizExercise.quizMode === QuizMode.SYNCHRONIZED || batch.id !== undefined)
+            ?.filter((batch) => quizExercise.quizMode === QuizMode.SYNCHRONIZED || (quizExercise.quizMode === QuizMode.BATCHED && batch.id !== undefined))
             .map((batch) => ({ id: batch.id, startTime: convertDateFromClient(batch.startTime), password: batch.password })),
         releaseDate: convertDateFromClient(quizExercise.releaseDate),
         startDate: convertDateFromClient(quizExercise.startDate),

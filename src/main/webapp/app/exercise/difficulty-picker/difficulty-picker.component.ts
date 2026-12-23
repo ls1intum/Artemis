@@ -21,6 +21,8 @@ export class DifficultyPickerComponent {
     protected readonly NO_DIFFICULTY = NO_DIFFICULTY;
 
     readonly exercise = input<Exercise>(undefined!);
+    /** The difficulty of the exercise, passed on its own because it can also be changed elsewhere in the same exercise object. */
+    readonly difficulty = input.required<DifficultyLevel | undefined>();
     readonly ngModelChange = output();
 
     protected readonly options = computed(() => {

@@ -8,7 +8,7 @@
     [options]="options()"
     [allowEmpty]="false"
     [itemTemplate]="option"
-    [ngModel]="exercise().difficulty ?? NO_DIFFICULTY"
+    [ngModel]="difficulty() ?? NO_DIFFICULTY"
     [ngModelOptions]="{ standalone: true }"
     (changed)="onChoose($event)"
 />

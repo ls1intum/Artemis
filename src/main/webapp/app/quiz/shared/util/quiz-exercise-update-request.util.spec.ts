@@ -13,8 +13,8 @@ describe('toUpdateQuizExercise', () => {
     it.each([
         [QuizMode.SYNCHRONIZED, [7, undefined]],
         [QuizMode.BATCHED, [7]],
-        [QuizMode.INDIVIDUAL, [7]],
-    ])('should send a batch that was not saved only for a joint start (mode: %s)', (quizMode, ids) => {
+        [QuizMode.INDIVIDUAL, []],
+    ])('should only send the batches that the mode has (mode: %s)', (quizMode, ids) => {
         const exercise = new QuizExercise(undefined, undefined);
         exercise.quizMode = quizMode;
         const startTime = dayjs('2030-06-02T12:00:00.000Z');
@@ -23,7 +23,9 @@ describe('toUpdateQuizExercise', () => {
         const batches = toUpdateQuizExercise(exercise).quizBatches!;
 
         expect(batches.map((batch) => batch.id)).toEqual(ids);
-        expect(batches[0]).toEqual({ id: 7, startTime: '2030-06-02T12:00:00.000Z', password: 'secret' });
+        if (ids.length) {
+            expect(batches[0]).toEqual({ id: 7, startTime: '2030-06-02T12:00:00.000Z', password: 'secret' });
+        }
         expect(exercise.quizBatches).toHaveLength(2);
     });
 

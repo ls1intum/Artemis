@@ -1298,6 +1298,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         } else if (this.selectedProjectType === ProjectType.PLAIN_MAVEN) {
             this.programmingExercise.projectType = withDependencies ? ProjectType.MAVEN_MAVEN : ProjectType.PLAIN_MAVEN;
         }
+        // The template describes the project type. It only replaces a statement that nobody has edited.
+        if (this.formType === 'create' && !this.hasStatementWork()) {
+            this.loadProgrammingLanguageTemplate(this.programmingExercise.programmingLanguage!);
+        }
 
         return withDependencies;
     }

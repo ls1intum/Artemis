@@ -8,7 +8,7 @@ import { ProgrammingExerciseInputField } from 'app/programming/manage/update/pro
 import { removeSpecialCharacters } from 'app/foundation/util/utils';
 import { CourseExistingExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { DifficultyLevel, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { CustomNotIncludedInValidatorDirective } from 'app/foundation/validators/custom-not-included-in-validator.directive';
@@ -60,6 +60,8 @@ export class ProgrammingExerciseInformationComponent {
     isImport = input.required<boolean>();
     isExamMode = input.required<boolean>();
     programmingExercise = input.required<ProgrammingExercise>();
+    /** Passed on its own, because the checklist can change it in the same exercise object. */
+    readonly difficulty = input<DifficultyLevel>();
     isSimpleMode = input.required<boolean>();
     isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
     courseId = input<number>();

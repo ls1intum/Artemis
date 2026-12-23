@@ -3327,6 +3327,29 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(comp.withDependencies).toBe(true);
     });
 
+    it.each([
+        { statement: 'plain template', loads: true },
+        { statement: 'plain template, edited', loads: false },
+    ])('loads the template of the project type with dependencies only into an untouched statement ($statement)', ({ statement, loads }) => {
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId });
+        route.url = of([{ path: 'new' } as UrlSegment]);
+        route.data = of({ programmingExercise: new ProgrammingExercise(undefined, undefined) });
+        vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+        const getTemplate = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('plain template'));
+        fixture.detectChanges();
+        comp.selectedProjectType = ProjectType.PLAIN_GRADLE;
+        comp.programmingExercise.problemStatement = statement;
+        getTemplate.mockClear();
+        getTemplate.mockReturnValue(of('template with dependencies'));
+
+        comp.onWithDependenciesChanged(true);
+
+        expect(comp.programmingExercise.projectType).toBe(ProjectType.GRADLE_GRADLE);
+        expect(comp.programmingExercise.problemStatement).toBe(loads ? 'template with dependencies' : statement);
+        expect(getTemplate).toHaveBeenCalledTimes(loads ? 1 : 0);
+    });
+
     it('stores updated categories', () => {
         const route = TestBed.inject(ActivatedRoute);
         route.params = of({ courseId });
