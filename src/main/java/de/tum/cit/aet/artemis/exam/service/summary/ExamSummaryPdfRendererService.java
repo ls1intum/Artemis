@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdfparser.PDFParser;
@@ -56,6 +57,21 @@ public class ExamSummaryPdfRendererService {
      * @param replacedGlyphs the number of characters that the fonts of the renderer cannot display and that the document shows as a replacement character
      */
     public record RenderedPdf(byte[] content, int replacedGlyphs) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof RenderedPdf that && replacedGlyphs == that.replacedGlyphs && Arrays.equals(content, that.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(content) + replacedGlyphs;
+        }
+
+        @Override
+        public String toString() {
+            return "RenderedPdf[content=" + content.length + " bytes, replacedGlyphs=" + replacedGlyphs + "]";
+        }
     }
 
     public ExamSummaryPdfRendererService(@Qualifier("examPdfRestClient") RestClient restClient, @Value("${artemis.exam-pdf.url}") String url) {
