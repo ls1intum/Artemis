@@ -340,6 +340,30 @@ class AresTestCasesTest {
     }
 
     @Test
+    void countsTheTestsOfAGroupWithABraceInAnAnnotationOfItsHeaderAsNestedTests() {
+        String source = """
+                class SortingTest {
+
+                    @org.junit.jupiter.api.Test
+                    void sorts() {
+                    }
+
+                    @net.jqwik.api.Group
+                    class Edges implements @Tagged({"edge"}) Marker {
+
+                        @net.jqwik.api.Example
+                        void sortsNothing() {
+                        }
+                    }
+                }
+                """;
+
+        // The braces of the annotation argument are no body, so the group is still found as a member type whose tests run with the class.
+        assertThat(AresTestCases.hasNestedTests(source, "SortingTest", AresTestSources.RepositoryTypes.NONE)).isTrue();
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
+    }
+
+    @Test
     void offersOnlyTheTestMethodsOfTheNamedTopLevelType() {
         String source = """
                 class SortingTest {

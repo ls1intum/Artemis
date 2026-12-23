@@ -236,8 +236,9 @@ class PolicySuggestionChangesTest {
         assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST, POLICY_PATH), Map.entry(groupedTest, "SecurityPolicy2.yaml"));
     }
 
-    @Test
-    void changesAClassWithTestsInNestedGroupsOnlyAsAWhole() {
+    @ParameterizedTest
+    @ValueSource(strings = { "class Merging", "class Merging implements @Tagged({\"edge\"}) Marker" })
+    void changesAClassWithTestsInNestedGroupsOnlyAsAWhole(String groupHeader) {
         String groupedTest = "de.example.GroupedTest";
         String groupedSource = "test/de/example/GroupedTest.java";
         files.put("build.gradle", BUILD_FILE);
@@ -261,14 +262,14 @@ class PolicySuggestionChangesTest {
                     }
 
                     @Group
-                    class Merging {
+                    %s {
 
                         @Property
                         void merges() {
                         }
                     }
                 }
-                """);
+                """.formatted(groupHeader));
 
         assertThat(PolicyAssignments.testStructure(javaSources()).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals(groupedTest)).singleElement()
                 .satisfies(testClass -> assertThat(testClass.nestedTests()).isTrue());

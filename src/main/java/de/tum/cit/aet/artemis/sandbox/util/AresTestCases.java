@@ -857,7 +857,7 @@ final class AresTestCases {
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.
             if (method != null && !AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
                 // A local or anonymous type in a method or an initializer, e.g. a fixture of a helper, is no group whose tests run with the class.
-                nested |= type.get().bodyStart() < method.start(1) && method.start(1) < type.get().bodyEnd() && EnclosingTypes.inMemberTypes(masked, depth, method.start(1));
+                nested |= type.get().bodyStart() < method.start(1) && method.start(1) < type.get().bodyEnd() && EnclosingTypes.inMemberTypes(masked, index, depth, method.start(1));
             }
             else if (method != null) {
                 String name = method.group(1);

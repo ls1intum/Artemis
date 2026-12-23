@@ -38,6 +38,9 @@ final class JavaSourceIndex {
      */
     private final Map<String, int[][]> shadowed = new HashMap<>();
 
+    /** For each offset whether a brace there opens the body of a type, see {@link #typeBodyBraces}. */
+    private final boolean[] typeBodyBrace;
+
     private JavaSourceIndex(String masked) {
         length = masked.length();
         for (String imported : AresPolicyAnnotations.singleTypeImports(masked)) {
@@ -49,10 +52,10 @@ final class JavaSourceIndex {
         Arrays.fill(closing, -1);
         List<MatchResult> declarations = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().toList();
         int[] enclosingBrace = matchBrackets(masked, declarations);
-        boolean[] typeBodyBrace = typeBodyBraces(masked, declarations);
+        typeBodyBrace = typeBodyBraces(masked, declarations);
         for (int declaration = 0; declaration < declarations.size(); declaration++) {
             MatchResult declared = declarations.get(declaration);
-            scopes.computeIfAbsent(declared.group(2), _ -> new ArrayList<>()).add(scope(enclosingBrace[declaration], declared.start(), typeBodyBrace));
+            scopes.computeIfAbsent(declared.group(2), _ -> new ArrayList<>()).add(scope(enclosingBrace[declaration], declared.start()));
         }
     }
 
@@ -91,13 +94,12 @@ final class JavaSourceIndex {
     }
 
     /**
-     * @param brace         the brace that opens the body a type is declared in, or -1 for a top-level type
-     * @param declaration   the offset where the declaration of the type starts
-     * @param typeBodyBrace for each offset whether a brace there opens the body of a type, see {@link #typeBodyBraces}
+     * @param brace       the brace that opens the body a type is declared in, or -1 for a top-level type
+     * @param declaration the offset where the declaration of the type starts
      * @return the scope of the type: the whole source for a top-level type, the body that declares it for a member type, and that body from the declaration
      *         on for a local type, which a statement before it does not see (JLS 6.3)
      */
-    private int[] scope(int brace, int declaration, boolean[] typeBodyBrace) {
+    private int[] scope(int brace, int declaration) {
         if (brace < 0) {
             return new int[] { 0, length };
         }
@@ -112,15 +114,15 @@ final class JavaSourceIndex {
      *         Searching each body only up to the next declaration reads the source once, also one with very many declarations without a body.
      */
     private boolean[] typeBodyBraces(String masked, List<MatchResult> declarations) {
-        boolean[] typeBodyBrace = new boolean[length + 1];
+        boolean[] bodyBraces = new boolean[length + 1];
         for (int declaration = 0; declaration < declarations.size(); declaration++) {
             int next = declaration + 1 < declarations.size() ? declarations.get(declaration + 1).start() : length;
             int body = typeBodyBrace(masked, declarations.get(declaration).end(), next);
             if (body >= 0) {
-                typeBodyBrace[body] = true;
+                bodyBraces[body] = true;
             }
         }
-        return typeBodyBrace;
+        return bodyBraces;
     }
 
     /**
@@ -198,6 +200,18 @@ final class JavaSourceIndex {
      */
     List<String> onDemandImports() {
         return onDemandImports;
+    }
+
+    /**
+     * The body of a type is found from its declaration on, so a brace in an annotation argument of its header, as in {@code implements @A({"note"}) Runnable},
+     * does not hide the declaration.
+     *
+     * @param brace the offset of an opening brace
+     * @return whether the brace opens the body of a type declaration, e.g. {@code class Edges {}}, and not that of a method, an initializer or an anonymous
+     *         class
+     */
+    boolean opensTypeBody(int brace) {
+        return brace >= 0 && brace < length && typeBodyBrace[brace];
     }
 
     /**
