@@ -2,7 +2,7 @@
 id: file-upload-exercise
 title: File Upload Exercise
 sidebar_label: File Upload Exercise
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-22
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -31,37 +31,37 @@ happen in Artemis, one of the other exercise types fits better — a
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-The course editor opens in **Simple** mode the first time you use it. Enter a title and instructions, choose when
-students can see the exercise and when it is due, and set the points and how they count toward the course score.
-Choose the accepted file types from the presets, or enter your own extensions.
-
-Choose **Switch to advanced mode** in the footer to set up teams, add a rubric or example solution, or adjust the other dates. You can switch
-while editing and keep what you entered. When you return to Simple, the editor lists the advanced settings in use.
-Artemis remembers your choice for both exercise types in this browser.
+The form is one page with the sections below; [The Exercise Form](/instructor/exercises/intro#the-exercise-form) describes how to move through it and
+what the **Simple** and **Advanced** switch does. It starts in **Simple** mode. Enter a title and a problem
+statement, choose the accepted file formats, the release date and due date, and set the points.
 
 <Image src={createFormGeneral} alt="Simple mode in the file-upload exercise editor" size={ImageSize.large} caption="Creating an exercise in Simple mode" />
 
-The full form includes these sections:
+| Section | Simple mode | Advanced mode adds |
+|---|---|---|
+| **General** | **Title** | **Channel Name**, **Categories**, **Difficulty** |
+| **Problem statement** | The statement editor, **Allowed file formats** | **Competencies** |
+| **Participation** | Not shown | **Work mode**, **Team Size** |
+| **Example solution** | Not shown | The example solution editor |
+| **Schedule** | **Release Date**, **Due Date** | **Start Date**, **Assessment Due Date**, **Example Solution Publication Date** |
+| **Grading** | **Counts toward the course score**, **Points** | **Bonus Points**, **Assessment Instructions**, **Presentation** |
 
-- **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
-  the **Categories** it is filed under.
-- **Mode** — the **Difficulty**, and **Participation**, which is where an exercise is made a
-  [team exercise](/instructor/exercises/team-exercise). Participation cannot be changed once the exercise exists.
-- **Problem** — the **Problem Statement** students read, with files you can attach to it.
-- **Solution** — the **Example Solution**.
-- **Grading** — the dates and the value. **Release Date** makes the exercise visible, **Start Date** lets students
-  begin, **Due Date** stops them working, **Assessment Due Date** publishes the feedback, and **Example Solution
-  Publication Date** releases the solution; leave that last one empty and the solution stays with the tutors.
-  **Points** and **Bonus Points** set the value, **Include this exercise in the course score calculation** takes
-  **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from — alongside
-  **File Pattern**, the one field specific to this exercise type.
+**Work mode** makes the exercise a [team exercise](/instructor/exercises/team-exercise) and cannot be changed
+once the exercise exists. **Counts toward the course score** takes **Included**, **Bonus** or **Optional**, and
+**Bonus Points** apply to **Included** only. **Release Date** makes the exercise visible, **Start Date** lets
+students begin, **Due Date** stops them working, **Assessment Due Date** publishes the feedback, and **Example
+Solution Publication Date** releases the solution; leave that one empty and the solution stays with the tutors.
+**Assessment Instructions** and **Presentation** are folds, and **Presentation** appears only if the course uses
+presentations. Exam exercises have no channel, categories, competencies, participation or schedule.
 
-<Image src={createFormContent} alt="Problem and Solution sections of the file upload exercise form" size={ImageSize.large} caption="Problem and Solution" />
+<Image src={createFormContent} alt="Problem statement, Participation and Example solution sections of the file upload exercise form" size={ImageSize.large} caption="Problem statement, participation and example solution" />
 
-**File Pattern** lists the extensions students may upload. Enter one to five letters or digits per extension, without a dot.
+The accepted formats are part of the **Problem statement** section. In Simple mode, the field is called
+**Allowed file formats**: select **PDF**, **DOCX**, **PNG**, **JPG** or **ZIP**, or type other extensions into the
+text field below the buttons. In Advanced mode, the text field alone is called **File Pattern**. Enter one to five letters or digits per extension, without a dot.
 Separate multiple extensions with commas, for example `c, cpp`. New exercises accept PDF and PNG by default. Choose at least one extension.
 
-<Image src={createFormGrading} alt="Grading section of the file upload exercise form, with the File Pattern field" size={ImageSize.large} caption="Grading, where File Pattern sits" />
+<Image src={createFormGrading} alt="Schedule and Grading sections of the file upload exercise form" size={ImageSize.large} caption="Schedule and Grading" />
 
 The exercise then appears on the course's exercise list, where **Participations** lists who took part and what
 they achieved, **Edit** reopens the form and **Delete** removes it. The title opens the exercise

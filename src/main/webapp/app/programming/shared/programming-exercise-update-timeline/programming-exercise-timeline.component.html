@@ -1,144 +1,63 @@
-<div class="flex flex-wrap items-start gap-8 p-6">
+<div class="mb-4 flex flex-col gap-4">
     @if (timelineItems().length > 0) {
-        <div class="flex-initial flex flex-col gap-6">
-            <h6 jhiTranslate="artemisApp.programmingExercise.timeline.timelineLabel"></h6>
-            <jhi-timeline [timelineItems]="timelineItems()" (timelineStatusChange)="timelineStatus.emit($event)" />
-        </div>
+        <jhi-timeline [timelineItems]="timelineItems()" (timelineStatusChange)="timelineStatus.emit($event)" />
     }
-    <div class="flex min-w-[min(100%,20rem)] flex-[1_1_20rem] flex-col gap-8" data-testid="assessment-layout">
-        @if (exercisePartOfExerciseGroup()) {
-            <jhi-exercise-group-date-notice (editGroupDates)="editGroupDates.emit()" />
+    <div class="flex flex-col gap-2 empty:hidden">
+        @if (isEnablingToRunTestsAfterDueDateToggleVisible()) {
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox
+                    name="defineDateForRunningTestsAfterDueDate"
+                    [(ngModel)]="isDatePickerForRunningTestsAfterDueDateVisible"
+                    [disabled]="!isEnablingToRunTestsAfterDueDateToggleEnabled()"
+                    inputId="defineDateForRunningTestsAfterDueDate"
+                />
+                <label
+                    class="mb-0"
+                    [class.text-muted-color]="!isEnablingToRunTestsAfterDueDateToggleEnabled()"
+                    for="defineDateForRunningTestsAfterDueDate"
+                    jhiTranslate="artemisApp.programmingExercise.timeline.afterDueDate"
+                ></label>
+                @if (!isExamMode()) {
+                    <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.afterDueDateTooltip" />
+                }
+            </div>
         }
-        <div class="flex flex-col gap-4" data-testid="assessment-section">
-            @let isInputDisplayedAccordingToCurrentModeRecord = isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord();
-            <h6 jhiTranslate="artemisApp.assessment.assessment"></h6>
-            @if (isEnablingToRunTestsAfterDueDateToggleVisible()) {
-                <div class="flex items-center gap-2">
-                    <tumaet-ui-checkbox
-                        name="defineDateForRunningTestsAfterDueDate"
-                        [(ngModel)]="isDatePickerForRunningTestsAfterDueDateVisible"
-                        [disabled]="!isEnablingToRunTestsAfterDueDateToggleEnabled()"
-                        inputId="defineDateForRunningTestsAfterDueDate"
-                    />
-                    <label
-                        [style.color]="!isEnablingToRunTestsAfterDueDateToggleEnabled() ? 'grey' : undefined"
-                        class="mb-0"
-                        for="defineDateForRunningTestsAfterDueDate"
-                        jhiTranslate="artemisApp.programmingExercise.timeline.afterDueDate"
-                    ></label>
-                    @if (!isExamMode()) {
-                        <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.afterDueDateTooltip" />
-                    }
-                </div>
-            }
-            @if (isSemiAutomaticAssessmentToggleVisible()) {
-                <div class="flex items-center gap-2">
-                    <tumaet-ui-checkbox
-                        name="manualAssessmentEnabled"
-                        [checked]="assessmentType() === AssessmentType.SEMI_AUTOMATIC"
-                        (changed)="toggleAssessmentType()"
-                        [disabled]="!isSemiAutomaticAssessmentToggleEnabled()"
-                        inputId="manualAssessmentEnabled"
-                    />
-                    <label
-                        [style.color]="!isSemiAutomaticAssessmentToggleEnabled() ? 'grey' : undefined"
-                        class="mb-0"
-                        for="manualAssessmentEnabled"
-                        jhiTranslate="artemisApp.programmingExercise.timeline.enableManualAssessment"
-                    ></label>
-                    @if (!isExamMode() && !isImport()) {
-                        <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.enableManualAssessmentTooltip" />
-                    }
-                </div>
-            }
-            @if (isExampleSolutionPublicationDateToggleVisible()) {
-                <div class="flex items-center gap-2">
-                    <tumaet-ui-checkbox
-                        name="exampleSolutionPublicationDateEnabled"
-                        [(ngModel)]="isDatePickerForExampleSolutionPublicationDateVisible"
-                        [disabled]="exercisePartOfExerciseGroup()"
-                        inputId="exampleSolutionPublicationDateEnabled"
-                    />
-                    <label
-                        class="mb-0"
-                        for="exampleSolutionPublicationDateEnabled"
-                        jhiTranslate="artemisApp.programmingExercise.timeline.configureExampleSolutionPublication"
-                    ></label>
-                </div>
-            }
-            @if (
-                !isInputDisplayedAccordingToCurrentModeRecord ||
-                isInputDisplayedAccordingToCurrentModeRecord.complaintOnAutomaticAssessment ||
-                isInputDisplayedAccordingToCurrentModeRecord.showTestNamesToStudents ||
-                isInputDisplayedAccordingToCurrentModeRecord.includeTestsIntoExampleSolution
-            ) {
-                @if (
-                    (!isInputDisplayedAccordingToCurrentModeRecord || isInputDisplayedAccordingToCurrentModeRecord.complaintOnAutomaticAssessment) &&
-                    (isExamMode() || complaintsInCourseEnabled())
-                ) {
-                    <div class="flex items-center gap-2">
-                        <tumaet-ui-checkbox
-                            name="allowComplaintsForAutomaticAssessment"
-                            [(ngModel)]="allowComplaintsForAutomaticAssessments"
-                            [disabled]="assessmentType() !== AssessmentType.AUTOMATIC || (!isExamMode() && !dueDate())"
-                            inputId="allowComplaintsForAutomaticAssessment"
-                        />
-                        <label
-                            [style.color]="assessmentType() !== AssessmentType.AUTOMATIC || (!isExamMode() && !dueDate()) ? 'grey' : undefined"
-                            class="mb-0"
-                            for="allowComplaintsForAutomaticAssessment"
-                            jhiTranslate="artemisApp.programmingExercise.timeline.complaintOnAutomaticAssessment"
-                        ></label>
-                        @if (!isExamMode()) {
-                            <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.complaintOnAutomaticAssessmentTooltip" />
-                        } @else {
-                            <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.complaintOnAutomaticAssessmentExamModeTooltip" />
-                        }
-                    </div>
+        @if (isSemiAutomaticAssessmentToggleVisible()) {
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox
+                    name="manualAssessmentEnabled"
+                    [checked]="assessmentType() === AssessmentType.SEMI_AUTOMATIC"
+                    (changed)="toggleAssessmentType()"
+                    [disabled]="!isSemiAutomaticAssessmentToggleEnabled()"
+                    inputId="manualAssessmentEnabled"
+                />
+                <label
+                    class="mb-0"
+                    [class.text-muted-color]="!isSemiAutomaticAssessmentToggleEnabled()"
+                    for="manualAssessmentEnabled"
+                    jhiTranslate="artemisApp.programmingExercise.timeline.{{ isExamMode() ? 'enableManualAssessmentInExam' : 'enableManualAssessment' }}"
+                ></label>
+                @if (!isExamMode() && !isImport()) {
+                    <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.enableManualAssessmentTooltip" />
                 }
-                @if (isExamMode() && canChangeTestCaseVisibility()) {
-                    <div class="flex items-center gap-2">
-                        <tumaet-ui-checkbox
-                            name="setTestCaseVisibilityToAfterDueDate"
-                            #setTestCaseVisibilityCheckbox
-                            [checked]="setTestCaseVisibilityToAfterDueDate() ?? false"
-                            (changed)="onSetTestCaseVisibilityChange($event, setTestCaseVisibilityCheckbox)"
-                            inputId="setTestCaseVisibilityToAfterDueDate-checkbox"
-                        />
-                        <label
-                            class="mb-0"
-                            for="setTestCaseVisibilityToAfterDueDate-checkbox"
-                            jhiTranslate="artemisApp.programmingExercise.timeline.setTestCaseVisibilityToAfterReleaseDateOfResults"
-                        ></label>
-                        <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.setTestCaseVisibilityToAfterReleaseDateOfResultsTooltip" />
-                    </div>
-                }
-                @if (!isInputDisplayedAccordingToCurrentModeRecord || isInputDisplayedAccordingToCurrentModeRecord.showTestNamesToStudents) {
-                    <div class="flex items-center gap-2">
-                        <tumaet-ui-checkbox name="showTestNamesToStudents" inputId="field_showTestNamesToStudents" [(ngModel)]="showTestNamesToStudents" />
-                        <label class="mb-0" for="field_showTestNamesToStudents" jhiTranslate="artemisApp.programmingExercise.showTestNamesToStudents"></label>
-                        <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.showTestNamesToStudentsTooltip" />
-                    </div>
-                }
-                @if (!isInputDisplayedAccordingToCurrentModeRecord || isInputDisplayedAccordingToCurrentModeRecord.includeTestsIntoExampleSolution) {
-                    <div class="flex items-center gap-2">
-                        <tumaet-ui-checkbox
-                            name="releaseTestsWithExampleSolution"
-                            [(ngModel)]="releaseTestsWithExampleSolution"
-                            [disabled]="!exampleSolutionPublicationDateSet()"
-                            inputId="releaseTestsWithExampleSolution"
-                        />
-                        <label
-                            [style.color]="!exampleSolutionPublicationDateSet() ? 'grey' : undefined"
-                            class="mb-0"
-                            for="releaseTestsWithExampleSolution"
-                            jhiTranslate="artemisApp.programmingExercise.timeline.includeTestsIntoExampleSolution"
-                        ></label>
-                        <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.includeTestsIntoExampleSolutionTooltip" />
-                    </div>
-                }
-            }
-        </div>
+            </div>
+        }
+        @if (isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord()?.includeTestsIntoExampleSolution ?? true) {
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox
+                    name="releaseTestsWithExampleSolution"
+                    [(ngModel)]="releaseTestsWithExampleSolution"
+                    [disabled]="!exampleSolutionPublicationDateSet()"
+                    inputId="releaseTestsWithExampleSolution"
+                />
+                <label
+                    class="mb-0"
+                    [class.text-muted-color]="!exampleSolutionPublicationDateSet()"
+                    for="releaseTestsWithExampleSolution"
+                    jhiTranslate="artemisApp.programmingExercise.timeline.includeTestsIntoExampleSolution"
+                ></label>
+                <jhi-help-icon placement="right auto" text="artemisApp.programmingExercise.timeline.includeTestsIntoExampleSolutionTooltip" />
+            </div>
+        }
     </div>
 </div>
-<tumaet-ui-confirm-dialog />
