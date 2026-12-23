@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 
 /**
@@ -30,14 +30,7 @@ public record CourseManagementOverviewDTO(long id, String title, String shortNam
         @Nullable String semester, boolean testCourse, @Nullable String color, @Nullable String courseIcon, @Nullable String timeZone,
         @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration) {
 
-    /**
-     * Maps a course without traversing its associations.
-     *
-     * @param course the course to map
-     * @return the management overview row
-     */
-    public static CourseManagementOverviewDTO of(Course course) {
-        return new CourseManagementOverviewDTO(course.getId(), course.getTitle(), course.getShortName(), course.getDescription(), course.getStartDate(), course.getEndDate(),
-                course.getSemester(), course.isTestCourse(), course.getColor(), course.getCourseIcon(), course.getTimeZone(), course.getCourseInformationSharingConfiguration());
+    public CourseManagementOverviewDTO {
+        courseIcon = ServedFileUrl.courseIcon(id, courseIcon);
     }
 }

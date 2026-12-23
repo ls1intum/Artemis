@@ -134,7 +134,7 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
         examRepository.save(exam);
         // should not throw
         examSubmissionService.checkSubmissionAllowanceElseThrow(exercise, student1);
-        result2 = examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false);
+        result2 = assertThatDb(() -> examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).hasBeenCalledAtMostTimes(1);
         assertThat(result2).isTrue();
         // Should fail when submission is made after end date (if no working time is set)
         studentExam.setWorkingTime(0);

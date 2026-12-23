@@ -121,6 +121,7 @@ import de.tum.cit.aet.artemis.text.dto.TextSubmissionRequestDTO;
 import de.tum.cit.aet.artemis.text.dto.TextSubmissionResponseDTO;
 import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
+import de.tum.cit.aet.artemis.text.service.TextExerciseService;
 import de.tum.cit.aet.artemis.text.test_repository.TextSubmissionTestRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
@@ -143,6 +144,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
+
+    @Autowired
+    private TextExerciseService textExerciseService;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -1483,6 +1487,37 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         List<TextExerciseListItemDTO> textExercises = request.getList("/api/text/courses/" + course.getId() + "/text-exercises", HttpStatus.OK, TextExerciseListItemDTO.class);
 
         assertThat(textExercises).as("text exercises for course were retrieved").hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void getAllTextExercisesForCourseLoadsOrderedRubricsOnce() {
+        textExercise.setCategories(Set.of("writing", "review"));
+        textExerciseRepository.save(textExercise);
+        var criteria = exerciseUtilService.addGradingInstructionsToExercise(textExercise);
+        criteria.forEach(criterion -> criterion.setSortOrder("test title2".equals(criterion.getTitle()) ? 0 : 1));
+        var emptyCriterion = new GradingCriterion();
+        emptyCriterion.setExercise(textExercise);
+        emptyCriterion.setTitle("No instructions");
+        emptyCriterion.setSortOrder(2);
+        criteria.add(emptyCriterion);
+        var stored = gradingCriterionRepository.saveAll(criteria);
+
+        var second = new TextExercise();
+        second.setCourse(course);
+        second.setTitle("Second exercise");
+        textExerciseRepository.save(second);
+        var items = assertThatDb(() -> textExerciseService.getCourseExerciseList(course.getId())).hasBeenCalledTimes(2);
+        assertThat(items).extracting(TextExerciseListItemDTO::id).containsExactlyInAnyOrder(textExercise.getId(), second.getId());
+        var item = items.stream().filter(entry -> entry.id().equals(textExercise.getId())).findFirst().orElseThrow();
+        assertThat(item.categories()).containsExactlyInAnyOrder("writing", "review");
+        assertThat(item.gradingCriteria()).containsExactlyElementsOf(GradingCriterionDTO.ofAll(stored));
+        assertThat(item.gradingCriteria().getFirst().title()).isEqualTo("test title2");
+        assertThat(item.gradingCriteria().getLast().structuredGradingInstructions()).isEmpty();
+        assertThat(item.course().id()).isEqualTo(course.getId());
+        var other = items.stream().filter(entry -> entry.id().equals(second.getId())).findFirst().orElseThrow();
+        assertThat(other.gradingCriteria()).isEmpty();
+        assertThat(other.categories()).isEmpty();
     }
 
     @Test
