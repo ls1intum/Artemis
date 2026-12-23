@@ -40,8 +40,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
-import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageRequest;
-import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMTokenUsageExportDTO;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -289,15 +288,15 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(startSuggestion(HttpStatus.OK).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
 
         long instructorId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
-        List<LLMTokenUsageTrace> traces = tokenUsageTraceRepository.findAllWithRequestsByCourseId(course.getId()).stream()
-                .filter(trace -> programmingExercise.getId().equals(trace.getExerciseId())).toList();
-        assertThat(traces).hasSize(2).allSatisfy(trace -> {
-            assertThat(trace.getServiceType()).isEqualTo(LLMServiceType.SANDBOX);
-            assertThat(trace.getUserId()).isEqualTo(instructorId);
+        List<LLMTokenUsageExportDTO> requests = tokenUsageTraceRepository.findRequestsForCourseExport(course.getId()).stream()
+                .filter(request -> programmingExercise.getId().equals(request.exerciseId())).toList();
+        assertThat(requests).hasSize(2).allSatisfy(request -> {
+            assertThat(request.serviceType()).isEqualTo(LLMServiceType.SANDBOX);
+            assertThat(request.userId()).isEqualTo(instructorId);
         });
-        assertThat(traces).flatExtracting(LLMTokenUsageTrace::getLLMRequests)
-                .extracting(LLMTokenUsageRequest::getServicePipelineId, LLMTokenUsageRequest::getModel, LLMTokenUsageRequest::getNumInputTokens,
-                        LLMTokenUsageRequest::getNumOutputTokens)
+        // Each request to the model is a trace of its own.
+        assertThat(requests).extracting(LLMTokenUsageExportDTO::traceId).doesNotHaveDuplicates();
+        assertThat(requests).extracting(LLMTokenUsageExportDTO::pipeline, LLMTokenUsageExportDTO::model, LLMTokenUsageExportDTO::inputTokens, LLMTokenUsageExportDTO::outputTokens)
                 .containsExactlyInAnyOrder(tuple(SandboxPolicySuggestionModelService.PIPELINE_ID, "suggestion-model", 1200, 300),
                         tuple(SandboxPolicySuggestionModelService.PIPELINE_ID, "suggestion-model", 1500, 400));
     }
