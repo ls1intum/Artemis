@@ -1,5 +1,19 @@
 {
     "artemisApp": {
+        "scoreTable": {
+            "exportOutdated": "Die Bewertungsdaten haben sich geändert oder sind unvollständig. Lade die Seite vor dem Export neu.",
+            "placeholder": "Studierende suchen",
+            "search": "Name, Login, E-Mail oder Matrikelnummer",
+            "min": "Min. %",
+            "max": "Max. %",
+            "status": "Abgabestatus",
+            "all": "Alle Versuche",
+            "submitted": "Abgegeben",
+            "missing": "Nicht abgegeben",
+            "empty": "Keine passenden Ergebnisse",
+            "error": "Ergebnisse konnten nicht geladen werden.",
+            "results": "Ergebnisse der Studierenden"
+        },
         "instructorDashboard": {
             "exerciseResultSummery": "{{ exercisesLength }} veröffentlichte Übungen, {{ studentsLength }} Studierende mit Ergebnissen",
             "name": "Name",
@@ -67,7 +81,6 @@
                 },
                 "successMessage": "Die Abgaben wurden erfolgreich exportiert. Die generierte Zip-Datei wird jetzt heruntergeladen."
             },
-            "plagiarismCasesIncompatible": "Die Ergebnisse können nicht angezeigt werden, weil der Server in einem Format geantwortet hat, das diese Seite nicht unterstützt. Bitte lade die Seite neu.",
             "loadingStudents": "Lade die Ergebnisse aller Studierenden...",
             "courseScoresTooltip": "Studierende, die für eine Aufgabe keine Bewertung erhalten haben, werden nicht in der Statistik berücksichtigt."
         }

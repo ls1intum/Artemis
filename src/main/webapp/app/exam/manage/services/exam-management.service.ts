@@ -11,7 +11,8 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { createRequestOption } from 'app/foundation/util/request.util';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
-import { ExamScoreDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
+import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
+import { ExamScoreDTO, ExamScoreSummary, StudentResult } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { ExamInformationDTO } from 'app/exam/shared/entities/exam-information.model';
 import { ExamChecklist } from 'app/exam/shared/entities/exam-checklist.model';
 import { StatsForDashboard } from 'app/assessment/shared/assessment-dashboard/stats-for-dashboard.model';
@@ -188,6 +189,10 @@ export class ExamManagementService {
      */
     findWithExercisesAndWithoutCourseId(examId: number): Observable<EntityResponseType> {
         return this.http.get<Exam>(`api/exam/exams/${examId}`, { observe: 'response' }).pipe(map((res: EntityResponseType) => this.processExamResponseFromServer(res)));
+    }
+
+    getExamScorePage(courseId: number, examId: number, query: ScorePageRequest): Observable<ScorePage<StudentResult, ExamScoreSummary>> {
+        return this.http.post<ScorePage<StudentResult, ExamScoreSummary>>(`${this.resourceUrl}/${courseId}/exams/${examId}/scores/page`, query);
     }
 
     /**

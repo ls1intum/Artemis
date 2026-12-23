@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradedPresentationConfigDTO;
 import de.tum.cit.aet.artemis.assessment.dto.MaxAndReachablePointsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.StudentCourseScoreInputDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -48,6 +49,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeInformationDTO.StudentCoursePointsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationResultDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
@@ -150,9 +152,11 @@ public class CourseScoreCalculationService {
      * @param course       the course whose scores are displayed
      * @param gradingScale the grading scale, if the course has one
      * @param gradeScores  the qualifying grades, including manual grades for late submissions
-     * @return the credited points by student id
+     * @param students     the filtered grade roster
+     * @return the credited points and participation counts per student
      */
-    public Map<Long, StudentCoursePointsDTO> calculateInstructorCourseScores(Course course, @Nullable GradingScale gradingScale, Collection<CourseGradeScoreDTO> gradeScores) {
+    public List<CourseScoreRowDTO> calculateInstructorCourseScores(Course course, @Nullable GradingScale gradingScale, Collection<CourseGradeScoreDTO> gradeScores,
+            List<StudentDTO> students) {
         var now = TimeUtil.now();
         var settings = CourseScoreSettingsDTO.from(course);
         var exercises = exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId(), false, now);
@@ -164,8 +168,10 @@ public class CourseScoreCalculationService {
         var plagiarismCases = plagiarismCaseApi.map(api -> api.findScoreInformationByCourseId(course.getId())).orElse(List.of()).stream()
                 .collect(Collectors.groupingBy(PlagiarismCaseScoreDTO::studentId));
         var gradesByStudent = gradeScores.stream().collect(Collectors.groupingBy(CourseGradeScoreDTO::userId));
-        var pointsByStudent = new HashMap<Long, StudentCoursePointsDTO>();
-        gradesByStudent.forEach((studentId, grades) -> {
+        var rows = new ArrayList<CourseScoreRowDTO>();
+        for (var student : students) {
+            long studentId = student.id();
+            var grades = gradesByStudent.get(studentId);
             var bestRatedScoreByExercise = grades.stream().filter(grade -> Boolean.TRUE.equals(grade.rated()))
                     .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, grade -> grade, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
             var presentationScores = grades.stream().filter(grade -> grade.presentationScore() != null)
@@ -176,9 +182,10 @@ public class CourseScoreCalculationService {
             var pointsByType = new EnumMap<ExerciseType, Double>(ExerciseType.class);
             var typeInput = input.forExerciseType(0);
             contextsByType.forEach((type, typeContext) -> pointsByType.put(type, CourseScoreCalculator.calculateCourseScoreForStudent(typeContext, typeInput).absoluteScore()));
-            pointsByStudent.put(studentId, new StudentCoursePointsDTO(overall.absoluteScore(), overall.absoluteScoreTotal(), overall.presentationScore(), pointsByType));
-        });
-        return pointsByStudent;
+            var points = new StudentCoursePointsDTO(overall.absoluteScore(), overall.absoluteScoreTotal(), overall.presentationScore(), pointsByType);
+            rows.add(CourseScoreTable.row(student, points, context, input, bestRatedScoreByExercise));
+        }
+        return rows;
     }
 
     private BonusSourceResultDTO constructBonusSourceResultDTO(Course course, Long studentId, List<CourseGradeScoreDTO> participations, CourseScoreContextDTO context,
