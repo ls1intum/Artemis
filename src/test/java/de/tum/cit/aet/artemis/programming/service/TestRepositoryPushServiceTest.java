@@ -58,7 +58,7 @@ class TestRepositoryPushServiceTest {
         when(builds.findContext(2L, "job")).thenThrow(failure);
 
         assertThat(history.record(push)).isNull();
-        assertThat(history.request(new TestPushBuildContext(7, 3L), RepositoryType.SOLUTION, 0)).isNull();
+        assertThat(history.request(new TestPushBuildContext(7, 3L), RepositoryType.SOLUTION, 0, SHA)).isNull();
         assertThatCode(() -> history.link(1L, job)).doesNotThrowAnyException();
         assertThatCode(() -> history.dispatched(1L, Dispatch.SUBMITTED)).doesNotThrowAnyException();
         assertThat(history.context(2L, "job")).isNull();

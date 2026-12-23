@@ -374,6 +374,23 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(testPushService.context(exerciseId + 1, sibling.getBuildJobId())).isNull();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void skippedBuildHasARequestedRevisionEvenWithoutAJob() {
+        var pushId = testPushService.record(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
+        var requestId = testPushService.request(new TestPushBuildContext(pushId, null), RepositoryType.SOLUTION, 0, "2".repeat(40));
+        testPushService.dispatched(requestId, Dispatch.SKIPPED);
+
+        var push = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst();
+        assertThat(push.newSha()).isEqualTo(testsCommitHash);
+        assertThat(push.builds()).singleElement().satisfies(build -> {
+            assertThat(build.requestedTestsCommitHash()).isEqualTo("2".repeat(40));
+            assertThat(build.checkedOutTestsCommitHash()).isNull();
+            assertThat(build.status()).isNull();
+            assertThat(build.dispatch()).isEqualTo(Dispatch.SKIPPED);
+        });
+    }
+
     private BuildJob testsJob(String id, String group) {
         var job = new BuildJob();
         job.setBuildJobId(id);
@@ -390,7 +407,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     private TestPushBuildContext linkTestsJob(BuildJob job, TestRepositoryPush.Origin origin) {
         var pushId = testPushService.record(new TestRepositoryPush(programmingExercise, null, origin, "main", null, testsCommitHash));
         var context = new TestPushBuildContext(pushId, null);
-        testPushService.link(testPushService.request(context, RepositoryType.SOLUTION, 0), job);
+        testPushService.link(testPushService.request(context, RepositoryType.SOLUTION, 0, job.getCommitHash()), job);
         return context;
     }
 

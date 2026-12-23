@@ -131,15 +131,16 @@ public class TestRepositoryPushService {
     /**
      * Record the request even if LocalCI cannot resolve all commits.
      *
-     * @param context initiating push and submission
-     * @param target  repository being built
-     * @param attempt retry number, starting at zero
+     * @param context                  initiating push and submission
+     * @param target                   repository being built
+     * @param attempt                  retry number, starting at zero
+     * @param requestedTestsCommitHash revision supplied to LocalCI before it resolves the other repositories
      * @return the new request id, or null if recording failed
      */
     @Nullable
-    public Long request(TestPushBuildContext context, RepositoryType target, int attempt) {
+    public Long request(TestPushBuildContext context, RepositoryType target, int attempt, @Nullable String requestedTestsCommitHash) {
         try {
-            return builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), target, context.submissionId(), attempt)).getId();
+            return builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), target, context.submissionId(), attempt, requestedTestsCommitHash)).getId();
         }
         catch (RuntimeException ex) {
             log.warn("Could not record the {} request for tests push {}", target, context.pushId(), ex);

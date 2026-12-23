@@ -55,6 +55,9 @@ public class TestRepositoryPushBuild extends DomainObject {
     @Column(name = "attempt")
     private Integer attempt;
 
+    @Column(name = "requested_tests_commit_hash", length = 40)
+    private String requestedTestsCommitHash;
+
     @Column(name = "requested_at", nullable = false)
     private ZonedDateTime requestedAt;
 
@@ -62,11 +65,12 @@ public class TestRepositoryPushBuild extends DomainObject {
         // Hibernate
     }
 
-    public TestRepositoryPushBuild(TestRepositoryPush push, RepositoryType target, @Nullable Long submissionId, int attempt) {
+    public TestRepositoryPushBuild(TestRepositoryPush push, RepositoryType target, @Nullable Long submissionId, int attempt, @Nullable String requestedTestsCommitHash) {
         this.push = push;
         this.submissionId = submissionId;
         this.target = target;
         this.attempt = attempt;
+        this.requestedTestsCommitHash = requestedTestsCommitHash;
         this.requestedAt = ZonedDateTime.now();
         this.dispatch = Dispatch.REQUESTED;
     }

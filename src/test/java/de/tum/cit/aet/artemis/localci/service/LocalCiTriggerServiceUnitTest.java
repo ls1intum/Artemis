@@ -52,7 +52,7 @@ class LocalCiTriggerServiceUnitTest {
         var trigger = new LocalCITriggerService(null, null, null, null, git, null, null, null, null, null, null, null, null, null, history, null, null, 0, 0);
         var participation = mock(SolutionProgrammingExerciseParticipation.class);
         var context = new TestPushBuildContext(2L, 3L);
-        when(history.request(context, RepositoryType.SOLUTION, 0)).thenReturn(7L, 8L);
+        when(history.request(context, RepositoryType.SOLUTION, 0, "abc")).thenReturn(7L, 8L);
         when(git.getLastCommitHash(participation.getVcsRepositoryUri())).thenReturn(null).thenThrow(new IllegalStateException("Repository unavailable"));
 
         trigger.triggerTestBuild(participation, "abc", context, false);

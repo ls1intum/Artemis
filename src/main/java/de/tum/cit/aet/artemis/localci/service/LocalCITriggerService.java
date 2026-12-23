@@ -303,7 +303,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
         // Track the tests-only path separately so student builds do not need a history lookup or a dispatch record.
         var target = participation instanceof TemplateProgrammingExerciseParticipation ? RepositoryType.TEMPLATE : RepositoryType.SOLUTION;
-        var dispatch = new TestsDispatch(context, testPushService.request(context, target, retryCount), new HashMap<>());
+        var dispatch = new TestsDispatch(context, testPushService.request(context, target, retryCount, commitHashToBuild), new HashMap<>());
         try {
             prepareBuildJobs(participation, commitHashToBuild, triggeredByPushTo, triggerAll, retryCount, sharedData, restricted, dispatch);
         }
@@ -403,7 +403,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             // leading to a failed update operation due to a missing record.
             BuildJob job = buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
             if (dispatch != null) {
-                Long requestId = queueItems.isEmpty() ? dispatch.firstId() : testPushService.request(dispatch.context(), job.getRepositoryType(), retryCount);
+                Long requestId = queueItems.isEmpty() ? dispatch.firstId() : testPushService.request(dispatch.context(), job.getRepositoryType(), retryCount, commitHashToBuild);
                 if (requestId != null) {
                     testPushService.link(requestId, job);
                     dispatch.requests().put(jobId, requestId);

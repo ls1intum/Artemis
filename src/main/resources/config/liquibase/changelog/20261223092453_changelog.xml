@@ -105,4 +105,11 @@
             <delete tableName="test_repository_push"><where>origin IN ('HISTORICAL', 'INFERRED')</where></delete>
         </rollback>
     </changeSet>
+
+    <!-- Keep the requested revision when dispatch stops before a job is saved, or the job expires. -->
+    <changeSet id="20261223092453-04-requested-tests-revision" author="krusche">
+        <addColumn tableName="test_repository_push_build">
+            <column name="requested_tests_commit_hash" type="varchar(40)"/>
+        </addColumn>
+    </changeSet>
 </databaseChangeLog>
