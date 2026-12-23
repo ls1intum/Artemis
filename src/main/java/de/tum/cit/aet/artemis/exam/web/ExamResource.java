@@ -59,8 +59,6 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
-import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
-import de.tum.cit.aet.artemis.assessment.repository.TutorParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
@@ -207,8 +205,6 @@ public class ExamResource {
 
     private final AuthorizationCheckService authCheckService;
 
-    private final TutorParticipationRepository tutorParticipationRepository;
-
     private final AssessmentDashboardService assessmentDashboardService;
 
     private final ExamImportService examImportService;
@@ -231,12 +227,12 @@ public class ExamResource {
 
     public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamArchiveService examArchiveService,
             ExamDeletionService examDeletionService, ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository,
-            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService,
-            TutorParticipationRepository tutorParticipationRepository, AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService,
-            ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository,
-            ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            StudentParticipationRepository studentParticipationRepository, ExamDeletionSummaryService examDeletionSummaryService) {
+            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService, AssessmentDashboardService assessmentDashboardService,
+            ExamRegistrationService examRegistrationService, ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService,
+            ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
+            StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, StudentParticipationRepository studentParticipationRepository,
+            ExamDeletionSummaryService examDeletionSummaryService) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.examService = examService;
@@ -250,7 +246,6 @@ public class ExamResource {
         this.examAccessService = examAccessService;
         this.instanceMessageSendService = instanceMessageSendService;
         this.authCheckService = authCheckService;
-        this.tutorParticipationRepository = tutorParticipationRepository;
         this.assessmentDashboardService = assessmentDashboardService;
         this.examImportService = examImportService;
         this.auditEventRepository = auditEventRepository;
@@ -876,9 +871,7 @@ public class ExamResource {
     public ResponseEntity<SearchResultPageDTO<ExamForImportListDTO>> getAllExamsOnPage(@RequestParam(defaultValue = "false") boolean withExercises,
             SearchTermPageableSearchDTO<String> search) {
         final var user = userRepository.getUserWithAuthorities();
-        SearchResultPageDTO<Exam> page = examService.getAllOnPageWithSize(search, user, withExercises);
-        List<ExamForImportListDTO> rows = page.getResultsOnPage().stream().map(ExamForImportListDTO::of).toList();
-        return ResponseEntity.ok(new SearchResultPageDTO<>(rows, page.getNumberOfPages()));
+        return ResponseEntity.ok(examService.getAllOnPageWithSize(search, user, withExercises));
     }
 
     /**
@@ -959,7 +952,7 @@ public class ExamResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatistics(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForTeachingAssistantElseThrow(courseId, examId);
-        return getExamStatistics(examId, false);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, false));
     }
 
     /**
@@ -974,7 +967,7 @@ public class ExamResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatisticsForInstructor(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return getExamStatistics(examId, true);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, true));
     }
 
     /**
@@ -991,11 +984,6 @@ public class ExamResource {
     public ResponseEntity<ExamConductionCountsDTO> getExamConductionCounts(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         return ResponseEntity.ok(examService.getConductionCounts(examId));
-    }
-
-    private ResponseEntity<ExamChecklistDTO> getExamStatistics(Long examId, boolean instructorAudience) {
-        Exam exam = examRepository.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
-        return ResponseEntity.ok(examService.getStatsForChecklist(exam, instructorAudience));
     }
 
     /**
@@ -1049,11 +1037,8 @@ public class ExamResource {
             exerciseGroup.setExercises(courseRepository.filterInterestingExercisesForAssessmentDashboards(exerciseGroup.getExercises()));
             exercises.addAll(exerciseGroup.getExercises());
         }
-        List<TutorParticipation> tutorParticipations = tutorParticipationRepository.findAllByAssessedExercise_ExerciseGroup_Exam_IdAndTutor_Id(examId, user.getId());
-
-        assessmentDashboardService.generateStatisticsForExercisesForAssessmentDashboard(exercises, tutorParticipations, true);
-
-        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam));
+        var tutors = assessmentDashboardService.prepareDashboard(exercises, user.getId(), exam.getNumberOfCorrectionRoundsInExam());
+        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, tutors));
     }
 
     /**
@@ -1080,7 +1065,7 @@ public class ExamResource {
             exerciseGroup.setExercises(courseRepository.filterInterestingExercisesForAssessmentDashboards(exerciseGroup.getExercises()));
         }
 
-        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam));
+        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, Map.of()));
     }
 
     /**
@@ -1130,17 +1115,13 @@ public class ExamResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<ExamForQuestionPoolDTO>> getExamsWithQuizExercisesForUser(@PathVariable Long courseId) {
-        User user = userRepository.getUserWithAuthorities();
-        final List<Exam> exams;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            exams = examRepository.findAllWithQuizExercisesWithEagerExerciseGroupsAndExercises();
+            return ResponseEntity.ok(examRepository.findAllQuestionPoolExams());
         }
-        else {
-            Course course = courseRepository.findByIdElseThrow(courseId);
-            authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
-            exams = examRepository.getExamsWithQuizExercisesForWhichUserHasInstructorAccess(user.getId());
-        }
-        return ResponseEntity.ok(exams.stream().map(ExamForQuestionPoolDTO::of).toList());
+        User user = userRepository.getUserWithAuthorities();
+        Course course = courseRepository.findByIdElseThrow(courseId);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
+        return ResponseEntity.ok(examRepository.findQuestionPoolExamsForInstructor(user.getId()));
     }
 
     /**

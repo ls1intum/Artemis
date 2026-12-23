@@ -11,6 +11,7 @@
 include:
     - plantuml.yml
     - exam-pdf.yml
+    - math-renderer.yml
 
 services:
     artemis-app-jplag:
@@ -23,7 +24,7 @@ services:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
-        networks: [artemis, documents]
+        networks: [artemis, documents, math]
         depends_on: &depends-on-base
             artemis-app-plantuml:
                 condition: service_healthy
@@ -38,6 +39,7 @@ services:
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
             - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
@@ -60,6 +62,7 @@ services:
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
             - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
