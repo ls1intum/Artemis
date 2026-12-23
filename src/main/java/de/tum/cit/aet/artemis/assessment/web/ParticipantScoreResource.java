@@ -96,15 +96,7 @@ public class ParticipantScoreResource {
     }
 
     /**
-     * GET /exams/:examId/exam-scores gets the exam scores of the exam
-     * <p>
-     * This method represents a server based way to calculate a students achieved points / score in an exam.
-     * <p>
-     * Currently both this server based calculation method and the traditional client side calculation method is used
-     * side-by-side in exam-scores.component.ts.
-     * <p>
-     * The goal is to switch completely to this much faster server based calculation if the {@link ResultListener}
-     * has been battle tested enough.
+     * Returns exam totals from stored participant scores. The exam scores page computes grades from submissions and results.
      *
      * @param examId the id of the exam for which to calculate the exam scores
      * @return list of scores for every registered user in the exam or 404 not found if scores are empty

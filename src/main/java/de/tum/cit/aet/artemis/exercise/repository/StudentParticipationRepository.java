@@ -52,10 +52,10 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
-import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
 
 /**
  * Spring Data JPA repository for the Participation entity.
@@ -1864,14 +1864,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     }
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount(COUNT(a.id), s.id, p.id)
+            SELECT DISTINCT a.submission.participation.id
             FROM SubmittedAnswer a
-                LEFT JOIN a.submission s
-                LEFT JOIN s.participation p
-            WHERE p.exercise.exerciseGroup.exam.id = :examId
-            GROUP BY s.id, p.id
+            WHERE a.submission.participation.exercise.exerciseGroup.exam.id = :examId
             """)
-    List<QuizSubmittedAnswerCount> findSubmittedAnswerCountForQuizzesInExam(@Param("examId") long examId);
+    Set<Long> findParticipationIdsWithQuizAnswersInExam(@Param("examId") long examId);
 
     /**
      * Gets the sum of all presentation scores for the given course and student.
@@ -2243,26 +2240,33 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             @Param("excludedParticipationId") long excludedParticipationId);
 
     /**
-     * Bulk fetch all participations for multiple students and exercises with latest submission and result
+     * Reads the highest-id submission and its highest-id result per participation, as used for the displayed score,
+     * submission status and correction rounds. Apply the rated filter after selecting the result so an unrated latest
+     * result cannot expose an older score. The date-based query for awarded points has separate semantics.
      *
-     * @param studentIds the student IDs to fetch participations for
-     * @param exercises  the exercises to fetch participations for
-     * @return list of student participations with the latest submission and result
+     * @param studentIds  students with a real exam
+     * @param exerciseIds exercises assigned in the exam
+     * @return submission details without the student, exercise, submission or result entities
      */
     @Query("""
-            SELECT DISTINCT p
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO(
+                p.student.id, p.exercise.id, p.id, s.id,
+                CASE WHEN r.completionDate IS NOT NULL AND (r.assessmentType IS NULL
+                    OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                    OR (TYPE(s) <> ProgrammingSubmission AND r.successful = TRUE)) THEN r.score ELSE NULL END,
+                s.type, s.text, s.filePath,
+                s.model, s.explanationText)
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
+                JOIN p.submissions s
+                JOIN s.results r
             WHERE p.testRun = FALSE
                 AND p.student.id IN :studentIds
-                AND p.exercise IN :exercises
-                AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2))
-                AND (r.id = (SELECT MAX(r2.id) FROM s.results r2))
+                AND p.exercise.id IN :exerciseIds
+                AND s.id = (SELECT MAX(s2.id) FROM p.submissions s2)
+                AND r.id = (SELECT MAX(r2.id) FROM s.results r2)
                 AND r.rated = TRUE
             """)
-    List<StudentParticipation> findByStudentIdsAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(@Param("studentIds") Collection<Long> studentIds,
-            @Param("exercises") Collection<Exercise> exercises);
+    List<ExamSubmissionScoreDTO> findLatestExamSubmissionScores(@Param("studentIds") Collection<Long> studentIds, @Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
      * Load participations by their IDs with the latest submission (individual mode).
