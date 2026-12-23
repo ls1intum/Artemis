@@ -114,7 +114,7 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
     void deleteAllByUserId(@Param("userId") long userId);
 
     /**
-     * Finds the sessions that expired without having been ended.
+     * Finds the sessions that expired, including those that were ended before.
      *
      * @param now the current time
      * @return the ids of the sessions
@@ -123,7 +123,6 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
             SELECT session.id
             FROM UserSession session
             WHERE session.expiresAt < :now
-                AND session.endedAt IS NULL
             """)
     Set<String> findIdsOfExpired(@Param("now") Instant now);
 

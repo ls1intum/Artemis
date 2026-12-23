@@ -379,12 +379,17 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         String expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)), null)).getId();
         String ended = userSessionRepository.save(new UserSession(user.getId(), now, now.plus(Duration.ofDays(1)), null)).getId();
         userSessionRepository.endById(ended, now);
+        String endedAndExpired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)), null)).getId();
+        userSessionRepository.endById(endedAndExpired, now);
         WebSocketSession connectionOfExpiredSession = mock(WebSocketSession.class);
         websocketConnectionService.add(expired, connectionOfExpiredSession);
+        WebSocketSession connectionOfEndedAndExpiredSession = mock(WebSocketSession.class);
+        websocketConnectionService.add(endedAndExpired, connectionOfEndedAndExpiredSession);
 
         userSessionScheduleService.deleteExpiredSessions();
 
         verify(connectionOfExpiredSession).close(CloseStatus.POLICY_VIOLATION);
+        verify(connectionOfEndedAndExpiredSession).close(CloseStatus.POLICY_VIOLATION);
 
         assertThat(userSessionRepository.existsById(expired)).isFalse();
         assertThat(userSessionRepository.existsById(ended)).isTrue();
