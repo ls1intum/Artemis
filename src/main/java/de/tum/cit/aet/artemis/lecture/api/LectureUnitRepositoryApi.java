@@ -13,10 +13,13 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
+import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
 
@@ -96,5 +99,29 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
 
     public List<CourseEntityIdDTO> findUnitIdCourseIdPairsWithPdfAttachmentForCourses(Collection<Long> courseIds) {
         return lectureUnitRepository.findUnitIdCourseIdPairsWithPdfAttachmentForCourses(courseIds);
+    }
+
+    /**
+     * @param ids items to label
+     * @return unit labels and parent lecture ids
+     */
+    public List<LectureUnitTitleDTO> findUnitTitles(Collection<Long> ids) {
+        return lectureUnitRepository.findUnitTitles(ids);
+    }
+
+    /**
+     * @param ids cited lecture unit ids
+     * @return labels and identifiers for the requested citations
+     */
+    public List<LectureUnitCitationDTO> findCitationMetadata(Collection<Long> ids) {
+        return lectureUnitRepository.findCitationMetadata(ids);
+    }
+
+    /**
+     * @param unitId item to index
+     * @return current metadata if the item is indexable
+     */
+    public Optional<LectureUnitSearchableEntityDTO> findLectureUnitForIndex(long unitId) {
+        return lectureUnitRepository.findLectureUnitForIndex(unitId);
     }
 }

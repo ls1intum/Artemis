@@ -21,6 +21,13 @@ public record ExamStudentDTO(
         Long studentExamId, Integer workingTime, Boolean started, Boolean submitted, ZonedDateTime startedDate, ZonedDateTime submissionDate, Long numberOfExamSessions,
         String progress) {
 
+    /** Property names follow the paths on ExamUser used by the paged specification query. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record RegistrationDTO(Long id, Long userId, String userLogin, String userFirstName, String userLastName, String userRegistrationNumber, String studentImagePath,
+            String plannedRoom, String actualRoom, String plannedSeat, String actualSeat, boolean didCheckImage, boolean didCheckName, boolean didCheckLogin,
+            boolean didCheckRegistrationNumber, String signingImagePath) {
+    }
+
     /** Progress keys, matching the client ExamProgress type. */
     public static final String PROGRESS_EXAM_MISSING = "examMissing";
 

@@ -268,8 +268,7 @@ public class QuizExerciseRetrievalResource {
         search.setSortingOrder(sortingOrder);
         search.setSortedColumn(sortedColumn);
         search.setSearchTerm(searchTerm);
-        User user = userRepository.getUserWithAuthorities();
-        return ResponseEntity.ok(quizExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user));
+        return ResponseEntity.ok(quizExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, userRepository.getUserIdElseThrow()));
     }
 
     private boolean computeEffectiveQuizEnded(QuizExercise quizExercise) {
