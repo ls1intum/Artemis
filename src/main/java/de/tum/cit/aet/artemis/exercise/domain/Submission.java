@@ -498,11 +498,22 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
 
     @Override
     public int compareTo(Submission other) {
-        if (getSubmissionDate() == null || other.getSubmissionDate() == null || Objects.equals(getSubmissionDate(), other.getSubmissionDate())) {
-            // this case should not happen, but in the rare case we can compare the ids (in tests, the submission dates might be identical as ms are not stored in the database)
-            // newer ids are typically later
-            return getId().compareTo(other.getId());
+        return compareSubmissionDates(getSubmissionDate(), getId(), other.getSubmissionDate(), other.getId());
+    }
+
+    /**
+     * Compares submissions and projected rows identically, using the id when dates are absent or tied.
+     *
+     * @param leftDate  timestamp of the first submission
+     * @param leftId    id of the first submission
+     * @param rightDate timestamp of the second submission
+     * @param rightId   id of the second submission
+     * @return negative if the first submission is older, positive if it is newer, zero for equal submissions
+     */
+    public static int compareSubmissionDates(@Nullable ZonedDateTime leftDate, Long leftId, @Nullable ZonedDateTime rightDate, Long rightId) {
+        if (leftDate == null || rightDate == null || Objects.equals(leftDate, rightDate)) {
+            return leftId.compareTo(rightId);
         }
-        return getSubmissionDate().compareTo(other.getSubmissionDate());
+        return leftDate.compareTo(rightDate);
     }
 }
