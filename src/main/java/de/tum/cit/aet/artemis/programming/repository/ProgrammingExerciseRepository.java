@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ExerciseAndCourseTitlesDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseChatDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
@@ -406,6 +407,13 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE pe.id = :exerciseId
             """)
     Optional<Long> findCourseIdById(@Param("exerciseId") long exerciseId);
+
+    @Query("""
+            SELECT e.id, e.title, e.programmingLanguage, e.problemStatement, e.releaseDate, e.dueDate, e.mode, e.exerciseGroup.id
+            FROM ProgrammingExercise e
+            WHERE e.id = :exerciseId
+            """)
+    Optional<ProgrammingExerciseChatDTO> findChatMetadataById(@Param("exerciseId") long exerciseId);
 
     /**
      * The values the git request path needs to authorize a repository access, for one project key.

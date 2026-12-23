@@ -173,6 +173,21 @@ describe('ProgrammingExercise Edit Selected Component template', () => {
         expect(document.querySelectorAll('tumaet-ui-table-layout')).toHaveLength(1);
     });
 
+    it('saves with a click on the button, but not with the enter key in a date field', () => {
+        const saveSpy = vi.spyOn(comp, 'saveAll').mockImplementation(() => undefined);
+        fixture.detectChanges();
+        const dateField = document.querySelector<HTMLInputElement>('jhi-programming-exercise-timeline input[type="text"]')!;
+        const saveButton = document.querySelector<HTMLButtonElement>('#save-entity button')!;
+
+        // The enter key presses the submit button of the form. The browser does this, not the test environment, so check that there is none.
+        expect(dateField.form!.querySelector('button[type="submit"]')).toBeNull();
+        dateField.form!.requestSubmit();
+        expect(saveSpy).not.toHaveBeenCalled();
+
+        saveButton.click();
+        expect(saveSpy).toHaveBeenCalledOnce();
+    });
+
     it('offers the options of the schedule and of the grading for the values to save', () => {
         fixture.detectChanges();
         // The dialog opens in an overlay.
@@ -290,9 +305,45 @@ describe('ProgrammingExercise Edit Selected Component assessment options', () =>
 
         expect(bodies).toHaveLength(2);
         bodies.forEach((body) => {
-            expect(body.assessmentType).toBe(AssessmentType.AUTOMATIC);
             expect(body.allowComplaintsForAutomaticAssessments).toBeUndefined();
         });
+    });
+
+    it('should keep the stored assessment type that the user did not change', () => {
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.assessmentType).toBeUndefined());
+    });
+
+    it('should switch to automatic assessment after the user checked and unchecked manual assessment', async () => {
+        timeline().dueDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.assessmentType).toBe(AssessmentType.AUTOMATIC));
+    });
+
+    it('should forget a changed assessment type when the dialog is opened again', async () => {
+        timeline().dueDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+        fixture.componentRef.setInput('visible', false);
+        await fixture.whenStable();
+        fixture.componentRef.setInput('visible', true);
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.assessmentType).toBeUndefined());
     });
 
     it('should switch complaints about automatic assessments off for manual assessment', async () => {

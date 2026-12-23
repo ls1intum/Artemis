@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
@@ -99,6 +100,9 @@ public class LocalCIResultProcessingService {
     private final BuildDownloadWarningService buildDownloadWarningService;
 
     private UUID listenerId;
+
+    // Node-local in-flight work only. A true value means a build finished since this worker's last refresh started.
+    private final ConcurrentHashMap<Long, Boolean> pendingDurationRefreshes = new ConcurrentHashMap<>();
 
     private final AtomicLong processedResults = new AtomicLong();
 
@@ -483,7 +487,38 @@ public class LocalCIResultProcessingService {
     }
 
     private void updateExerciseBuildDurationAsync(long exerciseId) {
-        runFollowUpAsync(() -> runWhileExerciseExists(exerciseId, () -> updateExerciseBuildDuration(exerciseId)));
+        // A failed thread start leaves the map unchanged. The worker's first put waits for
+        // compute to finish, so it cannot clear the flag before registration completes.
+        pendingDurationRefreshes.compute(exerciseId, (id, pending) -> {
+            if (pending == null) {
+                runFollowUpAsync(() -> refreshBuildDuration(id));
+            }
+            return true;
+        });
+    }
+
+    private void refreshBuildDuration(long exerciseId) {
+        boolean released = false;
+        try {
+            do {
+                pendingDurationRefreshes.put(exerciseId, false);
+                try {
+                    runWhileExerciseExists(exerciseId, () -> updateExerciseBuildDuration(exerciseId));
+                }
+                catch (Exception exception) {
+                    log.error("Could not refresh build duration for exercise {}", exerciseId, exception);
+                }
+                // Remove only if no build arrived during this read. Otherwise one more read covers the entire burst.
+                released = pendingDurationRefreshes.remove(exerciseId, false);
+            }
+            while (!released);
+        }
+        finally {
+            // After a normal release a different worker may already own the entry.
+            if (!released && Boolean.TRUE.equals(pendingDurationRefreshes.remove(exerciseId))) {
+                updateExerciseBuildDurationAsync(exerciseId);
+            }
+        }
     }
 
     private void runFollowUpAsync(Runnable operation) {
