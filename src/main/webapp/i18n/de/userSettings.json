@@ -7,11 +7,30 @@
             "navigation": {
                 "profile": "Profil",
                 "credentials": "Zugangsdaten",
+                "sessions": "Sitzungen",
                 "learning": "Lernen",
                 "aiExperience": "KI-Erfahrung",
                 "exercises": "Übungen",
                 "collapse": "Einstellungsmenü einklappen",
                 "expand": "Einstellungsmenü ausklappen"
+            },
+            "sessions": {
+                "title": "Hier bist du angemeldet",
+                "infoText": "In diesen Browsern und Apps bist du bei Artemis angemeldet. Wenn dir ein Eintrag unbekannt ist, beende die Sitzung und ändere dein Passwort.",
+                "client": "Browser oder App",
+                "signedIn": "Angemeldet seit",
+                "unknownClient": "Unbekannter Browser oder unbekannte App",
+                "current": "Diese Sitzung",
+                "end": "Beenden",
+                "endLabel": "Sitzung beenden: {{client}}",
+                "endQuestion": "Diese Sitzung beenden? Der Browser oder die App verliert sofort den Zugriff. Eine dort noch geöffnete Seite bleibt sichtbar, bis sie wieder benutzt wird.",
+                "endAll": "Alle Sitzungen beenden",
+                "endAllQuestion": "Alle Sitzungen beenden? Du wirst überall abgemeldet, auch in diesem Browser.",
+                "endSuccess": "Die Sitzung wurde beendet.",
+                "endFailure": "Die Sitzung konnte nicht beendet werden. Bitte versuche es erneut.",
+                "endAllFailure": "Deine Sitzungen konnten nicht beendet werden. Bitte versuche es erneut.",
+                "loadFailure": "Deine Sitzungen konnten nicht geladen werden.",
+                "empty": "Keine Sitzungen vorhanden. Eine Anmeldung aus der Zeit vor dieser Seite erscheint hier, sobald du dich neu anmeldest."
             },
             "personalVcsTokenSettings": "Persönliches VCS-Token (veraltet)",
             "gitTokenOverview": {

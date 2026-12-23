@@ -1,0 +1,91 @@
+<div class="flex flex-col">
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-4">
+        <h2 id="sessions-heading" class="m-0 text-xl font-bold" jhiTranslate="artemisApp.userSettings.sessions.title"></h2>
+        <button
+            type="button"
+            tumAetUiButton
+            severity="danger"
+            size="small"
+            data-testid="end-all-sessions-button"
+            [attr.aria-label]="'artemisApp.userSettings.sessions.endAll' | artemisTranslate"
+            jhiDeleteButton
+            [renderButtonStyle]="false"
+            [renderButtonText]="false"
+            [actionType]="ActionType.EndNow"
+            deleteQuestion="artemisApp.userSettings.sessions.endAllQuestion"
+            (delete)="endAllSessions()"
+        >
+            <span jhiTranslate="artemisApp.userSettings.sessions.endAll"></span>
+        </button>
+    </div>
+    <p class="text-muted-color" jhiTranslate="artemisApp.userSettings.sessions.infoText"></p>
+    <div class="overflow-auto">
+        <table tumAetUiTable [striped]="true" class="w-full" aria-labelledby="sessions-heading">
+            <thead>
+                <tr>
+                    <th scope="col" class="px-2 sm:px-4" jhiTranslate="artemisApp.userSettings.sessions.client"></th>
+                    <th scope="col" class="px-2 sm:px-4" jhiTranslate="artemisApp.userSettings.sessions.signedIn"></th>
+                    <th class="px-2 sm:px-4"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (sessionsResource.hasValue()) {
+                    @for (session of sessionsResource.value(); track session.id) {
+                        @let clientName = session.clientName ?? ('artemisApp.userSettings.sessions.unknownClient' | artemisTranslate);
+                        <tr data-testid="session-row">
+                            <td class="p-2 wrap-anywhere sm:p-[15px]">{{ clientName }}</td>
+                            <td class="p-2 wrap-anywhere sm:p-[15px]">{{ session.createdAt | artemisDate }}</td>
+                            <td class="p-2 text-right sm:p-[15px]">
+                                @if (session.current) {
+                                    <span class="text-muted-color" data-testid="current-session" jhiTranslate="artemisApp.userSettings.sessions.current"></span>
+                                } @else {
+                                    <button
+                                        type="button"
+                                        tumAetUiButton
+                                        severity="danger"
+                                        variant="outlined"
+                                        size="small"
+                                        data-testid="end-session-button"
+                                        [attr.aria-label]="'artemisApp.userSettings.sessions.endLabel' | artemisTranslate: { client: clientName }"
+                                        jhiDeleteButton
+                                        [renderButtonStyle]="false"
+                                        [renderButtonText]="false"
+                                        [actionType]="ActionType.EndNow"
+                                        deleteQuestion="artemisApp.userSettings.sessions.endQuestion"
+                                        (delete)="endSession(session.id)"
+                                    >
+                                        <span jhiTranslate="artemisApp.userSettings.sessions.end"></span>
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    } @empty {
+                        <tr>
+                            <td colspan="3" class="p-0!">
+                                <tumaet-ui-empty-state class="py-6" variant="plain" [description]="'artemisApp.userSettings.sessions.empty' | artemisTranslate" />
+                            </td>
+                        </tr>
+                    }
+                } @else if (sessionsResource.isLoading()) {
+                    <tr>
+                        <td colspan="3">
+                            <div class="flex justify-center px-6 py-6" role="status">
+                                <fa-icon [icon]="faCircleNotch" animation="spin" aria-hidden="true" />
+                                <span class="sr-only" jhiTranslate="global.loading"></span>
+                            </div>
+                        </td>
+                    </tr>
+                } @else {
+                    <tr>
+                        <td colspan="3">
+                            <div class="flex flex-col items-center gap-2 px-6 py-6 text-center" role="status">
+                                <fa-icon class="text-state-danger" [icon]="faCircleExclamation" size="2x" aria-hidden="true" />
+                                <p class="m-0 max-w-56" jhiTranslate="artemisApp.userSettings.sessions.loadFailure"></p>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

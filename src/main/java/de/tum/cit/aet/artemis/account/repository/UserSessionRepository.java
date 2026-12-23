@@ -3,7 +3,10 @@ package de.tum.cit.aet.artemis.account.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Modifying;
@@ -26,19 +29,23 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
      * The same legacy cookie can be renewed on several nodes. Only the first renewal may create a row.
      * A later one must leave the original expiry and any recorded logout intact.
      *
-     * @param id        the digest of the original token
-     * @param userId    the account that owns the session
-     * @param createdAt the original login time
-     * @param expiresAt the absolute expiry of this login
+     * @param id         the digest of the original token
+     * @param userId     the account that owns the session
+     * @param createdAt  the original login time
+     * @param expiresAt  the absolute expiry of this login
+     * @param clientName the browser or app, or {@code null} if it was not recognised
      */
     @Modifying
     @Transactional // ok because of modifying query
     @Query("""
-            INSERT INTO UserSession (id, userId, createdAt, expiresAt)
-                VALUES (:id, :userId, :createdAt, :expiresAt)
+            INSERT INTO UserSession (id, userId, createdAt, expiresAt, clientName)
+                VALUES (:id, :userId, :createdAt, :expiresAt, :clientName)
                 ON CONFLICT (id) DO NOTHING
             """)
-    void insertLegacySessionIfAbsent(@Param("id") String id, @Param("userId") long userId, @Param("createdAt") Instant createdAt, @Param("expiresAt") Instant expiresAt);
+    void insertLegacySessionIfAbsent(@Param("id") String id, @Param("userId") long userId, @Param("createdAt") Instant createdAt, @Param("expiresAt") Instant expiresAt,
+            @Nullable @Param("clientName") String clientName);
+
+    List<UserSession> findAllByUserIdAndEndedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(long userId, Instant now);
 
     /**
      * Ends a session. A session that has already ended keeps its original end.
@@ -97,6 +104,20 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
             WHERE session.userId = :userId
             """)
     void deleteAllByUserId(@Param("userId") long userId);
+
+    /**
+     * Finds the sessions that expired without having been ended.
+     *
+     * @param now the current time
+     * @return the ids of the sessions
+     */
+    @Query("""
+            SELECT session.id
+            FROM UserSession session
+            WHERE session.expiresAt < :now
+                AND session.endedAt IS NULL
+            """)
+    Set<String> findIdsOfExpired(@Param("now") Instant now);
 
     /**
      * Deletes the sessions whose tokens have all expired.

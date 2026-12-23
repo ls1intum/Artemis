@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.Cookie;
 
@@ -22,13 +25,18 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
+import de.tum.cit.aet.artemis.core.service.WebsocketConnectionService;
 
 /**
  * Checks how a websocket handshake answers a missing, invalid or ambiguous credential. A client relies on the status to tell an ended session from a server problem.
@@ -46,6 +54,8 @@ class WebsocketHandshakeAuthenticationTest {
     private TokenProvider tokenProvider;
 
     private UserSessionService userSessionService;
+
+    private final WebsocketConnectionService websocketConnectionService = mock(WebsocketConnectionService.class);
 
     @BeforeEach
     void setUp() {
@@ -66,6 +76,36 @@ class WebsocketHandshakeAuthenticationTest {
         var cookieRequest = request();
         cookieRequest.setCookies(new Cookie(JWT_COOKIE_NAME, VALID_TOKEN));
         assertThat(handshake(cookieRequest).accepted()).isTrue();
+    }
+
+    /** Without this, a connection would stay open after its user session ended. */
+    @Test
+    void testAnOpenConnectionIsKnownByItsUserSessionUntilItCloses() throws Exception {
+        var request = request();
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + VALID_TOKEN);
+        var connection = mock(WebSocketSession.class);
+        var attributes = handshake(request).attributes();
+        when(connection.getAttributes()).thenReturn(attributes);
+        var transport = new InspectableTransportRegistration();
+        configuration().configureWebSocketTransport(transport);
+        WebSocketHandler handler = mock(WebSocketHandler.class);
+        for (var factory : transport.getDecoratorFactories()) {
+            handler = factory.decorate(handler);
+        }
+
+        handler.afterConnectionEstablished(connection);
+        verify(websocketConnectionService).add(SESSION_ID, connection);
+
+        handler.afterConnectionClosed(connection, CloseStatus.NORMAL);
+        verify(websocketConnectionService).remove(SESSION_ID, connection);
+    }
+
+    private static class InspectableTransportRegistration extends WebSocketTransportRegistration {
+
+        @Override
+        protected List<WebSocketHandlerDecoratorFactory> getDecoratorFactories() {
+            return super.getDecoratorFactories();
+        }
     }
 
     @Test
@@ -124,7 +164,7 @@ class WebsocketHandshakeAuthenticationTest {
         assertThat(outcome.status()).isEqualTo(HttpStatus.FORBIDDEN.value());
     }
 
-    private record Outcome(boolean accepted, int status) {
+    private record Outcome(boolean accepted, int status, Map<String, Object> attributes) {
     }
 
     private static MockHttpServletRequest request() {
@@ -137,16 +177,22 @@ class WebsocketHandshakeAuthenticationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private Outcome handshake(MockHttpServletRequest request) throws Exception {
+    private WebsocketConfiguration configuration() {
         var properties = new ArtemisProperties();
         ObjectProvider<UserSessionService> sessionProvider = mock(ObjectProvider.class);
         when(sessionProvider.getObject()).thenReturn(userSessionService);
+        ObjectProvider<WebsocketConnectionService> connectionProvider = mock(ObjectProvider.class);
+        when(connectionProvider.getObject()).thenReturn(websocketConnectionService);
         properties.setCors(new CorsConfiguration());
-        var configuration = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), tokenProvider, mock(ObjectProvider.class), sessionProvider,
+        return new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), tokenProvider, mock(ObjectProvider.class), sessionProvider, connectionProvider,
                 SERVER_ORIGIN + "/", properties);
+    }
+
+    private Outcome handshake(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
-        boolean accepted = configuration.httpSessionHandshakeInterceptor().beforeHandshake(new ServletServerHttpRequest(request), new ServletServerHttpResponse(response),
-                mock(WebSocketHandler.class), new HashMap<>());
-        return new Outcome(accepted, response.getStatus());
+        var attributes = new HashMap<String, Object>();
+        boolean accepted = configuration().httpSessionHandshakeInterceptor().beforeHandshake(new ServletServerHttpRequest(request), new ServletServerHttpResponse(response),
+                mock(WebSocketHandler.class), attributes);
+        return new Outcome(accepted, response.getStatus(), attributes);
     }
 }

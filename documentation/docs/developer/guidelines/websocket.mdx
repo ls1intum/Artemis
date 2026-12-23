@@ -2,7 +2,7 @@
 id: websocket
 title: WebSocket Topics
 sidebar_label: WebSocket Topics
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-23
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -114,6 +114,12 @@ private boolean isOwnerOfStudentExam(WebsocketSubscription subscription) {
 Subscriptions are checked by the inbound interceptor and independently by the user registry when the client subscribes.
 Spring can publish a subscription event before its ordered inbound queue checks the frame, so the registry must also
 apply the topic rule. Checks never run per editor keystroke. Keep each check to one or two indexed queries.
+
+## When the session of a user ends
+
+The token is checked when a connection is opened. When the user session ends afterwards, for example by a logout or a
+password reset, `WebsocketConnectionService` closes its open connections on all nodes. Features do not have to handle this.
+A connection that was opened with a token from before Artemis stored sessions stays open until the client closes it.
 
 ## Messages from the client
 

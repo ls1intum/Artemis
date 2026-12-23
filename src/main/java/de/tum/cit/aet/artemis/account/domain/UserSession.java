@@ -51,14 +51,29 @@ public class UserSession implements Serializable {
     @Column(name = "ended_at")
     private Instant endedAt;
 
+    /** The browser or app in which the user logged in, for example "Mozilla Firefox, Windows". Null if it was not recognised. */
+    @Nullable
+    @Column(name = "client_name", length = 100)
+    private String clientName;
+
     public UserSession() {
         // needed by Hibernate
     }
 
-    public UserSession(long userId, Instant createdAt, Instant expiresAt) {
+    public UserSession(long userId, Instant createdAt, Instant expiresAt, @Nullable String clientName) {
         this.userId = userId;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
+        this.clientName = clientName;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    @Nullable
+    public String getClientName() {
+        return clientName;
     }
 
     public String getId() {

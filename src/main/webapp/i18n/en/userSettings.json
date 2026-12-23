@@ -7,11 +7,30 @@
             "navigation": {
                 "profile": "Profile",
                 "credentials": "Credentials",
+                "sessions": "Sessions",
                 "learning": "Learning",
                 "aiExperience": "AI Experience",
                 "exercises": "Exercises",
                 "collapse": "Collapse settings menu",
                 "expand": "Expand settings menu"
+            },
+            "sessions": {
+                "title": "Where you are signed in",
+                "infoText": "These are the browsers and apps in which you are signed in to Artemis. If you do not recognise one of them, end its session and change your password.",
+                "client": "Browser or app",
+                "signedIn": "Signed in",
+                "unknownClient": "Unknown browser or app",
+                "current": "This session",
+                "end": "End",
+                "endLabel": "End session: {{client}}",
+                "endQuestion": "End this session? The browser or app loses access immediately. A page that is still open there stays visible until it is used again.",
+                "endAll": "End all sessions",
+                "endAllQuestion": "End all sessions? You are signed out everywhere, including in this browser.",
+                "endSuccess": "The session was ended.",
+                "endFailure": "The session could not be ended. Please try again.",
+                "endAllFailure": "Your sessions could not be ended. Please try again.",
+                "loadFailure": "Your sessions could not be loaded.",
+                "empty": "No sessions to show. A sign-in from before this page existed appears here after you sign in again."
             },
             "personalVcsTokenSettings": "Personal VCS Token (deprecated)",
             "gitTokenOverview": {

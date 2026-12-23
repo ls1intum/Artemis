@@ -3,15 +3,18 @@ package de.tum.cit.aet.artemis.account.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE_AND_SCHEDULING;
 
 import java.time.Instant;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.repository.UserSessionRepository;
+import de.tum.cit.aet.artemis.core.service.UserSessionsEndedEvent;
 
 @Lazy
 @Service
@@ -22,16 +25,23 @@ public class UserSessionScheduleService {
 
     private final UserSessionRepository userSessionRepository;
 
-    public UserSessionScheduleService(UserSessionRepository userSessionRepository) {
+    private final ApplicationEventPublisher eventPublisher;
+
+    public UserSessionScheduleService(UserSessionRepository userSessionRepository, ApplicationEventPublisher eventPublisher) {
         this.userSessionRepository = userSessionRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
-     * Deletes the sessions that have expired. An ended session is kept until then, as its tokens are refused because of it.
+     * Deletes the sessions that have expired and closes the websocket connections that are still open. An ended session is kept until then, as its tokens are refused because of
+     * it.
      */
     @Scheduled(cron = "0 10 0 * * *")
     public void deleteExpiredSessions() {
-        int deleted = userSessionRepository.deleteExpired(Instant.now());
+        Instant now = Instant.now();
+        Set<String> expiredSessionIds = userSessionRepository.findIdsOfExpired(now);
+        int deleted = userSessionRepository.deleteExpired(now);
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(expiredSessionIds));
         log.info("Deleted {} expired user sessions", deleted);
     }
 }
