@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -17,27 +18,37 @@ import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 /**
  * Configuration of the Metis module under {@code artemis.metis}.
  * <p>
- * Every key but {@code llm-preset} has a default. Binding is strict: a typo under {@code artemis.metis} or an invalid value fails startup on
+ * Model assignments have no defaults. Binding is strict: a typo under {@code artemis.metis} or an invalid value fails startup on
  * purpose instead of silently falling back to a default. The record is registered by {@link MetisConfiguration}, so it
  * only exists while the module is enabled.
  *
- * @param enabled      the module switch, read by {@link MetisEnabled}; bound here only so that strict binding accepts it
- * @param llmPreset    the preset of {@code artemis.llm} whose model every Metis call uses; {@link MetisLlmConfiguration} registers it, so that the
- *                         server does not start without it while the module is enabled
- * @param llm          the limits of the calls to that model, and where it runs
- * @param generation   the generation of the questions after the due date
- * @param conversation the conversation with the student
+ * @param enabled        the module switch, read by {@link MetisEnabled}; bound here only so that strict binding accepts it
+ * @param localLlmPreset the catalog preset for university infrastructure
+ * @param cloudLlmPreset the catalog preset for cloud processing
+ * @param llmPreset      legacy single preset, accepted only with an explicit hosting declaration
+ * @param llm            call limits and the hosting of a legacy preset
+ * @param generation     the generation of the questions after the due date
+ * @param conversation   the conversation with the student
  */
 @Validated
 @ConfigurationProperties(prefix = "artemis.metis", ignoreUnknownFields = false)
-public record MetisProperties(@DefaultValue("false") boolean enabled, @DefaultValue("") String llmPreset, @Valid @DefaultValue Llm llm, @Valid @DefaultValue Generation generation,
-        @Valid @DefaultValue Conversation conversation) {
+public record MetisProperties(@DefaultValue("false") boolean enabled, @DefaultValue("") String localLlmPreset, @DefaultValue("") String cloudLlmPreset,
+        @DefaultValue("") String llmPreset, @Valid @DefaultValue Llm llm, @Valid @DefaultValue Generation generation, @Valid @DefaultValue Conversation conversation) {
 
-    /**
-     * Turns a missing preset into an empty string and strips the name, so that the rest of the module never handles null or surrounding whitespace here.
-     */
     public MetisProperties {
+        localLlmPreset = Objects.requireNonNullElse(localLlmPreset, "").strip();
+        cloudLlmPreset = Objects.requireNonNullElse(cloudLlmPreset, "").strip();
         llmPreset = Objects.requireNonNullElse(llmPreset, "").strip();
+    }
+
+    /** @return the local preset, or an empty string when local inference is unavailable */
+    public String localPreset() {
+        return llm.hosting() == Hosting.LOCAL && !llmPreset.isEmpty() ? llmPreset : localLlmPreset;
+    }
+
+    /** @return the cloud preset, or an empty string when cloud inference is unavailable */
+    public String cloudPreset() {
+        return llm.hosting() == Hosting.CLOUD && !llmPreset.isEmpty() ? llmPreset : cloudLlmPreset;
     }
 
     /**
@@ -51,26 +62,18 @@ public record MetisProperties(@DefaultValue("false") boolean enabled, @DefaultVa
     }
 
     /**
-     * The limits of the Metis calls to the model of the preset, and where that model runs. The endpoint, its key, the model and its options belong to
-     * the preset; student code is only ever sent there.
+     * Limits shared by the two routes. Model names, options and credentials belong to the catalog.
      *
-     * @param hosting                      where the model of the preset runs
+     * @param hosting                      the location of the legacy single preset, with no implicit location
      * @param batchTimeoutSeconds          the time limit of one batch call (generation, rating backfill)
      * @param interactiveTimeoutSeconds    the time limit of one interactive call (live rating, regeneration)
      * @param batchMaxRetries              the HTTP retries of a batch call; an interactive call is never retried
      * @param maxConcurrentCalls           the permits per node for all Metis LLM calls
      * @param interactivePermitWaitSeconds how long an interactive call waits for a permit before it counts as unavailable
      */
-    public record Llm(@DefaultValue("LOCAL") Hosting hosting, @DefaultValue("180") @Positive int batchTimeoutSeconds, @DefaultValue("60") @Positive int interactiveTimeoutSeconds,
+    public record Llm(@Nullable Hosting hosting, @DefaultValue("180") @Positive int batchTimeoutSeconds, @DefaultValue("60") @Positive int interactiveTimeoutSeconds,
             @DefaultValue("2") @PositiveOrZero int batchMaxRetries, @DefaultValue("4") @Positive int maxConcurrentCalls,
             @DefaultValue("10") @Positive int interactivePermitWaitSeconds) {
-
-        /**
-         * Turns a missing hosting into {@link Hosting#LOCAL}, so the rest of the module never handles null here.
-         */
-        public Llm {
-            hosting = Objects.requireNonNullElse(hosting, Hosting.LOCAL);
-        }
     }
 
     /**
