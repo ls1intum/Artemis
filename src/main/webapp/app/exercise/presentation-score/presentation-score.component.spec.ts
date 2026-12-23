@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -84,6 +85,28 @@ describe('PresentationScoreComponent', () => {
         httpMock.expectOne('/api/assessment/courses/2/grading-scale/grade-steps').flush({ presentationsNumber: 0, gradeSteps: [] });
 
         expect(component.showPresentationScoreCheckbox()).toBe(false);
+    });
+
+    it('should show the checkbox once the course turns out to grade presentations', async () => {
+        fixture.componentRef.setInput('exercise', exerciseWithoutPresentationScore);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#field_presentationScoreEnabled')).toBeNull();
+
+        httpMock.expectOne('/api/assessment/courses/2/grading-scale/grade-steps').flush({ presentationsNumber: 2, gradeSteps: [] });
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('#field_presentationScoreEnabled')).not.toBeNull();
+    });
+
+    it('tells its host once the grade steps of the course ask for presentations', () => {
+        const displayed = computed(() => component.showPresentationScoreCheckbox());
+        expect(displayed()).toBe(false);
+
+        fixture.componentRef.setInput('exercise', exerciseWithoutPresentationScore);
+        fixture.detectChanges();
+        expect(displayed()).toBe(false);
+
+        httpMock.expectOne('/api/assessment/courses/2/grading-scale/grade-steps').flush({ presentationsNumber: 2, gradeSteps: [] });
+        expect(displayed()).toBe(true);
     });
 
     it('should update the exercise presentation score flag from the checkbox', async () => {

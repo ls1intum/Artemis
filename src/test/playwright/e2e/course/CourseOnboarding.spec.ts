@@ -30,12 +30,17 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
     });
 
     for (const type of ['text', 'file-upload'] as const) {
-        test(`Creates the first ${type} assignment in Simple mode and shows its release and student access`, async ({ page, textExerciseCreation, fileUploadExerciseCreation }) => {
+        test(`Creates the first ${type} assignment in Simple mode and shows its release and student access`, async ({
+            page,
+            exerciseForm,
+            textExerciseCreation,
+            fileUploadExerciseCreation,
+        }) => {
             await page.goto(`/course-management/${course.id}`);
             await page.getByTestId('preparation-create-exercise').click();
             await page.locator(`#create-${type}-exercise`).click();
 
-            await expect(page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' })).toBeVisible();
+            await expect(exerciseForm.modeSwitch.getByRole('button', { name: 'Simple mode', exact: true })).toHaveAttribute('aria-pressed', 'true');
             const editor = type === 'text' ? textExerciseCreation : fileUploadExerciseCreation;
             const title = 'First assignment';
             await editor.setTitle(title);
@@ -60,7 +65,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
             await expect(page.getByTestId('preparation-access')).toBeVisible();
             await page.goBack();
             await expect(page).toHaveURL(new RegExp(`/course-management/${course.id}$`));
-            await expect(page.getByTestId('switch-edit-mode-button')).toBeHidden();
+            await expect(exerciseForm.modeSwitch).toBeHidden();
         });
     }
 

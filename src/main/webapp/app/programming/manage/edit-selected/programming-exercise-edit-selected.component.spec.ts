@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { Type } from '@angular/core';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { ProgrammingExerciseAssessmentOptionsComponent } from 'app/programming/shared/programming-exercise-assessment-options/programming-exercise-assessment-options.component';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -7,7 +13,6 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
 import { of, throwError } from 'rxjs';
 
 import dayjs from 'dayjs/esm';
-import { MockComponent } from 'ng-mocks';
 import { ProgrammingExerciseTimelineComponent } from 'app/programming/shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
 
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -134,11 +139,9 @@ describe('ProgrammingExercise Edit Selected Component template', () => {
                 SessionStorageService,
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
+                { provide: ProfileService, useClass: MockProfileService },
                 provideHttpClient(),
             ],
-        }).overrideComponent(ProgrammingExerciseEditSelectedComponent, {
-            remove: { imports: [ProgrammingExerciseTimelineComponent] },
-            add: { imports: [MockComponent(ProgrammingExerciseTimelineComponent)] },
         });
         fixture = TestBed.createComponent(ProgrammingExerciseEditSelectedComponent);
         comp = fixture.componentInstance;
@@ -167,5 +170,23 @@ describe('ProgrammingExercise Edit Selected Component template', () => {
         const layout = document.querySelector('tumaet-ui-table-layout')!;
         expect(Array.from(layout.querySelectorAll('tbody td')).map((cell) => cell.textContent!.trim())).toEqual(['Graphs']);
         expect(document.querySelectorAll('tumaet-ui-table-layout')).toHaveLength(1);
+    });
+
+    it('offers the options of the schedule and of the grading for the values to save', () => {
+        fixture.detectChanges();
+        // The dialog opens in an overlay.
+        const child = <T>(type: Type<T>) => fixture.debugElement.query(By.directive(type)).componentInstance as T;
+        const dueDate = dayjs();
+        child(ProgrammingExerciseTimelineComponent).dueDate.set(dueDate);
+        child(ProgrammingExerciseTimelineComponent).assessmentType.set(AssessmentType.AUTOMATIC);
+        fixture.detectChanges();
+
+        const options = child(ProgrammingExerciseAssessmentOptionsComponent);
+        expect(options.dueDate()).toBe(dueDate);
+        expect(options.assessmentType()).toBe(AssessmentType.AUTOMATIC);
+        options.allowComplaintsForAutomaticAssessments.set(true);
+        options.showTestNamesToStudents.set(true);
+        expect(comp.newProgrammingExercise.allowComplaintsForAutomaticAssessments).toBe(true);
+        expect(comp.newProgrammingExercise.showTestNamesToStudents).toBe(true);
     });
 });
