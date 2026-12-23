@@ -700,6 +700,21 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(updatedQuizExercise.getQuizQuestions()).hasSameSizeAs(quizExercise.getQuizQuestions());
     }
 
+    /** The common start only exists in synchronized mode. In the other modes, a start that is left behind would lock the quiz as soon as it passes. */
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    @EnumSource(value = QuizMode.class, mode = EnumSource.Mode.EXCLUDE, names = "SYNCHRONIZED")
+    void testUpdateQuizExercise_leavingSynchronizedModeRemovesCommonStart(QuizMode newMode) throws Exception {
+        QuizExercise quizExercise = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        assertThat(quizExercise.getQuizBatches()).hasSize(1);
+
+        quizExercise.setQuizMode(newMode);
+        QuizExercise updatedQuizExercise = updateQuizExerciseWithFiles(quizExercise, List.of(), OK);
+
+        assertThat(updatedQuizExercise.getQuizMode()).isEqualTo(newMode);
+        assertThat(updatedQuizExercise.getQuizBatches()).isEmpty();
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateQuizExercise_addNewQuestion() throws Exception {
@@ -1037,6 +1052,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         quizExerciseUtilService.renameAndSaveQuiz(examQuizExercise, searchTerm + "-Morpork");
 
         exerciseIntegrationTestService.testCourseAndExamFilters("/api/quiz/quiz-exercises", searchTerm);
+
+        long userId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        var search = pageableSearchUtilService.configureSearch(searchTerm);
+        search.setPageSize(2);
+        var page = assertThatDb(() -> quizExerciseService.getAllOnPageWithSize(search, true, true, userId)).hasBeenCalledAtMostTimes(2);
+        assertThat(page.getResultsOnPage()).extracting(QuizExerciseForSearchDTO::id).containsExactlyInAnyOrder(quizExercise.getId(), examQuizExercise.getId());
+        assertThat(page.getNumberOfPages()).isOne();
     }
 
     @Test

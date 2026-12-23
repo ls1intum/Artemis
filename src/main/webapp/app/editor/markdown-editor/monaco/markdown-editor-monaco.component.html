@@ -1,5 +1,5 @@
-<div #fullElement class="h-full flex flex-col">
-    @if (showMarkdownInfoText()) {
+<div #fullElement class="h-full flex flex-col" [class.md-frame]="framed()">
+    @if (showMarkdownInfoText() && !framed()) {
         <div class="pb-1 text-muted-color text-sm shrink-0" jhiTranslate="artemisApp.markdownEditor.infoText"></div>
     }
     <div
@@ -11,43 +11,29 @@
         [style.min-height.px]="minWrapperHeight()"
     >
         <!-- Tab header row: tabs and (in edit mode) the action toolbar share one wrapping flex row. -->
-        <div #actionPalette class="md-action-palette flex items-center flex-wrap gap-x-[0.1rem]">
-            <tumaet-ui-tabs [value]="activeTab()" (valueChange)="onTabChange($event)" class="shrink-0 w-auto">
-                <tumaet-ui-tab-list class="border-b-0">
-                    @if (showEditButton()) {
-                        <tumaet-ui-tab [value]="TAB_EDIT" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal"><span jhiTranslate="entity.action.edit"></span></tumaet-ui-tab>
-                    }
-                    @if (showVisualButton()) {
-                        <tumaet-ui-tab [value]="TAB_VISUAL" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal"
-                            ><span jhiTranslate="entity.action.visual"></span
-                        ></tumaet-ui-tab>
-                    }
-                    @if (showPreviewButton()) {
-                        <tumaet-ui-tab [value]="TAB_PREVIEW" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal"
-                            ><span jhiTranslate="entity.action.preview"></span
-                        ></tumaet-ui-tab>
-                    }
-                </tumaet-ui-tab-list>
-            </tumaet-ui-tabs>
+        <div #actionPalette class="md-action-palette flex items-center flex-wrap gap-x-[0.1rem]" [class.md-action-palette--compact]="compactToolbar()">
+            @if (!framed()) {
+                <ng-container [ngTemplateOutlet]="tabs" />
+            }
 
             @if (inEditMode()) {
-                <div class="flex items-center flex-wrap">
+                <div class="flex items-center flex-wrap" [id]="toolbarActionsId()" data-testid="markdown-toolbar-actions">
                     <!-- Standard -->
-                    @for (action of displayedActions().style; track action.id) {
+                    @for (action of toolbarActions().style; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
-                    @for (action of displayedActions().standard; track action.id) {
+                    @for (action of toolbarActions().standard; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
                     <!-- Headers -->
-                    @if (displayedActions().header.length) {
+                    @if (toolbarActions().header.length) {
                         <div class="flex" role="group" aria-label="Button group with nested dropdown">
                             <button class="md-toolbar-btn" type="button" [tumAetUiPopoverTrigger]="headerPopover">
                                 <span [jhiTranslate]="headerActions()?.translationKey ?? ''"></span>
                             </button>
                             <tumaet-ui-popover #headerPopover padding="none" [ariaLabel]="headerActions()?.translationKey ?? '' | artemisTranslate">
-                                <div class="md-action-popover">
-                                    @for (action of displayedActions().header; track action.id) {
+                                <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                    @for (action of toolbarActions().header; track action.id) {
                                         <button type="button" class="md-dropdown-item" (click)="runFromPopover(headerPopover, () => action.executeInCurrentEditor())">
                                             <span [jhiTranslate]="action.translationKey"></span>
                                         </button>
@@ -56,7 +42,7 @@
                             </tumaet-ui-popover>
                         </div>
                     }
-                    @if (displayedActions().color; as color) {
+                    @if (toolbarActions().color; as color) {
                         <div class="flex">
                             <button type="button" class="color-preview md-toolbar-btn" [tumAetUiPopoverTrigger]="colorPopover">
                                 <span [jhiTranslate]="color.translationKey"></span>
@@ -76,17 +62,17 @@
                         </div>
                     }
                     <!-- Domain (without options) -->
-                    @for (action of displayedActions().domain.withoutOptions; track action.id) {
+                    @for (action of toolbarActions().domain.withoutOptions; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
                     <!-- Domain (with options) -->
-                    @for (action of displayedActions().domain.withOptions; track action.id) {
+                    @for (action of toolbarActions().domain.withOptions; track action.id) {
                         <div class="flex" role="group" aria-label="Button group with nested dropdown">
                             <button class="md-toolbar-btn" type="button" [tumAetUiPopoverTrigger]="domainPopover">
                                 <span [jhiTranslate]="action.translationKey"></span>
                             </button>
                             <tumaet-ui-popover #domainPopover padding="none" [ariaLabel]="action.translationKey | artemisTranslate">
-                                <div class="md-action-popover">
+                                <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
                                     @if (action.values.length) {
                                         @for (value of action.values; track value.id) {
                                             <button
@@ -106,7 +92,7 @@
                     }
                     <!-- Special case: Lecture attachment reference (nested PrimeNG tiered menu). -->
                     <!-- AI Assistance -->
-                    @if (displayedActions().artemisIntelligence.length > 0) {
+                    @if (showArtemisIntelligence() && toolbarActions().artemisIntelligence.length > 0) {
                         @if (artemisIntelligenceService.isLoading() || isAiLoading()) {
                             <fa-icon [icon]="faSpinner" animation="spin" />
                         } @else {
@@ -114,14 +100,15 @@
                                 <button
                                     class="md-toolbar-btn"
                                     type="button"
+                                    data-testid="artemis-intelligence-menu"
                                     [tumAetUiPopoverTrigger]="aiPopover"
                                     [tumAetUiTooltip]="'artemisApp.markdownEditor.artemisIntelligence.tooltip' | artemisTranslate"
                                 >
                                     <fa-icon [icon]="facArtemisIntelligence" />
                                 </button>
                                 <tumaet-ui-popover #aiPopover padding="none" [ariaLabel]="'artemisApp.markdownEditor.artemisIntelligence.tooltip' | artemisTranslate">
-                                    <div class="md-action-popover">
-                                        @for (action of displayedActions().artemisIntelligence; track action.id) {
+                                    <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                        @for (action of toolbarActions().artemisIntelligence; track action.id) {
                                             <button type="button" class="md-dropdown-item" (click)="runFromPopover(aiPopover, () => action.executeInCurrentEditor())">
                                                 <span [jhiTranslate]="action.translationKey"></span>
                                             </button>
@@ -132,18 +119,36 @@
                         }
                     }
                     <!-- Meta -->
-                    @for (action of displayedActions().meta; track action.id) {
+                    @for (action of toolbarActions().meta; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
                 </div>
+            }
+            @if (compactToolbar() && inEditMode()) {
+                <button
+                    type="button"
+                    class="md-toolbar-btn shrink-0"
+                    data-testid="markdown-toolbar-toggle"
+                    [attr.aria-label]="toolbarToggleLabel() | artemisTranslate"
+                    [attr.aria-expanded]="toolbarExpanded()"
+                    [attr.aria-controls]="toolbarActionsId()"
+                    [tumAetUiTooltip]="toolbarToggleLabel() | artemisTranslate"
+                    tumAetUiTooltipDescribesHost="false"
+                    (click)="toolbarExpanded.set(!toolbarExpanded())"
+                >
+                    <fa-icon [icon]="toolbarExpanded() ? faChevronLeft : faEllipsis" />
+                </button>
+            }
+            @if (framed() && (showPreviewButton() || showVisualButton())) {
+                <ng-container [ngTemplateOutlet]="tabs" />
             }
         </div>
 
         <!-- Edit content: always rendered so the Monaco editor is never destroyed; visibility toggled by the active tab. -->
         <div
-            class="markdown-editor markdown-editor-wrapper flex-col border! border-[var(--border-color)]"
+            class="markdown-editor markdown-editor-wrapper flex-col"
             data-testid="markdown-editor"
-            [ngClass]="{ flex: inEditMode(), hidden: !inEditMode() }"
+            [ngClass]="{ flex: inEditMode(), hidden: !inEditMode(), 'border! border-[var(--border-color)]': !framed() }"
             (dragover)="enableFileUpload() ? $event.preventDefault() : undefined"
             (drop)="onFileDrop($event)"
         >
@@ -162,7 +167,7 @@
                     <!-- Inline/unified diff: single explanatory row -->
                     <div #diffHeader class="flex items-center gap-2 px-2 py-1 border-b bg-surface-raised">
                         <tumaet-ui-tag severity="danger" [value]="diffOriginalLabel()" />
-                        <span class="text-[0.78rem] text-muted-color">{{ diffUnifiedHint() }}</span>
+                        <span class="text-muted-color" [class]="framed() ? 'text-sm' : 'text-[0.78rem]'">{{ diffUnifiedHint() }}</span>
                         <tumaet-ui-tag severity="success" [value]="diffSuggestionLabel()" />
                     </div>
                 }
@@ -181,18 +186,9 @@
                 (diffOriginalPaneLayoutChanged)="onDiffOriginalPaneLayoutChanged($event)"
                 (onBlurEditor)="onBlurEditor.emit()"
             />
-            @if (enableFileUpload()) {
+            @if (enableFileUpload() && !framed()) {
                 <div class="flex items-center border-t" #fileUploadFooter>
-                    <!-- Visually hidden: a file input cannot use display:none (some browsers then block uploads), so it is shrunk and pushed out of view instead. -->
-                    <input
-                        #fileUploadInput
-                        [id]="'file-upload ' + uniqueMarkdownEditorId()"
-                        class="absolute -z-[1] w-[0.1px] h-[0.1px] opacity-0! overflow-hidden"
-                        type="file"
-                        [accept]="allowedFileExtensions()"
-                        [multiple]="true"
-                        (change)="onFileUpload($event)"
-                    />
+                    <ng-container [ngTemplateOutlet]="fileUploadInputTemplate" />
                     <label
                         [for]="'file-upload ' + uniqueMarkdownEditorId()"
                         class="w-full cursor-pointer rounded-r-[0.15em]"
@@ -234,8 +230,93 @@
             </ng-content>
         </div>
     </div>
+    @if (framed()) {
+        <div
+            class="md-frame-footer"
+            data-testid="markdown-editor-footer"
+            (dragover)="enableFileUpload() && inEditMode() ? $event.preventDefault() : undefined"
+            (drop)="onFileDrop($event)"
+        >
+            @if (enableFileUpload() && inEditMode()) {
+                <ng-container [ngTemplateOutlet]="fileUploadInputTemplate" />
+                <label
+                    class="md-frame-link"
+                    [for]="'file-upload ' + uniqueMarkdownEditorId()"
+                    [tumAetUiTooltip]="'artemisApp.markdownEditor.fileUpload' | artemisTranslate"
+                    jhiTranslate="artemisApp.markdownEditor.attachFiles"
+                ></label>
+            }
+            <a class="md-frame-link" href="https://markdown-it.github.io/" target="_blank" rel="noopener noreferrer" jhiTranslate="artemisApp.markdownEditor.help"></a>
+            <div class="md-frame-status"><ng-content select="[editorStatus]" /></div>
+            <ng-container [ngTemplateOutlet]="resizeHandle" />
+        </div>
+    } @else {
+        <ng-container [ngTemplateOutlet]="resizeHandle" />
+    }
+</div>
+
+<ng-template #simpleActionButton let-action="action">
+    <button type="button" class="md-toolbar-btn" [tumAetUiTooltip]="action.icon ? (action.translationKey | artemisTranslate) : undefined" (click)="action.executeInCurrentEditor()">
+        @if (action.icon) {
+            <fa-icon [icon]="action.icon" />
+        } @else {
+            <span [jhiTranslate]="action.translationKey"></span>
+        }
+    </button>
+</ng-template>
+
+<ng-template #tabs>
+    <tumaet-ui-tabs [value]="activeTab()" (valueChange)="onTabChange($event)" class="shrink-0 w-auto">
+        <tumaet-ui-tab-list class="border-b-0">
+            @if (showEditButton()) {
+                <tumaet-ui-tab [value]="TAB_EDIT" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                    @if (compactToolbar()) {
+                        <fa-icon [icon]="faPen" />
+                    }
+                    <span [class.sr-only]="compactToolbar()" jhiTranslate="entity.action.edit"></span>
+                </tumaet-ui-tab>
+            }
+            @if (showVisualButton()) {
+                <tumaet-ui-tab [value]="TAB_VISUAL" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                    @if (compactToolbar()) {
+                        <fa-icon [icon]="faObjectGroup" />
+                    }
+                    <span [class.sr-only]="compactToolbar()" jhiTranslate="entity.action.visual"></span>
+                </tumaet-ui-tab>
+            }
+            @if (showPreviewButton()) {
+                <tumaet-ui-tab [value]="TAB_PREVIEW" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                    @if (compactToolbar()) {
+                        <fa-icon [icon]="faEye" />
+                    }
+                    <span [class.sr-only]="compactToolbar()" jhiTranslate="entity.action.preview"></span>
+                </tumaet-ui-tab>
+            }
+        </tumaet-ui-tab-list>
+    </tumaet-ui-tabs>
+</ng-template>
+
+<ng-template #fileUploadInputTemplate>
+    <!-- Visually hidden: a file input cannot use display:none (some browsers then block uploads), so it is shrunk and pushed out of view instead. -->
+    <input
+        #fileUploadInput
+        [id]="'file-upload ' + uniqueMarkdownEditorId()"
+        class="absolute -z-[1] w-[0.1px] h-[0.1px] opacity-0! overflow-hidden"
+        type="file"
+        [accept]="allowedFileExtensions()"
+        [multiple]="true"
+        (change)="onFileUpload($event)"
+    />
+</ng-template>
+
+<ng-template #resizeHandle>
     @if (enableResize() && inEditMode()) {
-        <div #resizePlaceholder [style.cursor]="isResizing() ? 'ns-resize' : undefined" class="flex justify-center border border-(--border-color)">
+        <div
+            #resizePlaceholder
+            [style.cursor]="isResizing() ? 'ns-resize' : undefined"
+            class="flex justify-center"
+            [class]="framed() ? 'md-frame-handle' : 'border border-(--border-color)'"
+        >
             <fa-icon
                 cdkDrag
                 cdkDragLockAxis="y"
@@ -249,14 +330,4 @@
             />
         </div>
     }
-</div>
-
-<ng-template #simpleActionButton let-action="action">
-    <button type="button" class="md-toolbar-btn" [tumAetUiTooltip]="action.icon ? (action.translationKey | artemisTranslate) : undefined" (click)="action.executeInCurrentEditor()">
-        @if (action.icon) {
-            <fa-icon [icon]="action.icon" />
-        } @else {
-            <span [jhiTranslate]="action.translationKey"></span>
-        }
-    </button>
 </ng-template>
