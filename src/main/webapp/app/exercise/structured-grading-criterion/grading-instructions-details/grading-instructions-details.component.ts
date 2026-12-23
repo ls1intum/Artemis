@@ -105,7 +105,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
      */
     private identityBaseline: GradingCriterion[] = [];
     private readonly instructionBaseline = new Map<GradingCriterion, GradingInstruction[]>();
-    private parseAccepted = true;
+    private readonly parseAccepted = signal(true);
 
     readonly markdownEditorText = signal('');
     readonly showEditMode = signal<boolean>(undefined!);
@@ -318,6 +318,16 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         return this.flushMarkdown(true);
     }
 
+    /** Whether the text was understood when it was last read, which also happens while the user types. Hosts that mark a rejected text read it. */
+    isTextAccepted(): boolean {
+        return this.parseAccepted();
+    }
+
+    /** Moves the focus into the text editor, which is where a rejected text is corrected. */
+    focusText(): void {
+        this.markdownEditor()?.monacoEditor()?.focus();
+    }
+
     private flushMarkdown(commitEmpty: boolean): boolean {
         if (!this.editable() || this.showEditMode()) {
             return true;
@@ -333,15 +343,15 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         const liveMarkdown = editor?.currentMarkdown?.();
         if (liveMarkdown !== undefined && !liveMarkdown.trim()) {
             this.clearGradingCriteria(commitEmpty);
-            this.parseAccepted = true;
+            this.parseAccepted.set(true);
         }
-        if (!this.parseAccepted) {
+        if (!this.parseAccepted()) {
             this.exercise().gradingInstructions = previousGradingInstructions;
             if (commitEmpty) {
                 this.alertService.error('artemisApp.exercise.gradingInstructionsAmbiguousEdit');
             }
         }
-        return this.parseAccepted;
+        return this.parseAccepted();
     }
 
     /**
@@ -511,20 +521,20 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         for (const { action } of textWithDomainActions) {
             if (action instanceof GradingInstructionAction || action instanceof GradingCriterionAction) {
                 if (awaitingUsageCount) {
-                    this.parseAccepted = false;
+                    this.parseAccepted.set(false);
                     return;
                 }
                 awaitingUsageCount = action instanceof GradingInstructionAction;
             } else if (action instanceof GradingUsageCountAction) {
                 if (!awaitingUsageCount) {
-                    this.parseAccepted = false;
+                    this.parseAccepted.set(false);
                     return;
                 }
                 awaitingUsageCount = false;
             }
         }
         if (awaitingUsageCount) {
-            this.parseAccepted = false;
+            this.parseAccepted.set(false);
             return;
         }
         const previousCriteria = this.exercise().gradingCriteria ?? [];
@@ -550,8 +560,8 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
             this.exercise().gradingCriteria = [group];
             this.criteria.set([group]);
         }
-        this.parseAccepted = this.reconcileParsedCriteria(previousCriteria);
-        if (!this.parseAccepted) {
+        this.parseAccepted.set(this.reconcileParsedCriteria(previousCriteria));
+        if (!this.parseAccepted()) {
             this.instructions = previousInstructions;
             this.criteria.set(previousCriteria);
             this.exercise().gradingCriteria = previousCriteria;
