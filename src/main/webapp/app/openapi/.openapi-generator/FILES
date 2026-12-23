@@ -153,6 +153,8 @@ model/course-for-search-filter.ts
 model/course-for-student-exam.ts
 model/course-for-upcoming-exam.ts
 model/course-grade-information.ts
+model/course-grade-overview-row.ts
+model/course-grade-overview.ts
 model/course-grade-score.ts
 model/course-information-sharing-configuration.ts
 model/course-with-id.ts

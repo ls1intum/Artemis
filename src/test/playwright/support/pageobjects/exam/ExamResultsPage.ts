@@ -1,6 +1,7 @@
 import { Page, expect } from '@playwright/test';
 import { Fixtures } from '../../../fixtures/fixtures';
 import { getExercise } from '../../utils';
+import { expectFeedbackCard } from '../exercises/AbstractExerciseFeedbackPage';
 
 export class ExamResultsPage {
     private readonly page: Page;
@@ -35,16 +36,9 @@ export class ExamResultsPage {
         await expect(textExercise.locator('span', { hasText: submissionText })).toBeVisible();
     }
 
-    /**
-     * Text and file upload render `jhi-general-feedback`, programming still renders `jhi-unified-feedback` behind
-     * `#additional-feedback`, and modeling the feedback list of its own assessment view there. All are matched so the
-     * same assertion serves every exercise type on the exam results page.
-     */
     async checkAdditionalFeedback(exerciseId: number, points: number, feedback: string) {
-        const exercise = getExercise(this.page, exerciseId);
-        const feedbackElement = exercise.locator('[data-testid="general-feedback"], #additional-feedback');
-        await expect(feedbackElement.locator('.unified-feedback-points, .feedback-row__score', { hasText: points.toString() })).toBeVisible();
-        await expect(feedbackElement.locator('.unified-feedback-text, .feedback-row__text', { hasText: feedback })).toBeVisible();
+        const generalFeedback = getExercise(this.page, exerciseId).locator('[data-testid="general-feedback"], #additional-feedback');
+        await expectFeedbackCard(generalFeedback, points, feedback);
     }
 
     async checkProgrammingExerciseAssessments(exerciseId: number, resultType: string, count: number) {
@@ -99,14 +93,8 @@ export class ExamResultsPage {
 
     /** Referenced modeling feedback: one row per assessed element, naming the element it belongs to. */
     async checkModellingExerciseAssessment(exerciseId: number, element: string, feedback: string, points: number) {
-        const exercise = getExercise(this.page, exerciseId);
-        const componentFeedbacks = exercise.locator('[data-testid="component-feedback-table"]');
-        const feedbackElement = componentFeedbacks
-            .locator('.unified-feedback, .feedback-row')
-            .filter({ has: this.page.locator('.unified-feedback-reference-text, .feedback-row__name', { hasText: element }) })
-            .filter({ has: this.page.locator('.unified-feedback-points, .feedback-row__score', { hasText: points.toString() }) });
-        await expect(feedbackElement).toBeVisible({ timeout: 30000 });
-        await expect(feedbackElement.locator('.unified-feedback-text, .feedback-row__text', { hasText: feedback })).toBeVisible();
+        const rows = getExercise(this.page, exerciseId).getByTestId('modeling-feedback-row').filter({ hasText: element });
+        await expectFeedbackCard(rows, points, feedback);
     }
 }
 
