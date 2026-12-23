@@ -871,9 +871,7 @@ public class ExamResource {
     public ResponseEntity<SearchResultPageDTO<ExamForImportListDTO>> getAllExamsOnPage(@RequestParam(defaultValue = "false") boolean withExercises,
             SearchTermPageableSearchDTO<String> search) {
         final var user = userRepository.getUserWithAuthorities();
-        SearchResultPageDTO<Exam> page = examService.getAllOnPageWithSize(search, user, withExercises);
-        List<ExamForImportListDTO> rows = page.getResultsOnPage().stream().map(ExamForImportListDTO::of).toList();
-        return ResponseEntity.ok(new SearchResultPageDTO<>(rows, page.getNumberOfPages()));
+        return ResponseEntity.ok(examService.getAllOnPageWithSize(search, user, withExercises));
     }
 
     /**
@@ -954,7 +952,7 @@ public class ExamResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatistics(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForTeachingAssistantElseThrow(courseId, examId);
-        return getExamStatistics(examId, false);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, false));
     }
 
     /**
@@ -969,7 +967,7 @@ public class ExamResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatisticsForInstructor(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return getExamStatistics(examId, true);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, true));
     }
 
     /**
@@ -986,11 +984,6 @@ public class ExamResource {
     public ResponseEntity<ExamConductionCountsDTO> getExamConductionCounts(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         return ResponseEntity.ok(examService.getConductionCounts(examId));
-    }
-
-    private ResponseEntity<ExamChecklistDTO> getExamStatistics(Long examId, boolean instructorAudience) {
-        Exam exam = examRepository.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
-        return ResponseEntity.ok(examService.getStatsForChecklist(exam, instructorAudience));
     }
 
     /**

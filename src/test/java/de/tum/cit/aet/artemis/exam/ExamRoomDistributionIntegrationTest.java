@@ -411,12 +411,14 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testGetUsedRoomsOfExam() throws Exception {
         uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
 
+        queryInterceptor.startQueryCount();
         Set<ExamRoomForDistributionDTO> usedRooms = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/rooms-used", HttpStatus.OK,
                 new TypeReference<>() {
                 });
-        assertThat(usedRooms.size()).isEqualTo(4);
-        Set<ExamRoomForDistributionDTO> expectedRooms = examRoomRepository.findAllNewestExamRoomVersions().stream().map(ExamRoomForDistributionDTO::from)
-                .collect(Collectors.toSet());
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("exam_seats"));
+        assertThat(usedRooms).hasSize(4);
+        Set<ExamRoomForDistributionDTO> expectedRooms = examRoomRepository.findAllNewestExamRoomVersions().stream().map(room -> new ExamRoomForDistributionDTO(room.getId(),
+                room.getRoomNumber(), room.getAlternativeRoomNumber(), room.getName(), room.getAlternativeName(), room.getBuilding())).collect(Collectors.toSet());
         assertThat(usedRooms).isEqualTo(expectedRooms);
     }
 

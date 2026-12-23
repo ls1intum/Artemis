@@ -47,6 +47,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
@@ -2429,7 +2430,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStatistics() throws Exception {
-        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1, true);
+        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1.getId(), true);
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam1.getCourse().getId() + "/exams/" + exam1.getId() + "/statistics/for-instructor",
                 HttpStatus.OK, ExamChecklistDTO.class);
         assertThat(returnedStatistics.allExamExercisesAllStudentsPrepared()).isEqualTo(actualStatistics.allExamExercisesAllStudentsPrepared());
@@ -2522,6 +2523,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/statistics";
         ExerciseGroup group = exam2.getExerciseGroups().getFirst();
         textExerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(group));
+        exam2.setNumberOfExercisesInExam(1);
+        examRepository.save(exam2);
+        examUtilService.addStudentExamWithUser(exam2, student1);
         queryInterceptor.startQueryCount();
         request.get(path, HttpStatus.OK, ExamChecklistDTO.class);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("count(") && sql.contains("initialization_state"));
@@ -2551,7 +2555,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetExamStatistics_tutorReceivesComplaintCounts() throws Exception {
-        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1, false);
+        ExamChecklistDTO actualStatistics = examService.getStatsForChecklist(exam1.getId(), false);
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam1.getCourse().getId() + "/exams/" + exam1.getId() + "/statistics", HttpStatus.OK,
                 ExamChecklistDTO.class);
         // without the complaint counts the exam status of a tutor would claim that 100% of the complaints are done
@@ -2560,6 +2564,26 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // the remaining instructor-only values stay hidden from tutors
         assertThat(returnedStatistics.numberOfGeneratedStudentExams()).isNull();
         assertThat(returnedStatistics.numberOfExamsStarted()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void checklistBatchesCountsAcrossExerciseVariants() {
+        var group = exam2.getExerciseGroups().getFirst();
+        for (int i = 0; i < 5; i++) {
+            textExerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(group));
+        }
+        exam2.setNumberOfCorrectionRoundsInExam(2);
+        exam2.setNumberOfExercisesInExam(1);
+        examRepository.save(exam2);
+        examUtilService.addStudentExamWithUser(exam2, student1);
+
+        var instructor = assertThatDb(() -> examService.getStatsForChecklist(exam2.getId(), true)).hasBeenCalledAtMostTimes(11);
+        assertThat(instructor.numberOfGeneratedStudentExams()).isOne();
+        assertThat(instructor.numberOfTotalExamAssessmentsFinishedByCorrectionRound()).containsExactly(0L, 0L);
+        var tutor = assertThatDb(() -> examService.getStatsForChecklist(exam2.getId(), false)).hasBeenCalledAtMostTimes(8);
+        assertThat(tutor.numberOfGeneratedStudentExams()).isNull();
+        assertThat(tutor.numberOfTotalExamAssessmentsFinishedByCorrectionRound()).isEqualTo(instructor.numberOfTotalExamAssessmentsFinishedByCorrectionRound());
     }
 
     @Test
@@ -2579,7 +2603,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         studentParticipationRepository.save(failedPreparation);
 
         assertThat(studentParticipationRepository.countParticipationsByExerciseIdAndTestRun(textExercise.getId(), false)).isOne();
-        assertThat(studentParticipationRepository.countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(textExercise.getId(), exam2.getId())).isZero();
+        assertThat(studentParticipationRepository.countInitializedParticipationsForExamIgnoreTestRuns(exam2.getId())).isZero();
 
         ExamChecklistDTO returnedStatistics = request.get("/api/exam/courses/" + exam2.getCourse().getId() + "/exams/" + exam2.getId() + "/statistics/for-instructor",
                 HttpStatus.OK, ExamChecklistDTO.class);
@@ -3444,6 +3468,20 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     // <editor-fold desc="Get All On Page">
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void examImportPageFetchesCourseLabelsInThePageQuery() {
+        var title = "Import projection";
+        for (int i = 0; i < 3; i++) {
+            var exam = ExamFactory.generateExam(i == 0 ? course1 : course2);
+            exam.setTitle(title + i);
+            examRepository.save(exam);
+        }
+        var page = assertThatDb(() -> examRepository.findAllForImport(title, false, PageRequest.of(0, 2))).hasBeenCalledAtMostTimes(2);
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getContent()).hasSize(2).allSatisfy(row -> assertThat(row.course().title()).isIn(course1.getTitle(), course2.getTitle()));
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetAllExamsOnPage_withoutExercises_asInstructor_returnsExams() throws Exception {
