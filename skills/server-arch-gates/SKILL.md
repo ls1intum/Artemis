@@ -82,6 +82,11 @@ remove settings when disabling a feature. Backfill existing owners with the Liqu
 reference in the collection mutators, including reorders. See
 [ordered associations](../../documentation/docs/developer/guidelines/database.mdx#ordered-associations).
 
+For a repository `@Query`, prefer matching Java parameter names and named placeholders such as
+`long exerciseId` and `:exerciseId`. The build retains the names. Use `@Param` consistently on all
+bindable parameters of a method if names differ or a parameter expression needs it.
+`testRepositoryParamAnnotation` checks implicit bindings with Spring Data's parser.
+
 **No transaction boundaries in services or controllers.** `@Transactional`,
 `TransactionTemplate`, and `PlatformTransactionManager` belong in repositories, typically on
 modifying queries, and `TransactionSynchronizationManager` is banned outright. Enforced globally by
@@ -158,6 +163,13 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 `QuizOpenApiSpecificationArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/quiz/architecture/`, which compares the
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
+
+**Handler names in the generated client.** A generated client method takes the name of its Java handler method; operation ids are
+`<ApiClass>_<handlerMethod>`, so controllers may share handler names. Each controller needs its own class name, and its own `@Tag` name if it has one, handlers set no tag of their own, and
+within one controller a handler name must stand for one operation: no overloads on different paths or HTTP methods, no mapping without an HTTP method, and keep a legacy URL alias out with `springdoc.paths-to-exclude`; otherwise springdoc numbers
+the operation id (`TutorialGroupFreePeriod_create_1`). Enforced by
+`OpenApiOperationIdArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, and by `pruneOpenApiSpec`
+on regeneration.
 
 ## File upload entry points
 

@@ -234,9 +234,11 @@ export class ExerciseSplitPanelComponent {
         return type === ExerciseType.TEXT || type === ExerciseType.MODELING || type === ExerciseType.FILE_UPLOAD || type === ExerciseType.QUIZ || this.showCodeEditor();
     });
 
-    /** The modeling editor still renders the rating and the complaint itself; for every other assessed type they live in the details. */
     private readonly detailsOfferAssessmentResponses = computed(() => {
         const type = this.exercise().type;
+        if (type === ExerciseType.MODELING) {
+            return this.participationMode() === 'graded';
+        }
         return type === ExerciseType.PROGRAMMING || type === ExerciseType.TEXT || type === ExerciseType.FILE_UPLOAD;
     });
 
