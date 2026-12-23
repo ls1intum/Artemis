@@ -201,14 +201,12 @@ artemis:
             max-window-days: 31
 
     # Metis asks students comprehension questions about their own solution after the due date of a programming exercise.
-    # It sends student code to the LLM preset assigned under artemis.metis.llm-preset (see artemis.llm)
+    # Assign at least one chat preset before enabling Metis. Only university-hosted models belong under local-llm-preset.
     metis:
         enabled: false
+        # local-llm-preset: selfhosted
+        # cloud-llm-preset: azure # Direct Azure HTTPS endpoint covered by the Cloud AI choice.
         llm:
-            # Where the model of the preset runs.
-            # LOCAL: on university-owned infrastructure (students with local or cloud AI consent take part)
-            # CLOUD: only students with cloud AI consent take part
-            hosting: LOCAL
             batch-timeout-seconds: 180
             interactive-timeout-seconds: 60
             batch-max-retries: 2

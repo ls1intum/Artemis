@@ -58,9 +58,11 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
 
+import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.exception.LlmResponseException;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
@@ -79,6 +81,8 @@ class MetisLlmServiceTest {
 
     private static final ZonedDateTime NOW = ZonedDateTime.parse("2026-10-12T10:00:00Z");
 
+    private final UserAiPreferenceService preferences = mock(UserAiPreferenceService.class);
+
     private final ChatModel batchModel = mock(ChatModel.class);
 
     private final ChatModel interactiveModel = mock(ChatModel.class);
@@ -93,12 +97,13 @@ class MetisLlmServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.LOCAL_AI);
         // Since Spring AI 2.0 the ChatClient merges request options into the model's options, which must be non-null
         when(batchModel.getOptions()).thenReturn(ChatOptions.builder().build());
         when(interactiveModel.getOptions()).thenReturn(ChatOptions.builder().build());
         when(llmClientService.preset(PRESET))
                 .thenReturn(new LlmProperties.Preset("local", CONFIGURED_MODEL, LlmProperties.Api.RESPONSES, null, 0.2, null, null, null, null, null, null));
-        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET)));
+        llmService = llmService(MetisTestProperties.with(Map.of("local-llm-preset", PRESET)));
     }
 
     @AfterEach
@@ -212,8 +217,8 @@ class MetisLlmServiceTest {
         verify(llmClientService, never()).chatModel(any());
         verify(llmClientService, never()).chatClient(any());
 
-        llmService(
-                MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.batch-timeout-seconds", "90", "llm.interactive-timeout-seconds", "30", "llm.batch-max-retries", "5")));
+        llmService(MetisTestProperties
+                .with(Map.of("local-llm-preset", PRESET, "llm.batch-timeout-seconds", "90", "llm.interactive-timeout-seconds", "30", "llm.batch-max-retries", "5")));
 
         verify(llmClientService).isolatedChatModel(PRESET, Duration.ofSeconds(90), 5);
         // a person waits for an interactive call, so it is never retried
@@ -271,7 +276,7 @@ class MetisLlmServiceTest {
 
     @Test
     void shouldBeUnavailableWhenNoPermitBecomesFreeInTime() throws Exception {
-        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "2")));
+        llmService = llmService(MetisTestProperties.with(Map.of("local-llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "2")));
         CountDownLatch release = new CountDownLatch(1);
         Future<MetisLlmService.Completion> batch = holdTheOnlyPermit(release);
 
@@ -288,7 +293,7 @@ class MetisLlmServiceTest {
 
     @Test
     void shouldLetABatchCallWaitForAPermitWithoutTimeoutAndWithoutCountingItAsInteractive() throws Exception {
-        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
+        llmService = llmService(MetisTestProperties.with(Map.of("local-llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
         CountDownLatch release = new CountDownLatch(1);
         Future<MetisLlmService.Completion> first = holdTheOnlyPermit(release);
 
@@ -308,6 +313,68 @@ class MetisLlmServiceTest {
         assertThat(first.get(30, TimeUnit.SECONDS).text()).isEqualTo("batch");
         assertThat(second.get(30, TimeUnit.SECONDS).text()).isEqualTo("batch");
         verify(batchModel, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldPreserveTheInterruptAndReleaseTheInteractiveQueueSlotWithoutSending() {
+        Thread.currentThread().interrupt();
+        Throwable failure;
+        boolean interrupted;
+        try {
+            failure = catchThrowable(this::rateInteractively);
+        }
+        finally {
+            interrupted = Thread.interrupted();
+        }
+        assertThat(interrupted).isTrue();
+        assertThat(failure).hasCauseInstanceOf(InterruptedException.class).isInstanceOfSatisfying(MetisLlmException.class,
+                exception -> assertThat(exception.getKind()).isEqualTo(MetisLlmException.Kind.UNAVAILABLE));
+        assertThat(llmService.interactiveWaiting()).isZero();
+        verify(interactiveModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldCheckConsentAfterWaitingForAPermit() throws Exception {
+        llmService = llmService(MetisTestProperties.with(Map.of("local-llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "30")));
+        CountDownLatch release = new CountDownLatch(1);
+        Future<MetisLlmService.Completion> batch = holdTheOnlyPermit(release);
+        Future<MetisLlmService.Completion> interactive = submit(this::rateInteractively);
+        try {
+            await().atMost(Duration.ofSeconds(10)).until(() -> llmService.interactiveWaiting() == 1);
+            when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.NO_AI);
+        }
+        finally {
+            release.countDown();
+        }
+        getUnwrapped(batch);
+        assertKind(() -> getUnwrapped(interactive), MetisLlmException.Kind.NO_CONSENT);
+        verify(interactiveModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldRejectThePausedRouteBeforeJoiningTheQueueForTheOnlyPermit() throws Exception {
+        doReturn(llmClientService.preset(PRESET)).when(llmClientService).preset("external");
+        when(llmClientService.isolatedChatModel("external", Duration.ofSeconds(180), 2)).thenReturn(batchModel);
+        when(llmClientService.isolatedChatModel("external", Duration.ofSeconds(60), 0)).thenReturn(interactiveModel);
+        llmService = llmService(MetisTestProperties
+                .with(Map.of("local-llm-preset", PRESET, "cloud-llm-preset", "external", "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "30")));
+        doThrow(statusException(503)).when(interactiveModel).call(any(Prompt.class));
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertKind(this::rateInteractively, MetisLlmException.Kind.UNAVAILABLE);
+        }
+        CountDownLatch release = new CountDownLatch(1);
+        Future<MetisLlmService.Completion> batch = holdTheOnlyPermit(release);
+        try {
+            Future<MetisLlmService.Completion> paused = submit(this::rateInteractively);
+            await().atMost(Duration.ofSeconds(10)).until(() -> paused.isDone() || llmService.interactiveWaiting() > 0);
+            assertThat(llmService.interactiveWaiting()).isZero();
+            assertKind(() -> getUnwrapped(paused), MetisLlmException.Kind.UNAVAILABLE);
+            verify(interactiveModel, times(3)).call(any(Prompt.class));
+        }
+        finally {
+            release.countDown();
+        }
+        assertThat(batch.get(30, TimeUnit.SECONDS).text()).isEqualTo("batch");
     }
 
     @Test
@@ -340,7 +407,7 @@ class MetisLlmServiceTest {
 
     @Test
     void shouldNotCountPermitTimeoutsTowardsThePause() throws Exception {
-        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
+        llmService = llmService(MetisTestProperties.with(Map.of("local-llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
         CountDownLatch release = new CountDownLatch(1);
         Future<MetisLlmService.Completion> batch = holdTheOnlyPermit(release);
 
@@ -393,7 +460,7 @@ class MetisLlmServiceTest {
         MetisProperties.Llm llm = properties.llm();
         when(llmClientService.isolatedChatModel(PRESET, Duration.ofSeconds(llm.batchTimeoutSeconds()), llm.batchMaxRetries())).thenReturn(batchModel);
         when(llmClientService.isolatedChatModel(PRESET, Duration.ofSeconds(llm.interactiveTimeoutSeconds()), 0)).thenReturn(interactiveModel);
-        return new MetisLlmService(llmClientService, properties, llmTokenUsageService);
+        return new MetisLlmService(llmClientService, properties, llmTokenUsageService, new MetisAiConsentService(preferences, properties));
     }
 
     private MetisLlmService.Completion rateInteractively() {
