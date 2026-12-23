@@ -397,7 +397,7 @@ public class LectureResource {
     @FeatureUsage(UserFeature.STUDENT_COURSE_STATISTICS)
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<List<LectureLearningStatisticsDTO>> getLearningStatistics(@PathVariable Long courseId) {
-        return ResponseEntity.ok(lectureUnitRepository.findLearningStatistics(courseId, userRepository.getUserWithAuthorities().getId(), ZonedDateTime.now()));
+        return ResponseEntity.ok(lectureUnitRepository.findLearningStatistics(courseId, userRepository.getUserIdElseThrow(), ZonedDateTime.now()));
     }
 
     /**

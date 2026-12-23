@@ -554,7 +554,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // exercise's channel, whose global search row follows the release date of the exercise. The version snapshot and the search
                 // index row are written on an executor that is synchronous under the test profile, so they are counted here although a
                 // running server does not make the request wait for them.
-                .hasBeenCalledAtMostTimes(40);
+                // The response header can independently refresh the cached LTI platform origins.
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(40);
         assertThat(receivedFileUploadExercise.dueDate()).isCloseTo(dueDate, HalfSecond());
         assertThat(receivedFileUploadExercise.course()).as("course was set for normal exercise").isNotNull();
         assertThat(receivedFileUploadExercise.exerciseGroup()).as("exerciseGroup was not set for normal exercise").isNull();

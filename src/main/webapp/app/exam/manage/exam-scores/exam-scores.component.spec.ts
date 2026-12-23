@@ -1,5 +1,5 @@
 import * as XLSX from '@e965/xlsx';
-import { HttpRequest, HttpResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import {
@@ -14,7 +14,6 @@ import {
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { ExamScoresComponent, MedianType } from 'app/exam/manage/exam-scores/exam-scores.component';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
-import { Score } from 'app/openapi/model/score';
 import { EMPTY, of } from 'rxjs';
 import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button.component';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
@@ -42,7 +41,7 @@ import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerd
 import { BonusStrategy } from 'app/assessment/shared/entities/bonus.model';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { ActivatedRoute } from '@angular/router';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -248,24 +247,6 @@ describe('ExamScoresComponent', () => {
         },
     ];
 
-    let examScoresOfParticipantScoreTable: Score[];
-    let examScoresRequests: HttpRequest<unknown>[];
-
-    const examScoreStudent1: Score = {};
-    examScoreStudent1.studentId = studentResult1.userId;
-    examScoreStudent1.pointsAchieved = studentResult1.overallPointsAchieved;
-    examScoreStudent1.studentLogin = studentResult1.login;
-    examScoreStudent1.scoreAchieved = studentResult1.overallScoreAchieved;
-    const examScoreStudent2: Score = {};
-    examScoreStudent2.studentId = studentResult2.userId;
-    examScoreStudent2.pointsAchieved = studentResult2.overallPointsAchieved;
-    examScoreStudent2.studentLogin = studentResult2.login;
-    examScoreStudent2.scoreAchieved = studentResult2.overallScoreAchieved;
-    const examScoreStudent3: Score = {};
-    examScoreStudent3.studentId = studentResult3.userId;
-    examScoreStudent3.pointsAchieved = studentResult3.overallPointsAchieved;
-    examScoreStudent3.studentLogin = studentResult3.login;
-    examScoreStudent3.scoreAchieved = studentResult3.overallScoreAchieved;
     const examScoreDTO = {
         examId: 1,
         title: 'exam1',
@@ -293,17 +274,7 @@ describe('ExamScoresComponent', () => {
                 }),
                 MockProvider(JhiLanguageHelper, { language: EMPTY }),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute({ courseId: 123, examId: 1 }) },
-                provideHttpClient(
-                    withInterceptors([
-                        (request, next) => {
-                            if (!request.url.endsWith('/exam-scores')) {
-                                return next(request);
-                            }
-                            examScoresRequests.push(request);
-                            return of(new HttpResponse({ body: examScoresOfParticipantScoreTable }));
-                        },
-                    ]),
-                ),
+                provideHttpClient(),
                 provideHttpClientTesting(),
                 { provide: AccountService, useClass: MockAccountService },
                 MockProvider(AlertService),
@@ -319,80 +290,19 @@ describe('ExamScoresComponent', () => {
         examService = TestBed.inject(ExamManagementService);
         gradingService = TestBed.inject(GradingService);
         gradingScaleApi = TestBed.inject(GradingScaleApi);
-        examScoresOfParticipantScoreTable = [examScoreStudent1, examScoreStudent2, examScoreStudent3];
-        examScoresRequests = [];
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
     });
 
-    it('should not report an error when correct participant score calculation', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
-        const errorSpy = vi.spyOn(comp, 'reportScoreCalculationError');
+    it('loads the displayed grades without a second participant score request', () => {
+        const getGrades = vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
         fixture.detectChanges();
-        expect(errorSpy).not.toHaveBeenCalled();
-        expect(examScoresRequests.map((request) => `${request.method} ${request.url}`)).toEqual(['GET /api/assessment/exams/1/exam-scores']);
-    });
-
-    it('should report an error when missing participant score calculation', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
-        const errorSpy = vi.spyOn(comp, 'reportScoreCalculationError');
-        examScoresOfParticipantScoreTable = [];
-        fixture.detectChanges();
-        expect(errorSpy).toHaveBeenCalledTimes(3);
-    });
-
-    it('should report an error when wrong points calculation', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
-        const cs1 = deepClone(examScoreStudent1);
-        cs1.pointsAchieved = 99;
-        const cs2 = deepClone(examScoreStudent2);
-        cs2.pointsAchieved = 99;
-        const cs3 = deepClone(examScoreStudent3);
-        cs3.pointsAchieved = 99;
-        const errorSpy = vi.spyOn(comp, 'reportScoreCalculationError');
-        examScoresOfParticipantScoreTable = [cs1, cs2, cs3];
-        fixture.detectChanges();
-        expect(errorSpy).toHaveBeenCalledTimes(3);
-    });
-
-    it('should report an error when wrong score calculation', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
-        const cs1 = deepClone(examScoreStudent1);
-        cs1.scoreAchieved = 99;
-        const cs2 = deepClone(examScoreStudent2);
-        cs2.scoreAchieved = 99;
-        const cs3 = deepClone(examScoreStudent3);
-        cs3.scoreAchieved = 99;
-        const errorSpy = vi.spyOn(comp, 'reportScoreCalculationError');
-        examScoresOfParticipantScoreTable = [cs1, cs2, cs3];
-        fixture.detectChanges();
-        expect(errorSpy).toHaveBeenCalledTimes(3);
-    });
-
-    it('should locate a discrepancy by the id of the student and report neither the login nor the scores', () => {
-        vi.spyOn(examService, 'getExamScores').mockReturnValue(of(new HttpResponse({ body: examScoreDTO })));
-        const wrongStudent1 = deepClone(examScoreStudent1);
-        wrongStudent1.pointsAchieved = 99;
-        wrongStudent1.scoreAchieved = 99;
-        const errorSpy = vi.spyOn(comp, 'reportScoreCalculationError');
-
-        examScoresOfParticipantScoreTable = [wrongStudent1, examScoreStudent2];
-        fixture.detectChanges();
-
-        const messages = errorSpy.mock.calls.map(([message]) => message);
-        // the points and the score of student 1 differ, and student 3 is missing
-        expect(messages).toEqual([
-            'Different exam points of the student with the ID 1 in the new calculation',
-            'Different exam score of the student with the ID 1 in the new calculation',
-            'Exam scores of the student with the ID 3 are not included in the new calculation',
-        ]);
-        for (const message of messages) {
-            expect(message).not.toMatch(/user[123]/);
-            expect(message).not.toMatch(/Achieved|login/i);
-            expect(message).not.toMatch(/\b(20|50|99|100)\b/);
-        }
+        TestBed.inject(HttpTestingController).expectNone((request) => request.url.endsWith('/exam-scores'));
+        expect(getGrades).toHaveBeenCalledExactlyOnceWith(123, 1);
+        expect(comp.studentResults()).toEqual(examScoreDTO.studentResults);
+        expect(comp.isLoading()).toBe(false);
     });
 
     it('should make duplicated titles unique', () => {
