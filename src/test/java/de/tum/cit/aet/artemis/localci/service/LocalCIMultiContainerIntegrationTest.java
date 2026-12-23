@@ -241,13 +241,13 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
         // Two student submissions, each built and merged, before any policy exists.
         ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        localVCPushProcessingService.processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty());
+        localVCPushProcessingService.processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty(), null);
         ProgrammingSubmission firstSubmission = awaitFinalizedResult(participation.getId(), 120);
 
         String secondCommit = localVCLocalCITestService.commitFile(studentAssignmentRepository.workingCopyPath(), studentAssignmentRepository.workingCopy(), "second-push.txt");
         studentAssignmentRepository.workingCopy().push().call();
         stubLockTestResults();
-        localVCPushProcessingService.processNewPush(secondCommit, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty());
+        localVCPushProcessingService.processNewPush(secondCommit, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty(), null);
         ProgrammingSubmission secondSubmission = awaitFinalizedResultAfter(participation.getId(), firstSubmission.getLatestResult().getId(), 120);
 
         LockRepositoryPolicy lockRepositoryPolicy = new LockRepositoryPolicy();
@@ -323,9 +323,11 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         localVCLocalCITestService.commitFile(templateRepository.workingCopyPath(), templateRepository.workingCopy());
         templateRepository.workingCopy().push().call();
 
-        testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.SANDBOX, "main", null, testsCommitHash));
+        // Sandbox recovery builds the current head even when a later commit advanced the branch.
+        String sandboxCommit = "a".repeat(40);
+        Long pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.SANDBOX, "main", null, sandboxCommit));
         localVCPushProcessingService.processNewPush(testsCommitHash, testsRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), pushId);
 
         awaitFinalizedResult(solutionParticipation.getId(), 120);
         awaitFinishedBuildJobs(templateParticipation.getId(), 2, 120);
@@ -337,7 +339,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
         var history = testPushService.history(programmingExercise.getId(), null, 20);
         assertThat(history.entries()).singleElement().satisfies(push -> {
-            assertThat(push.newSha()).isEqualTo(testsCommitHash);
+            assertThat(push.newSha()).isEqualTo(sandboxCommit);
             assertThat(push.builds()).extracting(build -> build.target()).containsExactlyInAnyOrder(RepositoryType.SOLUTION, RepositoryType.SOLUTION, RepositoryType.TEMPLATE,
                     RepositoryType.TEMPLATE);
             assertThat(push.builds()).allSatisfy(build -> {
@@ -701,7 +703,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
     private void processNewPush() {
         localVCPushProcessingService.processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), null);
     }
 
     /**

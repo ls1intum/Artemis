@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.artemis.programming.domain.VcsStaffRepositoryAccessLog;
 import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
+import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.service.VcsAccessLogOperations;
@@ -51,6 +53,25 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
 
     @Autowired
     private TestRepositoryPushService testPushService;
+
+    @Autowired
+    private TestRepositoryPushRepository testPushRepository;
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void retentionDetachesOnlyExpiredActorsAndKeepsTheirPushes() {
+        var old = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.HISTORICAL, null, null, "a".repeat(40));
+        var cutoff = ZonedDateTime.now().minusDays(30);
+        ReflectionTestUtils.setField(old, "acceptedAt", cutoff.minusDays(1));
+        testPushService.recordPush(old);
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.GIT, "main", null, "b".repeat(40)));
+
+        testPushRepository.clearActorsBefore(cutoff);
+
+        var changes = testPushService.history(programmingExercise.getId(), null, 20).entries();
+        assertThat(changes).extracting(change -> change.actorLogin()).containsExactly(instructor1Login, null);
+        assertThat(changes.getLast().id()).isEqualTo(old.getId());
+    }
 
     private String historyUrl() {
         return "/api/programming/programming-exercises/" + programmingExercise.getId() + "/test-repository-pushes";

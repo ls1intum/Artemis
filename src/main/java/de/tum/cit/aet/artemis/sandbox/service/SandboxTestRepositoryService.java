@@ -24,6 +24,7 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -233,17 +234,15 @@ public class SandboxTestRepositoryService {
             pendingProcessing().put(pendingProcessingKey(exercise, commitHash), commitHash);
         }
         boolean atHead = pushWithLease(exercise, repository, commitHash, branch, checkedOutHead);
-        // A retry can resume at a different head. The accepted push and actor are known here, before processing.
-        testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.SANDBOX, branch, checkedOutHead, commitHash));
-        if (!atHead) {
-            // Someone pushed on top of the change before its push was confirmed. That push is processed on its own, at the newer head; processing this commit
-            // now would build an older state of the tests, e.g. without test cases the newer commit added. The pending entry stays, so a retry resumes the
-            // processing at the head if the processing of that push fails as well.
-            return;
-        }
         DistributedLock lease = processingLease(exercise);
         lease.lock();
         try {
+            // Serialize the history write with recovery under the existing processing lease.
+            Long pushId = testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.SANDBOX, branch, checkedOutHead, commitHash));
+            if (!atHead) {
+                // A newer push is processed separately. A retry can resume it at the newer head.
+                return;
+            }
             // Someone may have pushed on top of the change before this call got the lease; that push is processed on its own, at the newer head, and a retry
             // resumes the processing if that fails. The pending entry stays for that case.
             if (!commitHash.equals(serverHead(exercise, branch).orElse(commitHash))) {
@@ -255,7 +254,7 @@ public class SandboxTestRepositoryService {
                 pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
                 return;
             }
-            processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
+            processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user, pushId);
         }
         finally {
             lease.unlock();
@@ -273,7 +272,10 @@ public class SandboxTestRepositoryService {
             ObjectId serverHead = serverRepository.resolve(Constants.R_HEADS + branch);
             Optional<String> unprocessed = serverHead == null ? Optional.empty() : unprocessedSandboxCommit(exercise, serverRepository, serverHead.name());
             if (serverHead != null && unprocessed.isPresent()) {
-                processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, serverHead.name(), user);
+                // Git can accept a change before its history write fails. The sandbox lookup preserves an existing author.
+                // The retrying user and a newer branch tip are not evidence of who pushed the original sandbox commit.
+                Long pushId = testPushService.recordPush(new TestRepositoryPush(exercise, null, TestRepositoryPush.Origin.SANDBOX, branch, null, unprocessed.get()));
+                processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, serverHead.name(), user, pushId);
                 // The processing of the head built the unprocessed sandbox commit, too.
                 completeProcessing(exercise, unprocessed.get());
             }
@@ -351,10 +353,11 @@ public class SandboxTestRepositoryService {
      * marks the existing results as outdated and triggers the template and solution builds, which now run with the changed sandbox. It needs the server-side
      * repository, because it derives the exercise and the repository type from its location.
      */
-    private void processPushToTestRepository(ProgrammingExercise exercise, LocalVCRepositoryUri testRepositoryUri, String branch, String commitHash, User user) {
+    private void processPushToTestRepository(ProgrammingExercise exercise, LocalVCRepositoryUri testRepositoryUri, String branch, String commitHash, User user,
+            @Nullable Long pushId) {
         localVCPushProcessingService.ifPresent(pushProcessingService -> {
             try (Repository serverRepository = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
-                pushProcessingService.processNewPush(commitHash, serverRepository, user, Optional.empty(), Optional.empty());
+                pushProcessingService.processNewPush(commitHash, serverRepository, user, Optional.empty(), Optional.empty(), pushId);
                 if (distributedDataAccessService.isPresent() && !buildsAdmitted(exercise, commitHash)) {
                     // LocalCI skips a build whose commits are not available yet, e.g. the head of the solution repository, without an error. The builds
                     // were not started then, so the change must not count as processed; a retry starts them.

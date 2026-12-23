@@ -2,15 +2,18 @@ package de.tum.cit.aet.artemis.programming.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
@@ -20,6 +23,15 @@ import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO;
 @Lazy
 @Repository
 public interface TestRepositoryPushRepository extends ArtemisJpaRepository<TestRepositoryPush, Long> {
+
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE TestRepositoryPush p
+            SET p.actor = NULL
+            WHERE p.actor IS NOT NULL AND p.acceptedAt < :cutoff
+            """)
+    void clearActorsBefore(@Param("cutoff") ZonedDateTime cutoff);
 
     @Query("""
             SELECT p.id

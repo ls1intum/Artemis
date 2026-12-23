@@ -50,7 +50,6 @@ class TestRepositoryPushServiceTest {
         var push = new TestRepositoryPush(new ProgrammingExercise(), null, TestRepositoryPush.Origin.EDITOR, "main", null, SHA);
         var job = mock(BuildJob.class);
         var failure = new DataAccessResourceFailureException("history unavailable");
-        when(pushes.findSandboxPush(2L, SHA)).thenThrow(failure);
         when(pushes.save(push)).thenThrow(failure);
         when(pushes.getReferenceById(7L)).thenReturn(push);
         when(builds.save(any())).thenThrow(failure);
@@ -58,7 +57,6 @@ class TestRepositoryPushServiceTest {
         doThrow(failure).when(builds).setDispatch(1L, Dispatch.SUBMITTED);
         when(builds.findContext(2L, "job")).thenThrow(failure);
 
-        assertThat(history.sandboxPush(2L, SHA)).isNull();
         assertThat(history.recordPush(push)).isNull();
         assertThat(history.request(new TestPushBuildContext(7, 3L), RepositoryType.SOLUTION, 0, SHA)).isNull();
         assertThatCode(() -> history.link(1L, job)).doesNotThrowAnyException();

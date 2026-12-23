@@ -134,7 +134,7 @@ class LocalVCPushProcessingServiceTest {
         when(exerciseVersionService.isRepositoryTypeVersionable(RepositoryType.TESTS)).thenReturn(true);
         when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), "commit-hash")).thenReturn(submission);
 
-        pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solutionParticipation));
+        pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solutionParticipation), null);
 
         InOrder inOrder = inOrder(exerciseVersionService, programmingSubmissionService);
         if (coordinated && !examExercise) {
@@ -158,10 +158,9 @@ class LocalVCPushProcessingServiceTest {
         // An earlier processing of the commit saved this submission and failed before the build was triggered.
         ProgrammingSubmission unbuilt = new ProgrammingSubmission();
         unbuilt.setId(8L);
-        when(testPushService.sandboxPush(testExercise.getId(), "commit-hash")).thenReturn(42L);
         when(programmingSubmissionService.findTestSubmissionWithoutResult(7L, "commit-hash")).thenReturn(Optional.of(unbuilt));
 
-        pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solutionParticipation));
+        pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solutionParticipation), 42L);
 
         verify(programmingSubmissionService, never()).createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), "commit-hash");
         verify(programmingSubmissionMessagingService).notifyUserAboutSubmission(unbuilt, testExercise.getId());
@@ -181,7 +180,7 @@ class LocalVCPushProcessingServiceTest {
         when(programmingExerciseParticipationService.retrieveSolutionParticipation(testExercise)).thenReturn(solution);
         when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), null)).thenReturn(new ProgrammingSubmission());
 
-        pushProcessingService.processNewPush("auxiliary-commit", repository, testUser, Optional.of(testExercise), Optional.empty());
+        pushProcessingService.processNewPush("auxiliary-commit", repository, testUser, Optional.of(testExercise), Optional.empty(), null);
 
         verifyNoInteractions(resultRepository, testPushService);
         verify(ciTriggerService).triggerBuild(solution, null, RepositoryType.AUXILIARY);
@@ -194,12 +193,12 @@ class LocalVCPushProcessingServiceTest {
         String projectKey = testExercise.getProjectKey();
         when(repository.getDirectory()).thenReturn(Path.of("/tmp/test-repos", projectKey, projectKey.toLowerCase(java.util.Locale.ROOT) + "-tests.git").toFile());
         when(repository.getBranch()).thenThrow(new IOException("Cannot read HEAD"));
-        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), "commit-hash")).thenReturn(new ProgrammingSubmission());
+        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), null)).thenReturn(new ProgrammingSubmission());
 
-        pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solution));
+        pushProcessingService.processNewPush(null, repository, testUser, Optional.of(testExercise), Optional.of(solution), Optional.empty(), "commit-hash");
 
         verifyNoInteractions(testPushService);
-        verify(ciTriggerService).triggerBuild(solution, "commit-hash", RepositoryType.TESTS);
+        verify(ciTriggerService).triggerBuild(solution, null, RepositoryType.TESTS);
     }
 
     @Test

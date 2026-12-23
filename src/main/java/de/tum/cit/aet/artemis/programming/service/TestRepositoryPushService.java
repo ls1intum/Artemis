@@ -86,24 +86,6 @@ public class TestRepositoryPushService {
     }
 
     /**
-     * A sandbox retry can process a different author's newer head. Only link commits the sandbox actually pushed.
-     *
-     * @param exerciseId exercise being activated
-     * @param hash       revision being processed
-     * @return the original sandbox push id, or null if the revision has no such record
-     */
-    @Nullable
-    public Long sandboxPush(long exerciseId, String hash) {
-        try {
-            return pushes.findSandboxPush(exerciseId, hash).orElse(null);
-        }
-        catch (RuntimeException ex) {
-            log.warn("Could not look up the sandbox change for exercise {}", exerciseId, ex);
-            return null;
-        }
-    }
-
-    /**
      * Record one accepted update before trying to start its solution build.
      *
      * @param push accepted tests repository update

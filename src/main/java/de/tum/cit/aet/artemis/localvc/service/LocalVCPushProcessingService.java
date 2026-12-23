@@ -156,13 +156,13 @@ public class LocalVCPushProcessingService {
      * @param user                the user who pushed the commit, used for logging and access control.
      * @param cachedExercise      the exercise which is potentially already loaded
      * @param cachedParticipation the participation which is potentially already loaded
+     * @param sandboxPushId       the original sandbox change, even if a retry builds a newer head
      * @throws ContinuousIntegrationException if something goes wrong with the CI configuration.
      * @throws VersionControlException        if the commit belongs to the wrong branch (i.e. not the default branch of the participation).
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
-            Optional<ProgrammingExerciseParticipation> cachedParticipation) {
-        // A git push knows the id it pushed, so it is also the commit that triggered this call. Its access log entry is completed by the hook that received the push.
-        processNewPush(commitHash, repository, user, cachedExercise, cachedParticipation, Optional.empty(), commitHash);
+            Optional<ProgrammingExerciseParticipation> cachedParticipation, @Nullable Long sandboxPushId) {
+        processNewPush(new PushRevision(commitHash, commitHash, null, sandboxPushId), repository, user, cachedExercise, cachedParticipation, Optional.empty());
     }
 
     /**
@@ -177,7 +177,7 @@ public class LocalVCPushProcessingService {
     public void processAcceptedPush(ReceiveCommand command, Repository repository, User user, Optional<ProgrammingExercise> exercise,
             Optional<ProgrammingExerciseParticipation> participation) {
         String commit = command.getNewId().name();
-        processNewPush(new PushRevision(commit, commit, command), repository, user, exercise, participation, Optional.empty());
+        processNewPush(new PushRevision(commit, commit, command, null), repository, user, exercise, participation, Optional.empty());
     }
 
     /**
@@ -197,11 +197,11 @@ public class LocalVCPushProcessingService {
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
             Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash) {
-        processNewPush(new PushRevision(commitHash, triggeringCommitHash, null), repository, user, cachedExercise, cachedParticipation, vcsAccessLog);
+        processNewPush(new PushRevision(commitHash, triggeringCommitHash, null, null), repository, user, cachedExercise, cachedParticipation, vcsAccessLog);
     }
 
     // The editor creates a specific commit but asks to build the latest revision. Only a Git push supplies both branch tips.
-    private record PushRevision(@Nullable String buildHash, @Nullable String createdHash, @Nullable ReceiveCommand command) {
+    private record PushRevision(@Nullable String buildHash, @Nullable String createdHash, @Nullable ReceiveCommand command, @Nullable Long sandboxPushId) {
     }
 
     private void processNewPush(PushRevision revision, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
@@ -325,6 +325,9 @@ public class LocalVCPushProcessingService {
     }
 
     private @Nullable Long recordTestsChange(ProgrammingExercise exercise, Repository repository, User user, PushRevision revision) {
+        if (revision.command() == null && revision.buildHash() != null) {
+            return revision.sandboxPushId();
+        }
         try {
             String branch = repository.getBranch();
             String hash = revision.createdHash();
@@ -335,8 +338,7 @@ public class LocalVCPushProcessingService {
             if (command != null) {
                 return testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.GIT, branch, command.getOldId().name(), hash));
             }
-            return revision.buildHash() == null ? testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, branch, hash)
-                    : testPushService.sandboxPush(exercise.getId(), hash);
+            return testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, branch, hash);
         }
         catch (IOException ex) {
             log.warn("Could not read the branch of the tests repository of exercise {}", exercise.getId(), ex);

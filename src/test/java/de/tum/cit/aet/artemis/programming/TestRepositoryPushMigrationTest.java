@@ -71,6 +71,17 @@ class TestRepositoryPushMigrationTest {
                 assertThat(count(sql, "test_repository_push_build WHERE job_id IN (1, 2, 3, 6)")).isEqualTo(4);
                 assertThat(count(sql, "test_repository_push_build WHERE submission_id = 4")).isEqualTo(2);
                 assertThat(count(sql, "result WHERE checked_out_tests_commit_hash IS NOT NULL")).isZero();
+                // Roll back just the backfill with a live editor push and a live Git push already linked to their jobs.
+                sql.execute("UPDATE test_repository_push SET origin = 'EDITOR' WHERE origin = 'INFERRED'");
+                sql.execute("UPDATE test_repository_push SET origin = 'GIT' WHERE exercise_id = 1 AND new_sha = repeat('a',40)");
+                connection.commit();
+                liquibase.rollback(1, new Contexts(), new LabelExpression());
+                assertThat(count(sql, "test_repository_push")).isEqualTo(2);
+                liquibase.update(new Contexts(), new LabelExpression());
+                assertThat(count(sql, "test_repository_push")).isEqualTo(4);
+                assertThat(count(sql, "test_repository_push_build")).isEqualTo(4);
+                assertThat(count(sql, "test_repository_push WHERE origin = 'HISTORICAL' AND new_sha = repeat('b',40)")).isEqualTo(2);
+
                 sql.execute("DELETE FROM jhi_user");
                 sql.execute("DELETE FROM build_job");
                 sql.execute("DELETE FROM submission");

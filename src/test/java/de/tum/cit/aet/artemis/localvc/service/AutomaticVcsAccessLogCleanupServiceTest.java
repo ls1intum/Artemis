@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 
@@ -25,7 +26,8 @@ class AutomaticVcsAccessLogCleanupServiceTest {
     void deletesTheOutdatedEntriesOfBothLogsAndKeepsTheCutOffTheSame() {
         var participationLog = mock(VcsAccessLogRepository.class);
         var staffRepositoryLog = mock(VcsStaffRepositoryAccessLogRepository.class);
-        var service = new AutomaticVcsAccessLogCleanupService(participationLog, staffRepositoryLog);
+        var pushes = mock(TestRepositoryPushRepository.class);
+        var service = new AutomaticVcsAccessLogCleanupService(participationLog, staffRepositoryLog, pushes);
         ReflectionTestUtils.setField(service, "vcsAccessLogRetentionPeriod", 30);
         when(participationLog.findAllIdsBeforeDate(any())).thenReturn(Set.of(1L, 2L));
         when(staffRepositoryLog.findAllIdsBeforeDate(any())).thenReturn(Set.of(7L));
@@ -38,6 +40,7 @@ class AutomaticVcsAccessLogCleanupServiceTest {
         var staffRepositoryCutOff = ArgumentCaptor.forClass(ZonedDateTime.class);
         verify(participationLog).findAllIdsBeforeDate(participationCutOff.capture());
         verify(staffRepositoryLog).findAllIdsBeforeDate(staffRepositoryCutOff.capture());
+        verify(pushes).clearActorsBefore(participationCutOff.getValue());
         assertThat(staffRepositoryCutOff.getValue()).isEqualTo(participationCutOff.getValue());
         assertThat(participationCutOff.getValue()).isBefore(ZonedDateTime.now().minusDays(29)).isAfter(ZonedDateTime.now().minusDays(31));
     }
