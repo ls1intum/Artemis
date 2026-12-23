@@ -207,11 +207,10 @@ class GenerationPersistenceServiceTest {
 
     /** Builds the service with a shrunken test-case sync wait, so the build-completion wait runs without sleeping. */
     private GenerationPersistenceService newService(Duration testCaseSyncTimeout) throws Exception {
-        GenerationPersistenceService mockedGitBoundary = Mockito
-                .spy(new GenerationPersistenceService("main", gitService, repositoryService, participationService, continuousIntegrationTriggerService, testPushService,
-                        programmingSubmissionService, exerciseVersionService, testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService,
-                        programmingExerciseCreationScheduleService, new ProblemStatementMetadataUpdateService(programmingExerciseRepository, programmingExerciseTaskService),
-                        tempFileUtilService, testCaseSyncTimeout, Duration.ofMillis(5), buildConfigRepository, liveSaves));
+        GenerationPersistenceService mockedGitBoundary = Mockito.spy(new GenerationPersistenceService(buildConfigRepository, "main", testCaseSyncTimeout, Duration.ofMillis(5),
+                gitService, repositoryService, participationService, continuousIntegrationTriggerService, testPushService, programmingSubmissionService, exerciseVersionService,
+                testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService, programmingExerciseCreationScheduleService,
+                new ProblemStatementMetadataUpdateService(programmingExerciseRepository, programmingExerciseTaskService), tempFileUtilService, liveSaves));
         org.mockito.Mockito.doNothing().when(mockedGitBoundary).verifyGitIndexMatchesWorkingTree(any());
         return mockedGitBoundary;
     }

@@ -1,12 +1,16 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -25,6 +29,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
@@ -55,8 +61,9 @@ class LocalVCPushProcessingServiceTest {
     @Mock
     private AuxiliaryRepositoryService auxiliaryRepositoryService;
 
-    @Mock
-    private ContinuousIntegrationTriggerService ciTriggerService;
+    private final ContinuousIntegrationTriggerService ciTriggerService = mock(ContinuousIntegrationTriggerService.class);
+
+    private final ResultTestRepository resultRepository = mock(ResultTestRepository.class);
 
     @Mock
     private TestRepositoryPushService testPushService;
@@ -67,8 +74,9 @@ class LocalVCPushProcessingServiceTest {
     @Mock
     private ProgrammingSubmissionMessagingService programmingSubmissionMessagingService;
 
-    @Mock
-    private ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService;
+    @Spy
+    private ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService = new ProgrammingExerciseTestCaseChangedService(null, resultRepository, null,
+            Optional.of(ciTriggerService));
 
     @Mock
     private ExerciseVersionService exerciseVersionService;
@@ -157,7 +165,41 @@ class LocalVCPushProcessingServiceTest {
 
         verify(programmingSubmissionService, never()).createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), "commit-hash");
         verify(programmingSubmissionMessagingService).notifyUserAboutSubmission(unbuilt, testExercise.getId());
+        verify(resultRepository).existsByExerciseId(testExercise.getId());
         verify(ciTriggerService).triggerTestBuild(solutionParticipation, "commit-hash", new TestPushBuildContext(42L, 8L), false);
+    }
+
+    @Test
+    void auxiliaryPushBuildsTheSolutionWithoutInvalidatingStudentResults() {
+        var solution = new SolutionProgrammingExerciseParticipation();
+        Repository repository = mock(Repository.class);
+        String projectKey = testExercise.getProjectKey();
+        when(repository.getDirectory()).thenReturn(Path.of("/tmp/test-repos", projectKey, projectKey.toLowerCase(java.util.Locale.ROOT) + "-customrepo.git").toFile());
+        when(programmingExerciseParticipationService.fetchParticipationWithSubmissionsByRepository(eq("customrepo"), anyString(), eq(testExercise)))
+                .thenThrow(new EntityNotFoundException());
+        when(auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise("customrepo", testExercise.getId())).thenReturn(true);
+        when(programmingExerciseParticipationService.retrieveSolutionParticipation(testExercise)).thenReturn(solution);
+        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), null)).thenReturn(new ProgrammingSubmission());
+
+        pushProcessingService.processNewPush("auxiliary-commit", repository, testUser, Optional.of(testExercise), Optional.empty());
+
+        verifyNoInteractions(resultRepository, testPushService);
+        verify(ciTriggerService).triggerBuild(solution, null, RepositoryType.AUXILIARY);
+    }
+
+    @Test
+    void unreadableTestsBranchDoesNotPreventTheExistingBuild() throws IOException {
+        var solution = new SolutionProgrammingExerciseParticipation();
+        Repository repository = mock(Repository.class);
+        String projectKey = testExercise.getProjectKey();
+        when(repository.getDirectory()).thenReturn(Path.of("/tmp/test-repos", projectKey, projectKey.toLowerCase(java.util.Locale.ROOT) + "-tests.git").toFile());
+        when(repository.getBranch()).thenThrow(new IOException("Cannot read HEAD"));
+        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(testExercise.getId(), "commit-hash")).thenReturn(new ProgrammingSubmission());
+
+        pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solution));
+
+        verifyNoInteractions(testPushService);
+        verify(ciTriggerService).triggerBuild(solution, "commit-hash", RepositoryType.TESTS);
     }
 
     @Test

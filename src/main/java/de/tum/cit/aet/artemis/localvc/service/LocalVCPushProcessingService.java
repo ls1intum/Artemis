@@ -26,7 +26,6 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
-import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.domain.Commit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -66,8 +65,6 @@ public class LocalVCPushProcessingService {
 
     private final AuxiliaryRepositoryService auxiliaryRepositoryService;
 
-    private final ContinuousIntegrationTriggerService ciTriggerService;
-
     private final ProgrammingSubmissionService programmingSubmissionService;
 
     private final ProgrammingSubmissionMessagingService programmingSubmissionMessagingService;
@@ -91,10 +88,9 @@ public class LocalVCPushProcessingService {
      * @param programmingExerciseRepository             reads the exercise of a pushed repository
      * @param programmingExerciseParticipationService   finds the participation of a pushed repository
      * @param auxiliaryRepositoryService                tells auxiliary repositories from student repositories
-     * @param ciTriggerService                          triggers the build of a push
      * @param programmingSubmissionService              creates the submission of a push
      * @param programmingSubmissionMessagingService     tells the clients about a new submission
-     * @param programmingExerciseTestCaseChangedService flags that the test cases changed
+     * @param programmingExerciseTestCaseChangedService flags changed tests and triggers the solution build
      * @param exerciseVersionService                    creates the version of a changed exercise
      * @param hyperionMutationApi                       coordinates changes of an exercise with Hyperion, absent when Hyperion is not part of the installation
      * @param vcsAccessLogService                       completes the access log of a push, absent on an installation without LocalVC
@@ -103,14 +99,13 @@ public class LocalVCPushProcessingService {
      */
     public LocalVCPushProcessingService(ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, AuxiliaryRepositoryService auxiliaryRepositoryService,
-            ContinuousIntegrationTriggerService ciTriggerService, ProgrammingSubmissionService programmingSubmissionService,
-            ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService,
-            ExerciseVersionService exerciseVersionService, Optional<HyperionExerciseMutationApi> hyperionMutationApi, Optional<VcsAccessLogService> vcsAccessLogService,
-            TestRepositoryPushService testPushService, LocalVCRepositoryResolverService repositoryResolver) {
+            ProgrammingSubmissionService programmingSubmissionService, ProgrammingSubmissionMessagingService programmingSubmissionMessagingService,
+            ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService, ExerciseVersionService exerciseVersionService,
+            Optional<HyperionExerciseMutationApi> hyperionMutationApi, Optional<VcsAccessLogService> vcsAccessLogService, TestRepositoryPushService testPushService,
+            LocalVCRepositoryResolverService repositoryResolver) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.auxiliaryRepositoryService = auxiliaryRepositoryService;
-        this.ciTriggerService = ciTriggerService;
         this.programmingSubmissionService = programmingSubmissionService;
         this.programmingSubmissionMessagingService = programmingSubmissionMessagingService;
         this.programmingExerciseTestCaseChangedService = programmingExerciseTestCaseChangedService;
@@ -410,24 +405,8 @@ public class LocalVCPushProcessingService {
 
         programmingSubmissionMessagingService.notifyUserAboutSubmission(submission, exercise.getId());
 
-        if (repositoryType.equals(RepositoryType.TESTS)) {
-            try {
-                // Set a flag to inform the instructor that the student results are now outdated.
-                programmingExerciseTestCaseChangedService.setTestCasesChanged(exercise.getId(), true);
-            }
-            catch (EntityNotFoundException e) {
-                throw new VersionControlException("Could not set test cases changed flag", e);
-            }
-        }
-
-        // Trigger the build for the solution repository.
-        // The template repository will be built, once the result for the solution repository is available. See LocalCIResultProcessingService.
-        if (pushId != null) {
-            ciTriggerService.triggerTestBuild(solutionParticipation, commitHash, new TestPushBuildContext(pushId, submission.getId()), false);
-        }
-        else {
-            ciTriggerService.triggerBuild(solutionParticipation, commitHash, repositoryType);
-        }
+        var context = pushId == null ? null : new TestPushBuildContext(pushId, submission.getId());
+        programmingExerciseTestCaseChangedService.triggerSolutionBuildAfterPush(exercise.getId(), solutionParticipation, repositoryType, commitHash, context);
     }
 
     /**

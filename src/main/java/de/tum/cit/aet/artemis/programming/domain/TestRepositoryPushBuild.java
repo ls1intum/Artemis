@@ -61,7 +61,7 @@ public class TestRepositoryPushBuild extends DomainObject {
     @Column(name = "requested_at", nullable = false)
     private ZonedDateTime requestedAt;
 
-    protected TestRepositoryPushBuild() {
+    public TestRepositoryPushBuild() {
         // Hibernate
     }
 

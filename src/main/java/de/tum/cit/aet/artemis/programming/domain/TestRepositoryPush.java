@@ -64,7 +64,7 @@ public class TestRepositoryPush extends DomainObject {
         return exercise;
     }
 
-    protected TestRepositoryPush() {
+    public TestRepositoryPush() {
         // Hibernate
     }
 

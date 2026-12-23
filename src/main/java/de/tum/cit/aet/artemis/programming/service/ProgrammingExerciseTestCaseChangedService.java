@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -13,7 +14,11 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
+import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 
 @Service
@@ -38,6 +43,37 @@ public class ProgrammingExerciseTestCaseChangedService {
         this.resultRepository = resultRepository;
         this.programmingTestCaseChangedUserNotificationService = programmingTestCaseChangedUserNotificationService;
         this.continuousIntegrationTriggerService = continuousIntegrationTriggerService;
+    }
+
+    /**
+     * Rebuild the solution after a tests or auxiliary change. Only tests updates mark student results as outdated.
+     * LocalCI schedules the template once the solution result arrives.
+     *
+     * @param exerciseId            exercise receiving the push
+     * @param solutionParticipation solution to build
+     * @param repositoryType        repository that changed
+     * @param commitHash            tests revision, or null for the latest
+     * @param context               recorded tests push and submission, if available
+     */
+    public void triggerSolutionBuildAfterPush(long exerciseId, SolutionProgrammingExerciseParticipation solutionParticipation, RepositoryType repositoryType,
+            @Nullable String commitHash, @Nullable TestPushBuildContext context) {
+        if (repositoryType == RepositoryType.TESTS) {
+            try {
+                // Set a flag to inform the instructor that the student results are now outdated.
+                setTestCasesChanged(exerciseId, true);
+            }
+            catch (EntityNotFoundException e) {
+                throw new VersionControlException("Could not set test cases changed flag", e);
+            }
+        }
+
+        var ciTriggerService = continuousIntegrationTriggerService.orElseThrow();
+        if (context != null) {
+            ciTriggerService.triggerTestBuild(solutionParticipation, commitHash, context, false);
+        }
+        else {
+            ciTriggerService.triggerBuild(solutionParticipation, commitHash, repositoryType);
+        }
     }
 
     /**

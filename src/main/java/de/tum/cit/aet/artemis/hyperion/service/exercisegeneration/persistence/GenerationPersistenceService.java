@@ -27,7 +27,6 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectInserter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -56,7 +55,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
-import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -120,7 +118,6 @@ public class GenerationPersistenceService {
 
     private final Duration testCaseSyncPoll;
 
-    @Autowired
     public GenerationPersistenceService(ProgrammingExerciseBuildConfigRepository buildConfigRepository,
             @Value("${artemis.version-control.default-branch:main}") String defaultBranch,
             @Value("${artemis.hyperion.generation.test-case-sync-timeout:PT10M}") Duration testCaseSyncTimeout,
@@ -130,20 +127,6 @@ public class GenerationPersistenceService {
             ProgrammingExerciseTestCaseRepository testCaseRepository, ResultRepository resultRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseTaskService programmingExerciseTaskService, ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService,
             ProblemStatementMetadataUpdateService problemStatementMetadataUpdateService, TempFileUtilService tempFileUtilService, GenerationLiveSaveService liveSaves) {
-        this(defaultBranch, gitService, repositoryService, participationService, continuousIntegrationTriggerService, testPushService, programmingSubmissionService,
-                exerciseVersionService, testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService,
-                programmingExerciseCreationScheduleService, problemStatementMetadataUpdateService, tempFileUtilService, testCaseSyncTimeout, testCaseSyncPoll,
-                buildConfigRepository, liveSaves);
-    }
-
-    // Package-private so tests can shrink the sync wait instead of sleeping for seconds.
-    GenerationPersistenceService(String defaultBranch, GitService gitService, RepositoryService repositoryService, ProgrammingExerciseParticipationService participationService,
-            ContinuousIntegrationTriggerService continuousIntegrationTriggerService, TestRepositoryPushService testPushService,
-            ProgrammingSubmissionService programmingSubmissionService, ExerciseVersionService exerciseVersionService, ProgrammingExerciseTestCaseRepository testCaseRepository,
-            ResultRepository resultRepository, ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService, ProblemStatementMetadataUpdateService problemStatementMetadataUpdateService,
-            TempFileUtilService tempFileUtilService, Duration testCaseSyncTimeout, Duration testCaseSyncPoll, ProgrammingExerciseBuildConfigRepository buildConfigRepository,
-            GenerationLiveSaveService liveSaves) {
         this.liveSaves = liveSaves;
         this.defaultBranch = defaultBranch;
         this.buildConfigRepository = buildConfigRepository;
@@ -259,7 +242,6 @@ public class GenerationPersistenceService {
         Map<RepositoryType, String> prePersistHashes = new EnumMap<>(RepositoryType.class);
         Map<RepositoryType, String> postPersistHashes = new EnumMap<>(RepositoryType.class);
         List<RepositoryType> committed = new ArrayList<>();
-        String testsCommitHash = null;
         TestsBuildSignal testsBuildSignal = null;
         String producedProblemStatement = outcome.producedProblemStatement();
         String targetTitle = exercise.getTitle();
@@ -286,7 +268,6 @@ public class GenerationPersistenceService {
                 if (commitHash != null) {
                     committed.add(repositoryType);
                     if (repositoryType == RepositoryType.TESTS) {
-                        testsCommitHash = commitHash;
                         Long pushId = testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, repositoryBranch,
                                 prePersistHashes.get(RepositoryType.TESTS), commitHash));
                         testsBuildSignal = testsBuildSignal.withPush(commitHash, pushId);
@@ -349,7 +330,7 @@ public class GenerationPersistenceService {
         GenerationGrading.Snapshot savedGrading;
         try {
             // Internal LocalVC pushes bypass the HTTP/SSH post-receive hook, so the canonical tests build must be triggered explicitly before waiting for test-case sync.
-            savedExerciseVersionId = syncTestCasesAndRecordVersion(exercise, user, testsCommitHash != null ? testsBuildSignal : null, true, finalizationGuard,
+            savedExerciseVersionId = syncTestCasesAndRecordVersion(exercise, user, committed.contains(RepositoryType.TESTS) ? testsBuildSignal : null, true, finalizationGuard,
                     persistedRepositoryHeads, () -> gradingService.apply(current, outcome.testPlanJson(), beforeFirstDurableMutation));
             savedGrading = gradingService.capture(exercise.getId());
         }
@@ -386,21 +367,20 @@ public class GenerationPersistenceService {
             Map<RepositoryType, String> prePersistHashes, Map<RepositoryType, String> postPersistHashes) {
         boolean testsCommitted = committed.contains(RepositoryType.TESTS);
         TestsBuildSignal compensationSignal = null;
-        boolean signalPrepared = true;
         if (testsCommitted) {
             try {
                 compensationSignal = prepareTestsBuildSignal(exercise, prePersistHashes.get(RepositoryType.TESTS));
             }
             catch (RuntimeException e) {
-                signalPrepared = false;
                 log.error("Could not capture the baseline test-build signal before compensating exercise {}; grading must be reviewed manually", exercise.getId(), e);
             }
         }
         var compensation = compensate(exercise, user, repositoryBranch, committed, prePersistHashes, postPersistHashes);
-        if (compensationSignal != null) {
-            compensationSignal = compensationSignal.withPush(compensationSignal.testsCommitHash(), compensation.testsPushId());
+        if (!compensation.fullyReverted() || !testsCommitted) {
+            return compensation.fullyReverted();
         }
-        return compensation.fullyReverted() && (!testsCommitted || (signalPrepared && resyncBaselineTestsAfterCompensation(exercise, user, compensationSignal)));
+        return compensationSignal != null
+                && resyncBaselineTestsAfterCompensation(exercise, user, compensationSignal.withPush(compensationSignal.testsCommitHash(), compensation.testsPushId()));
     }
 
     private static Map<RepositoryType, String> nonNullCopy(Map<RepositoryType, String> source) {
@@ -953,20 +933,8 @@ public class GenerationPersistenceService {
         };
     }
 
-    record TestsBuildSignal(long solutionParticipationId, String testsCommitHash, Long baselineLatestResultId, String solutionCommitHash, Long pushId) {
-
-        TestsBuildSignal(long solutionParticipationId, String testsCommitHash, Long baselineLatestResultId) {
-            this(solutionParticipationId, testsCommitHash, baselineLatestResultId, null, null);
-        }
-
-        TestsBuildSignal withPush(String testsCommitHash, Long pushId) {
-            return new TestsBuildSignal(solutionParticipationId, testsCommitHash, baselineLatestResultId, solutionCommitHash, pushId);
-        }
-    }
-
     TestsBuildSignal prepareTestsBuildSignal(ProgrammingExercise exercise, String commitHash) {
-        ProgrammingExerciseParticipation solutionParticipation = participationService.retrieveSolutionParticipation(exercise);
-        long solutionParticipationId = solutionParticipation.getId();
+        long solutionParticipationId = participationService.retrieveSolutionParticipation(exercise).getId();
         Long baselineLatestResultId = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(solutionParticipationId).map(Result::getId).orElse(null);
         return new TestsBuildSignal(solutionParticipationId, commitHash, baselineLatestResultId);
     }
@@ -976,16 +944,15 @@ public class GenerationPersistenceService {
             ProgrammingExerciseParticipation solutionParticipation = participationService.retrieveSolutionParticipation(exercise);
             String solutionCommit = gitService.getLastCommitHash(exercise.getRepositoryURI(RepositoryType.SOLUTION), repositoryBranch(exercise));
             liveSaves.expectTestCaseSynchronization(exercise.getId(), solutionCommit, signal.testsCommitHash());
-            signal = new TestsBuildSignal(signal.solutionParticipationId(), signal.testsCommitHash(), signal.baselineLatestResultId(), solutionCommit, signal.pushId());
             var submission = programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exercise.getId(), signal.testsCommitHash());
-            if (signal.pushId() == null || submission == null) {
+            var context = signal.contextFor(submission);
+            if (context == null) {
                 continuousIntegrationTriggerService.triggerRestrictedBuild(solutionParticipation, signal.testsCommitHash(), RepositoryType.TESTS);
             }
             else {
-                continuousIntegrationTriggerService.triggerTestBuild(solutionParticipation, signal.testsCommitHash(), new TestPushBuildContext(signal.pushId(), submission.getId()),
-                        true);
+                continuousIntegrationTriggerService.triggerTestBuild(solutionParticipation, signal.testsCommitHash(), context, true);
             }
-            return signal;
+            return signal.withSolutionCommit(solutionCommit);
         }
         catch (ContinuousIntegrationException e) {
             throw new IllegalStateException("Failed to trigger the test-case-syncing build for exercise " + exercise.getId() + ": " + e.getMessage(), e);
