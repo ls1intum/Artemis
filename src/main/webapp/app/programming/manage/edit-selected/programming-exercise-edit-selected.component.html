@@ -81,7 +81,8 @@
                             [(buildAndTestStudentSubmissionsAfterDueDate)]="newProgrammingExercise.buildAndTestStudentSubmissionsAfterDueDate"
                             [(assessmentDueDate)]="newProgrammingExercise.assessmentDueDate"
                             [(exampleSolutionPublicationDate)]="newProgrammingExercise.exampleSolutionPublicationDate"
-                            [(assessmentType)]="newProgrammingExercise.assessmentType"
+                            [assessmentType]="newProgrammingExercise.assessmentType"
+                            (assessmentTypeChange)="onAssessmentTypeChange($event)"
                             [(releaseTestsWithExampleSolution)]="newProgrammingExercise.releaseTestsWithExampleSolution"
                         />
                         <jhi-programming-exercise-assessment-options
