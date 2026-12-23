@@ -133,10 +133,15 @@ export class ComplaintsStudentViewComponent implements OnInit {
     loadPotentialComplaint(): void {
         const submissionId = this.submission.id!;
         this.complaintLookup = (this.forStaff() ? this.complaintService.findBySubmissionIdForAssessment(submissionId) : this.complaintService.findBySubmissionId(submissionId))
-            .pipe(filter((complaint) => !!complaint))
-            .subscribe((complaint) => {
+            .pipe(filter((dto) => !!dto))
+            .subscribe((dto) => {
                 // Accepting a complaint creates a new result on the same submission. The complaint stays on the original result.
-                this.complaint.set(this.complaintService.convertComplaintFromServer(complaint, this.result()));
+                const displayed = this.result();
+                this.complaint.set(
+                    dto.result?.id !== undefined && dto.result.id !== displayed?.id
+                        ? this.complaintService.convertComplaintFromServerInList(dto)
+                        : this.complaintService.convertComplaintFromServer(dto, displayed),
+                );
             });
     }
 

@@ -17,7 +17,7 @@ import {
 } from 'app/shared-ui/export/export-constants';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ParticipantScoreApi } from 'app/openapi/api/participant-score-api';
-import type { CourseGradeInformation } from 'app/openapi/model/course-grade-information';
+import type { CourseGradeOverview } from 'app/openapi/model/course-grade-overview';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exercise, ExerciseType, IncludedInOverallScore, exerciseTypes } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
@@ -134,7 +134,7 @@ describe('CourseScoresComponent', () => {
     } as Exercise;
 
     const course = {
-        courseId: 1,
+        id: 1,
         exercises: [
             quizIncludedWith10Points0BonusPoints,
             exerciseWithFutureReleaseDate,
@@ -167,27 +167,25 @@ describe('CourseScoresComponent', () => {
         presentationScore: 100,
     } as StudentParticipation;
 
-    const createGradeScore = (participationId: number, userId: number, exerciseId: number, score: number, presentationScore = 0) => ({
-        participationId,
+    const createGradeScore = (userId: number, exerciseId: number, score: number, presentationScore = 0) => ({
         userId,
         exerciseId,
         score,
         presentationScore,
-        type: 'text' as const,
     });
-    const courseGradeInformation: CourseGradeInformation = {
+    const courseGradeOverview: CourseGradeOverview = {
         gradeScores: [
-            createGradeScore(1, 1, 1, 200, 100),
-            createGradeScore(2, 1, 4, 100, 0),
-            createGradeScore(3, 1, 3, 100, 0),
-            createGradeScore(4, 1, 4, 100, 0),
-            createGradeScore(6, 2, 4, 50, 0),
-            createGradeScore(7, 2, 3, 100, 0),
-            createGradeScore(8, 2, 4, 50, 0),
-            createGradeScore(9, 1, 5, 100, 0),
-            createGradeScore(10, 2, 5, 100, 0),
-            createGradeScore(11, 1, 6, 100, 100),
-            createGradeScore(12, 2, 6, 100, 0),
+            createGradeScore(1, 1, 200, 100),
+            createGradeScore(1, 4, 100, 0),
+            createGradeScore(1, 3, 100, 0),
+            createGradeScore(1, 4, 100, 0),
+            createGradeScore(2, 4, 50, 0),
+            createGradeScore(2, 3, 100, 0),
+            createGradeScore(2, 4, 50, 0),
+            createGradeScore(1, 5, 100, 0),
+            createGradeScore(2, 5, 100, 0),
+            createGradeScore(1, 6, 100, 100),
+            createGradeScore(2, 6, 100, 0),
         ],
 
         students: [
@@ -299,7 +297,7 @@ describe('CourseScoresComponent', () => {
         gradingService = TestBed.inject(GradingService);
         gradingScaleApi = TestBed.inject(GradingScaleApi);
         plagiarismCasesService = TestBed.inject(PlagiarismCasesService);
-        vi.spyOn(participantScoreApi, 'getGradeScoresForCourse').mockReturnValue(of(courseGradeInformation));
+        vi.spyOn(participantScoreApi, 'getGradeOverviewForCourse').mockReturnValue(of(courseGradeOverview));
         profileService = fixture.debugElement.injector.get(ProfileService);
         const profileInfo = { activeModuleFeatures: [MODULE_FEATURE_PLAGIARISM] } as ProfileInfo;
         const getProfileInfoMock = vi.spyOn(profileService, 'getProfileInfo');
@@ -317,16 +315,16 @@ describe('CourseScoresComponent', () => {
         expect(component).not.toBeNull();
     });
 
-    it('should show the students of the grade scores response by their id and name', () => {
-        vi.mocked(participantScoreApi.getGradeScoresForCourse).mockRestore();
-        vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: { ...course, id: 1 } })));
+    it('should show the students of the grade overview response by their id and name', () => {
+        vi.mocked(participantScoreApi.getGradeOverviewForCourse).mockRestore();
+        vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: course })));
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
         fixture.detectChanges();
 
         TestBed.inject(HttpTestingController)
-            .expectOne({ method: 'GET', url: '/api/assessment/courses/1/grade-scores' })
+            .expectOne({ method: 'GET', url: '/api/assessment/courses/1/grade-scores/overview' })
             .flush({
-                gradeScores: [createGradeScore(1, 7, 1, 80)],
+                gradeScores: [createGradeScore(7, 1, 80)],
                 students: [{ id: 7, login: 'ada', firstName: 'Ada', lastName: 'Lovelace', name: 'Ada Lovelace', email: 'ada@example.com' }],
             });
         fixture.detectChanges();
@@ -404,9 +402,35 @@ describe('CourseScoresComponent', () => {
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
         fixture.detectChanges();
 
-        expect(component.gradeScores()).toEqual(courseGradeInformation.gradeScores);
+        expect(component.gradeScores()).toEqual(courseGradeOverview.gradeScores);
         expect(component.maxNumberOfOverallPoints()).toEqual(overallPoints);
         expect(component.exerciseMaxPointsPerType).toEqual(exerciseMaxPointsPerType);
+    });
+
+    it('uses the first exercise grade and counts every presentation when several grades match', () => {
+        vi.mocked(participantScoreApi.getGradeOverviewForCourse).mockReturnValue(
+            of({
+                students: courseGradeOverview.students,
+                gradeScores: [createGradeScore(1, 1, 100, 25), createGradeScore(1, 1, 20, 75)],
+            }),
+        );
+        setupMocks();
+
+        const [student] = component.studentStatistics();
+        expect(student.pointsPerExercise.get(1)).toBe(10);
+        expect(student.presentationScore).toBe(100);
+        expect(student.numberOfParticipatedExercises).toBe(1);
+    });
+
+    it('loads the grade overview without requesting participant scores', () => {
+        vi.mocked(participantScoreApi.getGradeOverviewForCourse).mockRestore();
+        const http = TestBed.inject(HttpTestingController);
+        setupMocks();
+
+        http.expectOne({ method: 'GET', url: '/api/assessment/courses/1/grade-scores/overview' }).flush(courseGradeOverview);
+        http.expectNone((request) => request.url.endsWith('/course-scores'));
+        expect(component.studentStatistics()).toHaveLength(2);
+        expect(component.exportReady()).toBe(true);
     });
 
     it('should calculate per student score', () => {
@@ -453,14 +477,14 @@ describe('CourseScoresComponent', () => {
             exerciseVariantGroup: variantGroup,
         } as Exercise;
         const variantCourse = { courseId: 1, exercises: [variantA, variantB], accuracyOfScores: 1 } as Course;
-        const variantGradeInfo: CourseGradeInformation = {
+        const variantGradeInfo: CourseGradeOverview = {
             // The student solved both variants fully, which would be 20 points without the cap.
-            gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
+            gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
 
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: variantCourse })));
-        vi.spyOn(participantScoreApi, 'getGradeScoresForCourse').mockReturnValue(of(variantGradeInfo));
+        vi.spyOn(participantScoreApi, 'getGradeOverviewForCourse').mockReturnValue(of(variantGradeInfo));
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
 
         fixture.detectChanges();
@@ -494,14 +518,14 @@ describe('CourseScoresComponent', () => {
                 exerciseVariantGroup: variantGroup,
             }) as Exercise;
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
-        const variantGradeInfo: CourseGradeInformation = {
+        const variantGradeInfo: CourseGradeOverview = {
             // Both variants solved fully (20 uncapped, capped to 10) and both presentations held with full marks.
-            gradeScores: [createGradeScore(1, 1, 101, 100, 100), createGradeScore(2, 1, 102, 100, 100)],
+            gradeScores: [createGradeScore(1, 101, 100, 100), createGradeScore(1, 102, 100, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
 
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: variantCourse })));
-        vi.spyOn(participantScoreApi, 'getGradeScoresForCourse').mockReturnValue(of(variantGradeInfo));
+        vi.spyOn(participantScoreApi, 'getGradeOverviewForCourse').mockReturnValue(of(variantGradeInfo));
         vi.spyOn(gradingScaleApi, 'getGradingScaleForCourse').mockReturnValue(of(toGradingScaleResponse(gradingScaleWithGradedPresentations)));
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
 
@@ -538,12 +562,12 @@ describe('CourseScoresComponent', () => {
                 exerciseVariantGroup: variantGroup,
             }) as Exercise;
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
-        const variantGradeInfo: CourseGradeInformation = {
-            gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
+        const variantGradeInfo: CourseGradeOverview = {
+            gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: variantCourse })));
-        vi.spyOn(participantScoreApi, 'getGradeScoresForCourse').mockReturnValue(of(variantGradeInfo));
+        vi.spyOn(participantScoreApi, 'getGradeOverviewForCourse').mockReturnValue(of(variantGradeInfo));
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
         fixture.detectChanges();
 
@@ -570,12 +594,12 @@ describe('CourseScoresComponent', () => {
                 exerciseVariantGroup: variantGroup,
             }) as Exercise;
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
-        const variantGradeInfo: CourseGradeInformation = {
-            gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
+        const variantGradeInfo: CourseGradeOverview = {
+            gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: variantCourse })));
-        vi.spyOn(participantScoreApi, 'getGradeScoresForCourse').mockReturnValue(of(variantGradeInfo));
+        vi.spyOn(participantScoreApi, 'getGradeOverviewForCourse').mockReturnValue(of(variantGradeInfo));
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
         fixture.detectChanges();
 
@@ -613,14 +637,14 @@ describe('CourseScoresComponent', () => {
             makeVariant(204, ExerciseType.FILE_UPLOAD, 4),
         ];
         const variantCourse = { courseId: 1, exercises: variants, accuracyOfScores: 1 } as Course;
-        const variantGradeInfo: CourseGradeInformation = {
+        const variantGradeInfo: CourseGradeOverview = {
             // The student solved every variant fully (18 points), which must still be capped at the group max of 5.
-            gradeScores: [createGradeScore(1, 1, 201, 100), createGradeScore(2, 1, 202, 100), createGradeScore(3, 1, 203, 100), createGradeScore(4, 1, 204, 100)],
+            gradeScores: [createGradeScore(1, 201, 100), createGradeScore(1, 202, 100), createGradeScore(1, 203, 100), createGradeScore(1, 204, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
 
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: variantCourse })));
-        vi.spyOn(participantScoreApi, 'getGradeScoresForCourse').mockReturnValue(of(variantGradeInfo));
+        vi.spyOn(participantScoreApi, 'getGradeOverviewForCourse').mockReturnValue(of(variantGradeInfo));
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
 
         fixture.detectChanges();
@@ -633,7 +657,7 @@ describe('CourseScoresComponent', () => {
 
     it('should omit student statistics with no participations', () => {
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: course })));
-        vi.spyOn(participantScoreApi, 'getGradeScoresForCourse').mockReturnValue(of({}));
+        vi.spyOn(participantScoreApi, 'getGradeOverviewForCourse').mockReturnValue(of({}));
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
 
         fixture.detectChanges();

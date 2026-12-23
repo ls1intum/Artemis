@@ -60,6 +60,10 @@ export class MockComplaintService {
         return undefined;
     }
 
+    convertComplaintFromServerInList(dto: ComplaintDTO): Complaint {
+        return Object.assign(toComplaint(dto), { result: { id: dto.result?.id } });
+    }
+
     convertComplaintFromServer(dto: ComplaintDTO, result?: Result): Complaint {
         return Object.assign(toComplaint(dto), { result });
     }

@@ -1,12 +1,12 @@
 import type { CourseGradeInformationStudent } from 'app/openapi/model/course-grade-information-student';
-import type { CourseGradeScore } from 'app/openapi/model/course-grade-score';
+import type { CourseGradeOverviewRow } from 'app/openapi/model/course-grade-overview-row';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
 
 export class CourseScoresStudentStatistics {
     student: CourseGradeInformationStudent;
-    gradeScores: CourseGradeScore[] = [];
+    readonly gradeScoresByExerciseId = new Map<number, CourseGradeOverviewRow>();
     presentationScore = 0;
     presentationPoints = 0;
     numberOfParticipatedExercises = 0;

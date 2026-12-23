@@ -1318,7 +1318,7 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.exercise.lateSubmissionResultReceived');
         });
 
-        it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD, ExerciseType.PROGRAMMING])(
+        it.each([ExerciseType.MODELING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD, ExerciseType.PROGRAMMING])(
             'should offer the rated result of a %s assessment that arrives while the page is open',
             (type) => {
                 startWith([{ id: 1, testRun: false, submissions: [{ id: 5, results: [] }] } as unknown as StudentParticipation], type);
@@ -1650,11 +1650,14 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(comp.resultWithComplaint()).toBe(assessed);
         });
 
-        it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])('should offer the latest rated result of a %s exercise to the details panel', (type) => {
-            comp.exercise = { ...exercise, type } as unknown as Exercise;
+        it.each([ExerciseType.PROGRAMMING, ExerciseType.MODELING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])(
+            'should offer the latest rated result of a %s exercise to the details panel',
+            (type) => {
+                comp.exercise = { ...exercise, type } as unknown as Exercise;
 
-            expect(comp.latestRatedResult()?.id).toBe(2);
-        });
+                expect(comp.latestRatedResult()?.id).toBe(2);
+            },
+        );
 
         it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])('should offer the completed tutor assessment of a late %s submission for rating', (type) => {
             const graded = gradedWithResults();
