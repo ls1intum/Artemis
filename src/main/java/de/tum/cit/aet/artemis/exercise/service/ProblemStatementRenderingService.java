@@ -220,7 +220,7 @@ public class ProblemStatementRenderingService {
 
         // 2. Extract PlantUML diagrams. The sanitized SVG is held out and re-injected after CommonMark.
         List<String> inlineSvgs = new ArrayList<>();
-        processed = extractPlantUmlDiagrams(processed, inlineSvgs, testResults, darkMode);
+        processed = extractPlantUmlDiagrams(processed, inlineSvgs, testResults, darkMode, serverMath);
 
         // 3. Normalize math notation, then extract formulas (still while code blocks are masked).
         processed = MathFormulaExtractor.applyCompatibility(processed);
@@ -347,7 +347,7 @@ public class ProblemStatementRenderingService {
         }
     }
 
-    private String extractPlantUmlDiagrams(String markdown, List<String> inlineSvgs, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode) {
+    private String extractPlantUmlDiagrams(String markdown, List<String> inlineSvgs, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode, boolean asImages) {
         Matcher matcher = PLANTUML_PATTERN.matcher(markdown);
         StringBuilder sb = new StringBuilder();
         int diagramIndex = 0;
@@ -361,8 +361,18 @@ public class ProblemStatementRenderingService {
             String fullMatch = matcher.group(0);
             String diagramId = "uml-" + diagramIndex;
             String svg = renderPlantUml(fullMatch, testResults, darkMode);
-            String inlineSvg = svg != null ? svg : "<div class=\"alert alert-danger\">Failed to render diagram</div>";
-            inlineSvgs.add(inlineSvg);
+            if (svg == null) {
+                inlineSvgs.add("<div class=\"alert alert-danger\">Failed to render diagram</div>");
+            }
+            else if (asImages) {
+                // Script-free readers can allow ordinary images without adding SVG elements to the host document.
+                String labels = Jsoup.parseBodyFragment(svg).select("text").text();
+                String encoded = Base64.getEncoder().encodeToString(svg.getBytes(StandardCharsets.UTF_8));
+                inlineSvgs.add("<img alt=\"" + HtmlEscaper.escapeAttribute(labels) + "\" src=\"data:image/svg+xml;base64," + encoded + "\">");
+            }
+            else {
+                inlineSvgs.add(svg);
+            }
 
             String replacement = "<div class=\"artemis-diagram\" data-diagram-id=\"" + diagramId + "\">" + SVG_PLACEHOLDER_PREFIX + diagramIndex + SVG_PLACEHOLDER_SUFFIX
                     + "</div>";

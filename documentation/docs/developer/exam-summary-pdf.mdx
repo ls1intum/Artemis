@@ -41,7 +41,7 @@ The [math renderer](/admin/extensions-setup#math-renderer) supplies path-only SV
 
 ## Problem statement API
 
-`ProblemStatementRenderingService` also uses the math renderer for HTML. All three entry points below return the effective `mathMode`, HTML, a content hash and a renderer version. Inspect `mathMode` before applying a client typesetter. In `SERVER_SVG` mode the math images are self-contained even when `inlineImages` is false. Each `mathDiagnostics` entry identifies a zero-based occurrence and error code. The rendered span carries a localized explanation.
+`ProblemStatementRenderingService` also uses the math renderer for HTML. All three entry points below return the effective `mathMode`, HTML, a content hash and a renderer version. Inspect `mathMode` before applying a client typesetter. In `SERVER_SVG` mode formulas and PlantUML diagrams are self-contained SVG images. Readers can allow ordinary image elements and reject inline SVG markup. Test references determine diagram colors before rendering. Interactive task controls use the separate task identifiers. These images are embedded even when `inlineImages` is false. Each `mathDiagnostics` entry identifies a zero-based occurrence and error code. The rendered span carries a localized explanation.
 
 | Request under `/api/exercise` | Use |
 | --- | --- |
