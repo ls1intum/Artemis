@@ -14,9 +14,9 @@ import { MockComponent, MockPipe } from 'ng-mocks';
 import { TextSubmissionViewerComponent } from 'app/plagiarism/manage/plagiarism-split-view/text-submission-viewer/text-submission-viewer.component';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { PlagiarismComparison } from '../../shared/entities/PlagiarismComparison';
+import { PlagiarismComparison, PlagiarismSplitViewComparison } from '../../shared/entities/PlagiarismComparison';
 import { FromToElement, PlagiarismSubmissionElement } from '../../shared/entities/PlagiarismSubmissionElement';
 import { TumAetUiSplitterComponent } from '@tumaet/ui-angular/splitter';
 
@@ -74,7 +74,7 @@ describe('Plagiarism Split View Component', () => {
 
     it('should parse text matches for comparison', async () => {
         vi.spyOn(comp, 'parseTextMatches');
-        vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of({ body: comparison } as HttpResponse<PlagiarismComparison>));
+        vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of(comparison));
 
         // The constructor effect fetches and parses the comparison whenever comparison() changes (replaces the former ngOnChanges).
         fixture.componentRef.setInput('exercise', textExercise as Exercise);
@@ -88,9 +88,7 @@ describe('Plagiarism Split View Component', () => {
     });
 
     it('should not fetch comparison until the course id can be resolved', () => {
-        const getComparisonSpy = vi
-            .spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView')
-            .mockReturnValue(of({ body: comparison } as HttpResponse<PlagiarismComparison>));
+        const getComparisonSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of(comparison));
 
         // With a comparison set but no exercise, courseId() is undefined, so the effect must not fetch.
         fixture.componentRef.setInput('comparison', { id: 1 } as PlagiarismComparison);
@@ -100,9 +98,7 @@ describe('Plagiarism Split View Component', () => {
     });
 
     it('should fetch the comparison when the exercise is bound after the comparison', () => {
-        const getComparisonSpy = vi
-            .spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView')
-            .mockReturnValue(of({ body: comparison } as HttpResponse<PlagiarismComparison>));
+        const getComparisonSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of(comparison));
 
         // The parent may bind the inputs in either order. The effect tracks the derived course id as well, so the late exercise still triggers the fetch.
         fixture.componentRef.setInput('comparison', { id: 1 } as PlagiarismComparison);
@@ -367,9 +363,7 @@ describe('Plagiarism Split View Component', () => {
 
         const plagiarismComparison = createPlagiarismComparison();
 
-        const plagiarismCasesServiceSpy = vi
-            .spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView')
-            .mockReturnValue(of({ body: plagiarismComparison } as HttpResponse<PlagiarismComparison>));
+        const plagiarismCasesServiceSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of(plagiarismComparison));
 
         fixture.componentRef.setInput('sortByStudentLogin', studentLogin);
         fixture.componentRef.setInput('exercise', textExercise as Exercise);
@@ -392,12 +386,85 @@ describe('Plagiarism Split View Component', () => {
     it.each([false, true])('passes student viewing purpose %s to both plagiarism panes', (forStudent) => {
         fixture.componentRef.setInput('forStudent', forStudent);
         fixture.componentRef.setInput('exercise', textExercise);
-        vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of({ body: comparison } as HttpResponse<PlagiarismComparison>));
+        vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockReturnValue(of(comparison));
         fixture.detectChanges();
         const viewers = fixture.debugElement.queryAll(By.directive(TextSubmissionViewerComponent));
         expect(viewers).toHaveLength(2);
         for (const viewer of viewers) {
             expect(viewer.componentInstance.viewingPurpose()).toBe(forStudent ? 'owner' : 'staff-preview');
         }
+    });
+
+    describe('when the selected comparison changes', () => {
+        const element = (id: number, file: string) => ({ id, file, line: id, column: 1 }) as PlagiarismSubmissionElement;
+
+        const complete: PlagiarismSplitViewComparison = {
+            id: 1,
+            submissionA: { id: 11, submissionId: 21, size: 2, studentLogin: 'studentA', elements: [element(1, 'a.txt'), element(2, 'a.txt')] },
+            submissionB: { id: 12, submissionId: 22, size: 2, studentLogin: 'studentB', elements: [element(3, 'b.txt'), element(4, 'b.txt')] },
+            matches: [{ startA: 0, startB: 0, length: 2 }],
+            similarity: 80,
+        };
+
+        // The server sends a comparison without a submission it cannot read.
+        const withoutSubmissionB: PlagiarismSplitViewComparison = {
+            id: 2,
+            submissionA: { id: 13, submissionId: 23, size: 1, studentLogin: 'studentC', elements: [element(5, 'c.txt')] },
+            matches: [{ startA: 0, startB: 0, length: 1 }],
+            similarity: 60,
+        };
+
+        let responses: Map<number, Subject<PlagiarismSplitViewComparison>>;
+
+        beforeEach(() => {
+            responses = new Map([
+                [1, new Subject<PlagiarismSplitViewComparison>()],
+                [2, new Subject<PlagiarismSplitViewComparison>()],
+            ]);
+            vi.spyOn(plagiarismCasesService, 'getPlagiarismComparisonForSplitView').mockImplementation((_courseId, comparisonId) => responses.get(comparisonId)!);
+            fixture.componentRef.setInput('exercise', textExercise);
+        });
+
+        function shownSubmissions() {
+            return fixture.debugElement.queryAll(By.directive(TextSubmissionViewerComponent)).map((viewer) => viewer.componentInstance.plagiarismSubmission());
+        }
+
+        it('shows nothing of the previous comparison when the next one lacks a submission', () => {
+            fixture.componentRef.setInput('comparison', { id: 1 } as PlagiarismComparison);
+            fixture.detectChanges();
+            responses.get(1)!.next(complete);
+            fixture.detectChanges();
+            expect(shownSubmissions()).toEqual([complete.submissionA, complete.submissionB]);
+
+            fixture.componentRef.setInput('comparison', { id: 2 } as PlagiarismComparison);
+            fixture.detectChanges();
+
+            // While the next comparison loads, the panes are empty instead of showing the previous pair under the new header.
+            expect(shownSubmissions()).toEqual([]);
+            expect(comp.matchesA()).toBeUndefined();
+            expect(comp.matchesB()).toBeUndefined();
+
+            responses.get(2)!.next(withoutSubmissionB);
+            fixture.detectChanges();
+
+            expect(shownSubmissions()).toEqual([withoutSubmissionB.submissionA, undefined]);
+            expect([...comp.matchesA()!.keys()]).toEqual(['c.txt']);
+            expect(comp.matchesB()).toEqual(new Map());
+        });
+
+        it('ignores a response for a comparison that is no longer selected', () => {
+            fixture.componentRef.setInput('comparison', { id: 1 } as PlagiarismComparison);
+            fixture.detectChanges();
+            fixture.componentRef.setInput('comparison', { id: 2 } as PlagiarismComparison);
+            fixture.detectChanges();
+
+            responses.get(2)!.next(withoutSubmissionB);
+            responses.get(1)!.next(complete);
+            fixture.detectChanges();
+
+            expect(responses.get(1)!.observed).toBe(false);
+            expect(comp.plagiarismComparison()?.id).toBe(2);
+            expect(shownSubmissions()).toEqual([withoutSubmissionB.submissionA, undefined]);
+        });
     });
 });

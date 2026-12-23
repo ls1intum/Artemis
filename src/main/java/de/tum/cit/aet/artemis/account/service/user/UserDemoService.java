@@ -81,10 +81,10 @@ public class UserDemoService {
      * @return all demo users with their authorities, whether they already existed or were created by this call.
      */
     public DemoUsers createDemoUsers() {
-        User student = createDemoUserIfMissing(DEMO_STUDENT_LOGIN, "Demo", "Student");
-        User tutor = createDemoUserIfMissing(DEMO_TUTOR_LOGIN, "Demo", "Tutor");
-        User editor = createDemoUserIfMissing(DEMO_EDITOR_LOGIN, "Demo", "Editor");
-        User instructor = createDemoUserIfMissing(DEMO_INSTRUCTOR_LOGIN, "Demo", "Instructor");
+        User student = createDemoUserIfMissing(DEMO_STUDENT_LOGIN, "Nora", "Lindqvist");
+        User tutor = createDemoUserIfMissing(DEMO_TUTOR_LOGIN, "Daniel", "Fischer");
+        User editor = createDemoUserIfMissing(DEMO_EDITOR_LOGIN, "Elif", "Kaya");
+        User instructor = createDemoUserIfMissing(DEMO_INSTRUCTOR_LOGIN, "Miriam", "Keller");
         List<User> peers = IntStream.range(0, DEMO_PEER_NAMES.size())
                 .mapToObj(index -> createDemoUserIfMissing(DEMO_PEER_LOGIN_PREFIX + (index + 1), DEMO_PEER_NAMES.get(index).firstName(), DEMO_PEER_NAMES.get(index).lastName()))
                 .toList();

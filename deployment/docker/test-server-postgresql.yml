@@ -6,18 +6,22 @@
 
 include:
     - plantuml.yml
+    - exam-pdf.yml
 
 services:
+
     artemis-app:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-core
+        networks: [artemis, documents]
         depends_on:
             artemis-app-plantuml:
                 condition: service_healthy
             postgres:
                 condition: service_healthy
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/postgres.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod.env}
             - ./artemis/config/prod-singlenode.env

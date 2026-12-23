@@ -7,6 +7,7 @@ import { generateUUID, readResponseJson } from '../../../support/utils';
 import { test } from '../../../support/fixtures';
 import { expect } from '@playwright/test';
 import { SEED_COURSES } from '../../../support/seedData';
+import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
 
@@ -68,6 +69,11 @@ test.describe('Modeling Exercise Management', { tag: '@fast' }, () => {
                 await exerciseAPIRequests.deleteModelingExercise(modelingExercise.id!);
             }
         });
+    });
+
+    test('Keeps the form header on one line and opens a section at every width', async ({ login, page }) => {
+        await login(admin, `/course-management/${course.id}/modeling-exercises/new`);
+        await expectExerciseFormLayout(page, page.locator('#jhi-modeling-exercise-heading-create'));
     });
 
     test.describe('Update Example Submission After Revisit', () => {

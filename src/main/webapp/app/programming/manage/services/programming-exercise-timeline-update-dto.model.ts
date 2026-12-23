@@ -1,5 +1,6 @@
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { getSavedAssessmentDueDate } from 'app/programming/shared/utils/programming-exercise.utils';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 
 /**
@@ -31,7 +32,7 @@ export function toProgrammingExerciseTimelineUpdateDTO(exercise: ProgrammingExer
         startDate: convertDateFromClient(exercise.startDate),
         dueDate: convertDateFromClient(exercise.dueDate),
         assessmentType: exercise.assessmentType,
-        assessmentDueDate: convertDateFromClient(exercise.assessmentDueDate),
+        assessmentDueDate: convertDateFromClient(getSavedAssessmentDueDate(exercise)),
         exampleSolutionPublicationDate: convertDateFromClient(exercise.exampleSolutionPublicationDate),
         buildAndTestStudentSubmissionsAfterDueDate: convertDateFromClient(exercise.buildAndTestStudentSubmissionsAfterDueDate),
     };

@@ -253,12 +253,15 @@ describe('CompetencySelection', () => {
     it('should set disabled when error during loading', () => {
         const getCourseSpy = vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: undefined });
         const getAllForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(throwError(() => ({ status: 404 })));
+        const counts: number[] = [];
+        component.availableCount.subscribe((count) => counts.push(count));
 
         fixture.detectChanges();
 
         expect(getCourseSpy).toHaveBeenCalledOnce();
         expect(getAllForCourseSpy).toHaveBeenCalledOnce();
         expect(component.disabled()).toBeTruthy();
+        expect(counts).toEqual([0]);
     });
 
     it('omits the picker and its deferred controls when the course has no competencies', async () => {

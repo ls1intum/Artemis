@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -24,6 +25,23 @@ import de.tum.cit.aet.artemis.athena.config.AthenaAuthorizationInterceptor;
 class RestClientConfigurationTest {
 
     private final RestClientConfiguration configuration = new RestClientConfiguration();
+
+    @Test
+    void apollonClientsSendRequestsWithoutCredentials() {
+        var conversion = configuration.apollonRestClient(RestClient.builder()).mutate();
+        var converter = MockRestServiceServer.bindTo(conversion).build();
+        String pdfUrl = "http://apollon:8000/api/converter/pdf";
+        converter.expect(requestTo(pdfUrl)).andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION)).andRespond(withSuccess());
+        conversion.build().post().uri(pdfUrl).retrieve().toBodilessEntity();
+        converter.verify();
+
+        var health = configuration.shortTimeoutApollonRestClient(RestClient.builder()).mutate();
+        var probe = MockRestServiceServer.bindTo(health).build();
+        String statusUrl = "http://apollon:8000/api/converter/status";
+        probe.expect(requestTo(statusUrl)).andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION)).andRespond(withSuccess());
+        health.build().get().uri(statusUrl).retrieve().toBodilessEntity();
+        probe.verify();
+    }
 
     @Test
     void theClientOfAServiceWithAnInterceptorDoesNotReadXml() {
