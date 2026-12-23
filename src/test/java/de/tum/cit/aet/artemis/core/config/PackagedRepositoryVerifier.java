@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.type.classreading.MetadataReader;
+import org.springframework.core.type.classreading.MetadataReaderFactory;
 import org.springframework.core.type.classreading.SimpleMetadataReaderFactory;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.core.type.filter.AssignableTypeFilter;
@@ -82,7 +83,7 @@ public class PackagedRepositoryVerifier {
         }
     }
 
-    private static Set<String> scanRepositories(Path classes, ClassLoader loader) throws IOException {
+    static Set<String> scanRepositories(Path classes, ClassLoader loader) throws IOException {
         // Follow application interfaces in the compilation output even if a whole hierarchy is absent from the WAR.
         // Resolve external superinterfaces from the packaged libraries. Never load a compiled application class into Spring.
         var readers = new SimpleMetadataReaderFactory(loader) {
@@ -98,12 +99,17 @@ public class PackagedRepositoryVerifier {
         var noRepositoryBean = new AnnotationTypeFilter(NoRepositoryBean.class);
         var ldap = new AssignableTypeFilter(LdapRepository.class);
         Set<String> expected = new HashSet<>();
+        Set<String> resolved = new HashSet<>();
         try (var paths = Files.walk(classes)) {
             for (Path path : paths.filter(p -> p.toString().endsWith(".class")).toList()) {
                 var reader = readers.getMetadataReader(new FileSystemResource(path));
                 var metadata = reader.getAnnotationMetadata();
-                if (metadata.isInterface() && !metadata.isAnnotation() && !noRepositoryBean.match(reader, readers)
-                        && (repository.match(reader, readers) || definition.match(reader, readers)) && !ldap.match(reader, readers)) {
+                if (!metadata.isInterface() || metadata.isAnnotation()) {
+                    continue;
+                }
+                // Spring's type filters treat an unreadable superinterface as a non-match. Fail before that can hide a repository.
+                requireSuperinterfaces(reader, readers, resolved);
+                if (!noRepositoryBean.match(reader, readers) && (repository.match(reader, readers) || definition.match(reader, readers)) && !ldap.match(reader, readers)) {
                     expected.add(metadata.getClassName());
                 }
             }
@@ -114,6 +120,14 @@ public class PackagedRepositoryVerifier {
         return expected;
     }
 
+    private static void requireSuperinterfaces(MetadataReader reader, MetadataReaderFactory readers, Set<String> resolved) throws IOException {
+        for (String parent : reader.getClassMetadata().getInterfaceNames()) {
+            if (resolved.add(parent)) {
+                requireSuperinterfaces(readers.getMetadataReader(parent), readers, resolved);
+            }
+        }
+    }
+
     private static void enableModules(AnnotationConfigApplicationContext context) {
         context.getEnvironment().setActiveProfiles("prod", "core", "localci", "localvc", "artemis");
         context.getEnvironment().getPropertySources()
@@ -122,11 +136,10 @@ public class PackagedRepositoryVerifier {
                                 Map.entry(Constants.EXAM_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.FILEUPLOAD_ENABLED_PROPERTY_NAME, true),
                                 Map.entry(Constants.HYPERION_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.IRIS_ENABLED_PROPERTY_NAME, true),
                                 Map.entry(Constants.LECTURE_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.LTI_ENABLED_PROPERTY_NAME, true),
-                                Map.entry(Constants.METIS_ENABLED_PROPERTY_NAME, true),
-                                Map.entry(Constants.MODELING_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.PASSKEY_ENABLED_PROPERTY_NAME, true),
-                                Map.entry(Constants.PLAGIARISM_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.TEXT_ENABLED_PROPERTY_NAME, true),
-                                Map.entry(Constants.TUTORIAL_GROUP_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.WEAVIATE_ENABLED_PROPERTY_NAME, true),
-                                Map.entry(Constants.LDAP_ENABLED_PROPERTY_NAME, false))));
+                                Map.entry(Constants.METIS_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.MODELING_ENABLED_PROPERTY_NAME, true),
+                                Map.entry(Constants.PASSKEY_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.PLAGIARISM_ENABLED_PROPERTY_NAME, true),
+                                Map.entry(Constants.TEXT_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.TUTORIAL_GROUP_ENABLED_PROPERTY_NAME, true),
+                                Map.entry(Constants.WEAVIATE_ENABLED_PROPERTY_NAME, true), Map.entry(Constants.LDAP_ENABLED_PROPERTY_NAME, false))));
     }
 
     // Only the Hibernate metamodel is needed. Avoid connections, schema changes and application entity listeners.

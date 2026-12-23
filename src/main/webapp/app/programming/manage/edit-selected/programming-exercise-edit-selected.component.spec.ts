@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { Type } from '@angular/core';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { ProgrammingExerciseAssessmentOptionsComponent } from 'app/programming/shared/programming-exercise-assessment-options/programming-exercise-assessment-options.component';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute } from '@angular/router';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { of, throwError } from 'rxjs';
 
 import dayjs from 'dayjs/esm';
-import { MockComponent } from 'ng-mocks';
 import { ProgrammingExerciseTimelineComponent } from 'app/programming/shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
 
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -134,11 +140,9 @@ describe('ProgrammingExercise Edit Selected Component template', () => {
                 SessionStorageService,
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
+                { provide: ProfileService, useClass: MockProfileService },
                 provideHttpClient(),
             ],
-        }).overrideComponent(ProgrammingExerciseEditSelectedComponent, {
-            remove: { imports: [ProgrammingExerciseTimelineComponent] },
-            add: { imports: [MockComponent(ProgrammingExerciseTimelineComponent)] },
         });
         fixture = TestBed.createComponent(ProgrammingExerciseEditSelectedComponent);
         comp = fixture.componentInstance;
@@ -167,5 +171,142 @@ describe('ProgrammingExercise Edit Selected Component template', () => {
         const layout = document.querySelector('tumaet-ui-table-layout')!;
         expect(Array.from(layout.querySelectorAll('tbody td')).map((cell) => cell.textContent!.trim())).toEqual(['Graphs']);
         expect(document.querySelectorAll('tumaet-ui-table-layout')).toHaveLength(1);
+    });
+
+    it('offers the options of the schedule and of the grading for the values to save', () => {
+        fixture.detectChanges();
+        // The dialog opens in an overlay.
+        const child = <T>(type: Type<T>) => fixture.debugElement.query(By.directive(type)).componentInstance as T;
+        const dueDate = dayjs();
+        child(ProgrammingExerciseTimelineComponent).dueDate.set(dueDate);
+        child(ProgrammingExerciseTimelineComponent).assessmentType.set(AssessmentType.AUTOMATIC);
+        fixture.detectChanges();
+
+        const options = child(ProgrammingExerciseAssessmentOptionsComponent);
+        expect(options.dueDate()).toBe(dueDate);
+        expect(options.assessmentType()).toBe(AssessmentType.AUTOMATIC);
+        options.allowComplaintsForAutomaticAssessments.set(true);
+        options.showTestNamesToStudents.set(true);
+        expect(comp.newProgrammingExercise.allowComplaintsForAutomaticAssessments).toBe(true);
+        expect(comp.newProgrammingExercise.showTestNamesToStudents).toBe(true);
+    });
+});
+
+describe('ProgrammingExercise Edit Selected Component assessment options', () => {
+    let comp: ProgrammingExerciseEditSelectedComponent;
+    let fixture: ComponentFixture<ProgrammingExerciseEditSelectedComponent>;
+    let httpMock: HttpTestingController;
+
+    beforeEach(async () => {
+        TestBed.configureTestingModule({
+            providers: [
+                LocalStorageService,
+                SessionStorageService,
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                { provide: ProfileService, useClass: MockProfileService },
+            ],
+        });
+        httpMock = TestBed.inject(HttpTestingController);
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        fixture = TestBed.createComponent(ProgrammingExerciseEditSelectedComponent);
+        comp = fixture.componentInstance;
+        // The exercise list of the course does not contain the stored options, so the exercises have the defaults of the model.
+        const exercises = [1, 2].map((id) => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.id = id;
+            return exercise;
+        });
+        fixture.componentRef.setInput('selectedProgrammingExercises', exercises);
+        // As on the page, the dialog exists before it is opened.
+        fixture.detectChanges();
+        fixture.componentRef.setInput('visible', true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        vi.restoreAllMocks();
+    });
+
+    const timeline = () => fixture.debugElement.query(By.directive(ProgrammingExerciseTimelineComponent)).componentInstance as ProgrammingExerciseTimelineComponent;
+
+    const checkbox = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+    const savedBodies = () => {
+        comp.saveAll();
+        return httpMock.match({ method: 'PUT', url: 'api/programming/programming-exercises/timeline' }).map((request) => request.request.body);
+    };
+
+    it('should send the checked options for every selected exercise', async () => {
+        checkbox('field_showTestNamesToStudents').click();
+        await fixture.whenStable();
+        // The tests can only be published together with an example solution.
+        expect(checkbox('releaseTestsWithExampleSolution').disabled).toBe(true);
+        timeline().exampleSolutionPublicationDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        expect(checkbox('releaseTestsWithExampleSolution').disabled).toBe(false);
+        checkbox('releaseTestsWithExampleSolution').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies.map((body) => body.id)).toEqual([1, 2]);
+        bodies.forEach((body) => {
+            expect(body.showTestNamesToStudents).toBe(true);
+            expect(body.releaseTestsWithExampleSolution).toBe(true);
+        });
+    });
+
+    it('should keep the stored options that the user did not change', () => {
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => {
+            expect(body.showTestNamesToStudents).toBeUndefined();
+            expect(body.releaseTestsWithExampleSolution).toBeUndefined();
+        });
+    });
+
+    it('should switch an option off that the user checked and unchecked again', async () => {
+        checkbox('field_showTestNamesToStudents').click();
+        await fixture.whenStable();
+        checkbox('field_showTestNamesToStudents').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.showTestNamesToStudents).toBe(false));
+    });
+
+    it('should keep the stored complaint setting for automatic assessment, because the dialog does not show it', () => {
+        expect(checkbox('allowComplaintsForAutomaticAssessment')).toBeNull();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => {
+            expect(body.assessmentType).toBe(AssessmentType.AUTOMATIC);
+            expect(body.allowComplaintsForAutomaticAssessments).toBeUndefined();
+        });
+    });
+
+    it('should switch complaints about automatic assessments off for manual assessment', async () => {
+        timeline().dueDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => {
+            expect(body.assessmentType).toBe(AssessmentType.SEMI_AUTOMATIC);
+            expect(body.allowComplaintsForAutomaticAssessments).toBe(false);
+        });
     });
 });

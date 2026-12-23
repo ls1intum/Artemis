@@ -32,19 +32,18 @@ import de.tum.cit.aet.artemis.admin.domain.GraphType;
 import de.tum.cit.aet.artemis.admin.domain.StatisticsView;
 import de.tum.cit.aet.artemis.admin.dto.CourseManagementStatisticsDTO;
 import de.tum.cit.aet.artemis.admin.dto.CourseStatisticsAverageScore;
+import de.tum.cit.aet.artemis.admin.dto.CourseStatisticsExerciseDTO;
 import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.admin.repository.StatisticsRepository;
-import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.ScoreDistributionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.SpanType;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.core.util.RoundingUtil;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseManagementStatisticsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -161,38 +160,32 @@ public class StatisticsService {
      */
     public CourseManagementStatisticsDTO getCourseStatistics(Long courseId) {
 
-        var exercises = exerciseRepository.findByCourseIdWithCategories(courseId);
-
-        if (exercises.isEmpty()) {
-            // Handle newly created courses that have no exercises
+        var rows = statisticsRepository.findCourseStatisticsExercises(courseId);
+        if (rows.isEmpty()) {
             return new CourseManagementStatisticsDTO(0.0, List.of());
         }
 
-        // the query selects exercises by their course id, hence every exercise has a course
-        Course course = exercises.stream().findFirst().orElseThrow().getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var includedExercises = exercises.stream().filter(Exercise::isCourseExercise)
-                .filter(exercise -> !exercise.getIncludedInOverallScore().equals(IncludedInOverallScore.NOT_INCLUDED)).collect(Collectors.toSet());
-        double averageScoreForCourse = Objects.requireNonNullElse(participantScoreRepository.findAvgRatedScore(includedExercises), 0.0);
-        List<CourseStatisticsAverageScore> averageScoreForExercises = statisticsRepository.findAvgPointsForExercises(includedExercises);
+        int accuracy = rows.getFirst().accuracyOfScores();
+        var byExercise = rows.stream().collect(Collectors.groupingBy(CourseStatisticsExerciseDTO::id));
+        double averageScoreForCourse = Objects.requireNonNullElse(participantScoreRepository.findAvgRatedScore(byExercise.keySet()), 0.0);
+        List<CourseStatisticsAverageScore> averageScoreForExercises = statisticsRepository.findAvgPointsForExercises(byExercise.keySet());
         sortAfterReleaseDate(averageScoreForExercises);
-        averageScoreForExercises.forEach(exercise -> {
-            var roundedAverageScore = roundScoreSpecifiedByCourseSettings(exercise.getAverageScore(), course);
-            exercise.setAverageScore(roundedAverageScore);
-            var fittingExercise = includedExercises.stream().filter(includedExercise -> includedExercise.getId() == exercise.getExerciseId()).findAny().orElseThrow();
-            exercise.setExerciseType(fittingExercise.getExerciseType());
-            exercise.setCategories(fittingExercise.getCategories());
-        });
-
-        // if a grading scale is present and set for graded presentations, calculate average score taking presentation points into account,
-        GradingScale gradingScale = gradingScaleRepository.findByCourseId(courseId).orElse(null);
-        if (averageScoreForCourse > 0.0 && gradingScale != null && gradingScale.getCourse() != null && gradingScale.getPresentationsWeight() != null
-                && gradingScale.getCourse().getId().equals(courseId) && gradingScale.getPresentationsNumber() != null) {
-            double avgPresentationScore = studentParticipationRepository.getAvgPresentationScoreByCourseId(course.getId());
-            averageScoreForCourse = gradingScale.getPresentationsWeight() / 100.0 * avgPresentationScore
-                    + (100.0 - gradingScale.getPresentationsWeight()) / 100.0 * averageScoreForCourse;
+        for (var exercise : averageScoreForExercises) {
+            var metadata = byExercise.get(exercise.getExerciseId());
+            exercise.setAverageScore(RoundingUtil.roundToNDecimalPlaces(exercise.getAverageScore(), accuracy));
+            exercise.setExerciseType(metadata.getFirst().type());
+            exercise.setCategories(metadata.stream().map(CourseStatisticsExerciseDTO::category).filter(Objects::nonNull).collect(Collectors.toSet()));
         }
 
-        averageScoreForCourse = roundScoreSpecifiedByCourseSettings(averageScoreForCourse, course);
+        if (averageScoreForCourse > 0) {
+            var weight = gradingScaleRepository.findPresentationWeightForCourseStatistics(courseId);
+            if (weight.isPresent()) {
+                double avgPresentationScore = studentParticipationRepository.getAvgPresentationScoreByCourseId(courseId);
+                averageScoreForCourse = weight.get() / 100.0 * avgPresentationScore + (100.0 - weight.get()) / 100.0 * averageScoreForCourse;
+            }
+        }
+
+        averageScoreForCourse = RoundingUtil.roundToNDecimalPlaces(averageScoreForCourse, accuracy);
         return new CourseManagementStatisticsDTO(averageScoreForCourse, averageScoreForExercises);
     }
 
@@ -227,7 +220,7 @@ public class StatisticsService {
 
         // average score & max points
         Double maxPoints = exercise.getMaxPoints();
-        Double averageScore = participantScoreRepository.findAvgRatedScore(Set.of(exercise));
+        Double averageScore = participantScoreRepository.findAvgRatedScore(Set.of(exercise.getId()));
         double averageScoreForExercise = averageScore != null ? roundScoreSpecifiedByCourseSettings(averageScore, course) : 0.0;
         List<ScoreDistributionDTO> scores = participantScoreRepository.getScoreDistributionForExercise(exercise.getId());
         var scoreDistribution = new int[10];

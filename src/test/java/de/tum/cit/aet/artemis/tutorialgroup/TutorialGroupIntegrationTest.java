@@ -1552,6 +1552,37 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
 
         @Test
         @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void jsonExportOnlyReadsRegistrationsWhenRequested() {
+            tutorialGroupUtilService.createAndSaveTutorialGroup(exampleCourseId, "Empty", null, 10, false, null, "ENGLISH", firstCourseTutor1, Set.of());
+            tutorialGroupUtilService.createAndSaveTutorialGroup(exampleCourseId, "Pair", null, 10, false, null, "ENGLISH", firstCourseTutor1,
+                    Set.of(firstCourseStudent3, firstCourseStudent4));
+            var groups = assertThatDb(() -> tutorialGroupService.exportTutorialGroupInformation(exampleCourseId, List.of("Title", "Day of Week", "Location")))
+                    .hasBeenCalledTimes(1);
+            assertThat(groups).extracting(TutorialGroupExportDataDTO::title).containsExactly("Empty", "Pair", "TG Mo 13", "TG Tue 13");
+            assertThat(queryInterceptor.getStatements().getFirst()).doesNotContain("tutorial_group_registration");
+            assertThat(groups).allSatisfy(group -> {
+                assertThat(group.students()).isNull();
+                assertThat(group.id()).isNull();
+            });
+            assertThat(groups.get(2).dayOfWeek()).isEqualTo("Monday");
+            assertThat(groups.get(2).location()).isEqualTo("01.05.13");
+            assertThat(groups.getLast().dayOfWeek()).isEqualTo("None");
+            assertThat(groups.getLast().location()).isEmpty();
+
+            var withStudents = assertThatDb(() -> tutorialGroupService.exportTutorialGroupInformation(exampleCourseId, List.of("Title", "Students"))).hasBeenCalledTimes(1);
+            assertThat(withStudents.getFirst().students()).isEmpty();
+            assertThat(withStudents).extracting(TutorialGroupExportDataDTO::title).containsExactly("Empty", "Pair", "TG Mo 13", "TG Tue 13");
+            assertThat(withStudents.get(1).students()).extracting(student -> student.firstName()).containsExactlyInAnyOrder(firstCourseStudent3.getFirstName(),
+                    firstCourseStudent4.getFirstName());
+            assertThat(withStudents.get(2).students()).singleElement().satisfies(student -> {
+                assertThat(student.firstName()).isEqualTo(firstCourseStudent1.getFirstName());
+                assertThat(student.lastName()).isEqualTo(firstCourseStudent1.getLastName());
+            });
+            assertThat(withStudents.getLast().students()).singleElement().satisfies(student -> assertThat(student.firstName()).isEqualTo(firstCourseStudent2.getFirstName()));
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
         void importTutorialGroupsWithRegistrations_shouldWorkAsExpected() throws Exception {
             assertUserIsRegisteredInTutorialWithTitle(firstCourseTutorialGroup1.getTitle(), firstCourseStudent1);
             assertUserIsRegisteredInTutorialWithTitle(firstCourseTutorialGroup2.getTitle(), firstCourseStudent2);
