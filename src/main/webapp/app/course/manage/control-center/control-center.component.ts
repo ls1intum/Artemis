@@ -13,7 +13,7 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCi
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
-/** The AI features of a course, one line each: a switch, a link to the settings and a dialog that explains the feature. */
+/** The AI features of a course, each with its toggle, a link to its settings and a dialog that explains it. */
 @Component({
     selector: 'jhi-control-center',
     imports: [
