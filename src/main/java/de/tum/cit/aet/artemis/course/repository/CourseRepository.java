@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -306,6 +307,18 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                 AND c.enrollmentEndDate >= :now
             """)
     List<Course> findAllEnrollmentActiveWithOrganizationsAndPrerequisites(@Param("now") ZonedDateTime now);
+
+    /**
+     * @param courseId course being archived
+     * @return all score columns, including unreleased and bonus exercises
+     */
+    @Query("""
+            SELECT e.id, e.title, e.maxPoints, TYPE(e)
+            FROM Exercise e
+            WHERE e.course.id = :courseId
+                AND e.includedInOverallScore <> de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore.NOT_INCLUDED
+            """)
+    List<CourseScoreColumnDTO> findScoreColumnsForExport(@Param("courseId") long courseId);
 
     // The variant group is LAZY on Exercise, so it must be loaded explicitly here: the exercise management view and the
     // instructor scores page both read it off this response, and an unloaded proxy would serialize as null.
