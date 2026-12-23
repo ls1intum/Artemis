@@ -121,7 +121,29 @@ class MetisAiConsentServiceTest {
         verifyNoInteractions(userAiPreferenceService);
     }
 
+    @Test
+    void shouldReadTheCurrentAccountDecisionForEachRequest() {
+        var service = new MetisAiConsentService(userAiPreferenceService, MetisTestProperties.with(Map.of("local-llm-preset", "campus", "cloud-llm-preset", "external")));
+        when(userAiPreferenceService.findDecision(7L)).thenReturn(AiSelectionDecision.CLOUD_AI, AiSelectionDecision.LOCAL_AI, AiSelectionDecision.NO_AI, null);
+
+        assertThat(service.presetForStudent(7L)).contains("external");
+        assertThat(service.presetForStudent(7L)).contains("campus");
+        assertThat(service.presetForStudent(7L)).isEmpty();
+        assertThat(service.presetForStudent(7L)).isEmpty();
+    }
+
+    @Test
+    void shouldUseAnAvailableLocalPresetForCloudConsentButNeverTheReverse() {
+        var local = new MetisAiConsentService(userAiPreferenceService, MetisTestProperties.with(Map.of("local-llm-preset", "campus")));
+        var cloud = new MetisAiConsentService(userAiPreferenceService, MetisTestProperties.with(Map.of("cloud-llm-preset", "external")));
+        when(userAiPreferenceService.findDecision(7L)).thenReturn(AiSelectionDecision.CLOUD_AI, AiSelectionDecision.LOCAL_AI);
+
+        assertThat(local.presetForStudent(7L)).contains("campus");
+        assertThat(cloud.presetForStudent(7L)).isEmpty();
+        assertThat(cloud.skipReasonFor(AiSelectionDecision.LOCAL_AI)).isEqualTo("CLOUD_AI_REQUIRED");
+    }
+
     private MetisAiConsentService consentService(MetisProperties.Hosting hosting) {
-        return new MetisAiConsentService(userAiPreferenceService, MetisTestProperties.with(Map.of("llm.hosting", hosting.name())));
+        return new MetisAiConsentService(userAiPreferenceService, MetisTestProperties.with(Map.of("llm-preset", "single", "llm.hosting", hosting.name())));
     }
 }

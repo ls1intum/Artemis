@@ -200,7 +200,7 @@ artemis:
     #   artemis.llm.endpoints.ollama.base-url: http://localhost:11434/v1
     #   artemis.llm.presets.metis: { endpoint: ollama, model: "qwen3-coder:30b", api: responses, temperature: 0.2 }
     # metis:
-    #     llm-preset: metis
+    #     local-llm-preset: metis
 
 helios:
   status:
