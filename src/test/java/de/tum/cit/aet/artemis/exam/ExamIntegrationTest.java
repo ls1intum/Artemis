@@ -2283,8 +2283,13 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setNumberOfCorrectionRoundsInExam(numberOfCorrectionRounds);
         examRepository.save(exam);
 
+        queryInterceptor.startQueryCount();
         ExamForAssessmentDashboardDTO receivedExam = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-for-assessment-dashboard", HttpStatus.OK,
                 ExamForAssessmentDashboardDTO.class);
+
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from example_submission ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join result_rating ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from complaint ")).hasSize(1);
 
         // Test that the received exam has two text exercises
         assertThat(receivedExam.exerciseGroups().getFirst().exercises()).as("Two exercises are returned").hasSize(2);
@@ -2296,6 +2301,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // submission stat and the current tutor's participation (with a status) attached by the dashboard service.
         var firstExercise = receivedExam.exerciseGroups().getFirst().exercises().getFirst();
         assertThat(firstExercise.numberOfSubmissions()).as("submission stat is attached").isNotNull();
+        if (numberOfCorrectionRounds == 0) {
+            assertThat(firstExercise.numberOfAssessmentsOfCorrectionRounds()).isNullOrEmpty();
+            assertThat(firstExercise.totalNumberOfAssessments()).isNull();
+        }
+        else {
+            assertThat(firstExercise.numberOfAssessmentsOfCorrectionRounds()).hasSize(numberOfCorrectionRounds);
+            assertThat(firstExercise.totalNumberOfAssessments()).isEqualTo(firstExercise.numberOfAssessmentsOfCorrectionRounds().getFirst());
+        }
         assertThat(firstExercise.tutorParticipations()).as("tutor participation is attached").isNotNull().first().satisfies(tp -> assertThat(tp.status()).isNotNull());
         // Pin the course projection the client turns into access rights + complaint/feedback flags
         assertThat(receivedExam.course()).isNotNull();
@@ -2331,6 +2344,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         var untrainedResult = submissionService.saveNewEmptyResult(untrainedExample.getSubmission(), textExercise.getId());
         untrainedResult.setExampleResult(true);
         resultRepository.save(untrainedResult);
+
+        // A submission without a result must not affect the training graph.
+        exampleSubmissionService.save(participationUtilService.generateExampleSubmission("unassessed example", textExercise, false, true));
 
         // The tutor's status is TRAINED, but they have only trained on example #1.
         TutorParticipation tutorParticipation = tutorParticipationService.createNewParticipation(textExercise, tutor);
