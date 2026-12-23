@@ -170,9 +170,8 @@ public class UserService {
     public void applicationReady() {
         try {
             if (artemisInternalAdminUsername.isPresent() && artemisInternalAdminPassword.isPresent()) {
-                // Startup work with nobody logged in, so db queries need the system principal.
-                SecurityUtils.setSystemAuthorizationObject();
-                ensureInternalAdminExists(artemisInternalAdminUsername.get(), artemisInternalAdminPassword.get());
+                // Lazy initialization can run on a signed-in user's request thread. Restore that user after the admin setup.
+                SecurityUtils.runAsSystem(() -> ensureInternalAdminExists(artemisInternalAdminUsername.get(), artemisInternalAdminPassword.get()));
             }
         }
         catch (Exception exception) {
