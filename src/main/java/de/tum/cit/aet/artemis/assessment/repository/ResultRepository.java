@@ -48,10 +48,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * Use separate indexed paths for the student's own participations and their teams. Individual practice
      * participations on team exercises do not count. Keep separate rows for different teams.
      *
-     * @param exerciseIds exercises to include
-     * @param studentId   student whose individual and team results are considered
-     * @param ratedOnly   whether to restrict the ranking to rated results
-     * @return the latest eligible score per exercise and team
+     * @param exerciseIds exercises to consider
+     * @param studentId   student whose individual and team results to read
+     * @param ratedOnly   whether to exclude unrated results before selecting the latest score
+     * @return the latest eligible score for each exercise and team
      */
     @Query("""
             SELECT ranked.exerciseId, ranked.score
@@ -83,8 +83,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * Find students affected by a competency link. An eligible result suffices, including unrated practice on
      * individual exercises. Expand team results to current members without loading the user entities.
      *
-     * @param exerciseId exercise whose competency links changed
-     * @return ids of students with qualifying individual or team results
+     * @param exerciseId exercise newly linked to a competency
+     * @return distinct student IDs with eligible individual or team results
      */
     @Query("""
             SELECT DISTINCT COALESCE(p.student.id, teammate.id)

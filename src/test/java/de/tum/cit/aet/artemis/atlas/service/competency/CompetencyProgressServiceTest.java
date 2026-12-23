@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
+import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 @ExtendWith(MockitoExtension.class)
 class CompetencyProgressServiceTest {
@@ -187,6 +188,25 @@ class CompetencyProgressServiceTest {
 
     private MasteryProgressDTO prior(Instant timestamp) {
         return new MasteryProgressDTO(USER_ID, 25.0, 1.0, null, timestamp);
+    }
+
+    @Test
+    void scoreWriterRecomputesProgressImmediatelyAfterLinkRefresh() {
+        var exercise = new TextExercise();
+        exercise.setId(11L);
+        var users = Set.of(USER_ID);
+        var recent = new MasteryProgressDTO(USER_ID, 0.0, 0.0, null, Instant.now());
+        when(courseCompetencyRepository.findAllIdsByLearningObject(exercise)).thenReturn(Set.of(COMPETENCY_ID));
+        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
+        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, users)).thenReturn(List.of(recent));
+        when(courseCompetencyRepository.findMasteryExercises(COMPETENCY_ID)).thenReturn(List.of(new MasteryExerciseDTO(11, 10.0, null, false, 1.0, 1)));
+        when(courseCompetencyRepository.findMasteryResults(Set.of(11L), users, null))
+                .thenReturn(List.of(new MasteryResultDTO(USER_ID, 11, 80.0, Instant.now(), null, ZonedDateTime.now())));
+
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(user), null);
+
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, recent)), argThat(values -> values.get(USER_ID).getProgress() == 80.0));
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, users);
     }
 
     @Test
