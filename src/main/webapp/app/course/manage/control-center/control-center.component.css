@@ -1,16 +1,14 @@
 :host {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
 }
 
-/* One line per feature: its name at the left, its switch and settings at the right. They wrap where both do not fit. */
+/* The name of the feature, and below it the toggle with the link to the settings. */
 .ai-feature {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 16px;
+    flex-direction: column;
+    gap: 4px;
 }
 
 .ai-title {

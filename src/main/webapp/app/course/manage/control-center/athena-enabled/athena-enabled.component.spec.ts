@@ -75,7 +75,7 @@ describe('AthenaEnabledComponent', () => {
         componentRef.setInput('course', course);
         fixture.detectChanges();
 
-        const toggle = (): HTMLInputElement => fixture.nativeElement.querySelector('[data-testid="athena-enabled"] input');
+        const toggle = (): HTMLButtonElement => fixture.nativeElement.querySelector('[data-testid="athena-enabled-enable"]');
         expect(comp.loaded()).toBe(false);
         expect(toggle().disabled).toBe(true);
 
@@ -95,7 +95,7 @@ describe('AthenaEnabledComponent', () => {
         expect(comp.loaded()).toBe(false);
         expect(comp.loadFailed()).toBe(true);
         expect(element.querySelector('[data-testid="athena-load-failed"]')?.textContent).toContain('artemisApp.course.athenaConfig.loadFailed');
-        expect(element.querySelector('[data-testid="athena-enabled"]')).toBeNull();
+        expect(element.querySelector('jhi-enabled-toggle')).toBeNull();
         expect(element.querySelector('[data-testid="athena-configure-link"]')).toBeTruthy();
     });
 
@@ -170,18 +170,19 @@ describe('AthenaEnabledComponent', () => {
         initWith(bothDisabled);
 
         const element = fixture.nativeElement;
-        expect(element.querySelector('[data-testid="athena-enabled"] input')).toBeTruthy();
+        expect(element.querySelector('[data-testid="athena-enabled-enable"]')).toBeTruthy();
+        expect(element.querySelector('[data-testid="athena-enabled-disable"]')).toBeTruthy();
         expect(element.querySelector('[data-testid="athena-configure-link"]')).toBeTruthy();
     });
 
-    it('should save the switched state when the switch is clicked', () => {
+    it('should save the switched state when the toggle is clicked', () => {
         initWith(bothDisabled);
         const updateSpy = vi
             .spyOn(athenaCourseConfigService, 'updateCourseConfig')
             .mockReturnValueOnce(of(new HttpResponse({ body: { gradingFeedbackEnabled: true, formativeFeedbackEnabled: false } })))
             .mockReturnValueOnce(of(new HttpResponse({ body: { gradingFeedbackEnabled: true, formativeFeedbackEnabled: true } })));
 
-        fixture.nativeElement.querySelector('[data-testid="athena-enabled"] input').click();
+        fixture.nativeElement.querySelector('[data-testid="athena-enabled-enable"]').click();
 
         expect(updateSpy).toHaveBeenCalledWith(5, { gradingFeedbackEnabled: true });
         expect(updateSpy).toHaveBeenCalledWith(5, { formativeFeedbackEnabled: true });

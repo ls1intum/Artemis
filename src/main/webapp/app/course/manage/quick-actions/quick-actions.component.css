@@ -19,6 +19,7 @@
 
 a.member-group:hover,
 a.member-group:focus-visible {
+    text-decoration: none !important;
     border-color: var(--primary);
 }
 

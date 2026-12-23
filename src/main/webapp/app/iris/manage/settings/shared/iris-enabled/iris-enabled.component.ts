@@ -9,8 +9,7 @@ import { IrisCourseSettingsDTO } from 'app/iris/shared/entities/settings/iris-co
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
-import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
-import { FormsModule } from '@angular/forms';
+import { EnabledToggleComponent } from 'app/shared-ui/enabled-toggle/enabled-toggle.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 /**
@@ -20,7 +19,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-iris-enabled',
     templateUrl: './iris-enabled.component.html',
-    imports: [TumAetUiToggleSwitchComponent, FormsModule, TranslateDirective, ArtemisTranslatePipe, RouterLink, TumAetUiButtonDirective],
+    imports: [EnabledToggleComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink, TumAetUiButtonDirective],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IrisEnabledComponent implements OnInit {

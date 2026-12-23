@@ -2,8 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { Course } from 'app/course/shared/entities/course.model';
 import { createAthenaCourseConfigState } from 'app/course/manage/services/athena-course-config.state';
-import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
-import { FormsModule } from '@angular/forms';
+import { EnabledToggleComponent } from 'app/shared-ui/enabled-toggle/enabled-toggle.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -16,7 +15,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 @Component({
     selector: 'jhi-athena-enabled',
     templateUrl: './athena-enabled.component.html',
-    imports: [TumAetUiToggleSwitchComponent, FormsModule, TranslateDirective, ArtemisTranslatePipe, RouterLink, TumAetUiButtonDirective, TumAetUiMessageComponent],
+    imports: [EnabledToggleComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink, TumAetUiButtonDirective, TumAetUiMessageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AthenaEnabledComponent {

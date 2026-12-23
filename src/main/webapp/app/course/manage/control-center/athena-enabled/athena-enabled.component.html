@@ -1,16 +1,17 @@
-<div class="flex flex-wrap items-center gap-x-3">
+<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
     @if (loadFailed()) {
-        <!-- Without the stored configuration the switch would show a state the course may not have, so it is not shown. -->
+        <!-- Without the stored configuration the toggle would show a state the course may not have, so it is not shown. -->
         <tumaet-ui-message severity="error" data-testid="athena-load-failed">
             <span jhiTranslate="artemisApp.course.athenaConfig.loadFailed"></span>
         </tumaet-ui-message>
     } @else {
-        <tumaet-ui-toggle-switch
-            data-testid="athena-enabled"
-            [ngModel]="masterEnabled()"
+        <jhi-enabled-toggle
+            [compact]="true"
+            [enabled]="masterEnabled()"
             [disabled]="!loaded()"
             [ariaLabel]="'artemisApp.course.athenaConfig.enabledLabel' | artemisTranslate"
-            (changed)="setEnabled($event)"
+            testId="athena-enabled"
+            (enabledChange)="setEnabled($event)"
         />
     }
     <a

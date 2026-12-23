@@ -19,10 +19,10 @@ async function enableAiPanels(page: Page) {
     });
 }
 
-/** Asserts that nothing in the line of an AI feature sticks out of it: its name, the switch and the link to the settings. */
+/** Asserts that nothing of an AI feature sticks out of its panel: the button to learn more, the toggle and the link to the settings. */
 async function expectControlsFit(panel: Locator) {
     const box = (await panel.boundingBox())!;
-    for (const control of [panel.getByRole('button'), panel.getByRole('switch'), panel.getByRole('link')]) {
+    for (const control of [...(await panel.getByRole('button').all()), panel.getByRole('group'), panel.getByRole('link')]) {
         await expect(control).toBeVisible();
         const { x, width } = (await control.boundingBox())!;
         expect(x, 'the control starts inside the panel').toBeGreaterThanOrEqual(box.x - 1);
@@ -47,7 +47,7 @@ test.describe('Course control center', { tag: '@fast' }, () => {
     test.use({ serviceWorkers: 'block' });
 
     for (const width of [360, 400, 1920]) {
-        test(`Shows one line per AI feature with all its controls at ${width}px`, async ({ page, login }) => {
+        test(`Shows the AI features below each other with all their controls at ${width}px`, async ({ page, login }) => {
             const { irisPanel, athenaPanel, irisBox, athenaBox } = await openAiPanels(page, login, width, 1000);
 
             expect(athenaBox.y, 'Athena is below Iris').toBeGreaterThanOrEqual(irisBox.y + irisBox.height);

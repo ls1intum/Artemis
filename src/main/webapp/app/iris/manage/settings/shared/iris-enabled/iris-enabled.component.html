@@ -1,10 +1,11 @@
-<div class="flex flex-wrap items-center gap-x-3">
-    <tumaet-ui-toggle-switch
-        data-testid="iris-enabled"
-        [ngModel]="isEnabled()"
+<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <jhi-enabled-toggle
+        [compact]="true"
+        [enabled]="isEnabled()"
         [disabled]="!settings()"
         [ariaLabel]="'artemisApp.iris.settings.enableLabel' | artemisTranslate"
-        (changed)="setEnabled($event)"
+        testId="iris-enabled"
+        (enabledChange)="setEnabled($event)"
     />
     <a
         tumAetUiButton

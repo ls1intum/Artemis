@@ -70,6 +70,7 @@ interface ExploreArea {
             }
 
             .explore-card:hover {
+                text-decoration: none !important;
                 box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
                 transform: translateY(-1px);
                 border-color: transparent;
@@ -185,7 +186,7 @@ interface ExploreArea {
             .explore-grid--compact .explore-card h5 {
                 margin: 0;
                 font-size: 0.875rem;
-                font-weight: 500;
+                font-weight: 700;
                 line-height: 1.25rem;
             }
 
