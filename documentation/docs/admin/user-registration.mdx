@@ -173,6 +173,9 @@ Artemis therefore compares the start of the session, the `iat` claim of its toke
 credentials, and refuses a session that started earlier with `401`. The client then asks the user to sign in again. The same check
 applies to turning a session into a tool token.
 
+A logout cannot end every token. A token that was issued before Artemis stored sessions keeps working until it expires, and so does a tool token,
+which is independent of the session it was created from.
+
 Reading a credential back is guarded the same way: the endpoints that return the student git token or the staff git token
 require a current session. The account that the client reads when it loads the app does not
 refuse an outdated session, because the client would otherwise sign the user out of a session that may still read. It carries no
