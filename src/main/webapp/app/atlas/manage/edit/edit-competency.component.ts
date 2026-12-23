@@ -79,13 +79,9 @@ export class EditCompetencyComponent extends EditCourseCompetencyComponent imple
 
         this.competencyService
             .update(this.competency(), this.courseId)
-            .pipe(
-                finalize(() => {
-                    this.isSaving.set(false);
-                    this.navigateBack();
-                }),
-            )
+            .pipe(finalize(() => this.isSaving.set(false)))
             .subscribe({
+                next: () => this.navigateBack(),
                 error: (res: HttpErrorResponse) => onError(this.alertService, res),
             });
     }
