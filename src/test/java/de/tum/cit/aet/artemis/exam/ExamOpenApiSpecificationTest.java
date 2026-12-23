@@ -7,12 +7,28 @@ import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SPECIFIC
 import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SUBMISSION;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
+import com.tngtech.archunit.core.domain.JavaFieldAccess;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -22,11 +38,15 @@ import de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification;
 /**
  * Checks the polymorphic exam schemas of the committed OpenAPI specification. The integration tests validate the real exam payloads
  * against it; this test covers what they cannot: a programming submission, which none of them hands in, payloads the specification must
- * reject, and the richer projection that a payload of the plainer one would not miss.
+ * reject, and the richer projection that a payload of the plainer one would not miss. It also compares the declared success codes with the
+ * controllers.
  */
 class ExamOpenApiSpecificationTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private static final Map<String, HttpStatus> RESPONSE_BUILDERS = Map.of("ok", HttpStatus.OK, "created", HttpStatus.CREATED, "accepted", HttpStatus.ACCEPTED, "noContent",
+            HttpStatus.NO_CONTENT);
 
     /**
      * The conduction responses in the integration tests carry no programming submission, so no real hand-in body does either.
@@ -65,5 +85,48 @@ class ExamOpenApiSpecificationTest {
         JsonNode branches = SPECIFICATION.at(schemaPointer + "/anyOf");
         assertThat(branches.isArray()).as("%s is an anyOf", schemaPointer).isTrue();
         assertThat(branches.valueStream().map(branch -> branch.path("$ref").asString())).as("branches of %s", schemaPointer).containsExactlyInAnyOrder(references);
+    }
+
+    /**
+     * A client that validates responses reports a failure when the server answers with a success code that the specification does not list, even though the request
+     * worked. springdoc lists 200 for every handler without an {@code @ApiResponse}, so a handler that answers with another code has to declare it.
+     */
+    @Test
+    void declaresTheSuccessCodesOfTheControllers() {
+        Map<String, Set<Integer>> answered = new TreeMap<>();
+        for (JavaClass resource : new ClassFileImporter().importPackages("de.tum.cit.aet.artemis.exam.web")) {
+            String tag = resource.getSimpleName().replaceAll("Resource$", "").replaceAll("([a-z])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
+            resource.getMethods().stream().filter(method -> method.isMetaAnnotatedWith(RequestMapping.class))
+                    .forEach(method -> answered.put(tag + " " + method.getName(), successCodes(method)));
+        }
+
+        Map<String, Set<Integer>> declared = new TreeMap<>();
+        SPECIFICATION.path("paths").properties().stream().filter(path -> path.getKey().startsWith("/api/exam/")).flatMap(path -> path.getValue().valueStream())
+                .forEach(operation -> {
+                    // springdoc names an operation after its handler method and appends _1, _2 to repeated names.
+                    String handler = operation.path("operationId").asString().replaceAll("_\\d+$", "");
+                    Set<Integer> codes = new TreeSet<>(operation.path("responses").propertyStream().map(response -> Integer.valueOf(response.getKey())).toList());
+                    codes.removeIf(code -> !HttpStatus.valueOf(code).is2xxSuccessful());
+                    declared.put(operation.path("tags").path(0).asString() + " " + handler, codes);
+                });
+
+        assertThat(declared).as("success codes in the specification against the ones the exam controllers answer with").containsExactlyInAnyOrderEntriesOf(answered);
+    }
+
+    /**
+     * Reads the success codes a handler answers with from its use of {@link ResponseEntity} and {@link HttpStatus}, including a helper of the same class it calls.
+     */
+    private static Set<Integer> successCodes(JavaMethod handler) {
+        Stream<JavaCodeUnit> helpers = handler.getMethodCallsFromSelf().stream().filter(call -> call.getTargetOwner().equals(handler.getOwner()))
+                .flatMap(call -> call.getTarget().resolveMember().stream());
+        return Stream.concat(Stream.of(handler), helpers).flatMap(codeUnit -> codeUnit.getAccessesFromSelf().stream()).map(ExamOpenApiSpecificationTest::statusOf)
+                .filter(status -> status != null && status.is2xxSuccessful()).map(HttpStatus::value).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    private static HttpStatus statusOf(JavaAccess<?> access) {
+        if (access.getTargetOwner().isEquivalentTo(ResponseEntity.class)) {
+            return RESPONSE_BUILDERS.get(access.getName());
+        }
+        return access instanceof JavaFieldAccess && access.getTargetOwner().isEquivalentTo(HttpStatus.class) ? HttpStatus.valueOf(access.getName()) : null;
     }
 }

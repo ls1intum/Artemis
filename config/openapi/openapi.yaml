@@ -950,8 +950,8 @@ paths:
             schema: {$ref: '#/components/schemas/ExamUpdate'}
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: The exam was created.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Exam'}
@@ -1087,8 +1087,8 @@ paths:
             schema: {$ref: '#/components/schemas/ExerciseGroupCreate'}
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: The exercise group was created.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExerciseGroup'}
@@ -1137,7 +1137,7 @@ paths:
             schema: {$ref: '#/components/schemas/ExamAttendanceUpdate'}
         required: true
       responses:
-        '200': {description: OK}
+        '204': {description: The attendance was updated.}
   /api/exam/courses/{courseId}/exams/{examId}/archive:
     put:
       tags: [exam]
@@ -3375,8 +3375,8 @@ paths:
           content:
             application/json:
               schema: {type: object}
-        '200':
-          description: OK
+        '201':
+          description: The exam was imported.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
@@ -5762,7 +5762,7 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       responses:
-        '200': {description: OK}
+        '202': {description: The exam is being deleted in the background.}
   /api/exam/courses/{courseId}/exams/{examId}/verify-exam-users:
     get:
       tags: [exam-user]
@@ -6497,7 +6497,7 @@ paths:
         required: false
         schema: {type: boolean, default: true}
       responses:
-        '200': {description: OK}
+        '202': {description: The exercise group is being deleted in the background.}
   /api/exam/courses/{courseId}/exams/{examId}/exercise-groups/{exerciseGroupId}/deletion-summary:
     get:
       tags: [exercise-group]
@@ -6667,10 +6667,12 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The latest progress of the running deletion.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/EntityDeletionProgress'}
+        '204': {description: Neither the exam nor one of its exercise groups is being
+            deleted.}
   /api/exam/courses/{courseId}/exams/{examId}/attendance:
     get:
       tags: [exam-user]
