@@ -35,8 +35,8 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
     @Transactional // ok because of modifying query
     @Query("""
             INSERT INTO UserSession (id, userId, createdAt, expiresAt)
-            VALUES (:id, :userId, :createdAt, :expiresAt)
-            ON CONFLICT (id) DO NOTHING
+                VALUES (:id, :userId, :createdAt, :expiresAt)
+                ON CONFLICT (id) DO NOTHING
             """)
     void insertLegacySessionIfAbsent(@Param("id") String id, @Param("userId") long userId, @Param("createdAt") Instant createdAt, @Param("expiresAt") Instant expiresAt);
 
