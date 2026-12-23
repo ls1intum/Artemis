@@ -16,7 +16,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 160px 80px 160px;
+            padding: 160px 80px 80px;
             gap: 80px;
         }
 
@@ -160,6 +160,30 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
                         <span class="sr-only">{{ 'landing.opensInNewTab' | artemisTranslate }}</span>
                     </a>
                 </div>
+                <section class="max-w-2xl border-t border-border pt-6 text-center" aria-labelledby="metis-title">
+                    <h2 id="metis-title" class="mb-2 text-xl font-bold">{{ 'landing.hero.metis.title' | artemisTranslate }}</h2>
+                    <p class="mb-3 text-(--text-body-secondary)">{{ 'landing.hero.metis.description' | artemisTranslate }}</p>
+                    <div class="flex flex-wrap justify-center gap-x-6 gap-y-2 font-semibold">
+                        <a
+                            class="text-(--tumaet-ui-accent-color) underline-offset-4"
+                            href="https://docs.artemis.tum.de/student/exercises/comprehension-checks"
+                            target="_blank"
+                            rel="noopener"
+                        >
+                            {{ 'landing.hero.metis.student' | artemisTranslate }}
+                            <span class="sr-only">{{ 'landing.opensInNewTab' | artemisTranslate }}</span>
+                        </a>
+                        <a
+                            class="text-(--tumaet-ui-accent-color) underline-offset-4"
+                            href="https://docs.artemis.tum.de/instructor/exercises/programming-exercise/comprehension-checks"
+                            target="_blank"
+                            rel="noopener"
+                        >
+                            {{ 'landing.hero.metis.instructor' | artemisTranslate }}
+                            <span class="sr-only">{{ 'landing.opensInNewTab' | artemisTranslate }}</span>
+                        </a>
+                    </div>
+                </section>
             </div>
         </section>
     `,

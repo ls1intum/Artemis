@@ -9,6 +9,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FormsModule } from '@angular/forms';
 import { ProgrammingExerciseTimelineComponent } from '../../shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
+import { ProgrammingExerciseAssessmentOptionsComponent } from 'app/programming/shared/programming-exercise-assessment-options/programming-exercise-assessment-options.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -25,6 +26,7 @@ import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
         TranslateDirective,
         ArtemisTranslatePipe,
         FormsModule,
+        ProgrammingExerciseAssessmentOptionsComponent,
         ProgrammingExerciseTimelineComponent,
         ButtonComponent,
         FaIconComponent,
