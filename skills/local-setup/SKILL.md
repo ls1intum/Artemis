@@ -1,11 +1,36 @@
 ---
 name: local-setup
-description: Set up or troubleshoot a local Artemis server and client development environment.
+description: Run or troubleshoot Artemis locally from the checkout or with Docker Compose, including PostgreSQL, debugging and Mailpit.
 ---
 
 # Get Artemis running locally
 
-## Prerequisites
+## Choose the environment
+
+From the repository root, identify the Docker host and existing resources before starting or stopping anything.
+
+```bash
+docker context show
+docker compose ls -a
+docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+docker volume ls --filter name=artemis
+```
+
+Reuse a suitable environment after confirming its owner and revision. The standard Compose files set
+fixed names such as `artemis-postgres` and `artemis-postgres-data`. Changing `-p` alone leaves them shared.
+
+- **Published image or PR reproduction.** Use the [Compose sandbox](../../documentation/docs/developer/docker-compose.mdx#check-the-configuration).
+  It needs only Docker with Compose. Keep the same shell, project name and override files throughout.
+  Check `artemis_sandbox config --images` before startup and `artemis_sandbox images` afterwards.
+  For a specific revision, [match the image to the commit](../../documentation/docs/developer/docker-debugging.mdx#use-your-own-pr-image-optional).
+- **Local edits.** Run the checkout below or build a distinct local image. A published image excludes working tree changes.
+- **Grading programming exercises.** The sandbox has no build agent. Use the
+  [LocalVC and LocalCI setup](../../documentation/docs/about/try.mdx#run-it-locally-with-docker) on a suitable host.
+
+Record the checkout or image revision, host ports, readiness result and which services you left running.
+Stop only what you started. Keep existing volumes. Avoid printing the resolved Compose configuration or secrets.
+
+## Prerequisites for a source build
 
 | Tool   | Version          | Note                                                                  |
 | ------ | ---------------- | --------------------------------------------------------------------- |
@@ -45,33 +70,35 @@ pnpm install --frozen-lockfile
 Use `--frozen-lockfile` unless you are deliberately changing dependencies, in which case plain
 `pnpm install` lets the lockfile update.
 
-## Two ways to run
+## Run the checkout
 
-**Full stack in one command.** Slower to restart, fine for server work where the client rarely
-changes:
+For a new database, follow the [PostgreSQL instructions](../../documentation/docs/developer/docker-compose.mdx#standalone-usage-non-containerized-artemis).
+Check `pg_isready`, merge the [datasource settings](../../documentation/docs/developer/setup.mdx#postgresql-setup)
+into `application-local.yml` under `src/main/resources/config/`. Create the file if missing.
+For LocalVC set `artemis.version-control.url` to `http://localhost:8080`. Keep `local` last in the active profiles.
+The `dev` profile defaults to MySQL. Keep existing local settings when adding the database connection.
 
-```bash
-./gradlew bootRun
-```
-
-**Server and client separately.** This is what you want for client work, because the Angular dev
-server does hot module replacement:
+**Bundled client.** For server work, start both parts with Gradle.
 
 ```bash
-./gradlew bootRun -x webapp   # terminal 1: server only
-pnpm start                    # terminal 2: Angular dev server with HMR
+./gradlew bootRun --args='--spring.profiles.active=dev,artemis,localci,localvc,scheduling,buildagent,core,local'
 ```
 
-The client is then on port 9000 and the server on 8080.
+**Live client updates.** For Angular work, start the two processes separately.
 
-Expect roughly thirty seconds of startup. That is the normal cold start, not a symptom. Disabling
-feature modules barely changes it, because most of it is Spring context work that lazy
-initialisation already defers.
+```bash
+# Terminal 1
+./gradlew bootRun -x webapp --args='--spring.profiles.active=dev,artemis,localci,localvc,scheduling,buildagent,core,local'
+# Terminal 2
+pnpm start
+```
+
+The Angular dev server listens on port 9000. For either setup, check the server with
+`curl -fsS http://127.0.0.1:8080/management/health/readiness` and expect `{"status":"UP"}`.
 
 ## Companion services
 
-Two features need a helper next to the server. The rest of Artemis works without them. A feature
-that misses its helper fails, and the server log names the cause.
+If diagrams or plagiarism checks fail, check the corresponding service and the server log.
 
 | Feature                               | Needs                                              | Provide it                                                                                                                                                  |
 | ------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -117,9 +144,9 @@ for normal development or for Playwright.
 
 ## Seeing outgoing mail
 
-Artemis only sends mail when it is configured to. To view what it would send, run a local Mailpit
-alongside the server and point the mail configuration at it. See
-`documentation/docs/developer/mailpit-setup.mdx`.
+Follow [Mailpit setup](../../documentation/docs/developer/mailpit-setup.mdx) for the host JVM or Compose.
+Check the SMTP destination and sender before triggering a local message. Verify delivery in the inbox.
+Keep reset links and message contents out of the report.
 
 ## When it will not start
 
