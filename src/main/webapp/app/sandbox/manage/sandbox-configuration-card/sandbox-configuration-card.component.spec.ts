@@ -1965,7 +1965,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
 
     it('shows the translated title as the content of the heading, so screen readers can read it', () => {
         const element = renderEdit(configuredConfig());
-        const heading = element.querySelector('h3');
+        const heading = element.querySelector('h4');
         expect(heading?.id).toBe('artemisApp.sandbox.title');
         expect(heading?.textContent).toContain('artemisApp.sandbox.title');
     });

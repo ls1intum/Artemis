@@ -7,7 +7,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
-import { QuizExercise, QuizStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
+import { QuizExercise, QuizMode, QuizStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -139,6 +139,19 @@ describe('QuizExercise Details Component', () => {
         await Promise.resolve();
 
         expect(comp.detailOverviewSections()).toBeDefined();
+    });
+
+    it('shows how students join as it is written in the form', () => {
+        const quiz = new QuizExercise(course, undefined);
+        quiz.id = 456;
+        quiz.quizQuestions = [];
+        quiz.quizMode = QuizMode.SYNCHRONIZED;
+        comp.quizExercise.set(quiz);
+
+        const details = comp.getExerciseDetailSections().flatMap((section) => section.details);
+        const joinMode = details.find((detail) => detail && 'title' in detail && detail.title === 'artemisApp.quizExercise.quizMode.title');
+
+        expect(joinMode).toMatchObject({ data: { text: 'artemisApp.quizExercise.quizMode.synchronized' } });
     });
 
     it('should display competency links when exercise has competencies', async () => {

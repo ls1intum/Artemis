@@ -25,9 +25,7 @@
                 "editLabel": "Programmieraufgabe bearbeiten",
                 "importLabel": "Programmieraufgabe importieren",
                 "linkLabel": "Neue Programmieraufgabe verlinken",
-                "switchToSimpleMode": "Zum einfachen Modus wechseln",
                 "simpleModeTooltip": "Der einfache Modus reduziert die Ansicht auf Konfigurationsoptionen die für eine einfache Aufgabe benötigt werden. Änderungen aus dem erweiterten Modus werden beim Speichern übernommen.",
-                "switchToAdvancedMode": "Zum erweiterten Modus wechseln",
                 "advancedModeTooltip": "Der erweiterte Modus bietet erweiterte Konfigurationsmöglichkeiten."
             },
             "problemStatementGlobalRefinementRequest": {
@@ -91,47 +89,13 @@
                 }
             },
             "wizardMode": {
-                "steps": {
-                    "generalInfoStepTitle": "Informationen",
-                    "difficultyStepTitle": "Modus",
-                    "buildPlansTitle": "Build-Pläne",
-                    "languageStepTitle": "Sprache",
-                    "gradingStepTitle": "Benotung",
-                    "problemStepTitle": "Problem",
-                    "infrastructureStepTitle": "Infrastruktur"
-                },
                 "detailedSteps": {
                     "generalInfoStepTitle": "Allgemein",
-                    "generalInfoStepMessage": "Eingabe von Informationen, die die Grundlage für die Programmieraufgabe bilden",
                     "difficultyStepTitle": "Modus",
-                    "buildPlansTitle": "Build-Pläne",
-                    "difficultyStepMessage": "Konfiguration der Einstellungen bezüglich der Bearbeitung und Kollaboration der Aufgabe",
                     "languageStepTitle": "Sprache",
-                    "languageStepMessage": "Wähle die gewünschte Programmiersprache aus und konfiguriere zusätzliche Funktionen bezüglich der Build Umgebung",
-                    "versionControlTitle": "Versionskontrolle",
-                    "versionControlMessage": "Lege fest, welche Features für die Versionskontrolle erlaubt sein sollen.",
-                    "versionControlDocumentationLink": "Für weitere Informationen, lies bitte die <a target=\"_blank\" href=\"https://docs.artemis.tum.de/instructor/exercises/programming-exercise/create-an-exercise\">Dokumentation</a> zur Aufgabenerstellung.",
                     "problemStepTitle": "Aufgabe",
                     "problemStepMessage": "Erstelle eine detaillierte Aufgabenstellung für die Übung mit klaren Schritten und Erwartungen an die Studierenden",
-                    "gradingStepTitle": "Bewertung",
-                    "gradingStepMessage": "Definiere die Bewertungskriterien für diese Aufgabe und wie sich das Ergebnis auf die Gesamtnote des Kurses auswirkt",
-                    "metisStepTitle": "Verständnisprüfung (Metis)",
-                    "metisStepMessage": "Befrage jede:n Studierende:n nach der Abgabefrist zur eigenen Lösung. Die Fragen werden aus den Änderungen der Studierenden generiert; die Antworten werden von einem KI-Modell bewertet und den Lehrenden angezeigt. Nichts davon beeinflusst die Punktzahl."
-                },
-                "gradingLabels": {
-                    "points": "Es gibt insgesamt maximal {maxPoints} Punkte bei dieser {exerciseType} zu erreichen.",
-                    "noBonus": "Es gibt keine Bonuspunkte für diese Aufgabe.",
-                    "bonus": "Es können {bonusPoints} Bonuspunkte erreicht werden.",
-                    "assessment": "Diese Aufgabe wird {assessmentType} bewertet.",
-                    "lockedSubmission": "Die Repositories werden automatisch nach {submissionLimit} Abgaben gesperrt.",
-                    "penaltySubmission": "Es gibt einen Abzug von {exceedingPenalty} Punkten für jede Abgabe nach {submissionLimit} Abgaben.",
-                    "unrestrictedSubmission": "Es gibt keine Begrenzung für die Anzahl an Abgaben.",
-                    "staticAnalysisEnabled": "Statische Code-Analyse ist aktiviert für diese Aufgabe und es können maximal {maxPenalty} Punkte durch Probleme bei der Code-Analyse abgezogen werden.",
-                    "staticAnalysisDisabled": "Statische Code-Analyse ist deaktiviert für diese Aufgabe.",
-                    "normalExercise": "Aufgabe",
-                    "bonusExercise": "Bonusaufgabe",
-                    "assessmentAutomatic": "automatisch",
-                    "assessmentSemiautomatic": "halb-automatisch"
+                    "gradingStepTitle": "Bewertung"
                 }
             },
             "noReleaseDateWarning": "Du hast kein Veröffentlichungsdatum definiert, daher wird die Aufgabe sofort veröffentlicht und sichtbar für die Studierenden sein. Du kannst aber erst nach dem Startdatum an der Aufgabe teilnehmen.",
@@ -147,6 +111,7 @@
             "templateBuildPlanId": "Vorlagen-Build-Plan-Id",
             "solutionBuildPlanId": "Lösungs-Build-Plan-Id",
             "repositories": "Repositories",
+            "repositoryCount": "{{ count }} Repositories",
             "buildplans": "Build-Pläne",
             "buildplan": "Build-Plan",
             "buildConfiguration": "Build Konfiguration",
@@ -246,9 +211,10 @@
                 "customize": "Sie können den Checkout-Pfad anpassen, in dem die Repositories im Docker-Container geklont werden. Stellen Sie sicher, dass Sie einen gültigen absoluten UNIX-Pfad angeben. Der Standardpfad ist /var/tmp.",
                 "alert": "Checkout-Pfade dürfen nur Wörter, '_', '-', und '/' enthalten, dürfen jedoch nicht mit einem '/' beginnen oder enden. Die Pfade müssen für jedes Repository unterschiedlich sein.",
                 "edit": "Checkout-Pfad der Repositories bearbeiten",
-                "assignment": "Checkout-Pfad für das Aufgaben-Repository. Das kann nach der Erstellung nicht bearbeitet werden.",
-                "solution": "Checkout-Pfad für das Lösungs-Repository. Das kann nach der Erstellung nicht bearbeitet werden.",
-                "tests": "Checkout-Pfad für das Tests-Repository. Das kann nach der Erstellung nicht bearbeitet werden.",
+                "assignment": "Checkout-Pfad für das Aufgaben-Repository",
+                "solution": "Checkout-Pfad für das Lösungs-Repository",
+                "tests": "Checkout-Pfad für das Tests-Repository",
+                "fixedAfterCreation": "Die Checkout-Pfade können nach der Erstellung nicht bearbeitet werden.",
                 "invalid": "Ungültige Checkout-Pfade.",
                 "warning": "Das Ändern der Checkout-Pfade kann zu Build-Fehlern führen. Einige Programmiersprachen verlassen sich auf Docker-Images, die bestimmte Verzeichnisstrukturen für den Code voraussetzen.",
                 "warningBuildScript": "Stellen Sie sicher, dass Sie das Build-Skript und die Repositories entsprechend anpassen."
@@ -261,29 +227,26 @@
                 "usesDefault": "(Standard)"
             },
             "workdir": "Verzeichnis",
+            "whereStudentsWork": "Wo Studierende arbeiten",
             "allowOnlineEditor": {
-                "title": "Online-Editor erlauben",
+                "title": "Online-Code-Editor",
                 "description": "Ein Online-Texteditor mit Datei-Explorer und Code-Hervorhebungsfunktionen, jedoch ohne die Möglichkeit, Code zu kompilieren oder auszuführen.",
-                "alert": "Es muss mindestens eine Option (Offline-IDE, Online-Editor oder Online-IDE) ausgewählt sein.",
-                "alertNoTheia": "Es muss mindestens eine Option (Offline-IDE oder Online-Editor) ausgewählt sein."
+                "alert": "Es muss mindestens eine Option (lokale IDE, Online-Code-Editor oder Online-IDE) ausgewählt sein.",
+                "alertNoTheia": "Es muss mindestens eine Option (lokale IDE oder Online-Code-Editor) ausgewählt sein."
             },
             "onlineEditor": "Online",
             "allowOfflineIde": {
-                "title": "Offline-IDE erlauben",
-                "description": "Erlaubt Studierenden die Übung mit Git herunterzuladen und diese lokal mit der bevorzugten IDE zu bearbeiten.",
-                "alert": "Es muss mindestens eine Option (Offline-IDE, Online-Editor oder Online-IDE) ausgewählt sein",
-                "alertNoTheia": "Es muss mindestens eine Option (Offline-IDE oder Online-Editor) ausgewählt sein"
+                "title": "Lokale IDE",
+                "description": "Erlaubt Studierenden die Übung mit Git herunterzuladen und diese lokal mit der bevorzugten IDE zu bearbeiten."
             },
             "offlineIde": "IDE",
             "allowOnlineIde": {
-                "title": "Online-IDE erlauben",
-                "description": "Eine auf Visual Studio Code basierende Online-Entwicklungsumgebung mit Code-Hervorhebungs- und Formatierungsfunktionen. Vorkonfiguriert für die Sprache der Übung und mit der Möglichkeit, Code online zu kompilieren oder auszuführen.",
-                "alert": "Es muss mindestens eine Option (Offline-IDE, Online-Editor oder Online-IDE) ausgewählt sein.",
-                "alertNoTheia": "Es muss mindestens eine Option (Offline-IDE oder Online-Editor) ausgewählt sein"
+                "title": "Online-IDE (Theia)",
+                "description": "Eine auf Visual Studio Code basierende Online-Entwicklungsumgebung mit Code-Hervorhebungs- und Formatierungsfunktionen. Vorkonfiguriert für die Sprache der Übung und mit der Möglichkeit, Code online zu kompilieren oder auszuführen."
             },
             "onlineIde": "Online IDE",
             "allowBranching": {
-                "title": "Eigene Branches erlauben",
+                "title": "Studierende können eigene Branches erstellen",
                 "description": "Erlaubt Studierenden, andere Branches als den default Branch zu pushen. Achtung! Diese Branches werden nicht in der Benutzeroberfläche angezeigt, und diese stellt auch keinen Merge-Support bereit. Studierende müssen ihre Branches lokal verwalten. Nur aktivieren, falls zusätzliche Branches wirklich benötigt werden."
             },
             "branchRegex": {
@@ -292,6 +255,11 @@
             },
             "buildTimeWindow": {
                 "title": "Build-Zeitfenster",
+                "summary": {
+                    "range": "{{ start }} bis {{ end }}",
+                    "from": "Ab {{ start }}",
+                    "until": "Bis {{ end }}"
+                },
                 "message": "Begrenze optional, wann Pushes in die Repositories von Studierenden gebaut werden. Pushes außerhalb des Zeitfensters werden gespeichert, aber nicht gebaut und erzeugen keine Abgabe. Lasse beide Felder leer, um jeden Push zu bauen.",
                 "description": "Pushes von Studierenden außerhalb dieses Zeitfensters werden im Repository gespeichert, aber nicht gebaut, getestet oder bewertet. Jede Grenze kann leer bleiben: Mit nur einem Start beginnen die Builds zu diesem Zeitpunkt, mit nur einem Ende enden sie zu diesem Zeitpunkt. Beide Grenzen sind inklusive. Editoren und Instruktoren, der Übungsmodus und von Instruktoren ausgelöste Builds sind nicht betroffen. Das Zeitfenster muss zwischen dem Startdatum (oder Veröffentlichungsdatum) und der Einreichungsfrist der Übung liegen. Bei Studierenden mit individueller Fristverlängerung verschiebt sich das Ende des Zeitfensters um dieselbe Verlängerung.",
                 "collapsedMessage": "Standardmäßig wird jeder Push gebaut. Lege ein Zeitfenster fest, wenn Pushes nur innerhalb eines Zeitraums gebaut werden sollen, zum Beispiel ab einem Startdatum eine Woche nach der Veröffentlichung.",
@@ -314,7 +282,7 @@
             "participationMode": "Teilnahmemodus",
             "noVersionControlAndContinuousIntegrationAvailable": "Setup ohne Verbindung zur VCS und CI",
             "sequentialTestRuns": {
-                "title": "Sequentielle Testläufe",
+                "title": "Strukturtests vor Verhaltenstests ausführen",
                 "description": "Aktiviere diese Checkbox, um zuerst Struktur- und erst im Anschluss Verhaltenstests durchzuführen. Statische Code-Analyse wird nicht unterstützt. Dieses Feature hilft Studierenden dabei, sich auf die aktuell anliegende Herausforderung zu konzentrieren. Bei Aktivierung werden im Test-Repository zusätzliche Informationen bereitgestellt. ACHTUNG: Kann nicht nachträglich geändert werden!"
             },
             "checkoutSolutionRepository": {
@@ -385,6 +353,11 @@
                 "taskCommand": "Aufgabe",
                 "testCaseCommand": "Testfall einfügen",
                 "tasksOfExercise": "Teilaufgaben:",
+                "draftWithAi": "Mit KI entwerfen",
+                "refineWithAi": "Mit KI überarbeiten",
+                "draftPrompt": "Worum soll es in der Aufgabe gehen?",
+                "refinePrompt": "Was soll geändert werden?",
+                "generateDraft": "Entwurf erstellen",
                 "generationAssistance": "Entwurf der Problemstellung erstellen",
                 "refinementAssistance": "Problemstellung verfeinern",
                 "generateDraftDescription": "Verwende dieses Feld, um die Aufgabenbeschreibung zu entwerfen oder die aktuelle Formulierung zu verfeinern. Deine Eingaben steuern sowohl die Problemstellung als auch die Lernziele. Sei konkret zu Anforderungen, Konzepten und Randbedingungen.",
@@ -702,18 +675,18 @@
                 "alertNewExampleSolutionPublicationDateAsDueDate": "Das Veröffentlichungsdatum der Beispiellösung wurde auf das Fälligkeitsdatum gesetzt!",
                 "assessmentDueDate": "Einreichungsfrist der Bewertung",
                 "assessmentDueDateTooltip": "Die Frist für manuelle Reviews. Sobald das Datum erreicht ist, werden alle manuellen Ergebnisse an die Studierenden veröffentlicht!",
-                "enableManualAssessment": "Manuelle Bewertung aktivieren",
+                "enableManualAssessment": "Tutor:innen bewerten Abgaben nach der Einreichungsfrist manuell",
+                "enableManualAssessmentInExam": "Tutor:innen bewerten Abgaben nach der Klausur manuell",
                 "enableManualAssessmentTooltip": "Diese Option ist nur verfügbar, wenn eine Einreichungsfrist konfiguriert wurde.",
-                "configureExampleSolutionPublication": "Konfiguriere Veröffentlichungsdatum für Lösungsvorschlag",
                 "notSet": "nicht gesetzt",
                 "feedbackRequestsEnabled": "Korrekturanfragen sind möglich",
                 "feedbackRequestsDisabled": "Korrekturanfragen sind nicht möglich",
-                "complaintOnAutomaticAssessment": "Beschwerden auf automatische Bewertung",
+                "complaintOnAutomaticAssessment": "Studierende können sich über automatische Bewertungen beschweren",
                 "complaintOnAutomaticAssessmentExamModeTooltip": "Wenn die manuelle Bewertung deaktiviert ist, können Studierende nach einer automatischen Bewertung Beschwerde einlegen. Die Beschwerde wird anschließend von Tutor:innen bewertet.",
                 "complaintOnAutomaticAssessmentTooltip": "Wenn die manuelle Bewertung deaktiviert ist, können Studierende nach einer automatischen Bewertung Beschwerde einlegen. Die Beschwerde wird anschließend von Tutor:innen bewertet. Diese Option ist nur verfügbar, wenn eine Einreichungsfrist konfiguriert wurde.",
                 "exampleSolutionPublicationDateTooltip": "Das Datum, an dem das Lösungsrepository für Studierende zum Herunterladen verfügbar wird. Zum Deaktivieren leer lassen.",
                 "exampleSolutionPublicationDateTooltipOnImport": "Das Datum, an dem das Lösungsrepository für Studierende zum Herunterladen verfügbar wird. Kann beim Import nicht gesetzt werden.",
-                "includeTestsIntoExampleSolution": "Tests zusammen mit Lösungsvorschlag veröffentlichen",
+                "includeTestsIntoExampleSolution": "Tests mit der Beispiellösung veröffentlichen",
                 "includeTestsIntoExampleSolutionTooltip": "Die automatischen Tests können zusätzlich zu dem Lösungsvorschlag bereitgestellt werden. Nur auswählbar, wenn ein Veröffentlichungsdatum für den Lösungsvorschlag konfiguriert ist.",
                 "setTestCaseVisibilityToAfterReleaseDateOfResults": "Testergebnisse erst nach Veröffentlichung der Ergebnisse sichtbar machen",
                 "setTestCaseVisibilityToAfterReleaseDateOfResultsTooltip": "Während der Klausur sehen Studierende nur, ob ihr Code kompiliert. Details zu den Testergebnissen werden erst nach dem Veröffentlichungsdatum der Ergebnisse angezeigt.",
@@ -876,8 +849,11 @@
                 "FACT": "FACT",
                 "GCC": "GCC"
             },
-            "withDependencies": "Mit beispielhafter Abhängigkeit",
+            "withDependencies": "Beispielabhängigkeit einbinden",
             "withDependenciesTooltip": "Fügt dem generierten Projekt eine externe Apache commons-lang-Abhängigkeit als Beispiel dafür hinzu, wie Maven-Abhängigkeiten mit Artemis-Aufgaben verwendet werden sollten.",
+            "projectIdentityLocked": "Sprache, Package-Name und Projekttyp können nach dem Erstellen nicht mehr geändert werden.",
+            "projectIdentityImported": "Sprache, Package-Name und Projekttyp werden von der importierten Aufgabe übernommen.",
+            "languageLockedByAi": "Sprache und Projekttyp können nicht geändert werden, solange die KI an der Aufgabenstellung arbeitet.",
             "coveredLineRatio": "Anteil Test-Abgedeckter Zeilen",
             "studentDownloadTestsTooltip": "Hier kannst du die Tests runterladen. Die Beispiellösung wird automatisch an der Stelle eingefügt an der du deine Lösung platzieren musst, um diese zu testen.",
             "commitInfo": {
@@ -946,6 +922,7 @@
             },
             "instructorChecklist": {
                 "title": "Checkliste für Lehrende",
+                "notAnalyzed": "Noch nicht analysiert",
                 "analyze": "Problemstellung analysieren",
                 "analyzing": "Analysiere...",
                 "defaultMessage": "Klicke auf \"Problemstellung analysieren\", um nach Kompetenzbereichen, Schwierigkeitsbewertung und Qualitätsproblemen zu suchen.",
