@@ -593,14 +593,14 @@ export class ExamScoresComponent implements OnInit {
                 }),
                 finalize(() => this.exporting.set(false)),
             )
-            .subscribe(([response, [scale, course]]) => {
-                if (this.courseId !== courseId || this.examScoreDTO()?.examId !== exam.examId || !response.body) {
+            .subscribe(([scores, [scale, course]]) => {
+                if (this.courseId !== courseId || this.examScoreDTO()?.examId !== exam.examId) {
                     return;
                 }
-                const students = response.body.studentResults ?? [];
+                const students = scores.studentResults ?? [];
                 // An assessment or a verdict may have changed since the table was opened.
                 const columns: ExamExportColumns = {
-                    exerciseGroups: this.uniqueGroupTitles(response.body.exerciseGroups ?? []),
+                    exerciseGroups: this.uniqueGroupTitles(scores.exerciseGroups ?? []),
                     gradeType: scale.body?.gradeSteps.gradeType,
                     accuracyOfScores: course.body?.accuracyOfScores,
                     perAttemptMaxima: students.some((row) => row.maxPoints != null),

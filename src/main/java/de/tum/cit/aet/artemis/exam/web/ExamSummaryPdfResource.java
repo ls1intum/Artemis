@@ -26,6 +26,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.config.ExamPdfEnabled;
 import de.tum.cit.aet.artemis.exam.service.summary.ExamSummaryPdfService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for the PDF export of the exam summary, which the exam PDF renderer service prints on the server.
@@ -59,6 +62,7 @@ public class ExamSummaryPdfResource {
      * @return the PDF as an attachment, with the content hash that is printed in the document as ETag
      */
     @GetMapping(value = "courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/summary/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @ApiResponse(responseCode = "200", description = "The PDF; its file name is in the Content-Disposition header.", content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE, schema = @Schema(type = "string", format = "binary")))
     @EnforceAtLeastStudent
     @LimitRequestsPerMinute(type = RateLimitType.EXAM_SUMMARY_PDF, perUser = true)
     public ResponseEntity<byte[]> getStudentExamSummaryPdf(@PathVariable long courseId, @PathVariable long examId, @PathVariable long studentExamId,
