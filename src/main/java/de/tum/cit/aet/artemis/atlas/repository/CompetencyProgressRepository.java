@@ -130,18 +130,6 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     Set<CompetencyProgress> findAllPriorByCompetencyId(@Param("competency") CourseCompetency competency, @Param("user") User userId);
 
-    @Query("""
-            SELECT COALESCE(GREATEST(0.0, LEAST(1.0, AVG(cp.progress * cp.confidence / com.masteryThreshold))), 0.0)
-            FROM CompetencyProgress cp
-                LEFT JOIN cp.competency com
-                LEFT JOIN com.course c
-                LEFT JOIN cp.user u
-            WHERE com.id = :competencyId
-                AND cp.progress > 0
-                AND EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = u.id AND ucr.course.id = c.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT)
-            """)
-    double findAverageOfAllNonZeroStudentProgressByCompetencyId(@Param("competencyId") long competencyId);
-
     /**
      * Find all competency progress records for a course for export.
      *

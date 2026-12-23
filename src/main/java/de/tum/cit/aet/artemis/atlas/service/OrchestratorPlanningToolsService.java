@@ -101,8 +101,8 @@ public class OrchestratorPlanningToolsService {
         Set<CourseCompetency> competencies = courseCompetencyRepository.findAllForCourseWithExercisesAndLectureUnitsAndLecturesAndAttachments(courseId);
         // Fetch both endpoints within the active course and group once, avoiding a query or scan per competency.
         Map<Long, List<CompetencyIndexDTO.RelationRefDTO>> relationsByCompetency = new HashMap<>();
-        competencyRelationRepository.findAllWithHeadAndTailByCourseId(courseId).stream()
-                .map(relation -> new CompetencyIndexDTO.RelationRefDTO(relation.getTailCompetency().getId(), relation.getHeadCompetency().getId(), relation.getType()))
+        competencyRelationRepository.findRelationDTOsByCourseId(courseId).stream()
+                .map(relation -> new CompetencyIndexDTO.RelationRefDTO(relation.tailCompetencyId(), relation.headCompetencyId(), relation.relationType()))
                 .sorted(Comparator.comparingLong(CompetencyIndexDTO.RelationRefDTO::tailCompetencyId).thenComparingLong(CompetencyIndexDTO.RelationRefDTO::headCompetencyId)
                         .thenComparing(CompetencyIndexDTO.RelationRefDTO::relationType))
                 .forEach(relation -> {

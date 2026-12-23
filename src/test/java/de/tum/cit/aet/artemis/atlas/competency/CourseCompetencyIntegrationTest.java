@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
 import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
@@ -589,6 +590,12 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         var expectedRelations = Set.of(new CompetencyRelationDTO(relation.getId(), relation.getTailCompetency().getId(), relation.getHeadCompetency().getId(), relation.getType()),
                 new CompetencyRelationDTO(relation2.getId(), relation2.getTailCompetency().getId(), relation2.getHeadCompetency().getId(), relation2.getType()));
 
+        var otherCourseCompetency = competencyUtilService.createCompetency(course2);
+        createRelation(competency2, otherCourseCompetency, RelationType.ASSUMES);
+        createRelation(otherCourseCompetency, competency3, RelationType.MATCHES);
+        var projected = assertThatDb(() -> competencyRelationRepository.findRelationDTOsByCourseId(course.getId())).hasBeenCalledTimes(1);
+        assertThat(projected).isEqualTo(expectedRelations);
+
         var actualRelations = request.getSet("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", HttpStatus.OK, CompetencyRelationDTO.class);
 
         assertThat(actualRelations).hasSize(2);
@@ -610,6 +617,25 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
     @Nested
     class GetCompetencyContribution {
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void contributionsReadOnlyTheSelectedLinkAndUserInOneStatement() {
+            var student = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
+            var other = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
+            var second = competencyUtilService.createCompetency(course);
+            competencyExerciseLinkRepository.save(new CompetencyExerciseLink(second, textExercise, 0.25));
+            competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(second, textUnitOfLectureOne, 0.75));
+            competencyProgressUtilService.createCompetencyProgress(second, student, 80, 0.5);
+            competencyProgressUtilService.createCompetencyProgress(second, other, 100, 1);
+            competencyProgressUtilService.createCompetencyProgress(courseCompetency, other, 60, 1);
+
+            var missing = new CompetencyContributionDTO(courseCompetency.getId(), courseCompetency.getTitle(), 1, 0);
+            var exercise = assertThatDb(() -> courseCompetencyRepository.findExerciseContributions(textExercise.getId(), student.getId())).hasBeenCalledTimes(1);
+            assertThat(exercise).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.25, 40));
+            var unit = assertThatDb(() -> courseCompetencyRepository.findLectureUnitContributions(textUnitOfLectureOne.getId(), student.getId())).hasBeenCalledTimes(1);
+            assertThat(unit).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.75, 40));
+        }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
