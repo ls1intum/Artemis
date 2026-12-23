@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.within;
 import static org.awaitility.Awaitility.await;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
@@ -62,6 +63,38 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     @BeforeEach
     void setupTestScenario() {
         super.setupTestScenario(TEST_PREFIX, OTHER_PREFIX, course -> competencyUtilService.createCompetency(course, "penguin"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void findUserIdsWithProgress_readsOnlyTheSelectedCompetencyInOneQuery() {
+        var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, student1, 0, 1);
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, student2, 80, 1);
+        var otherCompetency = competencyUtilService.createCompetency(course, "other");
+        competencyProgressUtilService.createCompetencyProgress(otherCompetency, student1, 50, 1);
+
+        var userIds = assertThatDb(() -> competencyProgressRepository.findUserIdsWithProgressByCompetencyId(courseCompetency.getId())).hasBeenCalledTimes(1);
+
+        assertThat(userIds).containsExactlyInAnyOrder(student1.getId(), student2.getId());
+        assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(otherCompetency.getId())).containsExactly(student1.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void progressUpdateRejectsAStaleCalculation() {
+        var user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        long competencyId = courseCompetency.getId();
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, user, 20, 1);
+        var original = competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElseThrow();
+        var previous = original.getLastModifiedDate();
+        var next = Instant.now().plusSeconds(1);
+
+        assertThat(competencyProgressRepository.updateProgressAndConfidence(competencyId, user.getId(), 80.0, 1.0, original.getConfidenceReason(), next, previous)).isOne();
+        assertThat(competencyProgressRepository.updateProgressAndConfidence(competencyId, user.getId(), 30.0, 1.0, original.getConfidenceReason(), next.plusSeconds(1), previous))
+                .isZero();
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElseThrow().getProgress()).isEqualTo(80.0);
     }
 
     private Result createExerciseParticipationSubmissionAndResult(Exercise exercise, StudentParticipation studentParticipation, double pointsOfExercise,

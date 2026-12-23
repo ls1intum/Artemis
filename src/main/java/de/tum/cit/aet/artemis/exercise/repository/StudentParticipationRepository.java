@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAffectedStudentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -53,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
 
 /**
@@ -80,18 +82,24 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         // @formatter:on
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "team.students" })
-    Set<StudentParticipation> findWithTeamInformationByExerciseId(long exerciseId);
-
     Set<StudentParticipation> findByExerciseId(long exerciseId);
 
     @Query("""
-            SELECT DISTINCT p
+            SELECT s.login, s.firstName, s.lastName
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.student
+                JOIN p.student s
             WHERE p.exercise.id = :exerciseId
             """)
-    List<StudentParticipation> findWithStudentByExerciseId(@Param("exerciseId") long exerciseId);
+    List<UserNameAndLoginDTO> findStudentNamesByExerciseId(long exerciseId);
+
+    @Query("""
+            SELECT p.id, t.name, t.shortName, s.firstName, s.lastName, s.login
+            FROM StudentParticipation p
+                JOIN p.team t
+                LEFT JOIN t.students s
+            WHERE p.exercise.id = :exerciseId
+            """)
+    List<TeamParticipationNameRowDTO> findTeamNamesByExerciseId(long exerciseId);
 
     // NOTE: we have an edge case for quizzes where we need to take the first submission and not the last one
     @Query("""

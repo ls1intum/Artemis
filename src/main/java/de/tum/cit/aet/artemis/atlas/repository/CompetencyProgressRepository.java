@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.Modifying;
@@ -36,7 +37,18 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
 
-    List<CompetencyProgress> findAllByCompetencyId(long competencyId);
+    /**
+     * Read only the user IDs from the composite key. Recalculation already reads each progress row before updating it.
+     *
+     * @param competencyId the competency whose existing progress is being recalculated
+     * @return the IDs of users with a progress row for this competency, including those with zero progress
+     */
+    @Query("""
+            SELECT cp.id.userId
+            FROM CompetencyProgress cp
+            WHERE cp.id.competencyId = :competencyId
+            """)
+    Set<Long> findUserIdsWithProgressByCompetencyId(long competencyId);
 
     @Query("""
             SELECT cp
@@ -47,34 +59,29 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
     Optional<CompetencyProgress> findByCompetencyIdAndUserId(@Param("competencyId") long competencyId, @Param("userId") long userId);
 
     /**
-     * Idempotently re-applies a freshly computed progress/confidence onto an existing competency-progress row.
-     * <p>
-     * Used on the rare concurrency-conflict reconciliation path in
-     * {@link de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService#updateCompetencyProgress}:
-     * a single targeted UPDATE that touches the existing (competency, user) row, or affects zero rows if it was
-     * concurrently deleted. Unlike a merge/save on a detached entity, it can therefore never resurrect a deleted row.
+     * Writes the calculation only if no other refresh has changed the row since we read it.
+     * The null-safe comparison also handles legacy rows without an audit timestamp.
      *
-     * @param competencyId     the id of the competency
-     * @param userId           the id of the user
-     * @param progress         the recomputed progress value
-     * @param confidence       the recomputed confidence score
-     * @param confidenceReason the recomputed confidence reason
-     * @param lastModifiedDate the modification timestamp to record (the bulk UPDATE bypasses {@code @LastModifiedDate}
-     *                             auditing, so it is passed explicitly; an {@link Instant} parameter avoids the
-     *                             {@code CURRENT_TIMESTAMP}-to-{@code Instant} type mismatch and stays DB-portable)
-     * @return the number of rows updated (0 if the row no longer exists)
+     * @param competencyId             competency being updated
+     * @param userId                   learner being updated
+     * @param progress                 calculated progress
+     * @param confidence               calculated confidence
+     * @param confidenceReason         reason for the confidence value
+     * @param lastModifiedDate         new audit timestamp for this bulk update
+     * @param expectedLastModifiedDate audit timestamp read before calculating progress
+     * @return zero if the row changed or was deleted, otherwise one
      */
-    @Transactional // ok: a single targeted, idempotent UPDATE on the concurrency-conflict reconciliation path
+    @Transactional // ok: one conditional update, including the freshness check
     @Modifying
     @Query("""
             UPDATE CompetencyProgress cp
             SET cp.progress = :progress, cp.confidence = :confidence, cp.confidenceReason = :confidenceReason, cp.lastModifiedDate = :lastModifiedDate
             WHERE cp.competency.id = :competencyId
                 AND cp.user.id = :userId
+                AND cp.lastModifiedDate IS NOT DISTINCT FROM :expectedLastModifiedDate
             """)
-    int updateProgressAndConfidence(@Param("competencyId") long competencyId, @Param("userId") long userId, @Param("progress") Double progress,
-            @Param("confidence") Double confidence, @Param("confidenceReason") CompetencyProgressConfidenceReason confidenceReason,
-            @Param("lastModifiedDate") Instant lastModifiedDate);
+    int updateProgressAndConfidence(long competencyId, long userId, Double progress, Double confidence, CompetencyProgressConfidenceReason confidenceReason,
+            Instant lastModifiedDate, @Nullable Instant expectedLastModifiedDate);
 
     @Query("""
             SELECT cp

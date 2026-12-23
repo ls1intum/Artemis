@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.MIN_SCORE_GREEN;
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toRelativeTime;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -106,14 +105,7 @@ public class CompetencyProgressService {
     @Async
     public void updateProgressByLearningObjectAsync(LearningObject learningObject) {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
-        Set<Long> competencyIds = courseCompetencyRepository.findAllIdsByLearningObject(learningObject);
-
-        for (long competencyId : competencyIds) {
-            Set<User> users = competencyProgressRepository.findAllByCompetencyId(competencyId).stream().map(CompetencyProgress::getUser).collect(Collectors.toSet());
-            log.debug("Updating competency progress for {} users.", users.size());
-
-            users.forEach(user -> updateCompetencyProgress(competencyId, user));
-        }
+        updateProgressByCompetencyIds(courseCompetencyRepository.findAllIdsByLearningObject(learningObject));
     }
 
     /**
@@ -138,9 +130,7 @@ public class CompetencyProgressService {
             log.debug("Competency was deleted before async progress update could run, skipping.");
             return;
         }
-        List<CompetencyProgress> existingProgress = competencyProgressRepository.findAllByCompetencyId(competencyId);
-        log.debug("Updating competency progress for {} users.", existingProgress.size());
-        existingProgress.stream().map(CompetencyProgress::getUser).forEach(user -> updateCompetencyProgress(competencyId, user));
+        updateProgressByCompetencyId(competencyId);
     }
 
     /**
@@ -183,29 +173,39 @@ public class CompetencyProgressService {
     }
 
     private void updateProgressByCompetencyIds(Set<Long> competencyIds) {
-        for (long competencyId : competencyIds) {
-            List<CompetencyProgress> existingProgress = competencyProgressRepository.findAllByCompetencyId(competencyId);
-            log.debug("Updating competency progress for {} users.", existingProgress.size());
-            existingProgress.stream().map(CompetencyProgress::getUser).forEach(user -> updateCompetencyProgress(competencyId, user));
+        competencyIds.forEach(this::updateProgressByCompetencyId);
+    }
+
+    private void updateProgressByCompetencyId(long competencyId) {
+        updateProgressByCompetencyId(competencyId, Set.of());
+    }
+
+    private void updateProgressByCompetencyId(long competencyId, Set<User> participants) {
+        var competency = courseCompetencyRepository.findById(competencyId);
+        if (competency.isEmpty()) {
+            return;
+        }
+        Set<Long> userIds = competencyProgressRepository.findUserIdsWithProgressByCompetencyId(competencyId);
+        // Existing rows already carry the user needed for the calculation. Skip rows deleted since the ID lookup.
+        for (long userId : userIds) {
+            competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, userId)
+                    .ifPresent(progress -> updateCompetencyProgress(competency.get(), progress.getUser(), progress));
+        }
+        for (User participant : participants) {
+            if (!userIds.contains(participant.getId())) {
+                updateCompetencyProgress(competency.get(), participant, null);
+            }
         }
     }
 
     private void updateProgressByCompetencyIdsAndLearningObject(Set<Long> competencyIds, LearningObject learningObject) {
-        LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
-        for (long competencyId : competencyIds) {
-            Set<User> existingCompetencyUsers = competencyProgressRepository.findAllByCompetencyId(competencyId).stream().map(CompetencyProgress::getUser)
-                    .collect(Collectors.toSet());
-            Set<User> existingLearningObjectUsers = switch (learningObject) {
-                case Exercise exercise -> participantScoreService.getAllParticipatedUsersInExercise(exercise);
-                case LectureUnit lectureUnit -> api.findCompletedUsersForLectureUnit(lectureUnit);
-                default -> throw new IllegalStateException("Unexpected value: " + learningObject);
-            };
-            existingCompetencyUsers.addAll(existingLearningObjectUsers);
-            log.debug("Updating competency progress for {} users.", existingCompetencyUsers.size());
-            // TODO: this could be a very expensive operation if many users and competencies are involved, we MUST optimize this in the future
-            // Minimal changes: load all competencies only once outside the loop and reuse them inside
-            existingCompetencyUsers.forEach(user -> updateCompetencyProgress(competencyId, user));
-        }
+        Set<User> participants = switch (learningObject) {
+            case Exercise exercise -> participantScoreService.getAllParticipatedUsersInExercise(exercise);
+            case LectureUnit lectureUnit ->
+                lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class)).findCompletedUsersForLectureUnit(lectureUnit);
+            default -> throw new IllegalStateException("Unexpected value: " + learningObject);
+        };
+        competencyIds.forEach(competencyId -> updateProgressByCompetencyId(competencyId, participants));
     }
 
     /**
@@ -239,58 +239,38 @@ public class CompetencyProgressService {
             return null;
         }
 
-        CourseCompetency competency = optionalCompetency.get();
-        Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos = courseCompetencyRepository.findAllExerciseInfoByCompetencyIdAndUser(competencyId, user);
-        Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos = courseCompetencyRepository.findAllLectureUnitInfoByCompetencyIdAndUser(competencyId, user);
+        var progress = competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElse(null);
+        return updateCompetencyProgress(optionalCompetency.get(), user, progress);
+    }
 
-        var competencyProgress = competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId());
-
-        if (competencyProgress.isPresent()) {
-            var lastModified = competencyProgress.get().getLastModifiedDate();
-            if (lastModified != null && lastModified.isAfter(Instant.now().minusSeconds(1))) {
-                log.debug("Competency progress has been updated very recently, skipping.");
-                return competencyProgress.get();
-            }
+    private CompetencyProgress updateCompetencyProgress(CourseCompetency competency, User user, @Nullable CompetencyProgress existing) {
+        if (existing != null && existing.getLastModifiedDate() != null && existing.getLastModifiedDate().isAfter(Instant.now().minusSeconds(1))) {
+            log.debug("Competency progress has been updated very recently, skipping.");
+            return existing;
         }
 
-        var studentProgress = competencyProgress.orElse(new CompetencyProgress());
-
-        calculateProgress(exerciseInfos, lectureUnitInfos, studentProgress);
-        calculateConfidence(exerciseInfos, lectureUnitInfos, studentProgress);
-
-        studentProgress.setCompetency(competency);
-        studentProgress.setUser(user);
-
+        long competencyId = competency.getId();
+        var studentProgress = computeProgress(competency, user);
         try {
-            competencyProgressRepository.save(studentProgress);
-        }
-        catch (DataIntegrityViolationException e) {
-            // Root cause: updateCompetencyProgress does a non-atomic find-then-insert. Multiple @Async progress
-            // updates for the SAME (competency, user) can run in parallel (e.g. two quick lecture-unit
-            // completions, or a completion racing an exercise submission). Each finds no existing row, so each
-            // inserts one, and the second insert violates the competency_user primary key.
-            //
-            // Previously this exception was swallowed, which silently DROPPED this thread's freshly computed
-            // progress/confidence. Instead, reconcile the row the winning thread created via a single targeted,
-            // idempotent UPDATE. Two properties matter:
-            // - RECOMPUTE first from the current DB state: the concurrent winner may have based its insert on
-            // newer data than this thread saw before the race, so re-applying our pre-race values could
-            // overwrite the row with a staler result.
-            // - The UPDATE touches the existing row, or affects zero rows if it is already gone — so, unlike a
-            // merge/save on a detached entity, it can never resurrect a concurrently deleted row.
-            // DB-portable: relies only on the unique constraint + the standard DataIntegrityViolationException,
-            // not on a vendor-specific upsert.
-            Set<CompetencyExerciseMasteryCalculationDTO> latestExerciseInfos = courseCompetencyRepository.findAllExerciseInfoByCompetencyIdAndUser(competencyId, user);
-            Set<CompetencyLectureUnitMasteryCalculationDTO> latestLectureUnitInfos = courseCompetencyRepository.findAllLectureUnitInfoByCompetencyIdAndUser(competencyId, user);
-            calculateProgress(latestExerciseInfos, latestLectureUnitInfos, studentProgress);
-            calculateConfidence(latestExerciseInfos, latestLectureUnitInfos, studentProgress);
-            int updatedRows = competencyProgressRepository.updateProgressAndConfidence(competencyId, user.getId(), studentProgress.getProgress(), studentProgress.getConfidence(),
-                    studentProgress.getConfidenceReason(), Instant.now());
-            if (updatedRows == 0) {
-                // The concurrently created row was deleted again (competency/user cleanup) before we could
-                // reconcile. Nothing to persist; return the in-memory values without learning-path propagation.
-                log.debug("Competency progress row vanished during concurrent creation, skipping persistence.");
-                return studentProgress;
+            if (existing == null) {
+                try {
+                    competencyProgressRepository.save(studentProgress);
+                }
+                catch (DataIntegrityViolationException e) {
+                    // A concurrent insert won. Recalculate from current inputs before reconciling its row.
+                    existing = competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElse(null);
+                    if (existing == null) {
+                        return studentProgress;
+                    }
+                    studentProgress = computeProgress(competency, user);
+                }
+            }
+
+            // Do not mutate the entity that supplied the timestamp. A concurrent refresh may have
+            // committed while we read the inputs. In that case return its result without propagating ours.
+            if (existing != null && competencyProgressRepository.updateProgressAndConfidence(competencyId, user.getId(), studentProgress.getProgress(),
+                    studentProgress.getConfidence(), studentProgress.getConfidenceReason(), Instant.now(), existing.getLastModifiedDate()) == 0) {
+                return competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElse(studentProgress);
             }
         }
         catch (org.hibernate.ObjectNotFoundException e) {
@@ -302,10 +282,21 @@ public class CompetencyProgressService {
             return studentProgress;
         }
 
-        log.debug("Updated progress for user {} in competency {} to {} / {}.", user.getLogin(), competency.getId(), studentProgress.getProgress(), studentProgress.getConfidence());
+        log.debug("Updated progress for user {} in competency {} to {} / {}.", user.getId(), competency.getId(), studentProgress.getProgress(), studentProgress.getConfidence());
 
         learningPathService.updateLearningPathProgress(competency.getCourse().getId(), user.getId());
         return studentProgress;
+    }
+
+    private CompetencyProgress computeProgress(CourseCompetency competency, User user) {
+        var exerciseInfos = courseCompetencyRepository.findAllExerciseInfoByCompetencyIdAndUser(competency.getId(), user);
+        var lectureUnitInfos = courseCompetencyRepository.findAllLectureUnitInfoByCompetencyIdAndUser(competency.getId(), user);
+        var progress = new CompetencyProgress();
+        progress.setCompetency(competency);
+        progress.setUser(user);
+        calculateProgress(exerciseInfos, lectureUnitInfos, progress);
+        calculateConfidence(exerciseInfos, lectureUnitInfos, progress);
+        return progress;
     }
 
     /**
