@@ -9,15 +9,18 @@ final class EnclosingTypes {
     }
 
     /**
+     * @param masked the source with comments and literals masked
+     * @param index  the index of the masked source, which tells the braces that open the body of a type
+     * @param depth  the brace depth of each offset of the masked source
      * @param offset an offset in a type nested in a top-level type
      * @return whether each type around the offset inside the top-level type is a member type, declared in the body of the type around it, and none of them a
      *         local or anonymous type in a method, a lambda or an initializer
      */
-    static boolean inMemberTypes(String masked, int[] depth, int offset) {
+    static boolean inMemberTypes(String masked, JavaSourceIndex index, int[] depth, int offset) {
         int inner = offset;
         for (int level = depth[offset]; level > 1; level--) {
             int brace = enclosingBrace(masked, depth, inner, level - 1);
-            if (brace < 0 || !opensTypeBody(masked, brace)) {
+            if (!index.opensTypeBody(brace)) {
                 return false;
             }
             inner = brace;
@@ -33,14 +36,5 @@ final class EnclosingTypes {
             }
         }
         return -1;
-    }
-
-    /** @return whether the brace opens the body of a type declaration, e.g. {@code class Edges {}}, and not that of a method or an anonymous class */
-    private static boolean opensTypeBody(String masked, int brace) {
-        int headerStart = brace - 1;
-        while (headerStart >= 0 && "{};".indexOf(masked.charAt(headerStart)) < 0) {
-            headerStart--;
-        }
-        return AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).region(headerStart + 1, brace).find();
     }
 }

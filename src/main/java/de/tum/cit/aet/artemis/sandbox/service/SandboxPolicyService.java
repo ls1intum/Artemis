@@ -432,6 +432,12 @@ public class SandboxPolicyService {
             return accepted.get();
         }
         Committed committed = commit(exercise, change, user, true);
+        if (committed.wroteNothing() && committed.validated() != null) {
+            // The commit it was checked against holds the change, so it is recorded before anything else can fail and a retry gets the same answer.
+            String validated = committed.validated().name();
+            testRepositoryService.recordAcceptedWithoutCommit(exercise, committed.fingerprint(), validated);
+            return validated;
+        }
         String saved = readTestRepository(exercise, (repository, head) -> savedCommit(repository, head, committed, change, true), "sandboxPolicySavedButNotRead");
         if (committed.wroteNothing()) {
             testRepositoryService.recordAcceptedWithoutCommit(exercise, committed.fingerprint(), saved);
