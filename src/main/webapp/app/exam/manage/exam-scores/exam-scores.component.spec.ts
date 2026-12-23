@@ -17,7 +17,7 @@ import { ExamScoresComponent, MedianType } from 'app/exam/manage/exam-scores/exa
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { Course } from 'app/course/shared/entities/course.model';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button.component';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
@@ -37,6 +37,7 @@ import {
     NAME_KEY,
     PLAGIARISM_VERDICT_IN_BONUS_SOURCE_KEY,
     PLAGIARISM_VERDICT_KEY,
+    PRESENTATION_SCORE_IN_BONUS_SOURCE_KEY,
     REGISTRATION_NUMBER_KEY,
     USERNAME_KEY,
 } from 'app/shared-ui/export/export-constants';
@@ -344,6 +345,78 @@ describe('ExamScoresComponent', () => {
         expect(getAll).toHaveBeenCalledExactlyOnceWith(123, 1);
         expect(exportExcel.mock.calls[0][1]).toHaveLength(3);
         expect(comp.studentResults()).toEqual([studentResult2]);
+    });
+
+    it('posts the search and submission status in the request body without exposing the search in the URL', () => {
+        const http = TestBed.inject(HttpTestingController);
+        fixture.detectChanges();
+        const endpoint = { method: 'POST', url: 'api/exam/courses/123/exams/1/scores/page' };
+        const first = http.expectOne(endpoint);
+        first.flush({ rows: [studentResult1], total: 3, page: 0, snapshot: 'first', summary: examSummary(examScoreDTO) });
+
+        comp.table.search.set('  student@example.org ');
+        comp.table.submitted.set(false);
+        comp.table.changePage(0);
+        const filtered = http.expectOne(endpoint);
+        expect(filtered.request.body).toMatchObject({ search: 'student@example.org', submitted: false, snapshot: 'first', page: 0, size: 50 });
+        filtered.flush({ total: 0, page: 0, snapshot: 'first' });
+        expect(comp.studentResults()).toEqual([]);
+        expect(comp.studentCount()).toBe(3);
+        http.verify();
+    });
+
+    it('allows another download after an export error and ignores a late result for another exam', () => {
+        const results = new Subject<HttpResponse<ExamScoreDTO>>();
+        const getAll = mockScores(examScoreDTO)
+            .mockReturnValueOnce(throwError(() => ({ status: 403 })))
+            .mockReturnValueOnce(results);
+        const alert = vi.spyOn(TestBed.inject(AlertService), 'error');
+        const exportExcel = vi.spyOn(comp, 'exportAsExcel').mockImplementation(() => {});
+        fixture.detectChanges();
+        comp.exportExamResults();
+        expect(alert).toHaveBeenCalledWith('error.http.403');
+        expect(comp.exporting()).toBe(false);
+
+        comp.exportExamResults();
+        comp.exportExamResults();
+        expect(getAll).toHaveBeenCalledTimes(2);
+        comp.examScoreDTO.set(examSummary({ ...examScoreDTO, examId: 2 }));
+        results.next(new HttpResponse({ body: examScoreDTO }));
+        results.complete();
+        expect(exportExcel).not.toHaveBeenCalled();
+        expect(comp.exporting()).toBe(false);
+    });
+
+    it('uses the current grading scale for export even if the table refreshes during the download', () => {
+        const results = new Subject<HttpResponse<ExamScoreDTO>>();
+        mockScores(examScoreDTO).mockReturnValue(results);
+        vi.spyOn(gradingService, 'findGradingScaleForExam')
+            .mockReturnValueOnce(of(new HttpResponse<GradingScaleDTO>()))
+            .mockReturnValueOnce(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })))
+            .mockReturnValue(of(new HttpResponse<GradingScaleDTO>()));
+        fixture.detectChanges();
+        expect(comp.gradingScaleExists()).toBe(false);
+        const exportExcel = vi.spyOn(comp, 'exportAsExcel').mockImplementation(() => {});
+
+        comp.exportExamResults();
+        comp.table.changePage(0);
+        results.next(new HttpResponse({ body: examScoreDTO }));
+        results.complete();
+
+        expect(exportExcel.mock.calls[0][0]).toContain(EXAM_PASSED);
+        expect(exportExcel.mock.calls[0][1]).toHaveLength(3);
+        expect(comp.gradingScaleExists()).toBe(false);
+    });
+
+    it('keeps the submitted median and distribution when the snapshot is replaced', () => {
+        mockScores(examScoreDTO);
+        vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse<GradingScaleDTO>()));
+        fixture.detectChanges();
+        comp.toggleFilterForSubmittedExam();
+        comp.table.changePage(0);
+        expect(comp.overallChartMedianType()).toBe(MedianType.SUBMITTED);
+        expect(comp.highlightedValue()).toBe(60);
+        expect(comp.scores()).toEqual([100, 20]);
     });
 
     it('should make duplicated titles unique', () => {
@@ -918,7 +991,13 @@ describe('ExamScoresComponent', () => {
         const dto = deepClone(examScoreDTO);
         dto.studentResults[0].overallGrade = '3';
         dto.studentResults[0].gradeWithBonus = { bonusStrategy: BonusStrategy.POINTS, pending: true };
-        dto.studentResults[1].gradeWithBonus = { bonusStrategy: BonusStrategy.POINTS, pending: false, finalGrade: '1.0' };
+        dto.studentResults[1].gradeWithBonus = {
+            bonusStrategy: BonusStrategy.POINTS,
+            pending: false,
+            finalGrade: '1.0',
+            presentationScoreThreshold: 2,
+            achievedPresentationScore: 3,
+        };
         mockScores(dto);
         vi.spyOn(gradingService, 'findGradingScaleForExam').mockReturnValue(of(new HttpResponse({ body: toGradingScaleDTO(gradingScale) })));
         fixture.detectChanges();
@@ -931,6 +1010,9 @@ describe('ExamScoresComponent', () => {
             quoteStrings: true,
             decimalSeparator: CsvDecimalSeparator.PERIOD,
         });
+        const presentationKey = `${PRESENTATION_SCORE_IN_BONUS_SOURCE_KEY} 2`;
+        expect(exported.mock.calls[0][0]).toContain(presentationKey);
+        expect(exported.mock.calls[0][1][1][presentationKey]).toBe(3);
         expect(exported.mock.calls[0][1][0][FINAL_GRADE_KEY]).toBe('');
         expect(exported.mock.calls[0][1][1][FINAL_GRADE_KEY]).toBe('1.0');
     });

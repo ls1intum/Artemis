@@ -1,6 +1,6 @@
 import { ElementRef, Signal, computed, signal } from '@angular/core';
 import { TumAetUiTableSortEvent } from '@tumaet/ui-angular/table-directive';
-import { Observable, Subject, catchError, of, startWith, switchMap, tap, timer } from 'rxjs';
+import { Observable, Subject, catchError, forkJoin, map, of, startWith, switchMap, tap, timer } from 'rxjs';
 
 export interface ScorePageRequest {
     page: number;
@@ -40,7 +40,7 @@ export class ScoreTable {
 
     constructor(private readonly rows: Signal<ElementRef<HTMLTableElement> | undefined>) {}
 
-    pages<T, S>(defaultSort: string, fetch: (query: ScorePageRequest) => Observable<ScorePage<T, S>>) {
+    pages<T, S>(defaultSort: string, fetch: (query: ScorePageRequest) => Observable<ScorePage<T, S>>, refreshSettings: () => Observable<unknown>) {
         this.page.set(0);
         this.sort.set(defaultSort);
         this.ascending.set(true);
@@ -63,7 +63,14 @@ export class ScoreTable {
                     snapshot,
                 };
                 return (debounce ? timer(500) : of(0)).pipe(
-                    switchMap(() => fetch(request)),
+                    switchMap(() => {
+                        const page = fetch(request);
+                        // Load in parallel on entry. Only refresh settings again when the server replaces the snapshot.
+                        if (!request.snapshot) {
+                            return forkJoin([page, refreshSettings()]).pipe(map(([response]) => response));
+                        }
+                        return page.pipe(switchMap((response) => (response.summary ? refreshSettings().pipe(map(() => response)) : of(response))));
+                    }),
                     tap((response) => {
                         // Start each result set at its first row. Keep the horizontal position on wide exams.
                         const scrollBody = this.rows()?.nativeElement.parentElement;

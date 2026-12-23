@@ -21,7 +21,7 @@ describe('ScoreTable', () => {
             .mockReturnValueOnce(old)
             .mockReturnValue(of({ ...page, total: 1, rows: [130] }));
         const display = vi.fn();
-        const subscription = table.pages('name', fetch).subscribe(display);
+        const subscription = table.pages('name', fetch, () => of(undefined)).subscribe(display);
         scrollBody.scrollTop = 300;
         scrollBody.scrollLeft = 100;
         table.changePage(2);
@@ -50,13 +50,38 @@ describe('ScoreTable', () => {
         subscription.unsubscribe();
     });
 
+    it('retries a replacement snapshot when refreshing its settings fails', () => {
+        const table = new ScoreTable(signal(undefined));
+        const first = { page: 0, total: 130, snapshot: 'first', rows: [1], summary: {} };
+        const next = { ...first, snapshot: 'next', total: 50, rows: [2] };
+        const fetch = vi.fn().mockReturnValueOnce(of(first)).mockReturnValue(of(next));
+        const refresh = vi
+            .fn()
+            .mockReturnValueOnce(of(undefined))
+            .mockReturnValueOnce(throwError(() => new Error('Offline')))
+            .mockReturnValue(of(undefined));
+        const display = vi.fn();
+        const subscription = table.pages('name', fetch, refresh).subscribe(display);
+
+        table.changePage(1);
+        expect(table.failed()).toBe(true);
+        expect(display.mock.calls).toEqual([[first], [undefined]]);
+        expect(table.total()).toBe(130);
+        table.changePage(1);
+        expect(fetch).toHaveBeenLastCalledWith(expect.objectContaining({ snapshot: 'first' }));
+        expect(display).toHaveBeenLastCalledWith(next);
+        expect(table.failed()).toBe(false);
+        expect(table.total()).toBe(50);
+        subscription.unsubscribe();
+    });
+
     it('recovers after a failed page and clears filters without losing the selected sort and page size', () => {
         const table = new ScoreTable(signal(undefined));
         const fetch = vi
             .fn()
             .mockReturnValueOnce(throwError(() => new Error('Offline')))
             .mockReturnValue(of({ page: 0, total: 5, snapshot: 'new' }));
-        const subscription = table.pages('name', fetch).subscribe();
+        const subscription = table.pages('name', fetch, () => of(undefined)).subscribe();
         expect(table.failed()).toBe(true);
         expect(table.loading()).toBe(false);
         table.changePage(0, 25);

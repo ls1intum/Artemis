@@ -5,10 +5,10 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, finalize, forkJoin, of, switchMap, tap } from 'rxjs';
+import { EMPTY, finalize, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import dayjs from 'dayjs/esm';
-import { sum } from 'lodash-es';
+import { isEqual, sum } from 'lodash-es';
 import { downloadCsv } from 'app/foundation/util/csv-download.util';
 import { Exercise, ExerciseType, IncludedInOverallScore, exerciseTypes } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -20,7 +20,7 @@ import { average, round, roundScorePercentSpecifiedByCourseSettings, roundValueS
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { catchError } from 'rxjs/operators';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
@@ -72,7 +72,7 @@ import {
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { GradingScaleDTO, toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
 
 export enum HighlightType {
     AVERAGE = 'average',
@@ -129,7 +129,7 @@ export class CourseScoresComponent implements OnInit {
     readonly includedExercises = signal<Exercise[]>([]);
     readonly studentStatistics = signal<CourseScoresStudentStatistics[]>([]);
     readonly exportReady = signal(false);
-    /** Whether the server answered in a format the scores cannot be calculated from, so that no scores are shown. */
+    /** Whether a complete and consistent export is unavailable for the current snapshot. */
     readonly scoresUnavailable = signal(false);
 
     // Exercise type statistics (kept as regular properties due to complex Map operations)
@@ -211,26 +211,10 @@ export class CourseScoresComponent implements OnInit {
                     this.scoresToDisplay.set([]);
                     this.studentCount.set(0);
                     this.course.set(undefined);
-                    return forkJoin([
-                        this.courseManagementService.findWithExercises(courseId),
-                        this.gradingService.findGradingScaleForCourse(courseId).pipe(catchError(() => of(new HttpResponse<GradingScaleDTO>()))),
-                    ]).pipe(
-                        tap(([response, scale]) => {
-                            const course = response.body!;
-                            this.course.set(course);
-                            this.gradingScaleExists.set(false);
-                            this.gradingScale.set(undefined);
-                            this.maxNumberOfPresentationPoints.set(0);
-                            if (scale.body) {
-                                this.setUpGradingScale(scale.body);
-                            }
-                            this.initializeExerciseTitles();
-                            this.includedExercises.set(this.determineExercisesIncludedInScore(course));
-                            this.numberOfReleasedExercises.set(this.determineReleasedExercises(course).length);
-                            this.calculateExerciseLevelStatistics();
-                            this.exerciseTypesWithExercises = this.filterExercisesTypesWithExercises();
-                        }),
-                        switchMap(() => this.table.pages('student.name', (query) => this.courseManagementService.getCourseScorePage(courseId, query))),
+                    return this.table.pages(
+                        'student.name',
+                        (query) => this.courseManagementService.getCourseScorePage(courseId, query),
+                        () => this.refreshScoreSettings(courseId),
                     );
                 }),
                 takeUntilDestroyed(this.destroyRef),
@@ -242,6 +226,38 @@ export class CourseScoresComponent implements OnInit {
                 }
                 this.studentStatistics.set((response?.rows ?? []).map((row) => this.tableRow(row)));
             });
+    }
+
+    private loadScoreSettings(courseId: number) {
+        return forkJoin([this.courseManagementService.findWithExercises(courseId), this.gradingService.findGradingScaleForCourse(courseId)]).pipe(
+            map(([response, grading]) => {
+                const course = response.body!;
+                const scale = grading.body ? toEntity(grading.body) : undefined;
+                if (scale) {
+                    scale.gradeSteps = this.gradingService.sortGradeSteps(scale.gradeSteps);
+                }
+                this.initializeExerciseTitles(course);
+                return { course, scale, included: this.determineExercisesIncludedInScore(course) };
+            }),
+        );
+    }
+
+    private refreshScoreSettings(courseId: number) {
+        return this.loadScoreSettings(courseId).pipe(
+            tap(({ course, scale, included }) => {
+                this.course.set(course);
+                this.gradingScaleExists.set(!!scale);
+                this.gradingScale.set(scale);
+                this.isBonus.set(scale?.gradeType === GradeType.BONUS);
+                this.maxGrade.set(scale ? this.gradingService.maxGrade(scale.gradeSteps) : undefined);
+                this.maxNumberOfPresentationPoints.set(0);
+                this.includedExercises.set(included);
+                this.numberOfReleasedExercises.set(this.determineReleasedExercises(course).length);
+                this.calculateExerciseLevelStatistics();
+                this.exerciseTypesWithExercises = this.filterExercisesTypesWithExercises();
+                this.scoresUnavailable.set(false);
+            }),
+        );
     }
 
     private tableRow(row: CourseScoreRow) {
@@ -275,8 +291,7 @@ export class CourseScoresComponent implements OnInit {
     /**
      * Makes sure the exercise titles are unique.
      */
-    private initializeExerciseTitles() {
-        const course = this.course();
+    private initializeExerciseTitles(course: Course) {
         if (!course?.exercises) {
             return;
         }
@@ -631,18 +646,6 @@ export class CourseScoresComponent implements OnInit {
         return total;
     }
 
-    /**
-     * Sets the grading scale
-     * @param gradingScaleDTO
-     */
-    setUpGradingScale(gradingScaleDTO: GradingScaleDTO) {
-        this.gradingScaleExists.set(true);
-        gradingScaleDTO.gradeSteps.gradeSteps = this.gradingService.sortGradeSteps(gradingScaleDTO.gradeSteps.gradeSteps);
-        this.gradingScale.set(toEntity(gradingScaleDTO, this.course()));
-        this.isBonus.set(gradingScaleDTO.gradeSteps.gradeType === GradeType.BONUS);
-        this.maxGrade.set(this.gradingService.maxGrade(gradingScaleDTO.gradeSteps.gradeSteps));
-    }
-
     private gradeForPoints(points: number, plagiarism = false): string | undefined {
         const scale = this.gradingScale();
         if (!scale) {
@@ -696,6 +699,7 @@ export class CourseScoresComponent implements OnInit {
         this.exporting.set(true);
         forkJoin([
             this.courseManagementService.findGradeScores(course.id),
+            this.loadScoreSettings(course.id),
             this.plagiarismEnabled() ? this.plagiarismCasesService.getCoursePlagiarismCasesForScores(course.id) : of([]),
         ])
             .pipe(
@@ -706,11 +710,20 @@ export class CourseScoresComponent implements OnInit {
                 }),
                 finalize(() => this.exporting.set(false)),
             )
-            .subscribe(([information, cases]) => {
-                if (this.course() !== course) {
+            .subscribe(([information, settings, cases]) => {
+                const current = this.course();
+                if (!current || current.id !== course.id) {
                     return;
                 }
-                if (information.gradeScores?.some((grade) => !information.studentPoints?.[grade.userId]) || !CourseScoresComponent.arePlagiarismCasesForScores(cases)) {
+                // Never combine new totals with the wrong exercise columns, maximum or grading key.
+                if (
+                    settings.course.accuracyOfScores !== current.accuracyOfScores ||
+                    settings.course.presentationScore !== current.presentationScore ||
+                    !isEqual(settings.scale, this.gradingScale()) ||
+                    !isEqual(this.exerciseColumns(settings.included), this.exerciseColumns(this.includedExercises())) ||
+                    information.gradeScores?.some((grade) => !information.studentPoints?.[grade.userId]) ||
+                    !CourseScoresComponent.arePlagiarismCasesForScores(cases)
+                ) {
                     this.scoresUnavailable.set(true);
                     return;
                 }
@@ -719,6 +732,18 @@ export class CourseScoresComponent implements OnInit {
                     this.writeExport(statistics, customCsvOptions);
                 }
             });
+    }
+
+    private exerciseColumns(exercises: Exercise[]) {
+        return exercises.map(({ id, type, title, maxPoints, includedInOverallScore, exerciseVariantGroup }) => ({
+            id,
+            type,
+            title,
+            maxPoints,
+            includedInOverallScore,
+            groupId: exerciseVariantGroup?.id,
+            groupMax: exerciseVariantGroup?.maxPoints,
+        }));
     }
 
     private writeExport(statistics: CourseScoresStudentStatistics[], customCsvOptions?: CsvExportOptions) {

@@ -1,3 +1,9 @@
+@if (!exportReady() && table.loading()) {
+    <span class="text-muted-color">
+        <fa-icon [icon]="faSpinner" animation="spin" />&nbsp;
+        <span jhiTranslate="artemisApp.instructorDashboard.loadingStudents"> Loading the results of all students... </span>
+    </span>
+}
 @if (course()) {
     <div>
         <div class="mb-2 flex flex-wrap items-center justify-between">
@@ -17,18 +23,12 @@
                 </a>
             }
         </div>
-        @if (!exportReady() && !scoresUnavailable() && !table.failed()) {
-            <span class="text-muted-color">
-                <fa-icon [icon]="faSpinner" animation="spin" />&nbsp;
-                <span jhiTranslate="artemisApp.instructorDashboard.loadingStudents"> Loading the results of all students... </span>
-            </span>
-        }
         @if (scoresUnavailable()) {
             <tumaet-ui-message severity="error" class="my-2" data-testid="course-scores-unavailable">
-                <span jhiTranslate="artemisApp.instructorDashboard.plagiarismCasesIncompatible"></span>
+                <span jhiTranslate="artemisApp.scoreTable.exportOutdated"></span>
             </tumaet-ui-message>
         }
-        @if (exportReady()) {
+        @if (exportReady() && studentCount()) {
             <div class="-mx-2 flex flex-wrap items-center">
                 <div class="w-full shrink-0 px-2 min-[992px]:w-3/4">
                     <div class="text-center">
@@ -308,11 +308,11 @@
                 />
             </tumaet-ui-table-layout>
         }
-        @if (table.failed()) {
-            <tumaet-ui-message severity="error">
-                <span jhiTranslate="artemisApp.scoreTable.error"></span>
-                <button type="button" class="ml-2 underline" (click)="table.changePage(table.page())" jhiTranslate="entity.action.retry"></button>
-            </tumaet-ui-message>
-        }
     </div>
+}
+@if (table.failed()) {
+    <tumaet-ui-message severity="error">
+        <span jhiTranslate="artemisApp.scoreTable.error"></span>
+        <button type="button" class="ml-2 underline" (click)="table.changePage(table.page())" jhiTranslate="entity.action.retry"></button>
+    </tumaet-ui-message>
 }

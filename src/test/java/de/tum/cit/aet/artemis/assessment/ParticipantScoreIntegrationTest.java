@@ -650,6 +650,19 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void courseScorePageWithoutResultsHasAnEmptyDistribution() throws Exception {
+        var emptyCourse = lectureUtilService.createEnrolledCourseWithLecture(TEST_PREFIX, true).getCourse();
+        var page = request.postWithResponseBody("/api/assessment/courses/" + emptyCourse.getId() + "/grade-scores/page",
+                new ScorePageRequestDTO(3, 50, "student.name", true, null, null, null, null, null), CoursePage.class, HttpStatus.OK, null);
+        assertThat(page.page()).isZero();
+        assertThat(page.total()).isZero();
+        assertThat(page.rows()).isNullOrEmpty();
+        assertThat(page.summary().includedPoints()).isNullOrEmpty();
+        assertThat(page.summary().average().overallPoints()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void courseScorePageKeepsStatisticsAndPagesBeforeExport() throws Exception {
         var student2 = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
         participationUtilService.createParticipationSubmissionAndResult(idOfIndividualTextExercise, student2, 10.0, 10.0, 80, true);

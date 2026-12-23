@@ -1,6 +1,7 @@
 {
     "artemisApp": {
         "scoreTable": {
+            "exportOutdated": "Scoring information has changed or is incomplete. Reload the page before exporting.",
             "placeholder": "Search students",
             "search": "Name, login, email or registration number",
             "min": "Min. %",
@@ -80,7 +81,6 @@
                 },
                 "successMessage": "Export of submissions was successful. The exported zip file is currently being downloaded."
             },
-            "plagiarismCasesIncompatible": "The scores cannot be shown, because the server answered in a format this page does not support. Please reload the page.",
             "loadingStudents": "Loading the results of all students...",
             "courseScoresTooltip": "Students who have not received a score for an exercise are not included in the statistics."
         }

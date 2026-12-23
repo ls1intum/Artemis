@@ -23,7 +23,8 @@ import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { roundScorePercentSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockProvider } from 'ng-mocks';
-import { forkJoin, of } from 'rxjs';
+import { Subject, forkJoin, of, throwError } from 'rxjs';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseScoresStudentStatistics } from './course-scores-student-statistics';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
@@ -289,7 +290,9 @@ describe('CourseScoresComponent', () => {
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: JhiLanguageHelper, useClass: MockLanguageHelper },
+                MockProvider(AlertService),
                 MockProvider(GradingService, {
+                    sortGradeSteps: (steps) => steps,
                     findGradingScaleForCourse: () => {
                         return of(
                             new HttpResponse({
@@ -359,6 +362,8 @@ describe('CourseScoresComponent', () => {
         setupMocks();
         vi.mocked(courseManagementService.getCourseScorePage).mockReturnValueOnce(of({ rows: [page.rows[1]], total: 1, page: 0, snapshot: page.snapshot }));
         component.table.changeSort({ field, order: -1 });
+        expect(courseManagementService.findWithExercises).toHaveBeenCalledTimes(1);
+        expect(gradingService.findGradingScaleForCourse).toHaveBeenCalledTimes(1);
         expect(courseManagementService.getCourseScorePage).toHaveBeenLastCalledWith(
             1,
             expect.objectContaining({ sort: field, ascending: false, page: 0, snapshot: page.snapshot }),
@@ -394,6 +399,84 @@ describe('CourseScoresComponent', () => {
         expect(student.pointsPerExercise.get(1)).toBe(10);
         expect(student.presentationScore).toBe(100);
         expect(textIncludedWith10Points10BonusPoints.numberOfParticipationsWithRatedResult).toBe(1);
+    });
+
+    it('hides previous statistics when a replacement snapshot has no students', () => {
+        setupMocks();
+        expect(fixture.nativeElement.querySelector('#median_points')).not.toBeNull();
+        vi.mocked(courseManagementService.getCourseScorePage).mockReturnValueOnce(
+            of({
+                snapshot: 'empty',
+                page: 0,
+                total: 0,
+                rows: [],
+                summary: {
+                    includedPoints: [],
+                    totalPoints: [],
+                    average: { overallPoints: 0, uncappedPoints: 0, presentationPoints: 0, pointsByType: {} },
+                    averageParticipated: 0,
+                    averageSuccessful: 0,
+                },
+            }),
+        );
+
+        component.table.changePage(0);
+        fixture.detectChanges();
+        expect(component.studentCount()).toBe(0);
+        expect(fixture.nativeElement.querySelector('#median_points')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="student-score-table"]')).not.toBeNull();
+    });
+
+    it('refreshes exercise columns and maximum points with a new snapshot before allowing export', () => {
+        setupMocks();
+        const extra = { ...quizIncludedWith10Points0BonusPoints, id: 88, title: 'Final quiz', maxPoints: 30 };
+        const updated = { ...course, exercises: [...course.exercises!, extra] };
+        vi.mocked(courseManagementService.findWithExercises).mockReturnValue(of(new HttpResponse({ body: updated })));
+        const exportExcel = vi.spyOn(component, 'exportAsExcel').mockImplementation(() => {});
+
+        component.exportResults();
+        expect(exportExcel).not.toHaveBeenCalled();
+        expect(component.scoresUnavailable()).toBe(true);
+        expect(component.maxNumberOfOverallPoints()).toBe(40);
+
+        component.table.changePage(0);
+        expect(component.maxNumberOfOverallPoints()).toBe(80);
+        expect(component.scoresUnavailable()).toBe(false);
+        component.exportResults();
+        expect(exportExcel.mock.calls[0][0]).toContain('Final quiz');
+    });
+
+    it('blocks export when the grading scale was removed since the table loaded', () => {
+        setupMocks();
+        vi.mocked(gradingService.findGradingScaleForCourse).mockReturnValue(of(new HttpResponse<GradingScaleDTO>()));
+        const exportExcel = vi.spyOn(component, 'exportAsExcel').mockImplementation(() => {});
+        component.exportResults();
+        expect(exportExcel).not.toHaveBeenCalled();
+        expect(component.scoresUnavailable()).toBe(true);
+    });
+
+    it('reports an export error and discards a retried download after navigating to another course', () => {
+        vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(gradingService, 'findGradingScaleForCourse').mockReturnValue(of(new HttpResponse<GradingScaleDTO>()));
+        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of([]));
+        const alert = vi.spyOn(TestBed.inject(AlertService), 'error');
+        const exportExcel = vi.spyOn(component, 'exportAsExcel').mockImplementation(() => {});
+        const results = new Subject<CourseGradeInformationDTO>();
+        vi.mocked(courseManagementService.findGradeScores)
+            .mockReturnValueOnce(throwError(() => ({ status: 403 })))
+            .mockReturnValueOnce(results);
+        fixture.detectChanges();
+        expect(component.studentStatistics()[0].gradeName).toBeUndefined();
+        component.exportResults();
+        expect(alert).toHaveBeenCalledWith('error.http.403');
+        expect(component.exporting()).toBe(false);
+
+        component.exportResults();
+        component.course.set({ id: 2 } as Course);
+        results.next(courseGradeInformation);
+        results.complete();
+        expect(exportExcel).not.toHaveBeenCalled();
+        expect(component.exporting()).toBe(false);
     });
 
     it('blocks export if the overview omits a student total', () => {

@@ -72,6 +72,21 @@ class ScorePageServiceTest {
     }
 
     @Test
+    void sortsActivityAndUncappedPointsIndependentlyOfOverallPoints() {
+        var first = student(1);
+        var other = new StudentDTO(2L, "student2", "Ben", "Taylor", null, null);
+        var second = new CourseScoreRowDTO(other, new StudentCoursePointsDTO(70, 90, 5, Map.of()), 70, 90, 3, 0, false);
+
+        assertThat(CourseScoreTable.order("student.name").compare(first, second)).isNegative();
+        assertThat(CourseScoreTable.order("numberOfParticipatedExercises").compare(first, second)).isNegative();
+        assertThat(CourseScoreTable.order("numberOfSuccessfulExercises").compare(first, second)).isPositive();
+        assertThat(CourseScoreTable.order("presentationPoints").compare(first, second)).isNegative();
+        assertThat(CourseScoreTable.order("overallPoints").compare(first, second)).isPositive();
+        assertThat(CourseScoreTable.order("overallPointsUncapped").compare(first, second)).isNegative();
+        assertThat(CourseScoreTable.order("excessVariantPoints").compare(first, second)).isNegative();
+    }
+
+    @Test
     void aSnapshotCanOnlyBeReusedByItsOwnerInTheSameCourseAndUntilTheNextVisit() {
         var first = query("course:1", 0, null, null, 2);
         var otherCourse = query("course:2", 0, null, first.snapshot(), 3);

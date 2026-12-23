@@ -1,7 +1,7 @@
 import { TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
-import { EMPTY, combineLatest, finalize, of, switchMap } from 'rxjs';
+import { EMPTY, finalize, forkJoin, switchMap, tap } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -20,7 +20,7 @@ import {
     StudentResult,
     TableState,
 } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
@@ -39,7 +39,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { CsvExportRowBuilder } from 'app/shared-ui/export/row-builder/csv-export-row-builder';
 import { ExcelExportRowBuilder } from 'app/shared-ui/export/row-builder/excel-export-row-builder';
 import { CsvExportOptions } from 'app/shared-ui/export/modal/export-modal.component';
-import { ExportRow, ExportRowBuilder } from 'app/shared-ui/export/row-builder/export-row-builder';
+import { ExportRow } from 'app/shared-ui/export/row-builder/export-row-builder';
 import * as XLSX from '@e965/xlsx';
 import { VERSION } from 'app/app.constants';
 import {
@@ -79,11 +79,14 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { CommonModule } from '@angular/common';
-import { GradingScaleDTO, toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 
-type ExamExportColumns = Pick<ExamScoreSummary, 'exerciseGroups' | 'perAttemptMaxima' | 'bonusStrategy' | 'presentationScoreThreshold' | 'plagiarism' | 'bonusPlagiarism'>;
+type ExamExportColumns = Pick<ExamScoreSummary, 'exerciseGroups' | 'perAttemptMaxima' | 'bonusStrategy' | 'presentationScoreThreshold' | 'plagiarism' | 'bonusPlagiarism'> & {
+    gradeType?: GradeType;
+    accuracyOfScores?: number;
+};
 
 export enum MedianType {
     PASSED,
@@ -198,82 +201,71 @@ export class ExamScoresComponent implements OnInit {
                     this.isLoading.set(true);
                     this.studentResults.set([]);
                     this.examScoreDTO.set(undefined!);
-                    return combineLatest([
-                        this.table.pages('name', (query) => this.examService.getExamScorePage(courseId, examId, query)),
-                        this.gradingService.findGradingScaleForExam(courseId, examId).pipe(catchError(() => of(new HttpResponse<GradingScaleDTO>()))),
-                        this.courseManagementService.findForInstructor(courseId),
-                    ]);
+                    return this.table.pages(
+                        'name',
+                        (query) => this.examService.getExamScorePage(courseId, examId, query),
+                        () => this.refreshScoreSettings(courseId, examId),
+                    );
                 }),
                 takeUntilDestroyed(this.destroyRef),
             )
-            .subscribe({
-                next: ([page, gradingScaleResponse, courseResponse]) => {
-                    this.isLoading.set(false);
-                    this.studentResults.set(page?.rows ?? []);
-                    if (!page?.summary) {
-                        return;
-                    }
-                    this.course.set(courseResponse.body!);
-                    const summary = page.summary;
-                    this.examScoreDTO.set(summary);
-                    this.hasSecondCorrectionAndStarted.set(summary.hasSecondCorrectionAndStarted);
-                    this.exerciseGroups.set(this.uniqueGroupTitles(summary.exerciseGroups ?? []));
-                    this.gradingScaleExists.set(!!gradingScaleResponse.body);
-                    this.gradingScale.set(undefined);
-                    this.isBonus.set(undefined);
-                    this.hasBonus.set(gradingScaleResponse.body ? summary.bonusStrategy : undefined);
-                    this.hasPlagiarismVerdicts.set(summary.plagiarism);
-                    this.hasPlagiarismVerdictsInBonusSource.set(summary.bonusPlagiarism);
-                    this.presentationScoreThreshold.set(summary.presentationScoreThreshold);
-                    // set the grading scale if it exists for the exam
-                    if (gradingScaleResponse.body) {
-                        this.gradingScale.set(toEntity(gradingScaleResponse.body, this.course()));
-                        this.isBonus.set(this.gradingScale()!.gradeType === GradeType.BONUS);
-                        this.gradingScale()!.gradeSteps = this.gradingService.sortGradeSteps(this.gradingScale()!.gradeSteps);
-                        this.hasNumericGrades.set(!this.gradingScale()!.gradeSteps.some((step) => isNaN(Number(step.gradeName))));
-                    }
-                    if (this.studentCount() && this.exerciseGroups().length) {
-                        // Exam statistics must only be calculated once as they are not filter dependent
-                        this.calculateExamStatistics();
-                        this.calculateFilterDependentStatistics();
-                        const medianType = this.gradingScaleExists() && !this.isBonus() ? MedianType.PASSED : MedianType.OVERALL;
-                        // if a grading scale exists and the scoring type is not bonus, per default the median of all passed exams is shown.
-                        // We need to set the value for the overall median in order to show it next to the checkbox
-                        if (medianType === MedianType.PASSED) {
-                            // We pass MedianType.OVERALL since we want the median of all exams to be shown, not only of the submitted exams
-                            this.setOverallChartMedianDependingOfExamsIncluded(MedianType.OVERALL);
-                            this.showOverallMedian.set(false);
-                        }
-                        this.determineAndHighlightChartMedian(medianType);
-                    }
-                },
-                error: (res: HttpErrorResponse) => {
-                    this.isLoading.set(false);
-                    onError(this.alertService, res);
-                },
+            .subscribe((page) => {
+                this.isLoading.set(false);
+                this.studentResults.set(page?.rows ?? []);
+                if (!page?.summary) {
+                    return;
+                }
+                const summary = page.summary;
+                this.examScoreDTO.set(summary);
+                this.hasSecondCorrectionAndStarted.set(summary.hasSecondCorrectionAndStarted);
+                this.exerciseGroups.set(this.uniqueGroupTitles(summary.exerciseGroups ?? []));
+                this.hasBonus.set(this.gradingScaleExists() ? summary.bonusStrategy : undefined);
+                this.hasPlagiarismVerdicts.set(summary.plagiarism);
+                this.hasPlagiarismVerdictsInBonusSource.set(summary.bonusPlagiarism);
+                this.presentationScoreThreshold.set(summary.presentationScoreThreshold);
+                if (this.studentCount() && this.exerciseGroups().length) {
+                    this.calculateExamStatistics();
+                    this.updateSubmissionStatistics();
+                }
             });
+    }
+
+    private loadScoreSettings(courseId: number, examId: number) {
+        return forkJoin([this.gradingService.findGradingScaleForExam(courseId, examId), this.courseManagementService.findForInstructor(courseId)]);
+    }
+
+    private refreshScoreSettings(courseId: number, examId: number) {
+        return this.loadScoreSettings(courseId, examId).pipe(
+            tap(([grading, course]) => {
+                const scale = grading.body ? toEntity(grading.body, course.body!) : undefined;
+                if (scale) {
+                    scale.gradeSteps = this.gradingService.sortGradeSteps(scale.gradeSteps);
+                }
+                this.course.set(course.body!);
+                this.gradingScaleExists.set(!!scale);
+                this.gradingScale.set(scale);
+                this.isBonus.set(scale?.gradeType === GradeType.BONUS);
+                this.hasNumericGrades.set(!!scale && scale.gradeSteps.every((step) => !isNaN(Number(step.gradeName))));
+            }),
+        );
     }
 
     toggleFilterForSubmittedExam() {
         this.filterForSubmittedExams.set(!this.filterForSubmittedExams());
+        this.updateSubmissionStatistics();
+        this.updateValuesAccordingToFilter();
+    }
+
+    private updateSubmissionStatistics() {
         this.calculateFilterDependentStatistics();
         const overallMedianType = this.filterForSubmittedExams() ? MedianType.SUBMITTED : MedianType.OVERALL;
-        /*
-        if a grading scale exists that is not configured as bonus, we have to update the
-        overall median value as we only encounter submitted exams now.
-        For the median of all passed exams this is not necessary, as an exam can only pass
-        if it is submitted.
-         */
-        if (this.gradingScaleExists() && !this.isBonus()) {
+        const showPassed = this.gradingScaleExists() && !this.isBonus();
+        if (showPassed) {
             this.setOverallChartMedianDependingOfExamsIncluded(overallMedianType);
-            this.showOverallMedian.set(false);
-            this.showPassedMedian.set(true);
-            this.determineAndHighlightChartMedian(MedianType.PASSED);
-        } else {
-            this.showOverallMedian.set(true);
-            this.determineAndHighlightChartMedian(overallMedianType);
         }
-        this.updateValuesAccordingToFilter();
+        this.showOverallMedian.set(!showPassed);
+        this.showPassedMedian.set(showPassed);
+        this.determineAndHighlightChartMedian(showPassed ? MedianType.PASSED : overallMedianType);
     }
 
     toggleFilterForNonEmptySubmission() {
@@ -591,8 +583,8 @@ export class ExamScoresComponent implements OnInit {
             return;
         }
         this.exporting.set(true);
-        this.examService
-            .getExamScores(this.courseId, exam.examId)
+        const courseId = this.courseId;
+        forkJoin([this.examService.getExamScores(courseId, exam.examId), this.loadScoreSettings(courseId, exam.examId)])
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
                 catchError((error: HttpErrorResponse) => {
@@ -601,14 +593,16 @@ export class ExamScoresComponent implements OnInit {
                 }),
                 finalize(() => this.exporting.set(false)),
             )
-            .subscribe((response) => {
-                if (this.examScoreDTO() !== exam || !response.body) {
+            .subscribe(([response, [scale, course]]) => {
+                if (this.courseId !== courseId || this.examScoreDTO()?.examId !== exam.examId || !response.body) {
                     return;
                 }
                 const students = response.body.studentResults ?? [];
                 // An assessment or a verdict may have changed since the table was opened.
                 const columns: ExamExportColumns = {
                     exerciseGroups: this.uniqueGroupTitles(response.body.exerciseGroups ?? []),
+                    gradeType: scale.body?.gradeSteps.gradeType,
+                    accuracyOfScores: course.body?.accuracyOfScores,
                     perAttemptMaxima: students.some((row) => row.maxPoints != null),
                     bonusStrategy: students.find((row) => row.gradeWithBonus?.bonusStrategy)?.gradeWithBonus?.bonusStrategy,
                     presentationScoreThreshold: students.find((row) => row.gradeWithBonus?.presentationScoreThreshold != null)?.gradeWithBonus?.presentationScoreThreshold,
@@ -682,11 +676,11 @@ export class ExamScoresComponent implements OnInit {
             headers.push(EXAM_MAX_POINTS_KEY);
         }
         headers.push(EXAM_OVERALL_POINTS_KEY, EXAM_OVERALL_SCORE_KEY);
-        if (this.gradingScaleExists()) {
-            headers.push(this.isBonus() ? BONUS_KEY : GRADE_KEY, ...this.bonusExportColumnNames(columns));
+        if (columns.gradeType) {
+            headers.push(columns.gradeType === GradeType.BONUS ? BONUS_KEY : GRADE_KEY, ...this.bonusExportColumnNames(columns));
         }
         headers.push(EXAM_SUBMITTED);
-        if (this.gradingScaleExists() && !this.isBonus()) {
+        if (columns.gradeType === GradeType.GRADE) {
             headers.push(EXAM_PASSED);
         }
 
@@ -715,25 +709,15 @@ export class ExamScoresComponent implements OnInit {
     }
 
     /**
-     * Constructs a new export row builder for an export row.
-     * @param csvExportOptions If present, constructs a CSV row builder with these options, otherwise an Excel row builder is returned.
-     */
-    private newRowBuilder(csvExportOptions?: CsvExportOptions): ExportRowBuilder {
-        if (csvExportOptions) {
-            return new CsvExportRowBuilder(csvExportOptions.decimalSeparator, this.course()?.accuracyOfScores);
-        } else {
-            return new ExcelExportRowBuilder(this.course()?.accuracyOfScores);
-        }
-    }
-
-    /**
      * Generates the export rows from a student's result
      * @param studentResult the result of one attempt
      * @param columns columns selected for the complete export
      * @param csvExportOptions If present, this method generates a CSV row with these options, otherwise an Excel row is returned.
      */
     private convertToExportRow(studentResult: StudentResult, columns: ExamExportColumns, csvExportOptions?: CsvExportOptions): ExportRow {
-        const rowData = this.newRowBuilder(csvExportOptions);
+        const rowData = csvExportOptions
+            ? new CsvExportRowBuilder(csvExportOptions.decimalSeparator, columns.accuracyOfScores)
+            : new ExcelExportRowBuilder(columns.accuracyOfScores);
 
         rowData.setUserInformation(studentResult.name, studentResult.login, studentResult.email, studentResult.registrationNumber);
 
@@ -755,8 +739,8 @@ export class ExamScoresComponent implements OnInit {
         }
         rowData.setPoints(EXAM_OVERALL_POINTS_KEY, studentResult.overallPointsAchieved);
         rowData.setScore(EXAM_OVERALL_SCORE_KEY, studentResult.overallScoreAchieved);
-        if (this.gradingScaleExists()) {
-            rowData.set(this.isBonus() ? BONUS_KEY : GRADE_KEY, studentResult.overallGrade);
+        if (columns.gradeType) {
+            rowData.set(columns.gradeType === GradeType.BONUS ? BONUS_KEY : GRADE_KEY, studentResult.overallGrade);
             if (columns.bonusStrategy) {
                 if (columns.presentationScoreThreshold != undefined) {
                     rowData.set(`${PRESENTATION_SCORE_IN_BONUS_SOURCE_KEY} ${columns.presentationScoreThreshold}`, studentResult.gradeWithBonus?.achievedPresentationScore);
@@ -766,7 +750,7 @@ export class ExamScoresComponent implements OnInit {
             }
         }
         rowData.set(EXAM_SUBMITTED, studentResult.submitted ? 'yes' : 'no');
-        if (this.gradingScaleExists() && !this.isBonus()) {
+        if (columns.gradeType === GradeType.GRADE) {
             const passed = studentResult.hasPassed ? 'yes' : 'no';
             rowData.set(EXAM_PASSED, this.isUnscoredTestAttempt(studentResult) ? '' : passed);
         }

@@ -1030,10 +1030,10 @@ public class ExamResource {
     @ManualConfig
     public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,
             @Valid @RequestBody ScorePageRequestDTO request) {
-        examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return ResponseEntity
-                .ok(scorePageService.page("exam:" + courseId + ":" + examId, request, StudentResultDTO.class, () -> ExamScoreTable.table(examService.calculateExamScores(examId)),
-                        row -> ExamScoreTable.matches(request, row), ExamScoreTable.order(request.sort()), Comparator.comparingLong(StudentResultDTO::userId)));
+        var course = examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
+        return ResponseEntity.ok(scorePageService.page("exam:" + courseId + ":" + examId, request, StudentResultDTO.class,
+                () -> ExamScoreTable.table(examService.calculateExamScores(examId)), row -> ExamScoreTable.matches(request, row, course.getAccuracyOfScores()),
+                ExamScoreTable.order(request.sort()), Comparator.comparingLong(StudentResultDTO::userId)));
     }
 
     /**

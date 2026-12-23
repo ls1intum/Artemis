@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam.service;
 
 import static de.tum.cit.aet.artemis.assessment.service.ScorePageService.by;
+import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundToNDecimalPlaces;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -63,7 +64,7 @@ public final class ExamScoreTable {
         var bonuses = rows.stream().map(StudentResultDTO::gradeWithBonus).filter(Objects::nonNull).toList();
         var groups = rows.stream().collect(Collectors.groupingBy(row -> new Attendance(Boolean.TRUE.equals(row.submitted()), Boolean.TRUE.equals(row.hasPassed()),
                 exercises(row).values().stream().anyMatch(exercise -> Boolean.TRUE.equals(exercise.hasNonEmptySubmission())))));
-        var buckets = groups.entrySet().stream().map(entry -> bucket(entry.getKey(), entry.getValue())).toList();
+        var buckets = groups.entrySet().stream().map(entry -> bucket(entry.getKey(), entry.getValue(), !bonuses.isEmpty())).toList();
         var summary = new ExamScoreSummaryDTO(exam.examId(), exam.title(), exam.maxPoints(), exam.averagePointsAchieved(), exam.hasSecondCorrectionAndStarted(),
                 exam.exerciseGroups(), rows.stream().anyMatch(row -> row.maxPoints() != null),
                 bonuses.stream().map(BonusResultDTO::bonusStrategy).filter(Objects::nonNull).findFirst().orElse(null),
@@ -77,13 +78,14 @@ public final class ExamScoreTable {
         return row.exerciseGroupIdToExerciseResult() == null ? Map.of() : row.exerciseGroupIdToExerciseResult();
     }
 
-    private static ExamScoreBucketDTO bucket(Attendance key, List<StudentResultDTO> rows) {
+    private static ExamScoreBucketDTO bucket(Attendance key, List<StudentResultDTO> rows, boolean hasBonus) {
         var scored = rows.stream().filter(row -> row.maxPoints() == null || (row.maxPoints() > 0 && row.overallPointsAchieved() != null && row.overallScoreAchieved() != null))
                 .toList();
         return new ExamScoreBucketDTO(key.submitted(), key.passed(), key.nonEmpty(), rows.size(), distribution(scored, StudentResultDTO::overallPointsAchieved),
                 distribution(scored, StudentResultDTO::overallScoreAchieved), distribution(scored, StudentResultDTO::overallPointsAchievedInFirstCorrection),
                 distribution(scored, StudentResultDTO::overallGrade), distribution(scored, StudentResultDTO::overallGradeInFirstCorrection),
-                distribution(scored, row -> row.gradeWithBonus() == null ? null : row.gradeWithBonus().finalGrade()));
+                // Both charts count the same attempts. An empty grade maps to the first bin for no-shows and missing bonuses.
+                hasBonus ? distribution(scored, row -> row.gradeWithBonus() == null ? "" : Objects.toString(row.gradeWithBonus().finalGrade(), "")) : List.of());
     }
 
     private static <T extends Comparable<? super T>> List<T> distribution(List<StudentResultDTO> rows, Function<StudentResultDTO, T> field) {
@@ -105,9 +107,23 @@ public final class ExamScoreTable {
         }).toList();
     }
 
-    public static boolean matches(ScorePageRequestDTO request, StudentResultDTO row) {
-        return (request.submitted() == null || request.submitted() == Boolean.TRUE.equals(row.submitted()))
-                && request.matches(row.name(), row.login(), row.email(), row.registrationNumber(), row.overallScoreAchieved());
+    /**
+     * Match inclusive percentage bounds at the precision displayed to instructors.
+     *
+     * @param request          submitted status, student search and score filters
+     * @param row              student result to check
+     * @param accuracyOfScores number of decimal places displayed for the course
+     * @return whether the result satisfies all active filters
+     */
+    public static boolean matches(ScorePageRequestDTO request, StudentResultDTO row, int accuracyOfScores) {
+        if (request.submitted() != null && request.submitted() != Boolean.TRUE.equals(row.submitted())) {
+            return false;
+        }
+        Double score = row.overallScoreAchieved();
+        if (score != null && (request.minScore() != null || request.maxScore() != null)) {
+            score = roundToNDecimalPlaces(score, accuracyOfScores);
+        }
+        return request.matches(row.name(), row.login(), row.email(), row.registrationNumber(), score);
     }
 
     /**
