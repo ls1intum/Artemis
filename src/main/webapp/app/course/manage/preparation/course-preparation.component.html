@@ -1,10 +1,10 @@
 @if (expanded() === undefined) {
     <p class="m-2 text-sm text-muted-color" role="status" jhiTranslate="artemisApp.course.preparation.loading"></p>
 } @else if (expanded()) {
-    <section class="rounded-lg border border-(--border-color) bg-(--module-bg) p-5 md:p-6" aria-labelledby="preparation-heading" data-testid="course-preparation">
+    <section class="form-page-panel" aria-labelledby="preparation-heading" data-testid="course-preparation">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h2 id="preparation-heading" class="mb-1 text-xl font-semibold" jhiTranslate="artemisApp.course.preparation.title"></h2>
+                <h2 id="preparation-heading" class="mb-1 text-lg! font-semibold!" jhiTranslate="artemisApp.course.preparation.title"></h2>
                 <div class="flex flex-wrap items-baseline gap-2 text-sm">
                     <span class="min-w-0 break-words font-medium">{{ course().title }}</span>
                     @if (course().semester) {
@@ -130,7 +130,7 @@
                 severity="primary"
                 class="h-auto! max-w-full whitespace-normal! text-start"
                 data-testid="preparation-create-exercise"
-                (click)="chooser.showPopover($event)"
+                (click)="addExerciseVisible.set(true)"
             >
                 <fa-icon [icon]="faClipboardList" /> <span class="min-w-0">{{ 'artemisApp.course.preparation.create' | artemisTranslate }}</span>
             </button>
@@ -149,9 +149,11 @@
         @if (lectureEnabled && shareMaterials()) {
             <jhi-pdf-drop-zone class="mt-3 block" (filesDropped)="openPdfTarget($event)" />
         }
-        <jhi-add-exercise-popover #chooser [course]="course()" [fromPreparation]="true" />
+        @defer (when addExerciseVisible()) {
+            <jhi-exercise-add-modal [courseId]="course().id" [fromPreparation]="true" [visible]="addExerciseVisible()" (visibleChange)="addExerciseVisible.set($event)" />
+        }
         <jhi-course-material-import-dialog #importDialog [targetCourseId]="course().id!" (importCompleted)="onImport($event)" />
-        <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-(--border-color) pt-3 text-sm">
+        <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
             <a data-testid="preparation-settings" [routerLink]="['/course-management', course().id, 'settings']" jhiTranslate="artemisApp.course.preparation.settings"></a>
             <a
                 data-testid="preparation-wizard"
@@ -161,7 +163,18 @@
         </div>
     </section>
 } @else {
-    <button type="button" tumAetUiButton variant="text" severity="secondary" size="small" data-testid="preparation-reopen" (click)="toggle(true)">
-        <fa-icon [icon]="faBookOpen" /> {{ 'artemisApp.course.preparation.title' | artemisTranslate }}
+    <button
+        *titleBarActions
+        type="button"
+        tumAetUiButton
+        variant="text"
+        severity="secondary"
+        size="small"
+        data-testid="preparation-reopen"
+        [attr.aria-label]="'artemisApp.course.preparation.title' | artemisTranslate"
+        (click)="toggle(true)"
+    >
+        <fa-icon [icon]="faBookOpen" />
+        <span class="hidden sm:inline">{{ 'artemisApp.course.preparation.title' | artemisTranslate }}</span>
     </button>
 }

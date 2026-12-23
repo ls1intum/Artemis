@@ -1,7 +1,20 @@
-<div class="iris-controls">
-    <jhi-enabled-toggle [enabled]="isEnabled()" [ariaLabel]="'artemisApp.iris.settings.enableLabel' | artemisTranslate" (enabledChange)="setEnabled($event)" />
-    <a tumAetUiButton severity="warn" variant="outlined" [routerLink]="settingsRoute()">
+<div class="flex flex-wrap items-center gap-x-3">
+    <tumaet-ui-toggle-switch
+        data-testid="iris-enabled"
+        [ngModel]="isEnabled()"
+        [disabled]="!settings()"
+        [ariaLabel]="'artemisApp.iris.settings.enableLabel' | artemisTranslate"
+        (changed)="setEnabled($event)"
+    />
+    <a
+        tumAetUiButton
+        data-button-intent="utility"
+        data-button-intent-reason="Only opens the settings page of the feature"
+        severity="secondary"
+        variant="text"
+        [routerLink]="settingsRoute()"
+        data-testid="iris-configure-link"
+    >
         <span jhiTranslate="artemisApp.iris.settings.configure"></span>
-        <fa-icon [icon]="faArrowRight" />
     </a>
 </div>

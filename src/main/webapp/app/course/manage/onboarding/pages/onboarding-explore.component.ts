@@ -144,7 +144,6 @@ export class OnboardingExploreComponent {
     private readonly profileService = inject(ProfileService);
 
     readonly course = input.required<Course>();
-    readonly showOnboardingLink = input(false);
 
     readonly lectureEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_LECTURE);
     readonly atlasEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_ATLAS);

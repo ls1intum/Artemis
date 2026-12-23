@@ -203,17 +203,40 @@ describe('Course Management Detail Component', () => {
         }
     });
 
+    it('shows the settings beside each other in two columns and offers to change them to instructors only', async () => {
+        component.ngOnInit();
+        component.courseDetailSections.update((sections) => [...sections]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const element: HTMLElement = fixture.nativeElement;
+        const columns = [...element.querySelectorAll('.overview-column')].map((column) =>
+            [...column.querySelectorAll('.form-section-title')].map((title) => title.id.split('.').pop()),
+        );
+        expect(columns).toEqual([['general', 'enrollment', 'messaging'], ['mode']]);
+        expect(element.querySelector('[id="detail-value-artemisApp.course.title"]')?.textContent).toContain('Course Title');
+        expect(element.querySelector('[data-testid="edit-course-settings"]')).toBeNull();
+        expect(element.querySelector('[data-testid="import-course-material"]')).toBeNull();
+
+        component.course.set({ ...course, isAtLeastInstructor: true });
+        component['onPreparationState']({ courseId: 123, expanded: false });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(element.querySelector('[data-testid="edit-course-settings"]')).toBeTruthy();
+        expect(element.querySelector('[data-testid="import-course-material"]')).toBeTruthy();
+    });
+
     it('should keep the charts unmounted behind a geometry-bearing placeholder until the viewport defer block triggers', async () => {
         vi.spyOn(courseManagementService, 'getStatisticsData').mockReturnValue(of([]));
         component.course.set({ ...course, complaintsEnabled: true, requestMoreFeedbackEnabled: true, numberOfStudents: 42 });
         fixture.detectChanges();
 
         // Regression guard: the defer trigger must target a placeholder with real geometry, not an empty/zero-height sentinel.
-        const placeholder = fixture.nativeElement.querySelector('div[style*="min-height: 350px"]');
+        const placeholder = fixture.nativeElement.querySelector('.charts-placeholder');
         expect(placeholder).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-course-detail-line-chart')).toBeNull();
 
-        const [chartsBlock] = await fixture.getDeferBlocks();
+        const chartsBlock = (await fixture.getDeferBlocks()).at(-1)!;
         expect(chartsBlock).toBeDefined();
 
         await chartsBlock.render(DeferBlockState.Complete);
@@ -239,7 +262,7 @@ describe('Course Management Detail Component', () => {
         await fixture.whenStable();
         component.isHyperionEnabled.set(true);
         component.courseDTO.set({ ...dtoMock, currentTotalLlmCostInUsd: cost, unpricedLlmRequestCount: unpriced });
-        const [chartsBlock] = await fixture.getDeferBlocks();
+        const chartsBlock = (await fixture.getDeferBlocks()).at(-1)!;
         await chartsBlock.render(DeferBlockState.Complete);
         fixture.detectChanges();
         await fixture.whenStable();

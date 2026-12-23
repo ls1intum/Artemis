@@ -23,6 +23,7 @@ import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { PreparationPdfSelection } from 'app/lecture/manage/pdf-upload-target-dialog/preparation-pdf-selection';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
+import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { CourseMaterialImportDialogComponent } from '../course-material-import/course-material-import-dialog.component';
 import { CourseMaterialImportResultDTO } from '../course-material-import/course-material-import.model';
@@ -76,8 +77,14 @@ describe('Course preparation', () => {
         await fixture.whenStable();
     }
 
+    /** The button that reopens the checklist is in the title bar of the page, which the test renders beside the component. */
     function element(testId: string): HTMLElement | null {
-        return fixture.nativeElement.querySelector('[data-testid="' + testId + '"]');
+        const selector = '[data-testid="' + testId + '"]';
+        const template = TestBed.inject(CourseTitleBarService).actionsTemplate();
+        if (testId === 'preparation-reopen' && template) {
+            return template.createEmbeddedView({}).rootNodes.find((node): node is HTMLElement => node instanceof HTMLElement && node.matches(selector)) ?? null;
+        }
+        return fixture.nativeElement.querySelector(selector);
     }
 
     const emptyResult: CourseMaterialImportResultDTO = {

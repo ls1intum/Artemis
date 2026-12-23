@@ -19,18 +19,14 @@ async function enableAiPanels(page: Page) {
     });
 }
 
-/**
- * Asserts that every Enabled / Disabled control in the panel, and every button in it, is as wide as its content. The
- * control clips its overflow, so a control that does not fit hides part of its buttons instead of pushing the page wider.
- */
-async function expectTogglesFit(panel: Locator) {
-    const groups = panel.getByRole('group');
-    await expect(groups.first()).toBeVisible();
-    for (const group of await groups.all()) {
-        for (const element of [group, ...(await group.getByRole('button').all())]) {
-            const { scrollWidth, clientWidth } = await element.evaluate((node) => ({ scrollWidth: node.scrollWidth, clientWidth: node.clientWidth }));
-            expect(scrollWidth, 'the Enabled / Disabled buttons must fit into their control').toBeLessThanOrEqual(clientWidth);
-        }
+/** Asserts that nothing in the line of an AI feature sticks out of it: its name, the switch and the link to the settings. */
+async function expectControlsFit(panel: Locator) {
+    const box = (await panel.boundingBox())!;
+    for (const control of [panel.getByRole('button'), panel.getByRole('switch'), panel.getByRole('link')]) {
+        await expect(control).toBeVisible();
+        const { x, width } = (await control.boundingBox())!;
+        expect(x, 'the control starts inside the panel').toBeGreaterThanOrEqual(box.x - 1);
+        expect(x + width, 'the control ends inside the panel').toBeLessThanOrEqual(box.x + box.width + 1);
     }
 }
 
@@ -50,21 +46,30 @@ test.describe('Course control center', { tag: '@fast' }, () => {
     // The production WAR registers a service worker that answers fetches before page.route sees them.
     test.use({ serviceWorkers: 'block' });
 
-    for (const width of [400, 360]) {
-        test(`Stacks the AI panels on a ${width}px phone so their switches stay readable`, async ({ page, login }) => {
-            const { irisPanel, athenaPanel, irisBox, athenaBox } = await openAiPanels(page, login, width, 900);
+    for (const width of [360, 400, 1920]) {
+        test(`Shows one line per AI feature with all its controls at ${width}px`, async ({ page, login }) => {
+            const { irisPanel, athenaPanel, irisBox, athenaBox } = await openAiPanels(page, login, width, 1000);
 
-            expect(athenaBox.y, 'the Athena panel sits below the Iris panel').toBeGreaterThanOrEqual(irisBox.y + irisBox.height);
-            await expectTogglesFit(irisPanel);
-            await expectTogglesFit(athenaPanel);
+            expect(athenaBox.y, 'Athena is below Iris').toBeGreaterThanOrEqual(irisBox.y + irisBox.height);
+            await expectControlsFit(irisPanel);
+            await expectControlsFit(athenaPanel);
         });
     }
 
-    test('Keeps the AI panels side by side on a wide screen', async ({ page, login }) => {
-        const { irisPanel, athenaPanel, irisBox, athenaBox } = await openAiPanels(page, login, 1920, 1080);
+    test('Creates an exercise from the dialog that the exercises page uses as well', async ({ page, login }) => {
+        await login(admin, `/course-management/${course.id}`);
+        await page.getByTestId('add-exercise').click();
+        await expect(page.getByTestId('create-exercise-group')).toBeVisible();
+        await expect(page.getByTestId('export-tab')).toBeVisible();
+        await page.getByTestId('create-text-exercise').click();
+        await page.waitForURL(`**/course-management/${course.id}/text-exercises/new`);
+    });
 
-        expect(athenaBox.x, 'the Athena panel sits next to the Iris panel').toBeGreaterThanOrEqual(irisBox.x + irisBox.width);
-        await expectTogglesFit(irisPanel);
-        await expectTogglesFit(athenaPanel);
+    test('Opens the dialog for a new exercise group on the exercises page', async ({ page, login }) => {
+        await login(admin, `/course-management/${course.id}`);
+        await page.getByTestId('add-exercise').click();
+        await page.getByTestId('create-exercise-group').click();
+        await page.waitForURL(`**/course-management/${course.id}/exercises`);
+        await expect(page.getByRole('dialog')).toBeVisible();
     });
 });

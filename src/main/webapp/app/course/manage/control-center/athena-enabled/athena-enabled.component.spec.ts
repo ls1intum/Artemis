@@ -75,15 +75,15 @@ describe('AthenaEnabledComponent', () => {
         componentRef.setInput('course', course);
         fixture.detectChanges();
 
-        const disableButton = (): HTMLButtonElement => fixture.nativeElement.querySelector('[data-testid="athena-enabled-disable"]');
+        const toggle = (): HTMLInputElement => fixture.nativeElement.querySelector('[data-testid="athena-enabled"] input');
         expect(comp.loaded()).toBe(false);
-        expect(disableButton().disabled).toBe(true);
+        expect(toggle().disabled).toBe(true);
 
         pending.next({ gradingFeedbackEnabled: true, formativeFeedbackEnabled: true });
         fixture.detectChanges();
 
         expect(comp.loaded()).toBe(true);
-        expect(disableButton().disabled).toBe(false);
+        expect(toggle().disabled).toBe(false);
     });
 
     it('should show an error instead of the toggle after a failed load', () => {
@@ -95,7 +95,7 @@ describe('AthenaEnabledComponent', () => {
         expect(comp.loaded()).toBe(false);
         expect(comp.loadFailed()).toBe(true);
         expect(element.querySelector('[data-testid="athena-load-failed"]')?.textContent).toContain('artemisApp.course.athenaConfig.loadFailed');
-        expect(element.querySelector('[data-testid="athena-enabled-disable"]')).toBeNull();
+        expect(element.querySelector('[data-testid="athena-enabled"]')).toBeNull();
         expect(element.querySelector('[data-testid="athena-configure-link"]')).toBeTruthy();
     });
 
@@ -170,19 +170,18 @@ describe('AthenaEnabledComponent', () => {
         initWith(bothDisabled);
 
         const element = fixture.nativeElement;
-        expect(element.querySelector('[data-testid="athena-enabled-enable"]')).toBeTruthy();
-        expect(element.querySelector('[data-testid="athena-enabled-disable"]')).toBeTruthy();
+        expect(element.querySelector('[data-testid="athena-enabled"] input')).toBeTruthy();
         expect(element.querySelector('[data-testid="athena-configure-link"]')).toBeTruthy();
     });
 
-    it('should save the switched state when the toggle button is clicked', () => {
+    it('should save the switched state when the switch is clicked', () => {
         initWith(bothDisabled);
         const updateSpy = vi
             .spyOn(athenaCourseConfigService, 'updateCourseConfig')
             .mockReturnValueOnce(of(new HttpResponse({ body: { gradingFeedbackEnabled: true, formativeFeedbackEnabled: false } })))
             .mockReturnValueOnce(of(new HttpResponse({ body: { gradingFeedbackEnabled: true, formativeFeedbackEnabled: true } })));
 
-        fixture.nativeElement.querySelector('[data-testid="athena-enabled-enable"]').click();
+        fixture.nativeElement.querySelector('[data-testid="athena-enabled"] input').click();
 
         expect(updateSpy).toHaveBeenCalledWith(5, { gradingFeedbackEnabled: true });
         expect(updateSpy).toHaveBeenCalledWith(5, { formativeFeedbackEnabled: true });
