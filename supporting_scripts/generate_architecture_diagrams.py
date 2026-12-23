@@ -20,6 +20,7 @@ import argparse
 import math
 import sys
 from pathlib import Path
+from typing import NamedTuple
 from xml.sax.saxutils import escape
 
 OUT = Path(__file__).resolve().parent.parent / "documentation" / "docs" / "developer" / "assets" / "system-design"
@@ -45,9 +46,8 @@ class Svg:
     def rect(self, x, y, w, h, fill="#ffffff", sw=1.4):
         self.p.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}" stroke="{INK}" stroke-width="{sw}"/>')
 
-    def text(self, x, y, s, size=12, weight="400", anchor="middle", italic=False):
-        style = ' font-style="italic"' if italic else ""
-        self.p.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}"{style} fill="{INK}">{escape(s)}</text>')
+    def text(self, x, y, s, size=12, weight="400", anchor="middle"):
+        self.p.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" fill="{INK}">{escape(s)}</text>')
 
     def line(self, pts, dashed=False, arrow=None, sw=1.4):
         d = ' stroke-dasharray="7 4"' if dashed else ""
@@ -124,6 +124,19 @@ class Svg:
 
     def dependency(self, pts):
         self.line(pts, dashed=True, arrow="open")
+
+    def diamond(self, x, y, dx, dy):
+        """Draw a composition at the parent, pointing along the association towards its part."""
+        cx, cy = x + 9 * dx, y + 9 * dy
+        points = f"{x},{y} {cx - 5 * dy},{cy + 5 * dx} {x + 18 * dx},{y + 18 * dy} {cx + 5 * dy},{cy - 5 * dx}"
+        self.p.append(f'<polygon points="{points}" fill="{INK}"/>')
+
+    def multiplicity(self, x, y, count, anchor="start"):
+        if count == "*":
+            # Align the raised asterisk with the middle of the numeric labels.
+            self.text(x, y + 4, count, 16, "700", anchor)
+        elif count != "1":
+            self.text(x, y, count, anchor=anchor)
 
     # -- deployment diagram elements
     DEPTH = 12
@@ -280,6 +293,14 @@ def server_arch():
 
 
 # ====================================================================== class diagrams
+class Association(NamedTuple):
+    source: str
+    target: str
+    source_count: str = "1"
+    target_count: str = "*"
+    composition: bool = False  # The source owns the target, independent of their positions in the grid.
+
+
 def class_diagram(title, description, rows, associations, uses=()):
     """Size the grid to the selected attributes. Connect aligned classes by name, keeping counts at the ends."""
     s = Svg(0, 0, f"{title} (UML class diagram)", description)
@@ -302,7 +323,7 @@ def class_diagram(title, description, rows, associations, uses=()):
                 boxes[key] = (x, y, w, height)
                 s.rect(x, y, w, height)
                 for i, part in enumerate(name.splitlines()):
-                    s.text(x + w / 2, y + 21 + i * 16, part, 13, "700", italic=key in ("Exercise", "Submission"))
+                    s.text(x + w / 2, y + 21 + i * 16, part, 13, "700")
                 divider = y + 32 + 16 * name.count("\n")
                 s.line([(x, divider), (x + w, divider)], sw=1)
                 for i, field in enumerate(fields):
@@ -310,21 +331,28 @@ def class_diagram(title, description, rows, associations, uses=()):
             x += w + gap_x
         y += height + gap_y
 
-    for left, start, end, right in associations:
-        x1, y1, w1, h1 = boxes[left]
-        x2, y2, _, _ = boxes[right]
-        if y1 == y2 and x1 < x2:
+    for link in associations:
+        x1, y1, w1, h1 = boxes[link.source]
+        x2, y2, w2, h2 = boxes[link.target]
+        if y1 == y2:
+            dx, dy = (1 if x1 < x2 else -1), 0
             mid = y1 + h1 / 2
-            s.line([(x1 + w1, mid), (x2, mid)])
-            s.text(x1 + w1 + 6, mid - 7, start, anchor="start")
-            s.text(x2 - 6, mid - 7, end, anchor="end")
-        elif x1 == x2 and y1 < y2:
+            start = (x1 + w1 if dx > 0 else x1, mid)
+            end = (x2 if dx > 0 else x2 + w2, mid)
+            s.multiplicity(start[0] + dx * 7, mid - 9, link.source_count, "start" if dx > 0 else "end")
+            s.multiplicity(end[0] - dx * 7, mid - 9, link.target_count, "end" if dx > 0 else "start")
+        elif x1 == x2:
+            dx, dy = 0, (1 if y1 < y2 else -1)
             mid = x1 + w1 / 2
-            s.line([(mid, y1 + h1), (mid, y2)])
-            s.text(mid + 8, y1 + h1 + 16, start, anchor="start")
-            s.text(mid + 8, y2 - 9, end, anchor="start")
+            start = (mid, y1 + h1 if dy > 0 else y1)
+            end = (mid, y2 if dy > 0 else y2 + h2)
+            s.multiplicity(mid + 9, start[1] + (18 if dy > 0 else -6), link.source_count)
+            s.multiplicity(mid + 9, end[1] + (-6 if dy > 0 else 18), link.target_count)
         else:
-            raise ValueError(f"Align {left} and {right} from left to right or top to bottom")
+            raise ValueError(f"Align {link.source} and {link.target} horizontally or vertically")
+        s.line([start, end])
+        if link.composition:
+            s.diamond(*start, dx, dy)
 
     for caller, target in uses:
         x1, y1, _, h1 = boxes[caller]
@@ -356,17 +384,17 @@ def data_model():
              ("Result", "score : Double", "rated : Boolean", "assessmentType : AssessmentType")],
         ],
         [
-            ("UserCourseRole", "0..*", "1", "User"),
-            ("UserCourseRole", "0..*", "1", "Course"),
-            ("Course", "1", "0..*", "Exam"),
-            ("Exam", "1", "0..*", "ExerciseGroup"),
-            ("Course", "0..1", "0..*", "Exercise"),
-            ("Exercise", "0..*", "0..1", "ExerciseGroup"),
-            ("User", "1", "0..*", "StudentParticipation"),
-            ("Exercise", "1", "0..*", "StudentParticipation"),
-            ("StudentParticipation", "1", "0..*", "Submission"),
-            ("Submission", "1", "0..*", "Result"),
-            ("Feedback", "0..*", "1", "Result"),
+            Association("User", "UserCourseRole"),
+            Association("Course", "UserCourseRole"),
+            Association("Course", "Exam", composition=True),
+            Association("Exam", "ExerciseGroup", composition=True),
+            Association("Course", "Exercise", source_count="0..1", composition=True),
+            Association("ExerciseGroup", "Exercise", source_count="0..1", composition=True),
+            Association("User", "StudentParticipation"),
+            Association("Exercise", "StudentParticipation", composition=True),
+            Association("StudentParticipation", "Submission", composition=True),
+            Association("Submission", "Result", composition=True),
+            Association("Result", "Feedback", composition=True),
         ],
     )
 
@@ -387,14 +415,14 @@ def exam_model():
             [None, ("ExamSession", "instanceId : String", "userAgent : String"), None],
         ],
         [
-            ("ExamUser", "0..*", "1", "Exam"),
-            ("ExamUser", "0..*", "1", "User"),
-            ("Exam", "1", "0..*", "ExerciseGroup"),
-            ("Exam", "1", "0..*", "StudentExam"),
-            ("User", "0..1", "0..*", "StudentExam"),
-            ("StudentExam", "0..*", "0..*", "Exercise"),
-            ("ExerciseGroup", "1", "0..*", "Exercise"),
-            ("StudentExam", "1", "0..*", "ExamSession"),
+            Association("Exam", "ExamUser", composition=True),
+            Association("User", "ExamUser"),
+            Association("Exam", "ExerciseGroup", composition=True),
+            Association("Exam", "StudentExam", composition=True),
+            Association("User", "StudentExam", source_count="0..1"),
+            Association("StudentExam", "Exercise", source_count="*"),
+            Association("ExerciseGroup", "Exercise", composition=True),
+            Association("StudentExam", "ExamSession", composition=True),
         ],
     )
 
@@ -414,12 +442,12 @@ def assessment_model():
              ("ComplaintResponse", "responseText : String", "submittedTime : ZonedDateTime")],
         ],
         [
-            ("ScaFeedback", "0..*", "1", "Result"),
-            ("Feedback", "0..*", "1", "Result"),
-            ("Result", "1", "0..*", "TestCaseFeedback"),
-            ("ProgrammingExerciseTestCase", "1", "0..*", "TestCaseFeedback"),
-            ("Result", "1", "0..1", "Complaint"),
-            ("Complaint", "1", "0..1", "ComplaintResponse"),
+            Association("Result", "ScaFeedback", composition=True),
+            Association("Result", "Feedback", composition=True),
+            Association("Result", "TestCaseFeedback", composition=True),
+            Association("ProgrammingExerciseTestCase", "TestCaseFeedback"),
+            Association("Result", "Complaint", target_count="0..1", composition=True),
+            Association("Complaint", "ComplaintResponse", target_count="0..1", composition=True),
         ],
     )
 
@@ -438,11 +466,11 @@ def localvc_model():
              ("ProgrammingSubmission", "commitHash : String", "buildFailed : boolean")],
         ],
         [
-            ("TemplateProgrammingExerciseParticipation", "0..1", "1", "ProgrammingExercise"),
-            ("ProgrammingExercise", "1", "0..1", "SolutionProgrammingExerciseParticipation"),
-            ("ProgrammingExercise", "1", "0..*", "ProgrammingExerciseStudentParticipation"),
-            ("VcsAccessLog", "0..*", "1", "ProgrammingExerciseStudentParticipation"),
-            ("ProgrammingExerciseStudentParticipation", "1", "0..*", "ProgrammingSubmission"),
+            Association("ProgrammingExercise", "TemplateProgrammingExerciseParticipation", target_count="0..1", composition=True),
+            Association("ProgrammingExercise", "SolutionProgrammingExerciseParticipation", target_count="0..1", composition=True),
+            Association("ProgrammingExercise", "ProgrammingExerciseStudentParticipation", composition=True),
+            Association("ProgrammingExerciseStudentParticipation", "VcsAccessLog", composition=True),
+            Association("ProgrammingExerciseStudentParticipation", "ProgrammingSubmission", composition=True),
         ],
     )
 
@@ -461,10 +489,10 @@ def localci_model():
              ("Result", "score : Double", "completionDate : ZonedDateTime")],
         ],
         [
-            ("BuildConfig", "1", "0..*", "BuildJobQueueItem"),
-            ("BuildJobQueueItem", "1", "0..1", "ResultQueueItem"),
-            ("BuildResult", "1", "1", "ResultQueueItem"),
-            ("BuildJob", "0..*", "0..1", "Result"),
+            Association("BuildConfig", "BuildJobQueueItem"),
+            Association("BuildJobQueueItem", "ResultQueueItem", target_count="0..1"),
+            Association("BuildResult", "ResultQueueItem", target_count="1"),
+            Association("BuildJob", "Result", source_count="*", target_count="0..1"),
         ],
         uses=[("BuildJob", "BuildJobQueueItem")],
     )

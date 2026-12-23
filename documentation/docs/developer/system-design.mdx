@@ -136,9 +136,6 @@ Start with `StudentParticipation`. For individual work it links a student to an 
 
 [![Courses contain exercises and exams. Exam exercises belong to exercise groups. A student participation links a user and an exercise to submissions, results and feedback.](./assets/system-design/DataModel.svg)](./assets/system-design/DataModel.svg)
 
-**Reading the class diagrams.** Each box shows a class and selected attributes, including inherited ones. Italics mark abstract classes.
-Read the number beside the class it counts. A submission can have zero or more results (`0..*`). Each result belongs to exactly one submission (`1`). An optional link has multiplicity `0..1`.
-
 - **Access.** Each `UserCourseRole` records one role for a user in a course. A user can hold several course roles. [Global authorities](/developer/guidelines/rest-api#authorization) apply independently.
 - **Exercise ownership.** A course exercise links directly to its course. An exam exercise reaches the course through `ExerciseGroup` and `Exam`. These two paths are mutually exclusive.
 - **Student work.** A participation can exist before the first submission. The diagram shows individual work. In a team exercise, `StudentParticipation` references the team instead of an individual student.
@@ -223,7 +220,7 @@ This works with an agent in the same JVM or on a separate host. See [distributed
 #### LocalCI data model
 
 A `BuildJobQueueItem` carries the configuration an agent needs. The `ResultQueueItem` brings the job and its execution output back to core.
-The dashed `«use»` arrow shows that core constructs a persistent `BuildJob` from the queue item. The two share a job identifier.
+Artemis core creates a persistent `BuildJob` from the queue item.
 
 [![A queued item references a build configuration. A result queue item carries that job and its build output. A stored build job can reference a graded result.](./assets/system-design/LocalCIModel.svg)](./assets/system-design/LocalCIModel.svg)
 
