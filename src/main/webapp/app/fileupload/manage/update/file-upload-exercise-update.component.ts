@@ -39,7 +39,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
@@ -200,28 +200,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
         ];
     });
 
-    readonly formSections = computed<FormSectionStatus[]>(() => {
-        const exercise = this.fileUploadExercise();
-        const viewState = this.editorMode.validationViewState();
-        return [
-            { title: formSectionKey('general'), valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            { title: formSectionKey('problem'), valid: !this.filePatternInvalidReasons().length, empty: !exercise.problemStatement },
-            ...(this.editorMode.showParticipation() ? [{ title: formSectionKey('participation'), valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            ...(this.editorMode.showSolution()
-                ? [
-                      {
-                          title: formSectionKey('solution'),
-                          valid: !this.editorMode.solutionPublicationDateError(),
-                          empty: !exercise.exampleSolution,
-                      },
-                  ]
-                : []),
-            ...(viewState.isExamMode
-                ? []
-                : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
-            { title: formSectionKey('grading'), valid: getGradingSectionInvalidReasons(exercise).length === 0 && !this.editorMode.gradingInstructionsInvalid() },
-        ];
-    });
+    readonly formSections = computed<FormSectionStatus[]>(() => this.editorMode.getFormSections({ isProblemValid: !this.filePatternInvalidReasons().length }));
 
     constructor() {
         effect(() => {

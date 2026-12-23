@@ -14,9 +14,26 @@ import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility'
 import { CourseExerciseEditorMode } from './course-exercise-editor-mode';
 import { CheckedGradingInstructions, GradingInstructionsCheck } from './grading-instructions-check';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { ExerciseValidationViewState, getBonusPointsInvalidReasons, getModeSectionInvalidReasons } from 'app/exercise/util/exercise-validation.util';
+import {
+    ExerciseValidationViewState,
+    getBonusPointsInvalidReasons,
+    getGeneralSectionInvalidReasons,
+    getGradingSectionInvalidReasons,
+    getModeSectionInvalidReasons,
+    getScheduleSectionInvalidReasons,
+} from 'app/exercise/util/exercise-validation.util';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 
 type CourseAssignment = Exercise & { exampleSolution?: string };
+
+/** What only the form of one exercise type knows about its sections. */
+type OwnSectionStatus = {
+    isProblemValid?: boolean;
+    /** Set when the form shows the solution in the simple mode as well. */
+    isSolutionShown?: boolean;
+    isSolutionEmpty?: boolean;
+    isPlagiarismValid?: boolean;
+};
 
 /** The translation key of the text that sums up the assessment instructions while they are folded. It takes the number of criteria as `count`. */
 export function assessmentInstructionsSummary(exercise: Exercise): string {
@@ -67,6 +84,33 @@ export class CourseExerciseEditor {
         private readonly gradingDetails: Signal<CheckedGradingInstructions | undefined>,
         private readonly hasExampleSolution: () => boolean = () => !!this.exercise().exampleSolution,
     ) {}
+
+    /** The sections of the form in the order of the page, without the hidden ones. */
+    getFormSections(own: OwnSectionStatus): FormSectionStatus[] {
+        const exercise = this.exercise();
+        if (!exercise) {
+            return [];
+        }
+        const viewState = this.validationViewState();
+        const sections: FormSectionStatus[] = [
+            { title: formSectionKey('general'), valid: !getGeneralSectionInvalidReasons(exercise, viewState).length },
+            { title: formSectionKey('problem'), valid: own.isProblemValid ?? true, empty: !exercise.problemStatement },
+        ];
+        if (this.showParticipation()) {
+            sections.push({ title: formSectionKey('participation'), valid: !getModeSectionInvalidReasons(exercise).length });
+        }
+        if (own.isSolutionShown || this.showSolution()) {
+            sections.push({ title: formSectionKey('solution'), valid: !this.solutionPublicationDateError(), empty: own.isSolutionEmpty ?? !exercise.exampleSolution });
+        }
+        if (!viewState.isExamMode) {
+            sections.push({ title: formSectionKey('schedule'), valid: !getScheduleSectionInvalidReasons(exercise, viewState).length, empty: viewState.timelineStatus.empty });
+        }
+        sections.push({
+            title: formSectionKey('grading'),
+            valid: !getGradingSectionInvalidReasons(exercise).length && !this.gradingInstructionsInvalid() && (viewState.isExamMode || (own.isPlagiarismValid ?? true)),
+        });
+        return sections;
+    }
 
     /** Subscribe once to the target course's category suggestions when its picker is first opened. */
     loadCategoryOptions(): Signal<ExerciseCategory[]> {

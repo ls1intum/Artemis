@@ -39,7 +39,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
-import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -49,14 +49,7 @@ import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
-import {
-    getCommonExerciseInvalidReasons,
-    getGeneralSectionInvalidReasons,
-    getGradingSectionInvalidReasons,
-    getModeSectionInvalidReasons,
-    getPlagiarismInvalidReasons,
-    getScheduleSectionInvalidReasons,
-} from 'app/exercise/util/exercise-validation.util';
+import { getCommonExerciseInvalidReasons, getPlagiarismInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
@@ -155,37 +148,9 @@ export class TextExerciseUpdateComponent implements OnInit {
         return [...getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()), ...getPlagiarismInvalidReasons(this.exerciseUpdatePlagiarismComponent())];
     });
 
-    readonly formSections = computed<FormSectionStatus[]>(() => {
-        const exercise = this.exerciseState.exercise();
-        if (!exercise) {
-            return [];
-        }
-        const viewState = this.editorMode.validationViewState();
-        return [
-            { title: formSectionKey('general'), valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            { title: formSectionKey('problem'), valid: true, empty: !exercise.problemStatement },
-            ...(this.editorMode.showParticipation() ? [{ title: formSectionKey('participation'), valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            ...(this.editorMode.showSolution()
-                ? [
-                      {
-                          title: formSectionKey('solution'),
-                          valid: !this.editorMode.solutionPublicationDateError(),
-                          empty: !exercise.exampleSolution,
-                      },
-                  ]
-                : []),
-            ...(viewState.isExamMode
-                ? []
-                : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
-            {
-                title: formSectionKey('grading'),
-                valid:
-                    getGradingSectionInvalidReasons(exercise).length === 0 &&
-                    !this.editorMode.gradingInstructionsInvalid() &&
-                    (viewState.isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
-            },
-        ];
-    });
+    readonly formSections = computed<FormSectionStatus[]>(() =>
+        this.editorMode.getFormSections({ isPlagiarismValid: this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false }),
+    );
 
     protected readonly formType = computed(() => getExerciseFormType(this.exerciseState.exercise(), this.isImport()));
 

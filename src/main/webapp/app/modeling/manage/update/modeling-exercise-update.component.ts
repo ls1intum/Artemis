@@ -30,7 +30,7 @@ import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/mod
 import { ModelingEditorBottomCenterDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-bottom-center.directive';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
@@ -47,13 +47,7 @@ import { switchMap, take, tap } from 'rxjs/operators';
 import { ModelingExerciseService } from '../services/modeling-exercise.service';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
-import {
-    getCommonExerciseInvalidReasons,
-    getGeneralSectionInvalidReasons,
-    getGradingSectionInvalidReasons,
-    getModeSectionInvalidReasons,
-    getScheduleSectionInvalidReasons,
-} from 'app/exercise/util/exercise-validation.util';
+import { getCommonExerciseInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
@@ -198,27 +192,12 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         return exercise ? getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()) : [];
     });
 
-    readonly formSections = computed<FormSectionStatus[]>(() => {
-        const exercise = this.exerciseState.exercise();
-        if (!exercise) {
-            return [];
-        }
-        const viewState = this.editorMode.validationViewState();
-        return [
-            { title: formSectionKey('general'), valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            { title: formSectionKey('problem'), valid: true, empty: !exercise.problemStatement },
-            ...(this.editorMode.showParticipation() ? [{ title: formSectionKey('participation'), valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
-            {
-                title: formSectionKey('solution'),
-                valid: !this.editorMode.solutionPublicationDateError(),
-                empty: !this.hasExampleSolutionDiagram() || !exercise.exampleSolutionExplanation,
-            },
-            ...(viewState.isExamMode
-                ? []
-                : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
-            { title: formSectionKey('grading'), valid: getGradingSectionInvalidReasons(exercise).length === 0 && !this.editorMode.gradingInstructionsInvalid() },
-        ];
-    });
+    readonly formSections = computed<FormSectionStatus[]>(() =>
+        this.editorMode.getFormSections({
+            isSolutionShown: true,
+            isSolutionEmpty: !this.hasExampleSolutionDiagram() || !this.exerciseState.exercise()?.exampleSolutionExplanation,
+        }),
+    );
 
     protected readonly formType = computed(() => getExerciseFormType(this.exerciseState.exercise(), this.isImport()));
 
