@@ -142,7 +142,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     });
 
     // Link to the component enabling the selection of exercise groups and exercises for import
-    examExerciseImportComponent = viewChild.required(ExamExerciseImportComponent);
+    examExerciseImportComponent = viewChild(ExamExerciseImportComponent);
     examImportProgressDialog = viewChild.required(ExamImportProgressDialogComponent);
     /**
      * The date fields of the review, publication and example solution dates. A date field keeps its last committed date while the
@@ -367,12 +367,13 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
      */
     private importExam() {
         // We validate the user input for the exercise group selection here, so it is only called once the user desires to import the exam
-        if (!this.examExerciseImportComponent().validateUserInput()) {
+        const exerciseImport = this.examExerciseImportComponent();
+        if (exerciseImport && !exerciseImport.validateUserInput()) {
             this.alertService.error('artemisApp.examManagement.exerciseGroup.importModal.invalidExerciseConfiguration');
             this.isSaving.set(false);
             return;
         }
-        this.exam.exerciseGroups = this.examExerciseImportComponent().mapSelectedExercisesToExerciseGroups();
+        this.exam.exerciseGroups = exerciseImport?.mapSelectedExercisesToExerciseGroups();
         const totalExercises = (this.exam.exerciseGroups ?? []).reduce((sum, group) => sum + (group.exercises?.length ?? 0), 0);
         const importId = this.examManagementService.generateImportId();
         const request$ = this.examManagementService.import(this.course.id!, this.exam, importId);
@@ -412,12 +413,12 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
         if (errorKey === 'invalidKey') {
             this.exam.exerciseGroups = httpErrorResponse.error.params.exerciseGroups!;
             // The update() Method is called to update the exercises
-            this.examExerciseImportComponent().updateMapsAfterRejectedImportDueToInvalidProjectKey();
+            this.examExerciseImportComponent()?.updateMapsAfterRejectedImportDueToInvalidProjectKey();
             const numberOfInvalidProgrammingExercises = httpErrorResponse.error.numberOfInvalidProgrammingExercises;
             this.alertService.error('artemisApp.examManagement.exerciseGroup.importModal.invalidKey', { number: numberOfInvalidProgrammingExercises });
         } else if (errorKey === 'duplicatedProgrammingExerciseShortName' || errorKey === 'duplicatedProgrammingExerciseTitle') {
             this.exam.exerciseGroups = httpErrorResponse.error.params.exerciseGroups!;
-            this.examExerciseImportComponent().updateMapsAfterRejectedImportDueToDuplicatedShortNameOrTitle();
+            this.examExerciseImportComponent()?.updateMapsAfterRejectedImportDueToDuplicatedShortNameOrTitle();
             this.alertService.error('artemisApp.examManagement.exerciseGroup.importModal.' + errorKey);
         } else {
             if (httpErrorResponse.error && httpErrorResponse.error.title) {
@@ -534,6 +535,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
         return [
             ...(maxPointsKey ? reasonIf(true, maxPointsKey, MAX_POINTS_FIELD) : []),
             ...reasonIf(!this.isValidNumberOfExercises, numberOfExercisesKey, examField('numberOfExercisesInExam')),
+            ...(this.examExerciseImportComponent()?.getInvalidReasons() ?? []),
         ];
     }
 

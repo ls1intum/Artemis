@@ -1379,7 +1379,7 @@ describe('ExamUpdateComponent', () => {
             const expectedExam = prepareExamForImport(examForImport);
             expectedExam.course = course;
             // Only import one of two exercises
-            component.examExerciseImportComponent().selectedExercises = new Map([[exerciseGroup1, new Set([textExercise])]]);
+            component.examExerciseImportComponent()!.selectedExercises = new Map([[exerciseGroup1, new Set([textExercise])]]);
             // prepareExamForImport now returns a copy detached from the fixture, so mirror what save() does: it replaces
             // the groups with the selected ones from mapSelectedExercisesToExerciseGroups.
             expectedExam.exerciseGroups = [exerciseGroup1];
@@ -1426,10 +1426,12 @@ describe('ExamUpdateComponent', () => {
 
             component.exam = examWithError;
             // Manually update the child component's selectedExercises map to match the new exam
-            component.examExerciseImportComponent().selectedExercises.clear();
-            component.examExerciseImportComponent().selectedExercises.set(exerciseGroup2, new Set([modelingExercise2]));
+            component.examExerciseImportComponent()!.selectedExercises.clear();
+            component.examExerciseImportComponent()!.selectedExercises.set(exerciseGroup2, new Set([modelingExercise2]));
 
             fixture.changeDetectorRef.detectChanges();
+            // The footer leads to the field instead of announcing that the exam is ready.
+            expect(component.getInvalidReasons().map((reason) => reason.field?.elementId)).toContain('exercise-2-title');
             component.save();
 
             expect(importSpy).not.toHaveBeenCalled();
