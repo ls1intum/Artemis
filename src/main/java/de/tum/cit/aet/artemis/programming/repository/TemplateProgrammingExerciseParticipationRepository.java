@@ -41,13 +41,14 @@ public interface TemplateProgrammingExerciseParticipationRepository
 
     /**
      * Stores what the latest build of the repository downloaded although the Docker image does not contain it, or removes it. Only the columns of the warning are written, so
-     * that a build result that is processed at the same time does not lose its own changes to the participation. A build that finished before the one that wrote the
+     * that a build result that is processed at the same time does not lose its own changes to the participation. A build that predates the one that wrote the
      * current value is ignored, because the follow-ups of builds run apart from each other and may arrive in any order.
      *
      * @param participationId the id of the participation
      * @param buildDownloads  what the build downloaded, null if it downloaded nothing
-     * @param buildDate       when the build finished, which decides whether the build is newer than the one that wrote the current value
-     * @return 1 if the value was written, 0 if a newer build already wrote its value
+     * @param buildDate       the completion time for a single job or the common submission time of a container group
+     * @param grouped         whether a sibling at this same time may already have stored a warning to preserve
+     * @return 1 if the value was written, 0 if a newer build or a sibling with a warning won
      */
     @Transactional // ok because of modifying query
     @Modifying
@@ -55,10 +56,11 @@ public interface TemplateProgrammingExerciseParticipationRepository
             UPDATE TemplateProgrammingExerciseParticipation p
             SET p.buildDownloads = :buildDownloads, p.buildDownloadsBuildDate = :buildDate
             WHERE p.id = :participationId
-                AND (p.buildDownloadsBuildDate IS NULL OR p.buildDownloadsBuildDate <= :buildDate)
+                AND (p.buildDownloadsBuildDate IS NULL OR p.buildDownloadsBuildDate < :buildDate
+                    OR (p.buildDownloadsBuildDate = :buildDate AND (:grouped = FALSE OR p.buildDownloads IS NULL)))
             """)
     int updateBuildDownloads(@Param("participationId") long participationId, @Param("buildDownloads") @Nullable BuildDownloadsWarning buildDownloads,
-            @Param("buildDate") ZonedDateTime buildDate);
+            @Param("buildDate") ZonedDateTime buildDate, @Param("grouped") boolean grouped);
 
     @Query("""
             SELECT p

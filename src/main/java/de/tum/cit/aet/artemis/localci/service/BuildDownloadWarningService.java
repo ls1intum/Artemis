@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -130,13 +131,16 @@ public class BuildDownloadWarningService {
     }
 
     private void storeWarning(BuildJobQueueItem buildJob, BuildDownloadsWarning warning) {
-        ZonedDateTime buildDate = finishedAt(buildJob);
+        // Siblings share the trigger time, down to the precision of the database column. Keep the first warning in the group
+        // even if a container with no downloads finishes later. Notifications still cover each image independently.
+        boolean grouped = buildJob.buildGroup() != null && buildJob.buildGroup().expectedContainerCount() > 1;
+        ZonedDateTime buildDate = grouped ? buildJob.jobTimingInfo().submissionDate().truncatedTo(ChronoUnit.MILLIS) : finishedAt(buildJob);
         try {
             if (buildJob.repositoryInfo().repositoryType() == RepositoryType.TEMPLATE) {
-                templateParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning, buildDate);
+                templateParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning, buildDate, grouped);
             }
             else {
-                solutionParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning, buildDate);
+                solutionParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning, buildDate, grouped);
             }
         }
         catch (RuntimeException e) {

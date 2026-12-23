@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localci.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -95,8 +96,8 @@ class BuildDownloadWarningServiceTest {
         service.warnAboutBuildDownloads(job);
 
         verify(templateParticipationRepository).updateBuildDownloads(eq(1L), eq(new BuildDownloadsWarning(IMAGE, 178L, List.of("GRADLE_DISTRIBUTION", "GRADLE_DEPENDENCY"),
-                "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2, com.google.guava:guava:33.4.0 (+26)")), eq(FINISHED));
-        verify(solutionParticipationRepository, never()).updateBuildDownloads(anyLong(), any(), any());
+                "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2, com.google.guava:guava:33.4.0 (+26)")), eq(FINISHED), eq(false));
+        verify(solutionParticipationRepository, never()).updateBuildDownloads(anyLong(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -110,7 +111,20 @@ class BuildDownloadWarningServiceTest {
         service.warnAboutBuildDownloads(solution);
 
         verify(groupNotificationService, times(1)).notifyEditorAndInstructorGroupsAboutBuildDownloads(any(), anyString(), anyLong(), anyString(), anyString());
-        verify(solutionParticipationRepository).updateBuildDownloads(eq(1L), eq(new BuildDownloadsWarning(IMAGE, 178L, List.of(), "178 MB")), eq(FINISHED));
+        verify(solutionParticipationRepository).updateBuildDownloads(eq(1L), eq(new BuildDownloadsWarning(IMAGE, 178L, List.of(), "178 MB")), eq(FINISHED), eq(false));
+    }
+
+    @Test
+    void groupsSiblingMeasurementsByTheCommonTriggerTimeAtDatabasePrecision() {
+        var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
+        var timing = new JobTimingInfo(FINISHED.minusMinutes(2).plusNanos(987654), FINISHED.minusMinutes(1), FINISHED, null, 60);
+        var member = new BuildJobQueueItem(job.id(), job.name(), job.buildAgent(), job.participationId(), job.courseId(), job.exerciseId(), job.retryCount(), job.priority(),
+                job.status(), job.repositoryInfo(), timing, job.buildConfig(), null, new BuildJobQueueItem.BuildGroupMembership("group", 2, "checks"), null);
+        measured(member, 0, List.of());
+
+        service.warnAboutBuildDownloads(member);
+
+        verify(templateParticipationRepository).updateBuildDownloads(1L, null, FINISHED.minusMinutes(2), true);
     }
 
     @Test
@@ -120,21 +134,21 @@ class BuildDownloadWarningServiceTest {
 
         service.warnAboutBuildDownloads(job);
 
-        verify(templateParticipationRepository).updateBuildDownloads(1L, null, FINISHED);
+        verify(templateParticipationRepository).updateBuildDownloads(1L, null, FINISHED, false);
     }
 
     @Test
     void keepsTheWarningWhenTheBuildWasNotMeasured() {
         service.warnAboutBuildDownloads(buildJob("unmeasured", RepositoryType.TEMPLATE, IMAGE));
 
-        verify(templateParticipationRepository, never()).updateBuildDownloads(anyLong(), any(), any());
+        verify(templateParticipationRepository, never()).updateBuildDownloads(anyLong(), any(), any(), anyBoolean());
     }
 
     @Test
     void stillNotifiesWhenTheWarningCannotBeStored() {
         var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
         measured(job, 178_000_000L, List.of());
-        doThrow(new IllegalStateException("database unavailable")).when(templateParticipationRepository).updateBuildDownloads(anyLong(), any(), any());
+        doThrow(new IllegalStateException("database unavailable")).when(templateParticipationRepository).updateBuildDownloads(anyLong(), any(), any(), anyBoolean());
 
         service.warnAboutBuildDownloads(job);
 
@@ -332,6 +346,6 @@ class BuildDownloadWarningServiceTest {
         var config = new BuildConfig("echo test", dockerImage, "commit", null, null, "main", ProgrammingLanguage.JAVA, null, false, false, List.of("results/*.xml"), 60,
                 "assignment", "tests", "solution", new DockerRunConfig(List.of(), null, 0, 0, 0));
         return new BuildJobQueueItem(id, id, new BuildAgentDTO(null, null, null), 1, 2, EXERCISE_ID, retryCount, 1, null, repositories,
-                new JobTimingInfo(FINISHED.minusMinutes(2), FINISHED.minusMinutes(1), FINISHED, null, 60), config, null, "token");
+                new JobTimingInfo(FINISHED.minusMinutes(2), FINISHED.minusMinutes(1), FINISHED, null, 60), config, null, null, "token");
     }
 }

@@ -21,6 +21,19 @@ services:
             SPRING_DATA_REDIS_USERNAME: artemis
             SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-artemis}
 
+    artemis-app-jplag:
+        extends:
+            file: ./jplag.yml
+            service: artemis-app-jplag
+        depends_on:
+            redis:
+                condition: service_healthy
+        env_file:
+            - ${ARTEMIS_ENV_FILE:-./artemis/config/test-server}.jplag.env
+        environment:
+            JPLAG_REDIS_USERNAME: jplag
+            JPLAG_REDIS_PASSWORD: !reset null
+
     artemis-app-buildagent:
         image: ghcr.io/ls1intum/artemis-buildagent:${ARTEMIS_DOCKER_TAG:-latest}
         build:
