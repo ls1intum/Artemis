@@ -10,5 +10,10 @@ public enum SelectionInputType {
     /**
      * The signal of each competency in {@link PracticeCompetencyState#signal()}, which is 0 unless requested.
      */
-    COMPETENCY_SIGNALS
+    COMPETENCY_SIGNALS,
+
+    /**
+     * The last exercise activity of the student in each competency in {@link PracticeCompetencyState#lastActivity()}, which is {@code null} unless requested.
+     */
+    LAST_ACTIVITY
 }

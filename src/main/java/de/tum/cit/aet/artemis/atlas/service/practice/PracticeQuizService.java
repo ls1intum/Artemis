@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.service.practice;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -15,7 +16,6 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -38,8 +38,9 @@ import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionStrategy;
-import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionStrategyType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionSettings;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionInputType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SignalSource;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -79,24 +80,22 @@ public class PracticeQuizService {
     private final PracticeCompetencyStateService practiceCompetencyStateService;
 
     /**
-     * The one place that decides which strategy selects the questions of a new practice quiz.
+     * The strategy that selects the questions of a new practice quiz, created by {@code PracticeSelectionConfiguration}.
      */
     private final PracticeQuestionSelectionStrategy selectionStrategy;
 
     private final SignalSource signalSource;
 
     public PracticeQuizService(PracticeSessionRepository practiceSessionRepository, PracticeLogRepository practiceLogRepository, Optional<QuizQuestionPoolApi> quizQuestionPoolApi,
-            JsonMapper jsonMapper, PracticeCompetencyStateService practiceCompetencyStateService,
-            @Value("${artemis.atlas.practice.selection-strategy:UNIFORM}") PracticeSelectionStrategyType selectionStrategyType,
-            @Value("${artemis.atlas.practice.signal-source:MASTERY}") SignalSource signalSource,
-            @Value("${artemis.atlas.practice.weakest-first.target-competencies:2}") int targetCompetencies) {
+            JsonMapper jsonMapper, PracticeCompetencyStateService practiceCompetencyStateService, PracticeQuestionSelectionStrategy selectionStrategy,
+            PracticeSelectionSettings selectionSettings) {
         this.practiceSessionRepository = practiceSessionRepository;
         this.practiceLogRepository = practiceLogRepository;
         this.quizQuestionPoolApi = quizQuestionPoolApi;
         this.jsonMapper = jsonMapper;
         this.practiceCompetencyStateService = practiceCompetencyStateService;
-        this.selectionStrategy = selectionStrategyType.createStrategy(targetCompetencies);
-        this.signalSource = signalSource;
+        this.selectionStrategy = selectionStrategy;
+        this.signalSource = selectionSettings.signalSource();
     }
 
     private QuizQuestionPoolApi requireEnabledPool(long courseId) {
@@ -127,11 +126,12 @@ public class PracticeQuizService {
             throw new BadRequestAlertException("No quiz questions available in the question pool for this course", "practiceQuiz", "noQuestionsAvailable", true);
         }
 
-        boolean adaptive = selectionStrategy.requiredInputs().contains(SelectionInputType.COMPETENCY_SIGNALS);
-        List<PracticeCompetencyState> competencyStates = practiceCompetencyStateService.loadCompetencyStates(course.getId(), user, signalSource, adaptive);
+        Set<SelectionInputType> requiredInputs = selectionStrategy.requiredInputs();
+        boolean adaptive = requiredInputs.contains(SelectionInputType.COMPETENCY_SIGNALS);
+        List<PracticeCompetencyState> competencyStates = practiceCompetencyStateService.loadCompetencyStates(course.getId(), user, signalSource, requiredInputs);
         // The seed only makes a selection reproducible; it is not security relevant
         PracticeQuestionSelectionInput selectionInput = new PracticeQuestionSelectionInput(availableCandidates, Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size()),
-                competencyStates, ThreadLocalRandom.current().nextLong());
+                competencyStates, ThreadLocalRandom.current().nextLong(), Instant.now());
         List<QuizQuestionPoolCandidateDTO> allocatedCandidates = selectionStrategy.select(selectionInput);
         requireValidSelection(selectionInput, allocatedCandidates);
         if (log.isDebugEnabled()) {
