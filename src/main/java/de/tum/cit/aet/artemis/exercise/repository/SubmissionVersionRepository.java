@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO.VersionRowDTO;
 
 /**
  * Spring Data repository for the SubmissionVersion entity.
@@ -32,6 +33,12 @@ public interface SubmissionVersionRepository extends ArtemisJpaRepository<Submis
             """)
     Optional<SubmissionVersion> findLatestVersion(@Param("submissionId") long submissionId);
 
-    List<SubmissionVersion> findSubmissionVersionBySubmissionIdOrderByCreatedDateAsc(long submissionId);
+    @Query("""
+            SELECT v.id, v.createdDate, v.content
+            FROM SubmissionVersion v
+            WHERE v.submission.id = :submissionId
+            ORDER BY v.createdDate ASC, v.id ASC
+            """)
+    List<VersionRowDTO> findVersionRowsBySubmissionId(@Param("submissionId") long submissionId);
 
 }

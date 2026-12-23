@@ -68,6 +68,8 @@ export class QuizExerciseCreationPage extends AbstractExerciseCreationPage {
         await clickLayer.waitFor({ state: 'visible', timeout: 20000 });
 
         const element = this.page.locator('.background-area');
+        // The mouse moves by coordinates, which does not scroll: a part of the picture below the footer of the form cannot be drawn on.
+        await element.scrollIntoViewIfNeeded();
         const boundingBox = await element.boundingBox();
 
         expect(boundingBox, { message: 'Could not get bounding box of element' }).not.toBeNull();
@@ -86,6 +88,9 @@ export class QuizExerciseCreationPage extends AbstractExerciseCreationPage {
         // Wait for drop location to be created after drawing
         const dropLocator = this.page.locator('#drop-location');
         await dropLocator.waitFor({ state: 'visible', timeout: 5000 });
+        const drawnBox = await dropLocator.boundingBox();
+        expect(drawnBox!.width / (endX - startX), 'the drop location is as wide as it was drawn').toBeCloseTo(1, 1);
+        expect(drawnBox!.height / (endY - startY), 'the drop location is as high as it was drawn').toBeCloseTo(1, 1);
 
         await this.createDragAndDropItem('Rick Astley');
         const dragLocator = this.page.locator('#drag-item-0');

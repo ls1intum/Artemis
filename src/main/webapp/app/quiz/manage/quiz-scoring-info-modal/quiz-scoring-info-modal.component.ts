@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons/faQuestionCircle';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
@@ -14,7 +14,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 })
 export class QuizScoringInfoModalComponent {
     // Icons
-    farQuestionCircle = faQuestionCircle;
+    protected readonly faQuestionCircle = faQuestionCircle;
 
     readonly isVisible = signal(false);
 

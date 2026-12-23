@@ -14,6 +14,7 @@ import { ArtemisTextReplacementPlugin } from 'app/foundation/util/ArtemisTextRep
  */
 export const taskRegex = /\[task]\[([^[\]]+)]\(((?:[^(),]+(?:\([^()]*\)[^(),]*)?(?:,[^(),]+(?:\([^()]*\)[^(),]*)?)*)?)\)/g;
 
+/** @deprecated New statement readers should use the server's task markers and test IDs. */
 @Service()
 export class ProgrammingExerciseTaskExtensionWrapper extends ArtemisTextReplacementPlugin {
     // We don't have a provider for ViewContainerRef, so we pass it from ProgrammingExerciseInstructionComponent
