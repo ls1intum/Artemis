@@ -166,7 +166,7 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
                 LEFT JOIN s.messages m
                 LEFT JOIN m.content part
             WHERE s.courseId = :courseId
-            ORDER BY s.creationDate ASC NULLS LAST, s.id, INDEX(m), INDEX(part)
+            ORDER BY s.creationDate ASC NULLS LAST, s.id, m.sentAt, m.id, part.sortOrder, part.id
             """)
     List<IrisChatExportRowDTO> findChatRowsForCourseExport(@Param("courseId") long courseId);
 

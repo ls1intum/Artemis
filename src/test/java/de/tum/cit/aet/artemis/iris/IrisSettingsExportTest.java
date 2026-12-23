@@ -44,10 +44,9 @@ class IrisSettingsExportTest extends AbstractSpringIntegrationIndependentTest {
         empty.setSentAt(created.minusMinutes(1));
         var blank = new IrisMessage();
         blank.addContent(new IrisTextMessageContent(""));
-        for (var entry : List.of(message, empty, blank)) {
-            entry.setSession(first);
-            first.getMessages().add(entry);
-        }
+        blank.setSentAt(created.plusMinutes(2));
+        // Persist out of order so the export has to follow the same chronology as IrisSession.
+        first.setMessages(List.of(message, empty, blank));
         var second = new IrisChatSession(course, student);
         second.setCreationDate(created.plusDays(1));
         irisSessionRepository.save(second);
@@ -61,14 +60,15 @@ class IrisSettingsExportTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(exported.getFirst().userId()).isEqualTo(student.getId());
         assertThat(exported.getFirst().creationDate()).isEqualTo(created);
         assertThat(exported.getFirst().messages()).hasSize(3);
-        var text = exported.getFirst().messages().getFirst();
+        assertThat(exported.getFirst().messages().getFirst().id()).isEqualTo(empty.getId());
+        var text = exported.getFirst().messages().get(1);
         assertThat(text.id()).isEqualTo(message.getId());
         assertThat(text.sentAt()).isEqualTo(created.plusMinutes(1));
         assertThat(text.sender()).isEqualTo("LLM");
         assertThat(text.helpful()).isFalse();
         assertThat(text.content()).isEqualTo("first\n{\"key\": 1}\nsecond");
-        assertThat(exported.getFirst().messages().get(1).content()).isNull();
-        assertThat(exported.getFirst().messages().get(1).sender()).isNull();
+        assertThat(exported.getFirst().messages().getFirst().content()).isNull();
+        assertThat(exported.getFirst().messages().getFirst().sender()).isNull();
         assertThat(exported.getFirst().messages().get(2).content()).isEmpty();
         assertThat(exported.get(1).messages()).isEmpty();
     }

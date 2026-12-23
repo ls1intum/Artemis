@@ -32,39 +32,43 @@ export const selectablePlatforms: PlatformId[] = [PlatformId.Canvas, PlatformId.
 
 export const defaultSelections: [PlatformId, PlatformId] = [PlatformId.Canvas, PlatformId.Moodle];
 
+const comprehensionTutorial = '/instructor/exercises/programming-exercise/comprehension-checks';
+
 export const highlightCards: HighlightCardData[] = [
     {
         icon: faRobot,
         title: 'AI-Supported Learning',
         description:
             'Iris, an AI tutor, guides students with hints instead of answers. A global search answers questions with cited sources. Atlas builds competencies, Hyperion drafts verified exercises, and Athena suggests feedback for tutors to review. All of it is optional.',
-        borderColor: '#0065BD',
     },
     {
         icon: faCode,
         title: 'Built for CS Education',
         description: 'Native programming exercises with automatic grading. 20 languages ship with templates, and any language that runs in a build container can be added.',
-        borderColor: '#A2AD00',
+    },
+    {
+        icon: faBrain,
+        title: 'Comprehension Checks with Metis',
+        description:
+            'After the deadline, students explain their own submitted code in timed questions. Metis gives feedback and can ask follow-up questions. Instructors can review the questions and see where students need help. Grades stay unchanged.',
+        link: comprehensionTutorial,
     },
     {
         icon: faGauge,
         title: 'Measured, Not Asserted',
         description:
             'The performance claims on this site come from a published reference run: 4,000 students sitting one exam at 0.09s average with zero failed requests. The load generator that produced it ships with Artemis, so you can re-run it on your own hardware.',
-        borderColor: '#E37222',
     },
     {
         icon: faLock,
         title: 'Institutional Data Sovereignty',
         description:
             'Open source and self-hosted on infrastructure you control. Self-hosted AI models keep AI processing inside it. Designed to support GDPR-compliant deployments.',
-        borderColor: '#E37222',
     },
     {
         icon: faClipboardCheck,
         title: 'Online Exams at Scale',
         description: 'Integrated exam mode with exercise variants and plagiarism detection. Used for exams with more than 2,000 students.',
-        borderColor: '#98C6EA',
     },
 ];
 
@@ -73,12 +77,13 @@ function feature(
     id: string,
     name: string,
     support: [SupportLevel, SupportLevel, SupportLevel, SupportLevel, SupportLevel, SupportLevel],
-    options?: { tooltip?: string; notes?: Partial<Record<PlatformId, string>> },
+    options?: Pick<Feature, 'tooltip' | 'notes' | 'tutorial'>,
 ): Feature {
     return {
         id,
         name,
         tooltip: options?.tooltip,
+        tutorial: options?.tutorial,
         support: {
             [PlatformId.Artemis]: support[0],
             [PlatformId.Canvas]: support[1],
@@ -167,7 +172,15 @@ export const featureCategories: FeatureCategory[] = [
             feature('programming', 'Programming Exercises (auto-graded)', [S, N, P, N, N, N], {
                 tooltip: 'Students write code that is automatically compiled, tested, and graded',
                 notes: {
+                    [PlatformId.Artemis]: 'Automated tests check each submission and give students feedback.',
                     [PlatformId.Moodle]: 'CodeRunner plugin',
+                },
+            }),
+            feature('code-comprehension', 'Comprehension Checks on Submitted Code', [S, N, N, N, N, N], {
+                tutorial: { link: comprehensionTutorial, label: 'Learn how to use comprehension checks with Metis' },
+                tooltip: 'After the deadline, students answer timed questions about their own code changes. A reply can prompt a follow-up question.',
+                notes: {
+                    [PlatformId.Artemis]: 'Students explain their code and get ungraded feedback from Metis. Instructors can compare first answers by file or tutorial group.',
                 },
             }),
             feature('online-ide', 'Online IDE with Run & Debug', [S, N, N, N, N, N], {

@@ -213,6 +213,21 @@ Restore the backup taken in step 4 of the upgrade procedure if the cause cannot 
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
 
+### 10.11: The PDF Export of Exam Summaries Needs a Service
+
+**Export PDF** on the summary of an exam no longer uses the print function of the browser. The server creates the document with the exam PDF renderer, a service that runs next to Artemis. Without the service, Artemis does not show the button. Nothing else depends on it.
+
+- **Docker Compose stacks of this repository** start the renderer and enable the export. They need Docker Compose 2.20 or later.
+- **Every other installation** has to run the renderer and set `artemis.exam-pdf.enabled` and `artemis.exam-pdf.url`, see [Exam PDF Renderer](/admin/extensions-setup#exam-pdf-renderer).
+
+With the renderer enabled, the archives of exams and courses also contain the summary of every student exam. This makes them larger and lets an archive take longer.
+
+### 10.11: Unused Columns and Tables Are Dropped
+
+The migration drops the table `spring_ai_chat_memory` and the columns `iris_message.iris_message_order`, `quiz_question_pool_item.flagged`, `quiz_question_pool_item.material_changed`, `file_upload.server_file_path` and `llm_token_usage_request.cost_per_million_*`. Their values are lost, so **back up the database before upgrading**. If you still need the old LLM rates of requests without a value in `total_cost_usd`, export them first.
+
+Release 10.10 cannot read Iris chats without `iris_message_order`. To return to 10.10, stop all Artemis processes and restore the backup. If you cannot lose everything written since the upgrade, roll back the changesets down to and including `20261221100538-01-quiz-question-order` with Liquibase instead. Use the changelogs of 10.11 for this, because 10.10 does not contain these changesets. **This also undoes the other database changes of 10.11 and deletes the data they store**, for example the questions, answers and ratings of Metis comprehension checks. Back up the upgraded database first and export what you still need. For a release before 10.10, restore the backup.
+
 ### 10.10: Check for Duplicate Student Exams Before Upgrading
 
 Artemis now allows only one regular attempt per student in a real exam. Practice exams, including those with a supervised session, and instructor test runs still allow multiple attempts.
@@ -436,6 +451,12 @@ The server publishes the minimum and recommended app versions at `/management/in
     A previous Artemis version can still run on the new schema, but a request that registers a student twice fails there with a database error.
 </Callout>
 
+### 10.9: Atlas Chat History in Spring AI Session Tables
+
+The Atlas chat agent stores conversation text in Spring AI session tables (`AI_SESSION`, `AI_SESSION_EVENT` and `AI_SESSION_INDEX`). The migration copies existing user and assistant messages from `spring_ai_chat_memory` on PostgreSQL and MySQL. Instructors see the full conversation. Each request loads the last 20 messages for the model and includes the start of the oldest turn when the window lands mid-turn. Tool calls and their results stay in memory for the duration of the request.
+
+The former table is not written any more. Release 10.11 drops it. The setting `spring.ai.chat.memory.max-messages` is not read any more. The sessions do not expire: a session has an expiry date ten years ahead, and nothing deletes sessions.
+
 ### 10.8: Embedded Exercise Stylesheets
 
 Artemis 10.8 filters embedded `<style>` blocks and general inline styles when displaying Markdown.
@@ -453,12 +474,6 @@ Artemis now refuses to start when the configuration sets a key that Spring Boot 
 The error log names each key and its source at the end of the start-up. Remove the key or replace it as described there, then start again. To start anyway while you fix the configuration, set `spring.properties.migrator.fail` (or the environment variable `SPRING_PROPERTIES_MIGRATOR_FAIL`) to `never`. The report stays in the log.
 
 This release moves to Spring Boot 4.2, which renamed `server.forward-headers-strategy` to `server.request.header.forwarded.strategy` and its value `native` to `web-server` (`framework` and `none` keep their names). Artemis sets `web-server`. **If your configuration sets the old key, replace it with the new key before you upgrade, and map its value.** Do not only delete it: without a key, Artemis uses `web-server`, and then Tomcat believes `X-Forwarded-For` from the proxies in `server.tomcat.remoteip.internal-proxies`, see [Client Address of Requests](#108-client-address-of-requests). Spring Boot refuses to start when both keys are set, and the old key alone is rejected by the check above.
-
-### 10.8: Atlas Chat History in Spring AI Session Tables
-
-The Atlas chat agent stores conversation text in Spring AI session tables (`AI_SESSION`, `AI_SESSION_EVENT` and `AI_SESSION_INDEX`). The migration copies existing user and assistant messages from `spring_ai_chat_memory` on PostgreSQL and MySQL. Instructors see the full conversation. Each request loads the last 20 messages for the model and includes the start of the oldest turn when the window lands mid-turn. Tool calls and their results stay in memory for the duration of the request.
-
-The former table stays in the database and is not written any more. A later release drops it. The setting `spring.ai.chat.memory.max-messages` is not read any more. The sessions do not expire: a session has an expiry date ten years ahead, and nothing deletes sessions.
 
 ### 10.8: Relative Redirects
 
