@@ -415,12 +415,12 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
         long[] conversationIds = new long[] { posts.getFirst().getConversation().getId() };
         PostContextFilterDTO postContextFilter = new PostContextFilterDTO(course.getId(), null, conversationIds, null, null, false, false, false, null, null);
-        if (pageSize == LOWER_PAGE_SIZE) {
-            assertThat(conversationMessageRepository.findMessages(postContextFilter, Pageable.ofSize(pageSize), requestingUser.getId(), false)).hasSize(LOWER_PAGE_SIZE);
-        }
-        else {
-            assertThat(conversationMessageRepository.findMessages(postContextFilter, Pageable.ofSize(pageSize), requestingUser.getId(), false)).hasSize(NUMBER_OF_POSTS);
-        }
+        var page = conversationMessageRepository.findMessages(postContextFilter, Pageable.ofSize(pageSize), requestingUser.getId(), false);
+        assertThat(page).hasSize(Math.min(pageSize, NUMBER_OF_POSTS));
+        assertThat(page.getContent()).allSatisfy(post -> {
+            assertThat(post.getReactions()).singleElement().satisfies(reaction -> assertThat(reaction.getUser().getLogin()).isEqualTo(student1.getLogin()));
+            assertThat(post.getAnswers()).singleElement().satisfies(answer -> assertThat(answer.getAuthor().getLogin()).isEqualTo(student1.getLogin()));
+        });
     }
 
     @Test
@@ -742,6 +742,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         Page<Post> firstPage = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 1), student1.getId(), false);
         Page<Post> allPosts = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 50), student1.getId(), false);
 
+        var thread = allPosts.stream().filter(message -> message.getId().equals(postOfSomeoneElse.getId())).findFirst().orElseThrow();
+        assertThat(thread.getAnswers().stream().flatMap(answer -> answer.getReactions().stream()).map(reaction -> reaction.getUser().getLogin())).contains(student1.getLogin());
         assertThat(firstPage.getTotalElements()).as("the total counts posts and not answers").isEqualTo(expectedIds.size());
         assertThat(allPosts.getContent()).extracting(Post::getId).containsExactlyInAnyOrderElementsOf(expectedIds);
         List<Long> pagedIds = new ArrayList<>();

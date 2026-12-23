@@ -18,7 +18,7 @@ import (
 )
 
 // schemaVersion is the version of the render request this build understands. Artemis writes the same number, see ExamSummaryRenderRequestDTO.
-const schemaVersion = 2
+const schemaVersion = 3
 
 type server struct {
 	cfg    config
@@ -88,6 +88,7 @@ func (s *server) serveRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("X-Omitted-Formulas", strconv.Itoa(request.omitted))
 	w.Header().Set("X-Replaced-Glyphs", strconv.Itoa(request.replaced))
 	w.Header().Set("Content-Length", strconv.Itoa(len(pdf)))
 	_, _ = w.Write(pdf)
@@ -99,8 +100,8 @@ func (s *server) prepare(body []byte) (request *job, problem string) {
 	if err != nil {
 		return nil, "Expected a JSON object"
 	}
-	if version, ok := root["schemaVersion"].(json.Number); !ok || version.String() != strconv.Itoa(schemaVersion) {
-		return nil, "Unsupported schemaVersion, expected " + strconv.Itoa(schemaVersion)
+	if version, ok := root["schemaVersion"].(json.Number); !ok || (version.String() != "2" && version.String() != strconv.Itoa(schemaVersion)) {
+		return nil, "Unsupported schemaVersion, expected 2 or " + strconv.Itoa(schemaVersion)
 	}
 	created, _ := root["createdAtEpochSeconds"].(json.Number)
 	createdAt, err := created.Int64()
