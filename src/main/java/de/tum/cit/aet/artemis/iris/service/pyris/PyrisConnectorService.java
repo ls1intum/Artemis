@@ -1,12 +1,8 @@
 package de.tum.cit.aet.artemis.iris.service.pyris;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
+import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -16,13 +12,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.client.support.RestClientAdapter;
+import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+import org.springframework.web.util.DefaultUriBuilderFactory;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.artemis.iris.dto.IngestionStateResponseDTO;
 import de.tum.cit.aet.artemis.iris.exception.IrisException;
 import de.tum.cit.aet.artemis.iris.exception.IrisForbiddenException;
 import de.tum.cit.aet.artemis.iris.exception.IrisInternalPyrisErrorException;
+import de.tum.cit.aet.artemis.iris.service.pyris.client.PyrisHttpClient;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisErrorResponseDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionSettingsDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.faqingestionwebhook.PyrisFaqWebhookDTO;
@@ -54,7 +54,7 @@ import de.tum.cit.aet.artemis.iris.web.internal.PyrisInternalStatusUpdateResourc
 import de.tum.cit.aet.artemis.lecture.dto.IngestionCensusDTO;
 
 /**
- * This service connects to the Python implementation of Iris (called Pyris).
+ * Connects Artemis to Pyris through its generated HTTP interface.
  * Pyris is responsible for executing the pipelines using (MM)LLMs and other tools asynchronously.
  * Status updates are sent to Artemis via {@link PyrisInternalStatusUpdateResource}
  */
@@ -70,26 +70,30 @@ public class PyrisConnectorService {
 
     private static final Logger log = LoggerFactory.getLogger(PyrisConnectorService.class);
 
-    private final RestClient restClient;
+    private final PyrisHttpClient client;
 
-    private final RestClient censusRestClient;
+    private final PyrisHttpClient censusClient;
 
     private final JsonMapper objectMapper;
 
     private final PyrisCallbackTokenService callbackTokenService;
 
-    @Value("${server.url}")
-    private String artemisBaseUrl;
-
-    @Value("${artemis.iris.url}")
-    private String pyrisUrl;
+    private final String artemisBaseUrl;
 
     public PyrisConnectorService(@Qualifier("pyrisRestClient") RestClient restClient, @Qualifier("censusPyrisRestClient") RestClient censusRestClient, JsonMapper objectMapper,
-            PyrisCallbackTokenService callbackTokenService) {
-        this.restClient = restClient;
-        this.censusRestClient = censusRestClient;
+            PyrisCallbackTokenService callbackTokenService, @Value("${artemis.iris.url}") String pyrisUrl, @Value("${server.url}") String artemisBaseUrl) {
+        this.client = httpClient(restClient, pyrisUrl);
+        this.censusClient = httpClient(censusRestClient, pyrisUrl);
+        this.artemisBaseUrl = artemisBaseUrl;
         this.objectMapper = objectMapper;
         this.callbackTokenService = callbackTokenService;
+    }
+
+    // Retain each configured request factory, timeout, message converter and installation-key interceptor.
+    static PyrisHttpClient httpClient(RestClient transport, String baseUrl) {
+        // The shared RestClient already has a URI factory. It takes precedence over baseUrl(String), so install the base on the factory itself.
+        var adapter = RestClientAdapter.create(transport.mutate().uriBuilderFactory(new DefaultUriBuilderFactory(baseUrl)).build());
+        return HttpServiceProxyFactory.builderFor(adapter).build().createClient(PyrisHttpClient.class);
     }
 
     /**
@@ -106,11 +110,7 @@ public class PyrisConnectorService {
     @Nullable
     public IngestionCensusDTO getIngestionCensus(long courseId) {
         try {
-            // Built as a URI and passed as one, so the base URL is encoded exactly once: the String overload of getForEntity
-            // treats its argument as a template and encodes an already encoded value a second time.
-            URI url = UriComponentsBuilder.fromUriString(pyrisUrl).path("/api/v1/courses/{courseId}/ingestion-census").queryParam("base_url", "{baseUrl}").encode()
-                    .buildAndExpand(courseId, artemisBaseUrl).toUri();
-            var response = censusRestClient.get().uri(url).retrieve().toEntity(IngestionCensusDTO.class);
+            var response = censusClient.ingestionCensus(courseId, artemisBaseUrl);
             if (!response.getStatusCode().is2xxSuccessful() || !response.hasBody()) {
                 log.warn("Ingestion census for course {} returned status {} without a usable body", courseId, response.getStatusCode());
                 return null;
@@ -155,22 +155,21 @@ public class PyrisConnectorService {
      * @param excludeCourseIds optional list of course IDs Pyris has to hide itself; only needed for a caller sent without a course ceiling, since every other
      *                             exclusion is already subtracted from {@code courseIds}
      * @param accessContext    the requesting user's role-grouped course access, applied by Pyris as an opaque filter; null for old clients
+     * @param selection        the verified AI choice for a user query, absent for internal course material lookups
      * @return list of matching lecture search results
      */
     public List<PyrisLectureSearchResultDTO> searchLectures(String query, int limit, @Nullable List<Long> courseIds, @Nullable List<Long> excludeCourseIds,
-            @Nullable PyrisAccessContextDTO accessContext) {
-        var endpoint = "/api/v1/search/lectures";
+            @Nullable PyrisAccessContextDTO accessContext, @Nullable AiSelectionDecision selection) {
         try {
-            var requestDTO = new PyrisLectureSearchRequestDTO(query, limit, artemisBaseUrl, courseIds, excludeCourseIds, accessContext);
-            var response = restClient.post().uri(pyrisUrl + endpoint).contentType(MediaType.APPLICATION_JSON).body(requestDTO).retrieve()
-                    .toEntity(PyrisLectureSearchResultDTO[].class);
+            var requestDTO = new PyrisLectureSearchRequestDTO(query, limit, artemisBaseUrl, courseIds, excludeCourseIds, accessContext, selection);
+            var response = client.searchLectures(requestDTO);
             if (!response.getStatusCode().is2xxSuccessful() || !response.hasBody() || response.getBody() == null) {
                 return List.of();
             }
-            return Arrays.asList(response.getBody());
+            return response.getBody();
         }
         catch (HttpStatusCodeException e) {
-            throw toIrisException(e);
+            throw toSearchException(e, selection);
         }
         catch (RestClientException | IllegalArgumentException e) {
             // Pyris is down or too slow, which is an outage of another service and no defect of Artemis, so the stack trace is not needed. A connection that fails
@@ -206,7 +205,6 @@ public class PyrisConnectorService {
      */
     public void executeGlobalSearchIrisAnswer(String query, int limit, GlobalSearchAnswerJob job, AiSelectionDecision aiSelection, @Nullable PyrisAccessContextDTO accessContext,
             @Nullable List<PyrisEntityCandidateDTO> entityCandidates, @Nullable List<Long> courseIds, @Nullable List<Long> excludeCourseIds, boolean searchesNothing) {
-        var endpoint = "/api/v1/pipelines/global-search/run";
         try {
             // streamResponse: Pyris posts throttled partial-answer snapshots while the LLM generates,
             // which this service forwards to the client as partial WebSocket updates.
@@ -216,14 +214,14 @@ public class PyrisConnectorService {
             var settings = new PyrisPipelineExecutionSettingsDTO(job.jobId(), callbackToken, aiSelection, artemisBaseUrl, null, IrisSupportLevel.MODERATE.jsonValue(),
                     Boolean.TRUE);
             var requestDTO = new PyrisGlobalSearchAnswerRequestDTO(query, limit, settings, accessContext, entityCandidates, courseIds, excludeCourseIds, searchesNothing);
-            var response = restClient.post().uri(pyrisUrl + endpoint).contentType(MediaType.APPLICATION_JSON).body(requestDTO).retrieve().toBodilessEntity();
+            var response = client.runGlobalSearch(requestDTO);
             if (response.getStatusCode().value() != HttpStatus.ACCEPTED.value()) {
                 log.warn("Unexpected status {} from Pyris search/ask async", response.getStatusCode().value());
                 throw new PyrisConnectorException("Unexpected status from Pyris global-search pipeline: " + response.getStatusCode().value());
             }
         }
         catch (HttpStatusCodeException e) {
-            throw toIrisException(e);
+            throw toSearchException(e, aiSelection);
         }
         catch (ResourceAccessException e) {
             log.warn("Pyris did not take the async search/ask request: {}", e.getMessage());
@@ -236,18 +234,13 @@ public class PyrisConnectorService {
     }
 
     /**
-     * Executes a pipeline with the given feature and variant
+     * Dispatches a typed pipeline operation and translates transport failures for the job owner.
      *
-     * @param feature      The feature name of the pipeline to execute
-     * @param executionDTO The DTO sent as a body for the execution
-     * @param event        The event to be sent as a query parameter, if the pipeline is getting executed due to an event
+     * @param request the generated client call with its execution payload
      */
-    public void executePipeline(String feature, Object executionDTO, Optional<String> event) {
-        var endpoint = "/api/v1/pipelines/" + feature + "/run";
-        // Add event query parameter if present
-        endpoint += event.map(e -> "?event=" + e).orElse("");
+    public void executePipeline(Consumer<PyrisHttpClient> request) {
         try {
-            restClient.post().uri(pyrisUrl + endpoint).contentType(MediaType.APPLICATION_JSON).body(executionDTO).retrieve().toBodilessEntity();
+            request.accept(client);
         }
         catch (HttpStatusCodeException e) {
             throw toIrisException(e);
@@ -265,7 +258,7 @@ public class PyrisConnectorService {
      * @return whether Pyris accepted the update, false if it does not hold the lecture unit
      */
     public boolean executeLectureMetadataWebhook(PyrisLectureUnitMetadataWebhookDTO dto) {
-        return executeLectureUpdateWebhook("metadata", dto.lectureUnitId(), dto);
+        return executeLectureUpdateWebhook("metadata", dto.lectureUnitId(), () -> client.updateLectureMetadata(dto));
     }
 
     /**
@@ -275,13 +268,13 @@ public class PyrisConnectorService {
      * @return whether Pyris accepted the update, false if it does not hold the lecture unit
      */
     public boolean executeLectureVisibilityWebhook(PyrisLectureUnitVisibilityWebhookDTO dto) {
-        return executeLectureUpdateWebhook("visibility", dto.lectureUnitId(), dto);
+        return executeLectureUpdateWebhook("visibility", dto.lectureUnitId(), () -> client.updateLectureVisibility(dto));
     }
 
     /** Metadata and visibility updates have the same not-ingested outcome and transport failure semantics. */
-    private boolean executeLectureUpdateWebhook(String operation, Long lectureUnitId, Object dto) {
+    private boolean executeLectureUpdateWebhook(String operation, Long lectureUnitId, Runnable update) {
         try {
-            restClient.post().uri(pyrisUrl + "/api/v1/webhooks/lectures/" + operation).contentType(MediaType.APPLICATION_JSON).body(dto).retrieve().toBodilessEntity();
+            update.run();
             return true;
         }
         catch (HttpStatusCodeException e) {
@@ -289,11 +282,11 @@ public class PyrisConnectorService {
                 log.info("Pyris does not hold lecture unit {}, so its {} has nothing to update", lectureUnitId, operation);
                 return false;
             }
-            log.error("Failed to send lecture unit {} {} to Pyris: {}", operation, lectureUnitId, e.getMessage());
+            log.error("Failed to send lecture unit {} {} to Pyris: status {}", operation, lectureUnitId, e.getStatusCode().value());
             throw toIrisException(e);
         }
         catch (RestClientException | IllegalArgumentException e) {
-            log.error("Failed to send lecture unit {} {} to Pyris: {}", operation, lectureUnitId, e.getMessage());
+            log.error("Failed to send lecture unit {} {} to Pyris: {}", operation, lectureUnitId, e.getClass().getSimpleName());
             throw new PyrisConnectorException("Could not send lecture " + operation + " to Pyris");
         }
     }
@@ -304,9 +297,8 @@ public class PyrisConnectorService {
      * @param executionDTO The DTO sent as a body for the execution
      */
     public void executeLectureDeletionWebhook(PyrisWebhookLectureDeletionExecutionDTO executionDTO) {
-        var endpoint = "/api/v1/webhooks/lectures/delete";
         try {
-            restClient.post().uri(pyrisUrl + endpoint).contentType(MediaType.APPLICATION_JSON).body(executionDTO).retrieve().toBodilessEntity();
+            client.deleteLectures(executionDTO);
         }
         catch (HttpStatusCodeException e) {
             // Status only: the exception message quotes the response body, which may echo the request and its callback token.
@@ -323,44 +315,51 @@ public class PyrisConnectorService {
      * @param exception the error Pyris answered a lecture unit webhook with
      * @return whether it is Pyris reporting that it does not hold the lecture unit, rather than any other 404
      */
-    private static boolean reportsLectureUnitNotIngested(HttpStatusCodeException exception) {
+    private boolean reportsLectureUnitNotIngested(HttpStatusCodeException exception) {
         if (exception.getStatusCode() != HttpStatus.NOT_FOUND) {
             return false;
         }
         // The status alone is not enough. A renamed endpoint or a gateway in front of Pyris also answers 404, and
         // reading that as "this unit was never ingested" would settle every lecture unit of the installation at once.
-        return exception.getResponseBodyAsString().contains(LECTURE_UNIT_NOT_INGESTED_DETAIL);
+        try {
+            var response = objectMapper.readValue(exception.getResponseBodyAsByteArray(), PyrisErrorResponseDTO.class);
+            return response != null && LECTURE_UNIT_NOT_INGESTED_DETAIL.equals(response.detail());
+        }
+        catch (JacksonException _) {
+            return false;
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ModelRejection(@Nullable Reason detail) {
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Reason(@Nullable String type) {
+        }
+    }
+
+    private RuntimeException toSearchException(HttpStatusCodeException e, @Nullable AiSelectionDecision selection) {
+        if (selection == AiSelectionDecision.LOCAL_AI && e.getStatusCode() == HttpStatus.BAD_REQUEST) {
+            try {
+                var response = objectMapper.readValue(e.getResponseBodyAsByteArray(), ModelRejection.class);
+                if (response != null && response.detail() != null && "local_llm_disabled".equals(response.detail().type())) {
+                    return new PyrisUnavailableException("Local AI search is unavailable");
+                }
+            }
+            catch (JacksonException _) {
+                // Unexpected response bodies may contain credentials. Only pass on the status.
+            }
+        }
+        return toIrisException(e);
     }
 
     private IrisException toIrisException(HttpStatusCodeException e) {
+        // A proxy can echo the request, including the callback credential, in its error body.
+        // Never expose that body to the user or copy it to a log.
         return switch (e.getStatusCode().value()) {
             case 401, 403 -> new IrisForbiddenException();
-            // The detail Pyris reports is only logged. What the user sees is the status, whatever the body says: the body is not under the
-            // control of Artemis, and the exception message quotes it, which may echo the request.
-            default -> {
-                if (e.getStatusCode().value() == 400 || e.getStatusCode().value() == 500) {
-                    log.warn("Pyris answered with status {}: {}", e.getStatusCode().value(), tryExtractErrorMessage(e));
-                }
-                yield new IrisInternalPyrisErrorException(e.getStatusCode().value() + " " + e.getStatusText());
-            }
+            default -> new IrisInternalPyrisErrorException(e.getStatusCode().value() + " " + e.getStatusText());
         };
-    }
-
-    private String tryExtractErrorMessage(HttpStatusCodeException ex) {
-        // Pyris or a proxy in front of it can answer 400 or 500 with a body that is not the error JSON, e.g. a plain-text "Internal Server Error".
-        // The caller turns the status into an IrisException, so a warning is enough.
-        try {
-            var error = objectMapper.readValue(ex.getResponseBodyAsString(), PyrisErrorResponseDTO.class);
-            if (error != null && error.detail() != null && error.detail().errorMessage() != null) {
-                return error.detail().errorMessage();
-            }
-            log.warn("Pyris answered with status {} and a body that is not the expected error JSON: detail.errorMessage is missing", ex.getStatusCode());
-        }
-        catch (JacksonException e) {
-            // Not the parser message: it can quote the body, which may echo the request and its callback token.
-            log.warn("Pyris answered with status {} and a body that is not the expected error JSON ({})", ex.getStatusCode().value(), e.getClass().getSimpleName());
-        }
-        return "";
     }
 
     /**
@@ -372,9 +371,7 @@ public class PyrisConnectorService {
     @Nullable
     public FaqCensusDTO getFaqCensus() {
         try {
-            // Built as a URI and passed as one, so the base URL is encoded exactly once (see getIngestionCensus)
-            URI url = UriComponentsBuilder.fromUriString(pyrisUrl).path("/api/v1/faq-census").queryParam("base_url", "{baseUrl}").encode().buildAndExpand(artemisBaseUrl).toUri();
-            var response = censusRestClient.get().uri(url).retrieve().toEntity(FaqCensusDTO.class);
+            var response = censusClient.faqCensus(artemisBaseUrl);
             if (!response.getStatusCode().is2xxSuccessful() || !response.hasBody()) {
                 log.warn("FAQ census returned status {} without a usable body", response.getStatusCode());
                 return null;
@@ -403,9 +400,8 @@ public class PyrisConnectorService {
      * @param executionDTO The DTO sent as a body for the execution
      */
     public void executeFaqAdditionWebhook(PyrisFaqWebhookDTO toUpdateFaq, PyrisWebhookFaqIngestionExecutionDTO executionDTO) {
-        var endpoint = "/api/v1/webhooks/faqs/ingest";
         try {
-            restClient.post().uri(pyrisUrl + endpoint).contentType(MediaType.APPLICATION_JSON).body(executionDTO).retrieve().toBodilessEntity();
+            client.ingestFaq(executionDTO);
         }
         catch (HttpStatusCodeException e) {
             // Status only: the exception message quotes the response body, which may echo the request and its callback token.
@@ -424,9 +420,8 @@ public class PyrisConnectorService {
      * @param executionDTO The DTO sent as a body for the execution
      */
     public void executeFaqDeletionWebhook(PyrisWebhookFaqDeletionExecutionDTO executionDTO) {
-        var endpoint = "/api/v1/webhooks/faqs/delete";
         try {
-            restClient.post().uri(pyrisUrl + endpoint).contentType(MediaType.APPLICATION_JSON).body(executionDTO).retrieve().toBodilessEntity();
+            client.deleteFaqs(executionDTO);
         }
         catch (HttpStatusCodeException e) {
             // Status only: the exception message quotes the response body, which may echo the request and its callback token.
@@ -440,23 +435,24 @@ public class PyrisConnectorService {
     }
 
     /**
-     * Retrieves the ingestion state of the faq specified by retrieving the ingestion state from the vector database in Pyris.
+     * Retrieves the ingestion state for an FAQ on this Artemis installation.
      *
      * @param courseId id of the course
-     * @return The ingestion state of the faq
+     * @param faqId    id of the FAQ
+     * @return The ingestion state of the FAQ
      *
      */
     IngestionState getFaqIngestionState(long courseId, long faqId) {
         try {
-            String encodedBaseUrl = URLEncoder.encode(artemisBaseUrl, StandardCharsets.UTF_8);
-            String url = pyrisUrl + "/api/v1/courses/" + courseId + "/faqs/" + faqId + "/ingestion-state?base_url=" + encodedBaseUrl;
-            IngestionStateResponseDTO response = restClient.get().uri(url).retrieve().body(IngestionStateResponseDTO.class);
+            IngestionStateResponseDTO response = client.faqIngestionState(courseId, faqId, artemisBaseUrl).getBody();
+            if (response == null || response.state() == null) {
+                throw new PyrisConnectorException("Pyris did not return an FAQ ingestion state");
+            }
             return response.state();
         }
         catch (RestClientException | IllegalArgumentException e) {
-            log.error("Error fetching ingestion state for faq {}", faqId, e);
-            throw new PyrisConnectorException("Error fetching ingestion state for faq" + faqId);
+            log.error("Error fetching ingestion state for FAQ {}: {}", faqId, e.getClass().getSimpleName());
+            throw new PyrisConnectorException("Error fetching ingestion state for FAQ " + faqId);
         }
-
     }
 }

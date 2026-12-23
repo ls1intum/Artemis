@@ -508,8 +508,13 @@ test.describe('Channel messages', { tag: '@fast' }, () => {
             await communicationAPIRequests.markConversationAsRead(writeCourse.id, channel.id!);
         });
 
-        test('Scrolling up repeatedly chain-loads earlier pages in the exercise discussion section', async ({ login, courseCommunication }) => {
+        test('Scrolling up repeatedly chain-loads earlier pages in the exercise discussion section', async ({ page, login, courseCommunication }) => {
+            // With Iris enabled the exercise opens its chat first, and a new test account may still need to choose a model.
+            await page.addLocatorHandler(page.getByTestId('llm-selection-modal'), async () => {
+                await page.getByTestId('llm-selection-cloud-option').click();
+            });
             await login(studentOne, `/courses/${writeCourse.id}/exercises/${exercise.id}`);
+            await page.getByTestId('resizable-panel-tab').filter({ hasText: 'Communication' }).click();
 
             // The discussion section loads the newest page and scrolls to the bottom, so the newest post is shown.
             await courseCommunication.checkDiscussionPost(newestPost.id!, 'Newest discussion infinite scroll message');

@@ -881,6 +881,50 @@ if (project.hasProperty("prod") || project.hasProperty("queryIndex")) {
 
 apply from: "gradle/openapi.gradle"
 
+// Generate only the HTTP transport used by Iris. The records remain Artemis
+// types because they also carry module-specific serialization and factories.
+def pyrisClient = tasks.register("generatePyrisClient", org.openapitools.generator.gradle.plugin.tasks.GenerateTask) {
+    group = "openapi"
+    description = "Generates the Spring HTTP interface from the pinned Pyris OpenAPI document."
+    generatorName = "spring"
+    library = "spring-http-interface"
+    inputSpec = file("config/openapi/pyris.json").absolutePath
+    outputDir.set(layout.buildDirectory.dir("generated/pyris"))
+    apiPackage = "de.tum.cit.aet.artemis.iris.service.pyris.client"
+    apiNameSuffix = "HttpClient"
+    globalProperties = [apis: "", apiTests: "false", apiDocs: "false"]
+    configOptions = [useTags: "true", interfaceOnly: "true", useSpringBoot4: "true", useJspecify: "true", useBeanValidation: "false",
+                     hideGenerationTimestamp: "true", documentationProvider: "none", annotationLibrary: "none"]
+    openapiNormalizer = [FILTER: "operationId:health|runChat|runCompetencyExtraction|runTutorSuggestion|runAutonomousTutor|runStruggleIntervention|runGlobalSearch|searchLectures|ingestionCensus|faqCensus|faqIngestionState|ingestFaq|deleteFaqs|deleteLectures|updateLectureMetadata|updateLectureVisibility"]
+    def artemis = "de.tum.cit.aet.artemis"
+    def dto = artemis + ".iris.service.pyris.dto"
+    schemaMappings = [
+        // Preserve the health indicator's separate treatment of malformed JSON and optional version metadata.
+        IrisHealthResponse: "String",
+        // Spring routes non-2xx bodies to the existing status handler.
+        RequestError: "String", ValidationError: "String", RateLimitError: "String",
+        ChatPipelineExecutionDTO: dto + ".chat.PyrisChatPipelineExecutionDTO",
+        CommunicationTutorSuggestionPipelineExecutionDTO: dto + ".chat.tutorsuggestion.PyrisTutorSuggestionPipelineExecutionDTO",
+        CompetencyExtractionPipelineExecutionDTO: dto + ".competency.PyrisCompetencyExtractionPipelineExecutionDTO",
+        AutonomousTutorPipelineExecutionDTO: dto + ".autonomoustutor.PyrisAutonomousTutorPipelineExecutionDTO",
+        StruggleInterventionPipelineExecutionDTO: dto + ".struggle.PyrisStruggleInterventionPipelineExecutionDTO",
+        GlobalSearchRequestDTO: dto + ".search.PyrisGlobalSearchAnswerRequestDTO",
+        LectureSearchRequestDTO: dto + ".search.PyrisLectureSearchRequestDTO",
+        LectureSearchResultDTO: dto + ".search.PyrisLectureSearchResultDTO",
+        LectureUnitMetadataUpdateDTO: dto + ".lectureingestionwebhook.PyrisLectureUnitMetadataWebhookDTO",
+        LectureUnitVisibilityUpdateDTO: dto + ".lectureingestionwebhook.PyrisLectureUnitVisibilityWebhookDTO",
+        LecturesDeletionExecutionDto: dto + ".lectureingestionwebhook.PyrisWebhookLectureDeletionExecutionDTO",
+        FaqIngestionPipelineExecutionDto: dto + ".faqingestionwebhook.PyrisWebhookFaqIngestionExecutionDTO",
+        FaqDeletionExecutionDto: dto + ".faqingestionwebhook.PyrisWebhookFaqDeletionExecutionDTO",
+        IngestionCensusDTO: artemis + ".lecture.dto.IngestionCensusDTO",
+        FaqCensusDTO: artemis + ".communication.dto.FaqCensusDTO",
+        IngestionStateResponseDTO: artemis + ".iris.dto.IngestionStateResponseDTO"
+    ]
+}
+sourceSets.matching { it.name in ["main", "core"] }.configureEach {
+    java.srcDir(pyrisClient.flatMap { it.outputDir.dir("src/main/java") })
+}
+
 dependencyManagement {
     imports {
         // BOM uses 3-part versions (e.g. 18.1.0); POSTGRES_VERSION from .env may be 2-part (e.g. 18.1)
