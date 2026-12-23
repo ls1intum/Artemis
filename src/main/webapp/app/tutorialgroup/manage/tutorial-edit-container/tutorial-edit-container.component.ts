@@ -37,6 +37,7 @@ export class TutorialEditContainerComponent {
     isTutorsLoading = this.tutorialGroupTutorService.isLoading;
     isTutorialGroupLoading = this.tutorialGroupCourseAndGroupService.isTutorialGroupLoading;
     isScheduleLoading = signal(false);
+    protected readonly hasScheduleFailed = signal(false);
     isLoading = computed<boolean>(() => this.isTutorsLoading() || this.isTutorialGroupLoading() || this.isScheduleLoading());
 
     constructor() {
@@ -81,6 +82,7 @@ export class TutorialEditContainerComponent {
 
     private loadSchedule(courseId: number, tutorialGroupId: number) {
         this.schedule.set(undefined);
+        this.hasScheduleFailed.set(false);
         this.isScheduleLoading.set(true);
         return this.tutorialGroupApiService.getTutorialGroupSchedule(courseId, tutorialGroupId).subscribe({
             next: (schedule) => {
@@ -89,6 +91,7 @@ export class TutorialEditContainerComponent {
             },
             error: () => {
                 this.alertService.addErrorAlert('artemisApp.pages.createOrEditTutorialGroup.networkError.fetchSchedule');
+                this.hasScheduleFailed.set(true);
                 this.isScheduleLoading.set(false);
             },
         });

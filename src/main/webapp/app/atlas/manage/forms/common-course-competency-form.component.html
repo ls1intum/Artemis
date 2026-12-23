@@ -102,6 +102,6 @@
         [isSaving]="isSaving() || isAwaitingValidation()"
         [invalidReasons]="invalidReasons()"
         (save)="submitWhenValidated()"
-        (onCancel)="cancelForm.emit()"
+        (onCancel)="cancel()"
     />
 </form>

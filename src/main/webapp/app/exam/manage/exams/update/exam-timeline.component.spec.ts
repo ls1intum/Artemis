@@ -112,6 +112,29 @@ describe('ExamTimelineComponent', () => {
         expect(statuses.at(-1)).toEqual({ valid: true, empty: false, invalidItems: [] });
     });
 
+    it('should keep the error of a date when the exam becomes a practice exam and back', () => {
+        const start = dayjs('2026-01-01T10:00:00Z');
+        component.visibleDate.set(start.subtract(1, 'hour'));
+        component.startDate.set(start);
+        component.endDate.set(start.add(1, 'hour'));
+        const statuses: TimelineStatus[] = [];
+        component.timelineStatusChange.subscribe((status) => statuses.push(status));
+        const setPracticeExam = (practiceExam: boolean) => {
+            fixture.componentRef.setInput('practiceExam', practiceExam);
+            fixture.detectChanges();
+        };
+        fixture.detectChanges();
+        expect(statuses.at(-1)?.valid).toBe(true);
+
+        picker(1).inputValidityChange.emit(false);
+        setPracticeExam(true);
+        expect(statuses.at(-1)?.valid).toBe(false);
+
+        picker(1).inputValidityChange.emit(true);
+        setPracticeExam(false);
+        expect(statuses.at(-1)?.valid).toBe(true);
+    });
+
     it('should emit when a working-time date changes', () => {
         fixture.detectChanges();
         const emitSpy = vi.spyOn(component.datesChanged, 'emit');

@@ -180,6 +180,13 @@ export class CommonCourseCompetencyFormComponent {
             .subscribe(() => this.submitIfValid());
     }
 
+    /** Saving leaves the page by itself, which would otherwise take the user back from wherever they went. */
+    protected cancel() {
+        if (!this.isSaving()) {
+            this.cancelForm.emit();
+        }
+    }
+
     private submitIfValid() {
         if (this.form().valid) {
             this.submitForm.emit();

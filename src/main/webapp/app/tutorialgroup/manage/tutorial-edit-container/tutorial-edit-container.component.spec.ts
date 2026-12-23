@@ -214,6 +214,19 @@ describe('TutorialEditContainerComponent', () => {
         expect(component.schedule()?.location).toBe('Second group');
     });
 
+    it('should not show the form without the schedule of the group, because saving would delete the schedule', () => {
+        const schedule$ = new Subject<TutorialGroupSchedule>();
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(schedule$);
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        createComponent();
+        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).not.toBeNull();
+
+        schedule$.error(new Error('network error'));
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).toBeNull();
+    });
+
     it('should show an error alert when loading the schedule fails on init', () => {
         const schedule$ = new Subject<TutorialGroupSchedule>();
         tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(schedule$.asObservable());

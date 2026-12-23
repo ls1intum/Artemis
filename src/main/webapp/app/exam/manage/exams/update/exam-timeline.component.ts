@@ -29,8 +29,8 @@ export class ExamTimelineComponent {
         const practiceExamKeyPart = this.practiceExam() ? '.practiceExam' : '';
         return [
             { kind: 'required', labelStringKey: 'artemisApp.examManagement.visibleDate', date: this.visibleDate, warningStringKey: this.visibleDateWarningStringKey },
-            { kind: 'required', labelStringKey: `artemisApp.examManagement${practiceExamKeyPart}.startDate`, date: this.startDate },
-            { kind: 'required', labelStringKey: `artemisApp.examManagement${practiceExamKeyPart}.endDate`, date: this.endDate },
+            { id: 'startDate', kind: 'required', labelStringKey: `artemisApp.examManagement${practiceExamKeyPart}.startDate`, date: this.startDate },
+            { id: 'endDate', kind: 'required', labelStringKey: `artemisApp.examManagement${practiceExamKeyPart}.endDate`, date: this.endDate },
         ];
     });
 

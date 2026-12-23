@@ -1,7 +1,7 @@
 @let courseIdToPass = courseId();
-<!-- Without its group the form would offer to create one. -->
+<!-- Without its group the form would offer to create one, and without its schedule saving would delete the schedule. -->
 @let group = tutorialGroup();
-@if (courseIdToPass && group) {
+@if (courseIdToPass && group && !hasScheduleFailed()) {
     <jhi-tutorial-edit
         [courseId]="courseIdToPass"
         [tutorialGroup]="group"

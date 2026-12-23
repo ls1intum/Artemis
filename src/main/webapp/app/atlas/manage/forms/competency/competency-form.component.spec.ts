@@ -14,6 +14,7 @@ import { CourseCompetencyFormData } from 'app/atlas/manage/forms/course-competen
 import { By } from '@angular/platform-browser';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { CommonCourseCompetencyFormComponent } from 'app/atlas/manage/forms/common-course-competency-form.component';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
@@ -53,6 +54,22 @@ describe('CompetencyFormComponent', () => {
     it('should initialize', () => {
         competencyFormComponentFixture.detectChanges();
         expect(competencyFormComponent).toBeDefined();
+    });
+
+    it('should not leave the form while it is being saved', () => {
+        const onCancel = vi.fn();
+        competencyFormComponent.onCancel.subscribe(onCancel);
+        competencyFormComponentFixture.componentRef.setInput('isSaving', true);
+        competencyFormComponentFixture.detectChanges();
+        const footer = competencyFormComponentFixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+
+        footer.onCancel.emit();
+        expect(onCancel).not.toHaveBeenCalled();
+
+        competencyFormComponentFixture.componentRef.setInput('isSaving', false);
+        competencyFormComponentFixture.detectChanges();
+        footer.onCancel.emit();
+        expect(onCancel).toHaveBeenCalledOnce();
     });
 
     it('should submit valid form', () => {
