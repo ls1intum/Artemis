@@ -51,9 +51,9 @@ class NotificationOpenApiContractTest {
         String input = "$.components.schemas.UpdateGlobalNotificationSetting";
         String[] notificationTypes = Arrays.stream(GlobalNotificationType.values()).map(Enum::name).toArray(String[]::new);
 
-        assertValue(read + ".operationId", "getGlobalNotificationSettings");
+        assertValue(read + ".operationId", "GlobalNotificationSetting_getGlobalNotificationSettings");
         assertValue(read + ".responses['200'].content['application/json'].schema.additionalProperties.type", "boolean");
-        assertValue(update + ".operationId", "updateGlobalNotificationSetting");
+        assertValue(update + ".operationId", "GlobalNotificationSetting_updateGlobalNotificationSetting");
         assertValue(update + ".parameters[0].name", "notificationType");
         assertValue(update + ".parameters[0].in", "path");
         assertValue(update + ".parameters[0].required", true);
@@ -81,7 +81,7 @@ class NotificationOpenApiContractTest {
         String response = "$.components.schemas.SystemNotification";
         String input = "$.components.schemas.SystemNotificationUpdate";
 
-        assertValue(list + ".operationId", "getAllSystemNotifications");
+        assertValue(list + ".operationId", "AdminSystemNotification_getAllSystemNotifications");
         assertValue(list + ".tags", hasItem("admin-system-notification"));
         assertValue(find + ".tags", hasItem("admin-system-notification"));
         assertDoesNotExist("$.paths['/api/notification/system-notifications']");
@@ -94,15 +94,15 @@ class NotificationOpenApiContractTest {
         assertValue(list + ".responses['200'].content['application/json'].schema.items['$ref']", "#/components/schemas/SystemNotification");
         assertValue(list + ".responses['200'].headers.Link.schema.type", "string");
         assertValue(list + ".responses['200'].headers['X-Total-Count'].schema.type", "integer");
-        assertValue(find + ".operationId", "getSystemNotification");
+        assertValue(find + ".operationId", "AdminSystemNotification_getSystemNotification");
         assertValue(find + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/SystemNotification");
         assertExists(find + ".responses['404']");
         assertDoesNotExist(find + ".responses['200'].headers");
-        assertValue(active + ".operationId", "getActiveAndFutureSystemNotifications");
+        assertValue(active + ".operationId", "PublicSystemNotification_getActiveAndFutureSystemNotifications");
         assertValue(active + ".responses['200'].content['application/json'].schema.items['$ref']", "#/components/schemas/SystemNotification");
         assertDoesNotExist(active + ".responses['404']");
         assertDoesNotExist(active + ".security");
-        assertValue(create + ".operationId", "createSystemNotification");
+        assertValue(create + ".operationId", "AdminSystemNotification_createSystemNotification");
         assertValue(create + ".parameters[0].name", "sendMaintenanceEmail");
         assertValue(create + ".parameters[0].required", false);
         assertValue(create + ".parameters[0].schema.default", false);
@@ -113,17 +113,17 @@ class NotificationOpenApiContractTest {
         assertValue(create + ".responses['201'].headers['X-artemisApp-params'].schema.type", "string");
         assertDoesNotExist(create + ".responses['200']");
         assertExists(create + ".responses['400']");
-        assertValue(update + ".operationId", "updateSystemNotification");
+        assertValue(update + ".operationId", "AdminSystemNotification_updateSystemNotification");
         assertValue(update + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/SystemNotification");
         assertValue(update + ".responses['200'].headers['X-artemisApp-alert'].schema.type", "string");
         assertValue(update + ".responses['200'].headers['X-artemisApp-params'].schema.type", "string");
         assertExists(update + ".responses['400']");
-        assertValue(delete + ".operationId", "deleteSystemNotification");
+        assertValue(delete + ".operationId", "AdminSystemNotification_deleteSystemNotification");
         assertDoesNotExist(delete + ".responses['200'].content");
         assertDoesNotExist(delete + ".responses['204']");
         assertValue(delete + ".responses['200'].headers['X-artemisApp-alert'].schema.type", "string");
         assertValue(delete + ".responses['200'].headers['X-artemisApp-params'].schema.type", "string");
-        assertValue(count + ".operationId", "getMaintenanceRecipientsCount");
+        assertValue(count + ".operationId", "AdminSystemNotification_getMaintenanceRecipientsCount");
         assertValue(count + ".responses['200'].content['application/json'].schema.type", "integer");
         assertValue(response + ".required", containsInAnyOrder("id"));
         assertEnumReference(response + ".properties.type", "SystemNotificationType", "WARNING", "INFO");
@@ -148,18 +148,18 @@ class NotificationOpenApiContractTest {
         String input = "$.components.schemas.CourseNotificationSettingSpecificationRequest";
         String channels = ".properties.notificationTypeChannels.additionalProperties";
 
-        assertValue(read + ".operationId", "getUserCourseNotificationSettings");
+        assertValue(read + ".operationId", "UserCourseNotificationSetting_getUserCourseNotificationSettings");
         assertValue(read + ".parameters[0].name", "courseId");
         assertValue(read + ".parameters[0].in", "path");
         assertValue(read + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/CourseNotificationSettingInfo");
-        assertValue(preset + ".operationId", "setUserCourseNotificationPreset");
+        assertValue(preset + ".operationId", "UserCourseNotificationSetting_setUserCourseNotificationPreset");
         assertValue(preset + ".requestBody.required", true);
         assertValue(preset + ".requestBody.content['application/json'].schema.type", "integer");
         assertValue(preset + ".requestBody.content['application/json'].schema.minimum", -32768);
         assertValue(preset + ".requestBody.content['application/json'].schema.maximum", 32767);
         assertDoesNotExist(preset + ".responses['200'].content");
         assertExists(preset + ".responses['400']");
-        assertValue(specification + ".operationId", "setUserCourseNotificationSpecification");
+        assertValue(specification + ".operationId", "UserCourseNotificationSetting_setUserCourseNotificationSpecification");
         assertValue(specification + ".requestBody.content['application/json'].schema['$ref']", "#/components/schemas/CourseNotificationSettingSpecificationRequest");
         assertDoesNotExist(specification + ".responses['200'].content");
         assertValue(info + ".required", containsInAnyOrder("selectedPreset"));
@@ -180,16 +180,16 @@ class NotificationOpenApiContractTest {
         String seen = "$.paths['/api/notification/courses/{courseId}/seen'].put";
         String archive = "$.paths['/api/notification/courses/{courseId}/archive-all'].put";
 
-        assertValue(feed + ".operationId", "getCourseNotifications");
+        assertValue(feed + ".operationId", "CourseNotification_getCourseNotifications");
         assertValue(feed + ".parameters[*].name", containsInAnyOrder("courseId", "page", "size"));
         assertValue(feed + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/CourseNotificationPage");
-        assertValue(info + ".operationId", "getCourseNotificationInfo");
+        assertValue(info + ".operationId", "CourseNotification_getCourseNotificationInfo");
         assertValue(info + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/CourseNotificationInfo");
-        assertValue(state + ".operationId", "updateNotificationStatus");
+        assertValue(state + ".operationId", "UserCourseNotificationStatus_updateNotificationStatus");
         assertValue(state + ".requestBody.content['application/json'].schema['$ref']", "#/components/schemas/UserCourseNotificationStatusUpdateRequest");
-        assertValue(seen + ".operationId", "markDisplayedNotificationsAsSeen");
+        assertValue(seen + ".operationId", "UserCourseNotificationStatus_markDisplayedNotificationsAsSeen");
         assertValue(seen + ".requestBody.content['application/json'].schema['$ref']", "#/components/schemas/UserCourseNotificationSeenRequest");
-        assertValue(archive + ".operationId", "archiveAll");
+        assertValue(archive + ".operationId", "UserCourseNotificationStatus_archiveAll");
         assertDoesNotExist(archive + ".requestBody");
         assertDoesNotExist(state + ".responses['200'].content");
         assertDoesNotExist(seen + ".responses['200'].content");
@@ -215,7 +215,7 @@ class NotificationOpenApiContractTest {
         String input = "$.components.schemas.PushNotificationRegisterBody";
         String legacy = "$.components.schemas.PushNotificationUnregisterRequest";
 
-        assertValue(register + ".operationId", "registerPushNotificationDevice");
+        assertValue(register + ".operationId", "PushNotification_registerPushNotificationDevice");
         assertValue(register + ".requestBody.required", true);
         assertValue(register + ".requestBody.content['application/json'].schema['$ref']", "#/components/schemas/PushNotificationRegisterBody");
         assertValue(register + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/PushNotificationRegister");
@@ -230,7 +230,7 @@ class NotificationOpenApiContractTest {
         assertValue(input + ".properties.versionCode.type", containsInAnyOrder("string", "null"));
         assertValue(input + ".properties.versionCode.pattern", "^\\d+\\.\\d+\\.\\d+$");
         assertValue("$.components.schemas.PushNotificationRegister.required", containsInAnyOrder("secretKey", "algorithm"));
-        assertValue(unregister + ".operationId", "unregisterPushNotificationDevice");
+        assertValue(unregister + ".operationId", "PushNotification_unregisterPushNotificationDevice");
         assertDoesNotExist(unregister + ".deprecated");
         assertValue(unregister + ".parameters[*].name", containsInAnyOrder("token", "deviceType"));
         assertValue(unregister + ".parameters[*].required", containsInAnyOrder(false, false));

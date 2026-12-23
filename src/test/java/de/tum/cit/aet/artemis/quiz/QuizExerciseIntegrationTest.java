@@ -700,6 +700,21 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(updatedQuizExercise.getQuizQuestions()).hasSameSizeAs(quizExercise.getQuizQuestions());
     }
 
+    /** The common start only exists in synchronized mode. In the other modes, a start that is left behind would lock the quiz as soon as it passes. */
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    @EnumSource(value = QuizMode.class, mode = EnumSource.Mode.EXCLUDE, names = "SYNCHRONIZED")
+    void testUpdateQuizExercise_leavingSynchronizedModeRemovesCommonStart(QuizMode newMode) throws Exception {
+        QuizExercise quizExercise = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        assertThat(quizExercise.getQuizBatches()).hasSize(1);
+
+        quizExercise.setQuizMode(newMode);
+        QuizExercise updatedQuizExercise = updateQuizExerciseWithFiles(quizExercise, List.of(), OK);
+
+        assertThat(updatedQuizExercise.getQuizMode()).isEqualTo(newMode);
+        assertThat(updatedQuizExercise.getQuizBatches()).isEmpty();
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateQuizExercise_addNewQuestion() throws Exception {
