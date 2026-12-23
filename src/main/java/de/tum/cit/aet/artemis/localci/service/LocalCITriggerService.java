@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -50,6 +52,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
@@ -286,6 +290,30 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     private void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
             SharedBuildTriggerData sharedData, boolean restricted, @Nullable TestPushBuildContext context) throws LocalCIException {
 
+        if (context == null) {
+            prepareBuildJobs(participation, commitHashToBuild, triggeredByPushTo, triggerAll, retryCount, sharedData, restricted, null);
+            return;
+        }
+
+        // Track the tests-only path separately so student builds do not need a history lookup or a dispatch record.
+        var target = participation instanceof TemplateProgrammingExerciseParticipation ? RepositoryType.TEMPLATE : RepositoryType.SOLUTION;
+        var dispatch = new TestsDispatch(context, testPushService.request(context, target), new HashMap<>());
+        try {
+            prepareBuildJobs(participation, commitHashToBuild, triggeredByPushTo, triggerAll, retryCount, sharedData, restricted, dispatch);
+        }
+        catch (RuntimeException ex) {
+            if (dispatch.firstId() != null && dispatch.requests().isEmpty()) {
+                testPushService.dispatched(dispatch.firstId(), Dispatch.FAILED);
+            }
+            throw ex;
+        }
+    }
+
+    private record TestsDispatch(TestPushBuildContext context, @Nullable Long firstId, Map<String, Long> requests) {
+    }
+
+    private void prepareBuildJobs(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
+            SharedBuildTriggerData sharedData, boolean restricted, @Nullable TestsDispatch dispatch) {
         log.info("Triggering build for participation {} and commit hash {}", participation.getId(), commitHashToBuild);
 
         long stageStart = System.nanoTime();
@@ -293,6 +321,9 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         BuildCommits commits = resolveBuildCommits(participation, commitHashToBuild, triggeredByPushTo, sharedData);
         // If we couldn't retrieve commit hashes, skip the build - there's nothing to build yet
         if (commits == null) {
+            if (dispatch != null && dispatch.firstId() != null) {
+                testPushService.dispatched(dispatch.firstId(), Dispatch.SKIPPED);
+            }
             log.info("Skipping build for participation {} - commit hashes not available yet", participation.getId());
             return;
         }
@@ -365,12 +396,16 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             // This prevents potential race conditions where a build agent pulls the job from the queue very quickly before it is persisted,
             // leading to a failed update operation due to a missing record.
             BuildJob job = buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
-            if (context != null) {
-                testPushService.link(context, job);
+            if (dispatch != null) {
+                Long requestId = queueItems.isEmpty() ? dispatch.firstId() : testPushService.request(dispatch.context(), job.getRepositoryType());
+                if (requestId != null) {
+                    testPushService.link(requestId, job);
+                    dispatch.requests().put(jobId, requestId);
+                }
             }
             queueItems.add(buildJobQueueItem);
         }
-        publishBuildJobs(queueItems, programmingExercise, participation, priority, jobTimingInfo);
+        publishBuildJobs(queueItems, programmingExercise, participation, priority, jobTimingInfo, dispatch);
 
         long persistAndEnqueueNanos = System.nanoTime() - stageStart;
         // Queueing a build was measured as effectively the whole latency of a git push under exam load, while each
@@ -380,10 +415,14 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     }
 
     private void publishBuildJobs(List<BuildJobQueueItem> queueItems, ProgrammingExercise programmingExercise, ProgrammingExerciseParticipation participation, int priority,
-            JobTimingInfo jobTimingInfo) {
+            JobTimingInfo jobTimingInfo, @Nullable TestsDispatch dispatch) {
         var buildJobQueue = distributedDataAccessService.getDistributedBuildJobQueue();
         for (BuildJobQueueItem buildJobQueueItem : queueItems) {
-            buildJobQueue.add(buildJobQueueItem);
+            boolean added = buildJobQueue.add(buildJobQueueItem);
+            Long requestId = dispatch == null ? null : dispatch.requests().get(buildJobQueueItem.id());
+            if (requestId != null) {
+                testPushService.dispatched(requestId, added ? Dispatch.SUBMITTED : Dispatch.FAILED);
+            }
             log.info("Added build job {} for exercise {} and participation {} and container {} with priority {} to the queue", buildJobQueueItem.id(),
                     programmingExercise.getShortName(), participation.getId(), buildJobQueueItem.buildGroup() == null ? null : buildJobQueueItem.buildGroup().containerName(),
                     priority);

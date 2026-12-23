@@ -35,7 +35,11 @@
                     <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-(--tumaet-ui-border-color) pt-2">
                         <span class="font-medium">{{ prefix + build.target | artemisTranslate }}</span>
                         <time [attr.datetime]="build.requestedAt">{{ build.requestedAt | artemisDate: 'time' : true }}</time>
-                        <span>{{ prefix + 'status.' + (build.status ?? 'expired') | artemisTranslate }}</span>
+                        @if ((!build.status || build.status === 'QUEUED') && build.dispatch && build.dispatch !== 'SUBMITTED') {
+                            <span>{{ prefix + 'dispatch.' + build.dispatch | artemisTranslate }}</span>
+                        } @else {
+                            <span>{{ prefix + 'status.' + (build.status ?? 'expired') | artemisTranslate }}</span>
+                        }
                         @if (build.retryCount) {
                             <span>{{ prefix + 'retry' | artemisTranslate: { count: build.retryCount } }}</span>
                         }

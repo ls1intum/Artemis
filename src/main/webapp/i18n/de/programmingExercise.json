@@ -3,6 +3,11 @@
         "programmingExercise": {
             "instructionTableLabel": "Tabelle in der Aufgabenstellung",
             "testsHistory": {
+                "dispatch": {
+                    "REQUESTED": "Aufnahme in die Warteschlange unbestätigt",
+                    "SKIPPED": "Übersprungen, weil ein Commit fehlt",
+                    "FAILED": "Build konnte nicht eingereiht werden"
+                },
                 "show": "Push-Verlauf anzeigen",
                 "hide": "Push-Verlauf ausblenden",
                 "refresh": "Aktualisieren",

@@ -59,6 +59,7 @@ export interface TestRepositoryPush {
     builds?: {
         id: number;
         target: 'SOLUTION' | 'TEMPLATE';
+        dispatch?: 'REQUESTED' | 'SUBMITTED' | 'FAILED' | 'SKIPPED';
         requestedAt: string;
         status?: string;
         retryCount?: number;

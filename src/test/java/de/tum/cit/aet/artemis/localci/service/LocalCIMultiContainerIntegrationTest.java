@@ -71,6 +71,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
@@ -337,10 +340,40 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
             assertThat(push.builds()).extracting(build -> build.target()).containsExactlyInAnyOrder(RepositoryType.SOLUTION, RepositoryType.SOLUTION, RepositoryType.TEMPLATE,
                     RepositoryType.TEMPLATE);
             assertThat(push.builds()).allSatisfy(build -> {
+                assertThat(build.dispatch()).isEqualTo(Dispatch.SUBMITTED);
                 assertThat(build.attributionConflict()).isFalse();
                 assertThat(build.checkedOutTestsCommitHash()).isEqualTo(testsCommitHash);
             });
         });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void missingRestrictedJobRetainsItsPushAcrossRetry() throws Exception {
+        solutionRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, solutionRepositorySlug);
+        localVCLocalCITestService.commitFile(solutionRepository.workingCopyPath(), solutionRepository.workingCopy());
+        solutionRepository.workingCopy().push().call();
+        var pushId = testPushService.record(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
+        assertThat(pushId).isNotNull();
+        var queue = distributedDataAccessService.getDistributedBuildJobQueue();
+        sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
+        try {
+            localCITriggerService.triggerTestBuild(solutionParticipation, testsCommitHash, new TestPushBuildContext(pushId, null), true);
+            var original = queue.poll();
+            assertThat(original).isNotNull();
+            localCITriggerService.retryBuildJob(buildJobRepository.findByBuildJobIdElseThrow(original.id()), solutionParticipation);
+            var retry = queue.poll();
+            assertThat(retry).isNotNull();
+            assertThat(retry.buildConfig().dockerRunConfig().network()).isEqualTo("none");
+            assertThat(retry.retryCount()).isOne();
+            assertThat(testPushService.context(programmingExercise.getId(), retry.id()).pushId()).isEqualTo(pushId);
+            assertThat(testPushService.history(programmingExercise.getId(), null, 20).entries()).singleElement()
+                    .satisfies(push -> assertThat(push.builds()).extracting(build -> build.retryCount()).containsExactly(0, 1));
+        }
+        finally {
+            queue.clear();
+            sharedQueueProcessingService.init();
+        }
     }
 
     @Test

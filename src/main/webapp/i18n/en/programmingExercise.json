@@ -3,6 +3,7 @@
         "programmingExercise": {
             "instructionTableLabel": "Table in the problem statement",
             "testsHistory": {
+                "dispatch": { "REQUESTED": "Queue submission unconfirmed", "SKIPPED": "Skipped because a commit was unavailable", "FAILED": "Could not queue build" },
                 "show": "Show push history",
                 "hide": "Hide push history",
                 "refresh": "Refresh",

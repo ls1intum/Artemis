@@ -26,6 +26,15 @@ public class TestRepositoryPushBuild extends DomainObject {
     public record TestPushBuildContext(long pushId, @Nullable Long submissionId) {
     }
 
+    /** A saved job is not necessarily in the queue. An interrupted publish stays unconfirmed. */
+    public enum Dispatch {
+        REQUESTED, SUBMITTED, FAILED, SKIPPED
+    }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dispatch")
+    private Dispatch dispatch;
+
     @Parent
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "push_id", nullable = false)
@@ -49,11 +58,11 @@ public class TestRepositoryPushBuild extends DomainObject {
         // Hibernate
     }
 
-    public TestRepositoryPushBuild(TestRepositoryPush push, BuildJob job, @Nullable Long submissionId) {
+    public TestRepositoryPushBuild(TestRepositoryPush push, RepositoryType target, @Nullable Long submissionId) {
         this.push = push;
-        this.job = job;
         this.submissionId = submissionId;
-        this.target = job.getRepositoryType();
-        this.requestedAt = job.getBuildSubmissionDate();
+        this.target = target;
+        this.requestedAt = ZonedDateTime.now();
+        this.dispatch = Dispatch.REQUESTED;
     }
 }

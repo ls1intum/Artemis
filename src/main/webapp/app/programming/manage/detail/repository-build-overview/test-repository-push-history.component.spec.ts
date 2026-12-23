@@ -41,6 +41,10 @@ describe('TestRepositoryPushHistoryComponent', () => {
                             builds: [
                                 { id: 1, target: 'SOLUTION', status: 'SUCCESSFUL', resultSuccessful: false, checkedOutTestsCommitHash: 'other12345', retryCount: 1 },
                                 { id: 2, target: 'TEMPLATE', status: 'BUILDING', attributionConflict: true },
+                                { id: 4, target: 'TEMPLATE', dispatch: 'SKIPPED' },
+                                { id: 5, target: 'SOLUTION', dispatch: 'REQUESTED', status: 'QUEUED' },
+                                { id: 6, target: 'SOLUTION', dispatch: 'FAILED', status: 'QUEUED' },
+                                { id: 7, target: 'SOLUTION', dispatch: 'REQUESTED', status: 'SUCCESSFUL' },
                                 { id: 3, target: 'TEMPLATE' },
                             ],
                         },
@@ -59,9 +63,27 @@ describe('TestRepositoryPushHistoryComponent', () => {
         expect(history).not.toHaveBeenCalled();
         await click('toggle-tests-history');
         expect(history).toHaveBeenCalledWith(12, undefined);
-        for (const part of ['instructor', 'main', 'abcd1234', 'SOLUTION', 'TEMPLATE', 'BUILDING', 'failedTests', 'other123', 'retry', 'mismatch', 'conflict', 'expired']) {
+        for (const part of [
+            'instructor',
+            'main',
+            'abcd1234',
+            'SOLUTION',
+            'TEMPLATE',
+            'BUILDING',
+            'failedTests',
+            'other123',
+            'retry',
+            'mismatch',
+            'conflict',
+            'expired',
+            'dispatch.SKIPPED',
+            'dispatch.REQUESTED',
+            'dispatch.FAILED',
+            'status.SUCCESSFUL',
+        ]) {
             expect(text()).toContain(part);
         }
+        expect(text()).not.toContain('status.QUEUED');
         await click('older-tests-history');
         expect(history).toHaveBeenLastCalledWith(12, 8);
         expect(text()).toContain('INFERRED');

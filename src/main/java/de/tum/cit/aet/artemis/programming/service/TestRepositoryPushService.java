@@ -14,8 +14,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO;
 import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO.EntryDTO;
@@ -59,13 +61,35 @@ public class TestRepositoryPushService {
         }
     }
 
-    /** Attach a saved job before it becomes visible to the agent. */
-    public void link(TestPushBuildContext context, BuildJob job) {
+    /** Record the request even if LocalCI cannot resolve all commits. */
+    @Nullable
+    public Long request(TestPushBuildContext context, RepositoryType target) {
         try {
-            builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), job, context.submissionId()));
+            return builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), target, context.submissionId())).getId();
         }
         catch (RuntimeException ex) {
-            log.warn("Could not link build job {} to tests push {}", job.getBuildJobId(), context.pushId(), ex);
+            log.warn("Could not record the {} request for tests push {}", target, context.pushId(), ex);
+            return null;
+        }
+    }
+
+    /** Attach the saved job before it becomes visible to the agent. */
+    public void link(long requestId, BuildJob job) {
+        try {
+            builds.attachJob(requestId, job);
+        }
+        catch (RuntimeException ex) {
+            log.warn("Could not link build job {} to tests build request {}", job.getBuildJobId(), requestId, ex);
+        }
+    }
+
+    /** Update only the history row. An agent may already have finalized the associated job. */
+    public void dispatched(long requestId, Dispatch dispatch) {
+        try {
+            builds.setDispatch(requestId, dispatch);
+        }
+        catch (RuntimeException ex) {
+            log.warn("Could not record {} for tests build request {}", dispatch, requestId, ex);
         }
     }
 

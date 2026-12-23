@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 /** Instructor view of a page of changes to the tests repository. */
@@ -26,7 +27,14 @@ public record TestRepositoryPushPageDTO(List<EntryDTO> entries, @Nullable Long n
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record BuildDTO(long id, long pushId, RepositoryType target, ZonedDateTime requestedAt, BuildStatus status, Integer retryCount, String checkedOutTestsCommitHash,
-            Boolean resultSuccessful, boolean attributionConflict) {
+    public record BuildDTO(long id, long pushId, RepositoryType target, ZonedDateTime requestedAt, @Nullable Dispatch dispatch, @Nullable BuildStatus status, Integer retryCount,
+            String checkedOutTestsCommitHash, Boolean resultSuccessful, boolean attributionConflict) {
+
+        public BuildDTO {
+            if (attributionConflict) {
+                checkedOutTestsCommitHash = null;
+                resultSuccessful = null;
+            }
+        }
     }
 }

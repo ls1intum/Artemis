@@ -24,6 +24,11 @@
                                  referencedTableName="exercise" referencedColumnNames="id" onDelete="CASCADE"/>
         <addForeignKeyConstraint baseTableName="test_repository_push" baseColumnNames="actor_id" constraintName="fk_test_push_actor"
                                  referencedTableName="jhi_user" referencedColumnNames="id" onDelete="SET NULL"/>
+        <createIndex tableName="test_repository_push" indexName="idx_test_push_exercise_sha">
+            <column name="exercise_id"/>
+            <column name="new_sha"/>
+        </createIndex>
+        <createIndex tableName="test_repository_push" indexName="idx_test_push_actor"><column name="actor_id"/></createIndex>
         <createIndex tableName="test_repository_push" indexName="idx_test_push_exercise_date">
             <column name="exercise_id"/>
             <column name="accepted_at"/>
@@ -35,6 +40,7 @@
             <column name="job_id" type="bigint"><constraints unique="true" uniqueConstraintName="ux_test_push_job"/></column>
             <column name="submission_id" type="bigint"/>
             <column name="target" type="varchar(10)"><constraints nullable="false"/></column>
+            <column name="dispatch" type="varchar(16)"/>
             <column name="requested_at" type="datetime(3)"><constraints nullable="false"/></column>
         </createTable>
         <addForeignKeyConstraint baseTableName="test_repository_push_build" baseColumnNames="push_id" constraintName="fk_test_push_build_push"
