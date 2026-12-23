@@ -743,8 +743,8 @@ paths:
             schema: {$ref: '#/components/schemas/ApollonDiagramUpdate'}
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: The diagram was created.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ApollonDiagram'}
@@ -2141,8 +2141,8 @@ paths:
             schema: {$ref: '#/components/schemas/UpdateModelingExercise'}
         required: true
       responses:
-        '200':
-          description: OK
+        '201':
+          description: The modeling exercise was imported.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ModelingExerciseResponse'}
@@ -4336,7 +4336,7 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       responses:
-        '200': {description: OK}
+        '202': {description: The deletion of the modeling exercise has started.}
   /api/modeling/modeling-exercises/{exerciseId}/export:
     get:
       tags: [modeling-exercise]

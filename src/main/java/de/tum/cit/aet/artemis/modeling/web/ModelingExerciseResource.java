@@ -462,6 +462,7 @@ public class ModelingExerciseResource {
      */
     @DeleteMapping("modeling-exercises/{exerciseId}")
     @EnforceAtLeastInstructorInExercise
+    @ApiResponse(responseCode = "202", description = "The deletion of the modeling exercise has started.")
     public ResponseEntity<Void> deleteModelingExercise(@PathVariable Long exerciseId) {
         log.info("REST request to delete ModelingExercise : {}", exerciseId);
         var modelingExercise = modelingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -490,7 +491,7 @@ public class ModelingExerciseResource {
      * @param importExerciseDTO The new exercise containing values that should get
      *                              overwritten in the imported exercise, s.a. the title
      *                              or difficulty
-     * @return The imported exercise (200), a not found error (404) if the template
+     * @return The imported exercise (201), a not found error (404) if the template
      *         does not exist, or a forbidden error
      *         (403) if the user is not at least an instructor in the target course.
      * @throws URISyntaxException When the URI of the response entity is invalid
@@ -498,6 +499,7 @@ public class ModelingExerciseResource {
     @PostMapping("modeling-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "201", description = "The modeling exercise was imported.")
     public ResponseEntity<ModelingExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody UpdateModelingExerciseDTO importExerciseDTO)
             throws URISyntaxException {
         // Build a transient entity from the dumb DTO, attaching managed Course/ExerciseGroup loaded by id.
