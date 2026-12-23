@@ -25,8 +25,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.service.ComplaintService;
@@ -55,6 +53,7 @@ import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseExercisesForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
@@ -259,11 +258,10 @@ public class CourseOverviewResource {
     @Operation(summary = "List your courses", description = "Returns the id, title and icon of every active course the caller belongs to. Use the ids in the paths of the other operations.")
     public ResponseEntity<Set<CourseDropdownDTO>> getCoursesForDropdown() {
         long start = System.nanoTime();
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        final var courses = courseService.findAllActiveForUser(user);
-        final var response = courses.stream().map(course -> new CourseDropdownDTO(course.getId(), course.getTitle(), course.getCourseIcon())).collect(Collectors.toSet());
-        log.info("GET /courses/for-dropdown took {} for {} courses for user {}", TimeLogUtil.formatDurationFrom(start), courses.size(), user.getLogin());
-        return ResponseEntity.ok(response);
+        long userId = userRepository.getUserIdElseThrow();
+        var courses = courseService.getCoursesForDropdown(userId);
+        log.info("GET /courses/for-dropdown took {} for {} courses for user {}", TimeLogUtil.formatDurationFrom(start), courses.size(), userId);
+        return ResponseEntity.ok(courses);
     }
 
     /**
@@ -337,8 +335,7 @@ public class CourseOverviewResource {
     @EnforceAtLeastStudent
     public ResponseEntity<Set<CourseWithIdDTO>> getCoursesForNotifications() {
         log.debug("REST request to get all Courses the user has access to");
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        return ResponseEntity.ok(courseService.findAllActiveForUser(user).stream().map(course -> new CourseWithIdDTO(course.getId())).collect(Collectors.toSet()));
+        return ResponseEntity.ok(courseService.getCoursesForNotifications(userRepository.getUserIdElseThrow()));
     }
 
     /**
@@ -443,7 +440,4 @@ public class CourseOverviewResource {
         return ResponseEntity.ok(Math.max(complaintService.getMaxComplaintsPerParticipant(course, participant) - unacceptedComplaints, 0));
     }
 
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record CourseDropdownDTO(Long id, String title, String courseIcon) {
-    }
 }

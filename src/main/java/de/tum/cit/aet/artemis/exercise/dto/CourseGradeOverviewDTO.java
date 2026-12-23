@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.exercise.dto;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -26,7 +28,7 @@ public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores
      * @param userId            student identifier
      * @param exerciseId        exercise identifier
      * @param score             score in percent
-     * @param presentationScore presentation score, when recorded
+     * @param presentationScore presentation score on the first row for this student and participation, if recorded
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record CourseGradeOverviewRowDTO(long userId, long exerciseId, double score, @Nullable Double presentationScore) {
@@ -39,8 +41,19 @@ public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores
      * @return the fields required for statistics and exports
      */
     public static CourseGradeOverviewDTO of(CourseGradeInformationDTO information) {
-        var grades = information.gradeScores().stream().map(grade -> new CourseGradeOverviewRowDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore()))
-                .toList();
+        record Presentation(long userId, long participationId) {
+        }
+
+        // Tied results share a presentation, but each team member must receive it. The client cannot distinguish participations after projection.
+        var presentations = new HashSet<Presentation>();
+        var grades = new ArrayList<CourseGradeOverviewRowDTO>(information.gradeScores().size());
+        for (var grade : information.gradeScores()) {
+            var presentationScore = grade.presentationScore();
+            if (presentationScore != null && !presentations.add(new Presentation(grade.userId(), grade.participationId()))) {
+                presentationScore = null;
+            }
+            grades.add(new CourseGradeOverviewRowDTO(grade.userId(), grade.exerciseId(), grade.score(), presentationScore));
+        }
         return new CourseGradeOverviewDTO(grades, information.students(), information.studentPoints());
     }
 }

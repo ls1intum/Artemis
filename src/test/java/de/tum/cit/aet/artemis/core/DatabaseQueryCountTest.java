@@ -16,12 +16,16 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.notification.domain.CourseNotification;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatus;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatusType;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -32,6 +36,9 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
 
     @Autowired
     private CourseNotificationTestRepository notificationRepository;
@@ -69,6 +76,20 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class))
                 .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
         assertThat(dashboard.courses()).hasSize(5).allSatisfy(entry -> assertThat(entry.courseNotificationCount()).isEqualTo(entry.course().id() == active.getId() ? 1L : 0L));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void dashboardReadsTeamAssignmentsOnceAcrossCourses() throws Exception {
+        for (int i = 0; i < 6; i++) {
+            var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("team exercise " + i, TEST_PREFIX);
+            var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+            exercise.setMode(ExerciseMode.TEAM);
+            exerciseRepository.save(exercise);
+        }
+        var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+        assertThat(dashboard.courses()).hasSize(6);
     }
 
     @Test
