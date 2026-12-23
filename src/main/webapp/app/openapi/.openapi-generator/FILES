@@ -129,6 +129,7 @@ model/competency-progress-confidence-reason.ts
 model/competency-taxonomy.ts
 model/competency.ts
 model/complaint-action.ts
+model/complaint-get-complaint-by-submission-id200response.ts
 model/complaint-request.ts
 model/complaint-response-update.ts
 model/complaint-response.ts
@@ -217,6 +218,7 @@ model/exam-for-own-student-exam.ts
 model/exam-for-question-pool.ts
 model/exam-for-student-exam.ts
 model/exam-for-summary.ts
+model/exam-get-exam200response.ts
 model/exam-id-and-title.ts
 model/exam-import-result.ts
 model/exam-import.ts
@@ -319,10 +321,6 @@ model/generated-assessment-instruction.ts
 model/generated-quiz-answer-option.ts
 model/generated-quiz-question.ts
 model/generation-mode.ts
-model/get-complaint-by-submission-id200response.ts
-model/get-exam-live-events200response-inner.ts
-model/get-exam200response.ts
-model/get-lecture-unit-by-id200response.ts
 model/get-lectures.ts
 model/global-search-result.ts
 model/grade-step.ts
@@ -377,6 +375,7 @@ model/lecture-transcription.ts
 model/lecture-unit-combined-status.ts
 model/lecture-unit-details.ts
 model/lecture-unit-for-learning-path-node-details.ts
+model/lecture-unit-get-lecture-unit-by-id200response.ts
 model/lecture-unit-material-versions.ts
 model/lecture-unit-split-information.ts
 model/lecture-unit-split.ts
@@ -622,6 +621,7 @@ model/step-output.ts
 model/student-exam-for-conduction.ts
 model/student-exam-for-detail.ts
 model/student-exam-for-summary.ts
+model/student-exam-get-exam-live-events200response-inner.ts
 model/student-exam-with-grade.ts
 model/student-exam-with-id-and-exam-and-user.ts
 model/student-exam.ts

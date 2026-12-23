@@ -162,6 +162,10 @@ artemis:
     secret: abcdef12345
   apollon:
     conversion-service-url: http://localhost:8080
+  math-renderer:
+    url: http://localhost:8077
+    pdf-enabled: false
+    html-enabled: false
   exam-pdf:
     url: http://localhost:8078
     # archive-time-zone: Europe/Berlin  # The time zone of the timestamps in the PDFs of exam archives, UTC by default

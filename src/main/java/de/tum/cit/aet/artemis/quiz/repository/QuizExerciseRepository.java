@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.calendar.dto.QuizExerciseCalendarEventDTO;
 import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 
 /**
  * Spring Data JPA repository for the QuizExercise entity.
@@ -41,26 +42,28 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
             """)
     List<QuizExercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
-    /**
-     * Filters the given quiz exercise ids down to those containing at least one drag-and-drop question. Lets the
-     * exercise-list endpoints report the flag without fetching the whole question graph of every quiz.
-     *
-     * @param exerciseIds the quiz exercise ids to check
-     * @return the subset of ids whose quiz has at least one drag-and-drop question
-     */
     @Query("""
-            SELECT DISTINCT question.exercise.id
-            FROM DragAndDropQuestion question
-            WHERE question.exercise.id IN :exerciseIds
+            SELECT q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category,
+                COUNT(d.id) > 0, MIN(b.startTime)
+            FROM QuizExercise q
+                LEFT JOIN q.categories category
+                LEFT JOIN DragAndDropQuestion d ON d.exercise = q
+                LEFT JOIN q.quizBatches b ON b.startTime IS NOT NULL
+            WHERE q.course.id = :courseId
+            GROUP BY q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category
             """)
-    Set<Long> findIdsWithDragAndDropQuestions(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<QuizExerciseForCourseDTO.QuizRowDTO> findCourseListRows(@Param("courseId") long courseId);
 
     @Query("""
-            SELECT qe
-            FROM QuizExercise qe
-            WHERE qe.exerciseGroup.exam.id = :examId
+            SELECT q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category,
+                COUNT(d.id) > 0, NULL
+            FROM QuizExercise q
+                LEFT JOIN q.categories category
+                LEFT JOIN DragAndDropQuestion d ON d.exercise = q
+            WHERE q.exerciseGroup.exam.id = :examId
+            GROUP BY q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category
             """)
-    List<QuizExercise> findByExamId(@Param("examId") Long examId);
+    List<QuizExerciseForCourseDTO.QuizRowDTO> findExamListRows(@Param("examId") long examId);
 
     /**
      * Find all quiz exercises that are planned to start in the future

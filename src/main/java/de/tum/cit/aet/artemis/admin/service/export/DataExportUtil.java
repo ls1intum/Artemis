@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.jspecify.annotations.Nullable;
+
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
@@ -37,6 +39,11 @@ public final class DataExportUtil {
      * @return the path to the directory for the given course
      */
     static Path retrieveCourseDirPath(Path workingDirectory, Course course) {
-        return workingDirectory.resolve(COURSE_DIRECTORY_PREFIX + course.getShortName());
+        return retrieveCourseDirPath(workingDirectory, course.getShortName());
+    }
+
+    /** Resolves the same directory for exports that only read the course short name. */
+    static Path retrieveCourseDirPath(Path workingDirectory, @Nullable String courseShortName) {
+        return workingDirectory.resolve(COURSE_DIRECTORY_PREFIX + courseShortName);
     }
 }

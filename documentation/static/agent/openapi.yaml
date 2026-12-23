@@ -128,11 +128,13 @@ paths:
       tags: [programming-exercise-partial-update-resource]
       summary: Change the dates of a programming exercise
       description: 'Replaces the timeline of a programming exercise: releaseDate,
-        startDate, dueDate, assessmentType, assessmentDueDate, exampleSolutionPublicationDate
-        and buildAndTestStudentSubmissionsAfterDueDate. A field that is missing from
-        the request is cleared, so read the exercise first and send the current value
-        of every field that must stay. A request with an agent token can change only
-        an exercise that students cannot see yet and that has no student participations,
+        startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate
+        and buildAndTestStudentSubmissionsAfterDueDate. One of these fields that is
+        missing from the request is cleared, so read the exercise first and send the
+        current value of every field that must stay. assessmentType, allowComplaintsForAutomaticAssessments,
+        showTestNamesToStudents and releaseTestsWithExampleSolution are optional and
+        keep their stored value when missing. A request with an agent token can change
+        only an exercise that students cannot see yet and that has no student participations,
         and releaseDate must stay in the future. The exercise becomes visible automatically
         at releaseDate, so the instructor must review it before that date and can
         move the date in the Artemis web interface.'
@@ -1927,6 +1929,9 @@ components:
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
         buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        showTestNamesToStudents: {type: boolean}
+        releaseTestsWithExampleSolution: {type: boolean}
       required: [id]
     DiagramType:
       type: string

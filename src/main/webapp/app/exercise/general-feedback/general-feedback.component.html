@@ -1,0 +1,24 @@
+@let generalFeedbacks = cards();
+@if (generalFeedbacks.length) {
+    <section data-testid="general-feedback" [class.general-feedback--separated]="separated()">
+        @if (showTitle()) {
+            <h4 class="general-feedback__title">
+                <span jhiTranslate="artemisApp.assessment.generalFeedback"></span>
+                <span class="general-feedback__count">{{ generalFeedbacks.length }}</span>
+            </h4>
+        }
+        <ul class="general-feedback__list">
+            @for (card of generalFeedbacks; track card.feedback) {
+                <li>
+                    <jhi-unified-feedback
+                        [feedback]="card.feedback"
+                        [points]="card.feedback.credits || 0"
+                        [feedbackContent]="card.content"
+                        [showReference]="false"
+                        [scoreAccuracy]="course()?.accuracyOfScores"
+                    />
+                </li>
+            }
+        </ul>
+    </section>
+}
