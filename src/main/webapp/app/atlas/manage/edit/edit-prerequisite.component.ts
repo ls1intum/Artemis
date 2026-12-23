@@ -80,13 +80,9 @@ export class EditPrerequisiteComponent extends EditCourseCompetencyComponent imp
 
         this.prerequisiteService
             .update(this.prerequisite(), this.courseId)
-            .pipe(
-                finalize(() => {
-                    this.isSaving.set(false);
-                    this.navigateBack();
-                }),
-            )
+            .pipe(finalize(() => this.isSaving.set(false)))
             .subscribe({
+                next: () => this.navigateBack(),
                 error: (res: HttpErrorResponse) => onError(this.alertService, res),
             });
     }
