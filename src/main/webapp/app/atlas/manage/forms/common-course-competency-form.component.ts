@@ -66,6 +66,7 @@ export class CommonCourseCompetencyFormComponent {
 
     /** Whether the user has saved while the server still checks the title. */
     protected readonly isAwaitingValidation = signal(false);
+    private awaitedSubmission?: Subscription;
 
     /** A reactive form is no signal: this counts its events, so that the reasons follow its values and the result of the title check. */
     private readonly formEvents = signal(0);
@@ -169,7 +170,7 @@ export class CommonCourseCompetencyFormComponent {
             return;
         }
         this.isAwaitingValidation.set(true);
-        form.statusChanges
+        this.awaitedSubmission = form.statusChanges
             .pipe(
                 filter((status) => status !== 'PENDING'),
                 take(1),
@@ -183,6 +184,7 @@ export class CommonCourseCompetencyFormComponent {
     /** Saving leaves the page by itself, which would otherwise take the user back from wherever they went. */
     protected cancel() {
         if (!this.isSaving()) {
+            this.awaitedSubmission?.unsubscribe();
             this.cancelForm.emit();
         }
     }

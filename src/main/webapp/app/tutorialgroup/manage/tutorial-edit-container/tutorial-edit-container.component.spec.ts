@@ -219,12 +219,21 @@ describe('TutorialEditContainerComponent', () => {
         tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(schedule$);
         tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
         createComponent();
-        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).not.toBeNull();
+        const form = () => fixture.nativeElement.querySelector('jhi-tutorial-edit');
+        expect(form()).toBeNull();
 
         schedule$.error(new Error('network error'));
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).toBeNull();
+        expect(form()).toBeNull();
+    });
+
+    it('should show the form of a group that has no schedule', () => {
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(of(undefined));
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        createComponent();
+
+        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).not.toBeNull();
     });
 
     it('should show an error alert when loading the schedule fails on init', () => {

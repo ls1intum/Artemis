@@ -287,6 +287,29 @@ describe('CompetencyFormComponent', () => {
             expect(saveButton().getAttribute('aria-disabled')).toBe('false');
         });
 
+        it('should take a waiting save back when the user cancels', () => {
+            enterTitle('unique');
+            saveButton().click();
+
+            competencyFormComponentFixture.nativeElement.querySelector('#cancel-save').click();
+            finishTitleCheck();
+
+            expect(submitted).not.toHaveBeenCalled();
+        });
+
+        it('should name a title that is already used when an existing competency is opened', () => {
+            competencyFormComponentFixture.componentRef.setInput('isEditMode', true);
+            competencyFormComponentFixture.componentRef.setInput('formData', { id: 5, title: 'used' });
+            competencyFormComponentFixture.detectChanges();
+            saveButton().click();
+
+            finishTitleCheck();
+
+            expect(submitted).not.toHaveBeenCalled();
+            expect(reasonFields()).toEqual([['artemisApp.courseCompetency.create.titleUniqueValidationError', 'title']]);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+        });
+
         it('should pass a cancel on', () => {
             const cancelled = vi.fn();
             competencyFormComponent.onCancel.subscribe(cancelled);
