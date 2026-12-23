@@ -53,6 +53,7 @@ import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
 import de.tum.cit.aet.artemis.core.dto.UserRoleDTO;
+import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.UserPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -695,6 +696,19 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 AND user.deleted = FALSE
             """)
     Set<User> findAllByCourseIdAndCourseRolesIn(@Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles);
+
+    /**
+     * @param courseId course to score
+     * @param roles    course roles eligible for scores
+     * @return one ID and login per non-deleted member, even if they hold several roles
+     */
+    @Query("""
+            SELECT DISTINCT u.id, u.login
+            FROM UserCourseRole r
+                JOIN r.user u
+            WHERE r.course.id = :courseId AND r.role IN :roles AND u.deleted = FALSE
+            """)
+    List<UserWithIdAndLoginDTO> findCourseScoreParticipants(@Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles);
 
     /**
      * Fetches all non-deleted users enrolled in a course with any of the given roles, with their {@code authorities} collection eagerly initialized.

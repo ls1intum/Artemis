@@ -23,6 +23,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.calendar.dto.ExamCalendarEventDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
+import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -323,6 +324,18 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
 
     @EntityGraph(type = LOAD, attributePaths = { "examUsers", "exerciseGroups", "exerciseGroups.exercises" })
     Optional<Exam> findWithExamUsersAndExerciseGroupsAndExercisesById(long examId);
+
+    /**
+     * @param examId exam to score
+     * @return registered accounts without multiplying the roster by the exam's exercises
+     */
+    @Query("""
+            SELECT DISTINCT u.id, u.login
+            FROM ExamUser registration
+                JOIN registration.user u
+            WHERE registration.exam.id = :examId
+            """)
+    List<UserWithIdAndLoginDTO> findExamScoreParticipants(@Param("examId") long examId);
 
     @Query("""
             SELECT DISTINCT e
