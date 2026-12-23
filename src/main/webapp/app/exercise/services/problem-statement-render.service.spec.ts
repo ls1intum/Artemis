@@ -52,6 +52,15 @@ describe('ProblemStatementRenderService', () => {
         http.verify();
     });
 
+    it('requests a fresh saved statement when the server-side grading result changes', () => {
+        const saved = { kind: 'saved' as const, exerciseId: 7, participationId: 22 };
+        service.render('issued', { id: 1, feedbacks: [] }, saved).subscribe();
+        service.render('issued', { id: 2, feedbacks: [] }, saved).subscribe();
+        const requests = http.match((request) => request.method === 'GET' && request.url === 'api/exercise/exercises/7/problem-statement');
+        expect(requests).toHaveLength(2);
+        requests.forEach((request) => request.flush(output));
+    });
+
     it('keeps unsaved staff previews separate from saved statements and neutral readers', () => {
         service.render('draft', undefined, { kind: 'preview', exerciseId: 7 }).subscribe();
         service.render('draft', undefined, { kind: 'saved', exerciseId: 7 }).subscribe();
@@ -113,7 +122,7 @@ describe('ProblemStatementRenderService', () => {
         profile.mockRestore();
         service.openExam(exam);
         expect(service.enabled(true)).toBe(false);
-        service.closeExam();
+        service.closeExam(5, 99);
     });
 
     it('discards stale user data and handles rate limits', () => {
@@ -153,9 +162,56 @@ describe('ProblemStatementRenderService', () => {
             http.expectNone(endpoint);
             first.flush(output);
             expect(reader).toHaveBeenCalledOnce();
-            service.closeExam();
+            service.closeExam(5, 91);
             vi.advanceTimersByTime(2200);
             http.verify();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('delivers an in-flight render to the new reader when the same attempt reopens', () => {
+        const exam = { id: 880, exam: { id: 5 }, exercises: [{ id: 7, problemStatement: 'issued', studentParticipations: [{ id: 8 }] }] } as StudentExam;
+        const reader = vi.fn();
+        service.openExam(exam);
+        const first = service.render('issued', undefined, { kind: 'exam', exerciseId: 7 }).subscribe();
+        const request = http.expectOne(endpoint);
+        service.openExam(exam);
+        service.render('issued', undefined, { kind: 'exam', exerciseId: 7 }).subscribe(reader);
+        first.unsubscribe();
+        request.flush(output);
+        http.expectNone(endpoint);
+        expect(reader).toHaveBeenCalledWith(expect.stringContaining('artemis-task'));
+        service.closeExam(5, 880);
+    });
+
+    it('reuses pending and cached neutral exam HTML when a feedback-free result arrives', () => {
+        const exam = { id: 881, exam: { id: 5 }, exercises: [{ id: 7, studentParticipations: [{ id: 8 }] }] } as StudentExam;
+        const source = { kind: 'exam' as const, exerciseId: 7 };
+        const reader = vi.fn();
+        service.openExam(exam);
+        service.render('issued', undefined, source).subscribe();
+        service.render('issued', { id: 23, feedbacks: [] }, source).subscribe(reader);
+        http.expectOne(endpoint).flush(output);
+        service.render('issued', { id: 24, feedbacks: [] }, source).subscribe(reader);
+        http.expectNone(endpoint);
+        expect(reader).toHaveBeenCalledTimes(2);
+        service.closeExam(5, 881);
+    });
+
+    it('keeps the next attempt and its prefetch when a previous hand-in completes late', () => {
+        vi.useFakeTimers();
+        try {
+            const exam = { id: 883, exam: { id: 5 }, exercises: [{ id: 7, problemStatement: 'issued', studentParticipations: [{ id: 8 }] }] } as StudentExam;
+            service.openExam(exam);
+            service.closeExam(5, 882);
+            vi.advanceTimersByTime(2200);
+            http.expectOne(endpoint).flush(output);
+            const reader = vi.fn();
+            service.render('issued', undefined, { kind: 'exam', exerciseId: 7 }).subscribe(reader);
+            expect(reader).toHaveBeenCalledOnce();
+            service.closeExam(5, 883);
+            expect(TestBed.inject(SessionStorageService).retrieve('examStatementImages')).toBeUndefined();
         } finally {
             vi.useRealTimers();
         }
@@ -179,7 +235,7 @@ describe('ProblemStatementRenderService', () => {
         service.openExam(exam);
         service.render('updated', undefined, { kind: 'exam', exerciseId: 7 }).subscribe(callback);
         http.expectOne(endpoint).flush(output);
-        service.closeExam();
+        service.closeExam(5, 44);
     });
     it('sends only test identifiers and visible outcomes, never messages or grading data', () => {
         service.render('abc', { feedbacks: [{ testCase: { id: 7 }, positive: true, detailText: 'hidden' }, { testCase: { id: 8 } }] }).subscribe();
@@ -214,6 +270,6 @@ describe('ProblemStatementRenderService', () => {
         service.render('issued', { feedbacks: [{ testCase: { id: 7 }, positive: true }] }, { kind: 'exam', exerciseId: 7 }).subscribe();
         http.expectOne(endpoint).flush(output);
         expect(store).toHaveBeenCalledTimes(2);
-        service.closeExam();
+        service.closeExam(5, 44);
     });
 });

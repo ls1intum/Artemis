@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -424,7 +425,18 @@ describe('ExamParticipationService', () => {
         req.flush('Submission Not In Time', errorResponse);
     });
 
+    it('retires only the attempt captured when the hand-in started', () => {
+        const close = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'closeExam');
+        studentExam.id = 42;
+        service.submitStudentExam(1, 7, studentExam).subscribe();
+        studentExam.id = 43;
+        httpMock.expectOne({ method: 'POST' }).flush(null);
+        expect(close).toHaveBeenCalledExactlyOnceWith(7, 42);
+    });
+
     it('should throw error if the exam was already submitted', async () => {
+        const close = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'closeExam');
+        studentExam.id = 42;
         const errorHeaders = new HttpHeaders({ 'x-null-error': 'error.alreadySubmitted' });
         const errorResponse = new HttpErrorResponse({
             status: 409,
@@ -440,9 +452,11 @@ describe('ExamParticipationService', () => {
 
         const req = httpMock.expectOne({ method: 'POST' });
         req.flush('Already Submitted', errorResponse);
+        expect(close).toHaveBeenCalledExactlyOnceWith(1, 42);
     });
 
     it('should throw a generic error if submission fails for any other reason', async () => {
+        const close = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'closeExam');
         const errorResponse = new HttpErrorResponse({
             status: 500,
         });
@@ -456,6 +470,7 @@ describe('ExamParticipationService', () => {
 
         const req = httpMock.expectOne({ method: 'POST' });
         req.flush('Hand-in failed', errorResponse);
+        expect(close).not.toHaveBeenCalled();
     });
 
     describe('Athena feedback for test exams', () => {

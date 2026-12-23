@@ -44,7 +44,7 @@ function sanitizeAgainstCsvInjection(value: string): string {
 }
 
 /** Wraps a string in quotes when required, escaping embedded double quotes by doubling them. */
-function quoteString(value: string, options: ResolvedOptions): string {
+function quoteString(value: string, options: Omit<ResolvedOptions, 'decimalSeparator'>): string {
     const needsQuoting =
         options.quoteStrings ||
         (!!options.separator && value.includes(options.separator)) ||
@@ -56,6 +56,11 @@ function quoteString(value: string, options: ResolvedOptions): string {
     }
     const escaped = value.includes(options.quoteCharacter) ? value.replaceAll(options.quoteCharacter, options.quoteCharacter + options.quoteCharacter) : value;
     return options.quoteCharacter + escaped + options.quoteCharacter;
+}
+
+/** Escapes one text field for comma-separated downloads, including formula-like input. */
+export function csvTextField(value: string, quoteStrings = false): string {
+    return quoteString(sanitizeAgainstCsvInjection(value), { separator: ',', quoteCharacter: '"', quoteStrings });
 }
 
 /** Formats a number, applying the decimal separator to non-integer values. */

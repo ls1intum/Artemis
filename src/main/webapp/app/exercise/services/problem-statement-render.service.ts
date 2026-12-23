@@ -119,31 +119,35 @@ export class ProblemStatementRenderService {
     private readonly starts: number[] = [];
 
     private session?: ExamSession;
+    private examRequests = new Map<string, Observable<string | undefined>>();
     private readonly participationIds = new Map<number, number>();
     private prefetch?: Subscription;
 
     /** Pin the mode and scope to the issued exam. Store separately from local answers, only for this tab. */
     openExam(exam: StudentExam) {
-        this.prefetch?.unsubscribe();
-        this.participationIds.clear();
-        this.session = undefined;
-        if (!exam.id || !exam.exam?.id || !exam.exercises?.length || exam.submitted || exam.ended) {
-            this.closeExam();
+        if (exam.submitted || exam.ended) {
+            this.closeExam(exam.exam?.id, exam.id);
+            return;
+        }
+        if (!exam.id || !exam.exam?.id || !exam.exercises?.length) {
+            this.clearExam();
             return;
         }
         const user = this.injector.get(AccountService).userIdentity()?.id;
         if (!user || (exam.user?.id && user !== exam.user.id)) {
-            this.closeExam();
+            this.clearExam();
             return;
         }
+        this.prefetch?.unsubscribe();
+        this.participationIds.clear();
         const id = JSON.stringify([user, exam.exam.id, exam.id]);
-        let previous: ExamSession | undefined;
-        try {
-            previous = this.storage.retrieve<ExamSession>(SESSION_KEY);
-        } catch {
-            // Private browsing can disable session storage.
+        // Readers may still be awaiting a response on this very attempt. Preserve its identity and in-memory copies.
+        if (this.session?.id !== id) {
+            this.examRequests = new Map();
+            this.session = undefined;
+            const previous = this.storedSession();
+            this.session = previous?.id === id && previous.entries ? previous : { id, user, enabled: this.enabled(true), entries: {} };
         }
-        this.session = previous?.id === id && previous.entries ? previous : { id, user, enabled: this.enabled(true), entries: {} };
         // Pin the disabled mode too. A server restart must not opt an ongoing exam into a new renderer.
         this.persist();
         if (!this.session.enabled) {
@@ -164,8 +168,25 @@ export class ProblemStatementRenderService {
             .subscribe();
     }
 
-    /** Clearing these optional copies must never interrupt submission or remove an exam answer. */
-    closeExam() {
+    /** A delayed hand-in must never clear another attempt that has since opened in the same tab. */
+    closeExam(examId: number | undefined, studentExamId: number | undefined) {
+        const session = this.session ?? this.storedSession();
+        if (session && examId && studentExamId && session.id === JSON.stringify([session.user, examId, studentExamId])) {
+            this.clearExam();
+        }
+    }
+
+    private storedSession(): ExamSession | undefined {
+        try {
+            return this.storage.retrieve<ExamSession>(SESSION_KEY);
+        } catch {
+            // Private browsing can disable session storage.
+            return undefined;
+        }
+    }
+
+    private clearExam() {
+        this.examRequests = new Map();
         this.prefetch?.unsubscribe();
         this.session = undefined;
         this.participationIds.clear();
@@ -213,7 +234,7 @@ export class ProblemStatementRenderService {
         const account = this.injector.get(AccountService);
         const user = account.userIdentity()?.id;
         if (liveId && this.session && this.session.user !== user) {
-            this.closeExam();
+            this.clearExam();
             return of(undefined);
         }
         const body = {
@@ -227,14 +248,17 @@ export class ProblemStatementRenderService {
             locale: this.injector.get(TranslateService).getCurrentLang() ?? 'en',
         };
         // Feedback and instructor views never enter session storage. Require an exact revision, participation, theme and locale.
-        const session = liveId && !tests.size ? this.session : undefined;
+        const session = liveId ? this.session : undefined;
         const participation = liveId && this.participationIds.get(liveId);
-        const key = JSON.stringify([user, session?.id, participation, source, result?.id, body]);
-        const cached = liveId && session?.entries[liveId];
+        // An empty result does not change the exam POST. Saved statements still depend on the result on the server.
+        const resultId = liveId && !tests.size ? undefined : result?.id;
+        const key = JSON.stringify([user, session?.id, participation, source, resultId, body]);
+        const cached = liveId && !tests.size && session?.entries[liveId];
         if (cached && cached.revision === key && typeof cached.html === 'string') {
             return of(statementBody('<div class="artemis-problem-statement">' + cached.html + '</div>'));
         }
-        const pending = this.requests.get(key);
+        const requests = session ? this.examRequests : this.requests;
+        const pending = requests.get(key);
         if (pending) {
             return pending;
         }
@@ -264,7 +288,15 @@ export class ProblemStatementRenderService {
             filter(() => user === account.userIdentity()?.id && (!session || this.session === session)),
             map((response) => {
                 const html = response.mathMode === 'SERVER_SVG' && response.html ? statementBody(response.html) : undefined;
-                if (html && liveId && session && participation && !response.mathDiagnostics?.some((issue) => issue.code === 'UNAVAILABLE') && key.length + html.length < 500_000) {
+                if (
+                    html &&
+                    liveId &&
+                    session &&
+                    !tests.size &&
+                    participation &&
+                    !response.mathDiagnostics?.some((issue) => issue.code === 'UNAVAILABLE') &&
+                    key.length + html.length < 500_000
+                ) {
                     session.entries[liveId] = { revision: key, html };
                     for (const id of Object.keys(session.entries)) {
                         if (JSON.stringify(session.entries).length <= 1_000_000) {
@@ -279,10 +311,10 @@ export class ProblemStatementRenderService {
                 return html;
             }),
             catchError(() => of(undefined)),
-            finalize(() => this.requests.delete(key)),
+            finalize(() => requests.delete(key)),
             shareReplay({ bufferSize: 1, refCount: true }),
         );
-        this.requests.set(key, request);
+        requests.set(key, request);
         return request;
     }
 }

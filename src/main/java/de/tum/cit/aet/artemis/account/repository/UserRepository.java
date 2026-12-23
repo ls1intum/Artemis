@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -47,8 +48,9 @@ import de.tum.cit.aet.artemis.account.domain.User_;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
+import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
+import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO.MemberRoleRowDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
@@ -63,6 +65,8 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
+import de.tum.cit.aet.artemis.notification.dto.NotificationSettingsUserDTO;
 
 /**
  * Spring Data JPA repository for the User entity.<br>
@@ -383,28 +387,6 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             @Param("courseId") long courseId);
 
     /**
-     * Searches for users in a course with a specific role by their login or full name.
-     *
-     * @param courseId    ID of the course to search within
-     * @param role        the {@link CourseRole} to filter by
-     * @param loginOrName Either a login (e.g. ga12abc) or name (e.g. Max Mustermann) by which to search
-     * @return list of found users that match the search criteria
-     */
-    @Query("""
-            SELECT DISTINCT user
-            FROM User user
-                JOIN UserCourseRole ucr ON ucr.user.id = user.id
-                AND ucr.course.id = :courseId
-                AND ucr.role = :role
-            WHERE user.deleted = FALSE
-                AND (
-                    LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                )
-            """)
-    List<User> searchByLoginOrNameInCourseWithRole(@Param("courseId") long courseId, @Param("role") CourseRole role, @Param("loginOrName") String loginOrName);
-
-    /**
      * Searches for users by their full name in a course (any role).
      *
      * @param courseId   ID of the course in which to search
@@ -422,157 +404,64 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     List<User> searchByNameInCourse(@Param("courseId") long courseId, @Param("nameOfUser") String nameOfUser);
 
     @Query("""
-            SELECT DISTINCT user
-            FROM User user
-                JOIN ConversationParticipant conversationParticipant ON conversationParticipant.user.id = user.id
-                JOIN Conversation conversation ON conversation.id = conversationParticipant.conversation.id
-            WHERE user.deleted = FALSE
-                AND conversation.id = :conversationId
+            SELECT u.id
+            FROM User u
+                JOIN ConversationParticipant cp ON cp.user = u AND cp.conversation.id = :conversationId
+            WHERE u.deleted = FALSE
+                AND (:moderatorsOnly = FALSE OR cp.isModerator = TRUE)
                 AND (
                     :loginOrName = ''
-                    OR LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
+                    OR LOWER(u.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
+                    OR LOWER(CONCAT(u.firstName, ' ', u.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
                 )
             """)
-    List<User> findUsersByLoginOrNameInConversation(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId, Pageable pageable);
+    Page<Long> findConversationMemberIds(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId, @Param("moderatorsOnly") boolean moderatorsOnly,
+            Pageable pageable);
 
     @Query("""
-            SELECT COUNT(DISTINCT user)
-            FROM User user
-                JOIN ConversationParticipant conversationParticipant ON conversationParticipant.user.id = user.id
-                JOIN Conversation conversation ON conversation.id = conversationParticipant.conversation.id
-            WHERE user.deleted = FALSE
-                AND conversation.id = :conversationId
-                AND (
-                    :loginOrName = ''
-                    OR LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                )
-            """)
-    long countUsersByLoginOrNameInConversation(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId);
-
-    /**
-     * Searches for {@link User} entities by login or name within a specific conversation.
-     * The results are paginated.
-     *
-     * @param pageable       the pagination information.
-     * @param loginOrName    the login or name to search for.
-     * @param conversationId the ID of the conversation to limit the search within.
-     * @return a paginated list of {@link User} entities matching the search criteria. If no entities are found, returns an empty page.
-     */
-    default Page<User> searchAllWithCourseRolesByLoginOrNameInConversation(Pageable pageable, String loginOrName, long conversationId) {
-        List<Long> ids = findUsersByLoginOrNameInConversation(loginOrName, conversationId, pageable).stream().map(DomainObject::getId).toList();
-        if (ids.isEmpty()) {
-            return Page.empty(pageable);
-        }
-        List<User> users = findUsersByIdsWithCourseRolesOrdered(ids);
-        long total = countUsersByLoginOrNameInConversation(loginOrName, conversationId);
-        return new PageImpl<>(users, pageable, total);
-    }
-
-    @Query("""
-            SELECT user.id
-            FROM User user
-                JOIN ConversationParticipant cp ON cp.user.id = user.id AND cp.conversation.id = :conversationId
-            WHERE user.deleted = FALSE
+            SELECT u.id
+            FROM User u
+                JOIN ConversationParticipant cp ON cp.user = u AND cp.conversation.id = :conversationId
+            WHERE u.deleted = FALSE
                 AND EXISTS (
                     SELECT 1
-                    FROM UserCourseRole ucr
-                    WHERE ucr.user.id = user.id AND ucr.course.id = :courseId AND ucr.role IN :roles
+                    FROM UserCourseRole r
+                    WHERE r.user = u AND r.course.id = :courseId AND r.role IN :roles
                 )
                 AND (
                     :loginOrName = ''
-                    OR LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
+                    OR LOWER(u.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
+                    OR LOWER(CONCAT(u.firstName, ' ', u.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
                 )
             """)
-    List<Long> findUserIdsByLoginOrNameInConversationWithCourseRoles(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId,
-            @Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles, Pageable pageable);
+    Page<Long> findConversationMemberIdsWithRoles(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId, @Param("courseId") long courseId,
+            @Param("roles") Set<CourseRole> roles, Pageable pageable);
 
     @Query("""
-            SELECT COUNT(DISTINCT user)
-            FROM User user
-                JOIN ConversationParticipant cp ON cp.user.id = user.id AND cp.conversation.id = :conversationId
-                JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId AND ucr.role IN :roles
-            WHERE user.deleted = FALSE
-                AND (
-                    :loginOrName = ''
-                    OR LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                )
+            SELECT u.id, u.login, u.firstName, u.lastName, u.imageUrl, r.role, cp.isModerator
+            FROM User u
+                LEFT JOIN u.courseRoles r ON r.course.id = :courseId
+                LEFT JOIN ConversationParticipant cp ON cp.user = u AND cp.conversation.id = :channelId
+            WHERE u.id IN :ids
+                AND u.deleted = FALSE
+            ORDER BY u.firstName, u.lastName, u.id
             """)
-    long countUsersByLoginOrNameInConversationWithCourseRoles(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId,
-            @Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles);
+    List<MemberRoleRowDTO> findMemberRoleRows(@Param("ids") List<Long> ids, @Param("courseId") long courseId, @Param("channelId") @Nullable Long channelId);
 
     /**
-     * Searches for {@link User} entities by login or name within a specific conversation, filtered by their course roles.
-     * The results are paginated.
+     * Page the matching user IDs before joining roles so that a user cannot take up multiple slots on a page.
      *
-     * @param pageable       the pagination information.
-     * @param loginOrName    the login or name to search for.
-     * @param conversationId the ID of the conversation to limit the search within.
-     * @param courseId       the ID of the course to filter by.
-     * @param roles          the set of course roles to filter by.
-     * @return a paginated list of {@link User} entities matching the search criteria. If no entities are found, returns an empty page.
+     * @param ids       the page of distinct users
+     * @param courseId  the course whose roles are displayed
+     * @param channelId the channel whose moderators are displayed, or null outside channel search
+     * @return the page with public profile fields and course-specific roles
      */
-    default Page<User> searchAllWithCourseRolesByLoginOrNameInConversation(Pageable pageable, String loginOrName, long conversationId, long courseId, Set<CourseRole> roles) {
-        // The final result ordering is applied by findUsersByIdsWithCourseRolesOrdered.
-        List<Long> ids = findUserIdsByLoginOrNameInConversationWithCourseRoles(loginOrName, conversationId, courseId, roles, withStableOrder(pageable));
+    default Page<MemberSearchDTO> getMemberSearchPage(Page<Long> ids, long courseId, @Nullable Long channelId) {
         if (ids.isEmpty()) {
-            return Page.empty(pageable);
+            return new PageImpl<>(List.of(), ids.getPageable(), ids.getTotalElements());
         }
-        List<User> users = findUsersByIdsWithCourseRolesOrdered(ids);
-        long total = countUsersByLoginOrNameInConversationWithCourseRoles(loginOrName, conversationId, courseId, roles);
-        return new PageImpl<>(users, pageable, total);
-    }
-
-    @Query("""
-            SELECT DISTINCT user
-            FROM User user
-                JOIN ConversationParticipant conversationParticipant ON conversationParticipant.user.id = user.id
-                JOIN Conversation conversation ON conversation.id = conversationParticipant.conversation.id
-            WHERE user.deleted = FALSE
-                AND conversation.id = :conversationId
-                AND (
-                    :loginOrName = ''
-                    OR LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                ) AND conversationParticipant.isModerator = TRUE
-            """)
-    List<User> findModeratorsByLoginOrNameInConversation(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId, Pageable pageable);
-
-    @Query("""
-            SELECT COUNT(DISTINCT user)
-            FROM User user
-                JOIN ConversationParticipant conversationParticipant ON conversationParticipant.user.id = user.id
-                JOIN Conversation conversation ON conversation.id = conversationParticipant.conversation.id
-            WHERE user.deleted = FALSE
-                AND conversation.id = :conversationId
-                AND (
-                    :loginOrName = ''
-                    OR LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                ) AND conversationParticipant.isModerator = TRUE
-            """)
-    long countModeratorsByLoginOrNameInConversation(@Param("loginOrName") String loginOrName, @Param("conversationId") long conversationId);
-
-    /**
-     * Searches for channel moderator {@link User} entities by login or name within a specific conversation.
-     * The results are paginated.
-     *
-     * @param pageable       the pagination information.
-     * @param loginOrName    the login or name to search for.
-     * @param conversationId the ID of the conversation to limit the search within.
-     * @return a paginated list of channel moderator {@link User} entities matching the search criteria. If no entities are found, returns an empty page.
-     */
-    default Page<User> searchChannelModeratorsWithCourseRolesByLoginOrNameInConversation(Pageable pageable, String loginOrName, long conversationId) {
-        List<Long> ids = findModeratorsByLoginOrNameInConversation(loginOrName, conversationId, pageable).stream().map(DomainObject::getId).toList();
-        if (ids.isEmpty()) {
-            return Page.empty(pageable);
-        }
-        List<User> users = findUsersByIdsWithCourseRolesOrdered(ids); // these users are moderators
-        long total = countModeratorsByLoginOrNameInConversation(loginOrName, conversationId);
-        return new PageImpl<>(users, pageable, total);
+        var members = MemberSearchDTO.fromRows(findMemberRoleRows(ids.getContent(), courseId, channelId));
+        return new PageImpl<>(members, ids.getPageable(), ids.getTotalElements());
     }
 
     /**
@@ -817,53 +706,6 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     Page<User> findAllByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, @Param("searchTerm") String searchTerm);
 
     /**
-     * Searches for users whose login, full name, email or registration number contains the search term, excluding users
-     * who hold a staff role (teaching assistant, editor, instructor) in the given course or have
-     * admin/super-admin authority.
-     * Escapes LIKE wildcard characters ({@code %}, {@code _}, {@code \}) in {@code searchTerm} before querying.
-     *
-     * @param page       Pageable controlling page index and size
-     * @param searchTerm the search string entered by the user
-     * @param courseId   the id of the course whose staff members should be excluded
-     * @return a page of matching non-staff users
-     */
-    default Page<User> searchNonStaffByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, String searchTerm, long courseId) {
-        if (!StringUtils.hasText(searchTerm)) {
-            return Page.empty(page);
-        }
-        String escaped = StringUtil.escapeForLikeLowerCase(searchTerm);
-        Pageable stablePage = withStableOrder(page);
-        return findAllNonStaffByLoginOrNameOrEmailOrRegistrationNumber(stablePage, escaped, courseId);
-    }
-
-    @Query("""
-            SELECT user
-            FROM User user
-            WHERE user.deleted = FALSE
-                AND (
-                    LOWER(user.login) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                    OR LOWER(CONCAT(COALESCE(user.firstName, ''), ' ', COALESCE(user.lastName, ''))) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                    OR LOWER(user.email) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                    OR LOWER(user.registrationNumber) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                )
-                AND NOT EXISTS (
-                    SELECT 1 FROM UserCourseRole ucr
-                    WHERE ucr.user.id = user.id AND ucr.course.id = :courseId
-                        AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
-                            de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                            de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                )
-                AND NOT EXISTS (
-                    SELECT 1 FROM User u JOIN u.authorities a
-                    WHERE u.id = user.id AND a IN (
-                        :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY},
-                        :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY}
-                    )
-                )
-            """)
-    Page<User> findAllNonStaffByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, @Param("searchTerm") String searchTerm, @Param("courseId") long courseId);
-
-    /**
      * Appends the id to whatever order the caller asked for, so that the order is total. Two rows a query cannot tell apart are free to swap places between two executions, and
      * a page window cut by such an order can show one of them twice and the other never. The caller's own order is kept ahead of the id, which is what lets a search page
      * alphabetically rather than by id.
@@ -871,7 +713,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @param pageable the pageable as it arrives from the caller
      * @return the same page window, ordered by the caller's sort and then by the id
      */
-    private static Pageable withStableOrder(Pageable pageable) {
+    static Pageable withStableOrder(Pageable pageable) {
         if (pageable.isUnpaged()) {
             return pageable;
         }
@@ -906,38 +748,28 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                     OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
                 )
             """)
-    List<Long> findUserIdsByLoginOrNameInCourse(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId, Pageable pageable);
+    Page<Long> findUserIdsByLoginOrNameInCourse(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId, Pageable pageable);
 
+    // Keep the first ten matches by ID and display that subset in name order, as in the paged search.
     @Query("""
-            SELECT COUNT(DISTINCT user)
-            FROM User user
-                JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId
-            WHERE user.deleted = FALSE
-                AND (
-                    LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                )
+            SELECT u.login, u.firstName, u.lastName
+            FROM User u
+                JOIN (
+                    SELECT DISTINCT candidate.id AS userId
+                    FROM UserCourseRole r
+                        JOIN r.user candidate
+                    WHERE r.course.id = :courseId
+                        AND candidate.deleted = FALSE
+                        AND (
+                            LOWER(candidate.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
+                            OR LOWER(CONCAT(candidate.firstName, ' ', candidate.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
+                        )
+                    ORDER BY candidate.id
+                    LIMIT 10
+                ) selected ON selected.userId = u.id
+            ORDER BY u.firstName, u.lastName, u.id
             """)
-    long countUserIdsByLoginOrNameInCourse(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId);
-
-    /**
-     * Searches for {@link User} entities by login or name within a specific course, eager-loading their course roles.
-     * The results are paginated.
-     *
-     * @param pageable    the pagination information.
-     * @param loginOrName the login or name to search for.
-     * @param courseId    the ID of the course to limit the search within.
-     * @return a paginated list of {@link User} entities matching the search criteria. If no entities are found, returns an empty page.
-     */
-    default Page<User> searchAllWithCourseRolesByLoginOrNameInCourseAndReturnPage(Pageable pageable, String loginOrName, long courseId) {
-        List<Long> userIds = findUserIdsByLoginOrNameInCourse(loginOrName, courseId, withStableOrder(pageable));
-        if (userIds.isEmpty()) {
-            return new PageImpl<>(List.of(), pageable, 0);
-        }
-        List<User> users = findUsersByIdsWithCourseRolesOrdered(userIds);
-        long total = countUserIdsByLoginOrNameInCourse(loginOrName, courseId);
-        return new PageImpl<>(users, pageable, total);
-    }
+    List<UserNameAndLoginDTO> findCourseMemberSuggestions(@Param("courseId") long courseId, @Param("loginOrName") String loginOrName);
 
     @Query("""
             SELECT user.id
@@ -1025,24 +857,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                     OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
                 )
             """)
-    List<Long> findUserIdsByLoginOrNameInCourseWithRolesNotUserId(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles,
+    Page<Long> findUserIdsByLoginOrNameInCourseWithRolesNotUserId(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles,
             @Param("idOfUser") long idOfUser, Pageable pageable);
-
-    @Query("""
-            SELECT COUNT(DISTINCT user)
-            FROM User user
-                JOIN UserCourseRole ucr ON ucr.user.id = user.id
-                AND ucr.course.id = :courseId
-                AND ucr.role IN :roles
-            WHERE user.deleted = FALSE
-                AND user.id <> :idOfUser
-                AND (
-                    LOWER(user.login) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                )
-            """)
-    long countUsersByLoginOrNameInCourseWithRolesNotUserId(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles,
-            @Param("idOfUser") long idOfUser);
 
     @Query("""
             SELECT DISTINCT user
@@ -1052,26 +868,6 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             ORDER BY user.firstName, user.lastName, user.id
             """)
     List<User> findUsersByIdsWithCourseRolesOrdered(@Param("ids") List<Long> ids);
-
-    /**
-     * Searches for {@link User} entities by login or name within a specific course, filtered by course roles,
-     * excluding a specific user. The results are paginated.
-     *
-     * @param pageable    the pagination information.
-     * @param loginOrName the login or name to search for.
-     * @param courseId    the ID of the course to limit the search within.
-     * @param roles       the set of course roles to filter by.
-     * @param idOfUser    the ID of the user to exclude from the results.
-     * @return a paginated list of {@link User} entities matching the search criteria. If no entities are found, returns an empty page.
-     */
-    default Page<User> searchAllWithCourseRolesByLoginOrNameInCourseNotUserId(Pageable pageable, String loginOrName, long courseId, Set<CourseRole> roles, long idOfUser) {
-        List<Long> ids = findUserIdsByLoginOrNameInCourseWithRolesNotUserId(loginOrName, courseId, roles, idOfUser, withStableOrder(pageable));
-        if (ids.isEmpty()) {
-            return Page.empty(pageable);
-        }
-        List<User> users = findUsersByIdsWithCourseRolesOrdered(ids);
-        return new PageImpl<>(users, pageable, countUsersByLoginOrNameInCourseWithRolesNotUserId(loginOrName, courseId, roles, idOfUser));
-    }
 
     /**
      * Applies a confirmed e-mail change, as one statement that only matches while the request still exists, is the one identified by the two keys and has been confirmed from both
@@ -1392,6 +1188,20 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
         return getArbitraryValueElseThrow(findIdByLogin(currentUserLogin), currentUserLogin);
     }
 
+    @Query("""
+            SELECT u.id, u.isTestUser
+            FROM User u
+            WHERE u.login = :login
+            """)
+    Optional<NotificationSettingsUserDTO> findNotificationSettingsUserByLogin(@Param("login") String login);
+
+    /**
+     * @return the current account ID and the test account flag used to choose notification defaults
+     */
+    default NotificationSettingsUserDTO getCurrentNotificationSettingsUser() {
+        return getArbitraryValueElseThrow(findNotificationSettingsUserByLogin(getCurrentUserLogin()));
+    }
+
     /**
      * Retrieve a user by its login, or else throw exception
      *
@@ -1591,6 +1401,31 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      */
     default Set<User> getInstructors(Course course) {
         return findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.INSTRUCTOR));
+    }
+
+    /**
+     * Select only the fields needed by the notification channels. An account with multiple matching roles receives one notification.
+     *
+     * @param courseId the course to notify
+     * @param roles    the course roles eligible for the notification
+     * @return the delivery details of the non-deleted recipients
+     */
+    @Query("""
+            SELECT DISTINCT u.id, u.login, u.email, u.langKey, u.firstName, u.lastName, u.isTestUser
+            FROM UserCourseRole r
+                JOIN r.user u
+            WHERE r.course.id = :courseId
+                AND r.role IN :roles
+                AND u.deleted = FALSE
+            """)
+    List<CourseNotificationRecipientDTO> findCourseNotificationRecipients(@Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles);
+
+    /**
+     * @param courseId the course to notify
+     * @return delivery details for all course members
+     */
+    default List<CourseNotificationRecipientDTO> findAllCourseNotificationRecipients(long courseId) {
+        return findCourseNotificationRecipients(courseId, Set.of(CourseRole.STUDENT, CourseRole.TEACHING_ASSISTANT, CourseRole.EDITOR, CourseRole.INSTRUCTOR));
     }
 
     /**
