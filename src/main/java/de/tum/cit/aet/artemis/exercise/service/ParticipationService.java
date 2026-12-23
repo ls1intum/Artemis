@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -1387,24 +1388,17 @@ public class ParticipationService {
      * @return list of {@link ParticipationNameExportDTO}, one per participation
      */
     public List<ParticipationNameExportDTO> getParticipationNamesForExport(Exercise exercise) {
-        if (exercise.isTeamMode()) {
-            return studentParticipationRepository.findWithTeamInformationByExerciseId(exercise.getId()).stream().map(p -> {
-                Team team = p.getTeam().orElse(null);
-                if (team == null) {
-                    return null;
-                }
-                List<String> studentNames = team.getStudents() != null ? team.getStudents().stream().map(User::getName).filter(Objects::nonNull).sorted().toList() : List.of();
-                return new ParticipationNameExportDTO(team.getName(), team.getShortName(), studentNames);
-            }).filter(Objects::nonNull).toList();
+        if (!exercise.isTeamMode()) {
+            return studentParticipationRepository.findStudentNamesByExerciseId(exercise.getId()).stream()
+                    .map(student -> new ParticipationNameExportDTO(student.name(), student.login(), null)).toList();
         }
-        else {
-            return studentParticipationRepository.findWithStudentByExerciseId(exercise.getId()).stream().map(p -> {
-                User student = p.getStudent().orElse(null);
-                if (student == null) {
-                    return null;
-                }
-                return new ParticipationNameExportDTO(student.getName(), student.getLogin(), null);
-            }).filter(Objects::nonNull).toList();
-        }
+
+        var rowsByParticipation = studentParticipationRepository.findTeamNamesByExerciseId(exercise.getId()).stream()
+                .collect(Collectors.groupingBy(TeamParticipationNameRowDTO::participationId));
+        return rowsByParticipation.values().stream().map(rows -> {
+            var team = rows.getFirst();
+            List<String> studentNames = rows.stream().map(TeamParticipationNameRowDTO::studentName).filter(Objects::nonNull).sorted().toList();
+            return new ParticipationNameExportDTO(team.teamName(), team.teamShortName(), studentNames);
+        }).toList();
     }
 }

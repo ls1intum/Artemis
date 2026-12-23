@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdfparser.PDFParser;
@@ -56,6 +57,21 @@ public class ExamSummaryPdfRendererService {
      * @param replacedGlyphs the number of characters that the fonts of the renderer cannot display and that the document shows as a replacement character
      */
     public record RenderedPdf(byte[] content, int replacedGlyphs) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof RenderedPdf that && replacedGlyphs == that.replacedGlyphs && Arrays.equals(content, that.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(content) + replacedGlyphs;
+        }
+
+        @Override
+        public String toString() {
+            return "RenderedPdf[content=" + content.length + " bytes, replacedGlyphs=" + replacedGlyphs + "]";
+        }
     }
 
     public ExamSummaryPdfRendererService(@Qualifier("examPdfRestClient") RestClient restClient, @Value("${artemis.exam-pdf.url}") String url) {
@@ -79,7 +95,11 @@ public class ExamSummaryPdfRendererService {
             if (!MediaType.APPLICATION_PDF.includes(response.getHeaders().getContentType()) || pdf == null || !isValidPdf(pdf)) {
                 throw new InternalServerErrorException("The exam PDF renderer returned an invalid document");
             }
-            return new RenderedPdf(pdf, replacedGlyphs(response.getHeaders().getFirst(REPLACED_GLYPHS_HEADER)));
+            int omitted = count(response.getHeaders().getFirst("X-Omitted-Formulas"));
+            if (omitted > 0) {
+                log.warn("The PDF renderer omitted {} formula images", omitted);
+            }
+            return new RenderedPdf(pdf, count(response.getHeaders().getFirst(REPLACED_GLYPHS_HEADER)));
         }
         catch (RestClientResponseException error) {
             throw translate(error.getStatusCode(), error);
@@ -114,7 +134,7 @@ public class ExamSummaryPdfRendererService {
         return new InternalServerErrorException("The exam PDF renderer could not render the document", error);
     }
 
-    private static int replacedGlyphs(String header) {
+    private static int count(String header) {
         try {
             return header == null ? 0 : Math.max(0, Integer.parseInt(header.trim()));
         }

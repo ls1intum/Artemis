@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 
@@ -31,4 +32,13 @@ public interface PostTestRepository extends PostRepository {
                 AND p.conversation.course.id = :courseId
             """)
     List<Post> findPostsByAuthorIdAndCourseId(@Param("authorId") long authorId, @Param("courseId") long courseId);
+
+    /** Reads replies from the posts of any course for bot verification and cleanup. */
+    @Query("""
+            SELECT reply
+            FROM Post post
+                JOIN post.answers reply
+            WHERE reply.author.id = :authorId
+            """)
+    List<AnswerPost> findRepliesByAuthorId(@Param("authorId") long authorId);
 }

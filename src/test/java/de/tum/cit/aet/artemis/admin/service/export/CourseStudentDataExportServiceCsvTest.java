@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.admin.service.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -33,14 +36,14 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.QueryTimeoutException;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
-import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageRequest;
-import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMTokenUsageExportDTO;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
@@ -51,14 +54,13 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.LearnerProfileExportDTO;
-import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
-import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.dto.CoursePostExportDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.test_repository.LLMTokenUsageTraceTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.ExerciseGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.ExerciseResultDTO;
@@ -66,6 +68,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.iris.api.IrisSettingsApi;
@@ -76,9 +79,8 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizer
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupRegistrationExportDTO;
 
 /** Tests exported files through the public export API and an independent CSV parser. */
 @ExtendWith(MockitoExtension.class)
@@ -165,20 +167,7 @@ class CourseStudentDataExportServiceCsvTest {
     @ParameterizedTest
     @MethodSource("courseTitles")
     void roundTripsSpecialCharactersInCourseExerciseHeaders(String title, String exportedTitle) throws IOException {
-        var exercise = new TextExercise();
-        exercise.setId(7L);
-        exercise.setTitle(title);
-        exercise.setMaxPoints(100.0);
-        course.setExercises(Set.of(exercise));
-        var user = new User();
-        user.setId(1L);
-        user.setLogin("student");
-        user.setFirstName("Ada");
-        user.setLastName("Lovelace");
-        when(courseRepository.findByIdWithEagerExercisesElseThrow(COURSE_ID)).thenReturn(course);
-        when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID))
-                .thenReturn(Set.of(new CourseGradeScoreDTO(2L, 1L, 7L, 50.0, true, null, ExerciseType.TEXT)));
-        when(userRepository.findAllById(Set.of(1L))).thenReturn(List.of(user));
+        mockCourseScores(title);
         var errors = new ArrayList<String>();
 
         List<Path> files = service.exportAllStudentData(COURSE_ID, outputDirectory, errors);
@@ -188,6 +177,56 @@ class CourseStudentDataExportServiceCsvTest {
         CsvData csv = readCsv(outputDirectory.resolve("student-data/course-scores.csv"));
         assertThat(csv.headers()).contains(exportedTitle + " Points", exportedTitle + " Score");
         assertThat(csv.row("Ada Lovelace")).containsExactly("Ada Lovelace", "student", "", "", "50.0", "50.0", "50.0", "50.0", "100.0");
+    }
+
+    @Test
+    void shouldExportBothReportsWhenTheFirstScoreQueryTimesOut() throws IOException {
+        mockCourseScores("Exercise");
+        when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID)).thenThrow(new QueryTimeoutException("Temporary timeout"))
+                .thenReturn(Set.of(new CourseGradeScoreDTO(2L, 1L, 7L, 50.0, true, null, ExerciseType.TEXT)));
+        var scale = gradingScale();
+        when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenReturn(Optional.of(scale));
+        assertBothReportsRecovered(scale);
+    }
+
+    @Test
+    void abortsTheArchiveWhenBothReadsOfTheSharedScoreInputsFail() {
+        var failure = new QueryTimeoutException("Persistent timeout");
+        when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID)).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.exportAllStudentData(COURSE_ID, outputDirectory, new ArrayList<>())).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Failed to load course scores for course 12").hasCause(failure);
+        verify(studentParticipationRepository, times(2)).findGradeScoresForAllExercisesForCourse(COURSE_ID);
+    }
+
+    @Test
+    void shouldRecoverBothReportsWhenTheFirstGradingScaleReadFails() throws IOException {
+        mockCourseScores("Exercise");
+        var scale = gradingScale();
+        when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenThrow(new IllegalStateException("Grading scale unavailable")).thenReturn(Optional.of(scale));
+        assertBothReportsRecovered(scale);
+    }
+
+    private void assertBothReportsRecovered(GradingScale scale) throws IOException {
+        when(gradingScaleRepository.matchPercentageToGradeStep(50.0, scale)).thenCallRealMethod();
+
+        var files = exportCourseData();
+
+        assertThat(files).containsExactlyInAnyOrder(outputDirectory.resolve("student-data/course-scores.csv"),
+                outputDirectory.resolve("student-data/course-grade-distribution.csv"));
+        assertThat(readCsv(outputDirectory.resolve("student-data/course-scores.csv")).value("Ada Lovelace", "Exercise Points")).isEqualTo("50.0");
+        assertThat(readCsv(outputDirectory.resolve("student-data/course-grade-distribution.csv")).rows()).filteredOn(row -> row.getFirst().equals("GRADE"))
+                .extracting(row -> row.get(5)).containsExactly("1", "0");
+    }
+
+    private void mockCourseScores(String title) {
+        when(courseRepository.findByIdElseThrow(COURSE_ID)).thenReturn(course);
+        var exercise = new TextExercise();
+        exercise.setTitle(title);
+        when(courseRepository.findScoreColumnsForExport(COURSE_ID)).thenReturn(List.of(new CourseScoreColumnDTO(7L, exercise.getTitle(), 100.0, ExerciseType.TEXT)));
+        when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID))
+                .thenReturn(Set.of(new CourseGradeScoreDTO(2L, 1L, 7L, 50.0, true, null, ExerciseType.TEXT)));
+        when(userRepository.findAllStudentsByIdIn(Set.of(1L))).thenReturn(List.of(new StudentDTO(1L, "student", "Ada", "Lovelace", null, null)));
     }
 
     private static Stream<Arguments> courseTitles() {
@@ -424,30 +463,13 @@ class CourseStudentDataExportServiceCsvTest {
 
     @Test
     void exportsPostsAndAnswersWithEscapedContentAndMissingMetadata() throws IOException {
-        var author = new User();
-        author.setLogin("author");
-        var channel = new Channel();
-        channel.setId(7L);
-        var post = new Post();
-        post.setId(1L);
-        post.setAuthor(author);
-        post.setCreationDate(ZonedDateTime.parse("2026-01-02T03:04:05Z"));
-        post.setContent("Text, \"quoted\"\nnext line\rreturn");
-        post.setConversation(channel);
-        var anonymous = new Post();
-        anonymous.setId(2L);
-        anonymous.setCreationDate(null);
-        var answer = new AnswerPost();
-        answer.setId(3L);
-        answer.setAuthor(author);
-        answer.setCreationDate(ZonedDateTime.parse("2026-01-02T03:04:05Z"));
-        answer.setPost(post);
-        answer.setContent("Answer, \"quoted\"");
-        var missing = new AnswerPost();
-        missing.setId(4L);
-        missing.setCreationDate(null);
-        when(postRepository.findAllByCourseId(COURSE_ID)).thenReturn(List.of(post, anonymous));
-        when(answerPostRepository.findAllByCourseId(COURSE_ID)).thenReturn(List.of(answer, missing));
+        var date = ZonedDateTime.parse("2026-01-02T03:04:05Z");
+        var post = new CoursePostExportDTO(1L, "author", date, "Text, \"quoted\"\nnext line\rreturn", 7L, null);
+        var anonymous = new CoursePostExportDTO(2L, null, null, null, null, null);
+        var answer = new CoursePostExportDTO(3L, "author", date, "Answer, \"quoted\"", null, 1L);
+        var missing = new CoursePostExportDTO(4L, null, null, null, null, null);
+        when(postRepository.findPostsForCourseExport(COURSE_ID)).thenReturn(List.of(post, anonymous));
+        when(answerPostRepository.findAnswersForCourseExport(COURSE_ID)).thenReturn(List.of(answer, missing));
 
         exportCourseData();
 
@@ -463,15 +485,9 @@ class CourseStudentDataExportServiceCsvTest {
                         new CompetencyProgressExportDTO(null, null, null, null, null, null)));
         when(learnerProfileApi.findAllForExportByCourseId(COURSE_ID))
                 .thenReturn(List.of(new LearnerProfileExportDTO("student", 2, 3, 4), new LearnerProfileExportDTO(null, null, null, null)));
-        var student = new User();
-        student.setLogin("student");
-        student.setFirstName("Ada, \"A\"");
-        student.setLastName("Lovelace");
-        var group = new TutorialGroup();
-        group.setId(8L);
-        group.setTitle("Group, \"G\"");
-        when(tutorialGroupApi.findAllRegistrationsByCourseId(COURSE_ID))
-                .thenReturn(Set.of(new TutorialGroupRegistration(student, group, TutorialGroupRegistrationType.SELF_REGISTRATION), new TutorialGroupRegistration()));
+        when(tutorialGroupApi.findRegistrationsForCourseExport(COURSE_ID)).thenReturn(
+                List.of(new TutorialGroupRegistrationExportDTO(8L, "Group, \"G\"", "student", "Ada, \"A\"", "Lovelace", TutorialGroupRegistrationType.SELF_REGISTRATION),
+                        new TutorialGroupRegistrationExportDTO(null, null, null, null, null, null)));
 
         List<Path> files = exportCourseData();
 
@@ -519,24 +535,24 @@ class CourseStudentDataExportServiceCsvTest {
             "tutorials, tutorial group registrations, tutorial-group-registrations.csv", "iris, Iris chat sessions, iris-sessions.json",
             "llm, LLM token usage traces, llm-token-usage.csv", "scores, course scores, course-scores.csv", "grades, course grade distribution, course-grade-distribution.csv" })
     void continuesExportingOtherSectionsAfterASourceFails(String source, String section, String failedFilename) throws IOException {
-        when(courseRepository.findByIdWithEagerExercisesElseThrow(COURSE_ID)).thenReturn(course);
-        var post = new Post();
-        post.setId(1L);
-        post.setContent("Retained post");
-        when(postRepository.findAllByCourseId(COURSE_ID)).thenReturn(List.of(post));
+        var post = new CoursePostExportDTO(1L, null, null, "Retained post", null, null);
+        when(postRepository.findPostsForCourseExport(COURSE_ID)).thenReturn(List.of(post));
         when(learnerProfileApi.findAllForExportByCourseId(COURSE_ID)).thenReturn(List.of(new LearnerProfileExportDTO("student", 1, 2, 3)));
         var failure = new IllegalStateException("Export source unavailable");
         switch (source) {
             case "participations" -> when(participationRepository.findAllWithLatestSubmissionAndResultByCourseId(COURSE_ID)).thenThrow(failure);
-            case "posts" -> when(postRepository.findAllByCourseId(COURSE_ID)).thenThrow(failure);
-            case "answers" -> when(answerPostRepository.findAllByCourseId(COURSE_ID)).thenThrow(failure);
+            case "posts" -> when(postRepository.findPostsForCourseExport(COURSE_ID)).thenThrow(failure);
+            case "answers" -> when(answerPostRepository.findAnswersForCourseExport(COURSE_ID)).thenThrow(failure);
             case "competencies" -> when(competencyProgressApi.findAllForExportByCourseId(COURSE_ID)).thenThrow(failure);
             case "profiles" -> when(learnerProfileApi.findAllForExportByCourseId(COURSE_ID)).thenThrow(failure);
-            case "tutorials" -> when(tutorialGroupApi.findAllRegistrationsByCourseId(COURSE_ID)).thenThrow(failure);
+            case "tutorials" -> when(tutorialGroupApi.findRegistrationsForCourseExport(COURSE_ID)).thenThrow(failure);
             case "iris" -> when(irisSettingsApi.findCourseChatSessionsForExport(COURSE_ID)).thenThrow(failure);
-            case "llm" -> when(llmTokenUsageTraceRepository.findAllWithRequestsByCourseId(COURSE_ID)).thenThrow(failure);
-            case "scores" -> when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID)).thenThrow(failure);
-            case "grades" -> when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenThrow(failure);
+            case "llm" -> when(llmTokenUsageTraceRepository.findRequestsForCourseExport(COURSE_ID)).thenThrow(failure);
+            case "scores", "grades" -> {
+                mockCourseScores("Exercise");
+                when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenReturn(Optional.of(gradingScale()));
+                Files.createDirectories(outputDirectory.resolve("student-data").resolve(failedFilename));
+            }
             default -> throw new IllegalArgumentException("Unknown test source: " + source);
         }
         var errors = new ArrayList<String>();
@@ -545,6 +561,12 @@ class CourseStudentDataExportServiceCsvTest {
 
         assertThat(errors).containsExactly("Failed to export " + section + " for course 12");
         assertThat(files).extracting(path -> path.getFileName().toString()).doesNotContain(failedFilename);
+        if (source.equals("scores")) {
+            assertThat(files).contains(outputDirectory.resolve("student-data/course-grade-distribution.csv"));
+        }
+        if (source.equals("grades")) {
+            assertThat(files).contains(outputDirectory.resolve("student-data/course-scores.csv"));
+        }
         if (source.equals("profiles")) {
             assertThat(readCsv(outputDirectory.resolve("student-data/posts.csv")).rows()).singleElement().satisfies(row -> assertThat(row.get(4)).isEqualTo("Retained post"));
         }
@@ -555,26 +577,10 @@ class CourseStudentDataExportServiceCsvTest {
 
     @Test
     void exportsTokenUsageAndUsdCostsWithNullableTraceMetadata() throws IOException {
-        var request = new LLMTokenUsageRequest();
-        request.setModel("test-model");
-        request.setServicePipelineId("IRIS_CHAT");
-        request.setNumInputTokens(200);
-        request.setNumOutputTokens(20);
-        request.setNumCachedInputTokens(100);
-        request.setNumCacheWriteInputTokens(10);
-        request.setTotalCostUsd(0.123456789);
-        var trace = new LLMTokenUsageTrace();
-        trace.setId(10L);
-        trace.setServiceType(LLMServiceType.IRIS);
-        trace.setUserId(2L);
-        trace.setExerciseId(3L);
-        trace.setTime(ZonedDateTime.parse("2026-01-02T03:04:05Z"));
-        trace.setLlmRequests(Set.of(request));
-        var missing = new LLMTokenUsageTrace();
-        missing.setId(11L);
-        missing.setTime(null);
-        missing.setLlmRequests(Set.of(new LLMTokenUsageRequest()));
-        when(llmTokenUsageTraceRepository.findAllWithRequestsByCourseId(COURSE_ID)).thenReturn(List.of(trace, missing));
+        var request = new LLMTokenUsageExportDTO(10L, LLMServiceType.IRIS, 2L, 3L, ZonedDateTime.parse("2026-01-02T03:04:05Z"), 1L, "test-model", "IRIS_CHAT", 200, 20, 100, 10,
+                0.123456789);
+        var missing = new LLMTokenUsageExportDTO(11L, null, null, null, null, 2L, null, null, 0, 0, 0, 0, null);
+        when(llmTokenUsageTraceRepository.findRequestsForCourseExport(COURSE_ID)).thenReturn(List.of(request, missing));
 
         var files = exportCourseData();
 
@@ -582,6 +588,17 @@ class CourseStudentDataExportServiceCsvTest {
         assertThat(readCsv(files.getFirst()).rows()).containsExactly(
                 List.of("10", "IRIS", "2", "3", "2026-01-02 03:04:05", "test-model", "IRIS_CHAT", "200", "20", "100", "10", "0.123456789"),
                 List.of("11", "", "", "", "", "", "", "0", "0", "0", "0", ""));
+    }
+
+    @Test
+    void exportsHeaderOnlyForTracesWithoutRequests() throws IOException {
+        var trace = new LLMTokenUsageExportDTO(10L, LLMServiceType.IRIS, 2L, null, null, null, null, null, null, null, null, null, null);
+        when(llmTokenUsageTraceRepository.findRequestsForCourseExport(COURSE_ID)).thenReturn(List.of(trace));
+
+        var files = exportCourseData();
+
+        assertThat(files).containsExactly(outputDirectory.resolve("student-data/llm-token-usage.csv"));
+        assertThat(readCsv(files.getFirst()).rows()).isEmpty();
     }
 
     @Test
@@ -698,7 +715,6 @@ class CourseStudentDataExportServiceCsvTest {
     }
 
     private List<Path> exportCourseData() {
-        when(courseRepository.findByIdWithEagerExercisesElseThrow(COURSE_ID)).thenReturn(course);
         var errors = new ArrayList<String>();
         var files = service.exportAllStudentData(COURSE_ID, outputDirectory, errors);
         assertThat(errors).isEmpty();

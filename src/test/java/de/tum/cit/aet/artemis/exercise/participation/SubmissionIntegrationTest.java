@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionVersionRepository;
@@ -329,8 +330,12 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         SubmissionVersion submissionVersion2 = ParticipationFactory.generateSubmissionVersion("test2", submission, student);
         submissionVersion2 = submissionVersionRepository.save(submissionVersion2);
         participationUtilService.addSubmission(textExercise, submission, TEST_PREFIX + "student1");
-        var expected1 = SubmissionVersionDTO.of(submissionVersion1);
-        var expected2 = SubmissionVersionDTO.of(submissionVersion2);
+        var reference = SubmissionWithParticipationDTO.of(submission);
+        var expected1 = new SubmissionVersionDTO(submissionVersion1.getId(), submissionVersion1.getCreatedDate(), "test1", reference);
+        var expected2 = new SubmissionVersionDTO(submissionVersion2.getId(), submissionVersion2.getCreatedDate(), "test2", reference);
+        long submissionId = submission.getId();
+        var rows = assertThatDb(() -> submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasBeenCalledTimes(1);
+        assertThat(rows).extracting(SubmissionVersionDTO.VersionRowDTO::content).containsExactly("test1", "test2");
         List<SubmissionVersionDTO> versions = request.getList("/api/exercise/submissions/" + submission.getId() + "/versions", HttpStatus.OK, SubmissionVersionDTO.class);
         assertThat(versions).usingRecursiveFieldByFieldElementComparatorIgnoringFields("createdDate").containsExactly(expected1, expected2);
     }
