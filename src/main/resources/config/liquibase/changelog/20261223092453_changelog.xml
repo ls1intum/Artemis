@@ -40,6 +40,7 @@
             <column name="job_id" type="bigint"><constraints unique="true" uniqueConstraintName="ux_test_push_job"/></column>
             <column name="submission_id" type="bigint"/>
             <column name="target" type="varchar(10)"><constraints nullable="false"/></column>
+            <column name="attempt" type="integer"/>
             <column name="dispatch" type="varchar(16)"/>
             <column name="requested_at" type="datetime(3)"><constraints nullable="false"/></column>
         </createTable>

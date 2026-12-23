@@ -51,6 +51,10 @@ public class TestRepositoryPushBuild extends DomainObject {
     @Column(name = "target", nullable = false)
     private RepositoryType target;
 
+    // LocalCI increments the original job's retry counter after it has already created its successor.
+    @Column(name = "attempt")
+    private Integer attempt;
+
     @Column(name = "requested_at", nullable = false)
     private ZonedDateTime requestedAt;
 
@@ -58,10 +62,11 @@ public class TestRepositoryPushBuild extends DomainObject {
         // Hibernate
     }
 
-    public TestRepositoryPushBuild(TestRepositoryPush push, RepositoryType target, @Nullable Long submissionId) {
+    public TestRepositoryPushBuild(TestRepositoryPush push, RepositoryType target, @Nullable Long submissionId, int attempt) {
         this.push = push;
         this.submissionId = submissionId;
         this.target = target;
+        this.attempt = attempt;
         this.requestedAt = ZonedDateTime.now();
         this.dispatch = Dispatch.REQUESTED;
     }

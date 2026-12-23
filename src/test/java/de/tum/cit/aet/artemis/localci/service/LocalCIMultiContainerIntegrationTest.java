@@ -362,6 +362,8 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
             var original = queue.poll();
             assertThat(original).isNotNull();
             localCITriggerService.retryBuildJob(buildJobRepository.findByBuildJobIdElseThrow(original.id()), solutionParticipation);
+            // The missing-job scheduler increments the old job after dispatching its replacement.
+            buildJobRepository.incrementRetryCount(original.id());
             var retry = queue.poll();
             assertThat(retry).isNotNull();
             assertThat(retry.buildConfig().dockerRunConfig().network()).isEqualTo("none");

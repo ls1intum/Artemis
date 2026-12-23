@@ -64,7 +64,8 @@ Each change shows the tests commit and its linked solution and template builds. 
 multiple containers has one entry per job. Use **Refresh** to check a running build or
 **Load older changes** to see earlier pushes.
 
-Compare the commit at the top of a change with **Tests checkout** on the result.
+Compare the commit at the top of a change with **Tests revision on the result**.
+Jobs that share a result show the same revision, even if only one container ran the tests.
 A different revision means the build used other tests. A missing checkout means Artemis
 could not verify which tests ran. Older entries distinguish logged pushes from revisions
 inferred from build jobs. Their links are based on matching revisions and cannot establish

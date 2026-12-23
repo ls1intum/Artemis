@@ -36,9 +36,9 @@
                     "MISSING": "Missing job",
                     "expired": "Job no longer available"
                 },
-                "checkout": "Tests checkout",
+                "checkout": "Tests revision on the result",
                 "unknown": "Tests checkout unknown",
-                "failedTests": "Result below 100%",
+                "failedTests": "Unsuccessful result",
                 "mismatch": "Different tests revision",
                 "conflict": "Result belongs to another submission"
             },

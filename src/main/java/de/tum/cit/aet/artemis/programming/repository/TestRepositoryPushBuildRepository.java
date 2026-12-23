@@ -27,32 +27,45 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
 
     @Transactional
     @Modifying
-    @Query("UPDATE TestRepositoryPushBuild link SET link.job = :job WHERE link.id = :id")
+    @Query("""
+            UPDATE TestRepositoryPushBuild link
+            SET link.job = :job
+            WHERE link.id = :id
+            """)
     void attachJob(@Param("id") long id, @Param("job") BuildJob job);
 
     @Transactional
     @Modifying
-    @Query("UPDATE TestRepositoryPushBuild link SET link.dispatch = :dispatch WHERE link.id = :id")
+    @Query("""
+            UPDATE TestRepositoryPushBuild link
+            SET link.dispatch = :dispatch
+            WHERE link.id = :id
+            """)
     void setDispatch(@Param("id") long id, @Param("dispatch") Dispatch dispatch);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild$TestPushBuildContext(link.push.id, link.submissionId)
-            FROM TestRepositoryPushBuild link JOIN link.job j
-            WHERE j.buildJobId = :jobId AND j.exerciseId = :exerciseId AND link.push.exercise.id = :exerciseId
-              AND j.repositoryType = link.target AND j.triggeredByPushTo = TESTS
-              AND ((link.target = SOLUTION AND link.push.exercise.solutionParticipation.id = j.participationId)
-                OR (link.target = TEMPLATE AND link.push.exercise.templateParticipation.id = j.participationId))
+            FROM TestRepositoryPushBuild link
+                JOIN link.job j
+            WHERE j.buildJobId = :jobId
+                AND j.exerciseId = :exerciseId
+                AND link.push.exercise.id = :exerciseId
+                AND j.repositoryType = link.target
+                AND j.triggeredByPushTo = TESTS
+                AND ((link.target = SOLUTION AND link.push.exercise.solutionParticipation.id = j.participationId)
+                    OR (link.target = TEMPLATE AND link.push.exercise.templateParticipation.id = j.participationId))
             """)
     Optional<TestPushBuildContext> findContext(@Param("exerciseId") long exerciseId, @Param("jobId") String jobId);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO$BuildDTO(
-                link.id, link.push.id, link.target, link.requestedAt, link.dispatch, j.buildStatus, j.retryCount, r.checkedOutTestsCommitHash, r.successful,
-                CASE WHEN link.submissionId IS NOT NULL AND r.submission.id <> link.submissionId THEN true ELSE false END)
+                link.id, link.push.id, link.target, link.requestedAt, link.dispatch, j.buildStatus, link.attempt, r.checkedOutTestsCommitHash, r.successful,
+                CASE WHEN link.submissionId IS NOT NULL AND r.submission.id <> link.submissionId THEN TRUE ELSE FALSE END)
             FROM TestRepositoryPushBuild link
                 LEFT JOIN link.job j
                 LEFT JOIN j.result r
-            WHERE link.push.exercise.id = :exerciseId AND link.push.id IN :pushIds
+            WHERE link.push.exercise.id = :exerciseId
+                AND link.push.id IN :pushIds
                 AND (j IS NULL OR (j.exerciseId = :exerciseId AND j.repositoryType = link.target
                     AND ((link.target = SOLUTION AND link.push.exercise.solutionParticipation.id = j.participationId)
                       OR (link.target = TEMPLATE AND link.push.exercise.templateParticipation.id = j.participationId))))

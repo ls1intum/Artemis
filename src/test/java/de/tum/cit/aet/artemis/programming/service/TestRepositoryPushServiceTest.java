@@ -1,0 +1,84 @@
+package de.tum.cit.aet.artemis.programming.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.ZonedDateTime;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
+
+import de.tum.cit.aet.artemis.localci.domain.BuildJob;
+import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
+import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO.BuildDTO;
+import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
+import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushBuildRepository;
+import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushRepository;
+
+class TestRepositoryPushServiceTest {
+
+    private static final String SHA = "9".repeat(40);
+
+    @Test
+    void historyFailuresDoNotInterruptGradingOrRetryALink() {
+        var pushes = mock(TestRepositoryPushRepository.class);
+        var builds = mock(TestRepositoryPushBuildRepository.class);
+        var history = new TestRepositoryPushService(pushes, builds);
+        var push = new TestRepositoryPush(new ProgrammingExercise(), null, TestRepositoryPush.Origin.EDITOR, "main", null, SHA);
+        var job = mock(BuildJob.class);
+        var failure = new DataAccessResourceFailureException("history unavailable");
+        when(pushes.save(push)).thenThrow(failure);
+        when(pushes.getReferenceById(7L)).thenReturn(push);
+        when(builds.save(any())).thenThrow(failure);
+        doThrow(failure).when(builds).attachJob(1L, job);
+        doThrow(failure).when(builds).setDispatch(1L, Dispatch.SUBMITTED);
+        when(builds.findContext(2L, "job")).thenThrow(failure);
+
+        assertThat(history.record(push)).isNull();
+        assertThat(history.request(new TestPushBuildContext(7, 3L), RepositoryType.SOLUTION, 0)).isNull();
+        assertThatCode(() -> history.link(1L, job)).doesNotThrowAnyException();
+        assertThatCode(() -> history.dispatched(1L, Dispatch.SUBMITTED)).doesNotThrowAnyException();
+        assertThat(history.context(2L, "job")).isNull();
+        verify(builds).attachJob(1L, job);
+        verify(builds).setDispatch(1L, Dispatch.SUBMITTED);
+        verify(builds).findContext(2L, "job");
+        verify(builds).save(any());
+        verifyNoMoreInteractions(builds);
+    }
+
+    @Test
+    void conflictingSubmissionDoesNotExposeAnotherResultsCheckoutOrOutcome() {
+        var outcome = new BuildDTO(1, 2, RepositoryType.SOLUTION, ZonedDateTime.now(), Dispatch.SUBMITTED, BuildStatus.SUCCESSFUL, 0, SHA, true, true);
+        assertThat(outcome.checkedOutTestsCommitHash()).isNull();
+        assertThat(outcome.resultSuccessful()).isNull();
+        assertThat(outcome.status()).isEqualTo(BuildStatus.SUCCESSFUL);
+        assertThat(outcome.attributionConflict()).isTrue();
+    }
+
+    @Test
+    void otherCiImplementationsKeepTheirOriginalTriggerAndRestriction() {
+        var ci = mock(ContinuousIntegrationTriggerService.class, CALLS_REAL_METHODS);
+        var participation = new SolutionProgrammingExerciseParticipation();
+        var context = new TestPushBuildContext(1, 3L);
+
+        ci.triggerTestBuild(participation, SHA, context, false);
+        verify(ci).triggerBuild(participation, SHA, RepositoryType.TESTS);
+        assertThatThrownBy(() -> ci.triggerTestBuild(participation, SHA, context, true)).isInstanceOf(ContinuousIntegrationException.class);
+        verify(ci).triggerRestrictedBuild(participation, SHA, RepositoryType.TESTS);
+    }
+}

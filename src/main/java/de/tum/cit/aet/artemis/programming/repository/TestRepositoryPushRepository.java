@@ -22,8 +22,11 @@ import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO;
 public interface TestRepositoryPushRepository extends ArtemisJpaRepository<TestRepositoryPush, Long> {
 
     @Query("""
-            SELECT p.id FROM TestRepositoryPush p
-            WHERE p.exercise.id = :exerciseId AND p.newSha = :sha AND p.origin = SANDBOX
+            SELECT p.id
+            FROM TestRepositoryPush p
+            WHERE p.exercise.id = :exerciseId
+                AND p.newSha = :sha
+                AND p.origin = SANDBOX
             """)
     Optional<Long> findSandboxPush(@Param("exerciseId") long exerciseId, @Param("sha") String sha);
 
@@ -34,8 +37,9 @@ public interface TestRepositoryPushRepository extends ArtemisJpaRepository<TestR
             FROM TestRepositoryPush p
                 LEFT JOIN p.actor actor
                 LEFT JOIN TestRepositoryPush boundary ON boundary.id = :beforeId AND boundary.exercise.id = :exerciseId
-            WHERE p.exercise.id = :exerciseId AND (:beforeId IS NULL OR p.acceptedAt < boundary.acceptedAt
-                OR (p.acceptedAt = boundary.acceptedAt AND p.id < boundary.id))
+            WHERE p.exercise.id = :exerciseId
+                AND (:beforeId IS NULL OR p.acceptedAt < boundary.acceptedAt
+                    OR (p.acceptedAt = boundary.acceptedAt AND p.id < boundary.id))
             ORDER BY p.acceptedAt DESC, p.id DESC
             """)
     List<TestRepositoryPushPageDTO.EntryDTO> findHistory(@Param("exerciseId") long exerciseId, @Param("beforeId") Long beforeId, Pageable page);

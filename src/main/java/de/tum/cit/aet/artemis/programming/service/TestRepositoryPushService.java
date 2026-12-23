@@ -63,9 +63,9 @@ public class TestRepositoryPushService {
 
     /** Record the request even if LocalCI cannot resolve all commits. */
     @Nullable
-    public Long request(TestPushBuildContext context, RepositoryType target) {
+    public Long request(TestPushBuildContext context, RepositoryType target, int attempt) {
         try {
-            return builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), target, context.submissionId())).getId();
+            return builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), target, context.submissionId(), attempt)).getId();
         }
         catch (RuntimeException ex) {
             log.warn("Could not record the {} request for tests push {}", target, context.pushId(), ex);
