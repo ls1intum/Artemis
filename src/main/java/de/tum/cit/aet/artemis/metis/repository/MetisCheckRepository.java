@@ -19,6 +19,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
@@ -199,8 +200,9 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
      * configuration's window, else the due date of the exercise. The group whose window opens first is therefore generated first. The registration join covers
      * every group of the student; only the windows of the check's exercise match.
      *
-     * @param cutoff   the latest effective due date a check's participation may have
-     * @param pageable how many ids to return; the dispatcher asks for a few and claims the first one it wins
+     * @param cutoff         the latest effective due date a check's participation may have
+     * @param pausedDecision skip this choice while its preset is paused, or null to consider all choices
+     * @param pageable       how many ids to return; the dispatcher asks for a few and claims the first one it wins
      * @return the ids of the claimable checks, the earliest window first
      */
     @Query("""
@@ -211,13 +213,15 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
                 JOIN MetisExerciseConfig cfg ON cfg.exerciseId = e.id
                 LEFT JOIN TutorialGroupRegistration r ON r.student.id = p.student.id
                 LEFT JOIN MetisGroupWindow w ON w.exerciseId = e.id AND w.tutorialGroupId = r.tutorialGroup.id
+                LEFT JOIN UserAiPreference paused ON paused.userId = p.student.id AND paused.selectionDecision = :pausedDecision
             WHERE c.status = de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus.PENDING
                 AND cfg.enabled = TRUE
                 AND COALESCE(p.individualDueDate, e.dueDate) <= :cutoff
+                AND paused.userId IS NULL
             GROUP BY c.id, cfg.windowStart, e.dueDate
             ORDER BY COALESCE(MIN(w.windowStart), cfg.windowStart, e.dueDate) ASC, c.id ASC
             """)
-    List<Long> findClaimableCheckIds(@Param("cutoff") ZonedDateTime cutoff, Pageable pageable);
+    List<Long> findClaimableCheckIds(@Param("cutoff") ZonedDateTime cutoff, @Param("pausedDecision") @Nullable AiSelectionDecision pausedDecision, Pageable pageable);
 
     /**
      * The checks of some exercises that were skipped for one reason, each with its student, so that the students' current decisions can be looked up in one

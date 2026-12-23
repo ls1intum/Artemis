@@ -11,10 +11,10 @@
 import type { PlagiarismSubmissionElement } from './plagiarism-submission-element';
 
 export interface PlagiarismSubmission {
-    id?: number;
-    submissionId?: number;
+    id: number;
+    submissionId: number;
     studentLogin?: string;
     elements?: Array<PlagiarismSubmissionElement>;
-    size?: number;
+    size: number;
     score?: number;
 }

@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
 import de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramUpdateDTO;
 import de.tum.cit.aet.artemis.modeling.repository.ApollonDiagramRepository;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing ApollonDiagram.
@@ -72,6 +73,7 @@ public class ApollonDiagramResource {
      */
     @PostMapping("courses/{courseId}/apollon-diagrams")
     @EnforceAtLeastTutorInCourse
+    @ApiResponse(responseCode = "201", description = "The diagram was created.")
     public ResponseEntity<ApollonDiagramDTO> createApollonDiagram(@Valid @RequestBody ApollonDiagramUpdateDTO dto, @PathVariable Long courseId) throws URISyntaxException {
         log.debug("REST request to save ApollonDiagram for course: {}", courseId);
 

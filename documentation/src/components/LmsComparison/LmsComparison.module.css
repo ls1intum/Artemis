@@ -280,27 +280,9 @@
 
     .tableContainer {
         padding: 0 16px;
-        overflow-x: auto;
     }
 
-    .table {
-        min-width: 600px;
-    }
-
-    .featureName {
-        position: sticky;
-        left: 0;
-        z-index: 1;
-        background: var(--ifm-background-color);
-        min-width: 140px;
-        padding-right: 8px;
-    }
-
-    .featureRowEven .featureName {
-        background: var(--ifm-color-emphasis-50);
-    }
-
-    .badgeLabel {
+    .featureCell .badgeLabel {
         display: none;
     }
 
@@ -314,6 +296,40 @@
 
     .heroSubtitle {
         font-size: 14px;
+    }
+}
+
+/* Stack the feature name above the three statuses so they stay aligned with the platform selectors. */
+@media screen and (max-width: 640px) {
+    .selectorRow,
+    .featureRow {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .selectorLabel {
+        display: none;
+    }
+
+    .platformSelect {
+        width: 100%;
+        padding: 5px 2px;
+        font-size: 13px;
+    }
+
+    .featureName {
+        position: relative;
+        grid-column: 1 / -1;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .tooltipWrapper {
+        position: static;
+    }
+
+    .legend {
+        flex-wrap: wrap;
+        gap: 12px;
     }
 }
 

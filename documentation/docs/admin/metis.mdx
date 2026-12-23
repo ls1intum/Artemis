@@ -18,15 +18,13 @@ check is formative: it creates no result, no score and no grade.
 Editors and instructors switch the check on per exercise in the **Comprehension check (Metis)** section, which the
 edit form of an existing course programming exercise in individual mode shows in its advanced mode; team exercises get
 no check. They can review the generated questions before students see them, and follow the answers on a dashboard with
-a CSV export. Everything runs inside Artemis; no EduTelligence service is involved. Metis calls the model of one
-preset of the [LLM configuration](/admin/llm-configuration), the one you assign under `artemis.metis.llm-preset`, and
-no other.
+a CSV export. Artemis chooses a model for each request using the student's existing account-wide AI choice.
+The [LLM catalog](/admin/llm-configuration) supplies the presets for local and cloud processing.
 
 <Callout variant={CalloutVariant.warning}>
-    Metis sends student source code to the model of the preset you assign, and there is deliberately no default.
-    Decide whether you are permitted to send student code to the endpoint of that preset before you enable the module,
-    and set `hosting` to what the endpoint really is, because it decides whose consent suffices. Involve your data
-    protection officer if you are unsure.
+    Metis sends student code and answers to the selected endpoint. Assign a preset to the local route only
+    if all processing stays on university infrastructure. Verify where the endpoint processes data before
+    enabling Metis. Artemis cannot infer that from the preset name.
 </Callout>
 
 ## Prerequisites
@@ -42,17 +40,17 @@ no other.
 
 Metis is disabled by default. Set `artemis.metis.enabled` to `true` on every node that runs the `core` profile, either
 in the configuration the server reads at startup from its configuration directory (for example `application-prod.yml`)
-or as the environment variable `ARTEMIS_METIS_ENABLED=true`, and assign its preset as described under
+or as the environment variable `ARTEMIS_METIS_ENABLED=true`, and assign at least one preset as described under
 [Assign the LLM preset](#assign-the-llm-preset):
 
 ```yaml
 artemis:
     metis:
         enabled: true
-        llm-preset: selfhosted
+        local-llm-preset: selfhosted
 ```
 
-A node with the module enabled does not start without the preset. Build agents do not need the module, and the
+A node with the module enabled requires at least one valid chat preset. Build agents do not need the module, and the
 packaged configuration keeps it off, so set the flag only on nodes with the `core` profile.
 
 After a restart, `/management/info` lists `metis` in `activeModuleFeatures`, and the **Features** page of the
@@ -95,80 +93,60 @@ regeneration fails with an error. **Generate missing questions** still creates c
 
 ## Assign the LLM preset
 
-The endpoint, its key, the model and the options of the model are not Metis settings. They belong to the catalog under
-`artemis.llm`, which every AI feature of Artemis shares, see [LLM configuration](/admin/llm-configuration). Metis only
-names the preset it uses. Define an endpoint and a preset with `api: responses` there, and assign the preset to Metis:
+Configure your [LLM catalog](/admin/llm-configuration) first. Use a chat preset for each kind of
+processing you offer. The student's account choice determines where Artemis may send code and answers.
+
+- **On-premise** requires a model on university infrastructure. Verify that every gateway on this route
+  keeps the data there. Artemis rejects Azure and public OpenAI endpoints on this route. A local address
+  alone cannot establish where a gateway forwards requests.
+- **Cloud** covers processing on Microsoft Azure. Use a direct HTTPS endpoint with a host under
+  `.openai.azure.com`, `.services.ai.azure.com` or `.cognitiveservices.azure.com`. Other hosts, including
+  custom gateway addresses, fail startup validation. This also applies to legacy cloud assignments.
+
+In this example, `selfhosted` runs on a university server and `azure` uses Azure OpenAI.
+Use the same assignments on every node running Metis.
 
 ```yaml
 artemis:
-    llm:
-        endpoints:
-            institute:
-                base-url: https://llm.example.org/v1
-        presets:
-            selfhosted:
-                endpoint: institute
-                model: qwen3-coder:30b
-                api: responses
-                temperature: 0.2
     metis:
         enabled: true
-        llm-preset: selfhosted
-        llm:
-            hosting: LOCAL
+        local-llm-preset: selfhosted
+        cloud-llm-preset: azure
+info:
+    localLLMDeploymentEnabled: true
 ```
 
-Set both blocks on every node with the module enabled, since every node rates answers. A preset that other features
-use works as well, but Metis sends student code to it, so choose one on an endpoint that your institution allows for
-that data. Use `hosting: CLOUD` if the endpoint of the preset is a cloud service, see
-[Whose code is sent](#whose-code-is-sent). A low `temperature` such as `0.2` keeps the ratings steady; leave it out for
-a preset with a `reasoning-effort`, which takes no temperature.
+For a single location, omit the other preset. See [Whose code is sent](#whose-code-is-sent) for the effect on students.
+The environment variables are `ARTEMIS_METIS_LOCALLLMPRESET` and `ARTEMIS_METIS_CLOUDLLMPRESET`.
+The endpoint, credentials, model and model options come from the selected preset. Metis applies its own
+timeouts and retry limits below. Its isolated clients keep code and answers out of request tracing.
 
-Metis takes the endpoint, the key, the model and the model options from the preset, but not its `timeout` and
-`max-retries`: its calls use the time limits and retries of the keys below, because a call that a student waits for
-needs a shorter limit than a generation in the background. Its prompts and the answers of the model are never written
-to request tracing.
+**Upgrading a single-preset installation.** Replace `artemis.metis.llm-preset` with
+`artemis.metis.local-llm-preset` or `artemis.metis.cloud-llm-preset` and remove `artemis.metis.llm.hosting`.
+A legacy `llm-preset` still works when paired with an explicit `llm.hosting: LOCAL` or `llm.hosting: CLOUD`.
+There is no default location. Check environment variables as well as configuration files when migrating.
 
-The preset can be set as the environment variable `ARTEMIS_METIS_LLMPRESET`, and the other keys in the same way, for
-example `ARTEMIS_METIS_LLM_HOSTING`. The key of the endpoint is part of the catalog, see
-[Environment variables](/admin/llm-configuration#environment-variables).
-
-When the module is enabled and the key is missing, the server stops during startup:
-
-```text
-Invalid LLM configuration (see https://docs.artemis.tum.de/admin/llm-configuration):
-  - Missing preset assignments for active modules; add:
-      artemis.metis.llm-preset: <preset>
-```
-
-It stops in the same way when the key names a preset that the catalog does not have, or one with `api: embeddings`. On
-a valid configuration, Artemis logs the assignment at startup, and Metis logs its preset with the hosting when it first
-needs the model:
-
-```text
-LLM artemis.metis.llm-preset -> selfhosted | qwen3-coder:30b | responses | llm.example.org | timeout PT5M, retries 3, auth none, no fallback price
-Metis uses the LLM preset selfhosted (model qwen3-coder:30b, hosting LOCAL)
-```
-
-The timeout and the retries in the first line are those of the preset, which Metis does not use.
+Startup validation rejects missing assignments, unknown or embedding-only presets, a single preset assigned
+to both locations and a mixture of legacy and new settings. After restarting, check the preset names in the
+startup log against the catalog and verify the endpoint for each one.
 
 ### All configuration keys
 
-Every key but the preset has a default, so you only set what differs. Artemis reads the keys at startup, so a change
+The limits below have defaults. Artemis reads the keys at startup, so a change
 takes effect after a restart of the node. When the module is enabled, a misspelled key under `artemis.metis` in a
 configuration file, or an invalid value from any source, shuts the server down during startup, so a typo there cannot
 silently fall back to a default. That includes the keys `base-url`, `api-key`, `model` and `temperature` under
 `artemis.metis.llm`, which belong to the preset. Spring Boot does not check the names of environment variables, though:
-a misspelled variable is ignored, and its key keeps its default. After setting variables, check the lines above in the
-log and `metis` in the `activeModuleFeatures` of `/management/info`. Every number must be positive;
+a misspelled variable is ignored, and its key keeps its default. Check the preset assignments in the startup log and look for `metis`
+in `activeModuleFeatures` at `/management/info`. Every number must be positive;
 `batch-max-retries`, `delay-after-due-date-seconds`, `enable-delay-minutes` and `answer-grace-seconds` may also be
 `0`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `artemis.metis.enabled` | `false` | Loads the module, see [Enable the Metis module](#enable-the-metis-module). |
-| `artemis.metis.llm-preset` | none | The preset of `artemis.llm` whose model Metis calls, see [Assign the LLM preset](#assign-the-llm-preset). Required while the module is enabled. |
-| `artemis.metis.llm.hosting` | `LOCAL` | `LOCAL` if the endpoint of the preset runs on infrastructure of your institution, `CLOUD` for a cloud service. Decides whose consent suffices. |
+| `artemis.metis.local-llm-preset` | none | Chat preset on university infrastructure. Assign at least one of the two presets. |
+| `artemis.metis.cloud-llm-preset` | none | Azure chat preset for students who allow cloud AI. |
 | `artemis.metis.llm.batch-timeout-seconds` | `180` | Timeout of a generation call and of a background rating. |
 | `artemis.metis.llm.interactive-timeout-seconds` | `60` | Timeout of a call someone waits for: the rating of an answer and the regeneration of a question. Keep it plus `interactive-permit-wait-seconds` below the read timeout of your reverse proxy. |
 | `artemis.metis.llm.batch-max-retries` | `2` | Retries of a generation call or background rating after a network error, a timeout, a rate limit or a server error. Calls someone waits for are never retried. |
@@ -214,7 +192,7 @@ if the repository cannot be read), the earlier questions and answers about the s
 itself and the answer. When an editor or instructor regenerates a single question, one call, never retried, contains
 the exercise information above, the old question, the student's other questions and the focus file.
 
-No call contains names, logins, e-mail addresses or registration numbers. The code goes out as the student wrote it,
+Metis does not add profile names, logins, e-mail addresses or registration numbers to prompts. The code goes out as the student wrote it,
 comments included, so anything a student writes into their code, such as an author line with their name, reaches the
 endpoint. Metis does not write prompts, code, answers or ratings to the server log: the method logging of the `dev`
 profile, which prints the arguments of every other service call, leaves out the beans of Metis and logs only the type
@@ -228,33 +206,31 @@ or in a private network.
 
 ### Whose code is sent
 
-Metis sends a student's code only if the student's choice in the **Choose Your AI Experience** dialog allows the
-endpoint. It checks this when the check is created, again before it reads the student's repository for the
-questions, when the student starts and with every answer, before a question is regenerated and before a stored answer
-is rated in the background. What counts depends on `artemis.metis.llm.hosting`:
+Metis reads the same **Choose Your AI Experience** preference as Course Home, Iris and Athena.
+There is no additional Metis consent form. Students can change their choice in [account settings](/student/learning-content/iris#choosing-whether-to-use-ai).
 
-| Choice of the student | `hosting: LOCAL` | `hosting: CLOUD` |
-| --- | --- | --- |
-| **Cloud** | takes part | takes part |
-| **On-premise** | takes part | skipped |
-| **No AI** | skipped | skipped |
-| no choice yet | skipped | skipped |
+| Student's choice | Both presets | Local preset only | Cloud preset only |
+| --- | --- | --- | --- |
+| Cloud | Cloud | Local | Cloud |
+| On-premise | Local | Local | Skipped |
+| No AI or no choice yet | Skipped | Skipped | Skipped |
 
-A skipped student gets no questions and causes no LLM call. The dashboard lists their check as skipped and names the
-choice that keeps it from being generated: `AI_OPTED_OUT` for **No AI**, `AI_UNDECIDED` for no choice yet, and
-`CLOUD_AI_REQUIRED` for **On-premise** under `hosting: CLOUD`. The tab asks a student without a choice to make one, and
-tells a student who chose on-premise processing while the endpoint is a cloud service that Metis needs cloud consent. When a student later makes a choice
-that allows the endpoint, the check is queued again, at the latest when the student opens the tab.
+Artemis checks eligibility before reading a submission. It reads the student's current choice again
+after waiting for a model slot, before sending a generation, regeneration or rating request. An
+instructor who regenerates a question is billed for the call, but the student's choice still determines
+where the code goes. Changing a preference affects future calls, including background ratings.
+Before each HTTP retry, Artemis checks that the student still allows the same preset. A change that
+withdraws that permission stops the retry. A background task also checks for a paused preset after
+waiting for a slot. If the preset is paused or the student switches models before a retry on unusable
+output, Artemis defers the work without counting a provider failure. A new task uses the latest choice.
 
-Set `hosting` to what the endpoint really is. `LOCAL` is right only for an endpoint on infrastructure your institution
-runs, because that is what students who chose on-premise processing agreed to. The dialog describes the cloud option
-as GDPR-compliant processing on Azure and the on-premise option as processing only in university datacenters; choose
-the endpoint so that these statements stay true for Metis.
+Students can participate after making a compatible choice while their window is open. The dashboard
+distinguishes **No AI** (`AI_OPTED_OUT`), no choice (`AI_UNDECIDED`) and a student who chose
+**On-premise** when only cloud processing is available (`CLOUD_AI_REQUIRED`).
 
-With `hosting: LOCAL`, also set `info.localLLMDeploymentEnabled: true` (environment variable
-`INFO_LOCALLLMDEPLOYMENTENABLED=true`). Only then does the dialog offer **On-premise**. Without it, a student who wants
-on-premise processing has to accept cloud AI for every AI feature of Artemis to take part in Metis. The flag applies
-to the whole instance: the dialog offers the option for every AI feature.
+Set `info.localLLMDeploymentEnabled: true` (environment variable `INFO_LOCALLLMDEPLOYMENTENABLED=true`)
+to offer **On-premise** in the account dialog. This setting applies across Artemis. Check that the local
+presets used by other enabled features also run on university infrastructure.
 
 ### What Artemis stores
 
@@ -305,15 +281,14 @@ answers later in the background, once they are at least 85 seconds old (the perm
 the answer grace together), if their check was started within the last `horizon-days` and while the comprehension
 check of the exercise is switched on. Each background attempt sends the rating prompt once more if the output is
 unusable, and retries network errors, timeouts, rate limits and server errors up to `batch-max-retries` times. An
-unavailable endpoint pauses this background rating just like generation. If the background rating of an answer fails
+unavailable endpoint pauses background ratings and generation for its preset. Work on the other preset continues. If the background rating of an answer fails
 three times for another reason, for example because the output is unusable, with five minutes between the attempts,
 the scheduling node gives up on that answer until its next restart. The answer of a student who has withdrawn the AI
 consent stays unrated and is tried again every five minutes, so it is rated once the student consents again.
 
-If the endpoint is unavailable for three live calls in a row on a node, that node stops calling it for live ratings
-and regenerations for 60 seconds and stores the answers of that minute unrated at once, instead of letting every
-student wait for the full timeout. Permit timeouts do not count towards this, since they mean local load rather than a
-broken endpoint.
+After three consecutive unavailable responses to live requests on one preset, that node pauses live
+calls to that preset for 60 seconds. Live requests to the other preset can continue. Both presets
+share the node's concurrency limit. A permit timeout does not count as an endpoint failure.
 
 The parallelism of the LLM server is the real limit. Size `max-concurrent-calls`, summed over all nodes, to its
 parallel request slots, for Ollama `OLLAMA_NUM_PARALLEL`. Permits beyond that only queue at the server, and the
@@ -390,13 +365,12 @@ windows are open, for example with `OLLAMA_KEEP_ALIVE`.
 Instructors see the rows of the dashboard stay **Pending**, and students see that their questions are being prepared.
 The log of the scheduling node tells why:
 
-- `The Metis LLM endpoint is unavailable; generation and rating backfill pause until ...`: a generation or a
+- `Metis preset ... is unavailable, generation and rating backfill for this preset pause until ...`: a generation or a
   background rating failed because the endpoint was unreachable, overloaded, failed with a server error or did not
   answer in time. An authentication error (401, 403) and a model that the endpoint reports as not found (404) count as
-  an unavailable endpoint too, because they concern every check, not one. The circuit breaker pauses generation and
-  the background rating for 60 seconds, doubles the pause with every further failure up to 15 minutes, and closes with
-  the next generation that stores questions or the next rating that the model writes in the background
-  (`The Metis LLM endpoint answers again; the circuit breaker is closed`). An answer that the background rating stores
+  an unavailable endpoint too. The scheduling node pauses new tasks for the affected preset for 60 seconds.
+  Each further failure doubles the pause up to 15 minutes. A successful generation or background rating on
+  that same preset resets the delay (`Metis preset ... answers again, its circuit breaker is closed`). An answer that the background rating stores
   without the model, because it is empty or was rated meanwhile, an output that cannot be used and a refused request do
   not close it. Set
   `logging.level.de.tum.cit.aet.artemis.metis: DEBUG` to see why each call failed: the types of the exceptions and the
@@ -445,7 +419,7 @@ code stays skipped, because neither can change after the due date; only a change
 | `NO_AI_CONSENT` | Skipped | The student's AI choice did not allow the endpoint at generation time. The check is queued again once the student makes a choice that allows it. Instructors see one of the next three codes in its place, and `NO_AI_CONSENT` itself only for a student whose choice allows the endpoint by now, until the next poll of the scheduling node queues the check again. |
 | `AI_OPTED_OUT` | Skipped | Shown in place of `NO_AI_CONSENT`: the student chose **No AI**. Only the student can change that, in their account settings. |
 | `AI_UNDECIDED` | Skipped | Shown in place of `NO_AI_CONSENT`: the student has not chosen an AI option yet. The tab asks them for one while their window is open. |
-| `CLOUD_AI_REQUIRED` | Skipped | Shown in place of `NO_AI_CONSENT`: the student allows **On-premise** processing only, while the endpoint of the preset is a cloud service (`hosting: CLOUD`). The tab asks them for cloud consent while their window is open. |
+| `CLOUD_AI_REQUIRED` | Skipped | The student chose **On-premise** and only a cloud preset is configured. The student can review their AI choice while the window is open. |
 | `NO_SUBMISSION` | Skipped | No submission before the effective due date. |
 | `NO_OWN_CODE` | Skipped | The student changed no own code: nothing at all, or only tests, build files, documentation, blank lines or formatting. Whitespace inside string literals counts as a change, and so does whitespace that splits or joins names or operators (`a + ++b` against `a++ + b`) and the indentation of Python and Haskell files, because all three change what the code does. |
 | `WINDOW_CLOSED` | Skipped | At generation time, the student's window had ended, was empty because of an extension past its end, or left less time than the shortest time limit of a question. Changing a window of the exercise queues such checks again, and so does the student's next look at the tab once their window has time again, for instance after a move to a tutorial group with a later window. |
@@ -461,4 +435,4 @@ code stays skipped, because neither can change after the due date; only a change
 - [Answer a comprehension check](/student/exercises/comprehension-checks) shows the student experience.
 - [Artemis Intelligence](/admin/artemis-intelligence): how Metis relates to the other AI features of Artemis.
 - [Multiple Artemis instances](/admin/production-setup/multiple-artemis-instances): the scheduling node in a cluster.
-- [LLM configuration](/admin/llm-configuration): the endpoints and presets, one of which you assign to Metis.
+- [LLM configuration](/admin/llm-configuration): how to configure the endpoints and presets for Metis.

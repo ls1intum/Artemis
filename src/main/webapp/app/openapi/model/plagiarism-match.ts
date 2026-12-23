@@ -10,7 +10,7 @@
 
 
 export interface PlagiarismMatch {
-    startA?: number;
-    startB?: number;
-    length?: number;
+    startA: number;
+    startB: number;
+    length: number;
 }

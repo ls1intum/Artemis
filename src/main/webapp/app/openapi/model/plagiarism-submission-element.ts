@@ -10,11 +10,11 @@
 
 
 export interface PlagiarismSubmissionElement {
-    id?: number;
-    column?: number;
-    line?: number;
+    id: number;
+    column: number;
+    line: number;
     file?: string;
-    length?: number;
+    length: number;
     endLine?: number;
     endColumn?: number;
 }

@@ -13,10 +13,10 @@ import type { PlagiarismSubmission } from './plagiarism-submission';
 import type { PlagiarismStatus } from './plagiarism-status';
 
 export interface PlagiarismComparison {
-    id?: number;
+    id: number;
     submissionA?: PlagiarismSubmission;
     submissionB?: PlagiarismSubmission;
     matches?: Array<PlagiarismMatch>;
-    similarity?: number;
+    similarity: number;
     status?: PlagiarismStatus;
 }
