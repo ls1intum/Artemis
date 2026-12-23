@@ -456,12 +456,17 @@ public class ResultService {
      * @param participation the results belong to.
      * @param results       collection of results of this participation
      * @param user          the user for which the information should be filtered if it is an empty optional, the currently logged-in user is used
+     * @return whether the viewer may see staff content on the exercise
      */
-    public void filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
+    public boolean filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
         results.forEach(Result::filterSensitiveInformation);
-        if (!authCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise(), user.orElse(null)) || isOwnExamTestRun(participation, user.orElse(null))) {
+        var exercise = participation.getExercise();
+        boolean teachesExercise = user.map(viewer -> authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer))
+                .orElseGet(() -> authCheckService.isAtLeastTeachingAssistantInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId()));
+        if (!results.isEmpty() && (!teachesExercise || isOwnExamTestRun(participation, user.orElse(null)))) {
             filterInformation(participation, results);
         }
+        return teachesExercise;
     }
 
     /**
@@ -480,10 +485,11 @@ public class ResultService {
      *
      * @param participation the results belong to
      * @param results       the results to complete and filter, in place
+     * @return whether the viewer may see staff content on the exercise, so the response mapper can reuse the same decision
      */
-    public void attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
+    public boolean attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
         programmingFeedbackSynthesizerService.attachSynthesizedFeedback(results);
-        filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
+        return filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
     }
 
     private void filterInformation(Participation participation, Collection<Result> results) {
