@@ -11,11 +11,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
-import de.tum.cit.aet.artemis.communication.test_repository.FaqTestRepository;
-import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.AnswerPostSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.PostSearchableEntityDTO;
+import de.tum.cit.aet.artemis.globalsearch.repository.SearchMetadataRepository;
 import de.tum.cit.aet.artemis.globalsearch.repository.SearchableEntityPostRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityChunker;
 
@@ -28,16 +27,16 @@ import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityChu
  */
 class SearchableEntityResolverTest {
 
-    private final CourseRepository courseRepository = mock(CourseRepository.class);
+    private final SearchMetadataRepository metadataRepository = mock(SearchMetadataRepository.class);
 
     private final SearchableEntityPostRepository searchableEntityPostRepository = mock(SearchableEntityPostRepository.class);
 
-    private final SearchableEntityResolver resolver = new SearchableEntityResolver(courseRepository, mock(FaqTestRepository.class), searchableEntityPostRepository,
-            mock(ChannelRepository.class), mock(ExerciseSearchableEntityLoadService.class), Optional.empty(), Optional.empty(), Optional.empty());
+    private final SearchableEntityResolver resolver = new SearchableEntityResolver(metadataRepository, searchableEntityPostRepository, mock(ChannelRepository.class),
+            mock(ExerciseSearchableEntityLoadService.class), Optional.empty(), Optional.empty(), Optional.empty());
 
     @Test
     void testAMissingEntityResolvesToEmpty() {
-        when(courseRepository.findById(42L)).thenReturn(Optional.empty());
+        when(metadataRepository.findCourseForIndex(42L)).thenReturn(Optional.empty());
 
         assertThat(resolver.resolve(SearchableEntitySchema.TypeValues.COURSE, 42L)).isEmpty();
     }
@@ -57,7 +56,7 @@ class SearchableEntityResolverTest {
                 .containsEntry(SearchableEntitySchema.Properties.CHUNK_HASHES,
                         SearchableEntityChunker.chunk(dto.toPropertyMap()).stream().map(SearchableEntityChunker::hash).toList())
                 .containsEntry(SearchableEntitySchema.Properties.CHUNKER_VERSION, SearchableEntityChunker.CHUNKER_VERSION));
-        verifyNoMoreInteractions(courseRepository);
+        verifyNoMoreInteractions(metadataRepository);
     }
 
     @Test
@@ -81,7 +80,7 @@ class SearchableEntityResolverTest {
                         .containsEntry(SearchableEntitySchema.Properties.CHUNK_HASHES,
                                 SearchableEntityChunker.chunk(dto.toPropertyMap()).stream().map(SearchableEntityChunker::hash).toList())
                         .containsEntry(SearchableEntitySchema.Properties.CHUNKER_VERSION, SearchableEntityChunker.CHUNKER_VERSION));
-        verifyNoMoreInteractions(courseRepository);
+        verifyNoMoreInteractions(metadataRepository);
     }
 
     @Test
