@@ -3,8 +3,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { EditCompetencyComponent } from 'app/atlas/manage/edit/edit-competency.component';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
@@ -156,5 +156,26 @@ describe('EditCompetencyComponent', () => {
 
         expect(updatedSpy).toHaveBeenCalledWith(expect.objectContaining(changedUnit), 1);
         expect(navigateSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should stay on the page and keep the input after a failed update', () => {
+        const router = TestBed.inject(Router);
+        const competencyService = TestBed.inject(CompetencyService);
+        const stored: Competency = { id: 1, title: 'Stored title' };
+        vi.spyOn(competencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: stored })));
+        vi.spyOn(competencyService, 'getCourseProgress').mockReturnValue(of(new HttpResponse<CourseCompetencyProgress>()));
+        vi.spyOn(competencyService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        const navigateSpy = vi.spyOn(router, 'navigate');
+        editCompetencyComponentFixture.detectChanges();
+        const form = () => editCompetencyComponentFixture.debugElement.query(By.directive(CompetencyFormComponent))?.componentInstance;
+        const formBeforeSaving = form();
+
+        formBeforeSaving.formSubmitted.emit({ title: 'New title' });
+        editCompetencyComponentFixture.detectChanges();
+
+        expect(navigateSpy).not.toHaveBeenCalled();
+        // The same form, so whatever the user typed is still in it.
+        expect(form()).toBe(formBeforeSaving);
+        expect(editCompetencyComponent.isSaving()).toBe(false);
     });
 });

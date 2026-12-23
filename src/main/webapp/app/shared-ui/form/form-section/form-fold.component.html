@@ -1,0 +1,12 @@
+<tumaet-ui-accordion>
+    <tumaet-ui-accordion-panel class="form-fold" [headingLevel]="4" [(expanded)]="expanded">
+        <span tumAetUiAccordionHeader class="form-fold-header">
+            <span class="form-fold-title" [jhiTranslate]="titleKey()"></span>
+            @if (summary(); as summary) {
+                <span class="form-fold-summary" [class]="invalid() ? 'text-state-danger' : 'text-muted-color'">{{ summary }}</span>
+            }
+        </span>
+        <!-- The kit keeps the content of a closed panel in the page, so its fields stay part of the form and are validated. -->
+        <ng-content />
+    </tumaet-ui-accordion-panel>
+</tumaet-ui-accordion>

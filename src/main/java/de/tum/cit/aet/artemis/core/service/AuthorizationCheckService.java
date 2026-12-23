@@ -26,7 +26,9 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.UserCourseRoleRepository;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
@@ -996,6 +998,26 @@ public class AuthorizationCheckService {
         if (!isAtLeastRoleInCourse(role, courseId)) {
             throw new AccessForbiddenException("Course", courseId);
         }
+    }
+
+    /**
+     * Check membership and resolve the current viewer in a single read. Administrator access still requires elevation.
+     *
+     * @param courseId course the viewer wants to access
+     * @param minimum  lowest role allowed to view the resource
+     * @return the authorized viewer's id and login
+     */
+    public UserWithIdAndLoginDTO getCurrentUserWithCourseAccessElseThrow(long courseId, CourseRole minimum) {
+        var viewer = userRepository.findCourseAccessByLogin(userRepository.getCurrentUserLogin(), courseId, CourseRole.valuesAtLeast(minimum))
+                .orElseThrow(() -> new EntityNotFoundException("User"));
+        if (!viewer.hasRequiredRole() && !isCurrentUserAdminAccessEnabled()) {
+            // Only a denied staff-only read needs to distinguish an enrolled student from a course outsider.
+            if (minimum != CourseRole.STUDENT && userRepository.isAtLeastStudentInCourse(viewer.login(), courseId)) {
+                throw new AccessForbiddenException();
+            }
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        return new UserWithIdAndLoginDTO(viewer.id(), viewer.login());
     }
 
     /**

@@ -139,11 +139,15 @@ public class AnswerMessageService extends PostingService {
         newAnswerMessage.setResolvesPost(false);
         // Capture the same eligible audience before persisting. The new reply only adds its own author to the
         // replier query, and that author is excluded from both unread counters and notifications.
-        var usersInvolved = conversationMessageRepository.findUsersWhoRepliedInMessage(post.getId());
-        usersInvolved.add(post.getAuthor());
+        var usersInvolved = conversationMessageRepository.findUserIdsWhoRepliedInMessage(post.getId());
+        usersInvolved.add(post.getAuthor().getId());
 
         boolean visibleToStudents = !(conversation instanceof Channel channel) || channel.isVisibleToStudents();
-        var notificationRecipientsList = getNotificationRecipients(conversation).filter(recipient -> visibleToStudents || recipient.isAtLeastTutorInCourse()).toList();
+        // Only group chats support @all. In course-wide channels explicit mentions are resolved separately.
+        var candidates = conversation instanceof Channel channel && channel.getIsCourseWide()
+                ? userRepository.findThreadNotificationRecipients(conversationId, courseId, usersInvolved).stream()
+                : getNotificationRecipients(conversation);
+        var notificationRecipientsList = candidates.filter(recipient -> visibleToStudents || recipient.isAtLeastTutorInCourse()).toList();
         var unreadRecipients = replyRecipients(usersInvolved, notificationRecipientsList, author.getId());
         AnswerPost savedAnswerMessage = answerPostRepository.saveWithUnreadMessages(newAnswerMessage, unreadRecipients.stream().map(User::getId).collect(Collectors.toSet()));
         savedAnswerMessage.getPost().setConversation(conversation);
@@ -162,11 +166,10 @@ public class AnswerMessageService extends PostingService {
 
         // We only send notifications to users that are part of the conversation, did not mute or hide it and if they were not mentioned (since they get a separate notification
         // for that)
-        var filteredUsersInvolved = usersInvolved.stream()
-                .filter(user -> notificationRecipientsList.stream()
-                        .anyMatch(recipient -> recipient.userId() == user.getId() && recipient.userId() != newAnswerMessage.getAuthor().getId() && !recipient.isConversationHidden()
-                                && !recipient.isConversationMuted() && mentionedUserRecipients.stream().noneMatch((mentionedUser) -> recipient.userId() == mentionedUser.getId())))
-                .collect(Collectors.toCollection(ArrayList::new));
+        var mentionedIds = mentionedUserRecipients.stream().map(User::getId).collect(Collectors.toSet());
+        var filteredUsersInvolved = notificationRecipientsList.stream().filter(ConversationNotificationRecipientSummary::shouldNotifyRecipient)
+                .filter(recipient -> usersInvolved.contains(recipient.userId()) && recipient.userId() != author.getId() && !mentionedIds.contains(recipient.userId()))
+                .map(ConversationNotificationRecipientSummary::toUser).collect(Collectors.toCollection(ArrayList::new));
 
         this.courseNotificationService.sendCourseNotification(newAnswerNotification, filteredUsersInvolved);
 
@@ -207,9 +210,8 @@ public class AnswerMessageService extends PostingService {
      * @param replyAuthorId             the author of the new reply
      * @return recipients whose unread counters should be raised
      */
-    private static Set<User> replyRecipients(Set<User> usersInvolved, List<ConversationNotificationRecipientSummary> notificationRecipientList, Long replyAuthorId) {
-        var involvedUserIds = usersInvolved.stream().map(User::getId).collect(Collectors.toSet());
-        return notificationRecipientList.stream().filter(recipient -> involvedUserIds.contains(recipient.userId()) && recipient.userId() != replyAuthorId)
+    private static Set<User> replyRecipients(Set<Long> usersInvolved, List<ConversationNotificationRecipientSummary> notificationRecipientList, Long replyAuthorId) {
+        return notificationRecipientList.stream().filter(recipient -> usersInvolved.contains(recipient.userId()) && recipient.userId() != replyAuthorId)
                 .filter(recipient -> !recipient.isConversationMuted()).map(ConversationNotificationRecipientSummary::toUser).collect(Collectors.toSet());
     }
 

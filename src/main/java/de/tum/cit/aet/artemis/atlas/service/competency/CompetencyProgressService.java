@@ -201,14 +201,7 @@ public class CompetencyProgressService {
     }
 
     private void refreshExistingProgress(Map<Long, Set<Long>> targets) {
-        // Users with existing progress need a refresh even after losing their last eligible result.
-        Map<Long, Set<Long>> allUsers = new HashMap<>();
-        targets.forEach((competencyId, extra) -> {
-            Set<Long> ids = new HashSet<>(competencyProgressRepository.findUserIdsByCompetencyId(competencyId));
-            ids.addAll(extra);
-            allUsers.put(competencyId, ids);
-        });
-        refreshCompetencies(allUsers, null);
+        refreshCompetencies(targets, null, true);
     }
 
     /**
@@ -228,25 +221,35 @@ public class CompetencyProgressService {
             return;
         }
         var ids = users.stream().map(User::getId).collect(Collectors.toSet());
-        refreshCompetencies(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> ids)), excludedResultId);
+        refreshCompetencies(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> ids)), excludedResultId, false);
     }
 
-    private void refreshCompetencies(Map<Long, Set<Long>> targets, @Nullable Long excludedResultId) {
+    private void refreshCompetencies(Map<Long, Set<Long>> targets, @Nullable Long excludedResultId, boolean includeExisting) {
         Map<Long, Set<Long>> paths = new HashMap<>();
         targets.forEach((competencyId, userIds) -> {
-            if (userIds.isEmpty()) {
+            // Link changes also affect students who have lost their last eligible result.
+            Set<Long> existing = includeExisting ? competencyProgressRepository.findUserIdsWithProgressByCompetencyId(competencyId) : Set.of();
+            if (userIds.isEmpty() && existing.isEmpty()) {
                 return;
             }
             // The async trigger can outlive the competency. Only its course id is needed for path propagation.
             courseCompetencyRepository.findCourseIdById(competencyId).ifPresent(courseId -> {
-                List<Long> users = userIds.stream().sorted().toList();
+                Set<Long> targetsForCompetency = new HashSet<>(existing);
+                targetsForCompetency.addAll(userIds);
+                List<Long> users = targetsForCompetency.stream().sorted().toList();
                 var affected = paths.computeIfAbsent(courseId, ignored -> new HashSet<>());
                 for (int i = 0; i < users.size(); i += REFRESH_BATCH_SIZE) {
-                    var batch = Set.copyOf(users.subList(i, Math.min(i + REFRESH_BATCH_SIZE, users.size())));
-                    refreshBatch(competencyId, batch, readProgress(competencyId, batch), affected, excludedResultId);
+                    var batch = new HashSet<>(users.subList(i, Math.min(i + REFRESH_BATCH_SIZE, users.size())));
+                    var previous = readProgress(competencyId, batch);
+                    // Do not recreate a row deleted between the ID lookup and this batch's snapshot.
+                    batch.removeIf(id -> existing.contains(id) && !previous.containsKey(id));
+                    if (!batch.isEmpty()) {
+                        refreshBatch(competencyId, batch, previous, affected, excludedResultId);
+                    }
                 }
             });
         });
+        paths.values().removeIf(Set::isEmpty);
         paths.forEach(learningPathService::updateLearningPathProgress);
     }
 
@@ -268,10 +271,7 @@ public class CompetencyProgressService {
             CompetencyProgress progress;
             // Only repeated reads may reuse recent progress. Never discard a committed result, deletion or link change.
             if (row != null && row.modified() != null && row.modified().isAfter(cutoff)) {
-                progress = new CompetencyProgress();
-                progress.setProgress(row.progress());
-                progress.setConfidence(row.confidence());
-                progress.setConfidenceReason(row.confidenceReason());
+                progress = fromSnapshot(row);
             }
             else {
                 var affected = paths.computeIfAbsent(competency.getCourse().getId(), ignored -> new HashSet<>());
@@ -281,6 +281,7 @@ public class CompetencyProgressService {
             progress.setCompetency(competency);
             results.put(competency.getId(), progress);
         }
+        paths.values().removeIf(Set::isEmpty);
         paths.forEach(learningPathService::updateLearningPathProgress);
         return results;
     }
@@ -311,10 +312,22 @@ public class CompetencyProgressService {
                 var retry = calculateBatch(competencyId, latest.keySet(), excludedResultId);
                 var superseded = competencyProgressRepository.saveProgressBatch(competencyId, latest, retry);
                 calculated.putAll(retry);
+                if (!superseded.isEmpty()) {
+                    // After the bounded retry, return the winning values to the caller without writing again.
+                    readProgress(competencyId, superseded).forEach((id, row) -> calculated.put(id, fromSnapshot(row)));
+                }
                 retry.keySet().stream().filter(id -> !superseded.contains(id)).forEach(affected::add);
             }
         }
         return calculated;
+    }
+
+    private static CompetencyProgress fromSnapshot(MasteryProgressDTO row) {
+        var progress = new CompetencyProgress();
+        progress.setProgress(row.progress());
+        progress.setConfidence(row.confidence());
+        progress.setConfidenceReason(row.confidenceReason());
+        return progress;
     }
 
     private Set<Long> writeBatch(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
@@ -625,7 +638,18 @@ public class CompetencyProgressService {
      * @return The mastery level
      */
     public static double getMastery(@NonNull CompetencyProgress competencyProgress) {
-        return Math.clamp(competencyProgress.getProgress() * competencyProgress.getConfidence(), 0, 100);
+        return calculateMastery(competencyProgress.getProgress(), competencyProgress.getConfidence());
+    }
+
+    /**
+     * Computes mastery from the values stored on a progress row or selected by a projection.
+     *
+     * @param progress   progress percentage, absent when there is no progress row
+     * @param confidence confidence multiplier for the progress
+     * @return mastery between zero and 100, or zero when progress is missing
+     */
+    public static double calculateMastery(@Nullable Double progress, @Nullable Double confidence) {
+        return progress == null || confidence == null ? 0.0 : Math.clamp(progress * confidence, 0, 100);
     }
 
     /**
@@ -635,8 +659,23 @@ public class CompetencyProgressService {
      * @return The progress to the mastery between 0 and 1
      */
     public static double getMasteryProgress(@NonNull CompetencyProgress competencyProgress) {
-        final double mastery = getMastery(competencyProgress);
-        return Math.clamp(mastery / competencyProgress.getCompetency().getMasteryThreshold(), 0, 1);
+        return calculateMasteryProgress(competencyProgress.getProgress(), competencyProgress.getConfidence(), competencyProgress.getCompetency().getMasteryThreshold());
+    }
+
+    /**
+     * Scales capped mastery to the competency threshold for both graph nodes and recommendations.
+     *
+     * @param progress         progress percentage, absent when there is no progress row
+     * @param confidence       confidence multiplier for the progress
+     * @param masteryThreshold mastery required to complete the competency
+     * @return fraction of the threshold reached, or zero when progress is missing
+     */
+    public static double calculateMasteryProgress(@Nullable Double progress, @Nullable Double confidence, int masteryThreshold) {
+        // An unstarted competency contributes zero even if its threshold has not been configured yet.
+        if (progress == null) {
+            return 0.0;
+        }
+        return Math.clamp(calculateMastery(progress, confidence) / masteryThreshold, 0, 1);
     }
 
     /**

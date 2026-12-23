@@ -17,6 +17,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyContributionDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
@@ -419,12 +421,35 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     boolean existsByCourseId(long courseId);
 
     @Query("""
-            SELECT c
+            SELECT c.id, c.title, c.softDueDate, c.masteryThreshold, cp.progress, cp.confidence
             FROM CourseCompetency c
-                LEFT JOIN FETCH c.exerciseLinks el
-            WHERE el.exercise.id = :exerciseId
+                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+            WHERE c.course.id = :courseId
             """)
-    List<CourseCompetency> findAllByExerciseIdWithExerciseLinks(@Param("exerciseId") long exerciseId);
+    Set<CompetencyGraphNodeDTO> findStudentGraphNodes(@Param("courseId") long courseId, @Param("userId") long userId);
+
+    // Keep the filters on the join so competencies without qualifying progress remain in the graph.
+    @Query("""
+            SELECT c.id, c.title, c.softDueDate, GREATEST(0.0, LEAST(1.0, COALESCE(AVG(cp.progress * cp.confidence / c.masteryThreshold), 0.0)))
+            FROM CourseCompetency c
+                LEFT JOIN c.userProgress cp ON cp.progress > 0 AND cp.user.id IN (
+                    SELECT r.user.id
+                    FROM UserCourseRole r
+                    WHERE r.course.id = :courseId AND r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                )
+            WHERE c.course.id = :courseId
+            GROUP BY c.id, c.title, c.softDueDate
+            """)
+    Set<CompetencyGraphNodeDTO> findInstructorGraphNodes(@Param("courseId") long courseId);
+
+    @Query("""
+            SELECT c.id, c.title, link.weight, cp.progress, cp.confidence
+            FROM CompetencyExerciseLink link
+                JOIN link.competency c
+                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+            WHERE link.exercise.id = :exerciseId
+            """)
+    List<CompetencyContributionDTO> findExerciseContributions(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
 
     @Query("""
             SELECT c
@@ -435,10 +460,11 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     List<CourseCompetency> findAllByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT c
-            FROM CourseCompetency c
-                LEFT JOIN FETCH c.lectureUnitLinks lul
-            WHERE lul.lectureUnit.id = :lectureUnitId
+            SELECT c.id, c.title, link.weight, cp.progress, cp.confidence
+            FROM CompetencyLectureUnitLink link
+                JOIN link.competency c
+                LEFT JOIN c.userProgress cp ON cp.user.id = :userId
+            WHERE link.lectureUnit.id = :lectureUnitId
             """)
-    List<CourseCompetency> findAllByLectureUnitIdWithLectureUnitLinks(@Param("lectureUnitId") long lectureUnitId);
+    List<CompetencyContributionDTO> findLectureUnitContributions(@Param("lectureUnitId") long lectureUnitId, @Param("userId") long userId);
 }

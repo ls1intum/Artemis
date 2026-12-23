@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 157 features, 1245 REST endpoints in 32 modules, and 82 interaction overrides.
+Currently 20 product areas, 157 features, 1247 REST endpoints in 32 modules, and 82 interaction overrides.
 
 ## Courses
 
@@ -181,7 +181,7 @@ Currently 20 product areas, 157 features, 1245 REST endpoints in 32 modules, and
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | exercise | `ExerciseResource` | 0 | 4 | 1 | 0 |
-| exercise | `ProblemStatementRenderingResource` | 0 | 1 | 0 | 0 |
+| exercise | `ProblemStatementRenderingResource` | 1 | 2 | 0 | 0 |
 | programming | `PlantUmlResource` | 0 | 0 | 2 | 0 |
 
 ### Start and practice
@@ -412,7 +412,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 
 ### Live quiz
 
-`QUIZ_LIVE`: Taking part in a synchronized, batched or individual quiz.
+`QUIZ_LIVE`: Taking part in a quiz that students join all at once, in batches or individually.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|

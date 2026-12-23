@@ -33,16 +33,15 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
         }
     };
 
-    test('Shows the settings of a build container only once the build plan needs them', async ({ login, page }) => {
+    test('Shows the settings of a build container only once the build plan needs them', async ({ login, page, exerciseForm }) => {
         // saving triggers the template and solution builds of both containers, on top of the setup's builds
         test.setTimeout(600000);
         await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}/edit`);
         await dismissPasskeyReminderIfPresent(page);
         const warning = page.getByTestId('active-exercise-build-warning');
-        const switchMode = page.getByTestId('switch-edit-mode-button');
-        await expect(switchMode).toBeVisible();
+        await expect(exerciseForm.modeSwitch).toBeVisible();
         await expect(warning).toHaveCount(0);
-        await switchMode.click();
+        await exerciseForm.switchMode('Advanced');
         await expect(page.getByTestId('build-time-window')).toBeVisible();
         await expect(warning).toHaveCount(0);
 

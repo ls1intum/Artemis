@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ChangeDetectorRef, Signal, signal } from '@angular/core';
+import { Signal, signal } from '@angular/core';
 import { ActivatedRoute, UrlSegment } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { NgModel } from '@angular/forms';
@@ -9,6 +9,7 @@ import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/upda
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -22,7 +23,9 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
-import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { Course } from 'app/course/shared/entities/course.model';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { MAX_PENALTY_PATTERN } from 'app/foundation/constants/input.constants';
 
 /**
@@ -68,10 +71,12 @@ describe('ProgrammingExerciseGradingComponent', () => {
             includeExerciseInCourseScoreCalculation: true,
             points: true,
             bonusPoints: true,
+            maxStaticCodeAnalysisPenalty: true,
             submissionPolicy: true,
             timeline: true,
             assessmentInstructions: true,
             presentationScore: true,
+            plagiarismControl: true,
         } as Record<ProgrammingExerciseInputField, boolean>;
         fixture.componentRef.setInput('isEditFieldDisplayedRecord', editFieldRecord);
 
@@ -83,6 +88,8 @@ describe('ProgrammingExerciseGradingComponent', () => {
         exercise.staticCodeAnalysisEnabled = true;
 
         fixture.componentRef.setInput('programmingExercise', exercise);
+        fixture.componentRef.setInput('staticCodeAnalysisEnabled', true);
+        fixture.componentRef.setInput('assessmentType', AssessmentType.AUTOMATIC);
     });
 
     afterEach(() => {
@@ -92,96 +99,6 @@ describe('ProgrammingExerciseGradingComponent', () => {
     it('should initialize', () => {
         fixture.detectChanges();
         expect(comp).not.toBeNull();
-    });
-
-    it('should render the group date notice first in the controls next to the timeline', () => {
-        fixture.componentRef.setInput('exercisePartOfExerciseGroup', true);
-        const editGroupDatesSpy = vi.spyOn(comp.editGroupDates, 'emit');
-        fixture.detectChanges();
-
-        const timelineControls = fixture.debugElement.query(By.css('jhi-programming-exercise-timeline [data-testid="assessment-layout"]'));
-        const notice = timelineControls.query(By.directive(ExerciseGroupDateNoticeComponent));
-
-        expect(timelineControls.nativeElement.firstElementChild).toBe(notice.nativeElement);
-
-        (notice.componentInstance as ExerciseGroupDateNoticeComponent).editGroupDates.emit();
-
-        expect(editGroupDatesSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should create a grading summary', () => {
-        fixture.detectChanges();
-
-        const result = comp.getGradingSummary();
-        expect(result).not.toBe('');
-    });
-
-    it('should create a grading summary for a bonus exercise with semiautomatic assessment', () => {
-        exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_AS_BONUS;
-        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
-        exercise.bonusPoints = undefined;
-
-        fixture.detectChanges(false);
-
-        const result = comp.getGradingSummary();
-        expect(result).not.toBe('');
-    });
-
-    it('should create a grading summary with exceeding penalty', () => {
-        exercise.submissionPolicy = {
-            type: SubmissionPolicyType.SUBMISSION_PENALTY,
-            exceedingPenalty: 10,
-            submissionLimit: 5,
-        };
-        exercise.maxStaticCodeAnalysisPenalty = 5;
-
-        fixture.detectChanges();
-
-        const result = comp.getGradingSummary();
-        expect(result).not.toBe('');
-    });
-
-    it('should create a grading summary with locked repositories and disabled code analysis', () => {
-        exercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 5 };
-        exercise.staticCodeAnalysisEnabled = false;
-
-        fixture.detectChanges();
-
-        const result = comp.getGradingSummary();
-        expect(result).not.toBe('');
-    });
-
-    it('should not create a grading summary when there are no points', () => {
-        exercise.maxPoints = undefined;
-
-        fixture.detectChanges();
-
-        const result = comp.getGradingSummary();
-        expect(result).toBe('');
-    });
-
-    it('should return replacement for grading summary key', () => {
-        fixture.detectChanges();
-
-        const replacements = {
-            exerciseType: 'replacedType',
-        };
-
-        const replacedString = comp.replacePlaceholder('"exerciseType"', 'exerciseType', replacements);
-
-        expect(replacedString).toBe('replacedType');
-    });
-
-    it('should not return replacement for unknown grading summary key', () => {
-        fixture.detectChanges();
-
-        const replacements = {
-            exerciseType: 'replacedType',
-        };
-
-        const replacedString = comp.replacePlaceholder('"exerciseType2"', 'exerciseType2', replacements);
-
-        expect(replacedString).toBe('"exerciseType2"');
     });
 
     it('should update form section calculation', () => {
@@ -195,11 +112,6 @@ describe('ProgrammingExerciseGradingComponent', () => {
         policyFormChanges.next(false);
 
         expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-
-        comp.onTimelineStatusChange({ valid: false, empty: true, invalidItems: [] });
-
-        expect(calculateFormStatusSpy).toHaveBeenCalledTimes(2);
-        expect(comp.timelineStatus()).toEqual({ valid: false, empty: true, invalidItems: [] });
     });
 
     it('should follow the form of the submission policy component that is only built after the component itself exists', () => {
@@ -337,10 +249,13 @@ describe('ProgrammingExerciseGradingComponent', () => {
                 Object.assign({}, programmingExerciseCreationConfigMock, { maxPenaltyPattern: MAX_PENALTY_PATTERN }),
             );
             exercise.staticCodeAnalysisEnabled = false;
+            fixture.componentRef.setInput('staticCodeAnalysisEnabled', false);
             fixture.detectChanges();
             expect(maxPenaltyInput()).toBeNull();
 
-            fixture.componentRef.setInput('programmingExercise', Object.assign(new ProgrammingExercise(undefined, undefined), exercise, { staticCodeAnalysisEnabled: true }));
+            // The Build section changes the exercise in place, and the form passes the new value on.
+            exercise.staticCodeAnalysisEnabled = true;
+            fixture.componentRef.setInput('staticCodeAnalysisEnabled', true);
             fixture.detectChanges();
             await fixture.whenStable();
             expect(maxPenaltyInput()).not.toBeNull();
@@ -369,7 +284,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(comp.formValid).toBe(false);
 
             editedExercise.staticCodeAnalysisEnabled = false;
-            fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+            fixture.componentRef.setInput('staticCodeAnalysisEnabled', false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -521,7 +436,6 @@ describe('ProgrammingExerciseGradingComponent', () => {
 
         vi.spyOn(internals(comp), 'maxScoreField').mockReturnValue({ valid: false } as NgModel);
         vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue({ invalid: false } as SubmissionPolicyUpdateComponent);
-        comp.timelineStatus.set({ valid: true, empty: false, invalidItems: [] });
 
         comp.calculateFormStatus();
 
@@ -537,7 +451,6 @@ describe('ProgrammingExerciseGradingComponent', () => {
 
         vi.spyOn(internals(comp), 'maxScoreField').mockReturnValue({ valid: false } as NgModel);
         vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue({ invalid: false } as SubmissionPolicyUpdateComponent);
-        comp.timelineStatus.set({ valid: true, empty: false, invalidItems: [] });
 
         comp.calculateFormStatus();
 
@@ -598,6 +511,105 @@ describe('ProgrammingExerciseGradingComponent', () => {
         expect(programmingExercise.maxPoints).toBe(1);
     });
 
+    describe('folds', () => {
+        const fold = (name: string) => fixture.debugElement.query(By.css(`[data-testid="${name}-fold"]`));
+        const foldComponent = (name: string) => fold(name).componentInstance as FormFoldComponent;
+        const render = async () => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+        };
+
+        it('sums up the rarely used settings', async () => {
+            exercise.course = { presentationScore: 2 } as Course;
+            fixture.componentRef.setInput('plagiarismEnabled', true);
+            fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
+            await render();
+            const summaries = () => ['submission-policy', 'assessment-instructions', 'plagiarism', 'presentation'].map((name) => foldComponent(name).summary());
+            const text = (key: string) => `artemisApp.exercise.form.folds.${key}`;
+            expect(summaries()).toEqual(['artemisApp.programmingExercise.submissionPolicy.none.optionLabel', text('none'), text('off'), text('off')]);
+
+            comp.submissionPolicyUpdateComponent()!.onSubmissionPolicyTypeChanged(SubmissionPolicyType.LOCK_REPOSITORY);
+            exercise.gradingInstructions = 'Check the names';
+            fixture.nativeElement.querySelector('#continuous_plagiarism_control_enabled').click();
+            fixture.nativeElement.querySelector('#field_presentationScoreEnabled').click();
+            await render();
+            expect(summaries()).toEqual(['artemisApp.programmingExercise.submissionPolicy.lockRepository.optionLabel', text('text'), text('on'), text('on')]);
+        });
+
+        it('sums up the assessment instructions with the number of criteria', async () => {
+            exercise.gradingInstructions = 'Check the names';
+            exercise.gradingCriteria = [{ id: 1 }, { id: 2 }, { id: 3 }] as GradingCriterion[];
+            fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
+            const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            await render();
+            expect(foldComponent('assessment-instructions').summary()).toBe('artemisApp.exercise.form.folds.criteria');
+            expect(translate).toHaveBeenCalledWith('artemisApp.exercise.form.folds.criteria', { count: 3 });
+        });
+
+        it('opens only for a setting that has to be corrected', async () => {
+            await render();
+            expect(foldComponent('submission-policy').invalid()).toBe(false);
+            expect(foldComponent('plagiarism').invalid()).toBe(false);
+
+            comp.submissionPolicyUpdateComponent()!.onSubmissionPolicyTypeChanged(SubmissionPolicyType.LOCK_REPOSITORY);
+            comp.plagiarismComponent()!.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 110 });
+            await render();
+            expect(foldComponent('submission-policy').invalid()).toBe(true);
+            expect(foldComponent('plagiarism').invalid()).toBe(true);
+        });
+
+        it('marks rejected assessment instructions until their text is accepted, also without another attempt to save', async () => {
+            const accepted = signal(true);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'isTextAccepted').mockImplementation(accepted);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'prepareForSave').mockImplementation(accepted);
+            fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
+            await render();
+            // A text that is rejected while the user types is not marked before an attempt to save.
+            accepted.set(false);
+            await render();
+            expect(foldComponent('assessment-instructions').invalid()).toBe(false);
+
+            const scrollIntoView = vi.fn();
+            fixture.nativeElement.querySelector('#gradingInstructions').scrollIntoView = scrollIntoView;
+            expect(comp.prepareForSave()).toBe(false);
+            await render();
+            await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce());
+            expect(foldComponent('assessment-instructions').invalid()).toBe(true);
+            expect(comp.gradingInstructionsInvalid()).toBe(true);
+
+            accepted.set(true);
+            await render();
+            expect(foldComponent('assessment-instructions').invalid()).toBe(false);
+            expect(comp.prepareForSave()).toBe(true);
+        });
+
+        it('has no presentation fold when the course has no presentations', async () => {
+            await render();
+            expect(fold('presentation').nativeElement.hidden).toBe(true);
+            fixture.componentRef.setInput('programmingExercise', Object.assign(new ProgrammingExercise(undefined, undefined), exercise, { course: { presentationScore: 2 } }));
+            await render();
+            expect(fold('presentation').nativeElement.hidden).toBe(false);
+        });
+
+        it('switches continuous checks off in the grading fold for a team exercise', async () => {
+            fixture.componentRef.setInput('teamMode', true);
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            fixture.componentRef.setInput('plagiarismEnabled', true);
+
+            await render();
+
+            expect(fold('plagiarism').query(By.css('[data-testid="plagiarism-control-team-hint"]'))).toBeTruthy();
+            expect(exercise.plagiarismDetectionConfig.continuousPlagiarismControlEnabled).toBe(false);
+            expect(foldComponent('plagiarism').invalid()).toBe(false);
+        });
+
+        it('has no plagiarism control in exams', async () => {
+            fixture.componentRef.setInput('programmingExerciseCreationConfig', Object.assign({}, programmingExerciseCreationConfigMock, { isExamMode: true }));
+            await render();
+            expect(fold('plagiarism')).toBeNull();
+        });
+    });
+
     const generateFieldVisibilityTests = (
         testCases: {
             name: string;
@@ -613,9 +625,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
                 fixture.detectChanges(false);
             }
             if (selector === 'jhi-grading-instructions-details' && isVisible) {
-                // setInput with a fresh exercise reference so the signal-driven template re-evaluates under zoneless.
-                exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
-                fixture.componentRef.setInput('programmingExercise', Object.assign(new ProgrammingExercise(undefined, undefined), exercise));
+                fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
                 fixture.detectChanges(false);
                 const instructionsField = fixture.debugElement.nativeElement.querySelector(selector);
                 expect(instructionsField).not.toBeNull();
@@ -672,17 +682,16 @@ describe('ProgrammingExerciseGradingComponent', () => {
                 field: ProgrammingExerciseInputField.SUBMISSION_POLICY,
             },
             {
-                name: 'timeline',
-                selector: 'jhi-programming-exercise-timeline',
-                field: ProgrammingExerciseInputField.TIMELINE,
+                name: 'plagiarism control',
+                selector: 'jhi-exercise-update-plagiarism',
+                field: ProgrammingExerciseInputField.PLAGIARISM_CONTROL,
             },
             {
                 name: 'assessment instructions',
                 selector: 'jhi-grading-instructions-details',
                 field: ProgrammingExerciseInputField.ASSESSMENT_INSTRUCTIONS,
                 extraCondition: () => {
-                    exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
-                    fixture.componentRef.setInput('programmingExercise', Object.assign(new ProgrammingExercise(undefined, undefined), exercise));
+                    fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
                     editFieldRecord[ProgrammingExerciseInputField.ASSESSMENT_INSTRUCTIONS] = true;
                     fixture.componentRef.setInput('isEditFieldDisplayedRecord', { ...editFieldRecord });
                 },

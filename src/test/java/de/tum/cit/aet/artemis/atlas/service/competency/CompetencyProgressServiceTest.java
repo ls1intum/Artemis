@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -30,12 +29,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryLectureUnitDTO;
@@ -70,6 +71,9 @@ class CompetencyProgressServiceTest {
     @Mock
     private CourseCompetencyRepository courseCompetencyRepository;
 
+    @Mock
+    private ResultRepository resultRepository;
+
     private CompetencyProgressService competencyProgressService;
 
     private Competency competency;
@@ -79,7 +83,7 @@ class CompetencyProgressServiceTest {
     @BeforeEach
     void setUp() {
         competencyProgressService = new CompetencyProgressService(competencyProgressRepository, learningPathService, participantScoreService,
-                Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository, mock(ResultRepository.class));
+                Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository, resultRepository);
 
         Course course = new Course();
         course.setId(COURSE_ID);
@@ -90,7 +94,6 @@ class CompetencyProgressServiceTest {
         user = new User();
         user.setId(USER_ID);
         user.setLogin("student1");
-
     }
 
     @Test
@@ -207,6 +210,64 @@ class CompetencyProgressServiceTest {
 
         verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, recent)), argThat(values -> values.get(USER_ID).getProgress() == 80.0));
         verify(learningPathService).updateLearningPathProgress(COURSE_ID, users);
+    }
+
+    @Test
+    void scoreWriterRecalculatesWhenAConcurrentLinkRefreshCommitsZeroFirst() {
+        var exercise = new TextExercise();
+        exercise.setId(11L);
+        var users = Set.of(USER_ID);
+        var recent = new MasteryProgressDTO(USER_ID, 0.0, 0.0, null, Instant.now());
+        when(courseCompetencyRepository.findAllIdsByLearningObject(exercise)).thenReturn(Set.of(COMPETENCY_ID));
+        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
+        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, users)).thenReturn(List.of(prior(Instant.EPOCH))).thenReturn(List.of(recent));
+        when(competencyProgressRepository.saveProgressBatch(eq(COMPETENCY_ID), any(), any())).thenReturn(users).thenReturn(Set.of());
+        when(courseCompetencyRepository.findMasteryExercises(COMPETENCY_ID)).thenReturn(List.of(new MasteryExerciseDTO(11, 10.0, null, false, 1.0, 1)));
+        when(courseCompetencyRepository.findMasteryResults(Set.of(11L), users, null))
+                .thenReturn(List.of(new MasteryResultDTO(USER_ID, 11, 80.0, Instant.now(), null, ZonedDateTime.now())))
+                .thenReturn(List.of(new MasteryResultDTO(USER_ID, 11, 90.0, Instant.now(), null, ZonedDateTime.now())));
+
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(user), null);
+
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, recent)), argThat(values -> values.get(USER_ID).getProgress() == 90.0));
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, users);
+    }
+
+    @Test
+    void refreshesExistingProgressAndNewParticipantsOnceAndSkipsDeletedRows() {
+        var exercise = new TextExercise();
+        exercise.setId(123L);
+        exercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, exercise, 1)));
+        var row = prior(Instant.now());
+        when(resultRepository.findStudentIdsWithEligibleResults(exercise.getId())).thenReturn(Set.of(USER_ID, 102L));
+        when(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(COMPETENCY_ID)).thenReturn(Set.of(USER_ID, 103L));
+        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
+        // Cleanup removed learner 103 between the ID query and the first batch.
+        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, Set.of(USER_ID, 102L, 103L))).thenReturn(List.of(row));
+
+        try {
+            competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), exercise);
+        }
+        finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, row)), argThat(batch -> batch.keySet().equals(Set.of(USER_ID, 102L))));
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, Set.of(USER_ID, 102L));
+    }
+
+    @Test
+    void returnsTheConcurrentRefreshWithoutPropagatingStaleProgress() {
+        var winner = new MasteryProgressDTO(USER_ID, 80.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.now());
+        when(courseCompetencyRepository.findById(COMPETENCY_ID)).thenReturn(Optional.of(competency));
+        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, Set.of(USER_ID))).thenReturn(List.of(prior(Instant.EPOCH)))
+                .thenReturn(List.of(prior(Instant.now()))).thenReturn(List.of(winner));
+        when(competencyProgressRepository.saveProgressBatch(eq(COMPETENCY_ID), any(), any())).thenReturn(Set.of(USER_ID));
+
+        var result = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
+
+        assertThat(result.getProgress()).isEqualTo(80.0);
+        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), any());
     }
 
     @Test

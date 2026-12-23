@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.Modifying;
@@ -39,12 +40,18 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
 
+    /**
+     * Read only the user IDs from the composite key. Recalculation already reads each progress row before updating it.
+     *
+     * @param competencyId the competency whose existing progress is being recalculated
+     * @return the IDs of users with a progress row for this competency, including those with zero progress
+     */
     @Query("""
-            SELECT cp.user.id
+            SELECT cp.id.userId
             FROM CompetencyProgress cp
-            WHERE cp.competency.id = :competencyId
+            WHERE cp.id.competencyId = :competencyId
             """)
-    Set<Long> findUserIdsByCompetencyId(@Param("competencyId") long competencyId);
+    Set<Long> findUserIdsWithProgressByCompetencyId(long competencyId);
 
     @Query("""
             SELECT cp
@@ -126,7 +133,7 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     int updateProgressAndConfidence(@Param("competencyId") long competencyId, @Param("userId") long userId, @Param("progress") Double progress,
             @Param("confidence") Double confidence, @Param("reason") CompetencyProgressConfidenceReason reason, @Param("now") Instant now,
-            @Param("previousDate") Instant previousDate, @Param("previousProgress") Double previousProgress, @Param("previousConfidence") Double previousConfidence,
+            @Param("previousDate") @Nullable Instant previousDate, @Param("previousProgress") Double previousProgress, @Param("previousConfidence") Double previousConfidence,
             @Param("previousReason") CompetencyProgressConfidenceReason previousReason);
 
     @Query("""
@@ -182,18 +189,6 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
                 AND c = :competency
             """)
     Set<CompetencyProgress> findAllPriorByCompetencyId(@Param("competency") CourseCompetency competency, @Param("user") User userId);
-
-    @Query("""
-            SELECT COALESCE(GREATEST(0.0, LEAST(1.0, AVG(cp.progress * cp.confidence / com.masteryThreshold))), 0.0)
-            FROM CompetencyProgress cp
-                LEFT JOIN cp.competency com
-                LEFT JOIN com.course c
-                LEFT JOIN cp.user u
-            WHERE com.id = :competencyId
-                AND cp.progress > 0
-                AND EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = u.id AND ucr.course.id = c.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT)
-            """)
-    double findAverageOfAllNonZeroStudentProgressByCompetencyId(@Param("competencyId") long competencyId);
 
     /**
      * Find all competency progress records for a course for export.

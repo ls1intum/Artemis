@@ -30,7 +30,6 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
@@ -39,7 +38,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
-import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.LearningPathTestRepository;
 import de.tum.cit.aet.artemis.communication.api.CommunicationDemoApi;
 import de.tum.cit.aet.artemis.course.api.CourseApi;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -131,7 +130,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
     private CompetencyProgressRepository competencyProgressRepository;
 
     @Autowired
-    private LearningPathRepository learningPathRepository;
+    private LearningPathTestRepository learningPathRepository;
 
     @Autowired
     private LectureRepository lectureRepository;
@@ -405,8 +404,8 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
                 .collect(Collectors.toMap(CourseCompetency::getTitle, CourseCompetency::getId));
         return new AtlasSnapshot(competencyIds,
                 competencyRelationRepository.findAllWithHeadAndTailByCourseId(courseId).stream().map(CompetencyRelation::getId).collect(Collectors.toSet()),
-                competencyIds.keySet().stream().collect(Collectors.toMap(Function.identity(), this::links)),
-                learningPathRepository.findAllByCourseIdForEnrolledStudents(courseId).stream().map(LearningPath::getId).collect(Collectors.toSet()), completionsOfDemoStudent());
+                competencyIds.keySet().stream().collect(Collectors.toMap(Function.identity(), this::links)), learningPathRepository.findIdsForEnrolledStudents(courseId),
+                completionsOfDemoStudent());
     }
 
     private record Links(Map<Long, Double> exercises, Map<Long, Double> lectureUnits) {

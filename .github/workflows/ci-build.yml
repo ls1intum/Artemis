@@ -59,6 +59,17 @@ jobs:
       publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
       aliases: true
 
+  math-renderer:
+    name: Build Math Renderer
+    uses: ./.github/workflows/ci-math-renderer.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
+      aliases: true
+
   plantuml:
     name: Build PlantUML Renderer
     uses: ./.github/workflows/ci-plantuml.yml
@@ -215,6 +226,15 @@ jobs:
           fi
 
           unzip -p "${wars[0]}" WEB-INF/classes/META-INF/artemis/static-queries.csv | cmp - build/generated/query-index/static-queries.csv
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          for war in "${wars[0]}" build/role-wars/Artemis-core.war; do
+            echo "Validating Spring Data JPA repositories in $war"
+            dest="$root/$(basename "$war")"
+            unzip -q "$war" 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$dest"
+            java -Xmx1g -cp "$dest/WEB-INF/classes:$dest/WEB-INF/lib/*" \
+              src/test/java/de/tum/cit/aet/artemis/core/config/PackagedRepositoryVerifier.java build/classes/java/main
+          done
           ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' --tests '*ExerciseHomeQueryPerformanceTest' -x webapp
           node .github/scripts/verify-war-client.mjs "${wars[0]}"
           node .github/scripts/verify-war-client.mjs build/role-wars/Artemis-core.war

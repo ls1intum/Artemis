@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
 import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
@@ -84,8 +85,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), exercise);
 
         await().untilAsserted(() -> {
-            assertThat(competencyProgressRepository.findUserIdsByCompetencyId(first.getId())).containsExactlyInAnyOrder(student.getId(), other.getId());
-            assertThat(competencyProgressRepository.findUserIdsByCompetencyId(second.getId())).containsExactly(student.getId());
+            assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(first.getId())).containsExactlyInAnyOrder(student.getId(), other.getId());
+            assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(second.getId())).containsExactly(student.getId());
             assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(second.getId(), student.getId()).getProgress()).isEqualTo(80);
             assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(first.getId(), other.getId()).getProgress()).isZero();
         });
@@ -115,6 +116,22 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("update competency_user ") || sql.startsWith("insert into competency_user "));
         var second = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
         assertThat(second.getLastModifiedDate()).isEqualTo(first.getLastModifiedDate());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void findUserIdsWithProgress_readsOnlyTheSelectedCompetencyInOneQuery() {
+        var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, student1, 0, 1);
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, student2, 80, 1);
+        var otherCompetency = competencyUtilService.createCompetency(course, "other");
+        competencyProgressUtilService.createCompetencyProgress(otherCompetency, student1, 50, 1);
+
+        var userIds = assertThatDb(() -> competencyProgressRepository.findUserIdsWithProgressByCompetencyId(courseCompetency.getId())).hasBeenCalledTimes(1);
+
+        assertThat(userIds).containsExactlyInAnyOrder(student1.getId(), student2.getId());
+        assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(otherCompetency.getId())).containsExactly(student1.getId());
     }
 
     @Test
@@ -155,6 +172,25 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             assertThat(competencyProgressRepository.saveProgressBatch(competency.getId(), Map.of(userId, previous), Map.of(userId, calculated))).containsExactly(userId);
         }
         assertThat(competencyProgressRepository.findProgressForRefresh(competency.getId(), Set.of(userId))).containsExactly(current);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void progressUpdateRejectsAStaleCalculation() {
+        var user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        long competencyId = courseCompetency.getId();
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, user, 20, 1);
+        var userId = user.getId();
+        var original = competencyProgressRepository.findProgressForRefresh(competencyId, Set.of(userId)).getFirst();
+        var calculated = new CompetencyProgress();
+        calculated.setConfidence(original.confidence());
+        calculated.setConfidenceReason(original.confidenceReason());
+        calculated.setProgress(80.0);
+
+        assertThat(competencyProgressRepository.saveProgressBatch(competencyId, Map.of(userId, original), Map.of(userId, calculated))).isEmpty();
+        calculated.setProgress(30.0);
+        assertThat(competencyProgressRepository.saveProgressBatch(competencyId, Map.of(userId, original), Map.of(userId, calculated))).containsExactly(userId);
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElseThrow().getProgress()).isEqualTo(80.0);
     }
 
     private Result createExerciseParticipationSubmissionAndResult(Exercise exercise, StudentParticipation studentParticipation, double pointsOfExercise,
@@ -683,6 +719,12 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         var expectedRelations = Set.of(new CompetencyRelationDTO(relation.getId(), relation.getTailCompetency().getId(), relation.getHeadCompetency().getId(), relation.getType()),
                 new CompetencyRelationDTO(relation2.getId(), relation2.getTailCompetency().getId(), relation2.getHeadCompetency().getId(), relation2.getType()));
 
+        var otherCourseCompetency = competencyUtilService.createCompetency(course2);
+        createRelation(competency2, otherCourseCompetency, RelationType.ASSUMES);
+        createRelation(otherCourseCompetency, competency3, RelationType.MATCHES);
+        var projected = assertThatDb(() -> competencyRelationRepository.findRelationDTOsByCourseId(course.getId())).hasBeenCalledTimes(1);
+        assertThat(projected).isEqualTo(expectedRelations);
+
         var actualRelations = request.getSet("/api/atlas/courses/" + course.getId() + "/course-competencies/relations", HttpStatus.OK, CompetencyRelationDTO.class);
 
         assertThat(actualRelations).hasSize(2);
@@ -704,6 +746,25 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
     @Nested
     class GetCompetencyContribution {
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void contributionsReadOnlyTheSelectedLinkAndUserInOneStatement() {
+            var student = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
+            var other = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
+            var second = competencyUtilService.createCompetency(course);
+            competencyExerciseLinkRepository.save(new CompetencyExerciseLink(second, textExercise, 0.25));
+            competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(second, textUnitOfLectureOne, 0.75));
+            competencyProgressUtilService.createCompetencyProgress(second, student, 80, 0.5);
+            competencyProgressUtilService.createCompetencyProgress(second, other, 100, 1);
+            competencyProgressUtilService.createCompetencyProgress(courseCompetency, other, 60, 1);
+
+            var missing = new CompetencyContributionDTO(courseCompetency.getId(), courseCompetency.getTitle(), 1, 0);
+            var exercise = assertThatDb(() -> courseCompetencyRepository.findExerciseContributions(textExercise.getId(), student.getId())).hasBeenCalledTimes(1);
+            assertThat(exercise).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.25, 40));
+            var unit = assertThatDb(() -> courseCompetencyRepository.findLectureUnitContributions(textUnitOfLectureOne.getId(), student.getId())).hasBeenCalledTimes(1);
+            assertThat(unit).containsExactlyInAnyOrder(missing, new CompetencyContributionDTO(second.getId(), second.getTitle(), 0.75, 40));
+        }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")

@@ -2,7 +2,7 @@
 id: database
 title: Database
 sidebar_label: Database
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -643,6 +643,51 @@ To exercise the production metadata locally when changing repository queries or 
 ```bash
 ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' -x webapp
 ```
+
+CI also initializes every Spring Data JPA repository in the universal and core production WARs.
+Each run uses the classes, Hibernate mappings, query index and libraries extracted from one archive.
+The verifier enables optional modules, forces query validation and checks the registered repositories
+against the names in the main compilation output. A missing repository or an invalid derived query,
+JPQL query or page count query fails the build.
+
+Run this Bash block from the repository root with Java 25 to check both WARs. For a core-only
+diagnostic, replace `both` with `core` on the first line. This builds the core archive and the main classes
+used to enumerate repositories without building or inspecting the universal archive.
+The command stops on the first failure and removes the extracted files on exit.
+
+```bash
+bash -s -- both <<'BASH'
+set -euo pipefail
+case "$1" in
+    both)
+        ./gradlew -Pprod -Pwar bootWar bootCoreWar -x webapp
+        shopt -s nullglob
+        wars=(build/libs/Artemis-*.war)
+        if [ "${#wars[@]}" -ne 1 ]; then
+            echo "Expected exactly one Artemis WAR in build/libs, found ${#wars[@]}." >&2
+            exit 1
+        fi
+        wars+=(build/role-wars/Artemis-core.war)
+        ;;
+    core)
+        ./gradlew -Pprod -Pwar classes bootCoreWar -x webapp
+        wars=(build/role-wars/Artemis-core.war)
+        ;;
+    *) echo "Choose both or core." >&2; exit 1 ;;
+esac
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+for war in "${wars[@]}"; do
+    dest="$root/$(basename "$war")"
+    unzip -q "$war" 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$dest"
+    java -Xmx1g -cp "$dest/WEB-INF/classes:$dest/WEB-INF/lib/*" \
+        src/test/java/de/tum/cit/aet/artemis/core/config/PackagedRepositoryVerifier.java build/classes/java/main
+done
+BASH
+```
+
+The verifier creates the Hibernate metamodel offline with the PostgreSQL dialect. Keep integration tests
+for native SQL, parameter binding, projection results and other behavior that requires executing a query.
 
 ### Choosing Collection Types
 

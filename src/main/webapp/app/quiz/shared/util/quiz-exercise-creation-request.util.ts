@@ -66,6 +66,7 @@ export function toNamedFiles(files: Map<string, Blob>): File[] {
  * @returns the request model of the exercise
  */
 export function toQuizExerciseCreate(exercise: QuizExercise): QuizExerciseCreate {
+    const quizMode = exercise.quizMode ?? 'SYNCHRONIZED';
     return {
         title: exercise.title ?? '',
         releaseDate: toDateString(exercise.releaseDate),
@@ -78,9 +79,10 @@ export function toQuizExerciseCreate(exercise: QuizExercise): QuizExerciseCreate
         categories: toCategoryStrings(exercise.categories),
         channelName: exercise.channelName,
         randomizeQuestionOrder: exercise.randomizeQuestionOrder ?? true,
-        quizMode: exercise.quizMode ?? 'SYNCHRONIZED',
+        quizMode,
         duration: exercise.duration ?? 0,
-        quizBatches: exercise.quizBatches?.map((batch) => ({ startTime: toDateString(batch.startTime)! })),
+        // Only a joint start has a start time of its own. The editor may still hold one from before the mode changed.
+        quizBatches: quizMode === 'SYNCHRONIZED' ? exercise.quizBatches?.map((batch) => ({ startTime: toDateString(batch.startTime)! })) : [],
         // New parts have no ids yet; references between them travel as client-side temporary ids.
         quizQuestions: (exercise.quizQuestions ?? []).map((question) => toQuizQuestionRequest(question, () => undefined)),
     };
