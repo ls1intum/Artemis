@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.atlas.competency;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.AssertionsForClassTypes.within;
 import static org.awaitility.Awaitility.await;
 
@@ -18,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -124,16 +124,23 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void snapshotTransactionRemainsActiveWhileCalculatingAndSavingProgress() {
+    void failedRefreshRollsBackWritesMadeAfterLoadingTheSnapshot() {
         var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         competencyProgressUtilService.createCompetencyProgress(courseCompetency, student, 80, 1);
-        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-        competencyProgressRepository.withProgressForUpdate(courseCompetency.getId(), Set.of(student.getId()), rows -> {
-            assertThat(rows).hasSize(1);
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-            return rows;
-        });
-        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+        var competencyId = courseCompetency.getId();
+        var userId = student.getId();
+        var failure = new IllegalStateException("Refresh failed after saving progress");
+        assertThatThrownBy(() -> competencyProgressRepository.withProgressForUpdate(competencyId, Set.of(userId), rows -> {
+            var previous = rows.getFirst();
+            var calculated = new CompetencyProgress();
+            calculated.setProgress(20.0);
+            calculated.setConfidence(previous.confidence());
+            calculated.setConfidenceReason(previous.confidenceReason());
+            assertThat(competencyProgressRepository.saveProgressBatch(competencyId, Map.of(userId, previous), Map.of(userId, calculated))).isEmpty();
+            assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competencyId, userId).getProgress()).isEqualTo(20);
+            throw failure;
+        })).isInstanceOf(RuntimeException.class).hasMessageContaining(failure.getMessage());
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competencyId, userId).getProgress()).isEqualTo(80);
     }
 
     @Test
