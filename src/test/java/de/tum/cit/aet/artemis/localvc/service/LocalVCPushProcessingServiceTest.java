@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -151,7 +150,7 @@ class LocalVCPushProcessingServiceTest {
         // An earlier processing of the commit saved this submission and failed before the build was triggered.
         ProgrammingSubmission unbuilt = new ProgrammingSubmission();
         unbuilt.setId(8L);
-        when(testPushService.record(any())).thenReturn(42L);
+        when(testPushService.sandboxPush(testExercise.getId(), "commit-hash")).thenReturn(42L);
         when(programmingSubmissionService.findTestSubmissionWithoutResult(7L, "commit-hash")).thenReturn(Optional.of(unbuilt));
 
         pushProcessingService.processNewPush("commit-hash", repository, testUser, Optional.of(testExercise), Optional.of(solutionParticipation));

@@ -170,7 +170,15 @@ public class LocalVCPushProcessingService {
         processNewPush(commitHash, repository, user, cachedExercise, cachedParticipation, Optional.empty(), commitHash);
     }
 
-    /** Keep the exact old and new tips from the accepted Git operation, including multi-commit pushes and resets. */
+    /**
+     * Keep the exact old and new tips from the accepted Git operation, including multi-commit pushes and resets.
+     *
+     * @param command       accepted ref update
+     * @param repository    repository that received the update
+     * @param user          authenticated author
+     * @param exercise      exercise already loaded by the hook, if available
+     * @param participation participation already loaded by the hook, if available
+     */
     public void processAcceptedPush(ReceiveCommand command, Repository repository, User user, Optional<ProgrammingExercise> exercise,
             Optional<ProgrammingExerciseParticipation> participation) {
         String commit = command.getNewId().name();
@@ -325,8 +333,11 @@ public class LocalVCPushProcessingService {
             if (command != null && !command.getRefName().equals("refs/heads/" + branch)) {
                 return null;
             }
-            var origin = command != null ? TestRepositoryPush.Origin.GIT : editor ? TestRepositoryPush.Origin.EDITOR : TestRepositoryPush.Origin.SANDBOX;
-            return testPushService.record(new TestRepositoryPush(exercise, user, origin, branch, command == null ? null : command.getOldId().name(), hash));
+            if (command != null) {
+                return testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.GIT, branch, command.getOldId().name(), hash));
+            }
+            return editor ? testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, branch, hash)
+                    : testPushService.sandboxPush(exercise.getId(), hash);
         }
         catch (IOException ex) {
             log.warn("Could not read the branch of the tests repository of exercise {}", exercise.getId(), ex);

@@ -974,11 +974,12 @@ public class Result extends DomainObject implements Comparable<Result> {
     }
 
     /**
-     * Copies the test and code issue counts and the build verdict into this result.
+     * Copies counts and the verdict. Only results of the same exercise share its tests revision.
      *
      * @param originalResult the source for the values
      */
     public void copyProgrammingExerciseBuildOutcome(Result originalResult) {
+        setCheckedOutTestsCommitHash(exerciseId == originalResult.getExerciseId() ? originalResult.getCheckedOutTestsCommitHash() : null);
         setTestCaseCount(originalResult.getTestCaseCount());
         setPassedTestCaseCount(originalResult.getPassedTestCaseCount());
         setCodeIssueCount(originalResult.getCodeIssueCount());

@@ -2,9 +2,13 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.io.IOException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,7 +17,10 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
+import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild;
@@ -36,12 +43,72 @@ public class TestRepositoryPushService {
 
     private final TestRepositoryPushBuildRepository builds;
 
-    public TestRepositoryPushService(TestRepositoryPushRepository pushes, TestRepositoryPushBuildRepository builds) {
+    private final BareGitRepositoryService repositories;
+
+    public TestRepositoryPushService(TestRepositoryPushRepository pushes, TestRepositoryPushBuildRepository builds, BareGitRepositoryService repositories) {
+        this.repositories = repositories;
         this.pushes = pushes;
         this.builds = builds;
     }
 
-    /** Record one accepted update before trying to start its solution build. */
+    /**
+     * A working copy can create a commit even if the remote rejected the push. Check the accepted branch,
+     * including the case where a later push advanced it before this callback ran.
+     *
+     * @param exercise owner of the tests repository
+     * @param user     author of the update
+     * @param origin   source of the working copy
+     * @param branch   branch the author pushed to
+     * @param hash     commit created locally
+     * @return the push id if the remote accepted the commit and the record was saved, otherwise null
+     */
+    @Nullable
+    public Long recordWorkingCopyPush(ProgrammingExercise exercise, User user, TestRepositoryPush.Origin origin, String branch, String hash) {
+        try (var remote = repositories.getBareRepository(exercise.getRepositoryURI(RepositoryType.TESTS), branch, false)) {
+            var head = remote.resolve(Constants.R_HEADS + branch);
+            var commit = ObjectId.fromString(hash);
+            if (head == null || !remote.getObjectDatabase().has(commit)) {
+                return null;
+            }
+            if (!head.equals(commit)) {
+                try (var walk = new RevWalk(remote)) {
+                    if (!walk.isMergedInto(walk.parseCommit(commit), walk.parseCommit(head))) {
+                        return null;
+                    }
+                }
+            }
+            return record(new TestRepositoryPush(exercise, user, origin, branch, null, hash));
+        }
+        catch (IOException | RuntimeException ex) {
+            log.warn("Could not verify a tests repository update for exercise {}", exercise.getId(), ex);
+            return null;
+        }
+    }
+
+    /**
+     * A sandbox retry can process a different author's newer head. Only link commits the sandbox actually pushed.
+     *
+     * @param exerciseId exercise being activated
+     * @param hash       revision being processed
+     * @return the original sandbox push id, or null if the revision has no such record
+     */
+    @Nullable
+    public Long sandboxPush(long exerciseId, String hash) {
+        try {
+            return pushes.findSandboxPush(exerciseId, hash).orElse(null);
+        }
+        catch (RuntimeException ex) {
+            log.warn("Could not look up the sandbox change for exercise {}", exerciseId, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Record one accepted update before trying to start its solution build.
+     *
+     * @param push accepted tests repository update
+     * @return the saved or resumed push id, or null if recording failed
+     */
     @Nullable
     public Long record(TestRepositoryPush push) {
         try {
@@ -61,7 +128,14 @@ public class TestRepositoryPushService {
         }
     }
 
-    /** Record the request even if LocalCI cannot resolve all commits. */
+    /**
+     * Record the request even if LocalCI cannot resolve all commits.
+     *
+     * @param context initiating push and submission
+     * @param target  repository being built
+     * @param attempt retry number, starting at zero
+     * @return the new request id, or null if recording failed
+     */
     @Nullable
     public Long request(TestPushBuildContext context, RepositoryType target, int attempt) {
         try {
@@ -73,7 +147,12 @@ public class TestRepositoryPushService {
         }
     }
 
-    /** Attach the saved job before it becomes visible to the agent. */
+    /**
+     * Attach the saved job before it becomes visible to the agent.
+     *
+     * @param requestId build request for this container
+     * @param job       persisted LocalCI job
+     */
     public void link(long requestId, BuildJob job) {
         try {
             builds.attachJob(requestId, job);
@@ -83,7 +162,12 @@ public class TestRepositoryPushService {
         }
     }
 
-    /** Update only the history row. An agent may already have finalized the associated job. */
+    /**
+     * Update only the history row. An agent may already have finalized the associated job.
+     *
+     * @param requestId build request for this container
+     * @param dispatch  outcome of submitting the job
+     */
     public void dispatched(long requestId, Dispatch dispatch) {
         try {
             builds.setDispatch(requestId, dispatch);
@@ -93,7 +177,13 @@ public class TestRepositoryPushService {
         }
     }
 
-    /** Resolve a retry or a template follow-up by its source job. The same SHA can have many independent builds. */
+    /**
+     * Resolve a retry or a template follow-up by its source job. The same SHA can have many independent builds.
+     *
+     * @param exerciseId exercise owning the build
+     * @param jobId      identifier of the source job
+     * @return the initiating push and submission, or null for an untracked job
+     */
     @Nullable
     public TestPushBuildContext context(long exerciseId, String jobId) {
         try {
@@ -105,7 +195,14 @@ public class TestRepositoryPushService {
         }
     }
 
-    /** Read one page and all of its builds in two queries regardless of the number of pushes. */
+    /**
+     * Read one page and all of its builds in two queries regardless of the number of pushes.
+     *
+     * @param exerciseId exercise whose history to read
+     * @param beforeId   last push on the previous page, or null for the first page
+     * @param size       maximum number of pushes
+     * @return changes in reverse chronological order and a cursor when more exist
+     */
     public TestRepositoryPushPageDTO history(long exerciseId, @Nullable Long beforeId, int size) {
         var entries = pushes.findHistory(exerciseId, beforeId, PageRequest.ofSize(size + 1));
         Long next = null;

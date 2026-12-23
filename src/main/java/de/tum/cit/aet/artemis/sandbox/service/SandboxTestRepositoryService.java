@@ -49,9 +49,11 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
@@ -127,12 +129,14 @@ public class SandboxTestRepositoryService {
 
     private final DistributedDataProvider distributedDataProvider;
 
+    private final TestRepositoryPushService testPushService;
+
     private final SandboxConfigurationService configurationService;
 
     public SandboxTestRepositoryService(GitService gitService, BareGitRepositoryService bareGitRepositoryService, TempFileUtilService tempFileUtilService,
             Optional<LocalVCPushProcessingService> localVCPushProcessingService, SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
             ProgrammingSubmissionRepository programmingSubmissionRepository, BuildJobRepository buildJobRepository,
-            Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider,
+            Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider, TestRepositoryPushService testPushService,
             SandboxConfigurationService configurationService) {
         this.gitService = gitService;
         this.bareGitRepositoryService = bareGitRepositoryService;
@@ -143,6 +147,7 @@ public class SandboxTestRepositoryService {
         this.buildJobRepository = buildJobRepository;
         this.distributedDataAccessService = distributedDataAccessService;
         this.distributedDataProvider = distributedDataProvider;
+        this.testPushService = testPushService;
         this.configurationService = configurationService;
     }
 
@@ -227,7 +232,10 @@ public class SandboxTestRepositoryService {
         if (localVCPushProcessingService.isPresent()) {
             pendingProcessing().put(pendingProcessingKey(exercise, commitHash), commitHash);
         }
-        if (!pushWithLease(exercise, repository, commitHash, branch, checkedOutHead)) {
+        boolean atHead = pushWithLease(exercise, repository, commitHash, branch, checkedOutHead);
+        // A retry can resume at a different head. The accepted push and actor are known here, before processing.
+        testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.SANDBOX, branch, checkedOutHead, commitHash));
+        if (!atHead) {
             // Someone pushed on top of the change before its push was confirmed. That push is processed on its own, at the newer head; processing this commit
             // now would build an older state of the tests, e.g. without test cases the newer commit added. The pending entry stays, so a retry resumes the
             // processing at the head if the processing of that push fails as well.

@@ -145,6 +145,14 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(resultRepository.findByIdElseThrow(first.getId()).getCheckedOutTestsCommitHash()).isEqualTo(tests);
         assertThat(resultRepository.findByIdElseThrow(second.getId()).getCheckedOutTestsCommitHash()).isNull();
         assertThat(first.getSubmission().getId()).isEqualTo(second.getSubmission().getId());
+        var assessment = new Result();
+        assessment.setExerciseId(first.getExerciseId());
+        assessment.copyProgrammingExerciseBuildOutcome(first);
+        assertThat(assessment.getCheckedOutTestsCommitHash()).isEqualTo(tests);
+        assessment.setExerciseId(first.getExerciseId() + 1);
+        assessment.copyProgrammingExerciseBuildOutcome(first);
+        assertThat(assessment.getCheckedOutTestsCommitHash()).isNull();
+
         Result exposed = new Result();
         exposed.setCheckedOutTestsCommitHash(tests);
         var mapper = new tools.jackson.databind.json.JsonMapper();

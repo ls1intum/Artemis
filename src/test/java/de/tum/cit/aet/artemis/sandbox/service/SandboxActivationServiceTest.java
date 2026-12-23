@@ -99,6 +99,7 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
@@ -189,6 +190,8 @@ class SandboxActivationServiceTest {
     private TempFileUtilService tempFileUtilService;
 
     private ResourceLoaderService resourceLoaderService;
+
+    private final TestRepositoryPushService testPushService = mock(TestRepositoryPushService.class);
 
     private LocalVCPushProcessingService localVCPushProcessingService;
 
@@ -312,7 +315,8 @@ class SandboxActivationServiceTest {
         SandboxConfigurationService configuration = new SandboxConfigurationService(bareGitRepositoryService, buildConfigRepository, resourceLoaderService, "main",
                 configuredVersions);
         SandboxTestRepositoryService testRepository = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService, pushProcessing,
-                solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, configuration);
+                solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, testPushService,
+                configuration);
         testRepository.useQueueHandoffGrace(Duration.ofMillis(10));
         return new Services(configuration, new SandboxActivationService(configuration, testRepository, resourceLoaderService));
     }
@@ -1078,6 +1082,9 @@ class SandboxActivationServiceTest {
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+
+        // The resumed Git head must not be attributed to the sandbox or to the user retrying the operation.
+        verify(testPushService).record(any());
 
         // Once it has completed, a further retry processes nothing.
         activationService.deactivate(exercise, user);

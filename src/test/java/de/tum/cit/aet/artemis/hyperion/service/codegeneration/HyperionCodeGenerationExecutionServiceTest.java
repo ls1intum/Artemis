@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
@@ -880,7 +881,7 @@ class HyperionCodeGenerationExecutionServiceTest {
 
         var testsSubmission = new ProgrammingSubmission();
         testsSubmission.setId(83L);
-        when(testPushService.record(any())).thenReturn(41L);
+        when(testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.HYPERION, "main", COMMIT_HASH)).thenReturn(41L);
         when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(1L, "commit-tests")).thenReturn(testsSubmission);
         Object result = ReflectionTestUtils.invokeMethod(service, "commitAndGetHash", mockRepository, user, repositoryUri, exercise, RepositoryType.TESTS);
 

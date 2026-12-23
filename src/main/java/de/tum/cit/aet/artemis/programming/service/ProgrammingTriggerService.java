@@ -520,7 +520,15 @@ public class ProgrammingTriggerService {
         triggerTemplateBuildAndNotifyUser(programmingExerciseId, commitHash, submissionType, triggeredByPushTo, null);
     }
 
-    /** Carry the initiating push across the asynchronous solution-to-template handoff. */
+    /**
+     * Carry the initiating push across the asynchronous solution-to-template handoff.
+     *
+     * @param programmingExerciseId exercise to build
+     * @param commitHash            triggering revision
+     * @param submissionType        type of the template submission
+     * @param triggeredByPushTo     repository whose update initiated grading
+     * @param pushId                recorded tests push, if available
+     */
     public void triggerTemplateBuildAndNotifyUser(long programmingExerciseId, String commitHash, SubmissionType submissionType, RepositoryType triggeredByPushTo,
             @Nullable Long pushId) {
         // A newer tests push may have arrived since the solution result was processed.

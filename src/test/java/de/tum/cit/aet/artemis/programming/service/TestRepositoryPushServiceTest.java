@@ -11,14 +11,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 
+import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.dao.DataAccessResourceFailureException;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
+import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
@@ -38,7 +45,7 @@ class TestRepositoryPushServiceTest {
     void historyFailuresDoNotInterruptGradingOrRetryALink() {
         var pushes = mock(TestRepositoryPushRepository.class);
         var builds = mock(TestRepositoryPushBuildRepository.class);
-        var history = new TestRepositoryPushService(pushes, builds);
+        var history = new TestRepositoryPushService(pushes, builds, mock(BareGitRepositoryService.class));
         var push = new TestRepositoryPush(new ProgrammingExercise(), null, TestRepositoryPush.Origin.EDITOR, "main", null, SHA);
         var job = mock(BuildJob.class);
         var failure = new DataAccessResourceFailureException("history unavailable");
@@ -59,6 +66,34 @@ class TestRepositoryPushServiceTest {
         verify(builds).findContext(2L, "job");
         verify(builds).save(any());
         verifyNoMoreInteractions(builds);
+    }
+
+    @Test
+    void editorRequiresReachableCommitEvenWhenTheRemoteHasAdvanced(@TempDir Path path) throws Exception {
+        var pushes = mock(TestRepositoryPushRepository.class);
+        var repositories = mock(BareGitRepositoryService.class);
+        var history = new TestRepositoryPushService(pushes, mock(TestRepositoryPushBuildRepository.class), repositories);
+        var exercise = mock(ProgrammingExercise.class);
+        var uri = new LocalVCRepositoryUri("https://artemis.tum.de/git/PROJECT/project-tests.git");
+        when(exercise.getRepositoryURI(RepositoryType.TESTS)).thenReturn(uri);
+        try (var git = Git.init().setDirectory(path.toFile()).setInitialBranch("main").call()) {
+            String first = git.commit().setMessage("First").setAllowEmpty(true).call().name();
+            String second = git.commit().setMessage("Second").setAllowEmpty(true).call().name();
+            git.checkout().setCreateBranch(true).setName("unmerged").call();
+            String rejected = git.commit().setMessage("Other branch").setAllowEmpty(true).call().name();
+            when(repositories.getBareRepository(uri, "main", false)).thenAnswer(invocation -> new Repository(git.getRepository().getDirectory().getPath(), uri));
+            when(pushes.save(any())).thenAnswer(invocation -> {
+                TestRepositoryPush push = invocation.getArgument(0);
+                push.setId(push.getNewSha().equals(first) ? 1L : 2L);
+                return push;
+            });
+            var user = new User();
+            assertThat(history.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, "main", rejected)).isNull();
+            assertThat(history.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, "main", SHA)).isNull();
+            verifyNoMoreInteractions(pushes);
+            assertThat(history.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, "main", first)).isEqualTo(1L);
+            assertThat(history.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, "main", second)).isEqualTo(2L);
+        }
     }
 
     @Test

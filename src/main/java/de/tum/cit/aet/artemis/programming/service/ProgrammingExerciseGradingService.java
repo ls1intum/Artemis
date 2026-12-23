@@ -218,7 +218,15 @@ public class ProgrammingExerciseGradingService {
         return processNewProgrammingExerciseResult(participation, requestBody, testsExpected, null);
     }
 
-    /** LocalCI can also establish which pinned tests revision the runner received. */
+    /**
+     * LocalCI can also establish which pinned tests revision the runner received.
+     *
+     * @param participation             participation that was built
+     * @param requestBody               build result and feedback
+     * @param testsExpected             whether this build runs tests
+     * @param checkedOutTestsCommitHash verified tests revision, or null if unavailable
+     * @return the graded result, or null if processing failed
+     */
     @Nullable
     public Result processNewProgrammingExerciseResult(@NonNull ProgrammingExerciseParticipation participation, @NonNull Object requestBody, boolean testsExpected,
             @Nullable String checkedOutTestsCommitHash) {
@@ -356,7 +364,18 @@ public class ProgrammingExerciseGradingService {
         return appendContainerResult(participation, requestBody, testsExpected, containerName, aggregatedResultId, buildTriggeredAt, null);
     }
 
-    /** Only containers that received the tests repository contribute the group's pinned checkout. */
+    /**
+     * Only containers that received the tests repository contribute the group's pinned checkout.
+     *
+     * @param participation             participation that was built
+     * @param requestBody               build result and feedback
+     * @param testsExpected             whether this build runs tests
+     * @param containerName             label for the build logs
+     * @param aggregatedResultId        existing aggregate, or null for the first container
+     * @param buildTriggeredAt          original trigger time, if known
+     * @param checkedOutTestsCommitHash verified tests revision, or null if unavailable
+     * @return the aggregate and container failure state, or null if processing failed
+     */
     public AppendedContainerResult appendContainerResult(@NonNull ProgrammingExerciseParticipation participation, @NonNull Object requestBody, boolean testsExpected,
             @Nullable String containerName, @Nullable Long aggregatedResultId, @Nullable ZonedDateTime buildTriggeredAt, @Nullable String checkedOutTestsCommitHash) {
         try {
@@ -804,7 +823,6 @@ public class ProgrammingExerciseGradingService {
         var latestSemiAutomaticResult = resultRepository.findByIdWithEagerFeedbacksAndAssessor(lastSemiAutomaticResultId)
                 .orElseThrow(() -> new EntityNotFoundException("Result", lastSemiAutomaticResultId));
         // this makes it the most recent result, but optionally keeps the draft state of an unfinished manual result
-        latestSemiAutomaticResult.setCheckedOutTestsCommitHash(newAutomaticResult.getCheckedOutTestsCommitHash());
         latestSemiAutomaticResult.setCompletionDate(latestSemiAutomaticResult.getCompletionDate() != null ? newAutomaticResult.getCompletionDate() : null);
 
         // remove old automatic feedback (legacy rows, e.g. duplicate-test warnings and submission-policy feedback)

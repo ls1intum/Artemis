@@ -338,7 +338,7 @@ public class HyperionCodeGenerationExecutionService {
             throws GitAPIException {
         String createdHash = repositoryService.commitChanges(repository, user);
         Long pushId = repositoryType == RepositoryType.TESTS && createdHash != null
-                ? testPushService.record(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, defaultBranch, null, createdHash))
+                ? testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.HYPERION, defaultBranch, createdHash)
                 : null;
         String newCommitHash = gitService.getLastCommitHash(repositoryUri);
         boolean buildTriggered = true;

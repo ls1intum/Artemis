@@ -323,6 +323,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         localVCLocalCITestService.commitFile(templateRepository.workingCopyPath(), templateRepository.workingCopy());
         templateRepository.workingCopy().push().call();
 
+        testPushService.record(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.SANDBOX, "main", null, testsCommitHash));
         localVCPushProcessingService.processNewPush(testsCommitHash, testsRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities(),
                 Optional.empty(), Optional.empty());
 

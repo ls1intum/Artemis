@@ -255,6 +255,12 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         triggerBuild(participation, commitHash, RepositoryType.TESTS, false, 0, SharedBuildTriggerData.NONE, restricted, context);
     }
 
+    /**
+     * Retry a missing job, preserving its restrictions and any tests push that triggered it.
+     *
+     * @param buildJob      missing job to retry
+     * @param participation participation of the original job
+     */
     public void retryBuildJob(BuildJob buildJob, ProgrammingExerciseParticipation participation) throws LocalCIException {
         log.info("Retrying build for missing build job with id {} (retry count: {})", buildJob.getBuildJobId(), buildJob.getRetryCount() + 1);
         TestPushBuildContext context = buildJob.getTriggeredByPushTo() == RepositoryType.TESTS
