@@ -39,7 +39,7 @@ func renderRequest(t *testing.T, change func(request map[string]any)) string {
 	return file
 }
 
-// outputOf runs a tool of poppler and returns what it prints.
+// outputOf runs a PDF inspection tool and returns what it prints.
 func outputOf(t *testing.T, tool string, args ...string) string {
 	t.Helper()
 	if _, err := exec.LookPath(tool); err != nil {
@@ -218,9 +218,23 @@ func TestFormulaUsesItsOwnImageOrKeepsTheSource(t *testing.T) {
 			map[string]any{"type": "formula", "display": false, "key": "math-1", "source": "missingFormula"},
 		}}}}
 	})
-	structure := outputOf(t, "pdfinfo", "-struct-text", pdf)
+	// Older Poppler versions omit alternative text from pdfinfo -struct-text.
+	// Inspect the tagged figures in the PDF itself, independent of that display format.
+	var document struct{ Objects map[string]any }
+	objects := outputOf(t, "qpdf", "--json=1", "--json-key=objects", pdf)
+	if err := json.Unmarshal([]byte(objects), &document); err != nil {
+		t.Fatal(err)
+	}
+	var alternatives []string
+	for _, object := range document.Objects {
+		dict, ok := object.(map[string]any)
+		if ok && dict["/Type"] == "/StructElem" && dict["/S"] == "/Figure" {
+			alt, _ := dict["/Alt"].(string)
+			alternatives = append(alternatives, alt)
+		}
+	}
 	for _, alt := range []string{"inlineFormula", "displayFormula"} {
-		if !strings.Contains(structure, "Figure [\""+alt+"\"]") {
+		if !slices.Contains(alternatives, alt) {
 			t.Errorf("missing tagged formula with alt %s", alt)
 		}
 	}

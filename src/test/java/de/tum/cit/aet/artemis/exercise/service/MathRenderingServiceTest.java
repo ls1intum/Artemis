@@ -6,6 +6,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -82,6 +84,23 @@ class MathRenderingServiceTest {
     void render_oversizedResponseIsTransient() {
         server.expect(requestTo("http://math:8080/v1/render")).andRespond(withSuccess("x".repeat(4 * 1024 * 1024 + 1), MediaType.APPLICATION_JSON));
         assertThat(service.render(List.of(X), false).getFirst().error()).isEqualTo("UNAVAILABLE");
+        server.verify();
+    }
+
+    @Test
+    void render_marksUnattemptedBatchesAsTemporarilyUnavailable() {
+        var elapsed = new AtomicLong();
+        var formulas = java.util.stream.IntStream.range(0, 65).mapToObj(index -> new Formula("x" + index, true)).toList();
+        var errors = java.util.stream.IntStream.range(0, 64).mapToObj(id -> "{\"id\":" + id + ",\"error\":\"INVALID_FORMULA\"}").toList();
+        server.expect(requestTo("http://math:8080/v1/render")).andRespond(request -> {
+            elapsed.set(TimeUnit.SECONDS.toNanos(2));
+            return withSuccess("{\"rendererVersion\":\"" + MathRenderingService.VERSION + "\",\"items\":" + errors + "}", MediaType.APPLICATION_JSON).createResponse(request);
+        });
+
+        var results = service.render(formulas, false, elapsed::get);
+
+        assertThat(results.subList(0, 64)).allSatisfy(item -> assertThat(item.error()).isEqualTo("INVALID_FORMULA"));
+        assertThat(results.getLast().error()).isEqualTo("UNAVAILABLE");
         server.verify();
     }
 

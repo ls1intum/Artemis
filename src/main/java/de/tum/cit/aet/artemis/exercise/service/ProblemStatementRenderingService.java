@@ -177,8 +177,8 @@ public class ProblemStatementRenderingService {
      * @param darkMode      if {@code true}, PlantUML renders in dark theme and the container carries a dark marker class
      * @param includeJs     if {@code true}, the interactive feedback modal JS is included
      * @param includeCss    if {@code true}, embedded CSS and KaTeX CSS are included
-     * @param requestedMode only an explicit server request opts into SVGs
      * @param inlineImages  if {@code true}, images are embedded as Base64 data URIs; otherwise they stay as absolute URLs
+     * @param requestedMode only an explicit server request opts into SVGs
      * @return the rendered problem statement DTO
      */
     public RenderedProblemStatementDTO render(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, @Nullable ResultSummaryInputDTO resultSummary, Locale locale,
@@ -186,7 +186,21 @@ public class ProblemStatementRenderingService {
         return render(markdown, testResults, resultSummary, locale, darkMode, includeJs, includeCss, inlineImages, requestedMode, UnaryOperator.identity());
     }
 
-    /** Apply an authorized draft's reference resolver only to Markdown outside code spans and fenced blocks. */
+    /**
+     * Renders a draft, resolving references outside code spans and fenced blocks.
+     *
+     * @param markdown          the raw problem statement markdown
+     * @param testResults       client-provided test results keyed by test id, or {@code null}
+     * @param resultSummary     client-provided submission summary, or {@code null}
+     * @param locale            the locale for user-visible text (task stats, modal labels)
+     * @param darkMode          if {@code true}, PlantUML renders in dark theme and the container carries a dark marker class
+     * @param includeJs         if {@code true}, the interactive feedback modal JS is included
+     * @param includeCss        if {@code true}, embedded CSS and KaTeX CSS are included
+     * @param inlineImages      if {@code true}, images are embedded as Base64 data URIs; otherwise they stay as absolute URLs
+     * @param requestedMode     only an explicit server request opts into SVGs
+     * @param resolveReferences resolves authorized task and diagram references in the draft
+     * @return the rendered problem statement DTO
+     */
     public RenderedProblemStatementDTO render(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, @Nullable ResultSummaryInputDTO resultSummary, Locale locale,
             boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages, @Nullable MathMode requestedMode, UnaryOperator<String> resolveReferences) {
         boolean serverMath = serverMathEnabled && requestedMode == MathMode.SERVER_SVG;

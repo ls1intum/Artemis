@@ -33,7 +33,8 @@ Labels are not in the template. Artemis sends them in the language of the docume
 ## Develop
 
 ```sh
-# Typst 0.15.1 must be on the PATH. Without FONT_PATH the tests use the fonts of your machine; pdftotext (poppler) enables the tests that read the PDF.
+# Typst 0.15.1 must be on the PATH. Install pdftotext (Poppler) and qpdf for the text and accessibility tests.
+# Without FONT_PATH the tests use the fonts of your machine.
 go test ./...
 
 # the pinned fonts and compiler, as in the image

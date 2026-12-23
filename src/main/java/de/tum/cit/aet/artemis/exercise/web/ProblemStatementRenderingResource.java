@@ -2,16 +2,13 @@ package de.tum.cit.aet.artemis.exercise.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.time.ZonedDateTime;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
 import jakarta.validation.Valid;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
@@ -27,10 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
@@ -38,18 +32,14 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastStudentInExercise;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastTutorInExercise;
-import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 import de.tum.cit.aet.artemis.exercise.dto.ProblemStatementRenderRequestDTO;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ResultSummaryInputDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
-import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
-import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
+import de.tum.cit.aet.artemis.exercise.service.CourseProblemStatementService;
 import de.tum.cit.aet.artemis.exercise.service.ProblemStatementRenderingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
 
@@ -62,30 +52,14 @@ public class ProblemStatementRenderingResource {
 
     private final ProblemStatementRenderingService renderingService;
 
-    private final ExerciseRepository exerciseRepository;
-
-    private final AuthorizationCheckService authorization;
-
-    private final ParticipationRepository participationRepository;
-
-    private final ParticipationAuthorizationCheckService participationAuthorization;
-
-    private final ResultRepository resultRepository;
-
-    private final ResultService resultService;
+    private final CourseProblemStatementService courseStatementService;
 
     private final ProgrammingExerciseTaskService taskService;
 
-    public ProblemStatementRenderingResource(ProblemStatementRenderingService renderingService, ExerciseRepository exerciseRepository, AuthorizationCheckService authorization,
-            ParticipationRepository participationRepository, ParticipationAuthorizationCheckService participationAuthorization, ResultRepository resultRepository,
-            ResultService resultService, ProgrammingExerciseTaskService taskService) {
+    public ProblemStatementRenderingResource(ProblemStatementRenderingService renderingService, CourseProblemStatementService courseStatementService,
+            ProgrammingExerciseTaskService taskService) {
         this.renderingService = renderingService;
-        this.exerciseRepository = exerciseRepository;
-        this.authorization = authorization;
-        this.participationRepository = participationRepository;
-        this.participationAuthorization = participationAuthorization;
-        this.resultRepository = resultRepository;
-        this.resultService = resultService;
+        this.courseStatementService = courseStatementService;
         this.taskService = taskService;
     }
 
@@ -102,37 +76,11 @@ public class ProblemStatementRenderingResource {
     @GetMapping("exercises/{exerciseId}/problem-statement")
     @EnforceAtLeastStudentInExercise
     @AllowedTools(ToolTokenType.SCORPIO)
-    @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING)
+    @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING, perUser = true)
     public ResponseEntity<RenderedProblemStatementDTO> getProblemStatement(@PathVariable Long exerciseId, @RequestParam(required = false) Long participationId,
             @RequestParam(defaultValue = "en") String locale, @RequestParam(defaultValue = "false") boolean darkMode, @RequestParam(defaultValue = "true") boolean includeCss) {
-        var exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        if (!authorization.isAllowedToSeeCourseExercise(exercise, null)) {
-            throw new AccessForbiddenException();
-        }
-        var tests = participationId == null ? null : visibleTests(exerciseId, participationId);
-        var result = renderingService.render(exercise.getProblemStatement(), tests, null, Locale.forLanguageTag(locale), darkMode, false, includeCss, false, MathMode.SERVER_SVG);
+        var result = courseStatementService.render(exerciseId, participationId, Locale.forLanguageTag(locale), darkMode, includeCss);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
-    }
-
-    private @Nullable Map<Long, TestFeedbackInputDTO> visibleTests(Long exerciseId, Long participationId) {
-        var participation = participationRepository.findByIdElseThrow(participationId);
-        if (participation.getExercise() == null || !exerciseId.equals(participation.getExercise().getId())) {
-            throw new AccessForbiddenException();
-        }
-        participationAuthorization.checkCanAccessParticipationElseThrow(participation);
-        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, false, ZonedDateTime.now());
-        if (result.isEmpty()) {
-            return null;
-        }
-        resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(result.get()));
-        Map<Long, TestFeedbackInputDTO> tests = new HashMap<>();
-        for (var feedback : result.get().getFeedbacks()) {
-            var test = feedback.getTestCase();
-            if (test != null && test.getId() != null && feedback.isPositive() != null) {
-                tests.putIfAbsent(test.getId(), new TestFeedbackInputDTO(test.getId(), "", feedback.isPositive(), null, null));
-            }
-        }
-        return tests.isEmpty() ? null : tests;
     }
 
     /**
@@ -144,7 +92,7 @@ public class ProblemStatementRenderingResource {
      */
     @PostMapping("exercises/{exerciseId}/problem-statement/preview")
     @EnforceAtLeastTutorInExercise
-    @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING)
+    @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING, perUser = true)
     public ResponseEntity<?> previewProblemStatement(@PathVariable Long exerciseId, @Valid @RequestBody ProblemStatementRenderRequestDTO renderRequest) {
         return render(renderRequest, taskService.previewTestReferences(exerciseId));
     }
@@ -164,7 +112,7 @@ public class ProblemStatementRenderingResource {
     @PostMapping(value = "problem-statement/render", produces = MediaType.APPLICATION_JSON_VALUE)
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING)
+    @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING, perUser = true)
     public ResponseEntity<?> renderProblemStatement(@Valid @RequestBody ProblemStatementRenderRequestDTO renderRequest) {
 
         return render(renderRequest, UnaryOperator.identity());

@@ -42,7 +42,12 @@ import de.tum.cit.aet.artemis.modeling.config.ApollonEnabled;
 @Lazy
 public class RestClientConfiguration {
 
-    /** A batch runs for up to two seconds inside the private RaTeX worker. */
+    /**
+     * A batch runs for up to two seconds inside the private RaTeX worker.
+     *
+     * @param builder the application REST client builder
+     * @return the client with short connection and batch read timeouts
+     */
     @Bean
     public RestClient mathRendererRestClient(RestClient.Builder builder) {
         return configured(builder, 500, 3000).build();

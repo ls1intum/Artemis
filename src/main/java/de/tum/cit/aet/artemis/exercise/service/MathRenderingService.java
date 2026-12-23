@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -81,6 +82,10 @@ public class MathRenderingService {
      * @return one result per occurrence, including local formula errors and temporary failures
      */
     public List<Outcome> render(List<Formula> occurrences, boolean darkMode) {
+        return render(occurrences, darkMode, System::nanoTime);
+    }
+
+    List<Outcome> render(List<Formula> occurrences, boolean darkMode, LongSupplier nanoTime) {
         var unique = new LinkedHashMap<Formula, Outcome>();
         var inputs = new ArrayList<Input>();
         for (var formula : occurrences) {
@@ -95,14 +100,12 @@ public class MathRenderingService {
             unique.put(formula, Outcome.failed("UNAVAILABLE"));
         }
         int remaining = MAX_DOCUMENT_BYTES;
-        long start = System.nanoTime();
+        long start = nanoTime.getAsLong();
         // Reserve the connection and read timeouts (3.5 s) before starting another batch.
         int offset = 0;
         while (offset < inputs.size()) {
-            if (System.nanoTime() - start >= Duration.ofMillis(1500).toNanos()) {
-                for (Input item : inputs.subList(offset, inputs.size())) {
-                    unique.put(new Formula(item.source(), item.display()), Outcome.failed("LIMIT"));
-                }
+            if (nanoTime.getAsLong() - start >= Duration.ofMillis(1500).toNanos()) {
+                // Keep unattempted formulas UNAVAILABLE. A slow batch is temporary, unlike a fixed content limit.
                 break;
             }
             int end = offset;
