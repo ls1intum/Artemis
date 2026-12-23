@@ -105,6 +105,38 @@ class ExamSummaryRenderRequestContractTest extends AbstractSpringIntegrationInde
         assertThatThrownBy(() -> writer.build(ExamSummarySampleDocument.create(), "hash", pictures)).isInstanceOf(ServiceUnavailableException.class);
     }
 
+    @Test
+    void request_sizeBudgetOnlyRemovesOptionalDrawingsAndTheirMetrics() {
+        var document = ExamSummarySampleDocument.create();
+        var pictures = ExamSummarySampleDocument.pictures();
+        var legacy = requestService.build(document, "hash", pictures);
+        assertThat(requestService.toJson(legacy, 1)).isEqualTo(requestService.toJson(legacy));
+
+        var math = mock(MathRenderingService.class);
+        var writer = new ExamSummaryRenderRequestService(messages, jsonMapper, math, true);
+        String small = "<svg/>";
+        String large = "<svg><path d=\"M1 0L2 3\"/></svg>";
+        when(math.render(List.of(new Formula("O(n \\log n)", false), new Formula("\\sum_{i=1}^{n} x_i", true)), false))
+                .thenReturn(List.of(new Outcome(small, 1, 1, 0, null), new Outcome(large, 2, 2, 0, null)));
+        var request = writer.build(document, "hash", pictures);
+        int budget = writer.toJson(request).length - 1;
+
+        var bytes = writer.toJson(request, budget);
+        assertThat(bytes.length).isLessThanOrEqualTo(budget);
+        var tree = jsonMapper.readTree(bytes);
+        assertThat(tree.at("/images/math-0").asString()).isEqualTo(small);
+        assertThat(tree.at("/math/math-0/widthEm").asDouble()).isEqualTo(1);
+        assertThat(tree.at("/images/math-1").isMissingNode()).isTrue();
+        assertThat(tree.at("/math/math-1").isMissingNode()).isTrue();
+        assertThat(tree.get("markdown")).isEqualTo(jsonMapper.readTree(writer.toJson(request)).get("markdown"));
+        assertThat(request.images()).containsEntry("math-1", large);
+
+        var sourceOnly = jsonMapper.readTree(writer.toJson(request, 1));
+        assertThat(sourceOnly.has("math")).isFalse();
+        assertThat(sourceOnly.get("images")).isEqualTo(jsonMapper.readTree(requestService.toJson(legacy)).get("images"));
+        assertThat(sourceOnly.get("markdown")).isEqualTo(tree.get("markdown"));
+    }
+
     private static ExamSummaryDocumentDTO withLanguage(String language) {
         var document = ExamSummarySampleDocument.create();
         var meta = document.meta();

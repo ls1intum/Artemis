@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,6 +59,9 @@ public class ExamSummaryRenderRequestService {
 
     /** The prefix of the message keys of the labels. */
     static final String LABEL_PREFIX = "exam.summaryPdf.";
+
+    // A soft budget for optional drawings. Only the renderer enforces its configured MAX_REQUEST_MB.
+    private static final int DEFAULT_REQUEST_BYTES = 32 * 1024 * 1024;
 
     private static final JsonFormat.Value LOCAL_TIMESTAMP = JsonFormat.Value.forPattern("yyyy-MM-dd'T'HH:mm:ss");
 
@@ -123,12 +127,32 @@ public class ExamSummaryRenderRequestService {
      * @return the UTF-8 JSON of the request
      */
     public byte[] toJson(ExamSummaryRenderRequestDTO request) {
+        return toJson(request, DEFAULT_REQUEST_BYTES);
+    }
+
+    byte[] toJson(ExamSummaryRenderRequestDTO request, int drawingBudget) {
         var timeZone = TimeZone.getTimeZone(ZoneId.of(request.document().meta().timeZone()));
-        byte[] json = jsonMapper.writer().with(timeZone).writeValueAsBytes(request);
-        if (json.length > 32 * 1024 * 1024) {
-            throw new IllegalArgumentException("Exam PDF request exceeds the renderer limit");
+        var writer = jsonMapper.writer().with(timeZone);
+        byte[] json = writer.writeValueAsBytes(request);
+        int excess = json.length - drawingBudget;
+        if (excess <= 0 || request.math().isEmpty()) {
+            return json;
         }
-        return json;
+
+        // Keep the source nodes and unrelated pictures. Removing the largest drawings first preserves smaller formulas.
+        var images = new LinkedHashMap<>(request.images());
+        var sizes = new LinkedHashMap<>(request.math());
+        var largestFirst = Comparator.comparingInt((String key) -> images.get(key).length()).reversed();
+        for (String key : sizes.keySet().stream().sorted(largestFirst).toList()) {
+            // The serialized SVG alone is a lower bound on the space saved, including escaped characters.
+            excess -= jsonMapper.writeValueAsBytes(images.remove(key)).length;
+            sizes.remove(key);
+            if (excess <= 0) {
+                break;
+            }
+        }
+        return writer.writeValueAsBytes(new ExamSummaryRenderRequestDTO(request.schemaVersion(), request.createdAtEpochSeconds(), request.contentHash(), request.labels(),
+                request.document(), request.markdown(), images, sizes));
     }
 
     private static Map<String, ExamSummaryMarkdownDTO> markdownOf(ExamSummaryDocumentDTO document, ExamSummaryPictures pictures, @Nullable Map<Formula, String> formulas) {
