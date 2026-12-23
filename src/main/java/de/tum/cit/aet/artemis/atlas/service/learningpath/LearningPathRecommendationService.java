@@ -858,7 +858,7 @@ public class LearningPathRecommendationService {
         // we assume that the student may perform slightly worse than previously and dampen the confidence for the prediction process
         weightedConfidence *= 0.9;
         Set<Exercise> exercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise).collect(Collectors.toSet());
-        double currentPoints = participantScoreService.getStudentAndTeamParticipationPointsAsDoubleStream(user, exercises).sum();
+        double currentPoints = participantScoreService.getStudentAndTeamParticipationPoints(user, exercises);
         double maxPoints = exercises.stream().mapToDouble(Exercise::getMaxPoints).sum();
         double lectureUnits = competency.getLectureUnitLinks().size();
         double learningObjects = lectureUnits + exercises.size();

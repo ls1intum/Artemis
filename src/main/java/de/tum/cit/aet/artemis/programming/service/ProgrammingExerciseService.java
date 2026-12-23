@@ -130,7 +130,7 @@ public class ProgrammingExerciseService {
         }
         String searchTerm = search.getSearchTerm();
         PageRequest pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
-        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
+        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
         return getAllOnPageForSpecification(pageable, specification);
     }
 
@@ -151,7 +151,7 @@ public class ProgrammingExerciseService {
         }
         String searchTerm = search.getSearchTerm();
         PageRequest pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
-        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
+        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
         specification = specification.and(exerciseSpecificationService.createSCAFilter(programmingLanguage));
         return getAllOnPageForSpecification(pageable, specification);
     }

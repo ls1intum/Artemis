@@ -85,11 +85,10 @@ export class StudentGradeDTO {
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
 export class GradeScoreDTO {
-    participationId!: number;
     userId!: number;
     exerciseId!: number;
     score!: number;
-    presentationScore!: number;
+    presentationScore?: number;
 }
 
 @Service()
@@ -435,11 +434,11 @@ export class CourseManagementService implements OnDestroy {
     }
 
     /**
-     * finds all participants of the course corresponding to the given unique identifier
+     * Loads the compact grades and student roster for the course scores page.
      * @param courseId - the id of the course
      */
     findGradeScores(courseId: number): Observable<CourseGradeInformationDTO> {
-        return this.http.get<CourseGradeInformationDTO>(`api/assessment/courses/${courseId}/grade-scores`);
+        return this.http.get<CourseGradeInformationDTO>(`api/assessment/courses/${courseId}/grade-scores/overview`);
     }
 
     /**

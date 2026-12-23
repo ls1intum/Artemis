@@ -138,7 +138,13 @@ export class ComplaintsStudentViewComponent implements OnInit {
             .pipe(filter((res) => !!res.body))
             .subscribe((res: HttpResponse<ComplaintDTO>) => {
                 // Accepting a complaint creates a new result on the same submission. The complaint stays on the original result.
-                this.complaint.set(this.complaintService.convertComplaintFromServer(res.body!, this.result()));
+                const dto = res.body!;
+                const displayed = this.result();
+                const complaint =
+                    dto.result?.id !== undefined && dto.result.id !== displayed?.id
+                        ? this.complaintService.convertComplaintFromServerInList(dto)
+                        : this.complaintService.convertComplaintFromServer(dto, displayed);
+                this.complaint.set(complaint);
             });
     }
 
