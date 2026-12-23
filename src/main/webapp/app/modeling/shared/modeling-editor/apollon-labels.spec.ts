@@ -1,6 +1,6 @@
 import { DEFAULT_LABELS } from '@tumaet/apollon';
 import germanModelingEditor from '../../../../i18n/de/modelingEditor.json';
-import { type ApollonLabelTranslator, createApollonLabels } from 'app/modeling/shared/modeling-editor/apollon-labels';
+import { type ApollonLabelTranslator, createApollonLabels, getApollonNodeTypeLabel } from 'app/modeling/shared/modeling-editor/apollon-labels';
 import { describe, expect, it } from 'vitest';
 
 const TRANSLATION_PREFIX = 'artemisApp.modelingEditor.apollon';
@@ -55,6 +55,12 @@ describe('createApollonLabels', () => {
         expect(labels.zoomIn).toBe('Vergrößern');
         expect(labels.zoomReadout).toBeUndefined();
         expect(labels.nodeTypeLabel).toBeUndefined();
+    });
+
+    it('uses the English diagram label when the missing translation handler returns a marker', () => {
+        const translator = { instant: (key: string) => `translation-not-found[${key}]` };
+
+        expect(getApollonNodeTypeLabel(translator, 'class')).toBe('Class');
     });
 
     it('returns no overrides when the Artemis locale has no Apollon namespace', () => {
