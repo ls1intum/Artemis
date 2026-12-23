@@ -41,7 +41,7 @@
                     }
                     @if (editable() && !instruction) {
                         <ng-container *ngTemplateOutlet="pointsInput" />
-                    } @else {
+                    } @else if (showPoints()) {
                         <ng-container *ngTemplateOutlet="pointsPill" />
                     }
                     @if (showTitleText && !editable()) {
@@ -65,7 +65,9 @@
                         }
                     </div>
                     <div class="unified-feedback-header-right">
-                        <ng-container *ngTemplateOutlet="pointsPill" />
+                        @if (showPoints()) {
+                            <ng-container *ngTemplateOutlet="pointsPill" />
+                        }
                     </div>
                 </div>
             }
