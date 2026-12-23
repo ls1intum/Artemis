@@ -2,12 +2,14 @@ package de.tum.cit.aet.artemis.assessment.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import jakarta.validation.Valid;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,20 +18,30 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreSummaryDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScoreDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
+import de.tum.cit.aet.artemis.assessment.service.CourseScoreTable;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
+import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -66,11 +78,14 @@ public class ParticipantScoreResource {
 
     private final GradingScaleRepository gradingScaleRepository;
 
+    private final ScorePageService scorePageService;
+
     private final CourseScoreCalculationService courseScoreCalculationService;
 
     public ParticipantScoreResource(AuthorizationCheckService authorizationCheckService, CourseRepository courseRepository, Optional<ExamRepositoryApi> examRepositoryApi,
             ParticipantScoreService participantScoreService, StudentParticipationRepository studentParticipationRepository, UserRepository userRepository,
-            GradingScaleRepository gradingScaleRepository, CourseScoreCalculationService courseScoreCalculationService) {
+            GradingScaleRepository gradingScaleRepository, CourseScoreCalculationService courseScoreCalculationService, ScorePageService scorePageService) {
+        this.scorePageService = scorePageService;
         this.authorizationCheckService = authorizationCheckService;
         this.courseRepository = courseRepository;
         this.examRepositoryApi = examRepositoryApi;
@@ -133,7 +148,7 @@ public class ParticipantScoreResource {
     @GetMapping("courses/{courseId}/grade-scores")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<CourseGradeInformationDTO> getGradeScoresForCourse(@PathVariable long courseId) {
-        return ResponseEntity.ok(loadCourseGrades(courseId));
+        return ResponseEntity.ok(loadCourseGrades(courseId).details());
     }
 
     /**
@@ -145,10 +160,33 @@ public class ParticipantScoreResource {
     @GetMapping("courses/{courseId}/grade-scores/overview")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<CourseGradeOverviewDTO> getGradeOverviewForCourse(@PathVariable long courseId) {
-        return ResponseEntity.ok(CourseGradeOverviewDTO.of(loadCourseGrades(courseId)));
+        return ResponseEntity.ok(CourseGradeOverviewDTO.of(loadCourseGrades(courseId).details()));
     }
 
-    private CourseGradeInformationDTO loadCourseGrades(long courseId) {
+    /**
+     * Returns one page of course results to an instructor. The export loads full details separately.
+     *
+     * @param courseId course the instructor manages
+     * @param request  filters, sort order and requested page
+     * @return the matching rows and, on a fresh calculation, statistics for the complete roster
+     */
+    @PostMapping("courses/{courseId}/grade-scores/page")
+    @UsageInteraction(FeatureInteraction.VIEW)
+    @EnforceAtLeastInstructorInCourse
+    public ResponseEntity<ScorePageDTO<CourseScoreRowDTO, CourseScoreSummaryDTO>> getCourseScorePage(@PathVariable long courseId, @Valid @RequestBody ScorePageRequestDTO request) {
+        return ResponseEntity.ok(scorePageService.page("course:" + courseId, request, CourseScoreRowDTO.class, () -> CourseScoreTable.table(loadCourseGrades(courseId).rows()),
+                row -> CourseScoreTable.matches(request, row), CourseScoreTable.order(request.sort()), Comparator.comparingLong(row -> row.student().id())));
+    }
+
+    private record CourseGrades(Set<CourseGradeScoreDTO> grades, List<CourseScoreRowDTO> rows) {
+
+        CourseGradeInformationDTO details() {
+            return new CourseGradeInformationDTO(grades, rows.stream().map(CourseScoreRowDTO::student).toList(),
+                    rows.stream().collect(Collectors.toMap(row -> row.student().id(), CourseScoreRowDTO::points)));
+        }
+    }
+
+    private CourseGrades loadCourseGrades(long courseId) {
         log.info("REST request to get grade scores for Course {}", courseId);
         long start = System.nanoTime();
         Set<Long> teachingStaffIds = userRepository.findIdsOfTeachingStaffByCourseId(courseId);
@@ -163,11 +201,10 @@ public class ParticipantScoreResource {
         log.info("Found {} grade scores, {} students, in {}", gradeScores.size(), students.size(), TimeLogUtil.formatDurationFrom(start));
 
         if (students.isEmpty()) {
-            return new CourseGradeInformationDTO(gradeScores, students, Map.of());
+            return new CourseGrades(gradeScores, List.of());
         }
         var course = courseRepository.findByIdElseThrow(courseId);
         var gradingScale = gradingScaleRepository.findByCourseId(courseId).orElse(null);
-        var studentPoints = courseScoreCalculationService.calculateInstructorCourseScores(course, gradingScale, gradeScores);
-        return new CourseGradeInformationDTO(gradeScores, students, studentPoints);
+        return new CourseGrades(gradeScores, courseScoreCalculationService.calculateInstructorCourseScores(course, gradingScale, gradeScores, students));
     }
 }
