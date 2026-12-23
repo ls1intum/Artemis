@@ -23,10 +23,14 @@ class DistributedDataProviderArchitectureTest extends AbstractArchitectureTest {
      */
     private static final String[] PROVIDER_LIBRARY_PACKAGES = { "org.redisson..", "org.springframework.data.redis..", "org.springframework.boot.data.redis.." };
 
-    /** Redis adapters, configuration, rate limit storage and health checks require the provider library. */
+    /**
+     * Redis adapters, configuration, rate limit storage and health checks require the provider library. The JPlag configuration hands the client to the transport
+     * that core nodes share with the JPlag worker, which is not a Spring application and cannot use the provider's structures.
+     */
     private static final List<String> INFRASTRUCTURE_ALLOWED_TO_USE_A_PROVIDER_LIBRARY_DIRECTLY = List.of("de.tum.cit.aet.artemis.core.service.distributed.redisson.",
             "de.tum.cit.aet.artemis.core.config.RateLimitConfig", "de.tum.cit.aet.artemis.core.config.RedissonCodecConfiguration",
-            "de.tum.cit.aet.artemis.core.service.connectors.RedisHealthIndicator", "de.tum.cit.aet.artemis.config.DisableRedisAutoConfig");
+            "de.tum.cit.aet.artemis.core.service.connectors.RedisHealthIndicator", "de.tum.cit.aet.artemis.config.DisableRedisAutoConfig",
+            "de.tum.cit.aet.artemis.plagiarism.config.JPlagConfiguration");
 
     private static final String REASON = """
             all cross-node state must go through DistributedDataProvider. Using Redis directly pins the \

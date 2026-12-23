@@ -13,3 +13,4 @@
 include:
     - saml-test.yml
     - mailpit.yml
+    - plantuml-local.yml

@@ -969,7 +969,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
         if (exam.getNumberOfExercisesInExam() == null) {
             throw new EntityNotFoundException("The number of exercises in the exam " + exam.getId() + " does not exist");
         }
-        long numberOfOptionalExercises = exam.getNumberOfExercisesInExam() - exam.getExerciseGroups().stream().filter(ExerciseGroup::getIsMandatory).count();
+        var exerciseGroups = exam.getExerciseGroups();
+        long numberOfOptionalExercises = exam.getNumberOfExercisesInExam() - exerciseGroups.stream().filter(ExerciseGroup::getIsMandatory).count();
 
         // Determine the default working time by computing the duration between start and end date of the exam
         int defaultWorkingTime = exam.getWorkingTime();
@@ -977,8 +978,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
         // Prepare indices of mandatory and optional exercise groups to preserve order of exercise groups
         List<Integer> indicesOfMandatoryExerciseGroups = new ArrayList<>();
         List<Integer> indicesOfOptionalExerciseGroups = new ArrayList<>();
-        for (int i = 0; i < exam.getExerciseGroups().size(); i++) {
-            if (Boolean.TRUE.equals(exam.getExerciseGroups().get(i).getIsMandatory())) {
+        for (int i = 0; i < exerciseGroups.size(); i++) {
+            if (Boolean.TRUE.equals(exerciseGroups.get(i).getIsMandatory())) {
                 indicesOfMandatoryExerciseGroups.add(i);
             }
             else {
@@ -1002,7 +1003,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             List<Integer> assembledIndices = assembleIndicesListWithRandomSelection(indicesOfMandatoryExerciseGroups, indicesOfOptionalExerciseGroups, numberOfOptionalExercises);
             for (Integer index : assembledIndices) {
                 // We get one random exercise from all preselected exercise groups
-                studentExam.addExercise(selectRandomExercise(exam.getExerciseGroups().get(index)));
+                studentExam.addExercise(selectRandomExercise(exerciseGroups.get(index)));
             }
 
             // Apply random exercise order
@@ -1137,4 +1138,21 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE e.id = :examId
             """)
     Integer findLongestWorkingTimeForExam(@Param("examId") Long examId);
+
+    /**
+     * The student exams whose summaries belong into the archive of an exam: all that were started or submitted, without test runs. Only the ids, because an exam can have
+     * thousands of them and each is loaded on its own.
+     *
+     * @param examId the id of the exam
+     * @return the ids in ascending order
+     */
+    @Query("""
+            SELECT studentExam.id
+            FROM StudentExam studentExam
+            WHERE studentExam.exam.id = :examId
+                AND (studentExam.testRun IS NULL OR studentExam.testRun = FALSE)
+                AND (studentExam.started = TRUE OR studentExam.submitted = TRUE)
+            ORDER BY studentExam.id
+            """)
+    List<Long> findIdsForSummaryArchive(@Param("examId") long examId);
 }

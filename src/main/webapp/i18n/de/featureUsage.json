@@ -274,6 +274,10 @@
                         "name": "Programmieraufgaben importieren und exportieren",
                         "description": "Aufgaben importieren, exportieren und Repositories herunterladen."
                     },
+                    "PROGRAMMING_SECURITY_FRAMEWORK": {
+                        "name": "Sicherheitsframework",
+                        "description": "Die Sicherheitsframework-Richtlinie einer Programmieraufgabe aktivieren und versionieren."
+                    },
                     "QUIZ_LIVE": {
                         "name": "Live-Quiz",
                         "description": "Teilnahme an einem synchronisierten, gruppierten oder individuellen Quiz."
@@ -538,6 +542,10 @@
                         "name": "KI-Feedback auf Anfrage",
                         "description": "Studierende fordern formatives KI-Feedback zu ihrer Arbeit an."
                     },
+                    "METIS_COMPREHENSION_CHECK": {
+                        "name": "Verständnisprüfung",
+                        "description": "Studierende beantworten KI-generierte Fragen zu ihrer eigenen Programmierlösung."
+                    },
                     "HYPERION_PROBLEM_STATEMENT": {
                         "name": "KI-Aufgabenstellungserstellung",
                         "description": "Eine Aufgabenstellung erzeugen, verfeinern und umformulieren."
@@ -601,6 +609,10 @@
                     "AI_COMPETENCY_GENERATION": {
                         "name": "KI-Kompetenzerstellung",
                         "description": "Kompetenzen erzeugen und ihre Beziehungen vorschlagen."
+                    },
+                    "METIS_CHECK_MANAGEMENT": {
+                        "name": "Verwaltung der Verständnisprüfung",
+                        "description": "Verständnisprüfungen konfigurieren, erzeugte Fragen prüfen und das Ergebnis-Dashboard lesen."
                     },
                     "PLAGIARISM_CHECKS": {
                         "name": "Plagiatsprüfungen",

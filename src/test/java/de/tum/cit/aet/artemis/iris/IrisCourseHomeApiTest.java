@@ -70,7 +70,7 @@ class IrisCourseHomeApiTest extends AbstractSpringIntegrationIndependentTest {
         var assistant = old.newMessage();
         assistant.setSender(IrisMessageSender.LLM);
         assistant.setSentAt(base.minusMinutes(1));
-        old.getMessages().add(assistant);
+        old.setMessages(List.of(old.getMessages().getFirst(), assistant));
         sessions.saveAndFlush(old);
         sessions.saveAndFlush(new IrisChatSession(course, student));
         session(course, userUtilService.getUserByLogin(PREFIX + "student2"), base);
@@ -118,7 +118,7 @@ class IrisCourseHomeApiTest extends AbstractSpringIntegrationIndependentTest {
         var c = new IrisTextMessageContent("private transcript");
         c.setMessage(m);
         m.setContent(new ArrayList<>(List.of(c)));
-        s.getMessages().add(m);
+        s.setMessages(List.of(m));
         return sessions.saveAndFlush(s);
     }
 }
