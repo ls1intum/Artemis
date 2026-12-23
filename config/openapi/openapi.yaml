@@ -202,7 +202,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/policies:
     get:
       tags: [sandbox-policy]
-      operationId: getPolicies
+      operationId: SandboxPolicy_getPolicies
       parameters:
       - name: exerciseId
         in: path
@@ -216,7 +216,7 @@ paths:
               schema: {$ref: '#/components/schemas/SandboxPolicies'}
     put:
       tags: [sandbox-policy]
-      operationId: savePolicies
+      operationId: SandboxPolicy_savePolicies
       parameters:
       - name: exerciseId
         in: path
@@ -1478,7 +1478,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/policies/preview:
     post:
       tags: [sandbox-policy]
-      operationId: previewPolicies
+      operationId: SandboxPolicy_previewPolicies
       parameters:
       - name: exerciseId
         in: path
@@ -3413,7 +3413,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/test-structure:
     get:
       tags: [sandbox-policy]
-      operationId: getTestStructure
+      operationId: SandboxPolicy_getTestStructure
       parameters:
       - name: exerciseId
         in: path
