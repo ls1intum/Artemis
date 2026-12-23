@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -123,6 +124,20 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void snapshotTransactionRemainsActiveWhileCalculatingAndSavingProgress() {
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, student, 80, 1);
+        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+        competencyProgressRepository.withProgressForUpdate(courseCompetency.getId(), Set.of(student.getId()), rows -> {
+            assertThat(rows).hasSize(1);
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return rows;
+        });
+        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void findUserIdsWithProgress_readsOnlyTheSelectedCompetencyInOneQuery() {
         var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
@@ -152,8 +167,13 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student), null);
         assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId()).getProgress()).isEqualTo(80);
 
-        // The scheduler can run after @PreRemove but before the deleting transaction commits.
-        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student), latest.getId());
+        // A path may already show the result while the participant score is still missing.
+        assertThat(studentScoreDates.findByExercise_IdAndUser_Id(exercise.getId(), student.getId())).isEmpty();
+        // Simulate the deletion task running after @PreRemove and before the delete commits.
+        participantScoreScheduleService.activate();
+        participantScoreScheduleService.scheduleTask(exercise.getId(), student.getId(), latest.getId());
+        await().until(participantScoreScheduleService::isIdle);
+        assertThat(studentScoreDates.findByExercise_IdAndUser_Id(exercise.getId(), student.getId())).isEmpty();
         assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId()).getProgress()).isEqualTo(30);
     }
 
