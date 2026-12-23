@@ -19,8 +19,6 @@ import importLecture from './assets/lectures/import-lecture.png';
 import unitsManagementEmpty from './assets/lectures/units-management-empty.png';
 import unitsManagement from './assets/lectures/units-management.png';
 import createAttachmentVideoUnit from './assets/lectures/create-attachment-video-unit.png';
-import sendAllLecturesToIris from './assets/lectures/send-all-lectures-to-iris.png';
-import sendOneUnitIris from './assets/lectures/send-one-unit-iris.png';
 import viewAttachmentUnit from './assets/lectures/view-attachment-unit.png';
 import createExerciseUnit from './assets/lectures/create-exercise-unit.png';
 import createOnlineUnit from './assets/lectures/create-online-unit.png';
@@ -52,13 +50,14 @@ end date. The channel name follows the title, so students find the lecture's dis
 
 <Image src={createLecture} alt="Create Lecture" size={ImageSize.large} caption={"Lecture Creation Form"}></Image>
 
-**Jump to** in the title bar scrolls to a section of the page: the details, the period and, in the editor, the content.
-It marks a section that needs attention. **Save** and **Close** stay at the bottom of the page wherever you scroll. The
-footer names the sections with unsaved changes, and **Close** turns into **Cancel** as soon as there are any; leaving
-the page with unsaved changes asks first. **Save**, or Enter in a field of the details, saves the lecture details;
-changes to the content are saved automatically. Content that could not be saved counts as unsaved as well, so the
-footer names it and leaving asks first. While content is still being saved, the footer shows **Saving content…**, and
-leaving asks you to keep editing until it is saved, because a save that fails after you left would lose the change.
+The list of sections beside the form scrolls to a section of the page: **General**, **Schedule** and, in the editor,
+**Content**. It marks a section that needs attention. **Create Lecture**, or **Save** in the editor, and **Close** stay
+at the bottom of the page wherever you scroll. The footer names the first field to correct and the sections with unsaved
+changes, and **Close** turns into **Cancel** as soon as there are any; leaving the page with unsaved changes asks first.
+**Save**, **Ctrl+S** (**Cmd+S** on macOS) or Enter in a field of **General** or **Schedule** saves the lecture details;
+changes to the content are saved automatically. Content that could not be saved counts as unsaved as well, so the footer
+names it and leaving asks first. While content is still being saved, the footer shows **Saving content…**, and leaving
+asks you to keep editing until it is saved, because a save that fails after you left would lose the change.
 Saving a new lecture opens its editor, where you add the content. Saving an existing lecture keeps the editor open and
 confirms the time of the save.
 
@@ -183,17 +182,17 @@ To add a video with automatic transcription:
 
 #### Iris Integration
 
-Either all Attachment Video Units of a lecture or specific Attachment Video Units can be sent to Iris, over the ingestion button in the lecture unit overview.
-Those transcriptions can be used to answer students' questions in the Iris chat.
+When Iris is available on your Artemis instance, Artemis sends the slides and the video transcripts of attachment video units to
+Iris automatically, and Iris uses them to answer the questions of students in the chat. In the lecture content, the status badge
+of a unit shows the progress until the unit is *Indexed*. If a badge says *Processing Failed*, click **Retry processing** next to it.
+
+Iris only indexes units with a PDF or a video from YouTube or TUM Live. A unit that only links another video shows *Not indexed*,
+and units of tutorial lectures are not processed. If processing does not start for a suitable unit, ask your administrator
+whether lecture content processing is enabled.
 
 Iris can cite the ingested slides and video transcripts in its answers. Students can open a citation at its page or
 video moment. If you replace the slides or video, a citation pinned to the older version still opens the lecture unit, but
 does not jump to the old position: that position may now refer to different content.
-
-<div style={{display: 'flex', gap: '1rem', flexWrap: 'wrap'}}>
-    <Image src={sendAllLecturesToIris} alt="Send All Lectures to Iris" size={ImageSize.large} caption={"Lecture Management Page (with Send All Lectures To Iris Button)"}></Image>
-    <Image src={sendOneUnitIris} alt="Send One Unit to Iris" size={ImageSize.large} caption={"Lecture View (with Send Unit to Iris Button for attachment lecture units)"}></Image>
-</div>
 
 #### Attachment Unit Management
 

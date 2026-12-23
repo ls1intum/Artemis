@@ -5,7 +5,7 @@ import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exerc
 
 export class CourseScoresStudentStatistics {
     student: StudentGradeDTO;
-    gradeScores: GradeScoreDTO[] = [];
+    readonly gradeScoresByExerciseId = new Map<number, GradeScoreDTO>();
     presentationScore = 0;
     presentationPoints = 0;
     numberOfParticipatedExercises = 0;

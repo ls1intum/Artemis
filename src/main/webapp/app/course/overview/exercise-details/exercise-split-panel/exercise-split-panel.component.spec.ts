@@ -260,7 +260,7 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('Problem Statement');
     });
 
-    it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])(
+    it.each([ExerciseType.PROGRAMMING, ExerciseType.MODELING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])(
         'should offer the rating and the complaint below the %s exercise details for a tutor assessment',
         (type) => {
             fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
@@ -273,13 +273,12 @@ describe('ExerciseSplitPanelComponent', () => {
         },
     );
 
-    it('should leave the rating and the complaint of a modeling exercise to its editor', () => {
-        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING } as Exercise);
+    it('keeps quiz results out of the tutor rating and complaint controls', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.QUIZ } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
-        fixture.componentRef.setInput('latestRatedResult', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
-        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
+        fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.AUTOMATIC } as Result);
+        fixture.componentRef.setInput('allowComplaintsForAutomaticAssessments', true);
 
-        expect(component.showRating()).toBe(false);
         expect(component.showComplaintView()).toBe(false);
     });
 
@@ -304,7 +303,7 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(component.assessmentToRate()).toBe(manual);
     });
 
-    it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])('respects complaint opt-in for a completed unrated %s assessment', (type) => {
+    it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD, ExerciseType.MODELING])('respects complaint opt-in for a completed unrated %s assessment', (type) => {
         const late = { id: 2, rated: false, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const displayedResult = signal<Result | undefined>(late);
         fixture.componentRef.setInput('exercise', { id: 1, type, allowComplaintsForAutomaticAssessments: true } as Exercise);
@@ -317,11 +316,26 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(component.showComplaintView()).toBe(false);
     });
 
-    it('should offer the rating and the complaint for the assessment on screen, not for a later one', () => {
+    it('hides graded assessment actions during modeling practice and restores them in graded mode', () => {
+        const graded = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestTutorAssessment', graded);
+        fixture.componentRef.setInput('latestRatedResult', graded);
+        fixture.componentRef.setInput('participationMode', 'practice');
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+
+        fixture.componentRef.setInput('participationMode', 'graded');
+        expect(component.showRating()).toBe(true);
+        expect(component.showComplaintView()).toBe(true);
+    });
+
+    it.each([ExerciseType.TEXT, ExerciseType.MODELING])('uses the displayed %s assessment for ratings and complaints', (type) => {
         const latest = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const earlier = { id: 2, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const displayedResult = signal<Result | undefined>(earlier);
-        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
+        fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
         fixture.componentRef.setInput('latestTutorAssessment', latest);
         fixture.componentRef.setInput('latestRatedResult', latest);

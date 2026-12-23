@@ -17,7 +17,12 @@
                 </div>
                 <div class="timeline-graphic-line" [class.outside]="internalItem === visibleItems().at(-1)"></div>
             </div>
-            <label class="timeline-label" [for]="internalItem.inputId" [jhiTranslate]="internalItem.labelStringKey"></label>
+            <label class="timeline-label" [for]="internalItem.inputId">
+                <span [jhiTranslate]="internalItem.labelStringKey"></span>
+                @if (internalItem.kind === 'required') {
+                    <span class="text-state-danger" aria-hidden="true">*</span>
+                }
+            </label>
             <div class="datepicker-and-info">
                 <div class="timeline-datepicker" [class.warning]="internalItem.hasWarning && !isInvalid">
                     <tumaet-ui-date-picker

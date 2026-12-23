@@ -3,12 +3,12 @@
         "faq": {
             "home": {
                 "title": "FAQ",
-                "createLabel": "Create a new FAQ",
-                "proposeLabel": "Propose a new FAQ",
+                "createLabel": "Create FAQ",
+                "proposeLabel": "Propose FAQ",
                 "accept": "Accept FAQ",
                 "reject": "Reject FAQ",
                 "filterLabel": "Filter",
-                "createOrEditLabel": "Create or edit FAQ",
+                "editLabel": "Edit FAQ",
                 "empty": {
                     "title": "No FAQs yet",
                     "noMatchingTitle": "No matching FAQs",
@@ -37,7 +37,12 @@
                 "categories": "Categories",
                 "state": "State"
             },
-            "course": "Course",
+            "form": {
+                "question": "Question",
+                "answer": "Answer",
+                "questionRequired": "Enter a question.",
+                "answerRequired": "Enter an answer."
+            },
             "noExisting": "Currently, there is no FAQ available for this course.",
             "noMatching": "There is no FAQ that matches the combination of filter and search criteria.",
             "import": {

@@ -741,6 +741,8 @@ describe('ComplaintsStudentViewComponent', () => {
 
         expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
         expect(component.complaint()?.id).toBe(4);
+        expect(component.complaint()?.result?.id).toBe(80);
+        expect(component.result()?.id).toBe(81);
         expect(component.complaint()?.accepted).toBe(true);
         expect(fixture.nativeElement.querySelector('[data-testid="complain"]')).toBeNull();
     });

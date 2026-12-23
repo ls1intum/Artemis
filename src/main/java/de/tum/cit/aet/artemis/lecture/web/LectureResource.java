@@ -78,6 +78,7 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureDetailsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureForOverviewDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureListEntryDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureSeriesCreateLectureDTO;
 import de.tum.cit.aet.artemis.lecture.dto.SlideDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
@@ -198,6 +199,15 @@ public class LectureResource {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record SimpleLectureDTO(Long id, String title, @Size(max = 50_000) String description, ZonedDateTime startDate, ZonedDateTime endDate,
             @JsonProperty("isTutorialLecture") boolean isTutorialLecture, String channelName, CourseDTO course) implements LectureDTO {
+
+        /**
+         * @param entry lecture and course fields selected for a list
+         * @return the lecture with its course reference and no channel name
+         */
+        public static SimpleLectureDTO from(LectureListEntryDTO entry) {
+            var course = new CourseDTO(entry.courseId(), entry.courseTitle(), entry.courseShortName(), entry.courseSemester());
+            return new SimpleLectureDTO(entry.id(), entry.title(), entry.description(), entry.startDate(), entry.endDate(), entry.isTutorialLecture(), null, course);
+        }
 
         public static SimpleLectureDTO from(Lecture lecture, String channelName) {
             return from(lecture, lecture.getCourse(), channelName);
@@ -325,10 +335,8 @@ public class LectureResource {
         search.setSortingOrder(sortingOrder);
         search.setSortedColumn(sortedColumn);
         search.setSearchTerm(searchTerm);
-        final var user = userRepository.getUserWithAuthorities();
-        final SearchResultPageDTO<Lecture> lecturePage = lectureService.getAllOnPageWithSize(search, user);
-        // The import search table only displays the lecture title and its course's title/semester; channel name is not needed here
-        final List<SimpleLectureDTO> lectureDtos = lecturePage.getResultsOnPage().stream().map(lecture -> SimpleLectureDTO.from(lecture, null)).toList();
+        var lecturePage = lectureService.getAllOnPageWithSize(search, userRepository.getUserIdElseThrow());
+        var lectureDtos = lecturePage.getResultsOnPage().stream().map(SimpleLectureDTO::from).toList();
         return ResponseEntity.ok(new SearchResultPageDTO<>(lectureDtos, lecturePage.getNumberOfPages()));
     }
 
@@ -343,12 +351,8 @@ public class LectureResource {
     public ResponseEntity<Set<SimpleLectureDTO>> getLecturesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all Lectures for the course with id : {}", courseId);
 
-        Set<Lecture> lectures = lectureRepository.findAllByCourseId(courseId);
-        // Note: the course (which is set by lecture.getCourse()) is currently required in the client for access control checks
-        // While it would be enough to send it once separately, we keep it like this for now to avoid overengineering. Ideally, the course data is only sent once
-        var lectureDtos = lectures.stream().map(lecture -> SimpleLectureDTO.from(lecture, null)).collect(Collectors.toSet());
-
-        return ResponseEntity.ok().body(lectureDtos);
+        var lectures = lectureRepository.findListEntriesByCourseId(courseId, false);
+        return ResponseEntity.ok(lectures.stream().map(SimpleLectureDTO::from).collect(Collectors.toSet()));
     }
 
     /**
@@ -363,20 +367,14 @@ public class LectureResource {
     public ResponseEntity<Set<SimpleLectureDTO>> getTutorialLecturesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all Lectures for the course with id : {}", courseId);
 
-        Set<Lecture> lectures = lectureRepository.findAllTutorialLecturesByCourseId(courseId);
-        // Note: the course (which is set by lecture.getCourse()) is currently required in the client for access control checks
-        // While it would be enough to send it once separately, we keep it like this for now to avoid overengineering. Ideally, the course data is only sent once
-        var lectureDtos = lectures.stream().map(lecture -> SimpleLectureDTO.from(lecture, null)).collect(Collectors.toSet());
-        return ResponseEntity.ok().body(lectureDtos);
+        var lectures = lectureRepository.findListEntriesByCourseId(courseId, true);
+        return ResponseEntity.ok(lectures.stream().map(SimpleLectureDTO::from).collect(Collectors.toSet()));
     }
 
     /**
      * GET /courses/:courseId/lectures-for-overview : get the lectures of a course for the student course overview.
      * <p>
-     * Projected to what the sidebar renders — title, dates and the tutorial flag. Attachments are not included: they are
-     * eagerly mapped on the entity, so returning whole lectures loaded and serialised them on every visit for nothing.
-     * Lecture visibility does not depend on attachments; the attachment filter only ever removed attachments, never
-     * lectures, so dropping them here does not change which lectures a student sees.
+     * The sidebar only needs the lecture title, dates and tutorial flag. It does not need course details or attachments.
      *
      * @param courseId the courseId of the course for which the lectures should be returned
      * @return the ResponseEntity with status 200 (OK) and the set of lectures in body
@@ -399,7 +397,7 @@ public class LectureResource {
     @FeatureUsage(UserFeature.STUDENT_COURSE_STATISTICS)
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<List<LectureLearningStatisticsDTO>> getLearningStatistics(@PathVariable Long courseId) {
-        return ResponseEntity.ok(lectureUnitRepository.findLearningStatistics(courseId, userRepository.getUserWithAuthorities().getId(), ZonedDateTime.now()));
+        return ResponseEntity.ok(lectureUnitRepository.findLearningStatistics(courseId, userRepository.getUserIdElseThrow(), ZonedDateTime.now()));
     }
 
     /**
