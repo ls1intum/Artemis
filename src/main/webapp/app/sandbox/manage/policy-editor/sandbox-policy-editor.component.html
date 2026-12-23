@@ -166,7 +166,7 @@
                     <tumaet-ui-message class="sp-message-fill" severity="error" [icon]="faCircleXmark" role="alert" data-testid="sandbox-banner-failed">
                         <span class="sp-message-row">
                             <span class="sp-grow">
-                                <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.failed'"></span>
+                                <span class="sp-strong block" [jhiTranslate]="prefix + (current.preview ? 'banner.reviewFailed' : 'banner.failed')"></span>
                                 <span class="text-sm">{{ current.message }} {{ prefix + 'banner.failedKept' | artemisTranslate }}</span>
                                 @if (current.newer; as newer) {
                                     <span class="block text-sm" data-testid="sandbox-banner-failed-newer">

@@ -1153,7 +1153,10 @@ describe('SandboxPolicyEditorComponent', () => {
             handlers.openReview();
 
             expect(comp.reviewOpen()).toBe(false);
-            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyInvalid' });
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyInvalid', preview: true });
+            fixture.detectChanges();
+            // Nothing was going to be saved yet, so the banner does not say that saving failed.
+            expect(element('sandbox-banner-failed')?.textContent).toContain('artemisApp.sandbox.editor.banner.reviewFailed');
             // Retry opens the review again instead of saving without a diff.
             api.previewPolicies.mockReturnValue(of(PREVIEW));
             handlers.retrySave();
@@ -1175,7 +1178,7 @@ describe('SandboxPolicyEditorComponent', () => {
             handlers.openReview();
             fixture.detectChanges();
 
-            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', newer: { authorName: 'Other Instructor', hash: 'ccccccc' } });
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', preview: true, newer: { authorName: 'Other Instructor', hash: 'ccccccc' } });
             expect(element('sandbox-banner-failed-newer')?.textContent).toContain('artemisApp.sandbox.editor.banner.failedNewer');
             element('sandbox-banner-failed-reload')!.click();
             fixture.detectChanges();
