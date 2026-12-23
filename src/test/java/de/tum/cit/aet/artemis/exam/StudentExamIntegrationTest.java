@@ -643,13 +643,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetStudentExamsForExam_asInstructor() throws Exception {
-        // measured baseline is 8 queries (auth + access checks including the user_course_role membership check + findByExamIdWithSessions);
-        // guards against an accidental N+1 regression (e.g. touching a lazy association per element) creeping into the DTO factory
+        var summaries = assertThatDb(() -> studentExamRepository.findStudentExamSummariesByExamId(exam1.getId())).hasBeenCalledTimes(1);
+        assertThat(summaries).filteredOn(dto -> dto.id() == studentExam1.getId()).singleElement().satisfies(dto -> {
+            assertThat(dto.workingTime()).isEqualTo(studentExam1.getWorkingTime());
+            assertThat(dto.testRun()).isFalse();
+        });
         List<StudentExamDTO> studentExams = assertThatDb(
                 () -> request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams", HttpStatus.OK, StudentExamDTO.class))
                 .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
         assertThat(studentExams).hasSize(2);
-        // the nested exam/user are intentionally omitted for this endpoint (see StudentExamDTO#of)
         assertThat(studentExams).allSatisfy(dto -> {
             assertThat(dto.exam()).isNull();
             assertThat(dto.user()).isNull();

@@ -25,6 +25,11 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 public record StudentExamDTO(long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate, boolean testRun,
         UserNameDTO user, ExamForStudentExamDTO exam) {
 
+    /** Constructs a management list entry. Both false and legacy null test-run flags denote regular exams. */
+    public StudentExamDTO(long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate) {
+        this(id, workingTime, started, startedDate, submitted, submissionDate, false, null, null);
+    }
+
     /**
      * Constructs a test-run list entry from the selected run and owner columns.
      */

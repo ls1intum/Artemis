@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
@@ -46,6 +47,8 @@ import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseQuizRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -430,33 +433,44 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     String getCourseIconById(@Param("courseId") long courseId);
 
-    /**
-     * Returns all courses with quiz exercises for which the user has at least editor access.
-     *
-     * @param userId the id of the user
-     * @return a list of courses with quiz exercises where the user is an editor or instructor
-     */
     @Query("""
-            SELECT DISTINCT c
-            FROM Course c
-                LEFT JOIN FETCH c.exercises e
-            WHERE TYPE(e) = QuizExercise
-                AND EXISTS (
-                    SELECT ucr FROM UserCourseRole ucr
-                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+            SELECT c.id, c.title, q.id, q.title, q.shortName
+            FROM QuizExercise q
+                JOIN q.course c
+            WHERE EXISTS (
+                SELECT 1
+                FROM UserCourseRole ucr
+                WHERE ucr.course.id = c.id
+                    AND ucr.user.id = :userId
                     AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
                                      de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                )
+            )
             """)
-    List<Course> getCoursesWithQuizExercisesForWhichUserHasAtLeastEditorAccess(@Param("userId") Long userId);
+    List<CourseQuizRowDTO> findQuizSelectionRowsForEditorOrInstructor(@Param("userId") long userId);
 
     @Query("""
-            SELECT DISTINCT c
-            FROM Course c
-                LEFT JOIN FETCH c.exercises e
-            WHERE TYPE(e) = QuizExercise
+            SELECT c.id, c.title, q.id, q.title, q.shortName
+            FROM QuizExercise q
+                JOIN q.course c
             """)
-    List<Course> findAllWithQuizExercisesWithEagerExercises();
+    List<CourseQuizRowDTO> findAllQuizSelectionRows();
+
+    /**
+     * Includes contact and registration data for the authorized course member lists.
+     *
+     * @param courseId the ID of the course
+     * @param role     the requested course role
+     * @return the non-deleted members with this role
+     */
+    @Query("""
+            SELECT u.id, u.login, u.firstName, u.lastName, u.email, u.registrationNumber, u.imageUrl, u.activated, u.internal
+            FROM UserCourseRole r
+                JOIN r.user u
+            WHERE r.course.id = :courseId
+                AND r.role = :role
+                AND u.deleted = FALSE
+            """)
+    Set<CourseMemberDTO> findMembersByCourseIdAndRole(@Param("courseId") long courseId, @Param("role") CourseRole role);
 
     /**
      * Get active students in the timeframe from startDate to endDate for the exerciseIds

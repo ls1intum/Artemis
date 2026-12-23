@@ -2,10 +2,10 @@ package de.tum.cit.aet.artemis.course.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -145,14 +145,9 @@ public class CourseManagementResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<CourseForQuizSelectionDTO>> getCoursesWithQuizExercises() {
-        User user = userRepository.getUserWithAuthorities();
-        if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            return ResponseEntity.ok(courseRepository.findAllWithQuizExercisesWithEagerExercises().stream().map(CourseForQuizSelectionDTO::of).toList());
-        }
-        else {
-            return ResponseEntity
-                    .ok(courseRepository.getCoursesWithQuizExercisesForWhichUserHasAtLeastEditorAccess(user.getId()).stream().map(CourseForQuizSelectionDTO::of).toList());
-        }
+        var rows = authCheckService.isCurrentUserAdminAccessEnabled() ? courseRepository.findAllQuizSelectionRows()
+                : courseRepository.findQuizSelectionRowsForEditorOrInstructor(userRepository.getUserIdElseThrow());
+        return ResponseEntity.ok(CourseForQuizSelectionDTO.fromRows(rows));
     }
 
     /**
@@ -264,8 +259,8 @@ public class CourseManagementResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<Set<CourseExerciseDueDateDTO>> getAllExercisesWithDueDatesForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all exercises with due dates and categories in course : {}", courseId);
-        Set<Exercise> exercises = exerciseRepository.findByCourseIdWithFutureDueDatesAndCategories(courseId);
-        return ResponseEntity.ok(exercises.stream().map(CourseExerciseDueDateDTO::of).collect(Collectors.toSet()));
+        var rows = exerciseRepository.findDueDateRowsByCourseId(courseId, ZonedDateTime.now());
+        return ResponseEntity.ok(CourseExerciseDueDateDTO.fromRows(rows));
     }
 
     /**
