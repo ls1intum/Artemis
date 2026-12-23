@@ -14,6 +14,7 @@ import java.lang.management.ThreadMXBean;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZonedDateTime;
 import java.util.List;
 
 import org.apache.commons.io.FileUtils;
@@ -28,12 +29,16 @@ import org.springframework.test.web.client.MockRestServiceServer;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.connector.MockRestClientServers;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.exercise.dto.ProblemStatementRenderRequestDTO;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ResultSummaryInputDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
 class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
@@ -55,7 +60,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @BeforeEach
     void setUp() {
         renderer = servers.serverOf("plantUmlRestClient");
-        userUtilService.addUsers(TEST_PREFIX, 1, 1, 1, 1);
+        userUtilService.addUsers(TEST_PREFIX, 2, 1, 1, 1);
     }
 
     @AfterEach
@@ -78,6 +83,81 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>Rendered diagram</text><script>alert(1)</script></svg>";
         renderer.expect(requestTo("http://plantuml.invalid/render/svg")).andExpect(jsonPath("$.source").value(source)).andExpect(jsonPath("$.dark").value(dark))
                 .andRespond(withSuccess(svg, MediaType.parseMediaType("image/svg+xml")));
+    }
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
+    @Autowired
+    private ParticipationUtilService participationUtilService;
+
+    private ProgrammingExercise createExercise() {
+        var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExerciseAndTestCases(TEST_PREFIX);
+        var exercise = (ProgrammingExercise) course.getExercises().iterator().next();
+        exercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
+        exercise.setProblemStatement("Saved statement");
+        return exerciseRepository.save(exercise);
+    }
+
+    private static String statementUrl(ProgrammingExercise exercise) {
+        return "/api/exercise/exercises/" + exercise.getId() + "/problem-statement";
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void savedStatementUsesOnlyTheVisibleResultsOfTheRequestedParticipation() throws Exception {
+        var exercise = createExercise();
+        var test = programmingExerciseUtilService.addTestCaseToProgrammingExercise(exercise, "testSort");
+        exercise.setProblemStatement("[task][Sort](<testid>" + test.getId() + "</testid>)\n\n@startuml\nclass A #testsColor(<testid>" + test.getId() + "</testid>)\n@enduml");
+        exerciseRepository.save(exercise);
+        var result = participationUtilService.addProgrammingParticipationWithResultForExercise(exercise, TEST_PREFIX + "student1");
+        result.setAssessmentType(AssessmentType.AUTOMATIC);
+        result.setCompletionDate(ZonedDateTime.now().minusMinutes(1));
+        resultRepository.save(result);
+        participationUtilService.addTestCaseFeedbackToResult(result, test, false, "do not embed the feedback detail");
+        expectDiagram("@startuml\nclass A #red\n@enduml", false);
+        var html = request.get(statementUrl(exercise) + "?participationId=" + result.getSubmission().getParticipation().getId(), HttpStatus.OK, RenderedProblemStatementDTO.class)
+                .html();
+        assertThat(html).contains("artemis-task-fail", "Rendered diagram").doesNotContain("do not embed", "<script", "testsColor");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void savedStatementChecksReleaseOwnershipAndExerciseBinding() throws Exception {
+        var exercise = createExercise();
+        var other = createExercise();
+        var peer = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student2");
+        var mine = participationUtilService.addStudentParticipationForProgrammingExercise(other, TEST_PREFIX + "student1");
+        assertThat(request.get(statementUrl(exercise), HttpStatus.OK, RenderedProblemStatementDTO.class).html()).contains("Saved statement");
+        for (Long id : List.of(peer.getId(), mine.getId())) {
+            request.get(statementUrl(exercise) + "?participationId=" + id, HttpStatus.FORBIDDEN, RenderedProblemStatementDTO.class);
+        }
+        exercise.setReleaseDate(ZonedDateTime.now().plusDays(2));
+        exerciseRepository.save(exercise);
+        request.get(statementUrl(exercise), HttpStatus.FORBIDDEN, RenderedProblemStatementDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void savedStatementDoesNotExposeExamContentOrStaffPreview() throws Exception {
+        var exercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExerciseAndTestCases(TEST_PREFIX);
+        request.get(statementUrl(exercise), HttpStatus.FORBIDDEN, RenderedProblemStatementDTO.class);
+        var body = new ProblemStatementRenderRequestDTO("preview", null, null, "en", false, false, false, false);
+        request.postWithResponseBody(statementUrl(createExercise()) + "/preview", body, RenderedProblemStatementDTO.class, HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void instructorPreviewResolvesTaskAndDiagramWithoutSavingTheDraft() throws Exception {
+        var exercise = createExercise();
+        var test = programmingExerciseUtilService.addTestCaseToProgrammingExercise(exercise, "testSort");
+        var results = List.of(new TestFeedbackInputDTO(test.getId(), "masked", true, null, null));
+        var body = new ProblemStatementRenderRequestDTO("[task][Sort](testSort)\n\n@startuml\nclass A #testsColor(testSort)\n@enduml\n\n`[task][Literal](testSort)`", results, null,
+                "en", false, false, false, false);
+        expectDiagram("@startuml\nclass A #green\n@enduml", false);
+        var response = request.postWithResponseBody(statementUrl(exercise) + "/preview", body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        assertThat(response.html()).contains("artemis-task-success", "Rendered diagram", "[task][Literal](testSort)").doesNotContain("testsColor");
+        assertThat(exerciseRepository.findByIdElseThrow(exercise.getId()).getProblemStatement()).isEqualTo("Saved statement");
     }
 
     // --- Basic rendering ---

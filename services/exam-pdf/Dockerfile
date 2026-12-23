@@ -1,6 +1,6 @@
 FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
-# poppler-utils lets the tests read the text of the rendered PDF
-RUN apk add --no-cache curl xz unzip poppler-utils
+# Inspect rendered text and accessibility tags during the build.
+RUN apk add --no-cache curl xz unzip poppler-utils qpdf
 ARG BUILDARCH TARGETARCH
 WORKDIR /assets
 COPY assets.sh .

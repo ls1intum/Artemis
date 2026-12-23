@@ -64,7 +64,7 @@ public class CourseNotificationResource {
     @GetMapping("{courseId}")
     public ResponseEntity<CourseNotificationPageableDTO<CourseNotificationDTO>> getCourseNotifications(@PathVariable Long courseId, Pageable pageable) {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
-                .body(courseNotificationService.getCourseNotifications(pageable, courseId, userRepository.getUser().getId()));
+                .body(courseNotificationService.getCourseNotifications(pageable, courseId, userRepository.getUserIdElseThrow()));
     }
 
     /**
