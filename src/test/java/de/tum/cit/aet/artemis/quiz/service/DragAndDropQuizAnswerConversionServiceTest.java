@@ -171,6 +171,16 @@ class DragAndDropQuizAnswerConversionServiceTest {
     }
 
     @Test
+    void drawAnswerAsPng_rejectsAMissingBackground() {
+        var question = new DragAndDropQuestion();
+        question.setId(5L);
+        var service = new DragAndDropQuizAnswerConversionService();
+
+        assertThatExceptionOfType(IOException.class).isThrownBy(() -> service.drawAnswerAsPng(question, null, false)).withMessageContaining("5")
+                .withMessageContaining("no background image");
+    }
+
+    @Test
     void drawAnswerAsPng_aFileThatIsNoPicture_isRejected() throws IOException {
         var question = questionWithBackground(10, 10);
         FileUtils.writeStringToFile(FilePathConverter.getDragAndDropBackgroundFilePath().resolve("picture.png").toFile(), "not a picture", StandardCharsets.UTF_8);
