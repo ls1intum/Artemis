@@ -38,12 +38,13 @@ class ArtemisMetricsIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     void metricsEndpoint_shouldReturnProcessTimesInMilliseconds() {
         var runtime = ManagementFactory.getRuntimeMXBean();
-
+        long uptimeBefore = runtime.getUptime();
         var processMetrics = metricsEndpoint.allMetrics().processMetrics();
+        long uptimeAfter = runtime.getUptime();
 
         assertThat(processMetrics.processStartTime()).isCloseTo(runtime.getStartTime(), within(1.0));
-        assertThat(processMetrics.processUptime()).isCloseTo(runtime.getUptime(), within(60_000.0));
-        assertThat(processMetrics.processUptime()).isGreaterThan(5_000);
+        // Allow one millisecond for rounding when the registry converts from seconds.
+        assertThat(processMetrics.processUptime()).isBetween(uptimeBefore - 1.0, uptimeAfter + 1.0);
     }
 
     @Test

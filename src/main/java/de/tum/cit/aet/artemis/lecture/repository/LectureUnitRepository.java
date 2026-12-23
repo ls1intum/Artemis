@@ -16,14 +16,17 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 import de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase;
 import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
 import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitVideoSourceDTO;
 
 /**
@@ -329,4 +332,53 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
             }
         }
     }
+
+    /**
+     * @param ids items to label
+     * @return unit labels and their parent lecture ids
+     */
+    @Query("""
+            SELECT u.id, CASE WHEN TYPE(u) = ExerciseUnit THEN e.title ELSE u.name END, u.lecture.id
+            FROM LectureUnit u
+                LEFT JOIN TREAT(u AS ExerciseUnit).exercise e
+            WHERE u.id IN :ids
+            """)
+    List<LectureUnitTitleDTO> findUnitTitles(@Param("ids") Collection<Long> ids);
+
+    /**
+     * @param ids cited lecture unit ids
+     * @return citation labels in the same form as LectureUnit.getName(), including the linked exercise title
+     */
+    @Query("""
+            SELECT u.id, l.title, CASE WHEN TYPE(u) = ExerciseUnit THEN e.title ELSE u.name END, l.id, l.course.id
+            FROM LectureUnit u
+                JOIN u.lecture l
+                LEFT JOIN TREAT(u AS ExerciseUnit).exercise e
+            WHERE u.id IN :ids
+            """)
+    List<LectureUnitCitationDTO> findCitationMetadata(@Param("ids") Collection<Long> ids);
+
+    /**
+     * @param unitId item to index
+     * @return current metadata if the item is indexable
+     */
+    @Query("""
+            SELECT u.id, l.course.id, l.id, l.title, u.name,
+                CASE TYPE(u)
+                    WHEN TextUnit THEN TREAT(u AS TextUnit).content
+                    WHEN OnlineUnit THEN TREAT(u AS OnlineUnit).description
+                    WHEN AttachmentVideoUnit THEN TREAT(u AS AttachmentVideoUnit).description
+                END,
+                CASE TYPE(u)
+                    WHEN TextUnit THEN 'text'
+                    WHEN OnlineUnit THEN 'online'
+                    WHEN AttachmentVideoUnit THEN 'attachment_video'
+                END,
+                u.releaseDate
+            FROM LectureUnit u
+                JOIN u.lecture l
+            WHERE u.id = :unitId
+                AND TYPE(u) IN (TextUnit, OnlineUnit, AttachmentVideoUnit)
+            """)
+    Optional<LectureUnitSearchableEntityDTO> findLectureUnitForIndex(@Param("unitId") long unitId);
 }

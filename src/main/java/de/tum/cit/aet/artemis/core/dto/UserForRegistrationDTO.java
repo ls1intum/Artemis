@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 
 /**
  * Generic DTO for displaying a user in a registration modal (search + register flow).
@@ -16,6 +17,10 @@ import de.tum.cit.aet.artemis.account.domain.User;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UserForRegistrationDTO(Long id, String login, String name, String email, String registrationNumber, String profilePictureUrl, boolean isRegistered) {
+
+    public UserForRegistrationDTO(Long id, String login, String firstName, String lastName, String email, String registrationNumber, String imageUrl, boolean registered) {
+        this(id, login, User.displayName(firstName, lastName, login), email, registrationNumber, ServedFileUrl.profilePicture(id, imageUrl), registered);
+    }
 
     /**
      * Maps a page of users to registration DTOs, marking each user whose id {@code findRegisteredIds} returns as registered.
