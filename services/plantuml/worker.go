@@ -129,7 +129,7 @@ func (p *workerPool) run(ctx context.Context, req job) (response, error) {
 	return res.response, err
 }
 
-func workerMain() int {
+func workerMain(memoryUsage func() uint64) int {
 	if err := limitWorkerMemory(); err != nil {
 		return 1
 	}
@@ -143,7 +143,7 @@ func workerMain() int {
 			return 1
 		}
 		res := render(req)
-		if err := out.Encode(reply{res, mappedMemory() > softMemoryLimit}); err != nil {
+		if err := out.Encode(reply{res, memoryUsage() > softMemoryLimit}); err != nil {
 			return 1
 		}
 	}
