@@ -39,6 +39,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -293,9 +294,18 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
             long ofDisabledExercise = pendingCheck(disabled, "student1");
 
             Set<Long> ownChecks = Set.of(inEarlyGroup, inLateGroup, withoutGroup, inLateAndMiddleGroup, ofExerciseWithoutWindowStart, notDueYet, ready, ofDisabledExercise);
-            List<Long> claimable = checkRepository.findClaimableCheckIds(DUE.plusHours(1), Pageable.unpaged()).stream().filter(ownChecks::contains).toList();
+            List<Long> claimable = checkRepository.findClaimableCheckIds(DUE.plusHours(1), null, Pageable.unpaged()).stream().filter(ownChecks::contains).toList();
             assertThat(claimable).containsExactly(ofExerciseWithoutWindowStart, inEarlyGroup, withoutGroup, inLateAndMiddleGroup, inLateGroup);
-            assertThat(checkRepository.findClaimableCheckIds(DUE.plusHours(1), PageRequest.of(0, 1))).hasSize(1);
+            assertThat(checkRepository.findClaimableCheckIds(DUE.plusHours(1), null, PageRequest.of(0, 1))).hasSize(1);
+            userUtilService.setAiSelectionDecision(user("student4"), AiSelectionDecision.LOCAL_AI);
+            userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.CLOUD_AI);
+            try {
+                assertThat(checkRepository.findClaimableCheckIds(DUE.plusHours(1), AiSelectionDecision.LOCAL_AI, Pageable.unpaged())).contains(inEarlyGroup)
+                        .doesNotContain(ofExerciseWithoutWindowStart);
+            }
+            finally {
+                userUtilService.setAiSelectionDecision(user("student4"), AiSelectionDecision.CLOUD_AI);
+            }
         }
 
         @Test
@@ -875,9 +885,14 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
             Set<Long> ownQuestions = Set.of(unrated.getId(), alreadyRated.getId(), answeredAfterTheBound.getId(), unanswered.getId(), excluded.getId(), anotherUnrated.getId(),
                     ofOldCheck.getId(), ofDisabled.getId());
             List<Long> excludedIds = List.of(-1L, excluded.getId());
-            List<Long> unratedIds = questionRepository.findUnratedAnsweredQuestionIds(DUE.minusDays(1), DUE.plusMinutes(90), excludedIds, Pageable.unpaged());
+            List<Long> unratedIds = questionRepository.findUnratedAnsweredQuestionIds(DUE.minusDays(1), DUE.plusMinutes(90), excludedIds, null, Pageable.unpaged());
             assertThat(unratedIds.stream().filter(ownQuestions::contains).toList()).containsExactly(unrated.getId(), anotherUnrated.getId());
-            assertThat(questionRepository.findUnratedAnsweredQuestionIds(DUE.minusDays(1), DUE.plusMinutes(90), excludedIds, PageRequest.of(0, 1))).hasSize(1);
+            assertThat(questionRepository.findUnratedAnsweredQuestionIds(DUE.minusDays(1), DUE.plusMinutes(90), excludedIds, null, PageRequest.of(0, 1))).hasSize(1);
+            userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.CLOUD_AI);
+            assertThat(questionRepository.findUnratedAnsweredQuestionIds(DUE.minusDays(1), DUE.plusMinutes(90), excludedIds, AiSelectionDecision.CLOUD_AI, Pageable.unpaged()))
+                    .doesNotContain(unrated.getId(), anotherUnrated.getId());
+            assertThat(questionRepository.findUnratedAnsweredQuestionIds(DUE.minusDays(1), DUE.plusMinutes(90), excludedIds, AiSelectionDecision.LOCAL_AI, Pageable.unpaged()))
+                    .contains(unrated.getId(), anotherUnrated.getId());
         }
     }
 
