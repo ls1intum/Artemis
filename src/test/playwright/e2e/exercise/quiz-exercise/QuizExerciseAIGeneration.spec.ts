@@ -52,14 +52,11 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
     });
 
     test('AI generation button is visible when Hyperion is enabled', async ({ page }) => {
-        await expect(page.locator('.section-header-action').filter({ hasText: /AI|Generate/i })).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId('quiz-generate-with-ai')).toBeVisible({ timeout: 15000 });
     });
 
     test('Opens AI generation modal with custom close button in preview panel', async ({ page }) => {
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
 
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
@@ -73,10 +70,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
     });
 
     test('Closes modal via preview-panel close button without adding questions', async ({ page }) => {
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         await expect(page.getByTestId('quiz-ai-generation-modal')).toBeVisible({ timeout: 10000 });
 
         await page.getByTestId('quiz-ai-close-button').click();
@@ -91,10 +85,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
             await route.fulfill({ json: generationResponse });
         });
 
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -119,10 +110,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
             await route.fulfill({ json: generationResponse });
         });
 
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -144,10 +132,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
         const graph = await courseManagementAPIRequests.createCompetency(course, 'Graph Theory ' + generateUUID());
         createdCompetencyIds.push(sorting.id, graph.id);
 
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -174,10 +159,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
             await route.fulfill({ json: generationResponse });
         });
 
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -218,10 +200,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
             await route.fulfill({ json: generationResponse });
         });
 
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -237,10 +216,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
     });
 
     test('Generate button disabled when topic field is empty', async ({ page }) => {
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -262,10 +238,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
             await route.fulfill({ status: 500, json: { message: 'Internal Server Error' } });
         });
 
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -278,10 +251,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
     });
 
     test('Question type toggles: deselecting all types disables generate button', async ({ page }) => {
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -304,10 +274,7 @@ test.describe('Quiz Exercise AI Generation', { tag: '@fast' }, () => {
             await route.fulfill({ json: generationResponse });
         });
 
-        await page
-            .locator('.section-header-action')
-            .filter({ hasText: /AI|Generate/i })
-            .click();
+        await page.getByTestId('quiz-generate-with-ai').click();
         const modal = page.getByTestId('quiz-ai-generation-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
 

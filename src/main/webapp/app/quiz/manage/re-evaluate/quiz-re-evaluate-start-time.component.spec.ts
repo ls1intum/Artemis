@@ -77,6 +77,13 @@ describe('QuizReEvaluateComponent start time', () => {
         fixture.detectChanges();
     });
 
+    it('leaves the name of the group for the score to the picker', () => {
+        const scorePicker = fixture.nativeElement.querySelector('jhi-included-in-overall-score-picker') as HTMLElement;
+
+        expect(scorePicker).not.toBeNull();
+        expect(scorePicker.closest('[role="group"]')).toBeNull();
+    });
+
     it('should show the start time disabled and labelled by the translation key', () => {
         const picker = fixture.debugElement.query(By.directive(TumAetUiDatePickerComponent)).componentInstance as TumAetUiDatePickerComponent;
 
