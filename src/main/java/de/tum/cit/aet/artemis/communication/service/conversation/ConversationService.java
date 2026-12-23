@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRep
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -423,40 +424,32 @@ public class ConversationService {
      * @param filter       additional filter to filter by role
      * @return the list of found users that match the criteria
      */
-    public Page<User> searchMembersOfConversation(Course course, Conversation conversation, Pageable pageable, String searchTerm,
+    public Page<MemberSearchDTO> searchMembersOfConversation(Course course, Conversation conversation, Pageable pageable, String searchTerm,
             Optional<ConversationMemberSearchFilters> filter) {
+        var ids = findMatchingMemberIds(course.getId(), conversation, UserRepository.withStableOrder(pageable), searchTerm, filter);
+        return userRepository.getMemberSearchPage(ids, course.getId(), conversation instanceof Channel ? conversation.getId() : null);
+    }
+
+    private Page<Long> findMatchingMemberIds(long courseId, Conversation conversation, Pageable pageable, String searchTerm, Optional<ConversationMemberSearchFilters> filter) {
+        boolean courseWide = conversation instanceof Channel channel && channel.getIsCourseWide();
         if (filter.isEmpty()) {
-            if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
-                return userRepository.searchAllWithCourseRolesByLoginOrNameInCourseAndReturnPage(pageable, searchTerm, course.getId());
-            }
-            return userRepository.searchAllWithCourseRolesByLoginOrNameInConversation(pageable, searchTerm, conversation.getId());
+            return courseWide ? userRepository.findUserIdsByLoginOrNameInCourse(searchTerm, courseId, pageable)
+                    : userRepository.findConversationMemberIds(searchTerm, conversation.getId(), false, pageable);
         }
-        else {
-            var roles = new HashSet<CourseRole>();
-            switch (filter.get()) {
-                case INSTRUCTOR -> roles.add(CourseRole.INSTRUCTOR);
-                case TUTOR -> {
-                    roles.add(CourseRole.TEACHING_ASSISTANT);
-                    // searching for tutors also searches for editors
-                    roles.add(CourseRole.EDITOR);
-                }
-                case STUDENT -> roles.add(CourseRole.STUDENT);
-                case CHANNEL_MODERATOR -> {
-                    if (!(conversation instanceof Channel)) {
-                        throw new IllegalArgumentException("The filter CHANNEL_MODERATOR is only allowed for channels!");
-                    }
-                    return userRepository.searchChannelModeratorsWithCourseRolesByLoginOrNameInConversation(pageable, searchTerm, conversation.getId());
-                }
-                default -> throw new IllegalArgumentException("The filter is not supported.");
+        if (filter.get() == ConversationMemberSearchFilters.CHANNEL_MODERATOR) {
+            if (!(conversation instanceof Channel)) {
+                throw new IllegalArgumentException("The filter CHANNEL_MODERATOR is only allowed for channels!");
             }
-
-            if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
-                return userRepository.searchAllWithCourseRolesByLoginOrNameInCourseNotUserId(pageable, searchTerm, course.getId(), roles, -1L);
-            }
-
-            return userRepository.searchAllWithCourseRolesByLoginOrNameInConversation(pageable, searchTerm, conversation.getId(), course.getId(), roles);
+            return userRepository.findConversationMemberIds(searchTerm, conversation.getId(), true, pageable);
         }
-
+        var roles = switch (filter.get()) {
+            case INSTRUCTOR -> Set.of(CourseRole.INSTRUCTOR);
+            case TUTOR -> Set.of(CourseRole.TEACHING_ASSISTANT, CourseRole.EDITOR);
+            case STUDENT -> Set.of(CourseRole.STUDENT);
+            default -> throw new IllegalArgumentException("The filter is not supported.");
+        };
+        return courseWide ? userRepository.findUserIdsByLoginOrNameInCourseWithRolesNotUserId(searchTerm, courseId, roles, -1L, pageable)
+                : userRepository.findConversationMemberIdsWithRoles(searchTerm, conversation.getId(), courseId, roles, pageable);
     }
 
     /**

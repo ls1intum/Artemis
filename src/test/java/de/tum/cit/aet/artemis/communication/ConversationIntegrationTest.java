@@ -745,6 +745,8 @@ class ConversationIntegrationTest extends AbstractConversationTest {
                 ConversationUserDTO.class, params);
         assertThat(members).extracting(ConversationUserDTO::getLogin).contains(testPrefix + "student1", testPrefix + "tutor1", testPrefix + "editor1", testPrefix + "instructor1");
 
+        assertThat(members).allSatisfy(member -> assertThat(member.getIsChannelModerator()).isFalse());
+
         // filtering by a role routes the same search through a second id-only query
         params.set("filter", "STUDENT");
         members = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations/" + courseWideChannel.getId() + "/members/search", HttpStatus.OK,

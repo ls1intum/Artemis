@@ -35,11 +35,13 @@ import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamForQuestionPoolDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO;
+import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /**
@@ -209,14 +211,14 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     Set<Exam> findByCourseIdForUser(@Param("courseId") Long courseId, @Param("userId") long userId, @Param("now") ZonedDateTime now);
 
     @Query("""
-            SELECT exam
+            SELECT exam.id, exam.title, exam.examMode, course.id, course.title, exam.visibleDate, exam.startDate, exam.endDate
             FROM Exam exam
-                JOIN FETCH exam.course course
+                JOIN exam.course course
             WHERE course.testCourse = FALSE
                 AND exam.endDate >= :date
             ORDER BY exam.startDate ASC
             """)
-    List<Exam> findAllByEndDateGreaterThanEqual(@Param("date") ZonedDateTime date);
+    List<UpcomingExamDTO> findAllByEndDateGreaterThanEqual(@Param("date") ZonedDateTime date);
 
     /**
      * Returns all exams visible to a user who is at least a teaching assistant in the corresponding course.
@@ -367,23 +369,23 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     List<UserWithIdAndLoginDTO> findExamScoreParticipants(@Param("examId") long examId);
 
     @Query("""
-            SELECT DISTINCT e
-            FROM Exam e
-                LEFT JOIN FETCH e.exerciseGroups eg
-                LEFT JOIN FETCH eg.exercises ex
-            WHERE TYPE(ex) = QuizExercise
-                AND EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+            SELECT DISTINCT e.id, e.title
+            FROM QuizExercise quiz
+                JOIN quiz.exerciseGroup eg
+                JOIN eg.exam e
+                JOIN UserCourseRole ucr ON ucr.course.id = e.course.id
+            WHERE ucr.user.id = :userId
+                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
             """)
-    List<Exam> getExamsWithQuizExercisesForWhichUserHasInstructorAccess(@Param("userId") long userId);
+    List<ExamForQuestionPoolDTO> findQuestionPoolExamsForInstructor(@Param("userId") long userId);
 
     @Query("""
-            SELECT DISTINCT e
-            FROM Exam e
-                LEFT JOIN FETCH e.exerciseGroups eg
-                LEFT JOIN FETCH eg.exercises ex
-            WHERE TYPE(ex) = QuizExercise
+            SELECT DISTINCT e.id, e.title
+            FROM QuizExercise quiz
+                JOIN quiz.exerciseGroup eg
+                JOIN eg.exam e
             """)
-    List<Exam> findAllWithQuizExercisesWithEagerExerciseGroupsAndExercises();
+    List<ExamForQuestionPoolDTO> findAllQuestionPoolExams();
 
     @Query("""
             SELECT e.id, e.title, e.examMode, c.id, c.title, c.testCourse
@@ -537,7 +539,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      *
      * @return the list of all exams
      */
-    default List<Exam> findAllCurrentAndUpcomingExams() {
+    default List<UpcomingExamDTO> findAllCurrentAndUpcomingExams() {
         return findAllByEndDateGreaterThanEqual(ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
     }
 

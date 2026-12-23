@@ -4,8 +4,6 @@ import java.time.Instant;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
-
 /**
  * A DTO representing a submission version.
  *
@@ -17,14 +15,8 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record SubmissionVersionDTO(long id, Instant createdDate, String content, SubmissionWithParticipationDTO submission) {
 
-    /**
-     * Converts a submission version to a submission version DTO.
-     *
-     * @param submissionVersion the submission version to convert
-     * @return the submission version DTO
-     */
-    public static SubmissionVersionDTO of(SubmissionVersion submissionVersion) {
-        return new SubmissionVersionDTO(submissionVersion.getId(), submissionVersion.getCreatedDate(), submissionVersion.getContent(),
-                SubmissionWithParticipationDTO.of(submissionVersion.getSubmission()));
+    /** The submission reference is shared by the entire history and has already been loaded for authorization. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record VersionRowDTO(long id, Instant createdDate, String content) {
     }
 }

@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithComplaintDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -288,8 +289,9 @@ public class SubmissionResource {
     public ResponseEntity<List<SubmissionVersionDTO>> getSubmissionVersions(@PathVariable long submissionId) {
         var submission = submissionRepository.findByIdElseThrow(submissionId);
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.INSTRUCTOR, submission.getParticipation().getExercise(), userRepository.getUser());
-        var submissionVersions = submissionVersionRepository.findSubmissionVersionBySubmissionIdOrderByCreatedDateAsc(submission.getId());
-        final var dtos = submissionVersions.stream().map(SubmissionVersionDTO::of).toList();
-        return ResponseEntity.ok(dtos);
+        var reference = SubmissionWithParticipationDTO.of(submission);
+        var versions = submissionVersionRepository.findVersionRowsBySubmissionId(submissionId).stream()
+                .map(row -> new SubmissionVersionDTO(row.id(), row.createdDate(), row.content(), reference)).toList();
+        return ResponseEntity.ok(versions);
     }
 }

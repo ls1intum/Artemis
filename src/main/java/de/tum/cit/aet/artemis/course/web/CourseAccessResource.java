@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.course.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -20,9 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -254,19 +251,9 @@ public class CourseAccessResource {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Query param 'loginOrName' must be three characters or longer if you search for students.");
         }
         final var relevantCourseRoles = getRelevantCourseRoles(requestedRoles);
-        User searchingUser = userRepository.getUser();
-        var originalPage = userRepository.searchAllWithCourseRolesByLoginOrNameInCourseNotUserId(PageRequest.of(0, 25), loginOrName, course.getId(), relevantCourseRoles,
-                searchingUser.getId());
-
-        var resultDTOs = new ArrayList<UserPublicInfoDTO>();
-        for (var user : originalPage) {
-            var dto = new UserPublicInfoDTO(user);
-            UserPublicInfoDTO.assignRoleProperties(course, user, dto);
-            if (!resultDTOs.contains(dto)) {
-                resultDTOs.add(dto);
-            }
-        }
-        var dtoPage = new PageImpl<>(resultDTOs, originalPage.getPageable(), originalPage.getTotalElements());
+        var ids = userRepository.findUserIdsByLoginOrNameInCourseWithRolesNotUserId(loginOrName, courseId, relevantCourseRoles, userRepository.getUserIdElseThrow(),
+                UserRepository.withStableOrder(PageRequest.of(0, 25)));
+        var dtoPage = userRepository.getMemberSearchPage(ids, courseId, null).map(UserPublicInfoDTO::new);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), dtoPage);
         return new ResponseEntity<>(dtoPage.getContent(), headers, HttpStatus.OK);
     }
@@ -365,10 +352,7 @@ public class CourseAccessResource {
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, null);
 
         var searchTerm = loginOrName != null ? loginOrName.toLowerCase(Locale.ROOT).trim() : "";
-        List<UserNameAndLoginDTO> searchResults = userRepository.searchAllWithCourseRolesByLoginOrNameInCourseAndReturnPage(Pageable.ofSize(10), searchTerm, course.getId())
-                .getContent().stream().map(UserNameAndLoginDTO::of).toList();
-
-        return ResponseEntity.ok().body(searchResults);
+        return ResponseEntity.ok(userRepository.findCourseMemberSuggestions(courseId, searchTerm));
     }
 
     /**
