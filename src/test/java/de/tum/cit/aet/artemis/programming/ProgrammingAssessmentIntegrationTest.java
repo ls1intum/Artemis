@@ -155,6 +155,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
                 ProgrammingAssessmentResultDTO.class, ownInstruction ? HttpStatus.OK : HttpStatus.BAD_REQUEST);
 
         if (ownInstruction) {
+            assertThat(result.feedbacks()).filteredOn(item -> item.type() == FeedbackType.MANUAL_UNREFERENCED).hasSize(2).allSatisfy(item -> {
+                assertThat(item.gradingInstruction().gradingScale()).isEqualTo("good test");
+                assertThat(item.gradingInstruction().instructionDescription()).isNotBlank();
+            });
             assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(result.id()).getFeedbacks()).filteredOn(item -> item.getType() == FeedbackType.MANUAL_UNREFERENCED)
                     .hasSize(2).allSatisfy(item -> assertThat(item.getGradingInstruction().getId()).isEqualTo(instructionId));
         }
