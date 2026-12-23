@@ -4,8 +4,10 @@ import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { BuildTimeWindow } from 'app/programming/shared/entities/programming-exercise-build-advanced-settings';
 import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, normalizeBuildTimeWindow } from 'app/programming/shared/utils/build-time-window.utils';
@@ -19,7 +21,16 @@ import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, normali
 @Component({
     selector: 'jhi-programming-exercise-build-time-window',
     templateUrl: './programming-exercise-build-time-window.component.html',
-    imports: [TranslateDirective, ArtemisTranslatePipe, HelpIconComponent, TumAetUiButtonDirective, TumAetUiDatePickerComponent, TumAetUiMessageComponent],
+    imports: [
+        FormFoldComponent,
+        TranslateDirective,
+        ArtemisDatePipe,
+        ArtemisTranslatePipe,
+        HelpIconComponent,
+        TumAetUiButtonDirective,
+        TumAetUiDatePickerComponent,
+        TumAetUiMessageComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProgrammingExerciseBuildTimeWindowComponent {
@@ -38,6 +49,15 @@ export class ProgrammingExerciseBuildTimeWindowComponent {
     protected readonly start = linkedSignal(() => this.shownWindow()?.start);
     protected readonly end = linkedSignal(() => this.shownWindow()?.end);
 
+    /** Sums up the window in the header of the fold, which would otherwise hide it. Without a window there is nothing to say. */
+    protected readonly summaryKey = computed(() => {
+        const [start, end] = [this.start(), this.end()];
+        if (!start && !end) {
+            return undefined;
+        }
+        return `artemisApp.programmingExercise.buildTimeWindow.summary.${start && end ? 'range' : start ? 'from' : 'until'}`;
+    });
+
     private readonly opened = signal(false);
 
     /**
@@ -47,8 +67,8 @@ export class ProgrammingExerciseBuildTimeWindowComponent {
     protected readonly isOpen = computed(() => this.opened() || this.shownWindow() !== undefined || this.error() !== undefined);
 
     /** The pickers keep their last valid value while the typed text is not a date yet, so that text is tracked separately. */
-    protected readonly isStartTextValid = signal(true);
-    protected readonly isEndTextValid = signal(true);
+    readonly isStartTextValid = signal(true);
+    readonly isEndTextValid = signal(true);
 
     /** Whether both pickers hold a date or nothing, as opposed to text that is not a date yet. */
     readonly isInputValid = computed(() => this.isStartTextValid() && this.isEndTextValid());

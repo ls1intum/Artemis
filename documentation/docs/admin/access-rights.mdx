@@ -374,17 +374,17 @@ In addition to the [General Functionality](#general-functionality) above, Quiz E
     **End Now** requires Instructor role (higher than Start Now which only requires Editor).
 </Callout>
 
-#### Batch Mode
+#### How Students Join
 
-Quiz exercises support three modes: **SYNCHRONIZED**, **BATCHED**, and **INDIVIDUAL**.
+Students join a quiz exercise in one of three ways: **All at once**, **In batches**, or **Individually**.
 
 [//]: # (Refers to QuizExerciseBatchResource.java: https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/quiz/web/QuizExerciseBatchResource.java)
 
-| Operation    | Mode         | Teaching Assistant                     | Student             |
-|--------------|--------------|----------------------------------------|---------------------|
-| Join Batch   | BATCHED/IND. | ✔ (if quiz started)                    | ✔ (if quiz started) |
-| Create Batch | BATCHED/IND. | ✔                                      |                     |
-| Start Batch  | BATCHED/IND. | ✔ (own batches) / INSTRUCTOR (others') |                     |
+| Operation    | How students join          | Teaching Assistant                     | Student             |
+|--------------|----------------------------|----------------------------------------|---------------------|
+| Join Batch   | In batches or individually | ✔ (if quiz started)                    | ✔ (if quiz started) |
+| Create Batch | In batches or individually | ✔                                      |                     |
+| Start Batch  | In batches or individually | ✔ (own batches) / INSTRUCTOR (others') |                     |
 
 <Callout variant={CalloutVariant.info}>
     Batch operations are not allowed for exam quiz exercises - they are only available for course quizzes.

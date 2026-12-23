@@ -16,6 +16,10 @@ A student’s sorting program passes the tests. Can they explain why the inner l
 With **Metis**, students answer timed questions about the code they submitted. You can review the questions
 and use the answers to plan your next tutorial. **The check has no effect on exercise points or grades.**
 
+Metis uses [each student’s AI preference](/student/exercises/comprehension-checks#choose-where-your-work-is-processed)
+when it generates questions or rates answers. This also applies when you regenerate a question. Your own
+preference cannot override the student’s choice. Students who decline AI or have yet to choose are skipped.
+
 ## Set the answer window
 
 You need an existing **individual programming exercise** in a course with a due date and integrated version
@@ -23,7 +27,7 @@ control. Team exercises, practice participations and exams are excluded. If the 
 that an administrator has [enabled Metis](/admin/metis) and that you have editor or instructor access.
 
 1. In **Course management**, open **Exercises**, select your programming exercise and choose **Edit**.
-2. Select **Switch to advanced mode** and open **Comprehension check (Metis)**. Turn on the check.
+2. Select **Advanced** at the top of the form and open the section **Comprehension check**. Turn on the check.
    Valid changes in this section save automatically. Save changes to the exercise itself, such as a new due date, separately.
 3. Set **Window start** and **Window end**. Leave the start empty to open after the due date.
    To review questions first, allow time between the deadline and the start. A student with an extension
@@ -44,9 +48,9 @@ so leave out private information.
 <Image src={settings} alt="Two main questions, one possible follow-up per question and a hint about loop bounds, stability and merging" size={ImageSize.large}
        caption="Answer length and question complexity guide the model. The hint describes the learning goal." />
 
-- Under **Timer**, choose the shortest and longest time per question. Allow time to read the code and type.
+- Set **Shortest limit** and **Longest limit** for the time per question. Allow time to read the code and type.
   Leave enough time in the window for follow-ups. A new question needs at least the minimum time remaining.
-- Under **Rating**, choose 5 or 7 points and a follow-up threshold. With a threshold of 3, a rating of 3 or
+- Choose a **Rating scale** of 5 or 7 points and a follow-up threshold. With a threshold of 3, a rating of 3 or
   below can trigger a follow-up. The scale locks as soon as the first student starts.
 - Turn on **Review the generated questions before students see them** if you want to check the wording.
   **The window opens even if you have questions left to review.** Live follow-ups go directly to the student.

@@ -1,52 +1,64 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import Layout from '@theme/Layout';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 
 import { PlatformId } from '../../components/LmsComparison/data/types';
 import { defaultSelections, featureCategories, highlightCards } from '../../components/LmsComparison/data/comparisonData';
 import HeroSection from '../../components/LmsComparison/HeroSection';
 import HighlightCards from '../../components/LmsComparison/HighlightCards';
-import PlatformSelector from '../../components/LmsComparison/PlatformSelector';
 import ComparisonTable from '../../components/LmsComparison/ComparisonTable';
 import styles from './compare.module.css';
 
 export default function ComparePage(): ReactNode {
     const [selected, setSelected] = useState<[PlatformId, PlatformId]>(defaultSelections);
-    const sentinelRef = useRef<HTMLDivElement>(null);
-    const [isSticky, setIsSticky] = useState(false);
+    const [query, setQuery] = useState('');
+    const [categoryId, setCategoryId] = useState('');
+    const [differencesOnly, setDifferencesOnly] = useState(false);
 
-    useEffect(() => {
-        const sentinel = sentinelRef.current;
-        if (!sentinel) {
-            return;
-        }
+    const search = query.trim().toLowerCase();
+    const categories = featureCategories
+        .filter((category) => !categoryId || category.id === categoryId)
+        .map((category) => ({
+            ...category,
+            features: category.features.filter(({ name, support, notes, tooltip }) => {
+                const differs = selected.some((id) => support[id] !== support[PlatformId.Artemis]);
+                const matches = !search || [name, tooltip, notes?.[PlatformId.Artemis], ...selected.map((id) => notes?.[id])].some((text) => text?.toLowerCase().includes(search));
+                return matches && (!differencesOnly || differs);
+            }),
+        }))
+        .filter((category) => category.features.length > 0);
 
-        const observer = new IntersectionObserver(([entry]) => setIsSticky(!entry.isIntersecting), {
-            threshold: 0,
-            rootMargin: '-1px 0px 0px 0px',
-        });
-        observer.observe(sentinel);
-        return () => observer.disconnect();
-    }, []);
-
-    const handlePlatformChange = useCallback(
-        (next: [PlatformId, PlatformId]) => {
-            if (next[0] !== next[1]) {
-                setSelected(next);
-            }
-        },
-        [setSelected],
-    );
-
-    const visiblePlatforms: [PlatformId, PlatformId, PlatformId] = [PlatformId.Artemis, selected[0], selected[1]];
+    function clearFilters() {
+        setQuery('');
+        setCategoryId('');
+        setDifferencesOnly(false);
+    }
 
     return (
-        <Layout title="Compare LMS Platforms" description="Compare Artemis with other learning management systems like Canvas, Moodle, Blackboard, ILIAS, and OpenOlat.">
+        <Layout title="Compare learning platforms" description="Compare Artemis with Canvas, Moodle, Blackboard, ILIAS and OpenOlat by feature.">
             <main className={styles.compareMain}>
                 <HeroSection />
+                <div className={styles.filters}>
+                    <label className={styles.search}>
+                        <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden="true" />
+                        <input type="search" aria-label="Search features" placeholder="Search features" value={query} onChange={(event) => setQuery(event.target.value)} />
+                    </label>
+                    <select aria-label="Feature category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+                        <option value="">All categories</option>
+                        {featureCategories.map(({ id, name }) => (
+                            <option key={id} value={id}>
+                                {name}
+                            </option>
+                        ))}
+                    </select>
+                    <label className={styles.differences}>
+                        <input type="checkbox" checked={differencesOnly} onChange={(event) => setDifferencesOnly(event.target.checked)} />
+                        Differences only
+                    </label>
+                </div>
+                <ComparisonTable selected={selected} onChange={setSelected} categories={categories} onReset={clearFilters} />
                 <HighlightCards cards={highlightCards} />
-                <div ref={sentinelRef} aria-hidden="true" style={{ height: '1px', marginTop: '-1px' }} />
-                <PlatformSelector selected={selected} onChange={handlePlatformChange} isSticky={isSticky} />
-                <ComparisonTable platforms={visiblePlatforms} categories={featureCategories} />
             </main>
         </Layout>
     );
