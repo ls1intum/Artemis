@@ -2,7 +2,7 @@
 id: exam-summary-pdf
 title: Exam Summary PDF
 sidebar_label: Exam Summary PDF
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 Artemis prints the summary of a student exam on the server. It collects the content in a document model, and the exam PDF renderer in `services/exam-pdf` turns that model into a PDF with [Typst](https://typst.app). For the setup on a server, see [Exam PDF Renderer](/admin/extensions-setup#exam-pdf-renderer).
@@ -20,6 +20,8 @@ Artemis prints the summary of a student exam on the server. It collects the cont
 | 7 | `services/exam-pdf` | Checks the request, limits the pictures and compiles `template/exam-summary.typ` |
 
 `ExamSummaryArchiveService` uses the same steps for every student exam of an [archive](/instructor/course-management/exports#archives). If validation fails, the archive reports the missing PDF and skips its file and manifest entry.
+
+When a renderer is temporarily unavailable, the archive uses a single retry budget for preparing and printing each document. Once preparation succeeds, a print retry reuses that document. A formula batch that misses its time budget counts as temporary unavailability. An unsupported formula keeps its LaTeX source.
 
 ## Rules
 
@@ -51,7 +53,7 @@ GET requests opt into SVG math when enabled. Both POST endpoints take the existi
 
 The GET endpoint checks release and course access. It only uses the latest visible result of an authorized participation in that exercise. Its response excludes feedback messages and grades. With no participation, the statement is neutral. The endpoint refuses exam exercises. Only the exam delivery path may issue an exam statement.
 
-The default Java Plain Gradle template has seven tasks and ten color references in one diagram. Resolving their 13 distinct tests takes no per-test HTTP calls. On a diagram cache miss the core sends one request to `POST /render/svg`. The per-node cache is keyed by resolved source and theme. The template has no formulas, so it makes no math request. For statements with formulas the core calls `POST /v1/render` in batches of up to 64 distinct formulas. Both renderers return to the core independently. For a PDF, the core passes the validated images to the PDF service in the document request.
+See the [UML component diagrams and call counts](/developer/system-design#rendering-services) for the default Java Plain Gradle exercise and the exam PDF export.
 
 The web application's local problem statement renderer is deprecated. It remains active while clients migrate independently.
 

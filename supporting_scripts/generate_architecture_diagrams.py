@@ -177,7 +177,7 @@ def node_with(s, x, y, name, nested, w=None):
 def top_level():
     s = Svg(0, 0, "Artemis top-level design (UML component diagram)",
             "The Artemis client and the Android and iOS apps use the REST and WebSocket interface of the core modules in the Artemis server. Git clients and build agents use the Git interface of LocalVC. "
-            "The server requires a database, user management and optional AI services. LocalCI requires the distributed data provider, which the build agents require as well.")
+            "The server requires a database, user management and interfaces to optional AI and rendering services. LocalCI requires the distributed data provider, which the build agents require as well.")
 
     pad = 40  # between the inner components and the border of the server, clear of the interface balls
     core_w, core_h = s.size_comp("Core Modules", ["exercise, exam, assessment, ..."])
@@ -222,15 +222,16 @@ def top_level():
     right_x = cont_x + cont_w + 125
     right = [("PostgreSQL", ["relational database"], "Hibernate (JDBC)"),
              ("User Management", ["SAML2, OIDC"], "Authentication"),
-             ("Optional AI Services", ["Iris, Athena, Hyperion, Weaviate"], "Service APIs")]
+             ("Optional AI Services", ["Iris, Athena, Hyperion, Weaviate"], "Service APIs"),
+             ("Rendering Services", ["Diagrams, formulas, exam PDFs"], "Rendering APIs")]
     right_w = max(s.size_comp(n, sub)[0] for n, sub, _ in right)
     for i, (name, sub, iface) in enumerate(right):
-        y = cont_y + 52 + i * 76
+        y = cont_y + 24 + i * 71
         s.comp(right_x, y - 31, name, sub, w=right_w)
         s.assembly([(right_x, y), (cont_x + cont_w, y)], iface, ((right_x + cont_x + cont_w) / 2, y - 14))
 
     # build agent and distributed data provider below the server. The provider lies under LocalCI, the agent under LocalVC
-    below_y = cont_y + cont_h + 58
+    below_y = cont_y + cont_h + 72
     ba_w, ba_h = s.size_comp("Build Agent", ["runs build jobs in Docker"])
     dp_w, dp_h = s.size_comp(PROVIDER, ["Local or Redis"])
     px = ci_x + ci_w // 2
@@ -387,7 +388,76 @@ def deployment():
     return s
 
 
-DIAGRAMS = {"TopLevelDesign.svg": top_level, "ServerArchitecture.svg": server_arch, "DeploymentOverview.svg": deployment}
+# ====================================================================== component diagrams: rendering
+def rendering_services(s, x, top, rows):
+    """Align the consumer inside Artemis and the private HTTP provider on either side of each interface."""
+    local_w = max(s.size_comp(name, detail)[0] for name, detail, *_ in rows)
+    remote_w = max(s.size_comp(name, detail)[0] for _, _, _, name, detail in rows)
+    gap = max(tw(path, 11) for _, _, path, _, _ in rows) + 60
+    remote = round(x + local_w + gap)
+    for i, (name, detail, path, provider, result) in enumerate(rows):
+        y = top + i * 94
+        s.comp(x, y, name, detail, w=local_w)
+        s.comp(remote, y, provider, result, w=remote_w)
+        s.assembly([(remote, y + 33), (x + local_w, y + 33)], path, ((remote + x + local_w) / 2, y + 17), stub=36)
+    return remote + remote_w + 24
+
+
+def problem_statement():
+    s = Svg(0, 0, "Problem statement rendering (UML component diagram)",
+            "A reader asks the core for HTML. Inside the core, the statement renderer resolves tests and uses the PlantUML client and math service independently. "
+            "The two private services return SVG to the core.")
+    rows = [("PlantUML client", "Resolved source and theme", "POST /render/svg", "PlantUML (Go)", "Diagram SVG"),
+            ("MathRenderingService", "Distinct formulas and theme", "POST /v1/render", "RaTeX (Rust)", "Formula SVG and metrics")]
+    client_w = s.size_comp("API client", "Reader or editor")[0]
+    core_x = 24 + client_w + 120
+    statement_x = core_x + 22
+    name = "ProblemStatementRenderingService"
+    statement_w = s.size_comp(name)[0]
+    local_x = statement_x + statement_w + 52
+    local_w = max(s.size_comp(n, sub)[0] for n, sub, *_ in rows)
+    s.cont(core_x, 54, local_x + local_w + 22 - core_x, 224, "Artemis core", "Spring Boot")
+    s.comp(24, 151, "API client", "Reader or editor")
+    s.comp(statement_x, 127, name, ["Markdown and test outcomes", "Task links and diagram colors", "HTML and diagnostics"], h=114)
+    s.assembly([(statement_x, 184), (24 + client_w, 184)], "Statement API", (core_x - 60, 168), stub=34)
+    for y in (137, 231):
+        s.dependency([(statement_x + statement_w, y), (local_x, y)])
+    width = rendering_services(s, local_x, 104, rows)
+    s.frame("Problem statement rendering", width, 302)
+    return s
+
+
+def exam_pdf():
+    s = Svg(0, 0, "Exam summary rendering (UML component diagram)",
+            "Downloads and archives share one PDF service in Artemis core. The core collects visible diagrams and formulas, sends a self-contained document "
+            "to the Go service for typesetting in Typst and validates the PDF before delivery.")
+    rows = [("Statement diagrams", "Resolved PlantUML source", "POST /render/svg", "PlantUML (Go)", "Diagram SVG"),
+            ("Modeling diagrams", "Visible Apollon model", "POST /api/converter/svg", "Apollon converter", "Model SVG"),
+            ("MathRenderingService", "Visible formulas in light mode", "POST /v1/render", "RaTeX (Rust)", "Formula SVG and metrics"),
+            ("ExamSummaryPdfRendererService", "Document, labels and images", "POST /render", "Exam PDF renderer", "Go and Typst · tagged PDF")]
+    name = "ExamSummaryPdfService"
+    main_x = 46
+    main_w = s.size_comp(name)[0]
+    local_x = main_x + main_w + 52
+    local_w = max(s.size_comp(n, sub)[0] for n, sub, *_ in rows)
+    s.cont(24, 54, local_x + local_w + 22 - 24, 420, "Artemis core", "Spring Boot")
+    s.comp(main_x, 104, "PDF entry points", ["Individual download", "Exam archive"], w=main_w)
+    s.comp(main_x, 240, name, ["Apply visibility rules", "Collect pictures and formulas", "Build the render request", "Return the validated PDF"], w=main_w, h=126)
+    mid = main_x + main_w // 2
+    s.dependency([(mid, 184), (mid, 240)])
+    for i in range(len(rows)):
+        y = 137 + i * 94
+        start = 258 + i * 30
+        right = main_x + main_w
+        bend = right + (16 if i in (0, 3) else 32)
+        s.dependency([(right, start), (bend, start), (bend, y), (local_x, y)])
+    width = rendering_services(s, local_x, 104, rows)
+    s.frame("Exam summary rendering", width, 498)
+    return s
+
+
+DIAGRAMS = {"TopLevelDesign.svg": top_level, "ServerArchitecture.svg": server_arch, "DeploymentOverview.svg": deployment,
+            "ProblemStatementRendering.svg": problem_statement, "ExamSummaryRendering.svg": exam_pdf}
 
 
 def main() -> int:
