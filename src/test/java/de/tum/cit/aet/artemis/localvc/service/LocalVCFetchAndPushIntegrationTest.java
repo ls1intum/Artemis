@@ -6,6 +6,7 @@ import static de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService.O
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
 import java.net.URI;
@@ -37,14 +38,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.util.UriComponentsBuilder;
+
+import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -54,6 +62,7 @@ import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
@@ -1588,6 +1597,27 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testCourseEndSaveReopensArchivesPublishedAfterThePreview() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-course-extension");
+            String projectKey = exercise.getProjectKey();
+            String slug = projectKey.toLowerCase(Locale.ROOT) + "-tests";
+            course.setEndDate(ZonedDateTime.now().minusDays(100));
+            course = courseRepository.save(course);
+            String url = "/api/course/courses/" + course.getId();
+            var loaded = request.get(url + "/for-instructor", HttpStatus.OK, CourseManagementDTO.class);
+            ObjectNode update = request.getObjectMapper().valueToTree(loaded);
+            update.put("endDate", ZonedDateTime.now().plusDays(2).toInstant().toString());
+            var part = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, request.getObjectMapper().writeValueAsBytes(update));
+
+            archiveAll(projectKey, List.of(slug));
+            request.performMvcRequest(MockMvcRequestBuilders.multipart(HttpMethod.PUT, url).file(part)).andExpect(status().isOk());
+
+            assertThat(pathOf(projectKey, slug).resolve("HEAD")).isRegularFile();
+            assertThat(RepositoryArchive.zipPath(pathOf(projectKey, slug))).doesNotExist();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
         void testReopenForCourseEnd_reopensOnlyWhatTheNewDateLeavesArchived() throws Exception {
             ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-course");
             String projectKey = exercise.getProjectKey();
@@ -1766,6 +1796,13 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             var changes = new ReopenIndividualDueDatesDTO(List.of(new ReopenIndividualDueDateDTO(participation.id(), ZonedDateTime.now().plusDays(2))), false);
             assertThat(reopen(url, changes, HttpStatus.OK)).isEqualTo(1);
             assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
+            assertThat(RepositoryArchive.isArchived(pathOf(projectKey, otherGradedSlug))).isTrue();
+
+            // The archive job publishes after the preflight restore but before the actual individual date is saved.
+            archiveAll(projectKey, List.of(gradedSlug));
+            var extension = new ParticipationDueDateUpdateDTO(participation.id(), exercise.getId(), ZonedDateTime.now().plusDays(2));
+            request.put("/api/exercise/exercises/" + exercise.getId() + "/participations/update-individual-due-date", List.of(extension), HttpStatus.OK);
+            assertThat(pathOf(projectKey, gradedSlug).resolve("HEAD")).isRegularFile();
             assertThat(RepositoryArchive.isArchived(pathOf(projectKey, otherGradedSlug))).isTrue();
         }
 

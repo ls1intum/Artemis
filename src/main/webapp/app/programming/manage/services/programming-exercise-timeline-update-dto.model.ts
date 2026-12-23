@@ -5,7 +5,8 @@ import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.m
 
 /**
  * DTO for updating the timeline of a programming exercise.
- * Contains only the date-related fields that can be updated via the timeline endpoint.
+ * Contains only the fields that can be updated via the timeline endpoint: the dates and the assessment options.
+ * The server clears a missing date, but keeps the stored value of a missing assessment option.
  */
 export interface ProgrammingExerciseTimelineUpdateDTO {
     id: number;
@@ -16,6 +17,9 @@ export interface ProgrammingExerciseTimelineUpdateDTO {
     assessmentDueDate?: string;
     exampleSolutionPublicationDate?: string;
     buildAndTestStudentSubmissionsAfterDueDate?: string;
+    allowComplaintsForAutomaticAssessments?: boolean;
+    showTestNamesToStudents?: boolean;
+    releaseTestsWithExampleSolution?: boolean;
 }
 
 /**
@@ -35,5 +39,8 @@ export function toProgrammingExerciseTimelineUpdateDTO(exercise: ProgrammingExer
         assessmentDueDate: convertDateFromClient(getSavedAssessmentDueDate(exercise)),
         exampleSolutionPublicationDate: convertDateFromClient(exercise.exampleSolutionPublicationDate),
         buildAndTestStudentSubmissionsAfterDueDate: convertDateFromClient(exercise.buildAndTestStudentSubmissionsAfterDueDate),
+        allowComplaintsForAutomaticAssessments: exercise.allowComplaintsForAutomaticAssessments,
+        showTestNamesToStudents: exercise.showTestNamesToStudents,
+        releaseTestsWithExampleSolution: exercise.releaseTestsWithExampleSolution,
     };
 }

@@ -569,6 +569,8 @@ public class ProgrammingExerciseCreationUpdateService {
         repositoryReopenService.reopenForExerciseDueDate(programmingExercise.getId(), programmingExercise.getDueDate(), false);
 
         ProgrammingExercise savedProgrammingExercise = programmingExerciseRepository.save(programmingExercise);
+        // A ZIP may have appeared since the pre-save check. Some callers remove superseded individual dates only after this method returns.
+        repositoryReopenService.reopenForExerciseDueDate(savedProgrammingExercise.getId(), savedProgrammingExercise.getDueDate(), false);
         programmingExerciseCreationScheduleService.scheduleOperations(savedProgrammingExercise.getId());
         programmingExerciseCreationScheduleService.createNotificationsOnUpdate(programmingExerciseBeforeUpdate, savedProgrammingExercise, notificationText);
         return savedProgrammingExercise;

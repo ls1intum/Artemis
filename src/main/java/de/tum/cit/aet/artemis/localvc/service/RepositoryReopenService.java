@@ -104,6 +104,16 @@ public class RepositoryReopenService {
         return reopen(exercises, student -> newDates.containsKey(student.id()) ? student.withIndividualDueDate(newDates.get(student.id())) : student, newDates.keySet(), dryRun);
     }
 
+    /**
+     * Recheck persisted dates after a save. The nightly job may have published a ZIP after the pre-save check.
+     *
+     * @param exerciseId       exercise whose dates were saved
+     * @param participationIds changed participations, or null for the whole exercise
+     */
+    public void reopenAfterDateChange(long exerciseId, @Nullable Set<Long> participationIds) {
+        reopen(exerciseRepository.findArchiveExerciseById(exerciseId).stream().toList(), UnaryOperator.identity(), participationIds, false);
+    }
+
     private int reopen(List<ArchiveExerciseDTO> exercises, UnaryOperator<ArchiveParticipationDTO> change, @Nullable Set<Long> onlyParticipations, boolean dryRun) {
         var now = ZonedDateTime.now();
         var toReopen = new ArrayList<Path>();

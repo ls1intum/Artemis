@@ -3,7 +3,11 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -13,7 +17,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -36,6 +43,11 @@ import org.eclipse.jgit.transport.UploadPack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
+
 class RepositoryArchiveTest {
 
     @TempDir
@@ -55,6 +67,32 @@ class RepositoryArchiveTest {
             bare.getRepository().updateRef(Constants.HEAD, true).link("refs/heads/main");
             return tip;
         }
+    }
+
+    @Test
+    void reopensOnlyTheRepositoryWhoseIndividualDeadlineMovedWhileArchiving() throws Exception {
+        var exercises = mock(ProgrammingExerciseRepository.class);
+        var participations = mock(ProgrammingExerciseStudentParticipationRepository.class);
+        var now = ZonedDateTime.now();
+        var exercise = new ArchiveExerciseDTO(42L, "PROJECT", now.minusDays(60), now.minusDays(50), null, null);
+        var student = new ArchiveParticipationDTO(7L, "/PROJECT/student.git", false, null);
+        var live = temp.resolve("PROJECT/student.git");
+        var other = temp.resolve("PROJECT/other.git");
+        var tip = createBareRepository(live);
+        createBareRepository(other);
+        when(exercises.findArchiveCandidatesAfter(eq(0L), any(), any())).thenReturn(List.of(exercise));
+        when(exercises.findArchiveExerciseById(42L)).thenReturn(Optional.of(exercise));
+        // The extension commits after the job selected this learner but before its final deadline check.
+        when(participations.findArchiveParticipationsByExerciseId(42L)).thenReturn(List.of(student)).thenReturn(List.of(student.withIndividualDueDate(now.plusDays(1))));
+
+        new RepositoryArchiveScheduleService(exercises, participations, temp, Duration.ofDays(30), Duration.ofMinutes(1), false).archiveIdleRepositories();
+
+        assertThat(live.resolve("HEAD")).isRegularFile();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().resolve("refs/heads/main")).isEqualTo(tip);
+        }
+        assertThat(RepositoryArchive.isArchived(other)).isTrue();
     }
 
     @Test

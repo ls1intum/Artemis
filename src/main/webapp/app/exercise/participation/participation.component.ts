@@ -65,6 +65,7 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { ParticipationPrivacyService } from 'app/exercise/participation/participation-privacy.service';
 import { ParticipationAccessNoticeComponent } from 'app/exercise/participation/participation-access-notice.component';
+import { csvTextField } from 'app/foundation/util/csv-download.util';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { getOnlineEditorLink } from 'app/foundation/util/navigation.utils';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -576,17 +577,17 @@ export class ParticipationComponent implements OnInit, OnDestroy {
         this.participationService.getParticipationNamesForExport(ex.id).subscribe({
             next: (participations) => {
                 if (!participations.length) return;
-                const rows: string[] = [];
-                participations.forEach((dto, index) => {
-                    if (dto.teamStudentNames !== undefined) {
-                        if (index === 0) {
-                            rows.push('Team Name,Team Short Name,Students');
-                        }
-                        rows.push(`${dto.participantName ?? ''},${dto.participantIdentifier ?? ''},"${dto.teamStudentNames.join(', ')}"`);
+                const rows = ex.teamMode ? ['Team Name,Team Short Name,Students'] : [];
+                for (const dto of participations) {
+                    const name = csvTextField(dto.participantName ?? '');
+                    if (ex.teamMode) {
+                        const shortName = csvTextField(dto.participantIdentifier ?? '');
+                        const students = csvTextField(dto.teamStudentNames?.join(', ') ?? '', true);
+                        rows.push([name, shortName, students].join(','));
                     } else {
-                        rows.push(dto.participantName ?? '');
+                        rows.push(name);
                     }
-                });
+                }
                 this.resultService.triggerDownloadCSV(rows, 'results-names.csv');
             },
             error: (error: HttpErrorResponse) => onError(this.alertService, error),

@@ -7,6 +7,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryReopenService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -96,6 +98,8 @@ public class ProgrammingExerciseUpdateResource {
 
     private final ParticipationRepository participationRepository;
 
+    private final RepositoryReopenService repositoryReopenService;
+
     private final ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard;
 
     private final ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard;
@@ -110,7 +114,9 @@ public class ProgrammingExerciseUpdateResource {
             ProgrammingExerciseRepositoryService programmingExerciseRepositoryService, AuxiliaryRepositoryService auxiliaryRepositoryService, Optional<SlideApi> slideApi,
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, ExerciseVersionService exerciseVersionService, ParticipationRepository participationRepository,
             ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard, ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard,
-            ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, SubmissionPolicyRepository submissionPolicyRepository) {
+            ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, SubmissionPolicyRepository submissionPolicyRepository,
+            RepositoryReopenService repositoryReopenService) {
+        this.repositoryReopenService = repositoryReopenService;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseUpdateMappingService = programmingExerciseUpdateMappingService;
         this.programmingExerciseDraftGuard = programmingExerciseDraftGuard;
@@ -253,6 +259,9 @@ public class ProgrammingExerciseUpdateResource {
                 exerciseService.updatePointsInRelatedParticipantScores(originalMaxPoints, originalBonusPoints, updatedProgrammingExercise);
             }
             participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedProgrammingExercise, originalDueDate);
+            if (savedProgrammingExercise.isCourseExercise() && !Objects.equals(originalDueDate, savedProgrammingExercise.getDueDate())) {
+                repositoryReopenService.reopenAfterDateChange(savedProgrammingExercise.getId(), null);
+            }
             slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, updatedProgrammingExercise));
             if (lease.coordinated()) {
                 exerciseVersionService.createExerciseVersionSynchronously(savedProgrammingExercise, user);

@@ -124,6 +124,7 @@ public class RepositoryArchiveScheduleService {
             return 0;
         }
         int archived = 0;
+        var published = new ArrayList<Path>();
         try {
             List<Path> liveRepositories = prepareAndListLiveRepositories(projectDirectory);
             Map<String, ArchiveParticipationDTO> students = null;
@@ -145,6 +146,7 @@ public class RepositoryArchiveScheduleService {
                 else {
                     try {
                         if (RepositoryArchive.archive(repository)) {
+                            published.add(repository);
                             archived++;
                         }
                         else {
@@ -162,7 +164,40 @@ public class RepositoryArchiveScheduleService {
             // The folder or the participations of one exercise cannot be read, the next night tries again
             log.warn("Could not archive the repositories of the exercise {}", exercise.id(), e);
         }
+        // An extension can commit after selection, even while the pack is being written. Only re-read
+        // deadlines for exercises where we actually published a ZIP, once per exercise rather than per student.
+        if (!published.isEmpty()) {
+            try {
+                archived -= reopenExtendedRepositories(exercise.id(), published);
+            }
+            catch (RuntimeException e) {
+                log.error("Could not verify the current deadlines after archiving repositories of exercise {}", exercise.id(), e);
+            }
+        }
         return archived;
+    }
+
+    private int reopenExtendedRepositories(long exerciseId, List<Path> published) {
+        var current = exerciseRepository.findArchiveExerciseById(exerciseId);
+        if (current.isEmpty()) {
+            return 0;
+        }
+        var students = RepositoryArchivePolicy.studentsByRepositoryFolder(participationRepository.findArchiveParticipationsByExerciseId(exerciseId));
+        var now = ZonedDateTime.now();
+        int reopened = 0;
+        for (Path repository : published) {
+            var deadline = RepositoryArchivePolicy.deadline(current.get(), students.get(repository.getFileName().toString()));
+            if (!RepositoryArchivePolicy.isEligible(deadline, now, margin)) {
+                try {
+                    RepositoryArchive.reopen(repository);
+                    reopened++;
+                }
+                catch (IOException | RuntimeException e) {
+                    log.error("Could not reopen {} after its deadline changed", repository, e);
+                }
+            }
+        }
+        return reopened;
     }
 
     /** Whether a temporary directory is old enough to be left over. One that is removed while it is looked at belongs to a reading that just finished, and is not stale. */

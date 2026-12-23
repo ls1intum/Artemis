@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseValidator;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.CourseSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryReopenService;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
@@ -93,13 +94,15 @@ public class CourseUpdateResource {
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
+    private final RepositoryReopenService repositoryReopenService;
+
     private final FileUploadService fileUploadService;
 
     public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi,
             Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi,
             Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository,
             CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService,
-            Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
+            Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService, RepositoryReopenService repositoryReopenService) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.authCheckService = authCheckService;
@@ -114,6 +117,7 @@ public class CourseUpdateResource {
         this.userRepository = userRepository;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
         this.fileUploadService = fileUploadService;
+        this.repositoryReopenService = repositoryReopenService;
     }
 
     /**
@@ -181,6 +185,7 @@ public class CourseUpdateResource {
         // Save the existing course icon path before applying DTO changes
         String existingCourseIcon = existingCourse.getCourseIcon();
         // Save values that are checked AFTER applyTo mutates the entity
+        var oldEndDate = existingCourse.getEndDate();
         boolean oldLearningPathsEnabled = existingCourse.getLearningPathsEnabled();
         boolean oldAutoOrchestratorEnabled = existingCourse.getAutoOrchestratorEnabled();
         String oldCodeOfConduct = existingCourse.getCourseInformationSharingMessagingCodeOfConduct();
@@ -221,6 +226,9 @@ public class CourseUpdateResource {
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
         Course result = courseRepository.save(existingCourse);
+        if (!Objects.equals(oldEndDate, result.getEndDate())) {
+            repositoryReopenService.reopenForCourseEnd(courseId, result.getEndDate(), false);
+        }
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the
