@@ -14,9 +14,9 @@ Select any diagram to open the full-size SVG.
 - [Top-level design](#top-level-design) shows which components communicate.
 - [Rendering services](#rendering-services) explains how Artemis builds problem statements and exam PDFs.
 - [Deployment](#deployment) shows which processes can run on separate hosts.
-- [Data model](#data-model) follows a student from a course role to feedback.
+- [Data model](#data-model) shows the main entities and the models for exams, assessment, LocalVC and LocalCI.
 - [Server architecture](#server-architecture) shows where to change a feature.
-- [Integrated Code Lifecycle](#integrated-code-lifecycle) follows a commit through the build queue.
+- [Integrated Code Lifecycle](#integrated-code-lifecycle) shows how Git access and automatic grading fit together.
 
 ## Architectural Drivers
 
@@ -132,20 +132,42 @@ See [Scaling](/admin/scaling) and [running multiple instances](/admin/production
 
 ## Data Model
 
-For an individual course exercise, start with `StudentParticipation`. It links one student to one exercise and groups the student's submissions.
-A course role describes what a user may do in the course. The participation records their work on a particular exercise.
+Start with `StudentParticipation`. For individual work it links a student to an exercise. The course role describes access, the participation groups the student's submissions, and each result assesses one submission.
 
-[![User and Course are linked by UserCourseRole. StudentParticipation links a user to an exercise. Each participation can have many submissions, each submission many results, and each result many feedback items.](./assets/system-design/DataModel.svg)](./assets/system-design/DataModel.svg)
+[![Courses contain exercises and exams. Exam exercises belong to exercise groups. A student participation links a user and an exercise to submissions, results and feedback.](./assets/system-design/DataModel.svg)](./assets/system-design/DataModel.svg)
 
-In this UML class diagram, read the number at the end of each line next to the class it counts. `1` means exactly one and `0..*` means zero or more. Italic names denote abstract classes.
+**Reading the class diagrams.** Each box shows a class and selected attributes, including inherited ones. Italics mark abstract classes.
+Read the number beside the class it counts. A submission can have zero or more results (`0..*`). Each result belongs to exactly one submission (`1`). An optional link has multiplicity `0..1`.
 
 - **Access.** Each `UserCourseRole` records one role for a user in a course. A user can hold several course roles. [Global authorities](/developer/guidelines/rest-api#authorization) apply independently.
-- **Work.** A participation can exist before the first submission. Two attempts in the same participation produce two submissions.
-- **Assessment.** A submission can await grading, receive an automatic result and later receive a manual assessment. Follow `Submission` to `Result` to find the score and feedback for that attempt.
+- **Exercise ownership.** A course exercise links directly to its course. An exam exercise reaches the course through `ExerciseGroup` and `Exam`. These two paths are mutually exclusive.
+- **Student work.** A participation can exist before the first submission. The diagram shows individual work. In a team exercise, `StudentParticipation` references the team instead of an individual student.
 
-**Where the model varies.** `StudentParticipation` extends `Participation`. A team can take the student's place in a team exercise.
-An exam exercise belongs to an `ExerciseGroup` within an `Exam`, which links it to the course. Programming exercises add repository information and specialized test feedback.
-The [programming workflow](#integrated-code-lifecycle) shows how a Git commit becomes a submission.
+| Question | Module diagrams |
+| --- | --- |
+| Which exercises did a particular student receive? | [Exam registration and assignment](#exam-data-model) |
+| Where do test outcomes and complaints belong? | [Assessment and feedback](#assessment-data-model) |
+| Which repository and commit belong to a submission? | LocalVC [components](#version-control-subsystem) and [data model](#localvc-data-model) |
+| How does a build job relate to a graded result? | LocalCI [components](#continuous-integration-subsystem) and [data model](#localci-data-model) |
+
+### Exam data model
+
+`ExamUser` records a user's registration for one exam. `StudentExam` records the individual assignment, including the selected exercises in their display order, the working time and the submission state.
+For example, an exercise group can contain two variants while a student's exam contains just one of them.
+
+[![ExamUser registers a user for an exam. StudentExam holds the assigned exercises and participations. Several ExamSession records can belong to one student exam.](./assets/system-design/ExamModel.svg)](./assets/system-design/ExamModel.svg)
+
+To find what a student worked on, start with the exercises and participations in `StudentExam`. The exam's groups describe the available exercises.
+An `ExamSession` records a client session. Several sessions can belong to the same student exam.
+
+### Assessment data model
+
+`Result` records the score as a percentage and whether the result counts towards the grade. A submission can receive more than one result, for example after an automatic assessment and a manual correction.
+
+[![A result can have general feedback, static analysis findings, test case outcomes and one complaint. A complaint can have one response.](./assets/system-design/AssessmentModel.svg)](./assets/system-design/AssessmentModel.svg)
+
+`Feedback` stores general assessment comments and credits. For programming exercises, `TestCaseFeedback` links an outcome to a test case and `ScaFeedback` records a static analysis finding.
+A `Complaint` concerns one specific result. The response belongs to that complaint.
 
 ## Server Architecture
 
@@ -164,27 +186,49 @@ Use `DistributedDataProvider` for state shared across processes. The [server dev
 
 ## Integrated Code Lifecycle
 
-What happens between a student's Git push and the feedback in Artemis? LocalVC accepts the commit. LocalCI schedules a build, and a build agent runs it.
-The core grades the result. The UML sequence diagram follows one successful student submission with one build container.
-
-[![The student pushes to LocalVC. Core records a submission and queues a job. An agent claims it, fetches the repositories, runs tests in Docker and queues the outcome. Core grades the submission and sends feedback.](./assets/system-design/IntegratedCodeLifecycle.svg)](./assets/system-design/IntegratedCodeLifecycle.svg)
-
-Read from top to bottom. Dashed arrows show replies. The shared queues carry job descriptions and results. The agent gets the source code directly from LocalVC.
-When the assessment rules allow it, the student receives feedback in Artemis.
+[LocalVC](#version-control-subsystem) hosts Git repositories and handles pushes. [LocalCI](#continuous-integration-subsystem) manages the build queue and processes results.
+Build agents fetch code directly from LocalVC and run it in Docker. The diagrams show dependencies between components. A dashed arrow points to the component being used.
 
 See the [local setup](/developer/setup#set-up-artemis) or [deployment with dedicated agents](/admin/production-setup/multiple-artemis-instances#integrated-code-lifecycle).
 
 ### Version Control Subsystem
 
-LocalVC hosts Git repositories on the file system and serves Git over HTTPS and SSH. `RepositoryAccessService` checks access for Git operations and the online editor.
-For a student's push to the participation repository, `LocalVCPushProcessingService` passes the commit to `ProgrammingSubmissionService`.
-It records the programming submission and triggers the build asynchronously. A successful push confirms that Git accepted the commit. Grading can still be pending.
+**LocalVC** serves Git over HTTPS and SSH. Both transports use `LocalVCServletService` to authorize user access and install the same `LocalVCPostPushHook` for pushes.
+
+[![The HTTPS and SSH components share authorization and a post-push hook. Push handling uses repository lookup and the programming submission service.](./assets/system-design/LocalVC.svg)](./assets/system-design/LocalVC.svg)
+
+For a permissions issue, follow the dependency on `RepositoryAccessService`, which the online editor also uses.
+For a missing student submission, start with `LocalVCPushProcessingService`. It resolves the repository and passes the accepted commit to `ProgrammingSubmissionService`, which records the submission and triggers a build asynchronously.
+
+#### LocalVC data model
+
+The repository URI depends on the repository's purpose. `ProgrammingExercise` identifies the tests repository. The template and solution have their own participations. A student's participation stores their repository URI and branch.
+
+[![The programming exercise identifies the tests repository and links to template, solution and student participations. Student repository access logs and programming submissions belong to a participation.](./assets/system-design/LocalVCModel.svg)](./assets/system-design/LocalVCModel.svg)
+
+For example, fetching a student repository can produce a `VcsAccessLog` entry without a new submission.
+For an accepted student submission, `ProgrammingSubmission.commitHash` identifies the Git revision. LocalVC keeps the Git objects on the file system.
+The diagram focuses on student repositories. The shared participation and submission classes also support other repository types.
 
 ### Continuous Integration Subsystem
 
-LocalCI splits the work between **CI management** in the core and **build agents**.
-The core decides what to build and how to score it. Each agent decides when it has capacity to claim a job.
-An agent can run in the core JVM or on a separate host. In either case, the two sides use the same [queue interfaces](#distributed-data-structures).
+**LocalCI** separates scheduling and grading on the core from execution on the build agent.
+Both use `DistributedDataProvider` to access shared state. The middle column shows the three structures involved in an ordinary build.
+
+[![LocalCI and the build agent both use the job queue, running-job map and result queue. The core grades submissions, while the agent manages build execution.](./assets/system-design/LocalCI.svg)](./assets/system-design/LocalCI.svg)
+
+An agent with capacity claims a job from `buildJobQueue`, tracks its attempt in `processingJobs` and publishes the outcome to `buildResultQueue`.
+This works with an agent in the same JVM or on a separate host. See [distributed data structures](#distributed-data-structures) for the other queues and topics.
+
+#### LocalCI data model
+
+A `BuildJobQueueItem` carries the configuration an agent needs. The `ResultQueueItem` brings the job and its execution output back to core.
+The dashed `«use»` arrow shows that core constructs a persistent `BuildJob` from the queue item. The two share a job identifier.
+
+[![A queued item references a build configuration. A result queue item carries that job and its build output. A stored build job can reference a graded result.](./assets/system-design/LocalCIModel.svg)](./assets/system-design/LocalCIModel.svg)
+
+To investigate a build, match `BuildJobQueueItem.id` to `BuildJob.buildJobId`. `BuildResult` describes what happened in the container. `Result` holds the assessment of the submission.
+A job can have no graded result yet. In a [multi-container build](#multi-container-builds), several jobs share a group ID and contribute to one result.
 
 ### CI Management
 

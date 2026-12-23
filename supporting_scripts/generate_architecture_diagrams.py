@@ -39,7 +39,7 @@ class Svg:
     def __init__(self, w, h, title, desc):
         self.w, self.h, self.title, self.desc = w, h, title, desc
         self.p = []
-        self.markers = set()
+        self.has_arrows = False
 
     # -- primitives
     def rect(self, x, y, w, h, fill="#ffffff", sw=1.4):
@@ -52,7 +52,7 @@ class Svg:
     def line(self, pts, dashed=False, arrow=None, sw=1.4):
         d = ' stroke-dasharray="7 4"' if dashed else ""
         if arrow:
-            self.markers.add(arrow)
+            self.has_arrows = True
         m = f' marker-end="url(#{arrow})"' if arrow else ""
         pl = " ".join(f"{x},{y}" for x, y in pts)
         self.p.append(f'<polyline points="{pl}" fill="none" stroke="{INK}" stroke-width="{sw}"{d}{m}/>')
@@ -142,16 +142,11 @@ class Svg:
         self.text(x + 10, y + 22, name, 12, "700", "start")
 
     def render(self):
-        markers = []
-        if "open" in self.markers:
-            markers.append('<marker id="open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
-                           f'<path d="M1 1 L9 5 L1 9" fill="none" stroke="{INK}" stroke-width="1.4"/></marker>')
-        if "call" in self.markers:
-            markers.append('<marker id="call" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
-                           f'<path d="M0 0 L10 5 L0 10 Z" fill="{INK}"/></marker>')
-        definitions = f'<defs>{"".join(markers)}</defs>' if markers else ""
+        marker = ('<defs><marker id="open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
+                  f'<path d="M1 1 L9 5 L1 9" fill="none" stroke="{INK}" stroke-width="1.4"/></marker></defs>')
         head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" font-family="{FONT}" role="img" aria-labelledby="t d">'
-                f'<title id="t">{escape(self.title)}</title><desc id="d">{escape(self.desc)}</desc>{definitions}'
+                f'<title id="t">{escape(self.title)}</title><desc id="d">{escape(self.desc)}</desc>'
+                f'{marker if self.has_arrows else ""}'
                 f'<rect width="{self.w}" height="{self.h}" fill="#ffffff"/>')
         return head + "".join(self.p) + "</svg>\n"
 
@@ -284,95 +279,288 @@ def server_arch():
     return s
 
 
-# ====================================================================== class diagram: course exercise
-def data_model():
-    s = Svg(0, 0, "Individual course exercises (UML class diagram)",
-            "A user holds roles in a course. Each student participation links a user to an exercise. "
-            "One participation can have many submissions, a submission many results and a result many feedback items.")
-    rows = [
-        ["User", "UserCourseRole", "Course"],
-        ["StudentParticipation", None, "Exercise"],
-        ["Submission", "Result", "Feedback"],
-    ]
-    w = round(tw("StudentParticipation", 14, True)) + 30
-    h, gap_x, gap_y = 46, 86, 66
+# ====================================================================== class diagrams
+def class_diagram(title, description, rows, associations, uses=()):
+    """Size the grid to the selected attributes. Connect aligned classes by name, keeping counts at the ends."""
+    s = Svg(0, 0, f"{title} (UML class diagram)", description)
+    gap_x, gap_y = 84, 66
+    boxes = {}
 
-    def position(row, col):
-        return 32 + col * (w + gap_x), 62 + row * (h + gap_y)
+    def width(cell):
+        name, *fields = cell
+        return round(max([tw(part, 13, True) for part in name.splitlines()] + [tw(f) for f in fields])) + 30
 
-    for row, names in enumerate(rows):
-        for col, name in enumerate(names):
-            if name:
-                x, y = position(row, col)
-                s.rect(x, y, w, h)
-                s.text(x + w / 2, y + 28, name, 14, "700", italic=name in ("Exercise", "Submission"))
+    widths = [max(width(cell) for cell in column if cell) for column in zip(*rows, strict=True)]
+    y = 56
+    for row in rows:
+        height = max(46 + 17 * (len(cell) - 1) + 16 * cell[0].count("\n") for cell in row if cell)
+        x = 30
+        for cell, w in zip(row, widths):
+            if cell:
+                name, *fields = cell
+                key = name.replace("\n", "")
+                boxes[key] = (x, y, w, height)
+                s.rect(x, y, w, height)
+                for i, part in enumerate(name.splitlines()):
+                    s.text(x + w / 2, y + 21 + i * 16, part, 13, "700", italic=key in ("Exercise", "Submission"))
+                divider = y + 32 + 16 * name.count("\n")
+                s.line([(x, divider), (x + w, divider)], sw=1)
+                for i, field in enumerate(fields):
+                    s.text(x + 12, divider + 19 + 17 * i, field, anchor="start")
+            x += w + gap_x
+        y += height + gap_y
 
-    # Multiplicity belongs next to the class it counts. Scope the diagram to individual course work.
-    horizontal = [
-        (0, 0, 1, "1", "0..*"), (0, 1, 2, "0..*", "1"),
-        (1, 0, 2, "0..*", "1"),
-        (2, 0, 1, "1", "0..*"), (2, 1, 2, "1", "0..*"),
-    ]
-    for row, left, right, start, end in horizontal:
-        x, y = position(row, left)
-        x1, x2, mid = x + w, position(row, right)[0], y + h // 2
-        s.line([(x1, mid), (x2, mid)])
-        s.text(x1 + 8, mid - 7, start, anchor="start")
-        s.text(x2 - 8, mid - 7, end, anchor="end")
+    for left, start, end, right in associations:
+        x1, y1, w1, h1 = boxes[left]
+        x2, y2, _, _ = boxes[right]
+        if y1 == y2 and x1 < x2:
+            mid = y1 + h1 / 2
+            s.line([(x1 + w1, mid), (x2, mid)])
+            s.text(x1 + w1 + 6, mid - 7, start, anchor="start")
+            s.text(x2 - 6, mid - 7, end, anchor="end")
+        elif x1 == x2 and y1 < y2:
+            mid = x1 + w1 / 2
+            s.line([(mid, y1 + h1), (mid, y2)])
+            s.text(mid + 8, y1 + h1 + 16, start, anchor="start")
+            s.text(mid + 8, y2 - 9, end, anchor="start")
+        else:
+            raise ValueError(f"Align {left} and {right} from left to right or top to bottom")
 
-    for row, col in [(0, 0), (0, 2), (1, 0)]:
-        x, y = position(row, col)
-        mid, y1, y2 = x + w / 2, y + h, position(row + 1, col)[1]
-        s.line([(mid, y1), (mid, y2)])
-        s.text(mid + 9, y1 + 16, "1", anchor="start")
-        s.text(mid + 9, y2 - 9, "0..*", anchor="start")
-    right, bottom = position(2, 2)
-    s.frame("Individual course exercises", right + w + 32, bottom + h + 24)
+    for caller, target in uses:
+        x1, y1, _, h1 = boxes[caller]
+        x2, _, w2, _ = boxes[target]
+        mid = y1 + h1 / 2
+        s.dependency([(x1, mid), (x2 + w2, mid)])
+        s.text((x1 + x2 + w2) / 2, mid - 10, "«use»")
+    s.frame(title, x - gap_x + 30, y - gap_y + 24)
     return s
 
 
-# ====================================================================== sequence diagram: LocalVC and LocalCI
-def code_lifecycle():
-    s = Svg(0, 0, "From a push to feedback (UML sequence diagram)",
-            "Artemis core registers a push and queues a job. A build agent claims it, fetches the repositories "
-            "from LocalVC, runs the tests in Docker and queues the outcome. Core grades it and notifies the student.")
-    names = ["Student", "Artemis core", "Shared queues", "Build agent"]
-    head_w, head_h, gap = 142, 38, 76
-    centers = [32 + head_w // 2 + i * (head_w + gap) for i in range(len(names))]
-    student, core, queues, agent = centers
-    top, step = 60, 39
-    first = top + head_h + step
-    bottom = first + 13 * step
-    for name, x in zip(names, centers):
-        s.rect(x - head_w // 2, top, head_w, head_h)
-        s.text(x, top + 24, name, 13, "700")
-        s.line([(x, top + head_h), (x, bottom)], dashed=True, sw=1)
+def data_model():
+    return class_diagram(
+        "Courses, exams and student work",
+        "Roles link users to courses. An exercise belongs to a course directly or through an exam group. "
+        "Student participations collect submissions, which receive results and feedback.",
+        [
+            [("UserCourseRole", "role : CourseRole"),
+             ("Course", "title : String", "shortName : String", "semester : String"),
+             ("Exam", "title : String", "startDate : ZonedDateTime", "endDate : ZonedDateTime")],
+            [None,
+             ("Exercise", "title : String", "maxPoints : Double", "dueDate : ZonedDateTime"),
+             ("ExerciseGroup", "title : String", "isMandatory : Boolean", "sortOrder : Integer")],
+            [("User", "login : String", "firstName : String", "lastName : String"),
+             ("StudentParticipation", "initializationState : InitializationState", "attempt : int", "individualDueDate : ZonedDateTime"),
+             ("Submission", "type : SubmissionType", "submitted : Boolean", "submissionDate : ZonedDateTime")],
+            [None,
+             ("Feedback", "text : String", "credits : Double", "positive : Boolean"),
+             ("Result", "score : Double", "rated : Boolean", "assessmentType : AssessmentType")],
+        ],
+        [
+            ("UserCourseRole", "0..*", "1", "User"),
+            ("UserCourseRole", "0..*", "1", "Course"),
+            ("Course", "1", "0..*", "Exam"),
+            ("Exam", "1", "0..*", "ExerciseGroup"),
+            ("Course", "0..1", "0..*", "Exercise"),
+            ("Exercise", "0..*", "0..1", "ExerciseGroup"),
+            ("User", "1", "0..*", "StudentParticipation"),
+            ("Exercise", "1", "0..*", "StudentParticipation"),
+            ("StudentParticipation", "1", "0..*", "Submission"),
+            ("Submission", "1", "0..*", "Result"),
+            ("Feedback", "0..*", "1", "Result"),
+        ],
+    )
 
-    def message(row, sender, receiver, label, reply=False, signal=False):
-        y = first + row * step
-        # The Git request spans two lifelines. Keep its label in the gap beside the agent.
-        label_x = (sender + queues) / 2 if sender == agent and receiver == core else (sender + receiver) / 2
-        s.text(label_x, y - 8, label)
-        s.line([(sender, y), (receiver, y)], dashed=reply, arrow="open" if reply or signal else "call")
 
-    def self_call(row, x, label):
-        y = first + row * step
-        s.text(x - 14, y + 14, label, anchor="end")
-        s.line([(x, y), (x + 42, y), (x + 42, y + 22), (x, y + 22)], arrow="call")
+def exam_model():
+    return class_diagram(
+        "Exam registration and assignment",
+        "ExamUser records registration. StudentExam links an exam and its selected exercises to a student. "
+        "Each student exam can have several sessions.",
+        [
+            [("ExamUser", "plannedRoom : String", "plannedSeat : String"),
+             ("Exam", "title : String", "examMode : ExamMode", "workingTime : int"),
+             ("ExerciseGroup", "title : String", "isMandatory : Boolean", "sortOrder : Integer")],
+            [("User", "login : String", "registrationNumber : String"),
+             ("StudentExam", "workingTime : Integer", "started : Boolean", "submitted : Boolean", "testRun : Boolean",
+              "studentParticipations : StudentParticipation [*]"),
+             ("Exercise", "title : String", "maxPoints : Double")],
+            [None, ("ExamSession", "instanceId : String", "userAgent : String"), None],
+        ],
+        [
+            ("ExamUser", "0..*", "1", "Exam"),
+            ("ExamUser", "0..*", "1", "User"),
+            ("Exam", "1", "0..*", "ExerciseGroup"),
+            ("Exam", "1", "0..*", "StudentExam"),
+            ("User", "0..1", "0..*", "StudentExam"),
+            ("StudentExam", "0..*", "0..*", "Exercise"),
+            ("ExerciseGroup", "1", "0..*", "Exercise"),
+            ("StudentExam", "1", "0..*", "ExamSession"),
+        ],
+    )
 
-    message(0, student, core, "Push commit to LocalVC")
-    self_call(1, core, "Record submission")
-    message(2.5, core, queues, "Enqueue LocalCI job")
-    message(3.5, agent, queues, "Claim next job")
-    message(4.5, queues, agent, "Job and revisions", reply=True)
-    message(5.5, agent, core, "Fetch code and tests")
-    self_call(6.5, agent, "Run tests in Docker")
-    message(8, agent, queues, "Enqueue build result")
-    message(9, core, queues, "Take result")
-    message(10, queues, core, "Build result", reply=True)
-    self_call(11, core, "Grade submission")
-    message(12.5, core, student, "Send feedback", signal=True)
-    s.frame("sd From a push to feedback", agent + head_w // 2 + 32, bottom + 24)
+
+def assessment_model():
+    return class_diagram(
+        "Assessment and feedback",
+        "A result can have general feedback, static analysis findings and test case outcomes. "
+        "A complaint refers to one result and can have one response.",
+        [
+            [None, ("ScaFeedback", "rule : String", "filePath : String", "penalty : Double"), None],
+            [("Feedback", "text : String", "credits : Double", "type : FeedbackType"),
+             ("Result", "score : Double", "rated : Boolean", "correctionRound : Integer"),
+             ("Complaint", "complaintText : String", "accepted : Boolean")],
+            [("ProgrammingExerciseTestCase", "testName : String", "weight : Double", "active : Boolean"),
+             ("TestCaseFeedback", "positive : Boolean"),
+             ("ComplaintResponse", "responseText : String", "submittedTime : ZonedDateTime")],
+        ],
+        [
+            ("ScaFeedback", "0..*", "1", "Result"),
+            ("Feedback", "0..*", "1", "Result"),
+            ("Result", "1", "0..*", "TestCaseFeedback"),
+            ("ProgrammingExerciseTestCase", "1", "0..*", "TestCaseFeedback"),
+            ("Result", "1", "0..1", "Complaint"),
+            ("Complaint", "1", "0..1", "ComplaintResponse"),
+        ],
+    )
+
+
+def localvc_model():
+    return class_diagram(
+        "LocalVC repositories and submissions",
+        "The programming exercise identifies the tests repository. Template, solution and student participations "
+        "identify their own repositories. A student's access log and submissions refer to their participation.",
+        [
+            [("TemplateProgrammingExercise\nParticipation", "repositoryUri : String"),
+             ("ProgrammingExercise", "projectKey : String", "testRepositoryUri : String"),
+             ("SolutionProgrammingExercise\nParticipation", "repositoryUri : String")],
+            [("VcsAccessLog", "commitHash : String", "timestamp : ZonedDateTime"),
+             ("ProgrammingExerciseStudent\nParticipation", "repositoryUri : String", "branch : String"),
+             ("ProgrammingSubmission", "commitHash : String", "buildFailed : boolean")],
+        ],
+        [
+            ("TemplateProgrammingExerciseParticipation", "0..1", "1", "ProgrammingExercise"),
+            ("ProgrammingExercise", "1", "0..1", "SolutionProgrammingExerciseParticipation"),
+            ("ProgrammingExercise", "1", "0..*", "ProgrammingExerciseStudentParticipation"),
+            ("VcsAccessLog", "0..*", "1", "ProgrammingExerciseStudentParticipation"),
+            ("ProgrammingExerciseStudentParticipation", "1", "0..*", "ProgrammingSubmission"),
+        ],
+    )
+
+
+def localci_model():
+    return class_diagram(
+        "LocalCI job and result data",
+        "BuildJobQueueItem carries the configuration. ResultQueueItem brings the job and build output back to core. "
+        "Core uses the queued item to construct a persistent BuildJob that can reference a graded Result.",
+        [
+            [("BuildConfig", "dockerImage : String", "buildScript : String", "timeoutSeconds : int"),
+             ("BuildJobQueueItem", "id : String", "participationId : long", "priority : int", "repositoryInfo : RepositoryInfo"),
+             ("BuildJob", "buildJobId : String", "buildGroupId : String", "buildStatus : BuildStatus", "commitHash : String")],
+            [("BuildResult", "isBuildSuccessful : boolean", "buildScriptExitCode : Integer"),
+             ("ResultQueueItem", "buildLogs : BuildLogDTO [*]", "exception : Throwable [0..1]"),
+             ("Result", "score : Double", "completionDate : ZonedDateTime")],
+        ],
+        [
+            ("BuildConfig", "1", "0..*", "BuildJobQueueItem"),
+            ("BuildJobQueueItem", "1", "0..1", "ResultQueueItem"),
+            ("BuildResult", "1", "1", "ResultQueueItem"),
+            ("BuildJob", "0..*", "0..1", "Result"),
+        ],
+        uses=[("BuildJob", "BuildJobQueueItem")],
+    )
+
+
+# ====================================================================== component diagrams: LocalVC and LocalCI
+def localvc():
+    s = Svg(0, 0, "LocalVC (UML component diagram)",
+            "HTTPS and SSH share repository authorization and the post-push hook. Push handling resolves "
+            "the repository and asks the programming module to register the student's submission.")
+    https = ("Git over HTTPS", ["ArtemisGitServletService", "LocalVCPushFilter"])
+    ssh = ("Git over SSH", ["SshGitCommand", "SshGitLocationResolverService"])
+    authorization = ("Git authorization", "LocalVCServletService")
+    access = ("Repository permissions", "RepositoryAccessService")
+    hook = ("Accepted pushes", "LocalVCPostPushHook")
+    push = ("Push handling", "LocalVCPushProcessingService")
+    resolver = ("Repository lookup", "LocalVCRepositoryResolverService")
+    submission = ("Student submissions", "ProgrammingSubmissionService")
+    w = max(s.size_comp(*item)[0] for item in (https, ssh, authorization, access, hook, push, resolver, submission))
+    left, top, gap = 30, 56, 44
+    center = left + w + gap
+    right = center + w + gap
+    mid = center + w // 2
+    transport_h = s.size_comp(*https)[1]
+    h = s.size_comp(*access)[1]
+    s.comp(left, top, *https, w=w)
+    s.comp(center, top, *authorization, w=w, h=transport_h)
+    s.comp(right, top, *ssh, w=w)
+    y = top + transport_h // 2
+    s.dependency([(left + w, y), (center, y)])
+    s.dependency([(right, y), (center + w, y)])
+    access_y = top + transport_h + gap
+    s.comp(center, access_y, *access, w=w)
+    s.dependency([(mid, top + transport_h), (mid, access_y)])
+
+    # Both transports install the same hook. Only accepted pushes reach the lower branch.
+    hook_y = access_y + h + gap
+    s.comp(center, hook_y, *hook, w=w)
+    for x, end in [(left + w // 2, center), (right + w // 2, center + w)]:
+        s.dependency([(x, top + transport_h), (x, hook_y + h // 2), (end, hook_y + h // 2)])
+    push_y = hook_y + h + gap
+    s.comp(left, push_y, *resolver, w=w)
+    s.comp(center, push_y, *push, w=w)
+    s.comp(right, push_y, *submission, w=w)
+    s.dependency([(mid, hook_y + h), (mid, push_y)])
+    y = push_y + h // 2
+    s.dependency([(center, y), (left + w, y)])
+    s.dependency([(center + w, y), (right, y)])
+    s.frame("LocalVC and student repositories", right + w + 30, push_y + h + 24)
+    return s
+
+
+def localci():
+    s = Svg(0, 0, "LocalCI (UML component diagram)",
+            "Core queues builds, manages running jobs and grades results. Build agents claim jobs and report "
+            "outcomes through the same distributed data provider. Docker execution stays on the agent.")
+    rows = [
+        ("Schedule builds", "LocalCITriggerService", "Waiting jobs", "buildJobQueue"),
+        ("Manage jobs", "SharedQueueManagementService", "Running jobs", "processingJobs"),
+        ("Process results", "LocalCIResultProcessingService", "Build results", "buildResultQueue"),
+    ]
+    grade = ("Grade submissions", "ProgrammingExerciseGradingService")
+    agent = ("Queue processing", "SharedQueueProcessingService")
+    execution = ("Build execution", ["BuildJobManagementService", "BuildJobExecutionService"])
+    core_w = max(s.size_comp(*grade)[0], *(s.size_comp(n, c)[0] for n, c, _, _ in rows))
+    data_w = max(s.size_comp(n, c)[0] for _, _, n, c in rows)
+    agent_w = max(s.size_comp(*agent)[0], s.size_comp(*execution)[0])
+    pad, gap, row_gap = 16, 46, 18
+    start, top = 26, 54
+    data_x = start + core_w + pad * 2 + gap
+    agent_x = data_x + data_w + pad * 2 + gap
+    h = s.size_comp(*agent)[1]
+    first = top + 44
+    last = first + (len(rows) - 1) * (h + row_gap)
+    work_y = last + h + 42
+    work_h = s.size_comp(*execution)[1]
+    outer_h = work_y + work_h + pad - top
+    s.cont(start, top, core_w + 2 * pad, outer_h, "Artemis core")
+    s.cont(data_x, top, data_w + 2 * pad, last + h + pad - top, "Shared state")
+    s.cont(agent_x, top, agent_w + 2 * pad, outer_h, "Build agent")
+    s.comp(agent_x + pad, first, *agent, w=agent_w, h=last + h - first)
+    for i, action in enumerate(["Claim the next job", "Track the active attempt", "Publish the outcome"]):
+        s.text(agent_x + pad + 12, first + 92 + i * 36, action, 12, anchor="start")
+    for i, (name, service, structure, key) in enumerate(rows):
+        y = first + i * (h + row_gap)
+        s.comp(start + pad, y, name, service, w=core_w)
+        s.comp(data_x + pad, y, structure, key, w=data_w)
+        mid = y + h // 2
+        s.dependency([(start + pad + core_w, mid), (data_x + pad, mid)])
+        s.dependency([(agent_x + pad, mid), (data_x + pad + data_w, mid)])
+
+    for x, width, component in [(start, core_w, grade), (agent_x, agent_w, execution)]:
+        s.comp(x + pad, work_y, *component, w=width, h=work_h)
+        mid = x + pad + width // 2
+        s.dependency([(mid, last + h), (mid, work_y)])
+    s.frame("LocalCI and build agents", agent_x + agent_w + 2 * pad + 26, top + outer_h + 24)
     return s
 
 
@@ -543,7 +731,12 @@ DIAGRAMS = {
     "DeploymentOverview.svg": deployment,
     "DataModel.svg": data_model,
     "ServerArchitecture.svg": server_arch,
-    "IntegratedCodeLifecycle.svg": code_lifecycle,
+    "ExamModel.svg": exam_model,
+    "AssessmentModel.svg": assessment_model,
+    "LocalVC.svg": localvc,
+    "LocalVCModel.svg": localvc_model,
+    "LocalCI.svg": localci,
+    "LocalCIModel.svg": localci_model,
 }
 
 
