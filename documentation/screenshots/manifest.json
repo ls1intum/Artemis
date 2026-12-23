@@ -762,6 +762,7 @@
                 "width": 1440,
                 "height": 900
             },
+            "selector": "tumaet-ui-table-layout",
             "source": ["src/main/webapp/app/course/manage/course-scores"]
         },
         {

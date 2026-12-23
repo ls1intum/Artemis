@@ -2,7 +2,7 @@
 id: grade-and-publish
 title: Grade an Exam and Publish Results
 sidebar_label: Grade and Publish
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-23
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -10,6 +10,7 @@ import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 import gradeKeyEditor from './assets/grade_key_editor.png';
 import examStatistics from './assets/exam_statistics.png';
+import examStudentResults from './assets/exam-student-results.png';
 import examExampleSolutionPublicationDate from './assets/exam_example_solution_publication_date.png';
 
 Points become grades through a grading key, and both become visible to students on the date you set. Neither step
@@ -70,11 +71,14 @@ distort an average badly:
 
 <Image src={examStatistics} alt="Exam scores page with distribution and per-exercise statistics" size={ImageSize.large} caption="The scores page of an exam" />
 
-**Export** writes the scores as CSV, which is what goes into a university system such as
-[TUM Online](https://campus.tum.de). Each row carries the student's name, username, email and registration number,
-the exercises they were assigned, their score per exercise, overall exam points and score, grade before any bonus,
-presentation score, and whether they submitted and passed. The file also carries the aggregated per-exercise
-statistics — number of participations and average score.
+In **Student Results**, each exercise group has a column. The assigned exercise can differ between students in
+the same column.
+
+<Image src={examStudentResults} alt="Student results with the assigned exercise, points and percentage for each exercise group" size={ImageSize.large} caption="Individual exam results" />
+
+**Export** lets you download an Excel workbook or a CSV file. Each row includes the student's name, login, email
+and registration number, the assigned exercises and their scores, overall points and score, and submission status.
+When a grading key applies, the file also includes the grade and, for graded exams, whether the student passed.
 
 For practice exams, each attempt is scored from its own automatically assessed exercises. The score export includes **Maximum Exam Points** for each attempt, so the points and percentage use the same automatic subtotal even when attempts have different maxima.
 
