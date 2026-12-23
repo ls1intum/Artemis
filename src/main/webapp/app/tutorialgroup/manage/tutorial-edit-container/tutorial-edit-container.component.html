@@ -11,6 +11,12 @@
         (onUpdate)="updateTutorialGroup($event)"
     />
 }
+@if (scheduleLoadFailed()) {
+    <div class="flex items-center gap-4" role="alert">
+        <span jhiTranslate="artemisApp.pages.createOrEditTutorialGroup.networkError.fetchSchedule"></span>
+        <button tumAetUiButton type="button" severity="secondary" data-testid="tutorial-schedule-retry" (click)="retrySchedule()" jhiTranslate="entity.action.retry"></button>
+    </div>
+}
 @if (isLoading()) {
     <jhi-loading-indicator-overlay />
 }

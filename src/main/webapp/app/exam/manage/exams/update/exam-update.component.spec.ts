@@ -506,6 +506,34 @@ describe('ExamUpdateComponent', () => {
             expect(component.getFormSections().map((section) => section.title)).not.toContain('artemisApp.examManagement.sections.review');
         });
 
+        it('restores publication and review dates when a draft returns to real exam mode', () => {
+            fixture.changeDetectorRef.detectChanges();
+            const publication = dayjs().add(1, 'day');
+            const summary = publication.add(1, 'hour');
+            const start = publication.add(2, 'hours');
+            const end = publication.add(3, 'hours');
+            examWithoutExercises.publishResultsDate = publication;
+            examWithoutExercises.examSummaryPublicationDate = summary;
+            examWithoutExercises.examStudentReviewStart = start;
+            examWithoutExercises.examStudentReviewEnd = end;
+
+            for (const mode of [ExamMode.PRACTICE, ExamMode.PRACTICE_WITH_SUPERVISED_SESSION]) {
+                examWithoutExercises.examMode = mode;
+                component.onExamModeChange();
+                expect(examWithoutExercises.publishResultsDate).toBeUndefined();
+                expect(examWithoutExercises.examSummaryPublicationDate).toBeUndefined();
+                expect(examWithoutExercises.examStudentReviewStart).toBeUndefined();
+                expect(examWithoutExercises.examStudentReviewEnd).toBeUndefined();
+            }
+
+            examWithoutExercises.examMode = ExamMode.REAL;
+            component.onExamModeChange();
+            expect(examWithoutExercises.publishResultsDate).toEqual(publication);
+            expect(examWithoutExercises.examSummaryPublicationDate).toEqual(summary);
+            expect(examWithoutExercises.examStudentReviewStart).toEqual(start);
+            expect(examWithoutExercises.examStudentReviewEnd).toEqual(end);
+        });
+
         it('should drop such dates of a stored practice exam, because they could block saving without being shown', () => {
             examWithoutExercises.examMode = ExamMode.PRACTICE;
             examWithoutExercises.publishResultsDate = dayjs().subtract(1, 'day');

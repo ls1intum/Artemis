@@ -1,5 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { getNumericPathVariableSignal } from 'app/foundation/route/getPathVariable';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TutorialCreateOrEditComponent, UpdateTutorialGroupEvent } from 'app/tutorialgroup/manage/tutorial-create-or-edit/tutorial-create-or-edit.component';
@@ -13,7 +15,7 @@ import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.ser
 
 @Component({
     selector: 'jhi-tutorial-edit-container',
-    imports: [TutorialCreateOrEditComponent, LoadingIndicatorOverlayComponent],
+    imports: [TutorialCreateOrEditComponent, LoadingIndicatorOverlayComponent, TumAetUiButtonDirective, TranslateDirective],
     templateUrl: './tutorial-edit-container.component.html',
 })
 export class TutorialEditContainerComponent {
@@ -37,6 +39,8 @@ export class TutorialEditContainerComponent {
     isTutorsLoading = this.tutorialGroupTutorService.isLoading;
     isTutorialGroupLoading = this.tutorialGroupCourseAndGroupService.isTutorialGroupLoading;
     isScheduleLoading = signal(false);
+    protected readonly scheduleLoadFailed = signal(false);
+    private readonly scheduleAttempt = signal(0);
     /** Also set when the group turns out to have no schedule. */
     protected readonly isScheduleLoaded = signal(false);
     isLoading = computed<boolean>(() => this.isTutorsLoading() || this.isTutorialGroupLoading() || this.isScheduleLoading());
@@ -49,6 +53,7 @@ export class TutorialEditContainerComponent {
             }
         });
         effect((onCleanup) => {
+            this.scheduleAttempt();
             const courseId = this.courseId();
             const tutorialGroupId = this.tutorialGroupId();
             if (courseId && tutorialGroupId) {
@@ -81,9 +86,14 @@ export class TutorialEditContainerComponent {
             });
     }
 
+    protected retrySchedule() {
+        this.scheduleAttempt.update((attempt) => attempt + 1);
+    }
+
     private loadSchedule(courseId: number, tutorialGroupId: number) {
         this.schedule.set(undefined);
         this.isScheduleLoaded.set(false);
+        this.scheduleLoadFailed.set(false);
         this.isScheduleLoading.set(true);
         return this.tutorialGroupApiService.getTutorialGroupSchedule(courseId, tutorialGroupId).subscribe({
             next: (schedule) => {
@@ -92,7 +102,7 @@ export class TutorialEditContainerComponent {
                 this.isScheduleLoading.set(false);
             },
             error: () => {
-                this.alertService.addErrorAlert('artemisApp.pages.createOrEditTutorialGroup.networkError.fetchSchedule');
+                this.scheduleLoadFailed.set(true);
                 this.isScheduleLoading.set(false);
             },
         });

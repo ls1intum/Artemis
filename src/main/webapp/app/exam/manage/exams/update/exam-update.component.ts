@@ -126,6 +126,8 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     readonly timelineStatus = signal<TimelineStatus>({ valid: false, empty: true, invalidItems: [] });
 
     readonly hideChannelNameInput = signal(false);
+    private realExamDates?: Pick<Exam, 'publishResultsDate' | 'examSummaryPublicationDate' | 'examStudentReviewStart' | 'examStudentReviewEnd'>;
+
     private originalStartDate?: dayjs.Dayjs;
 
     private originalEndDate?: dayjs.Dayjs;
@@ -169,6 +171,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
                     exam.numberOfCorrectionRoundsInExam = 1;
                 }
 
+                this.realExamDates = undefined;
                 this.exam = exam;
                 this.isImport.set(isImport);
                 this.isImportInSameCourse.set(isImport && exam.course?.id === data.course.id);
@@ -249,12 +252,24 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
 
     onExamModeChange() {
         if (!isRealExam(this.exam)) {
-            // Preserve the rounded value
+            // Both practice modes hide these dates. Keep the draft across switches between them.
+            this.realExamDates ??= {
+                publishResultsDate: this.exam.publishResultsDate,
+                examSummaryPublicationDate: this.exam.examSummaryPublicationDate,
+                examStudentReviewStart: this.exam.examStudentReviewStart,
+                examStudentReviewEnd: this.exam.examStudentReviewEnd,
+            };
             this.exam.examWithAttendanceCheck = false;
             this.clearDatesOfRealExams(this.exam);
             this.roundWorkingTime();
         } else {
-            // Otherwise, the working time should depend on the dates as usual
+            if (this.realExamDates) {
+                this.exam.publishResultsDate = this.realExamDates.publishResultsDate;
+                this.exam.examSummaryPublicationDate = this.realExamDates.examSummaryPublicationDate;
+                this.exam.examStudentReviewStart = this.realExamDates.examStudentReviewStart;
+                this.exam.examStudentReviewEnd = this.realExamDates.examStudentReviewEnd;
+                this.realExamDates = undefined;
+            }
             this.updateExamWorkingTime();
         }
     }

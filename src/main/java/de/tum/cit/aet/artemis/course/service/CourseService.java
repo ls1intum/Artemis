@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,6 +30,9 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
@@ -82,19 +84,19 @@ public class CourseService {
      * Search for all courses fitting a {@link SearchTermPageableSearchDTO search query}. The result is paged.
      *
      * @param search The search query defining the search term and the size of the returned page
-     * @param user   The user for whom to fetch all available lectures
+     * @param userId The ID of the user searching for courses to import
      * @return A wrapper object containing a list of all found courses and the total number of pages
      */
-    public SearchResultPageDTO<Course> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final User user) {
+    public SearchResultPageDTO<CourseForImportDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, long userId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.COURSE);
 
         final var searchTerm = search.getSearchTerm();
-        final Page<Course> coursePage;
+        final Page<CourseForImportDTO> coursePage;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            coursePage = courseRepository.findByTitleIgnoreCaseContaining(searchTerm, pageable);
+            coursePage = courseRepository.findForImportByTitleIgnoreCaseContaining(searchTerm, pageable);
         }
         else {
-            coursePage = courseRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, user.getId(), pageable);
+            coursePage = courseRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, userId, pageable);
         }
         return new SearchResultPageDTO<>(coursePage.getContent(), coursePage.getTotalPages());
     }
@@ -124,20 +126,19 @@ public class CourseService {
     }
 
     /**
-     * Get all courses for the given user
-     *
-     * @param user the user entity
-     * @return an unmodifiable set of all courses for the user
+     * @param userId the current user
+     * @return visible active courses with the labels and icons shown in the dropdown
      */
-    public Set<Course> findAllActiveForUser(User user) {
-        ZonedDateTime now = ZonedDateTime.now();
-        // Admins see every active course — no per-course visibility check needed since isAdmin always returns true.
-        if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            return new HashSet<>(courseRepository.findAllActive(now));
-        }
-        // Non-admins only see courses they are a member of: push that filter into the query (indexed join) so we load
-        // only the user's own courses instead of all active courses + an in-memory visibility check per course.
-        return new HashSet<>(courseRepository.findAllActiveWhereUserHasAnyRole(user.getId(), now));
+    public Set<CourseDropdownDTO> getCoursesForDropdown(long userId) {
+        return courseRepository.findActiveForUser(userId, authCheckService.isCurrentUserAdminAccessEnabled(), ZonedDateTime.now(), CourseDropdownDTO.class);
+    }
+
+    /**
+     * @param userId the current user
+     * @return IDs of active courses for the user's notification subscriptions
+     */
+    public Set<CourseWithIdDTO> getCoursesForNotifications(long userId) {
+        return courseRepository.findActiveForUser(userId, authCheckService.isCurrentUserAdminAccessEnabled(), ZonedDateTime.now(), CourseWithIdDTO.class);
     }
 
     /**

@@ -19,6 +19,11 @@ public record ExamChecklistDTO(@Nullable Long numberOfGeneratedStudentExams, @Nu
         @Nullable Long numberOfExamsStarted, Long numberOfAllComplaints, Long numberOfAllComplaintsDone, @Nullable Boolean allExamExercisesAllStudentsPrepared,
         Boolean existsUnassessedQuizzes, Boolean existsUnsubmittedExercises) {
 
+    /** Settings used to interpret the counts on the exam checklist. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record SettingsDTO(int correctionRounds, @Nullable Integer numberOfExercises) {
+    }
+
     public ExamChecklistDTO(@Nullable List<Long> numberOfTotalExamAssessmentsFinishedByCorrectionRound, Long numberOfTotalParticipationsForAssessment, Long numberOfAllComplaints,
             Long numberOfAllComplaintsDone, Boolean existsUnassessedQuizzes, Boolean existsUnsubmittedExercises) {
         this(null, null, numberOfTotalExamAssessmentsFinishedByCorrectionRound, numberOfTotalParticipationsForAssessment, null, null, numberOfAllComplaints,
