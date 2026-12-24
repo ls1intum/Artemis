@@ -15,7 +15,7 @@
 .effort-summary th .color-legend {
     width: 5px;
     height: 5px;
-    background: var(--graph-blue);
+    background: var(--category-indigo);
     border-radius: 3px;
 }
 

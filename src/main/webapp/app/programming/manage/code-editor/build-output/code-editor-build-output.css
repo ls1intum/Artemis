@@ -16,7 +16,7 @@
 
 .build-output__container {
     margin: 6px 0 2px;
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     font-weight: bold;
     clear: left;
 }
@@ -24,7 +24,7 @@
 .build-output__entry-date {
     width: 130px;
     margin-right: 10px;
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     font-weight: normal;
     float: left;
     clear: left;

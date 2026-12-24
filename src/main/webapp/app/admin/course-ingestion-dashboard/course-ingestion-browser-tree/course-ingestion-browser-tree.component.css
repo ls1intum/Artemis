@@ -10,14 +10,14 @@
 
 .tree-node:hover,
 .tree-node.active {
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--primary-bg);
+    color: var(--primary);
 }
 
 /* Keyboard users get the same affordance as the mouse, on top of the browser's focus ring. */
 .tree-node:focus-visible {
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--raised-bg);
+    color: var(--primary);
 }
 
 /* The chevron is its own control, so it highlights independently of the row it belongs to. */
@@ -27,6 +27,6 @@
 
 .tree-toggle:hover:not(:disabled),
 .tree-toggle:focus-visible:not(:disabled) {
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--raised-bg);
+    color: var(--primary);
 }

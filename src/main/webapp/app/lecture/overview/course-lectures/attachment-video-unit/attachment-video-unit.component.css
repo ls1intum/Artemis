@@ -1,16 +1,16 @@
 jhi-attachment-video-unit {
     --lecture-combined-view-bg: var(--module-bg);
-    --lecture-combined-view-surface: var(--card-bg);
+    --lecture-combined-view-surface: var(--module-bg);
     --lecture-combined-view-border: var(--border-color);
-    --lecture-combined-view-hover: var(--hover-slightly-darker-body-bg);
+    --lecture-combined-view-hover: var(--raised-bg);
     --lecture-combined-view-radius: 0.15rem;
 }
 
 jhi-attachment-video-unit.dark-mode {
     --lecture-combined-view-bg: var(--module-bg);
-    --lecture-combined-view-surface: var(--card-bg);
+    --lecture-combined-view-surface: var(--module-bg);
     --lecture-combined-view-border: var(--border-color);
-    --lecture-combined-view-hover: var(--hover-slightly-darker-body-bg);
+    --lecture-combined-view-hover: var(--raised-bg);
 }
 
 jhi-attachment-video-unit .lecture-sync {

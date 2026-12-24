@@ -62,10 +62,7 @@
                 <div class="flex flex-col gap-5">
                     @for (card of whatToExpect; track card.titleKey) {
                         <div class="flex items-start gap-4">
-                            <div
-                                class="mt-1 flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--hover-slightly-darker-body-bg) text-(--text-body-secondary)"
-                                aria-hidden="true"
-                            >
+                            <div class="mt-1 flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--raised-bg) text-(--text-body-secondary)" aria-hidden="true">
                                 <fa-icon [icon]="card.icon" />
                             </div>
                             <div>

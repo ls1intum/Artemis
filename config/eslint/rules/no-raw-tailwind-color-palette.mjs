@@ -12,11 +12,11 @@
  *
  * Use the SEMANTIC tokens instead:
  *   - Brand and neutral tokens defined in tailwind.css from theme variables: text-primary, bg-primary,
- *     text-primary-contrast, text-surface-*, bg-surface-*, text-muted-color, text-color.
+ *     text-primary-contrast, bg-surface-raised, bg-surface-hover, border-border, text-muted-color, text-color.
  *   - Artemis state tokens via the NAMED `state-*` utilities (collision-free + dark-mode correct, defined by the
  *     `@theme inline` block in tailwind.css): text-state-danger, bg-state-success, border-state-warning,
  *     text-state-info; or `[style.color]="'var(--danger)'"` when the color is DYNAMIC; or the `severity` of a
- *     TUM AET UI component (tumaet-ui-message, tumaet-ui-tag, tumAetUiButton). info is CYAN: use state-info, never blue.
+ *     TUM AET UI component (tumaet-ui-message, tumaet-ui-tag, tumAetUiButton). info has the blue of the primary color.
  *
  * Scope: static `class="..."`, `[class.<palette>]`, the bound source of `[class]`/`[ngClass]`, and the bound
  * source of any binding (to catch `var(--p-*-NNN)` in `[style.*]`/`[color]`).
@@ -25,6 +25,7 @@
 import { isClassListAttribute } from './class-list.mjs';
 
 const TAILWIND_COLOR_NAMES = [
+    'surface', // the numbered steps of the former neutral ramp; the roles such as `bg-surface-raised` stay allowed
     'slate',
     'gray',
     'grey',
@@ -133,9 +134,9 @@ export default {
         },
         messages: {
             rawPalette:
-                "Raw Tailwind color class '{{cls}}' is not allowed — it is not brand-bound and breaks theming/dark mode. Use a semantic token (text-primary / text-surface-* / text-muted-color / text-state-danger|success|warning|info). See client-development.mdx (### Styling).",
+                "Raw Tailwind color class '{{cls}}' is not allowed — it is not brand-bound and breaks theming/dark mode. Use a semantic token (text-primary / bg-surface-raised / text-muted-color / text-state-danger|success|warning|info). See client-development.mdx (### Styling).",
             primitivePalette:
-                "PrimeNG primitive palette token '{{cls}}' is used to express meaning — primitives encode VALUE (red-500), not INTENT. Use the SEMANTIC token: text-state-danger/success/warning/info (info is cyan), or a PrimeNG severity component. See client-development.mdx (### Styling).",
+                "PrimeNG primitive palette token '{{cls}}' is used to express meaning — primitives encode VALUE (red-500), not INTENT. Use the SEMANTIC token: text-state-danger/success/warning/info, or a PrimeNG severity component. See client-development.mdx (### Styling).",
             arbitraryStateToken:
                 "Arbitrary brand-state utility '{{cls}}' is superseded — use the named token instead (e.g. text-(--danger) -> text-state-danger, bg-(--success) -> bg-state-success). Named state tokens are collision-free and dark-mode correct. For DYNAMIC color, bind [style.color]=\"'var(--danger)'\". See client-development.mdx (### Styling).",
         },

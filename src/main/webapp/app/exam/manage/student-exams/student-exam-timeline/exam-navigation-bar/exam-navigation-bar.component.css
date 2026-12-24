@@ -1,5 +1,5 @@
 .exam-navigation {
-    background: var(--exam-navigation-bar-background-color);
+    background: var(--raised-bg);
     margin: -1rem -1rem 1rem;
     z-index: 50;
 }
@@ -17,16 +17,16 @@
 }
 
 .synced {
-    color: var(--exam-navigation-bar-synced-color);
-    background-color: var(--exam-navigation-bar-synced-background-color);
+    color: var(--text-on-dark);
+    background-color: var(--primary);
 }
 
 .active {
-    background-color: var(--exam-navigation-bar-active-background);
+    background-color: var(--navbar-bg);
 }
 
 .exerciseIndex {
-    color: var(--exam-navigation-bar-exercise-index-color);
+    color: var(--body-color);
     text-align: center;
     font-size: var(--text-lg);
     font-weight: bold;

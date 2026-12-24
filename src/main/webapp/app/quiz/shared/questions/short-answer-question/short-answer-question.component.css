@@ -1,6 +1,6 @@
 .sa-question {
-    background: var(--quiz-question-background);
-    border: 1px solid var(--quiz-question-border-color);
+    background: var(--module-bg);
+    border: 1px solid var(--border-color);
     box-sizing: border-box;
     margin-bottom: 18px;
     padding: 20px;
@@ -31,24 +31,24 @@
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input {
-    border: 1px solid var(--sa-question-container-input-border);
-    background-color: var(--sa-question-container-input-background);
+    border: 1px solid var(--border-color);
+    background-color: var(--module-bg);
     color: var(--tumaet-ui-text-color);
     line-height: 35px;
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input.invalid {
-    background: var(--sa-question-input-invalid-background);
+    background: var(--raised-bg);
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input.wrong {
-    background: var(--sa-question-input-wrong-background);
+    background: var(--danger-bg);
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input.correct {
-    background: var(--sa-question-input-correct-background);
+    background: var(--warning-bg);
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input.completely-correct {
-    background: var(--sa-question-input-completely-correct-background);
+    background: var(--success-bg);
 }

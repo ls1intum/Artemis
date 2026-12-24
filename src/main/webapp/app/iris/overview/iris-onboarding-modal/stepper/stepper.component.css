@@ -1,7 +1,7 @@
 .iris-tour-stepper__indicator {
     height: 8px;
     border-radius: 16px;
-    background: var(--iris-tertiary-background);
+    background: var(--raised-bg);
     transition:
         width 0.3s ease,
         background-color 0.3s ease;

@@ -15,7 +15,7 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.6rem 0.85rem;
-    background: var(--overview-card-nested-bg);
+    background: var(--raised-bg);
     border-bottom: 1px solid var(--border-color);
     flex-wrap: wrap;
 }
@@ -88,7 +88,7 @@
 .edit-quiz .question .preview-dnd-question,
 .edit-quiz .question .preview-sa-question {
     padding: 1.25rem;
-    background: var(--overview-card-bg);
+    background: var(--module-bg);
 }
 
 .edit-quiz .question .question-card-body .invalid-button {

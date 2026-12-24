@@ -21,7 +21,7 @@
     <div class="mt-2 mb-1 text-muted-color">{{ 'metrics.filter' | artemisTranslate }}: {{ filteredThreads().length }} {{ 'metrics.matches' | artemisTranslate }}</div>
     <input [attr.aria-label]="'accessibility.threadFilter' | artemisTranslate" type="text" [(ngModel)]="threadFilter" tumAetUiInput class="w-full mb-4" />
     @for (thread of filteredThreads(); track thread) {
-        <div class="py-2 border-b border-surface-200 dark:border-surface-700">
+        <div class="py-2 border-b border-border">
             <h6 class="flex items-center gap-2 flex-wrap">
                 <tumaet-ui-tag [severity]="getBadgeSeverity(thread.threadState)" [value]="thread.threadState" data-testid="thread-state-tag" />
                 {{ thread.threadName }} (ID {{ thread.threadId }})

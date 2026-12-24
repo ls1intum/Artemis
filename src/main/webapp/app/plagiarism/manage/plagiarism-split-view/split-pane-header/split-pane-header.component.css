@@ -33,7 +33,7 @@
 }
 
 .split-pane-header-file:hover {
-    background-color: lightskyblue;
+    background-color: var(--raised-bg);
 }
 
 .split-pane-header-file-with-match {
@@ -53,5 +53,5 @@
 }
 
 .split-pane-header-file.hover {
-    background-color: var(--data-table-dropdown-item-selected-background-color);
+    background-color: var(--primary-bg);
 }

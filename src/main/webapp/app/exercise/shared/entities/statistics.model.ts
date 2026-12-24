@@ -43,13 +43,13 @@ export enum StatisticsView {
  * to account for background colors etc.
  */
 export enum GraphColors {
-    LIGHT_GREY = 'var(--graph-light-grey)',
-    GREY = 'var(--graph-grey)',
-    DARK_BLUE = 'var(--graph-dark-blue)',
-    BLUE = 'var(--graph-blue)',
-    LIGHT_BLUE = 'var(--graph-light-blue)',
-    GREEN = 'var(--graph-green)',
-    RED = 'var(--graph-red)',
-    YELLOW = 'var(--graph-yellow)',
-    BLACK = 'var(--graph-black)',
+    LIGHT_GREY = 'var(--border-color)',
+    GREY = 'var(--category-slate)',
+    DARK_BLUE = 'var(--primary)',
+    BLUE = 'var(--category-indigo)',
+    LIGHT_BLUE = 'var(--category-sky)',
+    GREEN = 'var(--success)',
+    RED = 'var(--danger)',
+    YELLOW = 'var(--warning)',
+    BLACK = 'var(--body-color)',
 }

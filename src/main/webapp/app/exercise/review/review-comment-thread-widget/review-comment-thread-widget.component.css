@@ -19,7 +19,7 @@
 .monaco-review-comment-meta {
     font-size: var(--text-xs);
     font-weight: 400;
-    color: var(--secondary-text-color);
+    color: var(--text-body-secondary);
     margin-top: 0.1rem;
     opacity: 0.75;
     line-height: 1;
@@ -57,7 +57,7 @@
 }
 
 .monaco-review-comment-menu .monaco-review-comment-menu-trigger:focus-visible {
-    outline: 2px solid var(--link-color);
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
     box-shadow: none;
 }
@@ -196,37 +196,37 @@
     line-height: 1.2;
     border-radius: 999px;
     background-color: var(--border-color);
-    color: var(--secondary-text-color);
+    color: var(--text-body-secondary);
 }
 
 .monaco-review-comment-thread-tag--resolved {
-    background-color: var(--artemis-alert-success-background);
-    color: var(--artemis-alert-success-color);
+    background-color: var(--success-bg);
+    color: var(--success);
 }
 
 .monaco-review-comment-thread-tag--outdated {
-    background-color: var(--artemis-alert-neutral-background);
-    color: var(--artemis-alert-neutral-color);
+    background-color: var(--raised-bg);
+    color: var(--body-color);
 }
 
 .monaco-review-comment-thread-tag--selected-feedback {
-    background-color: var(--artemis-alert-warning-background);
-    color: var(--artemis-alert-warning-color);
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .monaco-review-comment-thread-tag--consistency {
-    background-color: var(--artemis-alert-neutral-background);
-    color: var(--artemis-alert-neutral-color);
+    background-color: var(--raised-bg);
+    color: var(--body-color);
 }
 
 .monaco-review-comment-thread-tag--consistency-severity {
-    background-color: var(--artemis-alert-warning-background);
-    color: var(--artemis-alert-warning-color);
+    background-color: var(--warning-bg);
+    color: var(--warning-text);
 }
 
 .monaco-review-comment-thread-tag--consistency-type {
-    background-color: var(--artemis-alert-info-background);
-    color: var(--artemis-alert-info-color);
+    background-color: var(--primary-bg);
+    color: var(--body-color);
 }
 
 .monaco-review-comment-thread-warning {
@@ -262,7 +262,7 @@
 }
 
 .monaco-review-comment-thread-toggle:focus-visible {
-    outline: 2px solid var(--link-color) !important;
+    outline: 2px solid var(--primary) !important;
     outline-offset: 2px;
     box-shadow: none !important;
 }

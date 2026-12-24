@@ -44,14 +44,14 @@ export enum CalendarEventFilterOption {
 }
 
 const eventTypeToColorClassMap: Record<CalendarEventType, string> = {
-    ['EXAM']: 'var(--pastel-teal)',
-    ['LECTURE']: 'var(--pastel-blue)',
-    ['TUTORIAL']: 'var(--pastel-purple)',
-    ['TEXT_EXERCISE']: 'var(--pastel-cyan)',
-    ['MODELING_EXERCISE']: 'var(--pastel-cyan)',
-    ['PROGRAMMING_EXERCISE']: 'var(--pastel-cyan)',
-    ['FILE_UPLOAD_EXERCISE']: 'var(--pastel-cyan)',
-    ['QUIZ_EXERCISE']: 'var(--pastel-cyan)',
+    ['EXAM']: 'var(--category-amber)',
+    ['LECTURE']: 'var(--category-sky)',
+    ['TUTORIAL']: 'var(--category-violet)',
+    ['TEXT_EXERCISE']: 'var(--category-indigo)',
+    ['MODELING_EXERCISE']: 'var(--category-indigo)',
+    ['PROGRAMMING_EXERCISE']: 'var(--category-indigo)',
+    ['FILE_UPLOAD_EXERCISE']: 'var(--category-indigo)',
+    ['QUIZ_EXERCISE']: 'var(--category-indigo)',
 };
 
 export function getColorForEventType(type: CalendarEventType): string {

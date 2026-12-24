@@ -70,7 +70,7 @@ import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
                 gap: 0.4rem;
                 padding: 0 0.625rem;
                 border: none;
-                background: var(--overview-card-nested-bg, var(--tumaet-ui-content-background));
+                background: var(--raised-bg);
                 color: var(--tumaet-ui-muted-color);
                 font-weight: 500;
                 font-size: var(--text-sm);

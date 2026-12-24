@@ -20,7 +20,7 @@ import { RESEARCH_STEPS } from 'app/core/landing/landing-data';
             align-items: center;
             gap: 40px;
             padding: 80px 160px;
-            background: var(--iris-secondary-background);
+            background: var(--raised-bg);
         }
 
         .research-header {
@@ -74,14 +74,14 @@ import { RESEARCH_STEPS } from 'app/core/landing/landing-data';
             gap: 8px;
             padding: 24px;
             border-radius: 16px;
-            border: 0.75px solid var(--iris-accent-background);
-            background: var(--iris-primary-background);
+            border: 0.75px solid var(--border-color);
+            background: var(--module-bg);
         }
 
         .research-step-number {
             font-size: 12px;
             font-weight: 700;
-            color: var(--primary-dark, var(--primary));
+            color: var(--primary);
             text-transform: uppercase;
             letter-spacing: 0.08em;
         }
@@ -108,7 +108,7 @@ import { RESEARCH_STEPS } from 'app/core/landing/landing-data';
             gap: 8px;
             font-size: 14px;
             font-weight: 600;
-            color: var(--primary-dark, var(--primary));
+            color: var(--primary);
             text-decoration: none;
         }
 
@@ -118,7 +118,7 @@ import { RESEARCH_STEPS } from 'app/core/landing/landing-data';
         }
 
         .research-cta:focus-visible {
-            outline: 2px solid var(--primary-dark, var(--primary));
+            outline: 2px solid var(--primary);
             outline-offset: 2px;
         }
 

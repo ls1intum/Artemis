@@ -1,5 +1,5 @@
 .panel-wrapper {
-    border: 1px solid var(--overview-blue-border-color);
+    border: 1px solid var(--primary);
     border-radius: 3px;
 }
 
@@ -14,5 +14,5 @@
 
 .panel-wrapper .vertLine {
     height: 1px;
-    background-color: var(--overview-blue-border-color);
+    background-color: var(--primary);
 }

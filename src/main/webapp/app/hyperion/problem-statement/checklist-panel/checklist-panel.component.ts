@@ -320,9 +320,9 @@ export class ChecklistPanelComponent {
     private static readonly CATEGORY_COLOR_MAP: Record<string, string> = {
         CLARITY: 'bg-(--primary) text-white',
         COHERENCE: 'bg-state-info text-white',
-        COMPLETENESS: 'bg-state-success text-white',
+        COMPLETENESS: 'bg-state-success text-(--module-bg)',
     };
-    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--tumaet-ui-muted-color) text-white';
+    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--category-slate) text-white';
     private static readonly DIFFICULTY_SEVERITY_MAP: Record<string, 'success' | 'warn' | 'danger'> = { EASY: 'success', MEDIUM: 'warn', HARD: 'danger' };
     private static readonly DELTA_CLASS_MAP: Record<string, string> = { HIGHER: 'text-state-danger', LOWER: 'text-state-warning', MATCH: 'text-state-success' };
     private static readonly DELTA_LABEL_KEYS: Record<string, string> = {
@@ -374,7 +374,7 @@ export class ChecklistPanelComponent {
     private readonly QUALITY_CATEGORIES = ['CLARITY', 'COHERENCE', 'COMPLETENESS'] as const;
     private readonly QUALITY_COLORS: Record<string, string> = {
         CLARITY: 'var(--primary)',
-        COHERENCE: 'var(--info)',
+        COHERENCE: 'var(--primary)',
         COMPLETENESS: 'var(--success)',
     };
 

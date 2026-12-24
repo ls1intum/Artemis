@@ -27,7 +27,7 @@
     gap: 0.5rem;
     padding: 0.3rem 0.75rem;
     border-bottom: 1px solid var(--border-color);
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
     color: var(--body-color);
 }
 

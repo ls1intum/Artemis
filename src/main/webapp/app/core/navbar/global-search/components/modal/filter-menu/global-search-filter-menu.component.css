@@ -82,7 +82,7 @@
 
 .filter-menu-back:hover,
 .filter-menu-back:focus-visible {
-    background: var(--global-search-item-hover-bg);
+    background: var(--raised-bg);
     color: var(--body-color);
 }
 
@@ -105,7 +105,7 @@
 /* No row dividers: the menu reads as a clean list distinguished by hover / active fill only. */
 .filter-menu-item:hover,
 .filter-menu-item.is-active {
-    background-color: var(--global-search-item-hover-bg);
+    background-color: var(--raised-bg);
 }
 
 /*
@@ -144,7 +144,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: var(--global-search-icon-bg);
+    background-color: var(--raised-bg);
     border-radius: 0.375rem;
 }
 
@@ -188,9 +188,9 @@
     padding: 0.1rem 0.45rem;
 
     /* Bordered white pill so it stays outlined on the active row (whose grey fill would otherwise absorb it). */
-    border: 1px solid var(--global-search-border-color);
+    border: 1px solid var(--border-color);
     border-radius: 0.35rem;
-    background: var(--global-search-modal-bg);
+    background: var(--module-bg);
     color: var(--text-body-secondary);
     font-family: SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
     font-size: var(--text-xs);
@@ -199,7 +199,7 @@
 /* Exclude rows tint the syntax pill a muted red (e.g. −filter:, −type:), matching the exclude glyph. */
 .filter-menu-syntax--ex {
     color: color-mix(in srgb, var(--danger) 68%, var(--text-body-secondary));
-    border-color: color-mix(in srgb, var(--danger) 30%, var(--global-search-border-color));
+    border-color: color-mix(in srgb, var(--danger) 30%, var(--border-color));
 }
 
 /* Faded placeholder inside a hint, e.g. the "filter" in −filter:. */
@@ -210,11 +210,11 @@
 /* Keyboard hint pill on the active row ("Tab" selects it). */
 .filter-menu-hint {
     padding: 0.1rem 0.45rem;
-    border: 1px solid var(--global-search-border-color);
+    border: 1px solid var(--border-color);
     border-radius: 0.35rem;
     font-size: var(--text-xs);
     color: var(--text-body-secondary);
-    background: var(--global-search-modal-bg);
+    background: var(--module-bg);
 }
 
 .filter-menu-empty {

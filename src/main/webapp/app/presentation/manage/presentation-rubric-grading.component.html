@@ -10,7 +10,7 @@
             [attr.data-testid]="'rubric-grading-criterion-' + index"
         >
             <!-- The head of a criterion is a band across the card, which separates it from the levels -->
-            <header class="flex items-start gap-4 border-b border-(--border-color) bg-(--hover-slightly-darker-body-bg) px-6 py-4">
+            <header class="flex items-start gap-4 border-b border-(--border-color) bg-(--raised-bg) px-6 py-4">
                 <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-(--module-bg) text-sm font-semibold text-(--primary)" aria-hidden="true">{{
                     index + 1
                 }}</span>
@@ -34,7 +34,7 @@
                     <!-- The radio sits in the corner, so the key keeps the full width of the card -->
                     <label
                         class="relative flex cursor-pointer rounded-lg border py-2.5 ps-4 pe-8 text-sm"
-                        [class]="selected ? 'border-(--primary) bg-(--sidebar-card-selected-bg)' : 'border-(--border-color) hover:bg-(--sidebar-card-selected-bg)'"
+                        [class]="selected ? 'border-(--primary) bg-(--primary-bg)' : 'border-(--border-color) hover:bg-(--primary-bg)'"
                         [for]="'rubric-grading-level-' + index + '-' + position"
                         [attr.data-testid]="'rubric-grading-level-' + index + '-' + position"
                     >
@@ -96,12 +96,12 @@
         </article>
     }
 
-    <div class="rounded-lg border border-(--border-color) bg-(--hover-slightly-darker-body-bg) p-6">
+    <div class="rounded-lg border border-(--border-color) bg-(--raised-bg) p-6">
         <ng-content />
     </div>
 
     @let overall = overallResult();
-    <div class="flex flex-col items-end gap-0.5 rounded-lg border border-(--border-color) bg-(--hover-slightly-darker-body-bg) p-6" data-testid="rubric-grading-overall">
+    <div class="flex flex-col items-end gap-0.5 rounded-lg border border-(--border-color) bg-(--raised-bg) p-6" data-testid="rubric-grading-overall">
         <span jhiTranslate="artemisApp.presentationAssessment.rubric.overallResult"></span>
         <strong class="text-lg text-(--primary)">{{ overall === undefined ? '–' : overall + ' %' }}</strong>
         <span class="text-sm text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.rubric.calculatedAutomatically"></span>

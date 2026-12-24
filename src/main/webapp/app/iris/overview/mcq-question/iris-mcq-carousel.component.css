@@ -83,13 +83,13 @@
 }
 
 .dot.correct .dot-indicator {
-    background: var(--artemis-alert-success-background);
-    color: var(--artemis-alert-success-color);
+    background: var(--success-bg);
+    color: var(--success);
 }
 
 .dot.incorrect .dot-indicator {
-    background: var(--artemis-alert-danger-background);
-    color: var(--artemis-alert-danger-color);
+    background: var(--danger-bg);
+    color: var(--danger);
 }
 
 .view-score-btn {

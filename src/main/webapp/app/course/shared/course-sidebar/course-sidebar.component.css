@@ -137,8 +137,8 @@ button.nav-link-sidebar {
 .nav-link-sidebar:hover,
 .nav-link-sidebar.active {
     width: 100%;
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--primary-bg);
+    color: var(--primary);
 }
 
 /*
@@ -161,7 +161,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .three-dots:hover {
-    color: var(--link-item-color);
+    color: var(--primary);
 }
 
 /*
@@ -172,7 +172,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     min-width: 10rem;
     max-width: var(--sidebar-nav-width);
     padding: 0;
-    background-color: var(--dropdown-bg);
+    background-color: var(--module-bg);
     border-color: var(--border-color);
     border-radius: 0.25rem;
     box-shadow: none;

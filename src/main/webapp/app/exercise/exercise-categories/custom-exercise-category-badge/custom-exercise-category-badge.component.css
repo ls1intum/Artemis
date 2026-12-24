@@ -1,5 +1,5 @@
 .remove-button {
-    color: var(--white);
+    color: var(--text-on-dark);
     background: transparent !important;
     border: none !important;
 }

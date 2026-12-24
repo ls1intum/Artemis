@@ -8,8 +8,8 @@
     max-width: 0;
     width: 90%;
     height: 0;
-    background: var(--page-ribbon-box-background);
-    box-shadow: 0 0 15px var(--page-ribbon-box-shadow);
+    background: var(--module-bg);
+    box-shadow: 0 0 15px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 /* common */
@@ -30,11 +30,11 @@
     padding: 10px 0;
 
     /* Solid dark red + bold white text keeps contrast ≥ 4.5:1 (WCAG AA) on any page background. */
-    background-color: var(--page-ribbon-background);
-    box-shadow: 0 5px 10px var(--page-ribbon-shadow);
-    color: var(--page-ribbon-color);
+    background-color: var(--danger);
+    box-shadow: 0 5px 10px color-mix(in srgb, var(--shadow-color) 25%, transparent);
+    color: var(--module-bg);
     font-weight: 700;
-    text-shadow: 0 1px 2px var(--page-ribbon-text-shadow);
+    text-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 35%, transparent);
     text-align: center;
 }
 

@@ -12,7 +12,7 @@
     padding: 0.5rem 1.25rem;
     font-weight: 500;
     font-size: var(--text-sm);
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
     cursor: pointer;
     transition:
         color 0.15s ease,
@@ -77,7 +77,7 @@
 }
 
 .exercise-card:hover {
-    box-shadow: 0 6px 20px color-mix(in srgb, var(--black) 10%, transparent);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     transform: translateY(-2px);
     border-color: transparent;
 }
@@ -93,7 +93,7 @@
 }
 
 .exercise-card p {
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
     font-size: var(--text-xs);
     line-height: 1.4;
     margin-bottom: 0.75rem;
@@ -110,7 +110,7 @@
     margin-bottom: 0.75rem;
     color: var(--tumaet-ui-primary-contrast-color);
     background: var(--tumaet-ui-primary-color);
-    box-shadow: 0 3px 8px color-mix(in srgb, var(--black) 12%, transparent);
+    box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow-color) 12%, transparent);
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.1rem;
 }

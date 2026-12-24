@@ -85,14 +85,14 @@
     border: none;
     padding: 0.25rem;
     line-height: 1;
-    color: var(--navbar-dark-color);
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
     cursor: pointer;
     transition: color 0.2s;
 }
 
 .course-notification-overview-toggle:hover,
 .course-notification-overview-toggle:focus {
-    color: var(--link-color);
+    color: var(--primary);
     outline: none;
 }
 
@@ -148,7 +148,7 @@
     height: 0;
     border-left: 9px solid transparent;
     border-right: 9px solid transparent;
-    border-bottom: 9px solid var(--secondary);
+    border-bottom: 9px solid var(--text-body-secondary);
     position: absolute;
     bottom: 100%;
     right: 0.2rem;
@@ -192,14 +192,14 @@
     white-space: nowrap;
     min-height: 0;
     padding: 0;
-    color: var(--link-color);
+    color: var(--primary);
     text-decoration: underline;
     font-weight: 400;
 }
 
 .course-notification-overview-mark-all-as-read:hover,
 .course-notification-overview-mark-all-as-read:focus {
-    color: var(--link-color) !important;
+    color: var(--primary) !important;
     text-decoration: underline;
 }
 
@@ -217,7 +217,7 @@
 }
 
 .course-notification-overview-category-wrap:hover .course-notification-overview-category.is-selected:not(:hover) {
-    border-color: var(--secondary);
+    border-color: var(--text-body-secondary);
 }
 
 /* Margins are now handled by .notification-animation-wrapper */
@@ -236,7 +236,7 @@
 .course-notification-overview-notification-empty-prompt-icon {
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
-    color: var(--secondary);
+    color: var(--text-body-secondary);
 }
 
 .course-notification-overview-notification-loading {
@@ -244,7 +244,7 @@
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
     text-align: center;
-    color: var(--secondary);
+    color: var(--text-body-secondary);
 }
 
 .course-notification-overview-category-notice {

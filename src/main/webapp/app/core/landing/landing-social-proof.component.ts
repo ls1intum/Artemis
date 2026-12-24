@@ -37,7 +37,7 @@ import { UNIVERSITY_LOGOS } from 'app/core/landing/landing-data';
             gap: 8px;
             font-size: 14px;
             font-weight: 600;
-            color: var(--primary-dark, var(--primary));
+            color: var(--primary);
             text-decoration: none;
         }
 
@@ -47,7 +47,7 @@ import { UNIVERSITY_LOGOS } from 'app/core/landing/landing-data';
         }
 
         .social-proof-link:focus-visible {
-            outline: 2px solid var(--primary-dark, var(--primary));
+            outline: 2px solid var(--primary);
             outline-offset: 2px;
         }
 

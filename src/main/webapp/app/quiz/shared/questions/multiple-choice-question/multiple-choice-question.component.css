@@ -1,6 +1,6 @@
 .mc-question {
-    background: var(--quiz-question-background);
-    border: 1px solid var(--quiz-question-border-color);
+    background: var(--module-bg);
+    border: 1px solid var(--border-color);
     box-sizing: border-box;
     margin-bottom: 18px;
     padding: 20px;
@@ -12,7 +12,7 @@
     display: flex;
     align-items: center;
     outline: none !important;
-    border: 1px solid var(--mc-question-answer-option-border);
+    border: 1px solid var(--border-color);
     margin: 4px 0;
     padding: 6px 10px;
 }
@@ -54,13 +54,13 @@
 }
 
 .mc-question .answer-options .answer-option:hover {
-    background: var(--mc-question-answer-option-hover-background);
+    background: var(--raised-bg);
 }
 
 .mc-question .answer-options .answer-option:not(.click-disabled).selected {
     animation: on-select 0.6s ease;
     animation-fill-mode: forwards;
-    background: var(--mc-question-answer-option-selected-background);
+    background: var(--primary-bg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -98,7 +98,7 @@
 }
 
 .mc-question table.answer-options-result th {
-    color: var(--gray-600);
+    color: var(--text-body-secondary);
 }
 
 .mc-question table.answer-options-result th,
@@ -135,7 +135,7 @@
 
 .visual-question {
     border-radius: 4px;
-    border: 1px solid var(--quiz-visual-question-border-color);
+    border: 1px solid var(--border-color);
     padding: 6px;
 }
 
@@ -147,7 +147,7 @@
 
 .visual-answer-option {
     outline: none !important;
-    border: 1px solid var(--mc-question-answer-option-border);
+    border: 1px solid var(--border-color);
     margin: 4px 0;
     padding: 6px 10px;
 }
@@ -157,7 +157,7 @@
 }
 
 .visual-answer-delete-container {
-    background: var(--red);
+    background: var(--danger);
     align-items: center;
     display: flex;
     justify-content: center;
@@ -179,7 +179,7 @@
 }
 
 .visual-answer-correct-container {
-    background: var(--quiz-visual-answer-correct-container-color);
+    background: var(--success);
     align-items: center;
     display: flex;
     justify-content: center;
@@ -191,7 +191,7 @@
 }
 
 .visual-answer-wrong-container {
-    background: var(--red);
+    background: var(--danger);
     align-items: center;
     display: flex;
     justify-content: center;
@@ -203,17 +203,17 @@
 }
 
 .visual-answer-delete-container:hover {
-    color: var(--white);
+    color: var(--module-bg);
 }
 
 .visual-answer-correct-container:hover {
-    background: var(--quiz-visual-answer-correct-container-hover-color);
+    background: color-mix(in srgb, var(--success) 85%, var(--body-color));
 }
 
 .visual-answer-wrong-container:hover {
-    background: var(--quiz-visual-answer-wrong-container-hover-color);
+    background: color-mix(in srgb, var(--danger) 85%, var(--body-color));
 }
 
 .visual-answer {
-    color: var(--white);
+    color: var(--module-bg);
 }

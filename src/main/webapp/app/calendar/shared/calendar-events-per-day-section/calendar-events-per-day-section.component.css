@@ -46,5 +46,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--black);
+    color: var(--text-on-dark);
 }

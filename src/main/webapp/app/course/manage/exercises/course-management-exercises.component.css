@@ -63,8 +63,8 @@
 
 .cdk-drag-preview {
     box-shadow:
-        0 5px 5px -3px color-mix(in srgb, var(--black) 20%, transparent),
-        0 8px 10px 1px color-mix(in srgb, var(--black) 14%, transparent);
+        0 5px 5px -3px color-mix(in srgb, var(--shadow-color) 20%, transparent),
+        0 8px 10px 1px color-mix(in srgb, var(--shadow-color) 14%, transparent);
 }
 
 .cdk-drag-placeholder {

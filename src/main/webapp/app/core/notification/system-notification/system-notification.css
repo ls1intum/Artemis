@@ -17,21 +17,21 @@
 }
 
 .system-notification.info {
-    color: var(--artemis-alert-info-color);
-    background: var(--artemis-alert-info-background);
+    color: var(--body-color);
+    background: var(--primary-bg);
 }
 
 .system-notification.info .ng-fa-icon {
-    color: var(--artemis-alert-info-border);
+    color: var(--primary);
 }
 
 .system-notification.warning {
-    color: var(--artemis-alert-warning-color);
-    background: var(--artemis-alert-warning-background);
+    color: var(--warning-text);
+    background: var(--warning-bg);
 }
 
 .system-notification.warning .ng-fa-icon {
-    color: var(--artemis-alert-warning-border);
+    color: var(--warning-text);
 }
 
 .system-notification .notification-text {

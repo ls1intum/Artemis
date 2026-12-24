@@ -8,8 +8,8 @@
 }
 
 .plagiarism-inspector .plagiarism-header {
-    background-color: var(--artemis-dark);
-    color: white;
+    background-color: var(--navbar-bg);
+    color: var(--text-on-dark);
     flex-shrink: 0;
 }
 
@@ -44,7 +44,7 @@
 }
 
 .plagiarism-inspector .plagiarism-header .plagiarism-page-title:hover {
-    background-color: color-mix(in srgb, white 10%, transparent);
+    background-color: color-mix(in srgb, var(--text-on-dark) 10%, transparent);
 }
 
 .plagiarism-inspector .plagiarism-header .plagiarism-page-title .plagiarism-options-toggle {
@@ -59,7 +59,7 @@
 
 .plagiarism-inspector .plagiarism-header-options {
     align-items: center;
-    background-color: var(--plagiarism-inspector-darker-artemis-dark);
+    background-color: var(--navbar-bg);
     display: flex;
     flex-wrap: wrap;
     padding: 1rem 1.5rem;
@@ -97,7 +97,7 @@
 .plagiarism-inspector .plagiarism-warning {
     align-items: center;
     display: flex;
-    color: white;
+    color: var(--text-on-dark);
     padding-top: 1px;
 }
 

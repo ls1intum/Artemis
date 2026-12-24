@@ -11,6 +11,6 @@
     font-size: var(--text-xs);
     font-weight: 500;
     padding: 0.15rem 0.4rem;
-    color: var(--white);
+    color: var(--text-on-dark);
     border-radius: 0.25rem;
 }

@@ -17,7 +17,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         }
 
         .footer {
-            background: var(--artemis-dark);
+            background: var(--navbar-bg);
             display: flex;
             flex-direction: column;
             gap: 0;
@@ -45,7 +45,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         .footer-tagline {
             font-size: 48px;
             font-weight: 700;
-            color: var(--white);
+            color: var(--text-on-dark);
             line-height: 1.5;
             max-width: 768px;
             margin: 0;
@@ -54,14 +54,14 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         .footer-subtitle {
             font-size: 16px;
             font-weight: 400;
-            color: var(--navbar-dark-color);
+            color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
             line-height: 1.6;
             margin: 0;
         }
 
         .cta-btn {
-            background-color: var(--primary-dark, var(--primary));
-            color: var(--white);
+            background-color: var(--primary);
+            color: var(--text-on-dark);
             border: none;
             padding: 8px 16px;
             border-radius: 8px;
@@ -81,7 +81,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         }
 
         .cta-btn:focus-visible {
-            outline: 2px solid var(--white);
+            outline: 2px solid var(--text-on-dark);
             outline-offset: 2px;
         }
 
@@ -117,13 +117,13 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         .footer-logo-text {
             font-size: 18px;
             font-weight: 700;
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
         }
 
         .footer-description {
             font-size: 14px;
             font-weight: 400;
-            color: var(--navbar-dark-color);
+            color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
             max-width: 320px;
             margin: 0;
         }
@@ -136,7 +136,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         }
 
         .social-link {
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
             font-size: 16px;
             transition: color 0.2s;
             text-decoration: none;
@@ -172,7 +172,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         .link-group-title {
             font-size: 14px;
             font-weight: 500;
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
             line-height: 1.6;
             margin: 0;
         }
@@ -186,7 +186,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         .link-item {
             font-size: 14px;
             font-weight: 400;
-            color: var(--navbar-dark-color);
+            color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
             text-decoration: none;
             line-height: 1.6;
             transition: color 0.2s;
@@ -216,7 +216,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         .bottom-link {
             font-size: 14px;
             font-weight: 400;
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
             text-decoration: none;
             transition: color 0.2s;
         }
@@ -228,7 +228,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         .copyright {
             font-size: 14px;
             font-weight: 400;
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
             line-height: 1.6;
             margin: 0;
         }

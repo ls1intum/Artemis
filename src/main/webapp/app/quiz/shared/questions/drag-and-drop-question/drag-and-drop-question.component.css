@@ -1,6 +1,6 @@
 .dnd-question {
-    background: var(--quiz-question-background);
-    border: 1px solid var(--quiz-question-border-color);
+    background: var(--module-bg);
+    border: 1px solid var(--border-color);
     box-sizing: border-box;
     margin-bottom: 18px;
     padding: 20px;
@@ -55,8 +55,8 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    background: var(--dnd-question-drop-location-background);
-    border: 1px dashed var(--dnd-question-drop-location-border-color);
+    background: var(--module-bg);
+    border: 1px dashed var(--body-color);
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location.drop-hover,
@@ -66,8 +66,8 @@
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location.results {
-    border-color: var(--dnd-question-drop-location-results-border-color);
-    background: var(--dnd-question-drop-location-results-background);
+    border-color: var(--success);
+    background: var(--success-bg);
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location.results > * {
@@ -75,8 +75,8 @@
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location.results.incorrect {
-    border-color: var(--dnd-question-drop-location-results-incorrect-border-color);
-    background: var(--dnd-question-drop-location-results-incorrect-background);
+    border-color: var(--danger);
+    background: var(--danger-bg);
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location.results .drag-item {
@@ -84,8 +84,8 @@
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location.sampleSolution {
-    border-color: var(--dnd-question-drop-location-results-sample-border-color);
-    background: var(--dnd-question-drop-location-results-sample-background);
+    border-color: var(--body-color);
+    background: var(--module-bg);
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location.sampleSolution > * {
@@ -93,7 +93,7 @@
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location .result-symbol {
-    color: var(--dnd-question-drop-location-result-symbol-color);
+    color: var(--warning-text);
     position: absolute;
     top: 0;
     left: 0;
@@ -103,7 +103,7 @@
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location .invalid {
-    color: var(--dnd-question-drop-location-result-invalid-color);
+    color: var(--danger);
     position: absolute;
     bottom: 0;
     left: 2px;
@@ -116,7 +116,7 @@
     width: 100%;
     height: 100%;
     margin: 0;
-    background: var(--dnd-question-drop-location-drag-item-background);
+    background: var(--module-bg);
 }
 
 @media (max-width: 991.98px) {
@@ -171,7 +171,7 @@
 }
 
 .dnd-question .drag-and-drop-area .drag-and-drop-items .drag-items {
-    background: var(--dnd-question-dnd-items-drag-items-background) !important;
+    background: var(--raised-bg) !important;
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
@@ -193,12 +193,12 @@
 
 /* highlight drop location in light blue when selecting a drag item */
 .dnd-question .cdk-drop-list-receiving {
-    background: var(--dnd-question-drop-list-receiving-background) !important;
+    background: var(--primary-bg) !important;
 }
 
 /* change highlight color to light green when dragging the item above a drop location */
 .dnd-question .cdk-drop-list-dragging {
-    background: var(--dnd-question-drop-list-dragging-background) !important;
+    background: var(--success-bg) !important;
     cursor: pointer;
 }
 

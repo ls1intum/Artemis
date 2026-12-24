@@ -42,11 +42,11 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 
-const QUIZ_EXERCISE_COLOR = 'var(--statistics-score-quiz-color)';
-const PROGRAMMING_EXERCISE_COLOR = 'var(--statistics-score-programming-color)';
-const MODELING_EXERCISE_COLOR = 'var(--statistics-score-modeling-color)';
-const TEXT_EXERCISE_COLOR = 'var(--statistics-score-text-color)';
-const FILE_UPLOAD_EXERCISE_COLOR = 'var(--statistics-score-file-upload-color)';
+const QUIZ_EXERCISE_COLOR = 'var(--category-sky)';
+const PROGRAMMING_EXERCISE_COLOR = 'var(--category-amber)';
+const MODELING_EXERCISE_COLOR = 'var(--category-indigo)';
+const TEXT_EXERCISE_COLOR = 'var(--category-pink)';
+const FILE_UPLOAD_EXERCISE_COLOR = 'var(--category-teal)';
 
 interface YourOverallPointsEntry extends ChartSeriesEntry {
     color: string;

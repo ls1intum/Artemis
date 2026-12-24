@@ -17,7 +17,7 @@
 }
 
 .usage__pill[aria-pressed='true'] {
-    color: var(--white);
+    color: var(--text-on-dark);
     background: var(--primary);
     border-color: var(--primary);
 }

@@ -59,12 +59,12 @@
 }
 
 .plagiarism-sidebar .plagiarism-info-tab.selected {
-    background-color: color-mix(in srgb, lightskyblue 50%, transparent);
+    background-color: var(--primary-bg);
     font-weight: bold;
 }
 
 .plagiarism-sidebar .plagiarism-info-tab:hover {
-    background-color: lightskyblue;
+    background-color: var(--raised-bg);
 }
 
 .plagiarism-sidebar .plagiarism-list {
@@ -98,7 +98,7 @@
 }
 
 .plagiarism-sidebar .plagiarism-list-item.selected {
-    background-color: color-mix(in srgb, lightskyblue 50%, transparent);
+    background-color: var(--primary-bg);
 }
 
 .plagiarism-sidebar .plagiarism-list-item.selected .plagiarism-name {
@@ -106,7 +106,7 @@
 }
 
 .plagiarism-sidebar .plagiarism-list-item:hover {
-    background-color: lightskyblue;
+    background-color: var(--raised-bg);
 }
 
 .plagiarism-sidebar .plagiarism-empty {

@@ -152,9 +152,9 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
     protected readonly faBullseye = faBullseye;
     protected readonly relevanceOptions = [
         { key: 'notLinked', bars: [], color: 'var(--tumaet-ui-muted-color)', value: 'notLinked' },
-        { key: 'low', bars: [6], color: 'var(--competency-relevance-low)', value: LOW_COMPETENCY_LINK_WEIGHT },
-        { key: 'medium', bars: [6, 10], color: 'var(--competency-relevance-medium)', value: MEDIUM_COMPETENCY_LINK_WEIGHT },
-        { key: 'high', bars: [6, 10, 14], color: 'var(--competency-relevance-high)', value: HIGH_COMPETENCY_LINK_WEIGHT },
+        { key: 'low', bars: [6], color: 'var(--category-slate)', value: LOW_COMPETENCY_LINK_WEIGHT },
+        { key: 'medium', bars: [6, 10], color: 'var(--category-teal)', value: MEDIUM_COMPETENCY_LINK_WEIGHT },
+        { key: 'high', bars: [6, 10, 14], color: 'var(--category-pink)', value: HIGH_COMPETENCY_LINK_WEIGHT },
     ] as const;
 
     private readonly table = viewChild<ElementRef<HTMLTableElement>>('table');

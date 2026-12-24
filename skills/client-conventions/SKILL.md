@@ -239,8 +239,8 @@ rewrites it. The build maps the import to an ES module that `pnpm run prebuild` 
 
 Choose button severity by the established action family and its context, following
 [Button intent and hierarchy](../../documentation/docs/developer/guidelines/client-theming.mdx#button-intent-and-hierarchy).
-Across the client, preserve blue workflow/navigation/Create/Save, yellow authoring/configuration, cyan
-analytics/assessment, green preview/reference and positive execution/activation, red destructive/stop
+Across the client, preserve blue workflow/navigation/Create/Save, yellow authoring/configuration, blue
+(`info`) analytics/assessment, green preview/reference and positive execution/activation, red destructive/stop
 or consequential bulk actions, and neutral utilities consistently across course lists, exam lists
 and details. Use variants and grouping for
 emphasis rather than changing an action's category. Equivalent utilities share a severity;
@@ -287,7 +287,10 @@ the `size` input of `fa-icon`, and an element with a rendered document the class
 checks templates and the `styles` of components (exception for a button: `data-button-size-reason`), stylelint checks the `font-size` of
 component stylesheets (exception: a disable comment with a reason).
 
-Colours use semantic tokens. Use TUM AET UI component variants, or `text-state-danger`,
+Colours are defined only in `content/css/themes/light.css` and `dark.css`: 17 central colours and eight `--category-*` colours, listed in
+[client theming](../../documentation/docs/developer/guidelines/client-theming.mdx#colors). Never write a colour value in a stylesheet, a
+template or TypeScript; mix lighter variants with `color-mix()`. `config/eslint/rules/central-colors.spec.mjs` (`pnpm run test:rules`) checks
+this, that the variables exist, and the contrast. Use TUM AET UI component variants, or `text-state-danger`,
 `text-state-success`, `text-state-warning`, `text-state-info` for plain markup. Never `--p-<color>-N`
 primitives, never `text-red-500`, never `text-danger`, never the superseded arbitrary
 `text-(--danger)` form.

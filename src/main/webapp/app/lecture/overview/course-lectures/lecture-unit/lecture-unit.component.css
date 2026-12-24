@@ -1,15 +1,15 @@
 .lecture-unit-card {
-    box-shadow: 0 2px 6px 0 var(--lecture-unit-card-shadow);
+    box-shadow: 0 2px 6px 0 color-mix(in srgb, var(--shadow-color) 25%, transparent);
     border-radius: 0.5rem;
 }
 
 .lecture-unit-card .lecture-unit-header {
-    background: var(--overview-light-background-color);
+    background: var(--raised-bg);
     min-height: 50px;
 }
 
 .lecture-unit-card .lecture-unit-header:hover {
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
 }
 
 /* The whole header already changes colour on hover; the toggle button must not draw a second, smaller grey bar on top of it. */
@@ -19,5 +19,5 @@
 }
 
 .lecture-unit-card .lecture-unit-body {
-    background-color: var(--lecture-unit-card-body-background);
+    background-color: var(--module-bg);
 }

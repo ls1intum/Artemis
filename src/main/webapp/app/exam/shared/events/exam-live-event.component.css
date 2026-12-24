@@ -12,8 +12,8 @@
 }
 
 .event-wrapper.examAttendanceCheck {
-    background-color: var(--artemis-alert-info-background);
-    border-color: var(--artemis-alert-info-border);
+    background-color: var(--primary-bg);
+    border-color: var(--primary);
 }
 
 .event-wrapper.examAttendanceCheck .wt-title {
@@ -24,13 +24,13 @@
 }
 
 .event-wrapper.examWideAnnouncement {
-    background-color: var(--artemis-alert-info-background);
-    border-color: var(--artemis-alert-info-border);
+    background-color: var(--primary-bg);
+    border-color: var(--primary);
 }
 
 .event-wrapper.workingTimeUpdate {
-    background-color: var(--artemis-alert-warning-background);
-    border-color: var(--artemis-alert-warning-border);
+    background-color: var(--warning-bg);
+    border-color: var(--warning);
 }
 
 .event-wrapper.workingTimeUpdate .wt-title {
@@ -41,8 +41,8 @@
 }
 
 .event-wrapper.problemStatementUpdate {
-    background-color: var(--artemis-alert-info-background);
-    border-color: var(--artemis-alert-info-border);
+    background-color: var(--primary-bg);
+    border-color: var(--primary);
 }
 
 .event-wrapper .headline {

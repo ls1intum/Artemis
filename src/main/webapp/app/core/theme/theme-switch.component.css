@@ -32,11 +32,11 @@
 }
 
 .wrapper .toggle-popover-wrapper .theme-toggle .sun-and-moon > :is(.moon, .sun) {
-    fill: var(--navbar-dark-color);
+    fill: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
 }
 
 .wrapper .toggle-popover-wrapper .theme-toggle .sun-and-moon > .sun-beams {
-    stroke: var(--navbar-dark-color);
+    stroke: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
     stroke-width: 2px;
     transition:
         transform 1s cubic-bezier(0.25, 0, 0.3, 1),
@@ -82,11 +82,11 @@
 }
 
 .wrapper .toggle-popover-wrapper .theme-toggle:hover .sun-and-moon > :is(.moon, .sun) {
-    fill: var(--link-color);
+    fill: var(--primary);
 }
 
 .wrapper .toggle-popover-wrapper .theme-toggle:hover .sun-and-moon > .sun-beams {
-    stroke: var(--link-color);
+    stroke: var(--primary);
 }
 
 .theme-popover {
@@ -113,7 +113,7 @@
 }
 
 .theme-popover .switch-box {
-    border: 1px solid var(--theme-switch-box-border-color);
+    border: 1px solid var(--border-color);
     margin: 1rem 0.5em 0.5em;
     padding: 0.3em 0.5em;
     width: 100%;

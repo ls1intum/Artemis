@@ -104,7 +104,7 @@
 }
 
 .hyperion-markdown-body a {
-    color: var(--primary-dark);
+    color: var(--primary);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
@@ -128,7 +128,7 @@
 .hyperion-markdown-body code {
     padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1.5);
     border-radius: var(--radius-sm, 0.25rem);
-    background: var(--artemis-control-background);
+    background: var(--module-bg);
     color: var(--body-color);
     font-family: monospace;
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
@@ -140,7 +140,7 @@
     overflow-x: auto;
     padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
     border-radius: var(--radius-md);
-    background: var(--artemis-control-background);
+    background: var(--module-bg);
     color: var(--body-color);
     font-family: monospace;
     font-size: var(--text-sm);
@@ -156,7 +156,7 @@
 
 .hyperion-markdown-body blockquote {
     padding-inline-start: calc(var(--spacing) * 4);
-    border-inline-start: 3px solid var(--artemis-control-border);
+    border-inline-start: 3px solid var(--border-color);
     color: var(--text-body-secondary);
 }
 

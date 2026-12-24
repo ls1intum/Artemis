@@ -7,9 +7,9 @@
 }
 
 .timer {
-    color: var(--exam-timer-label-color);
+    color: var(--body-color);
 }
 
 .critical {
-    background: var(--exam-timer-critical-background);
+    background: var(--warning-bg);
 }

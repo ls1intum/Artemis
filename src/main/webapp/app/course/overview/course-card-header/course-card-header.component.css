@@ -53,7 +53,7 @@
     /* same size as the course icons */
     height: 65px;
     min-width: 65px;
-    background-color: var(--course-image-bg);
+    background-color: var(--body-bg);
     border-radius: 50%;
     display: flex;
     align-items: center;

@@ -45,7 +45,7 @@
 
 .metadata-empty-note {
     margin-bottom: 0.75rem;
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
 }
 
 .metadata-row__value--mono {
@@ -82,7 +82,7 @@
 }
 
 .metadata-row__value--empty {
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
     font-style: italic;
     font-weight: 400;
 }
@@ -92,16 +92,16 @@
 }
 
 .metadata-subsection--collapsible {
-    border: 1px solid var(--surface-border);
+    border: 1px solid var(--border-color);
     border-radius: 8px;
     padding: 0.55rem 0.65rem;
-    background: var(--surface-ground);
+    background: var(--raised-bg);
 }
 
 .metadata-subsection__label {
     display: inline-block;
     margin-bottom: 0.35rem;
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
     font-size: var(--text-sm);
     font-weight: 600;
 }
@@ -114,10 +114,10 @@
 
 .markdown-block,
 .json-block {
-    border: 1px solid var(--surface-border);
+    border: 1px solid var(--border-color);
     border-radius: 8px;
     padding: 0.65rem;
-    background: var(--surface-ground);
+    background: var(--raised-bg);
 }
 
 .json-block {
@@ -130,6 +130,6 @@
 
 .json-block--empty,
 .markdown-block--empty {
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
     font-style: italic;
 }

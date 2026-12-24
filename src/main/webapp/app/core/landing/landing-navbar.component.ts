@@ -22,7 +22,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
             position: sticky;
             top: 0;
             z-index: 1000;
-            background-color: var(--artemis-dark);
+            background-color: var(--navbar-bg);
         }
 
         .landing-navbar {
@@ -54,7 +54,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
         .logo-text {
             font-size: 18px;
             font-weight: 700;
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
         }
 
         .right-section {
@@ -67,7 +67,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
             background: none;
             border: none;
             cursor: pointer;
-            color: var(--navbar-dark-color);
+            color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
             padding: 4px;
             display: flex;
             align-items: center;
@@ -77,7 +77,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
         }
 
         .icon-btn:hover {
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
         }
 
         .lang-dropdown {
@@ -86,7 +86,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
         }
 
         .lang-toggle {
-            color: var(--navbar-dark-color);
+            color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
             background: none;
             border: 0;
             padding: 0;
@@ -97,13 +97,13 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
         }
 
         .lang-toggle:hover {
-            color: var(--navbar-foreground);
+            color: var(--text-on-dark);
         }
 
         /* Darker primary + bold text pushes contrast past WCAG AA (≥ 4.5:1) on the navy navbar. */
         .login-btn {
-            background-color: var(--primary-dark, var(--primary));
-            color: var(--white);
+            background-color: var(--primary);
+            color: var(--text-on-dark);
             border: none;
             padding: 6px 16px;
             border-radius: 8px;
@@ -122,7 +122,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
         }
 
         .login-btn:focus-visible {
-            outline: 2px solid var(--white);
+            outline: 2px solid var(--text-on-dark);
             outline-offset: 2px;
         }
 
@@ -159,7 +159,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
                 flex-direction: column;
                 gap: 16px;
                 padding: 16px 20px;
-                border-block-start: 1px solid color-mix(in srgb, var(--white) 10%, transparent);
+                border-block-start: 1px solid color-mix(in srgb, var(--text-on-dark) 10%, transparent);
             }
 
             .mobile-nav .mobile-controls {

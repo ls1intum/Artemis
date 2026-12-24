@@ -1,6 +1,6 @@
 /* Search result item */
 .search-result-item {
-    border-bottom: 1px solid var(--global-search-border-color);
+    border-bottom: 1px solid var(--border-color);
     border-left: 3px solid transparent;
     transition:
         background-color 0.15s ease-in-out,
@@ -14,7 +14,7 @@
 
 .search-result-item:hover,
 .search-result-item.selected {
-    background-color: var(--global-search-item-hover-bg);
+    background-color: var(--raised-bg);
 }
 
 .search-result-item.selected {
@@ -27,7 +27,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: var(--global-search-icon-bg);
+    background-color: var(--raised-bg);
     border-radius: 0.375rem;
 }
 
@@ -66,13 +66,13 @@
 
 .key-hint-small {
     padding: 0.25rem 0.5rem;
-    background: var(--global-search-kbd-bg);
-    border: 1px solid var(--global-search-kbd-border);
+    background: var(--module-bg);
+    border: 1px solid var(--border-color);
     border-radius: 0.25rem;
     font-size: var(--text-xs);
     font-family: monospace;
     font-weight: 600;
-    box-shadow: 0 1px 3px color-mix(in srgb, black 12%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 12%, transparent);
     min-width: 1.5rem;
     display: inline-flex;
     align-items: center;

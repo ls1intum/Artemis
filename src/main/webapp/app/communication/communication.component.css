@@ -5,20 +5,20 @@
 
 .post-separation-line {
     height: 1px;
-    background: var(--communication-light-gray);
+    background: var(--text-body-secondary);
 }
 
 .bold-line {
     height: 2px;
-    background: var(--communication-light-gray);
+    background: var(--text-body-secondary);
 }
 
 .icon {
-    color: var(--communication-gray);
+    color: var(--text-body-secondary);
 }
 
 .resolved {
-    color: var(--communication-green);
+    color: var(--success);
 }
 
 /* Name, role and date are close together, so that more messages fit on the page. */

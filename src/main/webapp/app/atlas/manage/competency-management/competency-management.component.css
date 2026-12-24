@@ -7,7 +7,7 @@
     height: 3.5rem;
     z-index: 1050; /* Above the page content and the navbar */
     border: none;
-    box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-color) 15%, transparent);
     transition:
         transform 0.3s ease,
         box-shadow 0.3s ease;
@@ -28,7 +28,7 @@
 /* Hover effects */
 .agent-chat-button:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px color-mix(in srgb, black 20%, transparent);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
 
 /* Active state */
