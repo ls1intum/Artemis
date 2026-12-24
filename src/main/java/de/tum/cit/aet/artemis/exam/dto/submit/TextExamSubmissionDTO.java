@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
 
 /**
  * The text-submission variant of {@link SubmitExamSubmissionDTO}: carries the existing submission id, the student's
@@ -22,6 +24,8 @@ import de.tum.cit.aet.artemis.core.domain.Language;
  * @param text     the submitted answer text (may be {@code null} if the student left it empty)
  * @param language the client-detected language of the answer text (may be {@code null})
  */
+@Schema(requiredProperties = { "submissionExerciseType" })
+@SchemaProperty(name = "submissionExerciseType", schema = @Schema(type = "string", allowableValues = { "text" }))
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TextExamSubmissionDTO(Long id, String text, Language language) implements SubmitExamSubmissionDTO {

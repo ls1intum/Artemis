@@ -8,7 +8,6 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import java.time.ZonedDateTime;
 import java.util.Set;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +15,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -104,14 +102,8 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     private StudentExam studentExamForPracticeExam2;
 
-    @AfterEach
-    void cleanup() {
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 500;
-    }
-
     @BeforeEach
     void init() {
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 50;
         userUtilService.addUsers(TEST_PREFIX, 2, 1, 1, 2);
         course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);

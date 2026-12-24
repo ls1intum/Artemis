@@ -161,7 +161,7 @@ public class CourseManagementResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<CourseManagementOverviewDTO>> getCoursesForManagementOverview(@RequestParam(defaultValue = "false") boolean onlyActive) {
-        return ResponseEntity.ok(courseOverviewService.getAllCoursesForManagementOverview(onlyActive).stream().map(CourseManagementOverviewDTO::of).toList());
+        return ResponseEntity.ok(courseOverviewService.getAllCoursesForManagementOverview(onlyActive));
     }
 
     /**
@@ -241,7 +241,7 @@ public class CourseManagementResource {
         log.debug("REST request to get all locked submissions for course : {}", courseId);
         User user = userRepository.getUserWithAuthorities();
 
-        List<Submission> submissions = submissionService.getLockedSubmissions(courseId);
+        List<Submission> submissions = submissionService.getLockedSubmissions(courseId, user);
         for (Submission submission : submissions) {
             submissionService.hideDetails(submission, user);
         }

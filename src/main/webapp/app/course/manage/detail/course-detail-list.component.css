@@ -1,0 +1,22 @@
+.detail-row {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 4px 16px;
+    padding-block: 6px;
+}
+
+dt {
+    color: var(--tumaet-ui-muted-color);
+    font-weight: 400;
+}
+
+/* The crosses are larger than the text elsewhere, which would make these rows higher than the others. */
+dd ::ng-deep fa-icon {
+    font-size: inherit;
+}
+
+dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}

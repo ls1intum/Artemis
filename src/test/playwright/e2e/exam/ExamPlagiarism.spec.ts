@@ -70,6 +70,35 @@ test.describe('Exam plagiarism', { tag: '@slow' }, () => {
             await expect(page.getByRole('link', { name: new RegExp(`\\(${student.username}\\)`) })).toBeVisible();
         }
 
+        // A verdict needs the student to be notified first.
+        const verdictWithoutNotification = await page.request.put(`api/plagiarism/courses/${course.id}/plagiarism-cases/${cases[0].id}/verdict`, {
+            data: { verdict: 'WARNING', verdictMessage: 'Please cite your sources', verdictPointDeduction: 0 },
+        });
+        expect(verdictWithoutNotification.status(), 'a verdict before the notification is rejected').toBe(400);
+
+        // A student is only told about a case once the instructor has notified them with a post.
+        for (const student of [studentOne, studentTwo]) {
+            await login(student);
+            const own = await page.request.get(`api/plagiarism/courses/${course.id}/exercises/${exercise.id}/plagiarism-case`);
+            expect(own.status()).toBe(200);
+            expect((await own.text()).trim(), `${student.username} has not been notified`).toBe('');
+        }
+
+        // The instructor notifies both students.
+        await login(instructor);
+        for (const plagiarismCase of cases) {
+            const notification = await page.request.post(`api/plagiarism/courses/${course.id}/posts`, {
+                data: {
+                    title: 'Plagiarism case',
+                    content: 'Please explain your submission.',
+                    visibleForStudents: true,
+                    hasForwardedMessages: false,
+                    plagiarismCaseId: plagiarismCase.id,
+                },
+            });
+            expect(notification.status(), await notification.text()).toBe(201);
+        }
+
         // A warning keeps its message and a point deduction its points, and each verdict records who gave it.
         const verdicts = [
             { plagiarismCase: cases[0], verdict: 'WARNING', verdictMessage: 'Please cite your sources', verdictPointDeduction: 0 },
@@ -87,14 +116,6 @@ test.describe('Exam plagiarism', { tag: '@slow' }, () => {
             } else {
                 expect(stored.verdictPointDeduction).toBe(verdict.verdictPointDeduction);
             }
-        }
-
-        // A student is only told about a case once the instructor has notified them with a post.
-        for (const student of [studentOne, studentTwo]) {
-            await login(student);
-            const own = await page.request.get(`api/plagiarism/courses/${course.id}/exercises/${exercise.id}/plagiarism-case`);
-            expect(own.status()).toBe(200);
-            expect((await own.text()).trim(), `${student.username} has not been notified`).toBe('');
         }
     });
 });

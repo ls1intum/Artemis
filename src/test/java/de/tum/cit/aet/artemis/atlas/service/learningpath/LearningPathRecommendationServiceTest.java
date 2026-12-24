@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.service.learningpath;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,7 +16,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
@@ -26,6 +24,7 @@ import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectService;
+import de.tum.cit.aet.artemis.atlas.service.LearningObjectService.ExerciseProgress;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService.RecommendationState;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
@@ -35,8 +34,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 class LearningPathRecommendationServiceTest {
 
     private LearningObjectService objects;
-
-    private ParticipantScoreService scores;
 
     private CompetencyProgressTestRepository progress;
 
@@ -49,10 +46,9 @@ class LearningPathRecommendationServiceTest {
     @BeforeEach
     void setUp() {
         objects = mock(LearningObjectService.class);
-        scores = mock(ParticipantScoreService.class);
         progress = mock(CompetencyProgressTestRepository.class);
         relations = mock(de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository.class);
-        service = new LearningPathRecommendationService(relations, objects, scores, progress, null, null);
+        service = new LearningPathRecommendationService(relations, objects, progress, null, null);
         user.setId(1L);
     }
 
@@ -67,11 +63,9 @@ class LearningPathRecommendationServiceTest {
         var completed = exercise(13L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, easy, 1.0), new CompetencyExerciseLink(competency, medium, 0.5),
                 new CompetencyExerciseLink(competency, hard, 0.3), new CompetencyExerciseLink(competency, completed, 1.0)));
-        when(objects.isCompletedByUser(completed, user)).thenReturn(true);
-        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
         var profile = new CourseLearnerProfile();
         profile.setAimForGradeOrBonus(aim);
-        var result = service.getRecommendedOrderOfLearningObjects(user, profile, competency, 1.0, true);
+        var result = service.getRecommendedOrderOfLearningObjects(user, profile, competency, 1.0, true, () -> new ExerciseProgress(Set.of(completed.getId()), 0));
         assertThat(result).doesNotContain(completed).contains(easy, hard);
         assertThat(result.indexOf(easy)).isLessThan(result.indexOf(hard));
         if (aim == 5) {
@@ -105,7 +99,7 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
+        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         var state = state(Map.of(2L, competency), List.of(2L), Map.of(2L, 10d));
         var profile = new CourseLearnerProfile();
         var result = service.findLearningObject(user, profile, state, List.of(),
@@ -135,7 +129,7 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(scores.getStudentAndTeamParticipationPoints(any(), any())).thenReturn(0D);
+        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         when(relations.getMatchingCompetenciesByCompetencyId(2L)).thenReturn(Set.of(2L));
         var path = new de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath();
         path.setUser(user);

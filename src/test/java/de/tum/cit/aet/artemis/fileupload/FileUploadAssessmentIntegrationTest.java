@@ -301,6 +301,28 @@ class FileUploadAssessmentIntegrationTest extends AbstractFileUploadIntegrationT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testSaveFileUploadAssessment_keepsEmptyDetailTextInResponses() throws Exception {
+        FileUploadSubmission submission = fileUploadExerciseUtilService.addFileUploadSubmission(afterReleaseFileUploadExercise,
+                ParticipationFactory.generateFileUploadSubmission(true), TEST_PREFIX + "student1");
+        // A title without a description: the empty detail text tells the client that text is a title, not a legacy comment. The request DTO would leave it out.
+        String body = """
+                {"feedbacks": [{"text": "Encapsulation", "detailText": "", "credits": 1.0, "type": "MANUAL_UNREFERENCED"}]}
+                """;
+
+        FileUploadResultDTO savedResult = request.putWithResponseBody(API_FILE_UPLOAD_SUBMISSIONS + submission.getId() + "/feedback", body, FileUploadResultDTO.class,
+                HttpStatus.OK, true);
+        FileUploadResultDTO loadedResult = request.get(API_FILE_UPLOAD_SUBMISSIONS + submission.getId(), HttpStatus.OK, FileUploadSubmissionDTO.class).results().getFirst();
+
+        for (FileUploadResultDTO result : List.of(savedResult, loadedResult)) {
+            assertThat(result.feedbacks()).singleElement().satisfies(feedback -> {
+                assertThat(feedback.text()).isEqualTo("Encapsulation");
+                assertThat(feedback.detailText()).isNotNull().isEmpty();
+            });
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSubmitFileUploadAssessment_studentHidden() throws Exception {
         FileUploadSubmission fileUploadSubmission = ParticipationFactory.generateFileUploadSubmission(true);
         fileUploadSubmission = fileUploadExerciseUtilService.addFileUploadSubmission(afterReleaseFileUploadExercise, fileUploadSubmission, TEST_PREFIX + "student1");

@@ -1,3 +1,4 @@
+import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
 import { onUserChange } from 'app/core/auth/user-change.util';
 import { OnDestroy, Service, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
@@ -70,6 +71,31 @@ export type RoleGroup = 'tutors' | 'students' | 'instructors' | 'editors';
 export class CourseGradeInformationDTO {
     gradeScores!: GradeScoreDTO[];
     students!: StudentGradeDTO[];
+    studentPoints?: Record<number, StudentCoursePointsDTO>;
+}
+
+export interface CourseScoreRow {
+    student: StudentGradeDTO;
+    points: StudentCoursePointsDTO;
+    score: number;
+    participated: number;
+    successful: number;
+    plagiarism: boolean;
+}
+
+export interface CourseScoreSummary {
+    includedPoints?: number[];
+    totalPoints?: number[];
+    average: StudentCoursePointsDTO;
+    averageParticipated: number;
+    averageSuccessful: number;
+}
+
+export interface StudentCoursePointsDTO {
+    overallPoints: number;
+    uncappedPoints: number;
+    presentationPoints: number;
+    pointsByType: Partial<Record<ExerciseType, number>>;
 }
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
@@ -85,11 +111,10 @@ export class StudentGradeDTO {
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
 export class GradeScoreDTO {
-    participationId!: number;
     userId!: number;
     exerciseId!: number;
     score!: number;
-    presentationScore!: number;
+    presentationScore?: number;
 }
 
 @Service()
@@ -434,12 +459,16 @@ export class CourseManagementService implements OnDestroy {
         this.scoresStorageService.setStoredAchievedPointsPerVariantGroup(courseId, scores.achievedPointsPerVariantGroup);
     }
 
+    getCourseScorePage(courseId: number, query: ScorePageRequest): Observable<ScorePage<CourseScoreRow, CourseScoreSummary>> {
+        return this.http.post<ScorePage<CourseScoreRow, CourseScoreSummary>>(`api/assessment/courses/${courseId}/grade-scores/page`, query);
+    }
+
     /**
-     * finds all participants of the course corresponding to the given unique identifier
+     * Loads the full grade breakdown for export.
      * @param courseId - the id of the course
      */
     findGradeScores(courseId: number): Observable<CourseGradeInformationDTO> {
-        return this.http.get<CourseGradeInformationDTO>(`api/assessment/courses/${courseId}/grade-scores`);
+        return this.http.get<CourseGradeInformationDTO>(`api/assessment/courses/${courseId}/grade-scores/overview`);
     }
 
     /**

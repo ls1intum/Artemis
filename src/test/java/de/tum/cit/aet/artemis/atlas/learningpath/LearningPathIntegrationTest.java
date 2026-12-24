@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyNameDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathAverageProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyGraphDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
@@ -610,9 +611,28 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         void shouldStartLearningPath() throws Exception {
             final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
             final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+            queryInterceptor.startQueryCount();
             request.patch("/api/atlas/learning-paths/" + learningPath.getId() + "/start", null, HttpStatus.NO_CONTENT);
             final var updatedLearningPath = learningPathRepository.findByIdElseThrow(learningPath.getId());
             assertThat(updatedLearningPath.isStartedByStudent()).isTrue();
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update learning_path ")).singleElement().asString().contains("started_by_student")
+                    .doesNotContain("progress");
+        }
+
+        @Test
+        @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+        void progressRefreshWritesOnlyProgressSoItCannotUndoAConcurrentStart() {
+            var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+            var path = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+            path.setProgress(70);
+            learningPathRepository.save(path);
+
+            queryInterceptor.startQueryCount();
+            learningPathRepository.refreshProgress(course.getId(), Set.of(student.getId()));
+
+            assertThat(learningPathRepository.findByIdElseThrow(path.getId()).getProgress()).isZero();
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update learning_path ")).singleElement().asString().contains("progress")
+                    .doesNotContain("started_by_student");
         }
     }
 
@@ -914,6 +934,10 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     @Test
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
     void testGetLearningObjectsForCompetencyMultipleObjects() throws Exception {
+        assertLearningObjectOrder();
+    }
+
+    private void assertLearningObjectOrder() throws Exception {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
         final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
@@ -931,9 +955,11 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         int c = completedLectureUnits.size() + finishedExercises.size() + uncompletedLectureUnits.size();
         int d = completedLectureUnits.size() + finishedExercises.size() + uncompletedLectureUnits.size() + unfinishedExercises.size();
 
+        queryInterceptor.startQueryCount();
         var result = request.getList("/api/atlas/learning-paths/" + learningPath.getId() + "/competencies/" + competencies[4].getId() + "/learning-objects", HttpStatus.OK,
                 LearningPathNavigationObjectDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("participant_score")).filteredOn(sql -> sql.contains("join result ")).hasSize(1);
         assertThat(result).hasSize(d);
         assertThat(result.subList(0, a)).containsExactlyInAnyOrderElementsOf(
                 completedLectureUnits.stream().map(learningObject -> LearningPathNavigationObjectDTO.of(learningObject, false, true, competencies[4].getId())).toList());
@@ -949,8 +975,13 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
         final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
-        final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/competency-progress", HttpStatus.OK, Set.class);
+        queryInterceptor.startQueryCount();
+        final var result = request.getList("/api/atlas/learning-paths/" + learningPath.getId() + "/competency-progress", HttpStatus.OK, CompetencyProgressForLearningPathDTO.class);
         assertThat(result).hasSize(5);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("update ") || sql.startsWith("insert ") || sql.contains("join result "));
+        assertThat(result).filteredOn(row -> row.competencyId() == competencies[1].getId()).singleElement().satisfies(row -> assertThat(row.progress()).isZero());
+        assertThat(result).filteredOn(row -> row.competencyId() == competencies[2].getId()).singleElement().satisfies(row -> assertThat(row.progress()).isEqualTo(100));
+        assertThat(learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId()).getProgress()).isEqualTo(learningPath.getProgress());
     }
 
     private TextExercise createAndLinkTextExercise(Competency competency, boolean withAssessment) {
@@ -959,7 +990,8 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         gradingCriterionRepository.saveAll(gradingCriteria);
         if (withAssessment) {
             var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
-            studentScoreUtilService.createStudentScore(textExercise, student, 100.0);
+            var participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
+            participationUtilService.createSubmissionAndResult(participation, 100, true);
         }
         competencyUtilService.linkExerciseToCompetency(competency, textExercise);
 

@@ -130,7 +130,7 @@ describe('GradingKeyTableComponent', () => {
             expect(component).toBeTruthy();
             expect(component.courseId).toBe(courseId);
             expect(component.examId).toBe(examId);
-            expect(component.isExam).toBe(true);
+            expect(component.isExam()).toBe(true);
         });
 
         it('should pass explicit management purpose to grading service', () => {
@@ -220,7 +220,7 @@ describe('GradingKeyTableComponent', () => {
                     vi.spyOn(gradingService, 'setGradePoints').mockImplementation(() => {});
                     vi.spyOn(gradingService, 'hasPointsSet').mockReturnValue(false);
                     vi.spyOn(scoresStorageService, 'getStoredTotalScores').mockReturnValue(
-                        new CourseScores(200, 200, 0, { absoluteScore: 150, absoluteScoreTotal: 150, relativeScore: 75, currentRelativeScore: 80, presentationScore: 0 }),
+                        new CourseScores(80, 30, 0, { absoluteScore: 16, absoluteScoreTotal: 16, relativeScore: 20, currentRelativeScore: 53.3, presentationScore: 0 }),
                     );
 
                     fixture = TestBed.createComponent(GradingKeyTableComponent);
@@ -238,14 +238,18 @@ describe('GradingKeyTableComponent', () => {
             expect(component).toBeTruthy();
             expect(component.courseId).toBe(courseId);
             expect(component.examId).toBeUndefined();
-            expect(component.isExam).toBe(false);
+            expect(component.isExam()).toBe(false);
         });
 
-        it('should get max points from scores storage for course', () => {
+        it.each([
+            { gradeType: GradeType.GRADE, points: 80 },
+            { gradeType: GradeType.BONUS, points: 30 },
+        ])('uses the same point total for the $gradeType intervals as for the course percentage', ({ gradeType, points }) => {
+            vi.mocked(gradingService.findGradeSteps).mockReturnValue(of({ ...gradeStepsDTO, gradeType }));
             fixture.detectChanges();
 
             expect(scoresStorageService.getStoredTotalScores).toHaveBeenCalledWith(courseId);
-            expect(gradingService.setGradePoints).toHaveBeenCalledWith(expect.any(Array), 200);
+            expect(gradingService.setGradePoints).toHaveBeenCalledWith(expect.any(Array), points);
         });
     });
 

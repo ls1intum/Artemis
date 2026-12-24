@@ -512,7 +512,9 @@
                     "general": "General Information",
                     "mode": "Mode",
                     "enrollment": "Enrollment",
-                    "messaging": "Messages & Communication"
+                    "messaging": "Communication",
+                    "aiFeatures": "AI features",
+                    "statistics": "Statistics"
                 },
                 "assessmentsTitle": "Total Assessments",
                 "complaintsTitle": "Total Complaints",
@@ -529,8 +531,7 @@
             },
             "overview": "Overview",
             "quickActions": {
-                "title": "Quick Actions",
-                "description": "Manage your course content and participants at a glance."
+                "title": "Quick actions"
             },
             "preparation": {
                 "title": "Prepare your first class",
