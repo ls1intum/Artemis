@@ -283,8 +283,10 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
 
+        queryInterceptor.startQueryCount();
         String body = request.get(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks", HttpStatus.OK, String.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains(".id=?")).hasSize(1);
         var exerciseBuildConfig = JsonMapper.builder().build().readTree(body).get("exercise").get("buildConfig");
         assertThat(exerciseBuildConfig).isNotNull();
         assertThat(ZonedDateTime.parse(exerciseBuildConfig.get("advancedSettings").get("buildTimeWindow").get("start").asString()).toInstant())

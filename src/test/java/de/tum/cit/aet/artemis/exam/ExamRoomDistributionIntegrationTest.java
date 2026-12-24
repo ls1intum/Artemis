@@ -182,9 +182,11 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001"));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/distribute-registered-students?useOnlyDefaultLayouts=false", ids,
                 HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThan(20);
         verifyAllUsersAreDistributedAcrossExactly(exam, "5602.EG.001");
     }
 
@@ -538,6 +540,20 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void reseatingRejectsARegistrationFromAnotherExam() throws Exception {
+        Exam otherExam = examUtilService.addExam(course1);
+        examUtilService.registerUsersForExamAndSaveExam(otherExam, TEST_PREFIX, 1);
+        var registration = examUserRepository.findAllByExamId(otherExam.getId()).getFirst();
+        var move = new ReseatInformationDTO(registration.getId(), "SOME.ROOM", "SOME.SEAT");
+
+        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", move, HttpStatus.NOT_FOUND);
+        var unchanged = examUserRepository.findById(registration.getId()).orElseThrow();
+        assertThat(unchanged.getPlannedRoom()).isNull();
+        assertThat(unchanged.getPlannedSeat()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testReseatStudentAsInstructorShouldBeAllowed() throws Exception {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, NUMBER_OF_STUDENTS);
         reloadExam1WithExamUsers();
@@ -566,6 +582,25 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void occupiedSeatReportsOnlyTheConflictingLoginAndLeavesBothRegistrationsInPlace() throws Exception {
+        uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
+        reloadExam1WithExamUsers();
+        var registrations = exam1.getExamUsers().iterator();
+        var target = registrations.next();
+        var occupant = registrations.next();
+        var move = new ReseatInformationDTO(target.getId(), occupant.getPlannedRoom(), occupant.getPlannedSeat());
+
+        var response = request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", move, HttpStatus.BAD_REQUEST, null);
+        assertThat(response.getContentAsString()).contains("room.seatTaken", occupant.getUser().getLogin());
+        for (var registration : List.of(target, occupant)) {
+            var persisted = examUserRepository.findById(registration.getId()).orElseThrow();
+            assertThat(persisted.getPlannedRoom()).isEqualTo(registration.getPlannedRoom());
+            assertThat(persisted.getPlannedSeat()).isEqualTo(registration.getPlannedSeat());
+        }
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testReseatStudentAsInstructorDynamicSeat() throws Exception {
         uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
         reloadExam1WithExamUsers();
@@ -576,8 +611,10 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
                 .orElseThrow();
 
         ReseatInformationDTO reseatInformation = new ReseatInformationDTO(anyExamUser.getId(), roomToDistributeTo.getRoomNumber(), null);
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/reseat-student", reseatInformation, HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThan(25);
         anyExamUser = examUserRepository.findById(anyExamUser.getId()).orElseThrow();  // refresh exam user
 
         assertThat(anyExamUser.getPlannedRoom()).isEqualTo(roomToDistributeTo.getRoomNumber());

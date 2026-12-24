@@ -111,11 +111,15 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
         examService.setExamProperties(exam1);
 
         assertThat(exercise.getTestRunParticipationsExist()).isTrue();
-        exam1.getExerciseGroups().forEach(exerciseGroup -> {
-            exerciseGroup.getExercises().forEach(exercise1 -> {
-                assertThat(exercise.getNumberOfParticipations()).isNotNull();
-            });
-        });
+        assertThat(exercise.getNumberOfParticipations()).isZero();
+
+        var graded = new StudentParticipation();
+        graded.setExercise(exercise);
+        studentParticipationRepository.save(graded);
+        exercise.setStudentParticipations(Set.of(studentParticipation, graded));
+        examService.setExamProperties(exam1);
+        assertThat(exercise.getNumberOfParticipations()).isOne();
+        assertThat(exercise.getTestRunParticipationsExist()).isTrue();
         assertThat(exam1.getNumberOfExamUsers()).isNotNull();
         assertThat(exam1.getNumberOfExamUsers()).isZero();
     }

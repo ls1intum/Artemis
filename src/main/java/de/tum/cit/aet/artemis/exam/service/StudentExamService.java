@@ -615,12 +615,8 @@ public class StudentExamService {
         // TODO: Michael Allgaier: schedule a lock operation for all involved student repositories of this student exam (practice exam) at the end of the individual working time
         // Since students can participate in the practice exam multiple times, we need to associate their exercise participations with a specific student exam
         if (!generatedParticipations.isEmpty()) {
-            var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-            freshStudentExam.getStudentParticipations().addAll(generatedParticipations);
-            this.studentExamRepository.save(freshStudentExam);
-            studentExam.setStudentParticipations(freshStudentExam.getStudentParticipations());
+            studentExam.setStudentParticipations(studentExamRepository.appendPracticeParticipations(studentExam.getId(), generatedParticipations));
         }
-        studentParticipationRepository.saveAll(generatedParticipations);
     }
 
     /**
@@ -762,9 +758,7 @@ public class StudentExamService {
                         // Also link the participations that were set up before a later exercise failed. A retry skips those already initialized
                         // exercises, so they would otherwise never be linked to the student exam and be missing during the conduction.
                         if (practiceExam && !localParticipations.isEmpty()) {
-                            var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
-                            freshStudentExam.getStudentParticipations().addAll(localParticipations);
-                            studentExamRepository.save(freshStudentExam);
+                            studentExamRepository.appendPracticeParticipations(studentExamId, localParticipations);
                         }
                         generatedParticipations.addAll(localParticipations);
                     }

@@ -115,11 +115,13 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
 
         CourseNotificationSettingSpecificationRequestDTO requestDTO = new CourseNotificationSettingSpecificationRequestDTO(notificationTypeChannels);
 
+        queryInterceptor.startQueryCount();
         var result = request.performMvcRequest(MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-specification", course.getId())
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(requestDTO)));
 
         result.andExpect(status().isOk());
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from user_course_notification_setting_specification ")).hasSizeLessThanOrEqualTo(3);
         var savedPreset = userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(user.getId(), course.getId());
 
         assertThat(savedPreset).isNotNull();
@@ -139,6 +141,27 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
         var custom = assertThatDb(() -> settingService.getSettingInfo(user.getLogin(), course.getId())).hasBeenCalledTimes(2);
         assertThat(custom.selectedPreset()).isZero();
         assertThat(custom.notificationTypeChannels().get((short) 1)).isEqualTo(channelSettings);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void updatingAllCustomSettingsKeepsUnspecifiedChannelsAndReadsTheSettingsOnce() {
+        settingService.applyPreset((short) 0, user.getId(), false, course.getId());
+        var before = settingService.getSettingInfo(user.getLogin(), course.getId()).notificationTypeChannels();
+        assertThat(before).hasSizeGreaterThan(3);
+        Map<Short, Map<NotificationChannelOption, Boolean>> changes = new HashMap<>();
+        before.forEach((type, channels) -> changes.put(type, Map.of(NotificationChannelOption.EMAIL, !channels.get(NotificationChannelOption.EMAIL))));
+
+        queryInterceptor.startQueryCount();
+        settingService.applySpecification(changes, user.getId(), false, course.getId());
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from user_course_notification_setting_specification ")).hasSize(1);
+        var after = settingService.getSettingInfo(user.getLogin(), course.getId()).notificationTypeChannels();
+        assertThat(after).containsOnlyKeys(before.keySet());
+        before.forEach((type, channels) -> {
+            assertThat(after.get(type)).containsEntry(NotificationChannelOption.EMAIL, !channels.get(NotificationChannelOption.EMAIL))
+                    .containsEntry(NotificationChannelOption.PUSH, channels.get(NotificationChannelOption.PUSH))
+                    .containsEntry(NotificationChannelOption.WEBAPP, channels.get(NotificationChannelOption.WEBAPP));
+        });
     }
 
     @Test
@@ -167,8 +190,12 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
 
         Short presetId = 2;
 
+        queryInterceptor.startQueryCount();
         request.performMvcRequest(MockMvcRequestBuilders.put("/api/notification/courses/{courseId}/setting-preset", course.getId()).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(presetId))).andExpect(status().isOk());
+
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && sql.contains(" from user_course_notification_setting_specification "))
+                .isEmpty();
 
         // Distributed @CacheEvict propagation can lag behind the database write inside a single
         // request. Clear the affected caches before re-reading to make the assertion deterministic.

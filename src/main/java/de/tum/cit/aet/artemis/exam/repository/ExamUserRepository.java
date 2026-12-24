@@ -3,7 +3,9 @@ package de.tum.cit.aet.artemis.exam.repository;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -25,6 +27,7 @@ import org.springframework.util.StringUtils;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -33,6 +36,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -144,8 +148,48 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             """)
     long countByExamId(@Param("examId") long examId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "exam", "exam.examUsers" })
-    Optional<ExamUser> findWithExamWithExamUsersById(long examUserId);
+    boolean existsByIdAndExamId(long id, long examId);
+
+    // Seat assignment only needs the registration rows. Do not initialize a user or an exam for each seat.
+    @EntityGraph(attributePaths = { "plannedRoom", "plannedSeat" })
+    Set<ExamUser> findForSeatAssignmentByExamId(long examId);
+
+    /**
+     * Apply the rooms and seats in the selected order. Keep the registrations managed so Hibernate can batch
+     * the changed rows without merging each detached registration or saving the parent exam.
+     *
+     * @param examId      the exam being seated
+     * @param seatsByRoom the usable seats in room order
+     */
+    @Transactional // ok because the registration read and the seat changes must share a persistence context
+    default void assignPlannedSeats(long examId, SequencedMap<String, List<ExamSeatDTO>> seatsByRoom) {
+        var examUsers = findForSeatAssignmentByExamId(examId);
+        // Students may have registered since the layouts were chosen. Reject the entire plan in that case.
+        int capacity = seatsByRoom.values().stream().mapToInt(List::size).sum();
+        if (examUsers.size() > capacity) {
+            throw new BadRequestAlertException("Not enough seats available in the selected rooms", "examRoomDistributionService", "notEnoughExamSeats",
+                    Map.of("numberOfUsableSeats", capacity, "numberOfExamUsers", examUsers.size()));
+        }
+        var registrations = examUsers.iterator();
+        for (var room : seatsByRoom.entrySet()) {
+            for (var seat : room.getValue()) {
+                if (!registrations.hasNext()) {
+                    return;
+                }
+                var registration = registrations.next();
+                registration.setPlannedRoom(room.getKey());
+                registration.setPlannedSeat(seat.name());
+            }
+        }
+    }
+
+    // Only the occupied-seat error needs a login.
+    @Query("""
+            SELECT eu.user.login
+            FROM ExamUser eu
+            WHERE eu.id = :examUserId
+            """)
+    String findStudentLoginByExamUserId(long examUserId);
 
     /**
      * Finds the course of the exam an exam user is registered for, without loading the exam user or the exam.

@@ -2095,7 +2095,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // 2. with exercise groups -> ExamWithExerciseGroupsDTO
         var params = new LinkedMultiValueMap<String, String>();
         params.add("withExerciseGroups", "true");
+        queryInterceptor.startQueryCount();
         var exam2 = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.OK, ExamWithExerciseGroupsDTO.class, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("test_run") && sql.contains("group by")).hasSize(1);
         assertThat(exam2.exerciseGroups()).hasSize(exam.getExerciseGroups().size());
 
         // Per-group exercise membership: each group must carry exactly its source exercises (by id) with matching types,

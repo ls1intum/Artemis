@@ -800,12 +800,9 @@ public class ProgrammingExerciseParticipationResource {
     private void hasAccessToParticipationElseThrow(ProgrammingExerciseStudentParticipation participation) {
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
         ZonedDateTime exerciseStartDate = participation.getExercise().getParticipationStartDate();
-        if (exerciseStartDate != null) {
-            boolean isStudent = authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null);
-            boolean exerciseNotStarted = exerciseStartDate.isAfter(ZonedDateTime.now());
-            if (isStudent && exerciseNotStarted) {
-                throw new AccessForbiddenException("Participation not yet started");
-            }
+        if (exerciseStartDate != null && exerciseStartDate.isAfter(ZonedDateTime.now())
+                && authCheckService.isOnlyStudentInCourse(participation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow(), null)) {
+            throw new AccessForbiddenException("Participation not yet started");
         }
     }
 

@@ -40,7 +40,6 @@ import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -946,6 +945,41 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<StudentParticipation> findByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
 
+    @Query("""
+            SELECT p.id
+            FROM StudentParticipation p
+            WHERE p.exercise.id = :exerciseId AND p.student.id = :studentId
+            """)
+    List<Long> findPracticeExamAttemptIds(long exerciseId, long studentId);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE StudentParticipation p
+            SET p.initializationState = FINISHED
+            WHERE p.id IN :previousIds AND (p.initializationState IS NULL OR p.initializationState <> FINISHED)
+            """)
+    void finishPreviousAttempts(List<Long> previousIds);
+
+    /**
+     * Number the new practice attempt from all previous participations, including test runs. Finish only the
+     * registrations seen before the insert, so a concurrent start cannot be finished by this update.
+     *
+     * @param participation new participation, with the test run flag already set
+     * @param studentId     the learner starting this attempt
+     * @return the newly inserted participation
+     */
+    @Transactional // ok because the insert and the transition of the previous attempts must succeed together
+    default StudentParticipation insertPracticeExamAttempt(StudentParticipation participation, long studentId) {
+        var previousIds = findPracticeExamAttemptIds(participation.getExercise().getId(), studentId);
+        participation.setAttempt(previousIds.size());
+        var inserted = saveAndFlush(participation);
+        if (!previousIds.isEmpty()) {
+            finishPreviousAttempts(previousIds);
+        }
+        return inserted;
+    }
+
     /**
      * Whether the student already has a participation in one of the given states for an exercise, on the given side of
      * the test run divide.
@@ -1831,19 +1865,22 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Long countParticipationsByExerciseIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("testRun") boolean testRun);
 
-    /**
-     * Adds the transient property numberOfParticipations for each exercise to
-     * let instructors know which exercise has how many participations
-     *
-     * @param exerciseGroup exercise group for which to add transient property
-     */
-    default void addNumberOfExamExerciseParticipations(ExerciseGroup exerciseGroup) {
-        exerciseGroup.getExercises().forEach(exercise -> {
-            Long numberOfParticipations = countParticipationsByExerciseIdAndTestRun(exercise.getId(), false);
-            // avoid setting to null in case not participations exist
-            exercise.setNumberOfParticipations((numberOfParticipations != null) ? numberOfParticipations : 0);
-        });
+    record ExamParticipationCount(long exerciseId, boolean testRun, long count) {
     }
+
+    /**
+     * Keep graded participations separate from the test runs that restrict quiz editing.
+     *
+     * @param exerciseIds the exercises of this exam
+     * @return counts by exercise and test-run flag for the groups with at least one participation
+     */
+    @Query("""
+            SELECT p.exercise.id, p.testRun, COUNT(p)
+            FROM StudentParticipation p
+            WHERE p.exercise.id IN :exerciseIds AND p.testRun IS NOT NULL
+            GROUP BY p.exercise.id, p.testRun
+            """)
+    List<ExamParticipationCount> countExamParticipations(Set<Long> exerciseIds);
 
     /**
      * Gets all the participations of the user in the given exercises

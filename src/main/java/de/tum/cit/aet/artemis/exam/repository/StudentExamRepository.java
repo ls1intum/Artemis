@@ -87,6 +87,25 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @EntityGraph(type = LOAD, attributePaths = { "exercises", "exercises.exerciseGroup", "exercises.exerciseGroup.exam", "studentParticipations" })
     Optional<StudentExam> findWithExercisesAndStudentParticipationsById(Long studentExamId);
 
+    @EntityGraph(attributePaths = "studentParticipations")
+    Optional<StudentExam> findWithStudentParticipationsById(long studentExamId);
+
+    /**
+     * Append the already persisted attempts in exercise order. Managing the owning collection is enough to
+     * write the join rows without merging the detached exam, exercises and participations.
+     *
+     * @param studentExamId the practice exam attempt
+     * @param generated     newly initialized participations
+     * @return all participations linked to this attempt
+     */
+    @Transactional // ok because the ordered association must be updated on the managed student exam
+    default List<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+        var studentExam = getValueElseThrow(findWithStudentParticipationsById(studentExamId), studentExamId);
+        var linked = studentExam.getStudentParticipations();
+        linked.addAll(generated);
+        return new ArrayList<>(linked);
+    }
+
     @Query("""
             SELECT se
             FROM StudentExam se

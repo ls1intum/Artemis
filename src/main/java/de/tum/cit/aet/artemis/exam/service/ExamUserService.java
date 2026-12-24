@@ -42,7 +42,6 @@ import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
@@ -214,11 +213,11 @@ public class ExamUserService {
      */
     private void setRoomAndSeatTransientForExamUsers(Set<ExamUser> examUsers, Function<ExamUser, String> roomGetter, Function<ExamUser, String> seatGetter,
             TriConsumer<ExamUser, ExamRoom, ExamSeatDTO> transientRoomAndSeatSetter) {
-        List<Exam> usedExams = examUsers.stream().map(ExamUser::getExam).distinct().toList();
+        List<Long> usedExams = examUsers.stream().map(user -> user.getExam().getId()).distinct().toList();
         if (usedExams.size() != 1) {
             throw new BadRequestAlertException("All exam users must belong to the same exam", ENTITY_NAME, "examUserService.multipleExams", Map.of("foundExams", usedExams.size()));
         }
-        long examId = usedExams.getFirst().getId();
+        long examId = usedExams.getFirst();
         Set<ExamRoom> examRoomsUsedInExam = examRoomRepository.findAllByExamId(examId);
 
         if (examRoomsUsedInExam.isEmpty()) {
@@ -270,8 +269,9 @@ public class ExamUserService {
     }
 
     public void checkExamUserExistsAndBelongsToExamElseThrow(long examUserId, long examId) {
-        examUserRepository.findWithExamById(examUserId).filter(examUser -> examUser.getExam().getId() == examId)
-                .orElseThrow(() -> new EntityNotFoundException("Exam user with id: " + examUserId + " does not exist in exam with id: " + examId));
+        if (!examUserRepository.existsByIdAndExamId(examUserId, examId)) {
+            throw new EntityNotFoundException("Exam user with id: " + examUserId + " does not exist in exam with id: " + examId);
+        }
     }
 
     /**

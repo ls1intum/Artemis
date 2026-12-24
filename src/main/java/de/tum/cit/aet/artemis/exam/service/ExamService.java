@@ -1449,16 +1449,19 @@ public class ExamService {
      * @param exam - the exam for which we set the properties
      */
     public void setExamProperties(Exam exam) {
-        exam.getExerciseGroups().forEach(exerciseGroup -> {
-            exerciseGroup.getExercises().forEach(exercise -> {
-                // Set transient property for quiz exam exercise if test runs exist
-                if (exercise instanceof QuizExercise) {
-                    studentParticipationRepository.checkTestRunsExist(exercise);
+        var exercises = exam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).collect(Collectors.toMap(Exercise::getId, Function.identity()));
+        exercises.values().forEach(exercise -> exercise.setNumberOfParticipations(0L));
+        if (!exercises.isEmpty()) {
+            for (var row : studentParticipationRepository.countExamParticipations(exercises.keySet())) {
+                var exercise = exercises.get(row.exerciseId());
+                if (!row.testRun()) {
+                    exercise.setNumberOfParticipations(row.count());
                 }
-            });
-            // set transient number of participations for each exercise
-            studentParticipationRepository.addNumberOfExamExerciseParticipations(exerciseGroup);
-        });
+                else if (exercise instanceof QuizExercise) {
+                    exercise.setTestRunParticipationsExist(true);
+                }
+            }
+        }
         // set transient number of registered users
         examRepository.setNumberOfExamUsersForExams(List.of(exam));
     }

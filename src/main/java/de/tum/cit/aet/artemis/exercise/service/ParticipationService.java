@@ -205,21 +205,12 @@ public class ParticipationService {
         // participation can already carry an initial submission, so it must not be treated as freshly created below.
         boolean participationCreatedConcurrently = false;
 
-        // In case of a practice exam we don't try to find an existing participation, because students can participate multiple times
-        // Instead, all previous participations are marked as finished and a new one is created
+        // Each practice exam start owns a new attempt. Its submissions start empty and initializeSubmission
+        // attaches the first one to this instance. Programming setup may replace the instance during provisioning.
         if (exercise.isPracticeExamExercise()) {
-            List<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), participant.getId());
-            participations.forEach(studentParticipation -> studentParticipation.setInitializationState(InitializationState.FINISHED));
-            // An instructor test run of a practice exam takes this branch as well, and its participations have to be stored as test run ones from the first insert.
             participation = createNewParticipation(exercise, participant, testRun);
-            // A practice exam counts its attempts itself, which already keeps every one of them insertable next to the others.
-            participation.setAttempt(participations.size());
-            participations.add(participation);
-            // NOTE: saveAll rather than a bulk modifying UPDATE plus a save: the new participation has to be persisted in
-            // the same call, and callers read lazy associations off the instance this method returns.
-            studentParticipationRepository.saveAll(participations);
+            loadedWithSubmissions = !(exercise instanceof ProgrammingExercise);
         }
-
         // All other cases, i.e. normal exercises, and regular exam exercises
         else {
             optionalStudentParticipation = findOneByExerciseAndParticipantAndTestRun(exercise, participant, testRun);
@@ -286,10 +277,8 @@ public class ParticipationService {
         // field written above (repository uri, branch, build plan id) was persisted by the step that set it. Writing
         // those two columns directly avoids the read that saving a detached entity performs before its write.
         //
-        // Restricted to a participation that was loaded by findOneByExerciseAndParticipantAndTestRun, which fetches the
-        // submissions. Callers read those off the instance this method returns
-        // (StudentExamService#setUpPracticeExamExerciseParticipationsAndSubmissions does), and only that instance is safe to
-        // hand back without going through a merge. A newly created participation still needs a real insert.
+        // Only return a participation with initialized submissions. This includes a freshly persisted
+        // non-programming practice attempt with its initial submission attached above.
         if (loadedWithSubmissions && participation.getId() != null) {
             studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
             return participation;
@@ -371,13 +360,13 @@ public class ParticipationService {
     }
 
     /**
-     * Helper Method to create a new Participation for the
+     * Creates a participation and provisions its student Git token for programming exercises.
      *
      * @param exercise    the exercise for which a participation should be created
      * @param participant the participant for the participation
      * @param testRun     whether the participation belongs to a test run. It is stored with the first insert, so that a setup which fails
      *                        halfway leaves a row that the lookup of the same side finds again on retry
-     * @return a StudentParticipation for the exercise and participant with an optional specified initializationDate
+     * @return the inserted participation
      */
     private StudentParticipation createNewParticipation(Exercise exercise, Participant participant, boolean testRun) {
         StudentParticipation participation;
@@ -392,9 +381,13 @@ public class ParticipationService {
         participation.setExercise(exercise);
         participation.setParticipant(participant);
         participation.setTestRun(testRun);
-        participation.setAttempt(firstFreeAttempt(exercise, participant, testRun));
-
-        participation = studentParticipationRepository.saveAndFlush(participation);
+        if (exercise.isPracticeExamExercise()) {
+            participation = studentParticipationRepository.insertPracticeExamAttempt(participation, participant.getId());
+        }
+        else {
+            participation.setAttempt(firstFreeAttempt(exercise, participant, testRun));
+            participation = studentParticipationRepository.saveAndFlush(participation);
+        }
 
         if (exercise instanceof ProgrammingExercise && participant instanceof User user) {
             studentGitTokenService.createStudentGitToken(user, participation);
