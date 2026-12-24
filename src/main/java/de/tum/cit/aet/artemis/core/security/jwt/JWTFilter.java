@@ -181,11 +181,13 @@ public class JWTFilter extends GenericFilterBean {
                 // The ceiling has been reached, so there is no window left to hand out.
                 return;
             }
-            String sessionId = getOrStartSession(claims, jwtToken, authentication.getName(), sessionCeilingInSeconds);
+            Instant newTokenExpiration = Instant.ofEpochMilli(newTokenExpirationTimeInMs);
+            String sessionId = getOrStartSession(claims, jwtToken, authentication.getName(), newTokenExpiration);
             if (sessionId == null) {
                 rememberRefusedRenewal(jwtToken, expirationDate.getTime());
                 return;
             }
+            userSessionService.extendSession(sessionId, newTokenExpiration);
             // Determine the lifetime of the rotated token
             long rotatedTokenDurationInMs = newTokenExpirationTimeInMs - nowInMs;
             // Create the rotated token with updated expiration and same issued time/tools
@@ -205,13 +207,12 @@ public class JWTFilter extends GenericFilterBean {
      * Reuse the token's session or the one shared by renewals of the same pre-upgrade cookie.
      */
     @Nullable
-    private String getOrStartSession(Claims claims, String jwtToken, String login, long sessionCeilingInSeconds) {
+    private String getOrStartSession(Claims claims, String jwtToken, String login, Instant newTokenExpiration) {
         String sessionId = this.tokenProvider.getSessionId(claims);
         if (sessionId != null) {
             return sessionId;
         }
-        Instant startedAt = claims.getIssuedAt().toInstant();
-        return userSessionService.sessionForLegacyToken(digestOf(jwtToken), login, startedAt, startedAt.plusSeconds(sessionCeilingInSeconds));
+        return userSessionService.sessionForLegacyToken(digestOf(jwtToken), login, claims.getIssuedAt().toInstant(), newTokenExpiration);
     }
 
     /**

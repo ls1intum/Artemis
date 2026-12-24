@@ -36,7 +36,7 @@ public class UserSessionService {
      *
      * @param login     the login of the user
      * @param startedAt when the user logged in
-     * @param expiresAt the latest moment a token of this session can be valid, including all rotations
+     * @param expiresAt when the token of this login expires
      * @return the id of the session, which its tokens have to carry
      */
     public String startSession(String login, Instant startedAt, Instant expiresAt) {
@@ -49,13 +49,23 @@ public class UserSessionService {
      * @param digest    digest of the signed token, never the token itself
      * @param login     the authenticated user
      * @param startedAt original login time
-     * @param expiresAt absolute session expiry
+     * @param expiresAt when the renewed token expires
      * @return the shared session ID, or {@code null} if an earlier renewal was already logged out or expired
      */
     @Nullable
     public String sessionForLegacyToken(String digest, String login, Instant startedAt, Instant expiresAt) {
         userSessionRepository.insertLegacySessionIfAbsent(digest, userId(login), startedAt, expiresAt);
         return isActive(digest) ? digest : null;
+    }
+
+    /**
+     * Keeps a session active until its renewed token expires.
+     *
+     * @param sessionId the session
+     * @param expiresAt when the renewed token expires
+     */
+    public void extendSession(String sessionId, Instant expiresAt) {
+        userSessionRepository.extendById(sessionId, expiresAt);
     }
 
     private long userId(String login) {

@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.Cookie;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -111,6 +112,37 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOf(expired.getId()), true)).andExpect(status().isUnauthorized());
     }
 
+    /** A browser that is not used any more is signed out when its token expires, so its session must not stay active longer than that. */
+    @Test
+    @WithAnonymousUser
+    void aLoginStartsASessionThatExpiresWithItsToken() throws Exception {
+        assertThatSessionExpiresWith(login());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithAnonymousUser
+    void aRenewalKeepsTheSessionUntilTheNewTokenExpires(boolean issuedBeforeSessionsWereStored) throws Exception {
+        Instant now = Instant.now();
+        Instant expiresSoon = now.plusSeconds(120);
+        String sessionId = issuedBeforeSessionsWereStored ? null : userSessionService.startSession(LOGIN, now, expiresSoon);
+
+        String renewed = renew(rememberMeToken(expiresSoon, sessionId));
+
+        assertThat(tokenProvider.getExpirationDate(renewed)).isAfter(Date.from(expiresSoon));
+        assertThatSessionExpiresWith(renewed);
+        // several requests can renew the same token, and the one that ends last does not have to be the latest
+        userSessionService.extendSession(tokenProvider.getSessionId(renewed), expiresSoon);
+        assertThatSessionExpiresWith(renewed);
+    }
+
+    private void assertThatSessionExpiresWith(String token) {
+        String sessionId = tokenProvider.getSessionId(token);
+        Instant tokenExpiration = tokenProvider.getExpirationDate(token).toInstant();
+        assertThat(userSessionRepository.existsByIdAndEndedAtIsNullAndExpiresAtAfter(sessionId, tokenExpiration.minusSeconds(10))).isTrue();
+        assertThat(userSessionRepository.existsByIdAndEndedAtIsNullAndExpiresAtAfter(sessionId, tokenExpiration.plusSeconds(10))).isFalse();
+    }
+
     @Test
     @WithAnonymousUser
     void aTokenIssuedBeforeSessionsWereStoredStillWorks() throws Exception {
@@ -122,8 +154,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     @Test
     @WithAnonymousUser
     void repeatedRenewalsOfTheSameLegacyCookieShareTheLogout() throws Exception {
-        var authentication = new UsernamePasswordAuthenticationToken(LOGIN, "token", List.of(new SimpleGrantedAuthority("ROLE_USER")));
-        String legacy = tokenProvider.createToken(authentication, new Date(), Date.from(Instant.now().plusSeconds(120)), null, false, null, false, true, null);
+        String legacy = rememberMeToken(Instant.now().plusSeconds(120), null);
         String first = renew(legacy);
         String second = renew(legacy);
         assertThat(tokenProvider.getSessionId(first)).isNotNull().isEqualTo(tokenProvider.getSessionId(second));
@@ -155,8 +186,8 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         assertThat(userSessionService.isActive(digest)).isFalse();
     }
 
-    private String renew(String legacy) throws Exception {
-        return mvc.perform(authenticated(get(PROTECTED_ENDPOINT), legacy, false)).andExpect(status().isOk()).andExpect(cookie().exists(Constants.JWT_COOKIE_NAME)).andReturn()
+    private String renew(String token) throws Exception {
+        return mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, false)).andExpect(status().isOk()).andExpect(cookie().exists(Constants.JWT_COOKIE_NAME)).andReturn()
                 .getResponse().getCookie(Constants.JWT_COOKIE_NAME).getValue();
     }
 
@@ -211,6 +242,12 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     private String tokenOf(String sessionId) {
         var authentication = new UsernamePasswordAuthenticationToken(LOGIN, "token", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         return tokenProvider.createToken(authentication, Duration.ofHours(1).toMillis(), null, false, sessionId);
+    }
+
+    /** A token of a login with "remember me". The next request renews it if it expires soon. */
+    private String rememberMeToken(Instant expiresAt, @Nullable String sessionId) {
+        var authentication = new UsernamePasswordAuthenticationToken(LOGIN, "token", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        return tokenProvider.createToken(authentication, new Date(), Date.from(expiresAt), null, false, null, false, true, sessionId);
     }
 
     private static MockHttpServletRequestBuilder authenticated(MockHttpServletRequestBuilder builder, String token, boolean asBearer) {

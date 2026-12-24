@@ -54,15 +54,11 @@ public class JWTCookieService {
      */
     private final long maxSessionLifetimeInSeconds;
 
-    private final long tokenValidityInSecondsForPasskey;
-
     public JWTCookieService(TokenProvider tokenProvider, UserSessionService userSessionService, Environment environment, ArtemisProperties artemisProperties,
-            @Value("${artemis.user-management.max-session-lifetime-in-seconds:2592000}") long maxSessionLifetimeInSeconds,
-            @Value("${artemis.user-management.passkey.token-validity-in-seconds-for-passkey:15552000}") long tokenValidityInSecondsForPasskey) {
+            @Value("${artemis.user-management.max-session-lifetime-in-seconds:2592000}") long maxSessionLifetimeInSeconds) {
         this.tokenProvider = tokenProvider;
         this.userSessionService = userSessionService;
         this.maxSessionLifetimeInSeconds = maxSessionLifetimeInSeconds;
-        this.tokenValidityInSecondsForPasskey = tokenValidityInSecondsForPasskey;
 
         Collection<String> activeProfiles = Arrays.asList(environment.getActiveProfiles());
         Boolean configuredSecureCookie = artemisProperties.getSecurity().getAuthentication().getJwt().getCookieSecure();
@@ -101,23 +97,9 @@ public class JWTCookieService {
         long duration = Math.min(tokenProvider.getTokenValidity(rememberMe), Math.multiplyExact(maxSessionLifetimeInSeconds, 1000));
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         Instant now = Instant.now();
-        String sessionId = userSessionService.startSession(authentication.getName(), now, now.plus(maxSessionDuration(authentication, rememberMe, duration)));
+        String sessionId = userSessionService.startSession(authentication.getName(), now, now.plusMillis(duration));
         String jwt = tokenProvider.createToken(authentication, duration, tool, rememberMe, sessionId);
         return buildJWTCookie(jwt, Duration.of(duration, ChronoUnit.MILLIS));
-    }
-
-    /**
-     * How long a session can last at most: up to the ceiling that {@link JWTFilter} applies to a session it extends, otherwise as long as the first token.
-     */
-    private Duration maxSessionDuration(Authentication authentication, boolean rememberMe, long tokenDurationInMilliseconds) {
-        long ceilingInSeconds = 0;
-        if (AuthenticationMethod.fromAuthentication(authentication) == AuthenticationMethod.PASSKEY) {
-            ceilingInSeconds = tokenValidityInSecondsForPasskey;
-        }
-        else if (rememberMe) {
-            ceilingInSeconds = maxSessionLifetimeInSeconds;
-        }
-        return Duration.ofMillis(Math.max(tokenDurationInMilliseconds, Math.multiplyExact(ceilingInSeconds, 1000)));
     }
 
     /**
