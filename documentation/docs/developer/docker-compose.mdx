@@ -72,12 +72,13 @@ For example, use `export ARTEMIS_SANDBOX_HTTP_PORT=18080` for the web server or
 ```bash
 artemis_sandbox up -d --wait --no-build --pull missing
 artemis_sandbox ps
-artemis_sandbox port artemis-app 8080
-curl -fsS http://127.0.0.1:8080/management/health/readiness
+artemis_address=$(artemis_sandbox port artemis-app 8080)
+printf 'Open http://%s\n' "$artemis_address"
+curl -fsS "http://${artemis_address:?Check the sandbox port}/management/health/readiness"
 ```
 
 The first start initializes the database. Expect healthy services and `{"status":"UP"}`.
-Open [Artemis](http://127.0.0.1:8080) using the host port reported above.
+Open the URL printed above.
 On a fresh development database the administrator login and password are both `artemis_admin`.
 Check [local user management](/developer/local-user-management) if you need another role.
 

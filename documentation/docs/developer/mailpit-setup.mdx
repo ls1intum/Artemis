@@ -82,15 +82,23 @@ Check the SMTP destination on the **running local server** before requesting a p
 
 - **Host JVM** — check the active profiles, environment and launch arguments for overrides of
   `spring.mail.host` and `spring.mail.port`. With the settings above, expect `127.0.0.1:1025`.
+  Set `artemis_address=127.0.0.1:8080` in your shell, using the HTTP port of that JVM.
 - **Compose** — check the running container's settings below. Expect `mailpit` and `1025`.
   Check for overrides in the startup arguments or an external configuration file.
 
 ```bash
 docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(artemis_mail ps -q artemis-app)" \
     | grep -E '^SPRING_MAIL_(HOST|PORT)='
+artemis_address=$(artemis_mail port artemis-app 8080)
 ```
 
-1. Open [management info](http://127.0.0.1:8080/management/info) on that server. Adjust the HTTP port if needed.
+For either setup, use the same address for both requests. Run the following in the same shell.
+
+```bash
+printf 'Open http://%s/management/info\n' "${artemis_address:?Check the local HTTP address}"
+```
+
+1. Open the printed URL and verify that it points to your local instance.
    `mailConfigured: true` confirms that a sender is configured. It tells you nothing about the destination or SMTP connectivity.
 2. Proceed only if you confirmed that this server sends to your local Mailpit. On a fresh disposable sandbox,
    the command below requests a password reset for the development administrator.
@@ -99,7 +107,7 @@ docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(artemis_m
 ```bash
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' \
     -H 'Content-Type: text/plain' --data 'artemis_admin' \
-    http://127.0.0.1:8080/api/core/public/account/reset-password/init
+    "http://${artemis_address:?Check the local HTTP address}/api/core/public/account/reset-password/init"
 ```
 
 When reporting the result, give the HTTP status, mail configuration flag and whether a new message arrived.

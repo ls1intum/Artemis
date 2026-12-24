@@ -101,7 +101,9 @@ verify that a read after the deadline loads fresh data.
 
 Run the full multi-node suite before merging a caching change.
 [Check the ports and Docker volumes](/developer/e2e-testing-playwright#set-up-playwright-locally)
-first. Use a disposable stack because teardown can remove the development database volume.
+first. The full runner uses the [container stack](https://github.com/ls1intum/Artemis/blob/develop/deployment/docker/playwright-E2E-tests-multi-node.yml),
+including host ports `80` and `443`. Its `--stop` command tries to delete `artemis-postgres-data`,
+`artemis-data` and `artemis-data-exports`. Use a Docker environment where all three are disposable.
 
 ```bash
 ./supporting_scripts/e2e/run-e2e-tests-local-multinode.sh

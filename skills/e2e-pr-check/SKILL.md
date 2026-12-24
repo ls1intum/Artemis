@@ -13,9 +13,11 @@ classify failures.
 - Read `git status --short --branch` and `git rev-parse HEAD`. For a PR, get its base and head with
   `gh pr view --json baseRefName,headRefOid,isDraft`. Separate local edits from the revision tested by CI.
 - Before any runner start, reuse or stop, inspect `docker context show`, `docker ps -a`,
-  `docker volume ls --filter name=artemis-postgres-data`, `lsof -nP -iTCP -sTCP:LISTEN` and the runner PID files.
+  `docker volume ls --filter name=artemis`, `lsof -nP -iTCP -sTCP:LISTEN` and the runner PID files.
   Both fast runners share the development volume. A normal single-node start runs `down -v` and can delete
   it even when the database is stopped. Both stop commands can remove it. Worktrees share the Docker daemon.
+  The full `run-e2e-tests-local-multinode.sh --stop` also targets `artemis-data` and `artemis-data-exports`.
+  Check all three volumes even if no containers remain.
   The runners can also kill listeners on 8080, 9000 and 7921 or the extra multi-node ports.
   Check 8000 for Iris and the mock model port (default 8090) for Hyperion when enabling those suites.
 - Use only a disposable E2E stack you can identify. If ownership is uncertain, leave services and volumes

@@ -32,7 +32,11 @@ npm install --global corepack
 corepack enable
 ```
 
-Run the remaining commands from the repository root. Start Docker first.
+Run the remaining commands from the repository root. Start Docker and
+[check existing containers and volumes](/developer/docker-compose#getting-started-with-docker-compose).
+The PostgreSQL command reuses `artemis-postgres-data`, even from another checkout.
+Only use a database you can migrate. For an existing server, skip the Docker command
+and [configure the connection](#postgresql-setup).
 
 ```bash
 pnpm install --frozen-lockfile
@@ -324,7 +328,7 @@ Open [http://localhost:8080](http://localhost:8080) and [sign in](#sign-in-local
 To start Artemis with a demo course, add the `demo` profile to the active profiles. Seeding only runs on a node that is also active with `core` and `scheduling`, so in a multi-node setup exactly one node seeds:
 
 ```
---spring.profiles.active=dev,localci,localvc,artemis,scheduling,buildagent,core,local,demo
+--spring.profiles.active=dev,artemis,localci,localvc,scheduling,buildagent,core,demo,local
 ```
 
 On startup, Artemis creates whatever is missing of the demo course `Introduction to Software Engineering` (short name `demo`) and leaves everything that already exists untouched. All demo users have the password `demo1234`:
@@ -438,18 +442,8 @@ The [extension service guide](/admin/extensions-setup) covers configuration and 
 
 ## Setup with Helios
 
-[Helios](https://helios.aet.cit.tum.de/) uses GitHub Actions to deploy an Artemis test server. You can use it to test a branch without running the client and server locally.
-
-This is particularly useful for:
-- Quick deployment of test environments
-- Deploying Artemis without local development setup
-- Testing pull request branches in isolated environments
-
-For detailed instructions on setting up Artemis with Helios, refer to the official [Helios User Guide](https://ls1intum.github.io/Helios/user_guide/deployments/testserver/).
-
-<Callout variant={CalloutVariant.info}>
-    If the above link is unavailable, go to the [Helios documentation homepage](https://ls1intum.github.io/Helios/) and navigate to **User Guide → Helios User Guide**.
-</Callout>
+[Deploy your pull request with Helios](/developer/test-servers#github-deployment) to test it on a shared server.
+Reserve an available environment, verify the running commit and release the server when you finish.
 
 ## Additional Setup Guides
 

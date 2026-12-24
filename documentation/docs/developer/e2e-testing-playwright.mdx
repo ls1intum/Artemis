@@ -56,6 +56,8 @@ The [workflow](#overview-two-phase-execution) decides whether it runs. The selec
 **Check the Docker context, database and port owners before starting or stopping a runner.**
 The fast runners share `artemis-postgres-data` with the [local development setup](/developer/setup#postgresql-setup).
 The single-node runner runs `docker compose down -v` before a fresh database start. Both runners can remove the volume on `--stop`.
+The [full multi-node runner](/developer/guidelines/caching#multi-node-testing) also targets `artemis-data` and
+`artemis-data-exports` on `--stop`. Inspect all three volumes, even if no containers remain.
 Stopping a development database leaves its volume in place. A separate Git worktree still shares Docker resources.
 
 Use a disposable test environment. If another checkout owns the services or you need the data, leave them alone.
@@ -66,7 +68,7 @@ You can [list tests](#functionalities-covered) without starting Artemis.
 ```bash
 docker context show
 docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-docker volume ls --filter name=artemis-postgres-data
+docker volume ls --filter name=artemis
 lsof -nP -iTCP -sTCP:LISTEN
 ```
 
