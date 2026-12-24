@@ -319,6 +319,27 @@ class RepositoryArchiveTest {
     }
 
     @Test
+    void reopenKeepsBothCopiesWhenItCannotCompareTheInterruptedArchive() throws Exception {
+        var live = temp.resolve("unreadable.git");
+        var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
+        var zip = RepositoryArchive.zipPath(live);
+        var failure = new IOException("Cannot compare the archive");
+        try (var archives = mockStatic(ArchivedGitRepository.class)) {
+            archives.when(() -> ArchivedGitRepository.open(zip)).thenThrow(failure);
+            assertThatThrownBy(() -> RepositoryArchive.reopen(live)).isSameAs(failure);
+        }
+        assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+        assertThat(unverified).isDirectory();
+        assertThat(live).doesNotExist();
+
+        RepositoryArchive.reopen(live);
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
+        }
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+    }
+
+    @Test
     void recoverRemovesTheDirectoryWhenTheZipHoldsTheSame() throws Exception {
         var live = temp.resolve("stopped.git");
         var unverified = interruptArchivingAfterTheRename(live, null);

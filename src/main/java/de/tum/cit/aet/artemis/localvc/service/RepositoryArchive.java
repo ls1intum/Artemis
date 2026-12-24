@@ -455,9 +455,8 @@ public final class RepositoryArchive {
      * <p>
      * The directory is renamed first. Deleting it file by file can stop half way, and a partial directory next to the complete ZIP would be mistaken for the repository.
      * After the rename nothing can write to the directory anymore: a push that is still running fails, because its files are gone. A push that finished between the
-     * comparison and the rename moved a ref, so the renamed directory is compared to the ZIP again. If they differ or cannot be compared, the directory is put back and
-     * the ZIP is dropped, and the repository is archived with that push another night. Otherwise the repository is archived, and what the delete leaves behind is a
-     * staging directory that the nightly job removes.
+     * comparison and the rename moved a ref, so the renamed directory is compared to the ZIP again. If the refs differ, the directory is put back and the ZIP is dropped.
+     * If comparison fails, both copies stay in place for recovery. Only a verified match allows the directory to be removed.
      * <p>
      * Until it is compared, the renamed directory can hold the only copy of a push. It therefore has a name of its own, and {@link #recover(Path)} finishes the comparison
      * if the server stops in between. Only a directory that was compared gets the name of a staging directory, which is deleted without a look at its content.
@@ -508,14 +507,15 @@ public final class RepositoryArchive {
     }
 
     static boolean finishArchiving(Path unverified, Path live, Path zip) throws IOException {
-        IOException failure = null;
         boolean matches = false;
         try {
-            matches = Files.exists(zip) && matchesRepository(unverified, zip);
+            matches = !Files.notExists(zip) && matchesRepository(unverified, zip);
         }
         catch (IOException e) {
-            // A directory that cannot be compared is put back like one that differs, it is the repository as it was before the archiving
-            failure = e;
+            // Either copy may be the only readable one. Keep both for a retry unless a concurrent reopen retired the ZIP.
+            if (!Files.notExists(zip)) {
+                throw e;
+            }
         }
         if (matches) {
             // Renamed once more before it is deleted: a directory that is deleted only in part must not be taken for one that still has to be compared. The new name is the
@@ -534,9 +534,6 @@ public final class RepositoryArchive {
             throw new IOException("Cannot put " + live + " back, the repository is in " + unverified);
         }
         retireArchive(live, zip);
-        if (failure != null) {
-            throw failure;
-        }
         return false;
     }
 
