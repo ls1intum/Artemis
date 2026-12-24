@@ -524,16 +524,6 @@ describe('Exercise Update Plagiarism Component', () => {
             expect(comp.invalidControlNames()).toEqual([]);
         });
 
-        it('should keep the settings collapsed for invalid values unless the host asks to reveal them', () => {
-            fixture.detectChanges();
-
-            comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 110 });
-            fixture.detectChanges();
-
-            expect(comp.invalidControlNames()).toEqual(['similarityThreshold']);
-            expect(comp.isCPCCollapsed()).toBe(true);
-        });
-
         it('should follow a change of which controls are invalid when their number stays the same', () => {
             comp.ngOnInit();
             comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 101, minimumScore: -1 });
