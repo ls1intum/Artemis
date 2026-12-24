@@ -3979,8 +3979,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             exercise.maxStaticCodeAnalysisPenalty = -1;
             exercise.submissionPolicy = { type: SubmissionPolicyType.SUBMISSION_PENALTY, submissionLimit: 0, exceedingPenalty: 0 } as SubmissionPenaltyPolicy;
             comp.timelineStatus.set({ valid: false, empty: false, invalidItems: [invalidDueDate] });
-            comp.exercisePlagiarismComponent()!.form.controls.continuousPlagiarismControlEnabled.setValue(true);
-            comp.exercisePlagiarismComponent()!.form.controls.similarityThreshold.setValue(-1);
+            // Team exercises have no plagiarism inputs. Only set an invalid threshold when those controls are rendered.
+            const plagiarism = comp.exercisePlagiarismComponent()!;
+            if (!plagiarism.teamMode()) {
+                plagiarism.form.controls.continuousPlagiarismControlEnabled.setValue(true);
+                plagiarism.form.controls.similarityThreshold.setValue(-1);
+            }
         };
 
         it('lists the problems in the order of the page, each with its section, setting and field', async () => {
@@ -4589,6 +4593,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.allowComplaintsForAutomaticAssessments).toBe(false);
             expect(complaints().disabled).toBe(true);
             expect(fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"]')).not.toBeNull();
+        });
+
+        it('turns off continuous checks when switching a programming exercise to team mode in place', async () => {
+            await setUp('new', validExercise());
+            const plagiarism = comp.exercisePlagiarismComponent()!;
+            plagiarism.form.controls.continuousPlagiarismControlEnabled.setValue(true);
+            plagiarism.form.controls.similarityThreshold.setValue(-1);
+            await update();
+            expect(plagiarism.invalidControlNames()).toContain('similarityThreshold');
+
+            comp.programmingExercise.mode = ExerciseMode.TEAM;
+            await update();
+
+            expect(comp.programmingExercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled).toBe(false);
+            expect(plagiarism.invalidControlNames()).toEqual([]);
+            expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-control-team-hint"]')).toBeTruthy();
         });
 
         it('opens the fold of the plagiarism control for a jump to its invalid setting', async () => {

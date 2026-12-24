@@ -31,6 +31,7 @@ import tools.jackson.core.JacksonException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -402,7 +403,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * @param updatedProgrammingExercise     the changed programming exercise with its new values
      * @param updatedBuildConfig             the build configuration the update carries, which is stored as a row of its own
      * @param notificationText               optional text about the changes for a notification
-     * @param originalCompetencyIds          the IDs of competencies originally linked to the exercise before the update
+     * @param originalProgress               mastery inputs before the update
      * @param originalBuildPlanConfiguration the build plan configuration before the update (for change detection)
      * @param originalReleaseDate            the release date before the update (for notification change detection)
      * @param originalAssessmentDueDate      the assessment due date before the update (for notification change detection)
@@ -411,8 +412,9 @@ public class ProgrammingExerciseCreationUpdateService {
      * @return the updated programming exercise from the database
      */
     public ProgrammingExercise updateProgrammingExercise(ProgrammingExercise updatedProgrammingExercise, ProgrammingExerciseBuildConfig updatedBuildConfig,
-            @Nullable String notificationText, Set<Long> originalCompetencyIds, @Nullable String originalBuildPlanConfiguration, @Nullable ZonedDateTime originalReleaseDate,
-            @Nullable ZonedDateTime originalAssessmentDueDate, @Nullable Duration buildAndTestOffset, @Nullable String originalProblemStatement) {
+            @Nullable String notificationText, ExerciseProgressSnapshotDTO originalProgress, @Nullable String originalBuildPlanConfiguration,
+            @Nullable ZonedDateTime originalReleaseDate, @Nullable ZonedDateTime originalAssessmentDueDate, @Nullable Duration buildAndTestOffset,
+            @Nullable String originalProblemStatement) {
         validateProblemStatementLength(updatedProgrammingExercise.getProblemStatement());
         setURLsForAuxiliaryRepositoriesOfExercise(updatedProgrammingExercise);
         connectAuxiliaryRepositoriesToExercise(updatedProgrammingExercise);
@@ -447,7 +449,7 @@ public class ProgrammingExerciseCreationUpdateService {
         // Use scalar-based overload since the "before" entity is the same L1-cached object
         exerciseService.notifyAboutExerciseChanges(originalReleaseDate, originalAssessmentDueDate, originalProblemStatement, updatedProgrammingExercise, notificationText);
 
-        programmingExerciseAtlasIrisService.updateCompetencyProgressOnExerciseUpdate(originalCompetencyIds, savedProgrammingExercise);
+        programmingExerciseAtlasIrisService.updateCompetencyProgressOnExerciseUpdate(originalProgress, savedProgrammingExercise);
 
         return savedProgrammingExercise;
     }
