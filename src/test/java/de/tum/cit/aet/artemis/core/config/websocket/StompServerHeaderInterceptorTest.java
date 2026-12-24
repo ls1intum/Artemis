@@ -29,9 +29,11 @@ import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketTopicRegistry;
+import de.tum.cit.aet.artemis.core.service.WebsocketConnectionService;
 
 class StompServerHeaderInterceptorTest {
 
@@ -128,7 +130,8 @@ class StompServerHeaderInterceptorTest {
     void isRegisteredOnTheClientOutboundChannel() {
         // the relay hands the CONNECTED frame of the broker to this channel, so the interceptor has to be part of its configuration
         var config = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), mock(TokenProvider.class),
-                new StaticListableBeanFactory().getBeanProvider(WebsocketTopicRegistry.class), "http://localhost", new ArtemisProperties());
+                new StaticListableBeanFactory().getBeanProvider(WebsocketTopicRegistry.class), new StaticListableBeanFactory().getBeanProvider(UserSessionService.class),
+                new StaticListableBeanFactory().getBeanProvider(WebsocketConnectionService.class), "http://localhost", new ArtemisProperties());
 
         List<Class<?>> interceptorTypes = config.clientOutboundChannel(Runnable::run).getInterceptors().stream().<Class<?>>map(ChannelInterceptor::getClass).toList();
 

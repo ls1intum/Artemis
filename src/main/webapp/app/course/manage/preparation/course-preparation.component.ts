@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, computed, effect, inject, input, linkedSignal, output } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -29,7 +29,8 @@ import { PdfDropZoneComponent } from 'app/lecture/manage/pdf-drop-zone/pdf-drop-
 import { PreparationPdfSelection } from 'app/lecture/manage/pdf-upload-target-dialog/preparation-pdf-selection';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
-import { AddExercisePopoverComponent } from '../quick-actions/add-exercise-popover/add-exercise-popover.component';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { ExerciseAddModalComponent } from '../exercises/create-modal/exercise-add-modal.component';
 import { CourseMaterialImportDialogComponent } from '../course-material-import/course-material-import-dialog.component';
 import { CompletedCourseMaterialImport, CourseMaterialImportResultDTO, importedCourseSections } from '../course-material-import/course-material-import.model';
 
@@ -90,7 +91,8 @@ interface PreparationItem {
         TumAetUiButtonDirective,
         FaIconComponent,
         PdfDropZoneComponent,
-        AddExercisePopoverComponent,
+        CourseTitleBarActionsDirective,
+        ExerciseAddModalComponent,
         CourseMaterialImportDialogComponent,
     ],
 })
@@ -108,8 +110,11 @@ export class CoursePreparationComponent {
     readonly course = input.required<Course>();
     readonly fromWizard = input(false);
     readonly expandedChange = output<{ courseId: number; expanded: boolean | undefined }>();
+    /** The title bar has room for one set of actions, so the import into the course overview is offered here as well. */
+    readonly importRequested = output<void>();
     protected readonly lectureEnabled = this.profile.isModuleFeatureActive(MODULE_FEATURE_LECTURE);
     protected readonly ltiEnabled = this.profile.isModuleFeatureActive(MODULE_FEATURE_LTI);
+    protected readonly addExerciseVisible = signal(false);
     protected readonly faBookOpen = faBookOpen;
     protected readonly faClipboardList = faClipboardList;
     protected readonly faFileImport = faFileImport;
