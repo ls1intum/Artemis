@@ -66,24 +66,24 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
      * Run a refresh against a plain snapshot. Conditional updates reject stale values, and a failure
      * rolls back all existing-row writes in this batch. Inserts are reconciled separately.
      *
-     * @param competencyId competency being refreshed
-     * @param userIds      learners in this batch
-     * @param refresh      calculate from current inputs and update existing rows
-     * @param <T>          result type
+     * @param competencyIds competencies being refreshed
+     * @param userIds       learners in this batch
+     * @param refresh       calculate from current inputs and update existing rows
+     * @param <T>           result type
      * @return the result of the refresh
      */
     @Transactional
-    default <T> T withProgressSnapshot(long competencyId, Set<Long> userIds, Function<List<MasteryProgressDTO>, T> refresh) {
-        return refresh.apply(findProgressForRefresh(competencyId, userIds));
+    default <T> T withProgressSnapshot(Set<Long> competencyIds, Set<Long> userIds, Function<List<MasteryProgressDTO>, T> refresh) {
+        return refresh.apply(findProgressForRefresh(competencyIds, userIds));
     }
 
     @Query("""
-            SELECT cp.user.id, cp.progress, cp.confidence, cp.confidenceReason, cp.lastModifiedDate
+            SELECT cp.competency.id, cp.user.id, cp.progress, cp.confidence, cp.confidenceReason, cp.lastModifiedDate
             FROM CompetencyProgress cp
-            WHERE cp.competency.id = :competencyId AND cp.user.id IN :userIds
+            WHERE cp.competency.id IN :competencyIds AND cp.user.id IN :userIds
             ORDER BY cp.id.competencyId, cp.id.userId
             """)
-    List<MasteryProgressDTO> findProgressForRefresh(@Param("competencyId") long competencyId, @Param("userIds") Set<Long> userIds);
+    List<MasteryProgressDTO> findProgressForRefresh(@Param("competencyIds") Set<Long> competencyIds, @Param("userIds") Set<Long> userIds);
 
     /**
      * Write one bounded batch without merging detached users. Check the version read before loading the
@@ -116,7 +116,7 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
         // A completion followed by an undo can look unchanged even though another refresh wrote in between.
         // Recheck all skipped rows in one read and reconcile any changed or missing snapshots.
         if (!unchanged.isEmpty()) {
-            for (var current : findProgressForRefresh(competencyId, unchanged)) {
+            for (var current : findProgressForRefresh(Set.of(competencyId), unchanged)) {
                 if (current.equals(previous.get(current.userId()))) {
                     unchanged.remove(current.userId());
                 }

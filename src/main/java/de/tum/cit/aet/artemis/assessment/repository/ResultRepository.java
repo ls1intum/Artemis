@@ -29,6 +29,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
@@ -44,6 +46,69 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 @Lazy
 @Repository
 public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
+
+    /**
+     * Select each participant's latest eligible rated result before expanding team memberships.
+     * Only active course students contribute to the comparison groups.
+     *
+     * @param courseId    course whose students are compared
+     * @param exerciseIds reference exercises included in the overall score
+     * @return the sum and count of assessed percentages per student
+     */
+    @Query("""
+            SELECT student.id, SUM(ranked.score), COUNT(*)
+            FROM (
+                SELECT p.student.id AS studentId, p.team.id AS teamId, r.score AS score,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, p.student.id, p.team.id ORDER BY p.id DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM StudentParticipation p
+                    JOIN p.exercise e
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE e.id IN :exerciseIds AND (p.team.id IS NOT NULL OR e.mode <> TEAM)
+                    AND r.rated = TRUE AND r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+                LEFT JOIN Team team ON team.id = ranked.teamId
+                LEFT JOIN team.students teammate
+                JOIN User student ON student.id = COALESCE(ranked.studentId, teammate.id)
+                JOIN student.courseRoles role
+            WHERE ranked.positionInHistory = 1 AND student.deleted = FALSE
+                AND role.course.id = :courseId AND role.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+            GROUP BY student.id
+            """)
+    List<StudentScoreAverageDTO> findStudentAveragesForComparison(@Param("courseId") long courseId, @Param("exerciseIds") Set<Long> exerciseIds);
+
+    /**
+     * Weight team results by the number of matching peers, but count independent participations for anonymity.
+     * Exclude every team of the requester, including when a teammate belongs to the selected group.
+     *
+     * @param exerciseIds         visible exercises
+     * @param studentIds          selected peers, excluding the requester
+     * @param requestingStudentId learner requesting the chart
+     * @return peer average and independent participant count per exercise
+     */
+    @Query("""
+            SELECT ranked.exerciseId, AVG(ranked.score), COUNT(DISTINCT ranked.participationId)
+            FROM (
+                SELECT e.id AS exerciseId, p.id AS participationId, r.score AS score,
+                    CAST(ROW_NUMBER() OVER (PARTITION BY e.id, p.student.id, p.team.id, teammate.id ORDER BY p.id DESC, s.id DESC, r.id DESC) AS long) AS positionInHistory
+                FROM StudentParticipation p
+                    JOIN p.exercise e
+                    LEFT JOIN p.team team
+                    LEFT JOIN team.students teammate
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE e.id IN :exerciseIds
+                    AND ((e.mode <> TEAM AND p.student.id IN :studentIds) OR teammate.id IN :studentIds)
+                    AND NOT EXISTS (SELECT 1 FROM Team own JOIN own.students requester WHERE own = team AND requester.id = :requestingStudentId)
+                    AND r.rated = TRUE AND r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
+            ) ranked
+            WHERE ranked.positionInHistory = 1
+            GROUP BY ranked.exerciseId
+            """)
+    List<PeerExerciseAverageDTO> findPeerExerciseAverages(@Param("exerciseIds") Set<Long> exerciseIds, @Param("studentIds") Set<Long> studentIds,
+            @Param("requestingStudentId") long requestingStudentId);
 
     /**
      * Rank eligible attempts in scheduler order, filtering out unrated work first when {@code ratedOnly} is set.

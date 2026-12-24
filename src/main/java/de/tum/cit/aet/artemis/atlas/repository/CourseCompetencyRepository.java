@@ -104,17 +104,17 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
      * Load the shared fields of {@link CompetencyExerciseMasteryCalculationDTO} once for the batch.
      * Even exercises without attempts contribute to the maximum achievable points.
      *
-     * @param competencyId competency being refreshed
+     * @param competencyIds competencies being refreshed
      * @return linked exercises with the course precision and link weights
      */
     @Query("""
-            SELECT e.id, e.maxPoints, e.difficulty, CASE WHEN TYPE(e) = ProgrammingExercise THEN TRUE ELSE FALSE END, link.weight, c.course.accuracyOfScores
+            SELECT c.id, e.id, e.maxPoints, e.difficulty, CASE WHEN TYPE(e) = ProgrammingExercise THEN TRUE ELSE FALSE END, link.weight, c.course.accuracyOfScores
             FROM CourseCompetency c
                 JOIN c.exerciseLinks link
                 JOIN link.exercise e
-            WHERE c.id = :competencyId
+            WHERE c.id IN :competencyIds
             """)
-    List<MasteryExerciseDTO> findMasteryExercises(@Param("competencyId") long competencyId);
+    List<MasteryExerciseDTO> findMasteryExercises(@Param("competencyIds") Set<Long> competencyIds);
 
     /**
      * Rank released results in scheduler order, including unrated work. Only the audit date of a matching
@@ -215,19 +215,19 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
      * Preserve the distinct {@link CompetencyLectureUnitMasteryCalculationDTO} values from the original left join.
      * The old grouping included both a match and an unmatched group when multiple learners completed the unit.
      *
-     * @param competencyId competency being refreshed
-     * @param userIds      learners in this batch
+     * @param competencyIds competencies being refreshed
+     * @param userIds       learners in this batch
      * @return the completion state and link weight for each learner and lecture unit
      */
     @Query("""
-            SELECT student.id, link.lectureUnit.id, link.weight, CASE WHEN own.user.id IS NOT NULL THEN TRUE ELSE FALSE END,
+            SELECT link.competency.id, student.id, link.lectureUnit.id, link.weight, CASE WHEN own.user.id IS NOT NULL THEN TRUE ELSE FALSE END,
                 CASE WHEN EXISTS (SELECT 1 FROM LectureUnitCompletion other WHERE other.lectureUnit = link.lectureUnit AND other.user <> student) THEN TRUE ELSE FALSE END
             FROM User student
-                JOIN CompetencyLectureUnitLink link ON link.competency.id = :competencyId
+                JOIN CompetencyLectureUnitLink link ON link.competency.id IN :competencyIds
                 LEFT JOIN LectureUnitCompletion own ON own.lectureUnit = link.lectureUnit AND own.user = student
             WHERE student.id IN :userIds
             """)
-    List<MasteryLectureUnitDTO> findMasteryLectureUnits(@Param("competencyId") long competencyId, @Param("userIds") Set<Long> userIds);
+    List<MasteryLectureUnitDTO> findMasteryLectureUnits(@Param("competencyIds") Set<Long> competencyIds, @Param("userIds") Set<Long> userIds);
 
     @Query("""
             SELECT c
