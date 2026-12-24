@@ -337,6 +337,9 @@ public abstract class PostingService {
             post.getAnswers().forEach(answerPost -> userIds.add(answerPost.getAuthor().getId()));
         });
 
+        if (userIds.isEmpty()) {
+            return;
+        }
         // we only fetch the minimal data needed for the mapping to avoid performance issues
         Set<UserRoleDTO> userRoles = userRepository.findUserRolesInCourse(userIds, courseId);
         log.debug("userRepository.findUserRolesInCourse done for {} authors ", userRoles.size());

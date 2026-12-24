@@ -293,20 +293,11 @@ public class ConversationMessagingService extends PostingService {
         // This check is needed to avoid resetting the unread count when searching
         if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
             Long conversationId = conversationIds.getFirst();
-            var participantSet = conversationParticipantRepository.findConversationParticipantsByConversationIdAndUserIds(conversationId, Set.of(requestingUser.getId()));
-
-            // If there is no entry yet (e.g. for course-wide channels in which the user did not write a post yet,
-            // we create the entry to be able to track the unread count)
-            if (participantSet.isEmpty()) {
-                // The client loads the messages of a channel in several requests at once, so the first time a student opens a course-wide channel several requests get here
-                // together. Only one of them creates the participant. The others find it created and update the last read date, as they would have for an existing one.
-                var now = ZonedDateTime.now();
-                if (!conversationParticipantRepository.createIfAbsent(conversationId, requestingUser.getId(), false, now, 0L)) {
-                    conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, now);
-                }
-            }
-            else {
-                conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now());
+            var now = ZonedDateTime.now();
+            if (conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, now) == 0
+                    && !conversationParticipantRepository.createIfAbsent(conversationId, requestingUser.getId(), false, now, 0L)) {
+                // A concurrent first visit inserted the participant while we waited for the conversation lock.
+                conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, now);
             }
         }
 
