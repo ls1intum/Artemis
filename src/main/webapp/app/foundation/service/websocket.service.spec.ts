@@ -123,6 +123,24 @@ describe('WebsocketService', () => {
         expect(latestState).toEqual(new ConnectionState(false, false));
     });
 
+    it('no longer reports a lost connection after an intentional disconnect', () => {
+        vi.useFakeTimers();
+        websocketService.connect();
+        const rxStomp = constructedRxStompClients[0];
+        rxStomp.connectionState$.next(RxStompState.OPEN);
+        rxStomp.connectionState$.next(RxStompState.CLOSED);
+        vi.advanceTimersByTime(5000);
+
+        let latestState: ConnectionState | undefined;
+        websocketService.connectionState.subscribe((state) => (latestState = state));
+        expect(latestState).toEqual(new ConnectionState(false, true));
+
+        websocketService.disconnect();
+
+        expect(latestState).toEqual(new ConnectionState(false, false));
+        vi.useRealTimers();
+    });
+
     it('reports connection status via isConnected', () => {
         expect(websocketService.isConnected()).toBe(false);
         websocketService.connect();

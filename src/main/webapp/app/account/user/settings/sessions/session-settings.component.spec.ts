@@ -76,6 +76,15 @@ describe('SessionSettingsComponent', () => {
         expect(endAllButton.getAttribute('aria-label')).toBe('artemisApp.userSettings.sessions.endAll');
     });
 
+    it('tells the user that the sessions could not be loaded', async () => {
+        httpMock.expectOne({ method: 'GET', url: SESSIONS_URL }).flush(null, { status: 500, statusText: 'Server Error' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(rows()).toHaveLength(0);
+        expect(fixture.nativeElement.textContent).toContain('artemisApp.userSettings.sessions.loadFailure');
+    });
+
     it('ends one session and loads the remaining ones', async () => {
         await answerSessions([currentSession, otherSession]);
 

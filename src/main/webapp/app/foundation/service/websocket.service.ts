@@ -521,10 +521,8 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
             void this.rxStomp.deactivate();
             this.connectionStateSubscription?.unsubscribe();
             this.rxStomp = undefined;
-            if (this.connectionStateInternal.getValue().connected) {
-                // we do not want to show a disconnected state if the disconnect was intentional
-                this.connectionStateInternal.next(new ConnectionState(false, false));
-            }
+            // we do not want to show a disconnected state if the disconnect was intentional
+            this.connectionStateInternal.next(new ConnectionState(false, false));
             this.wasConnectedOnce = false;
             this.sessionId = '';
             this.subscriptionCounter = 0;
