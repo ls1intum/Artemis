@@ -379,7 +379,29 @@ public class CompetencyProgressService {
         if (conflicts.isEmpty()) {
             return;
         }
-        var retry = competencyProgressRepository.withProgressSnapshot(competencyId, conflicts, rows -> {
+        var retry = retryExisting(competencyId, conflicts, excludedResultId);
+        affected.addAll(retry.committed());
+        batch.values().putAll(retry.values());
+        var lost = new HashSet<>(retry.conflicts());
+        if (!retry.changed().isEmpty()) {
+            // An unchanged refresh can also race the retry. Reconcile only stale publications,
+            // leaving concurrent winners and the repetition timestamps of unchanged rows alone.
+            calculateBatch(competencyId, retry.changed(), excludedResultId).forEach(retry::checkPublishedValue);
+            retry.conflicts().removeAll(lost);
+            if (!retry.conflicts().isEmpty()) {
+                var repaired = retryExisting(competencyId, retry.conflicts(), excludedResultId);
+                affected.addAll(repaired.committed());
+                batch.values().putAll(repaired.values());
+                lost.addAll(repaired.conflicts());
+            }
+        }
+        if (!lost.isEmpty()) {
+            competencyProgressRepository.findProgressForRefresh(competencyId, lost).forEach(row -> batch.values().put(row.userId(), fromSnapshot(row)));
+        }
+    }
+
+    private ProgressBatch retryExisting(long competencyId, Set<Long> conflicts, @Nullable Long excludedResultId) {
+        return competencyProgressRepository.withProgressSnapshot(competencyId, conflicts, rows -> {
             var latest = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
             // Never insert again after a conflict because cleanup may have removed the row.
             if (latest.isEmpty()) {
@@ -387,12 +409,6 @@ public class CompetencyProgressService {
             }
             return saveExisting(competencyId, latest, calculateBatch(competencyId, latest.keySet(), excludedResultId));
         });
-        affected.addAll(retry.committed());
-        batch.values().putAll(retry.values());
-        if (!retry.conflicts().isEmpty()) {
-            // After the bounded retry, return the winning values without writing again.
-            competencyProgressRepository.findProgressForRefresh(competencyId, retry.conflicts()).forEach(row -> batch.values().put(row.userId(), fromSnapshot(row)));
-        }
     }
 
     private static CompetencyProgress fromSnapshot(MasteryProgressDTO row) {
