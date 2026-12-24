@@ -57,6 +57,16 @@ public class PlagiarismCaseApi extends AbstractPlagiarismApi {
         return plagiarismCaseRepository.findByCourseIdAndStudentId(courseId, studentId);
     }
 
+    /**
+     * Returns the verdicts and deductions needed to calculate course scores, including one row per affected team member.
+     *
+     * @param courseId the course whose exercises are scored
+     * @return the score-relevant fields for each affected student and exercise
+     */
+    public List<PlagiarismCaseScoreDTO> findScoreInformationByCourseId(long courseId) {
+        return plagiarismCaseRepository.findScoreInformationByCourseId(courseId);
+    }
+
     public List<PlagiarismCase> findByCourseId(Long courseId) {
         return plagiarismCaseRepository.findByCourseId(courseId);
     }

@@ -11,6 +11,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.databind.annotation.JsonSerialize;
+
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
+import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
@@ -227,9 +230,9 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
          * @param testCase            the programming test case the feedback belongs to
          */
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
-        public record SubmissionFeedbackDTO(Long id, @Nullable String text, @Nullable String detailText, boolean hasLongFeedbackText, @Nullable String reference,
-                @Nullable Double credits, @Nullable Boolean positive, @Nullable FeedbackType type, @Nullable Visibility visibility,
-                @Nullable GradingInstructionDTO gradingInstruction, @Nullable TestCaseDTO testCase) {
+        public record SubmissionFeedbackDTO(Long id, @Nullable String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) @Nullable String detailText,
+                boolean hasLongFeedbackText, @Nullable String reference, @Nullable Double credits, @Nullable Boolean positive, @Nullable FeedbackType type,
+                @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction, @Nullable TestCaseDTO testCase) {
 
             static SubmissionFeedbackDTO of(Feedback feedback) {
                 GradingInstructionDTO gradingInstruction = feedback.getGradingInstruction() != null && Hibernate.isInitialized(feedback.getGradingInstruction())

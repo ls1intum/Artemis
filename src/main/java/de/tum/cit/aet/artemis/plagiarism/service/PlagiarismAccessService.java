@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
@@ -43,23 +45,28 @@ public class PlagiarismAccessService {
     /**
      * Finds the commit that was compared for a participation of a programming exercise.
      *
-     * @param exerciseId      the id of the programming exercise
-     * @param participationId the id of the participation, which is the compared id of a programming comparison
+     * @param exerciseId             the id of the programming exercise
+     * @param participationId        the id of the participation, which is the compared id of a programming comparison
+     * @param studentLogin           the login of the student who asks for the compared state, only the comparisons of their plagiarism case are considered
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, null considers all comparisons of the case
      * @return the hash of the most recently compared commit, empty if no hash was stored (e.g. for results created before hashes were stored)
      */
-    public Optional<String> findComparedCommitHash(long exerciseId, long participationId) {
-        return plagiarismSubmissionRepository.findComparedCommitHashes(exerciseId, participationId, Pageable.ofSize(1)).stream().findFirst();
+    public Optional<String> findComparedCommitHash(long exerciseId, long participationId, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        return plagiarismSubmissionRepository.findComparedCommitHashes(exerciseId, participationId, studentLogin, plagiarismSubmissionId, Pageable.ofSize(1)).stream().findFirst();
     }
 
     /**
      * Finds when the most recent plagiarism check that compared a participation of a programming exercise was created.
      *
-     * @param exerciseId      the id of the programming exercise
-     * @param participationId the id of the participation, which is the compared id of a programming comparison
+     * @param exerciseId             the id of the programming exercise
+     * @param participationId        the id of the participation, which is the compared id of a programming comparison
+     * @param studentLogin           the login of the student who asks for the compared state, only the comparisons of their plagiarism case are considered
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, null considers all comparisons of the case
      * @return the creation date of the most recent result, empty if the participation was not compared
      */
-    public Optional<Instant> findComparisonCreatedDate(long exerciseId, long participationId) {
-        return plagiarismSubmissionRepository.findComparisonCreatedDates(exerciseId, participationId, Pageable.ofSize(1)).stream().findFirst();
+    public Optional<Instant> findComparisonCreatedDate(long exerciseId, long participationId, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        return plagiarismSubmissionRepository.findComparisonCreatedDates(exerciseId, participationId, studentLogin, plagiarismSubmissionId, Pageable.ofSize(1)).stream()
+                .findFirst();
     }
 
     /**
@@ -75,6 +82,25 @@ public class PlagiarismAccessService {
         var comparisonOptional = plagiarismComparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(exerciseId, submissionId);
         return comparisonOptional.filter(not(Set::isEmpty)).isPresent() && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, comparisonOptional.get(), participation)
                 && wasUserNotifiedByInstructor(userLogin, comparisonOptional.get());
+    }
+
+    /**
+     * Whether a student may see the submission of another student it was compared with. Like {@link #hasAccessToSubmission}, but the case of the student must have been
+     * communicated by a post, as the comparison view requires: a verdict alone, which older cases can carry without a post, does not reveal the work of another student.
+     * Only a confirmed comparison reveals it, so a denied comparison that is still linked to a case grants no access.
+     *
+     * @param exerciseId    the id of the exercise the submission belongs to, only comparisons of this exercise are considered.
+     * @param submissionId  the id of the submission of the other student.
+     * @param userLogin     the user login of the student asking to see the submission.
+     * @param participation the participation of the submission.
+     * @return true if the student has access to the submission
+     */
+    public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
+        var comparisonOptional = plagiarismComparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(exerciseId, submissionId);
+        return comparisonOptional.filter(not(Set::isEmpty)).isPresent() && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, comparisonOptional.get(), participation)
+                && comparisonOptional.get().stream().filter(comparison -> comparison.getStatus() == PlagiarismStatus.CONFIRMED)
+                        .flatMap(comparison -> comparison.getSubmissions().stream()).anyMatch(submission -> submission.getPlagiarismCase() != null
+                                && submission.getPlagiarismCase().getPost() != null && userLogin.equals(submission.getStudentLogin()));
     }
 
     private boolean isOwnSubmissionOrIsAfterExerciseDueDate(Long submissionId, String userLogin, Set<PlagiarismComparison> comparisons, Participation participation) {

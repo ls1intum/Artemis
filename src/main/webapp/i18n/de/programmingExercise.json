@@ -374,7 +374,7 @@
                 "reviewChangesDescription": "Die KI hat die unten gezeigten Änderungen vorgeschlagen. Grün markierte Zeilen werden hinzugefügt; rot markierte Zeilen werden entfernt.",
                 "revertAll": "Alle verwerfen",
                 "revertAllTooltip": "Alle KI-Vorschläge ablehnen und die ursprüngliche Aufgabenstellung wiederherstellen.",
-                "doneReviewing": "Übernehmen & Speichern",
+                "doneReviewing": "Übernehmen",
                 "doneReviewingTooltip": "Alle KI-Vorschläge annehmen und auf die Aufgabenstellung anwenden.",
                 "diffView": {
                     "originalLabel": "Dein Original",
