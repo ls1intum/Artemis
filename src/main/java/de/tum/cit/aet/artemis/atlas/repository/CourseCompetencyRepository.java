@@ -117,7 +117,7 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     List<MasteryExerciseDTO> findMasteryExercises(@Param("competencyId") long competencyId);
 
     /**
-     * Rank eligible results in scheduler order, including unrated work. Only the audit date of a matching
+     * Rank released results in scheduler order, including unrated work. Only the audit date of a matching
      * materialized score is used for recency. A missing or stale score cannot hide a new result.
      *
      * @param exerciseIds      exercises linked to the competency
@@ -144,6 +144,7 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
                     JOIN Submission s ON s.participation.id = owned.participationId
                     JOIN s.results r
                 WHERE r.score IS NOT NULL AND r.completionDate IS NOT NULL
+                    AND (r.assessmentType IN (AUTOMATIC, AUTOMATIC_ATHENA) OR e.assessmentDueDate IS NULL OR e.assessmentDueDate < CURRENT_TIMESTAMP)
                     AND (:excludedResultId IS NULL OR r.id <> :excludedResultId)
                     AND (r.assessmentType IS NULL OR r.assessmentType <> AUTOMATIC_ATHENA OR (TYPE(e) <> ProgrammingExercise AND r.successful = TRUE))
             ) ranked

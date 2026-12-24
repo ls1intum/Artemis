@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
 import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyWithTailRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
@@ -156,6 +158,25 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
         assertThat(userIds).containsExactlyInAnyOrder(student1.getId(), student2.getId());
         assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(otherCompetency.getId())).containsExactly(student1.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void ranksOnlyReleasedAssessmentsForMastery() {
+        participantScoreScheduleService.shutdown();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, null, null, ZonedDateTime.now().plusDays(1));
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        resultRepository.save(participationUtilService.createSubmissionAndResult(participation, 30, true).assessmentType(AssessmentType.AUTOMATIC));
+        resultRepository.save(participationUtilService.createSubmissionAndResult(participation, 80, true).assessmentType(AssessmentType.MANUAL));
+
+        var exercises = Set.of(exercise.getId());
+        var learners = Set.of(student.getId());
+        assertThat(courseCompetencyRepository.findMasteryResults(exercises, learners, null)).extracting(MasteryResultDTO::score).containsExactly(30.0);
+
+        exercise.setAssessmentDueDate(ZonedDateTime.now().minusDays(1));
+        exerciseRepository.save(exercise);
+        assertThat(courseCompetencyRepository.findMasteryResults(exercises, learners, null)).extracting(MasteryResultDTO::score).containsExactly(80.0);
     }
 
     @Test
