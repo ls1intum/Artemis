@@ -20,7 +20,7 @@ sys.dont_write_bytecode = True
 
 import check_exercise_image_sync as sync_cli  # noqa: E402
 import verify_exercise_images_offline as offline_cli  # noqa: E402
-from prepare_gradle_grading_context import prepare_context  # noqa: E402
+from prepare_gradle_grading_context import REPOSILITE, prepare_context  # noqa: E402
 from exercise_images import assembly, offline, phases, sync_check  # noqa: E402
 from exercise_images.images import IMAGE_SOURCES, TEMPLATES_DIR, configured_images, read_mapping, split_image  # noqa: E402
 
@@ -375,7 +375,12 @@ class AssemblyTest(unittest.TestCase):
             self.assertEqual(files, {"grade.sh", "gradlew", "settings.gradle", "build.gradle", "gradle/AresReservedPackages.gradle",
                                      "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"})
             second = Path(directory) / "second"
-            assembly.assemble(TEMPLATES_DIR, assembly.Variant("java", "plain_gradle"), second, exercise_title="Another Exercise")
+            assembly.assemble(TEMPLATES_DIR, assembly.Variant("java", "plain_gradle"), second, exercise_title="Another Exercise", mirror_url=REPOSILITE)
+            for path, fallback in (("build.gradle", "mavenCentral()"), ("settings.gradle", "gradlePluginPortal()"),
+                                   ("assignment/build.gradle", "mavenCentral()")):
+                script = (second / path).read_text()
+                self.assertLess(script.index(REPOSILITE), script.index(fallback))
+                self.assertNotIn("${mavenCentralMirrorUrl}", script)
             for name in files - {"grade.sh"}:
                 self.assertEqual((context / name).read_bytes(), (second / name).read_bytes(), name)
             self.assertIn("Another-Exercise-Solution", (second / "readme.md").read_text())

@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.account.security.AgentTokenFilter;
 import de.tum.cit.aet.artemis.account.security.ArtemisInternalAuthenticationProvider;
 import de.tum.cit.aet.artemis.account.security.passkey.ArtemisPasskeyWebAuthnConfigurer;
 import de.tum.cit.aet.artemis.account.service.AgentTokenService;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.UploadedFileHeaderWriter;
@@ -447,12 +448,14 @@ public class SecurityConfiguration {
      *                                   A parameter of this method rather than of the constructor keeps the constructor within the dependency limit.
      * @param scalarProperties       The settings of the Scalar API reference, which exist only when {@code scalar.enabled} is true.
      * @param monitoringAccessPolicy Decides which peer addresses may read {@code /management/prometheus}, from addresses and CIDR blocks.
+     * @param userSessionService     Tells whether the session of a token is still active. A parameter for the same reason as {@code agentTokenService}.
      * @return The configured {@link SecurityFilterChain}.
      * @throws Exception If an error occurs during the configuration process.
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint, AccessDeniedHandler deniedHandler,
-            ObjectProvider<AgentTokenService> agentTokenService, Optional<ScalarProperties> scalarProperties, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
+            ObjectProvider<AgentTokenService> agentTokenService, Optional<ScalarProperties> scalarProperties, MonitoringAccessPolicy monitoringAccessPolicy,
+            UserSessionService userSessionService) throws Exception {
         // @formatter:off
         http
             // Disables Spring Security's CSRF token protection. Note what does and does not make that safe here:
@@ -534,9 +537,9 @@ public class SecurityConfiguration {
                     // the IP-gated prometheus rule are matched earlier, so this rule covers the rest. Actuator
                     // endpoints are not served by an annotated handler, so this is the only place that can ask for
                     // administrator elevation on their behalf. It asks the same service every other administrator
-                    // decision asks, which weighs the persisted account as well as the session: a token cannot be
-                    // revoked, so an account that was deactivated, deleted or demoted has to be rejected here rather
-                    // than trusted until the token expires.
+                    // decision asks, which weighs the persisted account as well as the session: a demotion
+                    // does not end a session, and a token from before sessions were stored cannot be ended, so such an
+                    // account has to be rejected here rather than trusted until the token expires.
                     .requestMatchers("/management/**").access((authentication, _) ->
                         new AuthorizationDecision(elevatedAccessService.getObject().isAdminElevationActive(authentication.get())))
                     .requestMatchers("/api/calendar/courses/*/calendar-events-ics").permitAll()
@@ -570,16 +573,16 @@ public class SecurityConfiguration {
 
                 // All other requests must be authenticated. Additional authorization happens on the endpoints themselves.
                 requests.requestMatchers("/**").authenticated();
-            })
-            // Applies additional configurations defined in a custom security configurer adapter.
-            .with(securityConfigurerAdapter(), configurer -> configurer.configure(http));
-
+            });
         // @formatter:on
 
         if (scalarEnabled) {
             HeaderWriter scalarPagePolicyWriter = scalarPagePolicyWriter(scalarProperties.orElseThrow());
             http.headers(headers -> headers.addHeaderWriter(scalarPagePolicyWriter));
         }
+
+        // Called directly rather than through http.with(...), which would configure it a second time while building the chain, so that every request passed the JWTFilter twice.
+        securityConfigurerAdapter(userSessionService).configure(http);
 
         // Configure WebAuthn passkey if enabled
         if (moduleFeatureService.isPasskeyEnabled()) {
@@ -602,10 +605,11 @@ public class SecurityConfiguration {
      * Creates and returns a JWTConfigurer instance. This configurer is responsible for integrating JWT-based authentication
      * into the Spring Security filter chain. It configures how the security framework handles JWTs for authorizing requests.
      *
+     * @param userSessionService tells whether the session of a token is still active
      * @return JWTConfigurer configured with a token provider that generates and validates JWT tokens.
      */
-    private JWTConfigurer securityConfigurerAdapter() {
-        return new JWTConfigurer(tokenProvider, jwtCookieService, tokenValidityInSecondsForPasskey, passkeyTokenRenewalService, maxSessionLifetimeInSeconds);
+    private JWTConfigurer securityConfigurerAdapter(UserSessionService userSessionService) {
+        return new JWTConfigurer(tokenProvider, jwtCookieService, tokenValidityInSecondsForPasskey, passkeyTokenRenewalService, userSessionService, maxSessionLifetimeInSeconds);
     }
 
 }

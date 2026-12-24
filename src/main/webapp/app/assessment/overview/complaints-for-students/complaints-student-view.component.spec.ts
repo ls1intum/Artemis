@@ -1,5 +1,6 @@
 import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ComplaintService, EntityResponseType } from 'app/assessment/shared/services/complaint.service';
 import { MockComplaintService } from 'test/helpers/mocks/service/mock-complaint.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -303,6 +304,34 @@ describe('ComplaintsStudentViewComponent', () => {
     });
 
     describe('Course mode', () => {
+        it.each([
+            { teamMode: true, maxComplaints: 0, maxTeamComplaints: 3, limit: 3, remaining: 2 },
+            { teamMode: true, maxComplaints: 3, maxTeamComplaints: 0, limit: 0, remaining: 0 },
+            { teamMode: true, maxComplaints: 3, maxTeamComplaints: 1, limit: 1, remaining: 0 },
+            { teamMode: false, maxComplaints: 2, maxTeamComplaints: 5, limit: 2, remaining: 1 },
+            { teamMode: false, maxComplaints: 0, maxTeamComplaints: 3, limit: 0, remaining: 0 },
+        ])('uses the applicable complaint limit of $limit with $remaining remaining for teamMode=$teamMode', ({ teamMode, maxComplaints, maxTeamComplaints, limit, remaining }) => {
+            fixture.componentRef.setInput('exercise', { ...courseExercise, teamMode, course: { ...course, maxComplaints, maxTeamComplaints } });
+            fixture.componentRef.setInput('isCurrentUserSubmissionAuthor', true);
+            numberOfAllowedComplaintsStub.mockReturnValue(of(remaining));
+            vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of());
+
+            fixture.detectChanges();
+
+            expect(numberOfAllowedComplaintsStub).toHaveBeenCalledWith(course.id, teamMode);
+            const description = fixture.debugElement.query(By.directive(TranslateDirective)).injector.get(TranslateDirective);
+            const button = fixture.nativeElement.querySelector('[data-testid="complain"]');
+            if (limit === 0) {
+                expect(description.jhiTranslate()).toBe(teamMode ? 'artemisApp.complaint.teamDisabled' : 'artemisApp.complaint.individualDisabled');
+                expect(button).toBeNull();
+            } else {
+                expect(description.jhiTranslate()).toBe(teamMode ? 'artemisApp.complaint.descriptionTeamExtended' : 'artemisApp.complaint.descriptionExtended');
+                expect(description.translateValues()).toEqual({ maxComplaintNumber: limit, allowedComplaints: remaining });
+                expect(button.disabled).toBe(remaining === 0);
+            }
+            expect(fixture.nativeElement.querySelector('#more-feedback').disabled).toBe(false);
+        });
+
         it('should initialize', async () => {
             await testInitWithResultStub(of());
             expect(component.complaint()).toBeUndefined();

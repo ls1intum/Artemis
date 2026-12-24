@@ -27,6 +27,8 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  */
 class ClientForwardTest extends AbstractSpringIntegrationIndependentTest {
 
+    private static final String TEST_PREFIX = "clientforward";
+
     @Autowired
     private JWTCookieService jwtCookieService;
 
@@ -63,8 +65,9 @@ class ClientForwardTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     @Test
-    @WithMockUser(username = "admin", roles = "ADMIN")
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void getWebsocketEndpointWithCookie() throws Exception {
+        userUtilService.addAdmin(TEST_PREFIX);
         ResponseCookie responseCookie = jwtCookieService.buildLoginCookie(true);
         Cookie cookie = new Cookie(responseCookie.getName(), responseCookie.getValue());
         request.performMvcRequest(get("/websocket/308/sessionId/websocket").cookie(cookie)).andExpect(status().isBadRequest())

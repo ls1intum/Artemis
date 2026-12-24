@@ -326,7 +326,7 @@ public class ExamRegistrationService {
         if (deleteParticipationsAndSubmission && studentExam.getUser() != null) {
             List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerSubmissions(studentExam);
             for (var participation : participations) {
-                participationDeletionService.delete(participation.getId(), true);
+                participationDeletionService.delete(participation.getId());
             }
         }
 

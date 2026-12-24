@@ -3,7 +3,7 @@ import { Observable, map } from 'rxjs';
 import { PlagiarismApi } from 'app/openapi/api/plagiarism-api';
 import { PlagiarismCaseApi } from 'app/openapi/api/plagiarism-case-api';
 import { PlagiarismVerdictRequest } from 'app/openapi/model/plagiarism-verdict-request';
-import { PlagiarismCase, PlagiarismCaseDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
+import { PlagiarismCase, PlagiarismCaseScoreDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { PlagiarismSplitViewComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
@@ -33,7 +33,7 @@ export class PlagiarismCasesService {
      * Get all plagiarism cases of the course with the given id for the course scores
      * @param courseId id of the course
      */
-    public getCoursePlagiarismCasesForScores(courseId: number): Observable<PlagiarismCaseDTO[]> {
+    public getCoursePlagiarismCasesForScores(courseId: number): Observable<PlagiarismCaseScoreDTO[]> {
         return this.plagiarismCaseApi.getPlagiarismCasesForCourseScores(courseId).pipe(map((plagiarismCases) => plagiarismCases.map(toPlagiarismCaseForScores)));
     }
 

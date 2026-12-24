@@ -36,7 +36,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -86,8 +85,6 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyProgressUtilService;
@@ -296,9 +293,6 @@ public class CourseTestService {
     private ComplaintUtilService complaintUtilService;
 
     @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
-
-    @Autowired
     private OnlineCourseConfigurationTestRepository onlineCourseConfigurationRepository;
 
     @Autowired
@@ -357,9 +351,6 @@ public class CourseTestService {
 
     @Autowired
     private LearningPathTestRepository learningPathRepository;
-
-    @Autowired
-    private ParticipantScoreScheduleService participantScoreScheduleService;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
@@ -1253,10 +1244,6 @@ public class CourseTestService {
                 teamExercise.getBonusPoints(), 60, true);
         course.addExercises(teamExercise);
 
-        // Result creation schedules participant-score updates. Let the initial updates finish before changing result
-        // dates, otherwise the rescheduling can interrupt a task while it holds a database connection.
-        await().atMost(1, TimeUnit.MINUTES).until(participantScoreScheduleService::isIdle);
-
         course.getExercises().forEach(exercise -> {
             exercise.setReleaseDate(now.minusDays(3));
             exercise.setDueDate(now.minusHours(6));
@@ -1267,7 +1254,6 @@ public class CourseTestService {
                 .collect(Collectors.toSet());
         completedResults.forEach(result -> result.setCompletionDate(now.minusHours(12)));
         resultRepo.saveAll(completedResults);
-        await().atMost(1, TimeUnit.MINUTES).until(participantScoreScheduleService::isIdle);
 
         CourseExercisesForOverviewDTO exercises = request.get("/api/course/courses/" + course.getId() + "/exercises-for-overview", HttpStatus.OK,
                 CourseExercisesForOverviewDTO.class);
@@ -3255,14 +3241,6 @@ public class CourseTestService {
                 null, new HashSet<>());
         request.putWithResponseBody("/api/text/participations/" + result2.getSubmission().getParticipation().getId() + "/submissions/" + result2.getSubmission().getId()
                 + "/text-assessment-after-complaint", feedbackUpdate, ResultDTO.class, HttpStatus.OK);
-
-        // Wait for async participant score calculation to complete
-        // Use longer timeout for slow CI environments where async tasks may take longer
-        await().atMost(60, TimeUnit.SECONDS).until(participantScoreScheduleService::isIdle);
-        TextExercise finalExercise1 = exercise1;
-        await().atMost(60, TimeUnit.SECONDS).until(() -> participantScoreRepository.findAllByExercise(finalExercise1).size() == 2);
-        TextExercise finalExercise2 = exercise2;
-        await().atMost(60, TimeUnit.SECONDS).until(() -> participantScoreRepository.findAllByExercise(finalExercise2).size() == 2);
 
         // API call
         var courseDTO = request.get("/api/course/courses/" + course1.getId() + "/management-detail", HttpStatus.OK, CourseManagementDetailViewDTO.class);

@@ -37,6 +37,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
 import de.tum.cit.aet.artemis.account.security.ArtemisInternalAuthenticationProvider;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTCookieService;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
@@ -107,6 +108,11 @@ class ScalarContentSecurityPolicyTest {
         @Bean
         PasswordService passwordService() {
             return mock(PasswordService.class);
+        }
+
+        @Bean
+        UserSessionService userSessionService() {
+            return mock(UserSessionService.class);
         }
 
         @Bean
