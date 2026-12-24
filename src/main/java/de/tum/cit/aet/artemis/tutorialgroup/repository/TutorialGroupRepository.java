@@ -6,10 +6,14 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -266,4 +270,25 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
     }
 
     Long countByCourseId(long courseId);
+
+    @EntityGraph(attributePaths = { "course", "teachingAssistant", "tutorialGroupChannel", "tutorialGroupChannel.course", "tutorialGroupChannel.creator" })
+    Set<TutorialGroup> findForImportByCourseIdAndTitleIn(long courseId, Set<String> titles);
+
+    @Query("""
+            SELECT DISTINCT channel
+            FROM TutorialGroup tg
+                JOIN tg.tutorialGroupChannel channel
+                JOIN channel.conversationParticipants cp
+            WHERE tg.course.id = :courseId AND cp.user IN :users
+            """)
+    Set<Channel> findChannelsWithMembers(long courseId, Set<User> users);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE TutorialGroup tg
+            SET tg.tutorialGroupChannel = :channel
+            WHERE tg.id = :groupId
+            """)
+    void attachChannel(long groupId, Channel channel);
 }

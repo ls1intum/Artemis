@@ -1606,9 +1606,16 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             // from existing group to fresh group
             var fourthImport = new TutorialGroupImportDataDTO(freshTitle, new StudentDTO(firstCourseStudent2), null, null, null, null, null);
 
+            queryInterceptor.startQueryCount();
             var importResult = request.postListWithResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/import",
                     List.of(firstImport, secondImport, thirdImport, fourthImport), TutorialGroupImportDataDTO.class, HttpStatus.OK);
 
+            var statements = queryInterceptor.getStatements();
+            assertThat(statements).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(90);
+            // Membership broadcasts also fetch the group's title. Only the initial lookup should load group entities.
+            assertThat(statements).filteredOn(sql -> sql.contains(" from tutorial_group ") && sql.contains(".additional_information")).hasSize(1);
+            assertThat(statements).filteredOn(sql -> sql.contains(" from tutorial_group_schedule ")).hasSizeLessThanOrEqualTo(2);
+            assertThat(statements).noneMatch(sql -> sql.contains(" from tutorial_group_registration ") && sql.contains(".tutorial_group_id=?"));
             assertThat(importResult).hasSize(4);
             assertThat(importResult.stream().map(TutorialGroupImportDataDTO::importSuccessful)).allMatch(Boolean.TRUE::equals);
             assertThat(importResult.stream().map(TutorialGroupImportDataDTO::error)).allMatch(Objects::isNull);

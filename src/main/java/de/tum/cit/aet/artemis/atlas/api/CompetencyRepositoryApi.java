@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.atlas.api;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -54,5 +57,30 @@ public class CompetencyRepositoryApi extends AbstractAtlasApi {
 
     public List<CourseCompetency> findAllCompetenciesById(Iterable<Long> ids) {
         return courseCompetencyRepository.findAllById(ids);
+    }
+
+    /**
+     * Resolve submitted links using the concrete subtypes, including prerequisites only for the remaining IDs.
+     *
+     * @param ids competency and prerequisite IDs
+     * @return the resolved competencies indexed by ID
+     * @throws EntityNotFoundException if any ID cannot be resolved
+     */
+    public Map<Long, CourseCompetency> resolveCompetencies(Set<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, CourseCompetency> resolved = new HashMap<>();
+        competencyRepository.findAllById(ids).forEach(competency -> resolved.put(competency.getId(), competency));
+        if (resolved.size() < ids.size()) {
+            var remaining = new HashSet<>(ids);
+            remaining.removeAll(resolved.keySet());
+            prerequisiteRepository.findAllById(remaining).forEach(prerequisite -> resolved.put(prerequisite.getId(), prerequisite));
+            remaining.removeAll(resolved.keySet());
+            if (!remaining.isEmpty()) {
+                throw new EntityNotFoundException("CourseCompetency", remaining.iterator().next());
+            }
+        }
+        return resolved;
     }
 }

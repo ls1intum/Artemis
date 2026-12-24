@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
@@ -532,8 +533,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = "staticCodeAnalysisCategories")
     Optional<ProgrammingExercise> findForAuthoringStaticCodeAnalysisCategoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "submissionPolicy", "auxiliaryRepositories", "competencyLinks",
-            "categories", "gradingCriteria" })
+    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "submissionPolicy", "auxiliaryRepositories",
+            "competencyLinks.competency", "categories", "gradingCriteria" })
     Optional<ProgrammingExercise> findForVersioningBaseById(long exerciseId);
 
     @Query("""
@@ -1251,6 +1252,22 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE exercise.id = :#{#exercise.id}
             """)
     void updateRepositoryMetadataForCreation(@Param("exercise") ProgrammingExercise exercise);
+
+    /**
+     * Attach new links to the managed collection after the exercise has an ID. Cascade persist can insert
+     * them directly without merging the detached exercise and looking up every composite key.
+     *
+     * @param exerciseId the newly created exercise
+     * @param links      the resolved links to persist
+     */
+    @Transactional
+    default void addLinksToNewExercise(long exerciseId, Set<CompetencyExerciseLink> links) {
+        var exercise = getValueElseThrow(findForCreationCompetencyLinksById(exerciseId), exerciseId);
+        for (var link : links) {
+            link.setExercise(exercise);
+            exercise.getCompetencyLinks().add(link);
+        }
+    }
 
     /**
      * Saves the given programming exercise to the database.
