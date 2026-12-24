@@ -823,7 +823,8 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         mockDockerForAnImportThatDoesNotRecreateBuildPlans();
         var exam = examUtilService.addExamWithExerciseGroup(course, true);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportIntoExamInvalidPlagiarismConfig",
-                "importexaminvalidplag", programmingExercise, null);
+                "importexaminvalidplag", programmingExercise, course);
+        exerciseToBeImported.setCourse(null);
         exerciseToBeImported.setExerciseGroup(exam.getExerciseGroups().getFirst());
         exerciseToBeImported.setReleaseDate(null);
         exerciseToBeImported.setDueDate(null);
