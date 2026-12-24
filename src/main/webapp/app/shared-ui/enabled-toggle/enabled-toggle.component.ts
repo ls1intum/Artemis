@@ -98,6 +98,17 @@ import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
                 color: var(--tumaet-ui-state-danger-contrast);
                 font-weight: 600;
             }
+
+            /* The narrowest screens have no room for the icons: the control would stick out of the card around it. */
+            @media (max-width: 359.98px) {
+                .enabled-toggle-btn {
+                    padding: 0 0.375rem;
+                }
+
+                .enabled-toggle-btn fa-icon {
+                    display: none;
+                }
+            }
         `,
     ],
 })

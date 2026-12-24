@@ -22,8 +22,6 @@
 }
 
 .plagiarism-split-pane {
-    /* The host of the splitter resets the font size to 1rem; the submissions have the size of the other texts. */
-    font-size: var(--text-sm);
     padding-top: 30px;
     position: relative;
     height: 100%;

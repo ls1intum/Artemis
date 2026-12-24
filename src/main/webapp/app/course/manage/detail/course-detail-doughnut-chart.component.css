@@ -66,7 +66,7 @@
 }
 
 .doughnut .chart-value--spinner {
-    /* stylelint-disable-next-line declaration-property-value-allowed-list -- a number that fills a chart */
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.575rem;
 }
 

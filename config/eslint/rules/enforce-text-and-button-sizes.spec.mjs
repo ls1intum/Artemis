@@ -48,6 +48,9 @@ describe('enforce-text-and-button-sizes', () => {
                 { code: '<p [style.fontSize]="size()"></p>', errors: [fontSize('fontSize')] },
                 { code: `<p [style]="{ fontSize: '65%' }"></p>`, errors: [fontSize('fontSize')] },
                 { code: `<p [ngStyle]="{ color: 'red', 'font-size.px': 13 }"></p>`, errors: [fontSize('font-size')] },
+                { code: '<p style="width: 40px; font-size: {{ size() }}px"></p>', errors: [fontSize('font-size')] },
+                { code: `<p [style]="big() ? 'width: 40px; font-size: 20px' : ''"></p>`, errors: [fontSize('font-size')] },
+                { code: `<p [attr.style]="'font-size: 20px'"></p>`, errors: [fontSize('font-size')] },
             ],
         });
     });
@@ -91,6 +94,7 @@ describe('enforce-text-and-button-sizes', () => {
                 { code: '<a tumAetUiButton class="text-sm/4 pbs-2 [height:20px]"></a>', errors: [buttonSize('text-sm/4'), buttonSize('pbs-2'), buttonSize('[height:20px]')] },
                 { code: '<tumaet-ui-button styleClass="p-3" />', errors: [buttonSize('p-3')] },
                 { code: '<tumaet-ui-button class="[&>button]:py-1 [&.active]:h-6" />', errors: [buttonSize('[&>button]:py-1'), buttonSize('[&.active]:h-6')] },
+                { code: '<tumaet-ui-button class="[&_.tumaet-ui-btn]:h-6" />', errors: [buttonSize('[&_.tumaet-ui-btn]:h-6')] },
                 { code: `<button tumAetUiButton [class]="small() ? 'size-6' : ''"></button>`, errors: [buttonSize('size-6')] },
                 { code: '<button tumAetUiButton class="h-6" data-button-size-reason=" "></button>', errors: [buttonSize('h-6')] },
                 { code: '<button tumAetUiButton style="height: 20px"></button>', errors: [buttonSize('height: 20px')] },

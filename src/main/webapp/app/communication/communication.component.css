@@ -21,7 +21,10 @@
     color: var(--communication-green);
 }
 
-.post-header-author-date {
+/* Name, role and date are close together, so that more messages fit on the page. */
+.post-header-author-date,
+.post-header-author-date .text-sm,
+.post-header-author-date .text-xs {
     line-height: 1.1;
 }
 

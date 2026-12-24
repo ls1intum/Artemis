@@ -59,12 +59,12 @@
     justify-content: flex-end;
     gap: 0.75rem;
     box-sizing: border-box;
-    height: var(--exam-footer-height);
+    min-height: var(--exam-footer-height); /* It only gets taller if the message needs more than two lines, for example on a phone. */
     padding-inline: 0.75rem;
     border-top: 1px solid var(--border-color);
     background: var(--update-footer-background);
     font-size: var(--text-sm);
-    line-height: 1.2; /* Two lines fit into the bar, for example on a phone. */
+    line-height: 1.2;
 }
 
 .exam-status-bar.disconnected {
@@ -72,7 +72,7 @@
 }
 
 @media (max-width: 767.98px) {
-    .exam-status-bar .connection-status-exam-participation {
+    .exam-status-bar {
         font-size: var(--text-xs);
     }
 }

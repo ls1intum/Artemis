@@ -165,8 +165,8 @@
 }
 
 .course-notification-overview-overlay-headline {
-    font-weight: 700;
-    font-size: var(--text-lg);
+    font-weight: 600;
+    font-size: var(--text-sm);
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;

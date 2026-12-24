@@ -436,7 +436,7 @@ pre {
     border-radius: 0.5rem 0.5rem 0 0;
 
     /*
-     * The kit textarea sets its own font size (1rem), background, shadow and focus ring. The ghost-text and
+     * The kit textarea sets its own font size, background, shadow and focus ring. The ghost-text and
      * chip-preview overlays below use `font: inherit` and must line up with the typed text, and the wrapper owns
      * the background, border and focus border, so the textarea must not draw a second set of them.
      */

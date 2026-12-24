@@ -39,7 +39,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    font-size: var(--text-lg);
+    font-size: var(--text-sm);
 }
 
 /* Used when the student can work on the exercise. See answer-options-result class for result display. */

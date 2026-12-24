@@ -31,7 +31,8 @@ const ALLOWED_FONT_VALUE = /^(?:var\(--text-(?:xs|sm|lg)\)|inherit|1em|100%|0)(?
 
 /** A string that is only compared is no class, for example the one in `size() === 'text-lg'`. */
 const COMPARED_STRING = /[=!]==?\s*(?:'[^']*'|"[^"]*")|(?:'[^']*'|"[^"]*")(?=\s*[=!]==?)/g;
-const OBJECT_KEY = /(?:[{,]\s*)['"]?([A-Za-z-]+)(?:\.[a-z%]+)?['"]?\s*:/g;
+/** A property in a bound style: a key of an object, or a declaration in a string (`'font-size: 13px'`, `font-size: {{ size }}px`). */
+const STYLE_PROPERTY = /(?:^|[{,;'"`])\s*['"]?([A-Za-z-]+)(?:\.[a-z%]+)?['"]?\s*:/g;
 
 const CSS_FONT_DECLARATION = /(\/\*\s*stylelint-disable-next-line declaration-property-value-allowed-list -- [^*]+\*\/\s*)?(?<![\w-])(font(?:-size)?)\s*:\s*([^;}]+)/g;
 
@@ -49,7 +50,7 @@ function parse(token) {
 /** Whether a variant styles something in or beside the element. The native button in a button component counts as the button. */
 function selectsAnotherElement(variant) {
     const related = RELATED_ELEMENT.exec(variant);
-    return PSEUDO_ELEMENT_OR_CHILDREN.test(variant) || (!!related && !/^button(?![\w-])/.test(related[1]));
+    return PSEUDO_ELEMENT_OR_CHILDREN.test(variant) || (!!related && !/^(?:button|\.tumaet-ui-btn)(?![\w-])/.test(related[1]));
 }
 
 function isButton(element) {
@@ -85,7 +86,7 @@ function stylesOf(element) {
         if (item.keySpan?.details?.startsWith('style.')) {
             return [{ property: item.name, node: item }];
         }
-        return item.name === 'style' || item.name === 'ngStyle' ? Array.from((item.value?.source ?? '').matchAll(OBJECT_KEY), ([, property]) => ({ property, node: item })) : [];
+        return item.name === 'style' || item.name === 'ngStyle' ? Array.from((item.value?.source ?? '').matchAll(STYLE_PROPERTY), ([, property]) => ({ property, node: item })) : [];
     });
     return [...fixed, ...bound];
 }

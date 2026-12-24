@@ -95,7 +95,7 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number or the icon that covers the picture of a page */
     font-size: 24px;
     color: white;
     background-color: color-mix(in srgb, var(--lecture-scrim-color) 50%, transparent);

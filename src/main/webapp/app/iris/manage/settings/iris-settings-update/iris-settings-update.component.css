@@ -21,12 +21,11 @@
 }
 
 /*
- * The tab panels are TUM AET UI components, whose hosts reset the font size and the line height to the ones of the kit
- * (1rem). The page keeps the text size of the application, which everything inside inherits.
+ * The tab panels are TUM AET UI components, whose hosts reset the line height to the one of the kit. The page keeps the
+ * line height of the application, which everything inside inherits.
  */
 .iris-general-panel,
 .admin-section {
-    font-size: var(--text-sm);
     line-height: 1.5;
 }
 

@@ -44,7 +44,7 @@
     margin: 0;
     overflow: hidden;
     color: var(--tumaet-ui-text-color);
-    font-size: var(--text-sm);
+    font-size: var(--text-lg);
     font-weight: 650;
     line-height: 1.3;
     text-overflow: ellipsis;
