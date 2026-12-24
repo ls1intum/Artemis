@@ -76,8 +76,15 @@ public class CourseHomeService {
         this.optionalSections = optionalSections;
     }
 
-    public void checkAccess(long courseId) {
-        header(courseId);
+    /**
+     * Check existence after authorization without loading the course description. Elevated admins can have access without a course role.
+     *
+     * @param courseId the authorized course
+     */
+    public void requireExistingCourse(long courseId) {
+        if (!courses.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
     }
 
     private CourseHomeRepository.Header header(long courseId) {

@@ -75,17 +75,30 @@ public class CourseHomeResource {
     }
 
     @GetMapping("courses/{courseId}/home/teaching-team")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<CourseHomeTeachingTeamDTO> teachingTeam(@PathVariable long courseId, @RequestParam(defaultValue = "0") int page) {
-        home.checkAccess(courseId);
-        return ResponseEntity.ok(team.load(courseId, page, 6));
+        return ResponseEntity.ok(authorization.readWithCourseMembership(courseId, () -> {
+            home.requireExistingCourse(courseId);
+            return team.load(courseId, page, 6);
+        }));
     }
 
+    /**
+     * Records the snapshot that the current viewer successfully rendered.
+     *
+     * @param courseId the course shown on Home
+     * @param request  the snapshot time and variant cursor displayed to the viewer
+     * @return no content once the visit has been acknowledged
+     */
     @PostMapping("courses/{courseId}/home/visits")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<Void> acknowledge(@PathVariable long courseId, @Valid @RequestBody CourseHomeVisitAcknowledgmentDTO request) {
-        home.checkAccess(courseId);
-        visits.acknowledge(courseId, users.getUserIdElseThrow(), request.snapshotAt(), request.observedVariantCursor(), Instant.now());
+        var viewer = authorization.getCurrentCourseViewerElseThrow(courseId);
+        if (!viewer.member()) {
+            // A course role already implies the course exists. An elevated administrator can visit without one.
+            home.requireExistingCourse(courseId);
+        }
+        visits.acknowledge(courseId, viewer.userId(), request.snapshotAt(), request.observedVariantCursor(), Instant.now());
         return ResponseEntity.noContent().build();
     }
 

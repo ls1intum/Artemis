@@ -83,9 +83,8 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         var ack = new CourseHomeVisitAcknowledgmentDTO(initial.visit().snapshotAt(), initial.visit().variantCursor());
         queryInterceptor.startQueryCount();
         request.postWithoutResponseBody(url() + "/visits", ack, HttpStatus.NO_CONTENT);
-        // Count the viewer lookup separately from the permission checks.
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ") && !sql.startsWith("select exists(")).singleElement().asString()
-                .doesNotContain("first_name", "last_name");
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).singleElement().asString()
+                .contains("user_course_role").doesNotContain("first_name", "last_name");
         request.postWithoutResponseBody(url() + "/visits", ack, HttpStatus.NO_CONTENT);
         var next = get();
         assertThat(next.visit().firstVisit()).isFalse();
@@ -125,7 +124,8 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void teamPaginationUsesTheSamePublicProjection() throws Exception {
-        var team = request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class);
+        var team = assertThatDb(() -> request.get(url() + "/teaching-team?page=0", HttpStatus.OK, CourseHomeTeachingTeamDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
         assertThat(team.items()).hasSize(2);
         request.get(url() + "/teaching-team?page=-1", HttpStatus.BAD_REQUEST, CourseHomeTeachingTeamDTO.class);
     }
@@ -166,5 +166,14 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
     private String url() {
         return "/api/course/courses/" + course.getId() + "/home";
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void elevatedViewerStillNeedsAnExistingCourse() throws Exception {
+        var missing = "/api/course/courses/" + Long.MAX_VALUE + "/home";
+        request.get(missing + "/teaching-team", HttpStatus.NOT_FOUND, CourseHomeTeachingTeamDTO.class);
+        request.postWithoutResponseBody(missing + "/visits", new CourseHomeVisitAcknowledgmentDTO(Instant.now(), 0), HttpStatus.NOT_FOUND);
+        request.postWithoutResponseBody(url() + "/visits", new CourseHomeVisitAcknowledgmentDTO(Instant.now(), 0), HttpStatus.NO_CONTENT);
     }
 }
