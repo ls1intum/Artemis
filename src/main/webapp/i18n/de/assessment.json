@@ -17,6 +17,9 @@
                 "suggested": "KI-Feedback-Vorschlag",
                 "adapted": "Angepasster KI-Feedback-Vorschlag"
             },
+            "linkedCriterion": "Verknüpft mit",
+            "linkedCriterionFallback": "Bewertungskriterium",
+            "linkedCriterionSuffix": "Kriterium",
             "gradingInstructionUsageWarning": "Diese Bewertungsanweisung wird {{count}}-mal verwendet. Nur {{limit}} Anwendungen zählen zur Gesamtpunktzahl. Du kannst sie weiterhin für zusätzliches Feedback verwenden.",
             "subsequentFeedback": "Dies ist ein zusätzliches Feedback, das nicht in die Gesamtbewertung eingeht.",
             "error": {
