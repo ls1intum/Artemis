@@ -162,6 +162,10 @@ artemis:
     secret: abcdef12345
   apollon:
     conversion-service-url: http://localhost:8080
+  math-renderer:
+    url: http://localhost:8077
+    pdf-enabled: false
+    html-enabled: false
   exam-pdf:
     url: http://localhost:8078
     # archive-time-zone: Europe/Berlin  # The time zone of the timestamps in the PDFs of exam archives, UTC by default
@@ -239,6 +243,8 @@ artemis:
   #       api: responses
   #       max-retries: 0                           # exercise generation retries on its own
   atlas:
+    # Delay between bounded background updates of result-based competency and learning path progress.
+    progress-refresh-interval: 60s
     # Apply the Atlas Agent toggle whenever a core node starts. Omit to keep the stored value (off in an empty store).
     # agent:
     #   enabled-on-startup: true

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -23,10 +25,8 @@ import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAssessmentDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseExerciseDueDateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForEnrollmentDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseForQuizSelectionDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoresDTO;
@@ -256,7 +256,7 @@ class CourseDtoSerializationTest {
         teamExercise.setMode(ExerciseMode.TEAM);
         course.addExercises(teamExercise);
 
-        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course);
+        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course, Map.of(teamExercise.getId(), DashboardTutorDTO.of(1L, List.of(), List.of())));
         JsonNode exercise = objectMapper.valueToTree(dto).get("exercises").get(0);
         assertThat(exercise.get("teamMode").asBoolean()).isTrue();
     }
@@ -342,13 +342,7 @@ class CourseDtoSerializationTest {
         course.setPrerequisites(new PersistentSet<>());
         course.setOrganizations(new PersistentSet<>());
 
-        TextExercise exercise = new TextExercise();
-        exercise.setId(500L);
-        exercise.setTitle("Unloaded Categories Exercise");
-        exercise.setCategories(new PersistentSet<>());
-
         assertCourseCollectionsUninitialized(course);
-        assertThat(Hibernate.isInitialized(exercise.getCategories())).isFalse();
 
         CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course);
         assertThat(dashboardDTO.exercises()).isEmpty();
@@ -361,12 +355,9 @@ class CourseDtoSerializationTest {
         assertThat(managementDTO.onlineCourseConfiguration()).isNull();
 
         assertThat(CourseForEnrollmentDTO.of(course).prerequisites()).isEmpty();
-        assertThat(CourseForQuizSelectionDTO.of(course).exercises()).isEmpty();
         assertThat(CourseWithOrganizationsDTO.of(course).organizations()).isEmpty();
-        assertThat(CourseExerciseDueDateDTO.of(exercise).categories()).isEmpty();
 
         assertCourseCollectionsUninitialized(course);
-        assertThat(Hibernate.isInitialized(exercise.getCategories())).isFalse();
     }
 
     private void assertCourseCollectionsUninitialized(Course course) {

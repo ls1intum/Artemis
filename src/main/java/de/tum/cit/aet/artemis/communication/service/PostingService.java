@@ -101,9 +101,11 @@ public abstract class PostingService {
             return;
         }
         try {
-            long userId = (requestingUser != null ? requestingUser : userRepository.getUser()).getId();
-            var savedPosts = new HashSet<>(savedPostRepository.findSavedPostIdsByUserIdAndPostType(userId, PostingType.POST));
-            var savedAnswers = new HashSet<>(savedPostRepository.findSavedPostIdsByUserIdAndPostType(userId, PostingType.ANSWER));
+            long userId = requestingUser != null ? requestingUser.getId() : userRepository.getUserIdElseThrow();
+            var postIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
+            var answerIds = posts.stream().flatMap(post -> post.getAnswers().stream()).map(AnswerPost::getId).collect(Collectors.toSet());
+            var savedPosts = savedPostRepository.findSavedIdsOnPage(userId, PostingType.POST, postIds);
+            Set<Long> savedAnswers = answerIds.isEmpty() ? Set.of() : savedPostRepository.findSavedIdsOnPage(userId, PostingType.ANSWER, answerIds);
             for (var post : posts) {
                 post.setIsSaved(savedPosts.contains(post.getId()));
                 post.getAnswers().forEach(answer -> answer.setIsSaved(savedAnswers.contains(answer.getId())));
@@ -182,11 +184,9 @@ public abstract class PostingService {
                 }
             }
             else {
-                if (recipients == null) {
-                    // send to all participants of the conversation
-                    recipients = getConversationParticipantsAsSummaries(postConversation);
-                }
-                recipients.forEach(recipient -> websocketMessagingService.sendMessage(USER_CONVERSATION_POSTS.at(recipient.userId()), broadcastPayload));
+                var recipientIds = recipients == null ? conversationParticipantRepository.findUserIdsByConversationId(postConversation.getId()).stream()
+                        : recipients.stream().map(ConversationNotificationRecipientSummary::userId);
+                recipientIds.forEach(userId -> websocketMessagingService.sendMessage(USER_CONVERSATION_POSTS.at(userId), broadcastPayload));
             }
         }
         else if (post.getPlagiarismCase() != null) {
@@ -246,18 +246,6 @@ public abstract class PostingService {
             PostBroadcastDTO payload = recipient.isAtLeastTutorInCourse() ? tutorPayload : studentPayload;
             websocketMessagingService.sendMessage(USER_CONVERSATION_POSTS.at(recipient.userId()), payload);
         });
-    }
-
-    /**
-     * Gets the participants of a conversation and maps them to ConversationNotificationRecipientSummary records
-     *
-     * @param postConversation the conversation
-     * @return Set of ConversationNotificationRecipientSummary
-     */
-    private Set<ConversationNotificationRecipientSummary> getConversationParticipantsAsSummaries(Conversation postConversation) {
-        return conversationParticipantRepository.findConversationParticipantsByConversationId(postConversation.getId()).stream()
-                .map(participant -> new ConversationNotificationRecipientSummary(participant.getUser(), participant.getIsMuted(), participant.getIsHidden(), false))
-                .collect(Collectors.toSet());
     }
 
     /**

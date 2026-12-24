@@ -14,10 +14,11 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 @Controller
 @Conditional(AtlasEnabled.class)
@@ -37,8 +38,8 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
         this.competencyProgressRepository = competencyProgressRepository;
     }
 
-    public void updateProgressByLearningObjectForParticipantAsync(LearningObject learningObject, Participant participant) {
-        competencyProgressService.updateProgressByLearningObjectForParticipantAsync(learningObject, participant);
+    public void updateProgressByLearningObjectForUsersAsync(LearningObject learningObject, Set<User> users) {
+        competencyProgressService.updateProgressByLearningObjectForUsersAsync(learningObject, users);
     }
 
     public void updateProgressByLearningObjectAsync(LearningObject learningObject) {
@@ -53,19 +54,33 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
         competencyProgressService.updateProgressForUpdatedLearningObjectAsync(originalLearningObject, updatedLearningObject);
     }
 
+    public void updateProgressForUpdatedExerciseAsync(ExerciseProgressSnapshotDTO original, Exercise updated) {
+        competencyProgressService.updateProgressForUpdatedExerciseAsync(original, updated);
+    }
+
     public void updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set<Long> originalCompetencyIds, LearningObject updatedLearningObject) {
         competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, updatedLearningObject);
     }
 
-    public void updateProgressByLearningObjectSync(LearningObject learningObject, Set<User> users) {
-        competencyProgressService.updateProgressByLearningObjectSync(learningObject, users);
+    /**
+     * Commit the invalidation and the database deletion in one repository transaction.
+     *
+     * @param resultId result whose removal affects progress
+     * @param delete   operation that removes the result
+     */
+    public void withResultRemoval(long resultId, Runnable delete) {
+        competencyProgressRepository.withResultRemoval(resultId, delete);
     }
 
     public long countCompetencyProgressByCourseId(long courseId) {
         return competencyProgressRepository.countByCourseId(courseId);
     }
 
-    public void deleteAllByCourseId(long courseId) {
+    public void resetProgressByCourseId(long courseId) {
+        competencyProgressRepository.resetProgressByCourseId(courseId);
+    }
+
+    public void deleteCompetenciesByCourseId(long courseId) {
         competencyRepository.deleteAllByCourseId(courseId);
     }
 

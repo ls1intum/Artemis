@@ -10,6 +10,8 @@ import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { TranslateService } from '@ngx-translate/core';
 
 export interface TimelineItem {
+    /** Tells the date apart from the others when its label can change. The label does so otherwise. */
+    id?: string;
     kind: 'required' | 'optional';
     labelStringKey: string;
     date: WritableSignal<Dayjs | undefined>;
@@ -58,9 +60,9 @@ export class TimelineComponent {
     private translateService = inject(TranslateService);
     private currentLocale = getCurrentLocaleSignal(this.translateService);
     protected readonly faCircleInfo = faCircleInfo;
-    /** Label keys of items whose typed text is non-empty but not a valid date, as reported by their date field. */
+    /** Items whose typed text is non-empty but not a valid date, as reported by their date field. */
     private readonly invalidInputKeys = signal<ReadonlySet<string>>(new Set());
-    /** Label keys of items that the user has left once, so that a missing required date is only flagged after that. */
+    /** Items that the user has left once, so that a missing required date is only flagged after that. */
     private readonly touchedKeys = signal<ReadonlySet<string>>(new Set());
 
     timelineItems = input.required<TimelineItem[]>();
@@ -82,11 +84,15 @@ export class TimelineComponent {
     }
 
     protected setInputValidity(item: TimelineItem, valid: boolean) {
-        this.invalidInputKeys.update((keys) => this.withMembership(keys, item.labelStringKey, !valid));
+        this.invalidInputKeys.update((keys) => this.withMembership(keys, this.keyOf(item), !valid));
     }
 
     protected markTouched(item: TimelineItem) {
-        this.touchedKeys.update((keys) => this.withMembership(keys, item.labelStringKey, true));
+        this.touchedKeys.update((keys) => this.withMembership(keys, this.keyOf(item), true));
+    }
+
+    private keyOf(item: TimelineItem): string {
+        return item.id ?? item.labelStringKey;
     }
 
     /** Returns the set with the key added or removed, or the same set if nothing changes. */
@@ -115,14 +121,14 @@ export class TimelineComponent {
             });
             const hasInvalidDateOrder = conflictingDates.length > 0;
             const isInputRequiredButUndefined = item.kind === 'required' && date === undefined;
-            const isInvalidInput = invalidInputKeys.has(item.labelStringKey);
+            const isInvalidInput = invalidInputKeys.has(this.keyOf(item));
             const isDisabled = item.disabled ?? false;
             const hasInternalError = isInvalidInput || hasInvalidDateOrder || isInputRequiredButUndefined;
             const errorStringKey = item.errorStringKey?.();
             const hasExternalError = errorStringKey !== undefined;
             const warningStringKey = item.warningStringKey?.();
             const hasWarning = !hasInternalError && !hasExternalError && warningStringKey !== undefined;
-            const isInvalid = isInvalidInput || hasInvalidDateOrder || hasExternalError || (touchedKeys.has(item.labelStringKey) && isInputRequiredButUndefined);
+            const isInvalid = isInvalidInput || hasInvalidDateOrder || hasExternalError || (touchedKeys.has(this.keyOf(item)) && isInputRequiredButUndefined);
             let tooltip: string | undefined;
             if (isInvalidInput) {
                 tooltip = this.translateService.instant('artemisApp.exercise.timelineDateInvalidTooltip');
@@ -139,6 +145,7 @@ export class TimelineComponent {
             return {
                 // Counts the collapsed dates as well, because their rows stay in the page.
                 inputId: `datepicker-${index}`,
+                id: item.id,
                 kind: item.kind,
                 labelStringKey: item.labelStringKey,
                 date: item.date,

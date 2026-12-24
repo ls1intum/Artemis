@@ -23,7 +23,7 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisCitationMetaDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 
 /**
@@ -153,22 +153,10 @@ public class IrisCitationService {
         if (entityIds.isEmpty()) {
             return List.of();
         }
-        var unitMap = lectureUnitRepositoryApi.get().findAllByIdsWithLecture(entityIds).stream().collect(Collectors.toMap(LectureUnit::getId, unit -> unit));
-        var citations = entityIds.stream().map(unitMap::get).filter(Objects::nonNull).map(unit -> {
-            var lecture = unit.getLecture();
-            var lectureTitle = lecture != null ? lecture.getTitle() : null;
-            var lectureUnitTitle = unit.getName();
-            if (lecture == null || lectureTitle == null || lectureTitle.isBlank() || lectureUnitTitle == null || lectureUnitTitle.isBlank()) {
-                return null;
-            }
-            var lectureId = lecture.getId();
-            var courseId = lecture.getCourse() != null ? lecture.getCourse().getId() : null;
-            if (courseId == null) {
-                return null;
-            }
-            return new IrisCitationMetaDTO(unit.getId(), lectureTitle, lectureUnitTitle, lectureId, courseId);
-        }).filter(Objects::nonNull).toList();
-        return citations;
+        var unitMap = lectureUnitRepositoryApi.get().findCitationMetadata(entityIds).stream().collect(Collectors.toMap(LectureUnitCitationDTO::unitId, unit -> unit));
+        return entityIds.stream().map(unitMap::get).filter(Objects::nonNull)
+                .filter(unit -> unit.courseId() != null && unit.lectureTitle() != null && !unit.lectureTitle().isBlank() && unit.unitTitle() != null && !unit.unitTitle().isBlank())
+                .map(unit -> new IrisCitationMetaDTO(unit.unitId(), unit.lectureTitle(), unit.unitTitle(), unit.lectureId(), unit.courseId())).toList();
     }
 
     /**

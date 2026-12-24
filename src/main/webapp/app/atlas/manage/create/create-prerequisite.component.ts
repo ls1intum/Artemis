@@ -1,4 +1,3 @@
-import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { Component, inject } from '@angular/core';
 import { onError } from 'app/foundation/util/global.utils';
 import { finalize } from 'rxjs/operators';
@@ -12,12 +11,12 @@ import { PrerequisiteService } from 'app/atlas/manage/services/prerequisite.serv
 import { CourseCompetencyFormData } from 'app/atlas/manage/forms/course-competency-form.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 
 @Component({
     selector: 'jhi-create-prerequisite',
     templateUrl: './create-prerequisite.component.html',
-    imports: [PrerequisiteFormComponent, DocumentationButtonComponent, TranslateDirective, TumAetUiProgressSpinnerComponent, ArtemisTranslatePipe],
+    imports: [PrerequisiteFormComponent, CourseTitleBarTitleDirective, DocumentationButtonComponent, TranslateDirective],
 })
 export class CreatePrerequisiteComponent extends CreateCourseCompetencyComponent {
     private prerequisiteService = inject(PrerequisiteService);
@@ -38,20 +37,17 @@ export class CreatePrerequisiteComponent extends CreateCourseCompetencyComponent
         this.prerequisiteToCreate.masteryThreshold = masteryThreshold;
         this.prerequisiteToCreate.optional = optional;
 
-        this.isLoading.set(true);
+        this.isSaving.set(true);
 
         this.prerequisiteService
             .create(this.prerequisiteToCreate, this.courseId)
             .pipe(
                 finalize(() => {
-                    this.isLoading.set(false);
+                    this.isSaving.set(false);
                 }),
             )
             .subscribe({
-                next: () => {
-                    // currently at /course-management/{courseId}/prerequisite-management/create, going to /course-management/{courseId}/competency-management/, since prerequisite-management redirects to competency-management
-                    void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
-                },
+                next: () => this.navigateBack(),
                 error: (res: HttpErrorResponse) => onError(this.alertService, res),
             });
     }

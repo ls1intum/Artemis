@@ -7,6 +7,9 @@ description: Apply Artemis architecture rules when changing server Java or diagn
 
 Artemis enforces server conventions with ArchUnit tests under `src/test/java`. This skill maps
 server changes to those checks and explains rules whose failure messages lack context.
+Start with the owning module, the entry point and the behavior to verify. For a worked example,
+[trace an approval request](../../documentation/docs/developer/guidelines/server-development.mdx#general-best-practices)
+from the controller to the conditional update and the response.
 
 ## Run them locally
 
@@ -20,7 +23,8 @@ This is much faster than the full server test suite. Run it before pushing any c
 `src/main/java`. A violation fails both Server Code Style and Server Tests, so it is worth catching
 locally.
 
-A single class while iterating:
+Select a single class while iterating. `--tests ArchitectureTest` runs only that class.
+Replace it with the test that covers the change, such as `AsyncMailArchitectureTest` for email.
 
 ```bash
 ./gradlew test --tests ArchitectureTest -x webapp
@@ -32,6 +36,7 @@ A single class while iterating:
 | -------------------------------------- | --------------------------------------------------- |
 | A service or REST resource             | Transactions, persistence access, module boundaries |
 | A repository                           | Transactions, raw JDBC                              |
+| A method that sends mail               | [Mail executor](../../documentation/docs/developer/guidelines/server-development.mdx#sending-emails) |
 | A DTO record                           | DTO conventions                                     |
 | Anything holding state across requests | Caching, distributed data                           |
 | An entity or an association            | Caching, entity conventions, column mapping         |
@@ -44,8 +49,8 @@ A single class while iterating:
 | A quiz endpoint or a DTO it uses       | Quiz OpenAPI specification                          |
 | A dependency in `build.gradle`         | Runtime classpath                                   |
 
-The detail for each, with the reason and the failing rule name, is in `reference/gates.md`. Read
-it rather than guessing; several of these rules forbid something that looks completely reasonable.
+Use the sections below and `reference/gates.md` to match a failure to the rule that reports it.
+Report the affected test, the commands run and what still needs verification.
 
 **Jackson 2 must not appear in production code.** Artemis serializes with Jackson 3, whose packages are
 `tools.jackson`. Jackson 2 stays on the runtime classpath for third-party libraries that carry their own
@@ -82,14 +87,26 @@ remove settings when disabling a feature. Backfill existing owners with the Liqu
 reference in the collection mutators, including reorders. See
 [ordered associations](../../documentation/docs/developer/guidelines/database.mdx#ordered-associations).
 
-**No transaction boundaries in services or controllers.** `@Transactional`,
-`TransactionTemplate`, and `PlatformTransactionManager` belong in repositories, typically on
-modifying queries, and `TransactionSynchronizationManager` is banned outright. Enforced globally by
+For a repository `@Query`, prefer matching Java parameter names and named placeholders such as
+`long exerciseId` and `:exerciseId`. The build retains the names. Use `@Param` consistently on all
+bindable parameters of a method if names differ or a parameter expression needs it.
+`testRepositoryParamAnnotation` checks implicit bindings with Spring Data's parser.
+
+**Transaction boundaries.** Only a `@Repository` interface can declare `@Transactional`, typically on
+a modifying query. Production code cannot use `TransactionTemplate` or `PlatformTransactionManager`,
+including in repositories. `TransactionSynchronizationManager` is banned even in tests. Enforced globally by
 `testTransactionBoundariesOnlyInRepositories`, `testNoProgrammaticTransactionManagement` and
 `testNoTransactionSynchronization` in
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/ArchitectureTest.java`. The replacements
 are a check in the `WHERE` clause of a `@Modifying` query, or explicit compensation in a `catch`
 block.
+
+**Mail executor.** For asynchronous work that reaches `MailSendingService`, use
+`@Async("mailTaskExecutor")` on the public method called through another bean. This includes lookups
+and template preparation done only for mail. Inside that task use `buildAndSendSync` for templates
+or the six-argument `sendEmailSync` with `MailPriority` for prepared content. Both allow queued
+retries. The five-argument overload bypasses the queue. Keep synchronous sends off request threads.
+The named executor runs synchronously in tests. See `src/test/java/de/tum/cit/aet/artemis/shared/architecture/AsyncMailArchitectureTest.java`.
 
 **No direct persistence access.** No injected `EntityManager` or `EntityManagerFactory`, and no
 `JdbcClient`, `JdbcTemplate`, or `DataSource`. Write the statement as a `@Query` on a repository,
@@ -106,7 +123,7 @@ has no per-class exceptions at all; only `core.config` may hold a `DataSource`.
 `DistributedDataProvider` in
 `src/main/java/de/tum/cit/aet/artemis/core/service/distributed/`. Enforced by
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/DistributedDataProviderArchitectureTest.java`.
-The provider is configurable, so direct usage does not fail loudly, it silently loses the state.
+The Local provider works without an external store. Use `getExpiringMap(name, ttl)` for entries with a lifetime.
 
 **No `@Lob`.** A CLOB on PostgreSQL is a large object, so the value lands in `pg_largeobject` and the
 column keeps only its id - while the long text columns here are Liquibase `longtext` or `clob`, both
@@ -115,8 +132,8 @@ annotation at all; for a structured value use `@JdbcTypeCode(SqlTypes.JSON)` ove
 Enforced by `testNoLobAnnotation` in `ArchitectureTest.java`.
 
 **No Hibernate second-level cache.** No `@Cache` on entities or associations. Enforced by
-`testNoHibernateSecondLevelCacheAnnotation` in `ArchitectureTest.java`. For DTO and projection
-caching use Spring `@Cacheable`, always paired with explicit eviction.
+`testNoHibernateSecondLevelCacheAnnotation` in `ArchitectureTest.java`. Cache small DTOs with
+explicit eviction. `testNoEntityAsCacheValue` rejects entities even inside containers.
 
 **Reach optional modules through their API.** Use `Optional<*Api>`, never another module's
 repository directly.
@@ -159,6 +176,13 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
 
+**Handler names in the generated client.** A generated client method takes the name of its Java handler method; operation ids are
+`<ApiClass>_<handlerMethod>`, so controllers may share handler names. Each controller needs its own class name, and its own `@Tag` name if it has one, handlers set no tag of their own, and
+within one controller a handler name must stand for one operation: no overloads on different paths or HTTP methods, no mapping without an HTTP method, and keep a legacy URL alias out with `springdoc.paths-to-exclude`; otherwise springdoc numbers
+the operation id (`TutorialGroupFreePeriod_create_1`). Enforced by
+`OpenApiOperationIdArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, and by `pruneOpenApiSpec`
+on regeneration.
+
 ## File upload entry points
 
 Use `FileUploadService` for files uploaded by users. Keep authorization and ownership updates in the calling module.
@@ -167,16 +191,17 @@ for the stored references and the conversation cleanup lifecycle.
 
 ## Before adding a cache
 
-The default answer is not to. The bar is a measured performance gain that justifies the
-eviction-correctness work, because there is no service-level transaction boundary to coordinate
-eviction within a request. See `documentation/docs/developer/guidelines/caching.mdx` for the full
-rationale, and `reference/gates.md` for the pattern if you do proceed.
+Measure the slow request and check for duplicate reads, missing indexes and oversized results.
+If caching helps, report the key, value type, every writer and the maximum acceptable delay after a write.
+Test eviction on two nodes. See [caching](../../documentation/docs/developer/guidelines/caching.mdx)
+and `reference/gates.md` for the routing and tests.
 
 ## Adding a capability to the distributed data layer
 
-If `DistributedDataProvider` lacks what you need, add it there, implement it for both providers
-(Local and Redis), and add a case to `AbstractDistributedDataTest`. That suite is what keeps
-the providers in agreement. Request entry lifetimes at the call site with
-`getExpiringMap(name, ttl)`; `getMap(name)` rejects a per-entry TTL deliberately, because a provider
-map configuration only applies to that one provider. Full guidance:
-`documentation/docs/developer/guidelines/distributed-data.mdx`.
+Use `putIfAbsent` to claim a slot. Keep `computeIfAbsent` free of side effects because its callback
+can run on several nodes. Implement new operations in both providers and cover them in
+`AbstractDistributedDataTest`. Run `LocalDataTest` and `RedissonDistributedDataTest`.
+
+When a payload changes, run `DistributedDataSurfaceTest`. Explain which structures retain data
+and why the encodings are compatible or how to migrate them before updating the recorded types.
+See [distributed data](../../documentation/docs/developer/guidelines/distributed-data.mdx).

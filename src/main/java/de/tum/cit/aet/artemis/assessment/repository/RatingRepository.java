@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -72,20 +73,23 @@ public interface RatingRepository extends ArtemisJpaRepository<Rating, Long> {
             """)
     Page<RatingListItemDTO> findAllForInstructorDashboard(@Param("courseId") Long courseId, Pageable pageable);
 
-    // Valid JPQL syntax, only SCA is not able to parse it
+    /**
+     * Keep completed results without a rating so their count is zero. Exercises without completed results have no row.
+     *
+     * @param exerciseIds exercises displayed on the dashboard
+     * @return the average and number of ratings for each exercise with completed results
+     */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseRatingCountDTO(
-                    CAST(CAST(SUM(ra.rating) AS double) / SUM(CASE WHEN ra.rating IS NOT NULL THEN 1 ELSE 0 END) AS double),
-                    SUM(CASE WHEN ra.rating IS NOT NULL THEN 1 ELSE 0 END))
+            SELECT p.exercise.id, AVG(ra.rating), COUNT(ra.rating)
             FROM Result r
                 JOIN r.submission s
                 JOIN s.participation p
-                JOIN p.exercise e
-                LEFT JOIN FETCH Rating ra ON ra.result = r
+                LEFT JOIN Rating ra ON ra.result = r
             WHERE r.completionDate IS NOT NULL
-                AND e.id = :exerciseId
+                AND p.exercise.id IN :exerciseIds
+            GROUP BY p.exercise.id
             """)
-    ExerciseRatingCountDTO averageRatingByExerciseId(@Param("exerciseId") long exerciseId);
+    List<ExerciseRatingCountDTO> averageRatingsByExercise(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Count all ratings given to submissions/assessments for the given exercises. Uses the denormalized

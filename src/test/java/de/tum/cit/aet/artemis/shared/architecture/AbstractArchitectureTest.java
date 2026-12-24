@@ -31,7 +31,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaParameter;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -168,25 +167,6 @@ public abstract class AbstractArchitectureTest {
 
     protected <T extends HasAnnotations<T>> JavaAnnotation<? extends T> findJavaAnnotation(T item, Class<?> annotationClass) {
         return item.getAnnotations().stream().filter(rawType(annotationClass)).findAny().orElseThrow();
-    }
-
-    protected ArchCondition<JavaMethod> haveAllParametersAnnotatedWithUnless(DescribedPredicate<? super JavaAnnotation<?>> annotationPredicate,
-            DescribedPredicate<JavaClass> exception) {
-        return new ArchCondition<>("have all parameters annotated with " + annotationPredicate.getDescription()) {
-
-            @Override
-            public void check(JavaMethod item, ConditionEvents events) {
-                boolean satisfied = item.getParameters().stream()
-                        // Ignore annotations of the Pageable parameter
-                        .filter(javaParameter -> !exception.test(javaParameter.getRawType())).map(JavaParameter::getAnnotations)
-                        // Else, one of the annotations should match the given predicate
-                        // This allows parameters with multiple annotations (e.g. @NonNull @Param)
-                        .allMatch(annotations -> annotations.stream().anyMatch(annotationPredicate));
-                if (!satisfied) {
-                    events.add(violated(item, "Method %s has parameter violating %s".formatted(item.getFullName(), annotationPredicate.getDescription())));
-                }
-            }
-        };
     }
 
     protected ArchCondition<JavaMethod> notHaveAnyParameterAnnotatedWith(DescribedPredicate<? super JavaAnnotation<?>> annotationPredicate) {

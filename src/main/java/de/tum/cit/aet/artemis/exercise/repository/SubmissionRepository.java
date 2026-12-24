@@ -369,6 +369,22 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             """)
     long countByExerciseIdSubmittedBeforeDueDateIgnoreTestRuns(@Param("exerciseId") long exerciseId);
 
+    // ProgrammingExercise defaults a missing assessment type to AUTOMATIC. Other non-quiz exercises do not.
+    @Query("""
+            SELECT COUNT(DISTINCT p)
+            FROM StudentParticipation p
+                JOIN p.submissions s
+                JOIN p.exercise e
+            WHERE e.id IN :exerciseIds
+                AND TYPE(e) <> QuizExercise
+                AND (e.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                    OR (e.assessmentType IS NULL AND TYPE(e) <> ProgrammingExercise))
+                AND p.testRun = FALSE
+                AND s.submitted = TRUE
+                AND (e.dueDate IS NULL OR s.submissionDate <= e.dueDate)
+            """)
+    long countSubmittedForManualAssessment(@Param("exerciseIds") Set<Long> exerciseIds);
+
     /**
      * Should be used for exam dashboard to ignore test run submissions
      *
@@ -588,19 +604,26 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             """)
     boolean existsUnsubmittedExercisesByExamId(@Param("examId") long examId);
 
+    /**
+     * Find the manual exercises for which a student or one of their teams has submitted work.
+     *
+     * @param exerciseIds manual exercises to consider
+     * @param userId      student whose individual and team submissions to check
+     * @return exercise IDs with at least one submitted attempt
+     */
     @Query("""
-            SELECT COUNT(s) > 0
-            FROM Submission s
-                LEFT JOIN s.participation p
-                LEFT JOIN p.exercise e
-                LEFT JOIN p.student st
-                LEFT JOIN p.team t
-                LEFT JOIN t.students ts
-            WHERE e.id = :exerciseId
-                AND (st.id = :userId OR ts.id = :userId)
-                AND s.submitted = TRUE
+            SELECT p.exercise.id
+            FROM StudentParticipation p
+            WHERE p.student.id = :userId AND p.exercise.id IN :exerciseIds
+                AND EXISTS (SELECT 1 FROM Submission s WHERE s.participation = p AND s.submitted = TRUE)
+            UNION
+            SELECT p.exercise.id
+            FROM StudentParticipation p
+                JOIN p.team.students student
+            WHERE student.id = :userId AND p.exercise.id IN :exerciseIds
+                AND EXISTS (SELECT 1 FROM Submission s WHERE s.participation = p AND s.submitted = TRUE)
             """)
-    boolean existsByExerciseIdAndParticipantIdAndSubmitted(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
+    Set<Long> findSubmittedExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds, @Param("userId") long userId);
 
     @Query("""
             SELECT s

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseChatDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -119,12 +121,12 @@ class IrisChatPipelineContextTest {
         reloaded.setMessages(List.of(accepted, concurrent, marker));
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(reloaded);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
         var dto = runChatPipeline(accepted.getId());
+        verify(pipelines).loadCourseWithParticipationOfStudent(course, 2L);
         assertThat(dto.lecture()).isNotNull();
         assertThat(dto.lecture().id()).isEqualTo(3L);
         verify(dtoService).toPyrisMessageDTOList(List.of(marker, accepted));
@@ -165,7 +167,6 @@ class IrisChatPipelineContextTest {
     void lectureContextRejectsUnknownAndMismatchingUnitsAndPreservesValidNestedContext() {
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(session);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         var text = new TextUnit();
@@ -198,7 +199,6 @@ class IrisChatPipelineContextTest {
     void unreleasedLectureUnitsAreOnlyForwardedForStaff() {
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(session);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         var released = new TextUnit();
@@ -227,13 +227,28 @@ class IrisChatPipelineContextTest {
         unreleased.setId(11L);
         unreleased.setReleaseDate(ZonedDateTime.now().plusDays(1));
         course.setExercises(new HashSet<>(Set.of(released, unreleased)));
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         var lecture = new Lecture();
         lecture.setId(3L);
         lecture.setLectureUnits(List.of());
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
         assertThat(runChatPipeline(1L).course().exercises()).extracting(exercise -> exercise.id()).containsExactly(10L);
+    }
+
+    @Test
+    void rejectsExamProgrammingMetadataBeforeStartingThePipeline() {
+        var exercise = new ProgrammingExercise();
+        exercise.setId(20L);
+        exercise.setCourse(course);
+        var programmingSession = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
+        programmingSession.setId(4L);
+        when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(programmingSession);
+        when(courses.findByIdElseThrow(1L)).thenReturn(course);
+        when(programmingExercises.findChatMetadataById(20L)).thenReturn(Optional.of(new ProgrammingExerciseChatDTO(20L, "title", null, "", null, null, exercise.getMode(), 5L)));
+
+        assertThatThrownBy(() -> service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of()))
+                .isInstanceOf(ConflictException.class);
+        verify(pipelines, never()).executeChatPipeline(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -246,19 +261,16 @@ class IrisChatPipelineContextTest {
         programmingSession.setMessages(session.getMessages());
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(programmingSession);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
-        when(exercises.findByIdElseThrow(20L)).thenReturn(exercise);
-        when(programmingExercises.findByIdWithTemplateAndSolutionParticipationElseThrow(20L)).thenReturn(exercise);
-        when(dtoService.toPyrisProgrammingExerciseMetadataDTO(exercise))
-                .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
+        when(programmingExercises.findChatMetadataById(20L)).thenReturn(Optional.of(new ProgrammingExerciseChatDTO(20L, "title", null, "", null, null, exercise.getMode(), null)));
 
         service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(),
                 new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
-        builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
-
-        verify(dtoService).toPyrisProgrammingExerciseMetadataDTO(exercise);
+        var payload = builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
+        assertThat(payload.programmingExercise()).isEqualTo(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
+        verify(programmingExercises).findChatMetadataById(20L);
+        verify(pipelines).loadCourseWithParticipationOfStudent(course, 2L);
         verify(dtoService, never()).toPyrisProgrammingExerciseDTO(any());
     }
 

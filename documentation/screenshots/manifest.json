@@ -448,19 +448,90 @@
             "route": "/course-management/{courseId}/exams/new",
             "viewport": {
                 "width": 1440,
-                "height": 1500
+                "height": 2100
             },
             "source": ["src/main/webapp/app/exam/manage/exams"],
-            "selector": "h5:text-is(\"Exam Configuration\")",
-            "until": "h5:text-is(\"Exam Conduction\")",
+            "selector": "jhi-form-section:has(h3:text-is(\"General\"))",
             "steps": [
                 {
                     "fill": {
                         "selector": "#field_title",
                         "value": "Software Engineering Fundamentals"
                     }
+                },
+                {
+                    "fill": {
+                        "selector": "#moduleNumber",
+                        "value": "IN0006"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#examiner",
+                        "value": "Prof. Anna Weber"
+                    }
+                },
+                {
+                    "click": "h3:text-is(\"General\")"
                 }
             ]
+        },
+        {
+            "id": "exam-mode-practice",
+            "image": "instructor/exams/assets/exam_mode_practice.png",
+            "pages": ["instructor/exams/create-an-exam.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/exams/new",
+            "viewport": {
+                "width": 1440,
+                "height": 2100
+            },
+            "steps": [
+                {
+                    "click": "[data-testid=test-mode]"
+                },
+                {
+                    "click": "h3:text-is(\"Schedule\")"
+                }
+            ],
+            "selector": "jhi-exam-mode-picker",
+            "source": ["src/main/webapp/app/exam/manage/exams"]
+        },
+        {
+            "id": "exam-schedule",
+            "image": "instructor/exams/assets/exam_conduction.png",
+            "pages": ["instructor/exams/create-an-exam.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/exams/new",
+            "viewport": {
+                "width": 1440,
+                "height": 2100
+            },
+            "steps": [
+                {
+                    "fill": {
+                        "selector": "#datepicker-0",
+                        "value": "15.02.2027 09:45"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#datepicker-1",
+                        "value": "15.02.2027 10:00"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#datepicker-2",
+                        "value": "15.02.2027 11:30"
+                    }
+                },
+                {
+                    "click": "h3:text-is(\"Schedule\")"
+                }
+            ],
+            "selector": "jhi-form-section:has(h3:text-is(\"Schedule\"))",
+            "source": ["src/main/webapp/app/exam/manage/exams"]
         },
         {
             "id": "exam-exercises-form",
@@ -470,11 +541,96 @@
             "route": "/course-management/{courseId}/exams/new",
             "viewport": {
                 "width": 1440,
-                "height": 1500
+                "height": 2100
             },
             "source": ["src/main/webapp/app/exam/manage/exams"],
-            "selector": "h5:text-is(\"Exam Exercises\")",
-            "until": "h5:text-is(\"Exam Assessment and Student Review\")"
+            "selector": "jhi-form-section:has(h3:text-is(\"Exercises\"))",
+            "steps": [
+                {
+                    "fill": {
+                        "selector": "#examMaxPoints",
+                        "value": "90"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#numberOfExercisesInExam",
+                        "value": "5"
+                    }
+                },
+                {
+                    "click": "h3:text-is(\"Exercises\")"
+                }
+            ]
+        },
+        {
+            "id": "exam-results-form",
+            "image": "instructor/exams/assets/exam_assessment.png",
+            "pages": ["instructor/exams/create-an-exam.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/exams/new",
+            "viewport": {
+                "width": 1440,
+                "height": 2100
+            },
+            "steps": [
+                {
+                    "fill": {
+                        "selector": "#datepicker-0",
+                        "value": "15.02.2027 09:45"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#datepicker-1",
+                        "value": "15.02.2027 10:00"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#datepicker-2",
+                        "value": "15.02.2027 11:30"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#publishResultsDate",
+                        "value": "01.03.2027 12:00"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#examStudentReviewStart",
+                        "value": "02.03.2027 09:00"
+                    }
+                },
+                {
+                    "fill": {
+                        "selector": "#examStudentReviewEnd",
+                        "value": "05.03.2027 18:00"
+                    }
+                },
+                {
+                    "click": "h3:text-is(\"Results\")"
+                }
+            ],
+            "selector": "jhi-form-section:has(h3:text-is(\"Results\"))",
+            "until": "jhi-form-section:has(h3:text-is(\"Texts\"))",
+            "source": ["src/main/webapp/app/exam/manage/exams"]
+        },
+        {
+            "id": "exam-example-solution-date",
+            "image": "instructor/exams/assets/exam_example_solution_publication_date.png",
+            "pages": ["instructor/exams/grade-and-publish.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/exams/new",
+            "viewport": {
+                "width": 1440,
+                "height": 2100
+            },
+            "selector": "[data-testid=exampleSolutionPublicationDate]",
+            "padding": 12,
+            "source": ["src/main/webapp/app/exam/manage/exams"]
         },
         {
             "id": "exam-list",
@@ -606,7 +762,8 @@
                 "width": 1440,
                 "height": 900
             },
-            "source": ["src/main/webapp/app/course/manage/course-scores"]
+            "selector": "[data-testid=student-score-table]",
+            "source": ["src/main/webapp/app/course/manage/course-scores", "src/main/webapp/app/assessment/manage/score-table"]
         },
         {
             "id": "exam-test-runs",
@@ -1279,12 +1436,12 @@
             "user": "instructor",
             "route": "/course-management/{courseId}/lectures/new",
             "viewport": {
-                "width": 1440,
-                "height": 1300
+                "width": 1250,
+                "height": 720
             },
             "steps": [
                 {
-                    "click": "text=Lecture Series"
+                    "click": "[data-testid=lecture-creation-mode] >> text=Series"
                 },
                 {
                     "fill": {
@@ -1299,24 +1456,15 @@
                     }
                 },
                 {
-                    "click": "text=Now define a date"
-                },
-                {
                     "fill": {
                         "selector": "#series-end-date",
                         "value": "31.01.2027"
                     }
                 },
                 {
-                    "click": "text=Now define a date"
+                    "click": "h3:text-is(\"Schedule\")"
                 }
             ],
-            "clip": {
-                "x": 170,
-                "y": 64,
-                "width": 1264,
-                "height": 500
-            },
             "source": ["src/main/webapp/app/lecture/manage", "src/main/webapp/i18n/en/lecture.json"]
         },
         {
@@ -1331,7 +1479,7 @@
             },
             "steps": [
                 {
-                    "click": "text=Lecture Series"
+                    "click": "[data-testid=lecture-creation-mode] >> text=Series"
                 },
                 {
                     "fill": {
@@ -1346,28 +1494,17 @@
                     }
                 },
                 {
-                    "click": "text=Now define a date"
-                },
-                {
                     "fill": {
                         "selector": "#series-end-date",
                         "value": "31.01.2027"
                     }
                 },
                 {
-                    "click": "text=Now define a date"
-                },
-                {
-                    "waitFor": "text=Generated Lectures"
+                    "click": "h3:text-is(\"Schedule\")"
                 }
             ],
-            "clip": {
-                "x": 170,
-                "y": 560,
-                "width": 1264,
-                "height": 190
-            },
-            "source": ["src/main/webapp/app/lecture/manage", "src/main/webapp/i18n/en/lecture.json"]
+            "source": ["src/main/webapp/app/lecture/manage", "src/main/webapp/i18n/en/lecture.json"],
+            "selector": "jhi-form-section:has(h3:text-is(\"Lectures\"))"
         },
         {
             "id": "student-quiz-drag-and-drop",

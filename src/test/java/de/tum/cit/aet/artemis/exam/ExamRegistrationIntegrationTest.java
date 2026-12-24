@@ -19,7 +19,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +34,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -51,6 +49,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
@@ -157,13 +156,6 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
         examUtilService.addStudentExamForPracticeExam(practiceExamWithSupervisedSession1, student1);
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
-    }
-
-    @AfterEach
-    void tearDown() {
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 500;
-        participantScoreScheduleService.shutdown();
     }
 
     @Test
@@ -551,6 +543,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(examService.calculateExamScores(examId).studentResults()).extracting(result -> result.userId()).containsExactly(student1.getId());
         assertThat(studentExamRepository.findAllUnsubmittedWithExercisesByExamId(examId)).containsExactly(legacy);
         assertThat(studentExamRepository.findByExamIdWithSessions(examId)).containsExactly(legacy);
+        assertThat(studentExamRepository.findStudentExamSummariesByExamId(examId)).containsExactly(StudentExamDTO.of(legacy));
         var summaries = studentExamRepository.findSummaryByExamIdAndUserIds(examId, List.of(student1.getId()));
         assertThat(summaries).extracting(summary -> summary.studentExamId()).containsExactly(legacy.getId());
 
@@ -700,11 +693,8 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var student = new StudentDTO(OTHER_PREFIX + "student1", "", "", "", "");
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students", List.of(student), HttpStatus.OK, null);
         long examId = exam.getId();
-        var exerciseIds = exam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).map(exercise -> exercise.getId()).toList();
         long expectedParticipations = 2L * exam.getNumberOfExercisesInExam();
-        await().untilAsserted(() -> assertThat(exerciseIds.stream()
-                .mapToLong(exerciseId -> studentParticipationRepository.countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(exerciseId, examId)).sum())
-                .isEqualTo(expectedParticipations));
+        await().untilAsserted(() -> assertThat(studentParticipationRepository.countInitializedParticipationsForExamIgnoreTestRuns(examId)).isEqualTo(expectedParticipations));
     }
 
     @Test
@@ -1150,9 +1140,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         exam1.addExamUser(examUser);
         final var exam = examRepository.save(exam1);
         final var isUserRegistered = examRegistrationService.isUserRegisteredForExam(exam.getId(), student1.getId());
-        final var isCurrentUserRegistered = examRegistrationService.isCurrentUserRegisteredForExam(exam.getId());
+        final var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         assertThat(isUserRegistered).isTrue();
-        assertThat(isCurrentUserRegistered).isFalse();
+        assertThat(examRegistrationService.isUserRegisteredForExam(exam.getId(), instructor.getId())).isFalse();
     }
 
     @Test
