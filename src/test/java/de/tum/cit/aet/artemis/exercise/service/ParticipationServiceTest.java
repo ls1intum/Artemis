@@ -67,6 +67,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
@@ -337,6 +338,30 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         assertThat(practice.getAttempt()).isNotEqualTo(graded.getAttempt());
         assertThat(participationService.startPracticeMode(exercise, student, Optional.of(graded), false).getId()).isEqualTo(practice.getId());
         assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId())).hasSize(2);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceExamSkipsTheRepositoryLeftBehindAtAnAvailableAttempt() {
+        var exercise = programmingExerciseUtilService.addCourseExamExerciseGroupWithOneProgrammingExercise("Attempt rollover", "PRACATTEMPT", false);
+        exercise.getExam().setExamMode(ExamMode.PRACTICE);
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        setUpProgrammingExerciseMocks();
+        var previous = (ProgrammingExerciseStudentParticipation) participationService.startExercise(exercise, student, false);
+        var originalRepository = previous.getVcsRepositoryUri();
+        assertThat(previous.getAttempt()).isZero();
+
+        // Simulate a free slot at zero with a published repository, and one retained attempt at the limit.
+        previous.setAttempt(255);
+        previous.setRepositoryUri((String) null);
+        previous.setInitializationState(InitializationState.FINISHED);
+        studentParticipationRepository.saveAndFlush(previous);
+
+        var next = (ProgrammingExerciseStudentParticipation) participationService.startExercise(exercise, student, false);
+
+        assertThat(next.getAttempt()).isEqualTo(1);
+        assertThat(next.getRepositoryUri()).isNotNull().isNotEqualTo(originalRepository.toString());
+        assertThat(versionControlService.isValidGitRepository(originalRepository)).isTrue();
     }
 
     @ParameterizedTest

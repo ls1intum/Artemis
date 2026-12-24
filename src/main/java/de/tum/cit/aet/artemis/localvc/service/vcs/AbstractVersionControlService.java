@@ -62,15 +62,24 @@ public abstract class AbstractVersionControlService implements VersionControlSer
         return copyRepository(sourceProjectKey, sourceRepositoryName, sourceBranch, targetProjectKey, targetRepositoryName, attempt, true, SetupCommit.UNCHANGED);
     }
 
-    private LocalVCRepositoryUri copyRepository(String sourceProjectKey, String sourceRepositoryName, String sourceBranch, String targetProjectKey, String targetRepositoryName,
-            Integer attempt, boolean withHistory, SetupCommit setupCommit) throws VersionControlException {
-        sourceRepositoryName = sourceRepositoryName.toLowerCase(Locale.ROOT);
+    @Override
+    public boolean repositoryExistsForAttempt(String projectKey, String participantIdentifier, int attempt) {
+        return repositoryExists(getCloneRepositoryUri(projectKey, targetRepositorySlug(projectKey, participantIdentifier, attempt)));
+    }
+
+    private static String targetRepositorySlug(String targetProjectKey, String targetRepositoryName, Integer attempt) {
         targetRepositoryName = targetRepositoryName.toLowerCase(Locale.ROOT);
         String targetProjectKeyLowerCase = targetProjectKey.toLowerCase(Locale.ROOT);
         if (attempt != null && attempt > 0 && !targetRepositoryName.contains("practice-")) {
             targetProjectKeyLowerCase = targetProjectKeyLowerCase + attempt;
         }
-        final String targetRepoSlug = targetProjectKeyLowerCase + "-" + targetRepositoryName;
+        return targetProjectKeyLowerCase + "-" + targetRepositoryName;
+    }
+
+    private LocalVCRepositoryUri copyRepository(String sourceProjectKey, String sourceRepositoryName, String sourceBranch, String targetProjectKey, String targetRepositoryName,
+            Integer attempt, boolean withHistory, SetupCommit setupCommit) throws VersionControlException {
+        sourceRepositoryName = sourceRepositoryName.toLowerCase(Locale.ROOT);
+        final String targetRepoSlug = targetRepositorySlug(targetProjectKey, targetRepositoryName, attempt);
         final var sourceRepoUri = getCloneRepositoryUri(sourceProjectKey, sourceRepositoryName);
         final var targetRepoUri = getCloneRepositoryUri(targetProjectKey, targetRepoSlug);
         if (repositoryExists(targetRepoUri)) {

@@ -75,6 +75,16 @@ public interface VersionControlService {
     boolean isValidGitRepository(LocalVCRepositoryUri repositoryUri);
 
     /**
+     * Checks the destination used by a repository copy before reserving a new attempt.
+     *
+     * @param projectKey            the exercise project
+     * @param participantIdentifier the student login or team short name
+     * @param attempt               the candidate attempt number
+     * @return whether the destination is already occupied
+     */
+    boolean repositoryExistsForAttempt(String projectKey, String participantIdentifier, int attempt);
+
+    /**
      * Copies a repository from one project to another one. The project can be the same. The commit history is not preserved
      *
      * @param sourceProjectKey     The key of the template project (normally based on the course and exercise short name)

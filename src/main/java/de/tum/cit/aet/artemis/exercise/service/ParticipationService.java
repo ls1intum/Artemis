@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -212,9 +213,11 @@ public class ParticipationService {
         // Mark only initialized attempts as finished. A failed replacement must leave incomplete attempts eligible for another retry.
         if (exercise.isPracticeExamExercise()) {
             List<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), participant.getId());
-            // Keep increasing the number until the column limit, then reuse a gap left by a deleted attempt.
-            int highest = participations.stream().mapToInt(Participation::getAttempt).max().orElse(-1);
-            int nextAttempt = highest < MAX_ATTEMPT ? highest + 1 : firstFreeAttempt(participations.stream().map(Participation::getAttempt).collect(Collectors.toSet()));
+            // Deleting an attempt can leave its repository behind. A new attempt must not recover it as its own work.
+            Set<Integer> occupied = participations.stream().map(Participation::getAttempt).collect(Collectors.toSet());
+            int highest = occupied.stream().mapToInt(Integer::intValue).max().orElse(-1);
+            int nextAttempt = firstFreeAttempt(highest + 1, number -> occupied.contains(number) || exercise instanceof ProgrammingExercise programming
+                    && versionControlService.orElseThrow().repositoryExistsForAttempt(programming.getProjectKey(), participant.getParticipantIdentifier(), number));
             participations.stream().filter(StudentParticipation::isAtLeastInitialized).forEach(previous -> previous.setInitializationState(InitializationState.FINISHED));
             participation = createNewParticipation(exercise, participant, testRun, nextAttempt);
             participations.add(participation);
@@ -947,12 +950,14 @@ public class ParticipationService {
             return 0;
         }
         Set<Integer> attemptsInUse = studentParticipationRepository.findAttemptsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), user.getId(), !testRun);
-        return attemptsInUse.contains(preferredAttempt) ? firstFreeAttempt(attemptsInUse) : preferredAttempt;
+        return attemptsInUse.contains(preferredAttempt) ? firstFreeAttempt(0, attemptsInUse::contains) : preferredAttempt;
     }
 
-    private static int firstFreeAttempt(Set<Integer> attemptsInUse) {
-        for (int attempt = 0; attempt <= MAX_ATTEMPT; attempt++) {
-            if (!attemptsInUse.contains(attempt)) {
+    private static int firstFreeAttempt(int start, IntPredicate occupied) {
+        // Only wrap around to gaps after reaching the column limit.
+        for (int offset = 0; offset <= MAX_ATTEMPT; offset++) {
+            int attempt = (start + offset) % (MAX_ATTEMPT + 1);
+            if (!occupied.test(attempt)) {
                 return attempt;
             }
         }
