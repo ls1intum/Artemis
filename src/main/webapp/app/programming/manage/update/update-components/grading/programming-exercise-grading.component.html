@@ -151,14 +151,14 @@
         <jhi-form-fold
             titleKey="artemisApp.plagiarism.plagiarismControl"
             [summary]="
-                'artemisApp.exercise.form.folds.' + (plagiarismEnabled() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
+                'artemisApp.exercise.form.folds.' + (plagiarismEnabled() && !teamMode() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
                     | artemisTranslate
             "
             [invalid]="!!plagiarismComponent()?.invalidControlNames()?.length"
             data-testid="plagiarism-fold"
         >
             <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
-                <jhi-exercise-update-plagiarism [exercise]="exercise" />
+                <jhi-exercise-update-plagiarism [teamMode]="teamMode()" [exercise]="exercise" />
             </jhi-feature-overlay>
         </jhi-form-fold>
     }

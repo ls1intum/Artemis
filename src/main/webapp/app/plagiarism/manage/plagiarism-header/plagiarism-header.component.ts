@@ -85,9 +85,13 @@ export class PlagiarismHeaderComponent {
             this.isLoading.set(false);
             return;
         }
-        this.plagiarismCasesService.updatePlagiarismComparisonStatus(courseId, comparison.id, status).subscribe(() => {
-            comparison.status = status;
-            this.isLoading.set(false);
+        this.plagiarismCasesService.updatePlagiarismComparisonStatus(courseId, comparison.id, status).subscribe({
+            next: () => {
+                comparison.status = status;
+                this.isLoading.set(false);
+            },
+            // the error is shown by the error handler, and the comparison keeps its status
+            error: () => this.isLoading.set(false),
         });
     }
 

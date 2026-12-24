@@ -17,89 +17,95 @@
                 </a>
             }
         </div>
-        @if (!exportReady()) {
+        @if (!exportReady() && !scoresUnavailable()) {
             <span class="text-muted-color" data-testid="course-scores-loading">
                 <fa-icon [icon]="faSpinner" animation="spin" />&nbsp;
                 <span jhiTranslate="artemisApp.instructorDashboard.loadingStudents"> Loading the results of all students... </span>
             </span>
         }
-        <div class="-mx-2 flex flex-wrap items-center">
-            <div class="w-full shrink-0 px-2 min-[992px]:w-3/4">
-                <div class="text-center">
-                    <h4 jhiTranslate="artemisApp.instructorDashboard.courseScoreChart.scoreDistribution"></h4>
+        @if (scoresUnavailable()) {
+            <tumaet-ui-message severity="error" class="my-2" data-testid="course-scores-unavailable">
+                <span jhiTranslate="artemisApp.instructorDashboard.plagiarismCasesIncompatible"></span>
+            </tumaet-ui-message>
+        } @else {
+            <div class="-mx-2 flex flex-wrap items-center">
+                <div class="w-full shrink-0 px-2 min-[992px]:w-3/4">
+                    <div class="text-center">
+                        <h4 jhiTranslate="artemisApp.instructorDashboard.courseScoreChart.scoreDistribution"></h4>
+                    </div>
+                    @if (scoresToDisplay()) {
+                        <jhi-participant-scores-distribution [gradingScale]="gradingScale()" [scores]="scoresToDisplay()" [scoreToHighlight]="valueToHighlight()" />
+                    }
                 </div>
-                @if (scoresToDisplay()) {
-                    <jhi-participant-scores-distribution [gradingScale]="gradingScale()" [scores]="scoresToDisplay()" [scoreToHighlight]="valueToHighlight()" />
-                }
+                <div class="mt-4 w-full shrink-0 px-2 min-[992px]:w-1/4">
+                    <table tumAetUiTable size="small" striped>
+                        <thead>
+                            <tr>
+                                <th scope="col"></th>
+                                <th scope="col">
+                                    <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.included"></span>
+                                </th>
+                                <th scope="col">
+                                    <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.total"></span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row">
+                                    <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.amountOfReleasedExercises"></span>
+                                </th>
+                                <td>{{ includedExercises().length }}</td>
+                                <td>{{ numberOfReleasedExercises() }}</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">
+                                    <div class="flex items-center gap-2">
+                                        <tumaet-ui-checkbox
+                                            inputId="highlightBarAvergage"
+                                            [checked]="highlightedType() === highlightType.AVERAGE"
+                                            (changed)="highlightBar(highlightType.AVERAGE)"
+                                            [tumAetUiTooltip]="'artemisApp.instructorDashboard.statisticsTable.highlightInChart' | artemisTranslate"
+                                        />
+                                        <label for="highlightBarAvergage" class="mb-0" jhiTranslate="artemisApp.instructorDashboard.statisticsTable.averagePoints"
+                                            >Average points (score)</label
+                                        >
+                                    </div>
+                                </th>
+                                <td id="average_points" [ngClass]="highlightedType()">
+                                    {{ roundValueSpecifiedByCourseSettings(averageNumberOfOverallPoints(), course()!) }} ({{ averageScoreIncluded() }}%)
+                                </td>
+                                <td>{{ averagePointsTotal() }} ({{ averageScoreTotal() }}%)</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">
+                                    <div class="flex items-center gap-2">
+                                        <tumaet-ui-checkbox
+                                            inputId="highlightBarMedian"
+                                            [checked]="highlightedType() === highlightType.MEDIAN"
+                                            (changed)="highlightBar(highlightType.MEDIAN)"
+                                            [tumAetUiTooltip]="'artemisApp.instructorDashboard.statisticsTable.highlightInChart' | artemisTranslate"
+                                        />
+                                        <label for="highlightBarMedian" class="mb-0" jhiTranslate="artemisApp.instructorDashboard.statisticsTable.medianPoints"
+                                            >Median points (score)</label
+                                        >
+                                    </div>
+                                </th>
+                                <td id="median_points" [ngClass]="highlightedType()">{{ medianPointsIncluded() }} ({{ medianScoreIncluded() }}%)</td>
+                                <td>{{ medianPointsTotal() }} ({{ medianScoreTotal() }}%)</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">
+                                    <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.standardPointDeviation"></span>
+                                </th>
+                                <td>{{ standardDeviationPointsIncluded() }}</td>
+                                <td>{{ standardDeviationPointsTotal() }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div class="mt-4 w-full shrink-0 px-2 min-[992px]:w-1/4">
-                <table tumAetUiTable size="small" striped>
-                    <thead>
-                        <tr>
-                            <th scope="col"></th>
-                            <th scope="col">
-                                <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.included"></span>
-                            </th>
-                            <th scope="col">
-                                <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.total"></span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <th scope="row">
-                                <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.amountOfReleasedExercises"></span>
-                            </th>
-                            <td>{{ includedExercises().length }}</td>
-                            <td>{{ numberOfReleasedExercises() }}</td>
-                        </tr>
-                        <tr>
-                            <th scope="row">
-                                <div class="flex items-center gap-2">
-                                    <tumaet-ui-checkbox
-                                        inputId="highlightBarAvergage"
-                                        [checked]="highlightedType() === highlightType.AVERAGE"
-                                        (changed)="highlightBar(highlightType.AVERAGE)"
-                                        [tumAetUiTooltip]="'artemisApp.instructorDashboard.statisticsTable.highlightInChart' | artemisTranslate"
-                                    />
-                                    <label for="highlightBarAvergage" class="mb-0" jhiTranslate="artemisApp.instructorDashboard.statisticsTable.averagePoints"
-                                        >Average points (score)</label
-                                    >
-                                </div>
-                            </th>
-                            <td id="average_points" [ngClass]="highlightedType()">
-                                {{ roundValueSpecifiedByCourseSettings(averageNumberOfOverallPoints(), course()!) }} ({{ averageScoreIncluded() }}%)
-                            </td>
-                            <td>{{ averagePointsTotal() }} ({{ averageScoreTotal() }}%)</td>
-                        </tr>
-                        <tr>
-                            <th scope="row">
-                                <div class="flex items-center gap-2">
-                                    <tumaet-ui-checkbox
-                                        inputId="highlightBarMedian"
-                                        [checked]="highlightedType() === highlightType.MEDIAN"
-                                        (changed)="highlightBar(highlightType.MEDIAN)"
-                                        [tumAetUiTooltip]="'artemisApp.instructorDashboard.statisticsTable.highlightInChart' | artemisTranslate"
-                                    />
-                                    <label for="highlightBarMedian" class="mb-0" jhiTranslate="artemisApp.instructorDashboard.statisticsTable.medianPoints"
-                                        >Median points (score)</label
-                                    >
-                                </div>
-                            </th>
-                            <td id="median_points" [ngClass]="highlightedType()">{{ medianPointsIncluded() }} ({{ medianScoreIncluded() }}%)</td>
-                            <td>{{ medianPointsTotal() }} ({{ medianScoreTotal() }}%)</td>
-                        </tr>
-                        <tr>
-                            <th scope="row">
-                                <span jhiTranslate="artemisApp.instructorDashboard.statisticsTable.standardPointDeviation"></span>
-                            </th>
-                            <td>{{ standardDeviationPointsIncluded() }}</td>
-                            <td>{{ standardDeviationPointsTotal() }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        }
         <div class="separator"></div>
         @if (exportReady()) {
             <tumaet-ui-table-layout [empty]="studentStatistics().length === 0">

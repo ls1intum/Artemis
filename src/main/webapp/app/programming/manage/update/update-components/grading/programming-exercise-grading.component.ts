@@ -74,7 +74,8 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     editable = input(true);
     criteriaGenerated = output<void>();
     readonly plagiarismEnabled = input(false);
-    /** Passed separately like the two values below, because the other sections change the exercise in place, which the exercise input does not signal. */
+    /** Other sections edit these values in place, so the exercise input alone cannot signal a change. */
+    readonly teamMode = input(false);
     readonly staticCodeAnalysisEnabled = input(false);
     readonly assessmentType = input<AssessmentType>();
     readonly dueDate = input<Dayjs>();

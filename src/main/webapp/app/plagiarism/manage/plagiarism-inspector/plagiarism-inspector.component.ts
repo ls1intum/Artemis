@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -38,6 +38,14 @@ import { PlagiarismDetailsComponent } from '../plagiarism-details/plagiarism-det
 import { PlagiarismRunDetailsComponent } from '../plagiarism-run-details/plagiarism-run-details.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { PlagiarismInspectorService } from 'app/plagiarism/manage/plagiarism-inspector/plagiarism-inspector.service';
+
+// The largest value of a Java int, which the server reads the detection options as
+const MAX_INT = 2147483647;
+
+/**
+ * Whether the value is an integer between min and max. An empty number input yields null, which is not an integer.
+ */
+const isIntegerInRange = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
 
 export type PlagiarismCheckState = {
     state: 'COMPLETED' | 'RUNNING';
@@ -123,27 +131,36 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
     /**
      * Minimum similarity (%) of the comparisons to return.
      */
-    similarityThreshold = 90;
+    readonly similarityThreshold = signal(90);
 
     /**
      * Ignore submissions with a score less than `minimumScore` in plagiarism detection.
      */
-    minimumScore = 0;
+    readonly minimumScore = signal(0);
 
     /**
      * Ignore submissions with a size less than `minimumSize` in plagiarism detection.
      */
-    minimumSize = 50;
+    readonly minimumSize = signal(50);
 
     /**
      * The minimumScore option is only configurable, if this value is true.
      */
-    enableMinimumScore = false;
+    readonly enableMinimumScore = signal(false);
 
     /**
      * The minimumSize option is only configurable, if this value is true.
      */
-    enableMinimumSize = false;
+    readonly enableMinimumSize = signal(false);
+
+    /**
+     * Whether each detection option is an integer in the range the server accepts. The server reads them as Java int, so the minimum size is at most 2147483647.
+     * Disabled options are not checked, because they are sent as 0.
+     */
+    readonly isSimilarityThresholdValid = computed(() => isIntegerInRange(this.similarityThreshold(), 0, 100));
+    readonly isMinimumScoreValid = computed(() => !this.enableMinimumScore() || isIntegerInRange(this.minimumScore(), 0, 100));
+    readonly isMinimumSizeValid = computed(() => !this.enableMinimumSize() || isIntegerInRange(this.minimumSize(), 0, MAX_INT));
+    readonly areOptionsValid = computed(() => this.isSimilarityThresholdValid() && this.isMinimumScoreValid() && this.isMinimumSizeValid());
     /**
      * Comparisons that are currently visible (might differ from the original set as filtering can be applied)
      */
@@ -260,10 +277,13 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
     }
 
     checkPlagiarism() {
-        const minimumScore = this.enableMinimumScore ? this.minimumScore : 0;
-        const minimumSize = this.enableMinimumSize ? this.minimumSize : 0;
+        if (!this.areOptionsValid()) {
+            return;
+        }
+        const minimumScore = this.enableMinimumScore() ? this.minimumScore() : 0;
+        const minimumSize = this.enableMinimumSize() ? this.minimumSize() : 0;
 
-        const options = new PlagiarismOptions(this.similarityThreshold, minimumScore, minimumSize);
+        const options = new PlagiarismOptions(this.similarityThreshold(), minimumScore, minimumSize);
 
         if (this.generateJPlagReport) {
             this.checkPlagiarismJPlagReport(options);

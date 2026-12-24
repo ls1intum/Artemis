@@ -1,5 +1,5 @@
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { PlagiarismCase as PlagiarismCaseScoreDto } from 'app/openapi/model/plagiarism-case';
+import { PlagiarismCaseScore as PlagiarismCaseScoreDto } from 'app/openapi/model/plagiarism-case-score';
 import { PlagiarismCaseDetail as PlagiarismCaseDetailDto } from 'app/openapi/model/plagiarism-case-detail';
 import { PlagiarismCaseExercise as PlagiarismCaseExerciseDto } from 'app/openapi/model/plagiarism-case-exercise';
 import { PlagiarismCaseInfo as PlagiarismCaseInfoDto } from 'app/openapi/model/plagiarism-case-info';
@@ -15,9 +15,9 @@ import { PlagiarismSubmissionElement as PlagiarismSubmissionElementDto } from 'a
 import { PlagiarismSubmissionForCase as PlagiarismSubmissionForCaseDto } from 'app/openapi/model/plagiarism-submission-for-case';
 import {
     PlagiarismCase,
-    PlagiarismCaseDTO,
     PlagiarismCaseExercise,
     PlagiarismCasePostSummary,
+    PlagiarismCaseScoreDTO,
     PlagiarismCaseUser,
     PlagiarismCaseVerdictResponse,
 } from 'app/plagiarism/shared/entities/PlagiarismCase';
@@ -128,8 +128,13 @@ function toPlagiarismSubmissionForCase(submission: PlagiarismSubmissionForCaseDt
  *
  * @param plagiarismCase the plagiarism case as sent by the server
  */
-export function toPlagiarismCaseForScores(plagiarismCase: PlagiarismCaseScoreDto): PlagiarismCaseDTO {
-    return { id: plagiarismCase.id, verdict: toOptionalPlagiarismVerdict(plagiarismCase.verdict), studentId: plagiarismCase.studentId };
+export function toPlagiarismCaseForScores(plagiarismCase: PlagiarismCaseScoreDto): PlagiarismCaseScoreDTO {
+    return {
+        studentId: plagiarismCase.studentId,
+        exerciseId: plagiarismCase.exerciseId,
+        verdict: toOptionalPlagiarismVerdict(plagiarismCase.verdict),
+        pointDeduction: plagiarismCase.pointDeduction,
+    };
 }
 
 /**
