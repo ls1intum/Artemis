@@ -210,10 +210,9 @@ public class ParticipationService {
         if (exercise.isPracticeExamExercise()) {
             List<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), participant.getId());
             participations.forEach(studentParticipation -> studentParticipation.setInitializationState(InitializationState.FINISHED));
-            // An instructor test run of a practice exam takes this branch as well, and its participations have to be stored as test run ones from the first insert.
-            participation = createNewParticipation(exercise, participant, testRun);
-            // A practice exam counts its attempts itself, which already keeps every one of them insertable next to the others.
-            participation.setAttempt(participations.size());
+            // Deleted attempts can leave gaps. Allocate the final number before the first insert.
+            int nextAttempt = participations.stream().mapToInt(Participation::getAttempt).max().orElse(-1) + 1;
+            participation = createNewParticipation(exercise, participant, testRun, nextAttempt);
             participations.add(participation);
             // NOTE: saveAll rather than a bulk modifying UPDATE plus a save: the new participation has to be persisted in
             // the same call, and callers read lazy associations off the instance this method returns.
@@ -330,7 +329,7 @@ public class ParticipationService {
      * The emptiness check above and the insert in {@link #createNewParticipation} are not atomic, so two requests for
      * the same participant can both pass the check. For a team exercise that is the ordinary case rather than a corner
      * one: two teammates opening the exercise at the same time is exactly how a team starts. The loser then violates
-     * the unique constraint on (team_id, exercise_id, initialization_state) - or its student_id counterpart - and
+     * the unique constraint on (team_id, exercise_id) - or (student_id, exercise_id, attempt) - and
      * received a 500, while the winner's request succeeded. Handing the loser the team's participation is what it was
      * asking for anyway.
      *
@@ -342,7 +341,8 @@ public class ParticipationService {
     private StartedParticipation createParticipationOrFetchConcurrentlyCreatedOne(Exercise exercise, Participant participant, boolean testRun) {
         for (int attempt = 1;; attempt++) {
             try {
-                return new StartedParticipation(createNewParticipation(exercise, participant, testRun), true);
+                int number = firstFreeAttempt(exercise, participant, testRun);
+                return new StartedParticipation(createNewParticipation(exercise, participant, testRun, number), true);
             }
             catch (DataIntegrityViolationException concurrentStart) {
                 // A lost race explains this: re-read what the other request created.
@@ -371,15 +371,16 @@ public class ParticipationService {
     }
 
     /**
-     * Helper Method to create a new Participation for the
+     * Create a participation with its final attempt number.
      *
      * @param exercise    the exercise for which a participation should be created
      * @param participant the participant for the participation
      * @param testRun     whether the participation belongs to a test run. It is stored with the first insert, so that a setup which fails
      *                        halfway leaves a row that the lookup of the same side finds again on retry
-     * @return a StudentParticipation for the exercise and participant with an optional specified initializationDate
+     * @param attempt     the attempt to reserve for this participant and exercise
+     * @return the persisted participation
      */
-    private StudentParticipation createNewParticipation(Exercise exercise, Participant participant, boolean testRun) {
+    private StudentParticipation createNewParticipation(Exercise exercise, Participant participant, boolean testRun, int attempt) {
         StudentParticipation participation;
         // create a new participation only if no participation can be found
         if (exercise instanceof ProgrammingExercise) {
@@ -392,7 +393,7 @@ public class ParticipationService {
         participation.setExercise(exercise);
         participation.setParticipant(participant);
         participation.setTestRun(testRun);
-        participation.setAttempt(firstFreeAttempt(exercise, participant, testRun));
+        participation.setAttempt(attempt);
 
         participation = studentParticipationRepository.saveAndFlush(participation);
 
@@ -534,9 +535,6 @@ public class ParticipationService {
                     () -> getOnlineIdeFiles(exercise), participation);
         }
 
-        // For practice mode 1 is always set. For more information see Participation.class
-        participation.setAttempt(1);
-
         return startProgrammingParticipation(participation);
     }
 
@@ -580,23 +578,7 @@ public class ParticipationService {
         Optional<StudentParticipation> optionalStudentParticipation = findOnePracticeByExerciseAndParticipant(exercise, participant);
         StudentParticipation participation;
         if (optionalStudentParticipation.isEmpty()) {
-            // create a new participation only if no participation can be found
-            if (exercise instanceof ProgrammingExercise) {
-                participation = new ProgrammingExerciseStudentParticipation(defaultBranch);
-            }
-            else {
-                participation = new StudentParticipation();
-                // The initial insert must already use the practice attempt, distinct from an in-flight live attempt 0.
-                participation.setAttempt(1);
-            }
-            participation.setInitializationState(InitializationState.UNINITIALIZED);
-            participation.setExercise(exercise);
-            participation.setParticipant(participant);
-            participation.setPracticeMode(true);
-            participation = studentParticipationRepository.saveAndFlush(participation);
-            if (exercise instanceof ProgrammingExercise) {
-                studentGitTokenService.createStudentGitToken(participant, participation);
-            }
+            participation = createNewParticipation(exercise, participant, true, 1);
         }
         else {
             // make sure participation and exercise are connected
@@ -613,7 +595,6 @@ public class ParticipationService {
             if (participation.getInitializationState() != InitializationState.INITIALIZED) {
                 participation.setInitializationState(InitializationState.INITIALIZED);
             }
-            participation.setAttempt(1);
             if (participation.getInitializationDate() == null) {
                 participation.setInitializationDate(ZonedDateTime.now());
             }
@@ -751,6 +732,8 @@ public class ParticipationService {
                 final var projectKey = programmingExercise.getProjectKey();
                 // An exam test run is flagged from its first insert, but its repository never carried the practice prefix. Its slug is told apart from the
                 // graded one by the attempt instead, which copyRepositoryWithoutHistory appends. The build plan name has no attempt, so it keeps the prefix.
+                // Course practice repositories already have a practice prefix. Keep their existing names without an attempt suffix.
+                int repositoryAttempt = programmingExercise.isCourseExercise() && participation.isPracticeMode() ? 0 : participation.getAttempt();
                 final var repoName = programmingExercise.isExamExercise() ? participation.getParticipantIdentifier()
                         : participation.addPracticePrefixIfTestRun(participation.getParticipantIdentifier());
                 // NOTE: we have to get the repository slug of the template participation here, because not all exercises (in particular old ones) follow the naming conventions
@@ -761,7 +744,7 @@ public class ParticipationService {
                 // The course decides who authors the setup commit. Without a choice the author of the template's first commit is kept.
                 PersonIdent setupCommitAuthor = courseConfigurationRepository.findInitialCommitAuthorByExerciseId(programmingExercise.getId())
                         .map(setting -> setting.toIdentity(gitService.getPlaceholderIdentity(), null)).orElse(null);
-                var newRepoUri = vcs.copyRepositoryWithoutHistory(projectKey, templateRepoName, templateBranch, projectKey, repoName, participation.getAttempt(),
+                var newRepoUri = vcs.copyRepositoryWithoutHistory(projectKey, templateRepoName, templateBranch, projectKey, repoName, repositoryAttempt,
                         new SetupCommit(additionalFilesSupplier.get(), setupCommitAuthor));
                 // add the userInfo part to the repoUri only if the participation belongs to a single student (and not a team of students)
                 if (participation.getStudent().isPresent()) {
@@ -937,11 +920,8 @@ public class ParticipationService {
     /**
      * The attempt a new participation for this exercise and participant may take.
      * <p>
-     * The participation table is unique on (student_id, exercise_id, initialization_state, attempt). A test run and a
-     * graded attempt both reach INITIALIZED, so the second one to be set up would collide with the first while they
-     * share an attempt. The lowest free one is taken rather than one above the highest: a programming repository carries
-     * the attempt in its slug only above 0, so every participation that can keep 0 keeps the name it has today, and only
-     * the second participation of the same student and exercise - which could not be created at all before - moves up.
+     * A test run and a graded participation need distinct attempts regardless of initialization state.
+     * Prefer zero when available so the first exam repository keeps its original name without an attempt suffix.
      * <p>
      * Only the attempts of the other side are looked at. A participation of the requested side that already exists is found
      * by the lookup before this is called, so two overlapping starts of one side compute the same attempt here and the

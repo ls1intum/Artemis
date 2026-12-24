@@ -109,6 +109,9 @@ jobs:
       - name: Exam registration and student exam migrations with existing data
         if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_exam_user_unique')
         run: python3 supporting_scripts/liquibase/test_exam_user_unique_migration.py --database ${{ matrix.database }}
+      - name: Participation attempt migration with existing data
+        if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_participation_attempt')
+        run: python3 supporting_scripts/liquibase/test_participation_attempt_migration.py --database ${{ matrix.database }}
       - name: Quiz open submission migration with existing data
         if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_quiz_open_submission_unique')
         run: node supporting_scripts/liquibase/quiz-open-submission-unique-migration.test.mjs --database ${{ matrix.database }}

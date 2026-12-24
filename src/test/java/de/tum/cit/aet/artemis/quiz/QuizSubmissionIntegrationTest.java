@@ -1432,6 +1432,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             participationUtilService.addSubmission(quizExercise, new QuizSubmission(), login);
             StudentParticipation practiceParticipation = (StudentParticipation) participationRepository.findByExerciseId(quizExercise.getId()).iterator().next();
             practiceParticipation.setTestRun(true);
+            practiceParticipation.setAttempt(1);
             participationRepository.saveAndFlush(practiceParticipation);
             QuizSubmission graded = (QuizSubmission) participationUtilService.addSubmission(quizExercise, new QuizSubmission(), login);
             assertThat(graded.getParticipation().getId()).isNotEqualTo(practiceParticipation.getId());

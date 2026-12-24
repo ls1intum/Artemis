@@ -531,7 +531,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     /**
      * The attempts in use by the student's participations for an exercise on one side of the test run divide.
      * <p>
-     * The table is unique on (student_id, exercise_id, initialization_state, attempt), so a second participation for the
+     * The table is unique on (student_id, exercise_id, attempt), so a second participation for the
      * same student and exercise - a test run next to a graded attempt - needs an attempt that the other side does not
      * use. A participation without the flag counts as graded.
      *

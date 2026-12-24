@@ -1,0 +1,81 @@
+"""Run with Docker and the same Liquibase drivers as verify_schema.py."""
+
+import argparse
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from verify_schema import Database, ENGINES, LIQUIBASE_DIR, Liquibase, ensure_drivers, run
+
+CHANGELOG = "20261224165325_changelog.xml"
+
+
+class ParticipationAttemptMigrationTest(unittest.TestCase):
+    databases = tuple(ENGINES)
+
+    def test_preserves_attempts_and_rejects_state_only_duplicates(self):
+        ensure_drivers()
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            shutil.copy2(LIQUIBASE_DIR / "changelog" / CHANGELOG, workspace)
+            liquibase = Liquibase(workspace)
+            for offset, name in enumerate(self.databases):
+                engine = ENGINES[name]
+                with self.subTest(database=engine.name), Database(engine, "participation-attempt", 18760 + offset) as database:
+                    self.sql(database, """
+                        CREATE TABLE participation (
+                            id BIGINT PRIMARY KEY, student_id BIGINT, team_id BIGINT, exercise_id BIGINT,
+                            initialization_state VARCHAR(32), attempt SMALLINT NOT NULL, test_run BOOLEAN
+                        );
+                        CREATE UNIQUE INDEX "UK6skuc03gvp2gw5lyji5lu0v0v"
+                            ON participation(student_id, exercise_id, initialization_state, attempt);
+                        CREATE UNIQUE INDEX UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS
+                            ON participation(team_id, exercise_id, initialization_state);
+                        INSERT INTO participation VALUES
+                            (1, 10, NULL, 11, 'FINISHED', 0, TRUE),
+                            (2, 10, NULL, 11, 'INITIALIZED', 0, FALSE),
+                            (3, 10, NULL, 11, 'INACTIVE', 0, FALSE),
+                            (4, 10, NULL, 11, 'FINISHED', 3, FALSE),
+                            (5, 10, NULL, 12, 'FINISHED', 0, FALSE),
+                            (6, 10, NULL, 12, 'INITIALIZED', 1, TRUE),
+                            (7, NULL, 20, 11, 'FINISHED', 0, FALSE),
+                            (8, NULL, 20, 11, 'INITIALIZED', 0, FALSE);
+                    """.replace('"', '`' if engine.name == 'mysql' else '"'))
+                    blocked = liquibase.command(database, CHANGELOG, "update")
+                    self.assertNotEqual(blocked.returncode, 0)
+                    self.assertIn("Resolve duplicate team participations", blocked.stdout + blocked.stderr)
+                    self.sql(database, "DELETE FROM participation WHERE id = 8;")
+                    liquibase.apply(database, CHANGELOG)
+                    rows = "SELECT id, attempt FROM participation ORDER BY id;"
+                    expected = "1\t4\n2\t0\n3\t5\n4\t3\n5\t0\n6\t1\n7\t0"
+                    self.assertEqual(self.sql(database, rows), expected)
+                    self.sql(database, "INSERT INTO participation VALUES (8, NULL, 20, 11, 'INITIALIZED', 1, FALSE);", reject=True)
+                    self.sql(database, "INSERT INTO participation VALUES (9, 10, NULL, 11, 'FINISHED', 0, FALSE);", reject=True)
+                    rollback = liquibase.command(database, CHANGELOG, "rollback-count", command_args=("--count=4",))
+                    self.assertEqual(rollback.returncode, 0, rollback.stderr)
+                    self.assertEqual(self.sql(database, rows), expected)
+                    liquibase.apply(database, CHANGELOG)
+                    self.assertEqual(self.sql(database, rows), expected)
+
+    def sql(self, database, query, reject=False):
+        if database.engine.name == "postgres":
+            client = ["psql", "-U", "artemis", "-d", "Artemis", "-t", "-A", "-F", "\t", "-v", "ON_ERROR_STOP=1"]
+        else:
+            client = ["mysql", "-u", "root", "-N", "-B", "--database", "Artemis"]
+        result = run(["docker", "exec", "-i", database.container, *client], input=query)
+        if reject:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicate", result.stderr.lower())
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--database", choices=ENGINES)
+    args, remaining = parser.parse_known_args()
+    if args.database:
+        ParticipationAttemptMigrationTest.databases = (args.database,)
+    unittest.main(argv=[__file__, *remaining])

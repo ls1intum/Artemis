@@ -46,8 +46,8 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
  * A Participation.
  */
 @Entity
-@Table(name = "participation", uniqueConstraints = { @UniqueConstraint(columnNames = { "student_id", "exercise_id", "initialization_state" }),
-        @UniqueConstraint(columnNames = { "team_id", "exercise_id", "initialization_state" }) })
+@Table(name = "participation", uniqueConstraints = { @UniqueConstraint(columnNames = { "student_id", "exercise_id", "attempt" }),
+        @UniqueConstraint(columnNames = { "team_id", "exercise_id" }) })
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "P")
@@ -103,12 +103,8 @@ public abstract class Participation extends DomainObject implements Participatio
     private Set<Submission> submissions = new HashSet<>();
 
     /**
-     * Graded course exercises, practice mode course exercises and real exam exercises always have only one parcitipation per exercise
-     * In case of a practice exam, there are multiple participations possible for one exercise
-     * This field is necessary to preserve the constraint of one partipation per exercise, while allowing multiple particpiations per exercise for practice exams
-     * The value is 0 for graded course exercises and exercises in the real exams
-     * The value is 1 for practice mode course exercises
-     * The value is 0-255 for practice exam exercises. For each subsequent participation the number is increased by one
+     * Identifies an attempt independently of initialization state. Course practice uses attempt 1 alongside
+     * the graded attempt 0. Exam test runs and repeated practice exams also need distinct attempt numbers.
      */
     @Column(name = "attempt")
     private int attempt = 0;

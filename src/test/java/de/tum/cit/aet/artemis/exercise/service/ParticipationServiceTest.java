@@ -44,6 +44,8 @@ import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
@@ -80,6 +82,9 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
 
     @Autowired
     private ParticipationService participationService;
+
+    @Autowired
+    private ExamUtilService examUtilService;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -249,20 +254,41 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         assertThat(studentParticipationReceived.getInitializationState()).isEqualTo(InitializationState.INITIALIZED);
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(value = ExamMode.class, names = { "PRACTICE", "PRACTICE_WITH_SUPERVISED_SESSION" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceExamReservesTheNextAttemptBeforeInsertingEvenWithGaps(ExamMode mode) {
+        var exercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
+        exercise.getExam().setExamMode(mode);
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        StudentParticipation previous = new StudentParticipation();
+        previous.setParticipant(student);
+        previous.setExercise(exercise);
+        previous.setAttempt(1);
+        previous.setInitializationState(InitializationState.FINISHED);
+        studentParticipationRepository.saveAndFlush(previous);
+
+        var next = participationService.startExercise(exercise, student, false);
+
+        assertThat(next.getAttempt()).isEqualTo(2);
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId())).extracting(StudentParticipation::getAttempt)
+                .containsExactlyInAnyOrder(1, 2);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = InitializationState.class, names = { "UNINITIALIZED", "INITIALIZED", "FINISHED" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testStartExercise_overlappingStartOfTheSameSideReusesTheParticipationOfTheFirst() {
+    void testStartExercise_overlappingStartOfTheSameSideReusesTheParticipationOfTheFirst(InitializationState state) {
         Course course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
         Exercise exercise = course.getExercises().iterator().next();
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
-        // The first of two overlapping test run starts has inserted its participation, but has not got further than that. The second one passed the lookup before
-        // that insert, so it goes on to create one as well.
+        // The first request may have advanced to a different state since the second request checked for an existing participation.
         StudentParticipation firstStart = new StudentParticipation();
         firstStart.setParticipant(instructor);
         firstStart.setExercise(exercise);
         firstStart.setTestRun(true);
         firstStart.setAttempt(0);
-        firstStart.setInitializationState(InitializationState.UNINITIALIZED);
+        firstStart.setInitializationState(state);
         long firstStartId = studentParticipationRepository.saveAndFlush(firstStart).getId();
 
         // The second start must collide with the row of the first on the unique attempt and take that row over. Taking the next free attempt instead would let it
@@ -283,7 +309,7 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         // Nothing but the insert has happened yet, which is the state a test run setup that fails during its repository copy leaves behind. A retry looks for the
         // participation of its own side, so the row has to be on that side already. Stored as a graded one, it would not be found again and the retry would insert a
         // second one, and the graded lookup of the instructor would return two rows.
-        StudentParticipation created = ReflectionTestUtils.invokeMethod(participationService, "createNewParticipation", programmingExercise, instructor, true);
+        StudentParticipation created = ReflectionTestUtils.invokeMethod(participationService, "createNewParticipation", programmingExercise, instructor, true, 1);
 
         assertThat(studentParticipationRepository.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(programmingExercise.getId(), instructor.getId(), true))
                 .as("the new participation is found by the lookup of the test run side")

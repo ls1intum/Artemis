@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Keep every participation, including all references from submissions and repositories. Prefer the graded
+         row at its current number. Move only collisions above the largest existing attempt for that student and
+         exercise, even if the existing numbers have gaps. Do not guess which team history to discard. -->
+    <changeSet id="20261224165325-01-separate-participation-attempts" author="krusche" dbms="postgresql,mysql">
+        <preConditions onFail="HALT" onFailMessage="Resolve duplicate team participations for the same exercise before upgrading.">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT team_id, exercise_id FROM participation
+                    WHERE team_id IS NOT NULL AND exercise_id IS NOT NULL
+                    GROUP BY team_id, exercise_id HAVING COUNT(*) > 1
+                ) duplicates
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE TEMPORARY TABLE participation_renumber (
+                id BIGINT PRIMARY KEY,
+                new_attempt INTEGER NOT NULL CHECK (new_attempt BETWEEN 0 AND 255)
+            );
+            INSERT INTO participation_renumber (id, new_attempt)
+            SELECT id, highest + ROW_NUMBER() OVER (PARTITION BY student_id, exercise_id ORDER BY attempt, id)
+            FROM (
+                SELECT id, student_id, exercise_id, attempt,
+                       MAX(attempt) OVER (PARTITION BY student_id, exercise_id) AS highest,
+                       ROW_NUMBER() OVER (PARTITION BY student_id, exercise_id, attempt
+                                          ORDER BY CASE WHEN test_run THEN 1 ELSE 0 END, id) AS position_in_attempt
+                FROM participation
+                WHERE student_id IS NOT NULL AND exercise_id IS NOT NULL
+            ) ranked
+            WHERE position_in_attempt > 1;
+        </sql>
+        <sql dbms="postgresql">
+            UPDATE participation p SET attempt = r.new_attempt FROM participation_renumber r WHERE p.id = r.id
+        </sql>
+        <sql dbms="mysql">
+            UPDATE participation p JOIN participation_renumber r ON p.id = r.id SET p.attempt = r.new_attempt
+        </sql>
+        <sql>DROP TABLE participation_renumber</sql>
+        <rollback>
+            <!-- The old indexes accept the new numbers. Restoring exact historical numbers requires the pre-upgrade backup. -->
+        </rollback>
+    </changeSet>
+
+    <!-- Create replacements before dropping the indexes that support the MySQL foreign keys. -->
+    <changeSet id="20261224165325-02-unique-student-attempt" author="krusche">
+        <addUniqueConstraint tableName="participation" columnNames="student_id, exercise_id, attempt" constraintName="uq_participation_student_exercise_attempt"/>
+    </changeSet>
+    <changeSet id="20261224165325-03-unique-team-participation" author="krusche">
+        <addUniqueConstraint tableName="participation" columnNames="team_id, exercise_id" constraintName="uq_participation_team_exercise"/>
+    </changeSet>
+    <changeSet id="20261224165325-04-drop-state-indexes" author="krusche" dbms="postgresql,mysql">
+        <dropIndex tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v"/>
+        <dropIndex tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS"/>
+        <rollback>
+            <createIndex tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v" unique="true">
+                <column name="student_id"/>
+                <column name="exercise_id"/>
+                <column name="initialization_state"/>
+                <column name="attempt"/>
+            </createIndex>
+            <createIndex tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS" unique="true">
+                <column name="team_id"/>
+                <column name="exercise_id"/>
+                <column name="initialization_state"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -289,6 +289,9 @@ jobs:
               - 'supporting_scripts/liquibase/test_exam_user_unique_migration.py'
               - 'src/main/resources/config/liquibase/changelog/20261204145202_changelog.xml'
               - 'src/main/resources/config/liquibase/changelog/20261220200932_changelog.xml'
+            migration_participation_attempt:
+              - 'supporting_scripts/liquibase/test_participation_attempt_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261224165325_changelog.xml'
             migration_quiz_open_submission_unique:
               - 'supporting_scripts/liquibase/quiz-open-submission-unique-migration.test.mjs'
               - 'src/main/resources/config/liquibase/changelog/20261207123719_changelog.xml'
