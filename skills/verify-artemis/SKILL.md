@@ -24,11 +24,11 @@ Resolve the change to one commit and a base exactly as in step 1 of [browser-qa]
 The selector reads the pages and the diff of the checkout it sits in, so it cannot take the checkout under test as an argument. Give the script of current `develop` the pages of the pinned commit and its changed paths. Extract the pages into an empty tree every time, so that a page the pinned commit deleted does not stay behind from an earlier head:
 
 ```bash
-git -C <checkout> diff --name-status -z -M <merge-base> <sha> > <run>/changed.z
-rm -rf <run>/tree
-mkdir -p <run>/tree/supporting_scripts
-git -C <checkout> archive <sha> documentation | tar -x -C <run>/tree
-cp supporting_scripts/check-docs-freshness.mjs <run>/tree/supporting_scripts/
+git -C <checkout> diff --name-status -z -M <merge-base> <sha> > <run>/changed.z &&
+rm -rf <run>/tree &&
+mkdir -p <run>/tree/supporting_scripts &&
+git -C <checkout> archive <sha> documentation | tar -x -C <run>/tree &&
+cp supporting_scripts/check-docs-freshness.mjs <run>/tree/supporting_scripts/ &&
 node <run>/tree/supporting_scripts/check-docs-freshness.mjs --select --files-from <run>/changed.z -z --json > <run>/selection.json
 ```
 
