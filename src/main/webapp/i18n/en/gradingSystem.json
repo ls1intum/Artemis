@@ -99,7 +99,10 @@
                 "valueTooHigh": "The value must not exceed {{ max }}."
             },
             "overview": {
-                "info": "The grading key is based on the attainable points. It could change until the end of the course when more exercises have been assessed.",
+                "gradeTitle": "Course Grading Key",
+                "bonusTitle": "Course Bonus Rules",
+                "gradeInfo": "For your course grade, use the percentage next to <strong>Overall points</strong> in the point breakdown. Artemis divides your credited points by the current course maximum. This maximum can include released exercises whose results do not count yet.",
+                "bonusInfo": "For your current bonus, use the percentage next to <strong>Attainable points</strong> in the point breakdown. Artemis divides your credited points by the maximum available so far under the course’s submission and assessment rules. Skipping an exercise does not reduce this maximum.",
                 "intervals": {
                     "title": "Intervals:",
                     "leftInclusiveRightExclusive": "Left boundary is included in and right is excluded from the interval",

@@ -19,7 +19,7 @@ different percentages because Artemis compares them with two different totals.
 
 <Image src={pointBreakdown} alt="Point breakdown with 9 quiz points and 7 text points, 30 attainable points and 80 overall points" size={ImageSize.large} />
 
-In this example, the student has earned 16 points.
+In this example, the student has earned 16 points. Which percentage you use depends on the course's grading key.
 
 - For a **grade**, Artemis divides 16 by the 80 overall points. Look up **20%** under **View Grading Key**.
 - For a **bonus**, Artemis divides 16 by the 30 attainable points. Look up **53.3%** under **View Bonus Rules**.
@@ -35,6 +35,11 @@ Quizzes with a deadline contribute after that deadline. For manual work, check t
 submission and assessment deadlines.
 
 ## Read the grading key
+
+Use the percentage shown in **Point breakdown**. Artemis rounds it to the number of
+decimal places set for the course. If the relevant point total is zero, Artemis uses 0%.
+When a score is close to a boundary, use the rounded percentage to look up the result,
+even if the table also shows point ranges.
 
 Find the interval that contains your percentage. A square bracket includes the boundary
 and a round bracket excludes it. For example, with **[50, 55)** and **[55, 60)**,
