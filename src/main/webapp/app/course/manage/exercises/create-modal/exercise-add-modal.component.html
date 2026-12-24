@@ -1,41 +1,48 @@
-<tumaet-ui-dialog [header]="'artemisApp.exerciseManagement.addModal.header' | artemisTranslate" [visible]="visible()" (visibleChange)="visibleChange.emit($event)" size="medium">
-    <div class="tab-bar mb-4 flex-wrap">
-        <button
-            type="button"
-            [attr.aria-current]="activeTab() === 'create' ? 'true' : null"
-            class="tab-btn {{ activeTab() === 'create' ? 'tab-btn--active' : '' }}"
-            (click)="setActiveTab('create')"
-            jhiTranslate="artemisApp.exerciseManagement.addModal.tab.create"
-        ></button>
-        @if (generationEnabled()) {
+<tumaet-ui-dialog
+    [header]="(fromPreparation() ? 'entity.action.addExercise' : 'artemisApp.exerciseManagement.addModal.header') | artemisTranslate"
+    [visible]="visible()"
+    (visibleChange)="visibleChange.emit($event)"
+    size="medium"
+>
+    @if (!fromPreparation()) {
+        <div class="tab-bar mb-4 flex-wrap">
             <button
                 type="button"
-                class="tab-btn {{ activeTab() === 'generate' ? 'tab-btn--active' : '' }}"
-                [attr.aria-current]="activeTab() === 'generate' ? 'true' : null"
-                (click)="setActiveTab('generate')"
-            >
-                <fa-icon [icon]="facArtemisIntelligence" class="me-1" aria-hidden="true" />
-                <span jhiTranslate="artemisApp.exerciseManagement.addModal.tab.generate"></span>
-            </button>
-        }
-        <button
-            type="button"
-            [attr.aria-current]="activeTab() === 'import' ? 'true' : null"
-            class="tab-btn {{ activeTab() === 'import' ? 'tab-btn--active' : '' }}"
-            (click)="setActiveTab('import')"
-            jhiTranslate="artemisApp.exerciseManagement.addModal.tab.import"
-        ></button>
-        @if (canExport()) {
-            <button
-                type="button"
-                data-testid="export-tab"
-                [attr.aria-current]="activeTab() === 'export' ? 'true' : null"
-                class="tab-btn {{ activeTab() === 'export' ? 'tab-btn--active' : '' }}"
-                (click)="setActiveTab('export')"
-                jhiTranslate="artemisApp.exerciseManagement.addModal.tab.export"
+                [attr.aria-current]="activeTab() === 'create' ? 'true' : null"
+                class="tab-btn {{ activeTab() === 'create' ? 'tab-btn--active' : '' }}"
+                (click)="setActiveTab('create')"
+                jhiTranslate="artemisApp.exerciseManagement.addModal.tab.create"
             ></button>
-        }
-    </div>
+            @if (generationEnabled()) {
+                <button
+                    type="button"
+                    class="tab-btn {{ activeTab() === 'generate' ? 'tab-btn--active' : '' }}"
+                    [attr.aria-current]="activeTab() === 'generate' ? 'true' : null"
+                    (click)="setActiveTab('generate')"
+                >
+                    <fa-icon [icon]="facArtemisIntelligence" class="me-1" aria-hidden="true" />
+                    <span jhiTranslate="artemisApp.exerciseManagement.addModal.tab.generate"></span>
+                </button>
+            }
+            <button
+                type="button"
+                [attr.aria-current]="activeTab() === 'import' ? 'true' : null"
+                class="tab-btn {{ activeTab() === 'import' ? 'tab-btn--active' : '' }}"
+                (click)="setActiveTab('import')"
+                jhiTranslate="artemisApp.exerciseManagement.addModal.tab.import"
+            ></button>
+            @if (canExport()) {
+                <button
+                    type="button"
+                    data-testid="export-tab"
+                    [attr.aria-current]="activeTab() === 'export' ? 'true' : null"
+                    class="tab-btn {{ activeTab() === 'export' ? 'tab-btn--active' : '' }}"
+                    (click)="setActiveTab('export')"
+                    jhiTranslate="artemisApp.exerciseManagement.addModal.tab.export"
+                ></button>
+            }
+        </div>
+    }
 
     <!-- ── Create tab ── -->
     @if (activeTab() === 'create') {
@@ -54,17 +61,19 @@
                     </span>
                 </button>
             }
-            <button class="exercise-card" (click)="createGroup()" type="button">
-                <div class="option-icon-wrapper">
-                    <fa-icon [icon]="faLayerGroup" />
-                </div>
-                <h6 jhiTranslate="artemisApp.exerciseManagement.addModal.group.title"></h6>
-                <p jhiTranslate="artemisApp.exerciseManagement.addModal.group.createDescription"></p>
-                <span class="option-cta">
-                    <span jhiTranslate="artemisApp.exerciseManagement.addModal.cta.create"></span>
-                    <fa-icon [icon]="faArrowRight" class="ms-1" />
-                </span>
-            </button>
+            @if (!fromPreparation()) {
+                <button class="exercise-card" data-testid="create-exercise-group" (click)="createGroup()" type="button">
+                    <div class="option-icon-wrapper">
+                        <fa-icon [icon]="faLayerGroup" />
+                    </div>
+                    <h6 jhiTranslate="artemisApp.exerciseManagement.addModal.group.title"></h6>
+                    <p jhiTranslate="artemisApp.exerciseManagement.addModal.group.createDescription"></p>
+                    <span class="option-cta">
+                        <span jhiTranslate="artemisApp.exerciseManagement.addModal.cta.create"></span>
+                        <fa-icon [icon]="faArrowRight" class="ms-1" />
+                    </span>
+                </button>
+            }
         </div>
     }
 
