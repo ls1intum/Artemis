@@ -2,35 +2,32 @@
 
 ## Choosing a base class
 
-The bases live in `src/test/java/de/tum/cit/aet/artemis/shared/base/`:
+Use plain JUnit when the behavior needs no Spring services. For integration tests, inspect a neighboring
+class and the module's `*TestArchitectureTest` before choosing a base from
+`src/test/java/de/tum/cit/aet/artemis/shared/base/`.
 
-| Base                                            | Use for                                                                                                             |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `AbstractSpringIntegrationIndependentTest`      | The default. A test that needs the Spring context but no CI or version control system.                              |
-| `AbstractSpringIntegrationIndependentBatchTest` | Same context, but batched under a shared `@ResourceLock`, so tests using it never run concurrently with each other. |
-| `AbstractSpringIntegrationLocalCILocalVCTest`   | Needs the embedded git server and local CI.                                                                         |
-| `AbstractSpringIntegrationJenkinsLocalVCTest`   | Needs the Jenkins connector.                                                                                        |
-
-Each module's `*TestArchitectureTest` declares which bases its integration tests may extend, so the
-choice is not free. Look at the module's own architecture test before picking one.
+- Look for an Independent base for a database test without a build or version control integration.
+- Use the matching LocalCI with LocalVC, SAML, Jenkins or build agent family for those integrations.
+- Check the base's profiles and `@ResourceLock`. Batch variants use separate lock groups. Two classes
+  with different locks can still run concurrently and affect the same JVM-wide state.
 
 ## The admin naming rule
 
-`AbstractModuleTestArchitectureTest.integrationTestsShouldExtendAbstractModuleIntegrationTest`
-requires every class in a module whose name ends in `IntegrationTest` to extend one of the bases
-that module declares.
+`AbstractModuleTestArchitectureTest.integrationTestsShouldExtendAbstractModuleIntegrationTest` checks classes
+ending in `IntegrationTest`. The admin module allows `AbstractSpringIntegrationIndependentBatchTest`,
+`AbstractSpringIntegrationLocalCILocalVCTest` and `AbstractSpringIntegrationLocalCILocalVCBatchTest`.
+See `src/test/java/de/tum/cit/aet/artemis/admin/architecture/AdminTestArchitectureTest.java`.
 
-In the admin module those are `AbstractSpringIntegrationIndependentBatchTest` and
-`AbstractSpringIntegrationLocalCILocalVCTest`
-(`src/test/java/de/tum/cit/aet/artemis/admin/architecture/AdminTestArchitectureTest.java`). The
-batch base carries `@ResourceLock("AbstractSpringIntegrationIndependentBatchTest")`.
+Choose a permitted base that supplies the right services. Renaming a class to bypass this check does
+not isolate it. Prefer test-owned state and restore any shared settings. Check the other users of a
+resource before relying on an existing lock.
 
-The consequence: a test that mutates global state and needs to run in isolation cannot be called
-`*IntegrationTest` in that module, because the name alone puts it in a shared lock group with every
-other batch test. Name it `*Test` and extend `AbstractSpringIntegrationIndependentTest`.
+## Course access
 
-The failure mode if you get this wrong is not a clear message. It is either an architecture test
-failure naming a base class, or intermittent cross-test interference.
+`@WithMockUser` authenticates the principal. For course access, give the corresponding user a course role
+with `userUtilService.enrollUserInCourse` or use `courseUtilService.addEnrolledEmptyCourse(userPrefix)`.
+For an expected `403`, verify the denied user's course membership so the request fails for the intended
+reason. Check the allowed role too.
 
 ## Dates
 
@@ -45,12 +42,9 @@ Comparing the `ZonedDateTime` values directly passes locally in one timezone and
 
 ## Shared spies and background threads
 
-A `UnfinishedStubbingException` raised inside `@BeforeEach` means a shared spy was touched by a
-background `@Async` thread while the test was setting up its stubs.
-
-The fix is in the background path, not in the test. Making the test wait longer, or re-ordering the
-stubbing, moves the race rather than removing it. Find what is still running from the previous test
-and stop it deterministically.
+For `UnfinishedStubbingException`, check for an incomplete stub first. If it only fails in the suite,
+look for a background `@Async` thread touching a shared spy during `@BeforeEach`. Identify unfinished
+work from the previous test and wait for its actual completion.
 
 A spy that scheduled tasks or build threads call all the time (`BuildAgentConfiguration`) has no
 quiet moment. Mockito keeps the pending stubbing in the mock, so `doReturn(x).when(spy).m()` in a

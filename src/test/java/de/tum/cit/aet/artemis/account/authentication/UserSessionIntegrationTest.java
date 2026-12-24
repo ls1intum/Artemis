@@ -247,8 +247,20 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
     @Test
     @WithAnonymousUser
-    void repeatedRenewalsOfTheSameLegacyCookieShareTheLogout() throws Exception {
+    void logoutDoesNotRenewALegacyCookie() throws Exception {
         String legacy = rememberMeToken(Instant.now().plusSeconds(120), null);
+        String otherLogin = login();
+        String renewed = renew(legacy);
+        mvc.perform(authenticated(post("/api/core/public/logout"), legacy, false)).andExpect(status().isOk()).andExpect(cookie().maxAge(Constants.JWT_COOKIE_NAME, 0));
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), otherLogin, false)).andExpect(status().isOk());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), renewed, false)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void repeatedRenewalsOfTheSameLegacyCookieShareTheLogout() throws Exception {
+        // The filter caches the refusal below. Use a distinct expiry so other tests in the same second cannot issue the same token.
+        String legacy = rememberMeToken(Instant.now().plusSeconds(90), null);
         String first = renew(legacy);
         String second = renew(legacy);
         assertThat(tokenProvider.getSessionId(first)).isNotNull().isEqualTo(tokenProvider.getSessionId(second));

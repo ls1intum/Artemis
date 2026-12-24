@@ -628,7 +628,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
             learningPathRepository.save(path);
 
             queryInterceptor.startQueryCount();
-            learningPathService.updateLearningPathProgress(course.getId(), student.getId());
+            learningPathService.updateLearningPathProgress(course.getId(), Set.of(student.getId()));
 
             assertThat(learningPathRepository.findByIdElseThrow(path.getId()).getProgress()).isZero();
             assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update learning_path ")).singleElement().asString().contains("progress")
@@ -664,7 +664,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var student = userTestRepository.getUserWithAuthorities(STUDENT1_OF_COURSE);
         final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
 
-        competencyProgressService.updateProgressByLearningObjectSync(textUnit, Set.of(student));
+        competencyProgressService.updateProgressByLearningObjectSync(textUnit, Set.of(student), null);
 
         final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
 
@@ -682,7 +682,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         participationUtilService.createAndSaveParticipationForExercise(textExercise, STUDENT1_OF_COURSE);
         participationUtilService.createAndSavePracticeParticipationForExercise(textExercise, STUDENT1_OF_COURSE);
 
-        competencyProgressService.updateProgressByLearningObjectSync(textUnit, Set.of(student));
+        competencyProgressService.updateProgressByLearningObjectSync(textUnit, Set.of(student), null);
 
         final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
 
@@ -982,8 +982,12 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
         final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+        queryInterceptor.startQueryCount();
         final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/competency-progress", HttpStatus.OK, Set.class);
         assertThat(result).hasSize(5);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update learning_path ")).hasSize(1);
+        // The completed lecture and three empty competencies count, the unattempted exercise does not.
+        assertThat(learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId()).getProgress()).isEqualTo(80);
     }
 
     private TextExercise createAndLinkTextExercise(Competency competency, boolean withAssessment) {

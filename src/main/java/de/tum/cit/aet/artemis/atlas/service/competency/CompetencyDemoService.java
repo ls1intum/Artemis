@@ -164,10 +164,9 @@ public class CompetencyDemoService {
 
         enableLearningPaths(course.getId());
 
-        // Like CourseCompetencyResource#getCompetencyStudentProgress when a student refreshes their progress. The prerequisite is left out: nothing is linked to it.
-        for (Competency competency : List.of(architectureCompetency, algorithmsCompetency, modelingCompetency, communicationCompetency)) {
-            students.forEach(student -> competencyProgressService.updateCompetencyProgress(competency.getId(), student));
-        }
+        // The prerequisite is left out because nothing is linked to it.
+        competencyProgressService.refreshForUsers(Set.of(architectureCompetency.getId(), algorithmsCompetency.getId(), modelingCompetency.getId(), communicationCompetency.getId()),
+                students, null);
 
         // Last, because restoring a relation fails if a relation an instructor added in the meantime would close a cycle with it.
         Set<CompetencyRelation> relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(course.getId());
