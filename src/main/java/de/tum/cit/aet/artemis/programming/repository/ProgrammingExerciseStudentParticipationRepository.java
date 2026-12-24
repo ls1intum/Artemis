@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
@@ -424,4 +426,13 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
         var results = submission.map(latest -> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(latest.getId(), now)).orElseGet(List::of);
         return new EditorParticipation(participation, submission, results);
     }
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ProgrammingExerciseStudentParticipation p
+            SET p.repositoryUri = :repositoryUri, p.branch = :branch, p.buildPlanId = :buildPlanId, p.initializationState = :state
+            WHERE p.id = :id
+            """)
+    int updatePracticeProvisioning(long id, @Nullable String repositoryUri, @Nullable String branch, @Nullable String buildPlanId, InitializationState state);
 }

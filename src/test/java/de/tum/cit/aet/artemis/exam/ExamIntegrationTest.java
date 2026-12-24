@@ -390,7 +390,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testGenerateStudentExams() throws Exception {
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 2);
 
+        queryInterceptor.startQueryCount();
         generateStudentExams(exam);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from plagiarism_result ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("exercise_id")).hasSize(1);
 
         verifyStudentsExamAndExercises(exam);
     }
@@ -2098,6 +2101,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         queryInterceptor.startQueryCount();
         var exam2 = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.OK, ExamWithExerciseGroupsDTO.class, params);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("test_run") && sql.contains("group by")).hasSize(1);
+        var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
+        assertThat(reads).filteredOn(sql -> sql.contains(" from result ")).hasSize(1);
+        assertThat(reads).filteredOn(sql -> sql.contains(" from course ")).hasSizeLessThanOrEqualTo(2);
+        assertThat(reads).noneMatch(sql -> sql.contains(" from exercise ") && sql.contains("discriminator='Q'"));
         assertThat(exam2.exerciseGroups()).hasSize(exam.getExerciseGroups().size());
 
         // Per-group exercise membership: each group must carry exactly its source exercises (by id) with matching types,

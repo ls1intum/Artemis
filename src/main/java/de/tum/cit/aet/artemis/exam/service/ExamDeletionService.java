@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -441,13 +442,8 @@ public class ExamDeletionService {
         User user = userRepository.getUser();
         Exam exam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(examId);
         log.info("User {} has requested to delete existing student exams and participations for exam {}", user.getLogin(), exam.getTitle());
-        for (ExerciseGroup exerciseGroup : exam.getExerciseGroups()) {
-            if (exerciseGroup != null) {
-                for (Exercise exercise : exerciseGroup.getExercises()) {
-                    exerciseDeletionService.deletePlagiarismResultsAndParticipations(exercise);
-                }
-            }
-        }
+        var exercises = exam.getExerciseGroups().stream().filter(Objects::nonNull).flatMap(group -> group.getExercises().stream()).toList();
+        exerciseDeletionService.deletePlagiarismResultsAndParticipations(exercises);
         studentExamRepository.deleteAll(exam.getStudentExams());
         studentExamService.invalidateExerciseStartStatus(examId);
     }

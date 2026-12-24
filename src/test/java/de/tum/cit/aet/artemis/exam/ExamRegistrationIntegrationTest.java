@@ -787,13 +787,16 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
     void repeatedCourseRegistrationDoesNotWriteExistingStudents() {
         var firstRequest = examRepository.findByIdElseThrow(exam1.getId());
         var secondRequest = examRepository.findByIdElseThrow(exam1.getId());
+        queryInterceptor.startQueryCount();
         examRegistrationService.addAllStudentsOfCourseToExam(firstRequest);
+        assertBatchedRegistrationReads();
         var registeredUserIds = examUserRepository.findUserIdsByExamId(exam1.getId());
         assertThat(registeredUserIds).hasSizeGreaterThan(1);
 
         queryInterceptor.startQueryCount();
         examRegistrationService.addAllStudentsOfCourseToExam(secondRequest);
 
+        assertBatchedRegistrationReads();
         // The second request checks current registration IDs even though it loaded the exam before the first request.
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("insert into exam_user "));
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("update exam_user "));
@@ -1285,5 +1288,12 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         // a normal course student is still registered
         var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         assertThat(examUserRepository.findByExamIdAndUserId(exam.getId(), student1.getId())).isPresent();
+    }
+
+    private void assertBatchedRegistrationReads() {
+        var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).toList();
+        assertThat(reads).hasSizeLessThanOrEqualTo(10);
+        assertThat(reads).filteredOn(sql -> sql.contains(" from exam_user ")).hasSize(1);
+        assertThat(reads).noneMatch(sql -> sql.contains(" from jhi_user ") && sql.contains(".id=?"));
     }
 }

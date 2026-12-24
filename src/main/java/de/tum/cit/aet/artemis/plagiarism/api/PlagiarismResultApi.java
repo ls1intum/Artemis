@@ -40,4 +40,8 @@ public class PlagiarismResultApi extends AbstractPlagiarismApi {
     public void prepareResultForClient(PlagiarismResult plagiarismResult) {
         plagiarismResultRepository.prepareResultForClient(plagiarismResult);
     }
+
+    public void deletePlagiarismResultsByExerciseIds(Collection<Long> exerciseIds) {
+        plagiarismResultRepository.deletePlagiarismResultsByExerciseIdIn(exerciseIds);
+    }
 }

@@ -323,31 +323,13 @@ public class ExamService {
             return examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
         }
         else {
-            return findWithExerciseGroupsAndExercisesAndDetailsByIdElseThrow(examId);
+            return examRepository.findWithExerciseDetails(examId, this::populateExerciseDetails);
         }
     }
 
-    /**
-     * Loads an {@link Exam} with its exercise groups, exercises, and exercise-specific details.
-     * <p>
-     * For quiz exercises, this also loads and attaches their {@link QuizQuestion}s.
-     * For programming exercises, this loads and attaches template/solution participations along with
-     * the latest {@link Result} for each participation's latest submission.
-     *
-     * @param examId the id of the exam
-     * @return the fully populated exam
-     * @throws EntityNotFoundException if the exam does not exist
-     */
-    private Exam findWithExerciseGroupsAndExercisesAndDetailsByIdElseThrow(long examId) {
-        Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
-
-        Set<QuizExercise> quizExercises = getAllExercisesForExamByType(exam, QuizExercise.class);
-        Set<ProgrammingExercise> programmingExercises = getAllExercisesForExamByType(exam, ProgrammingExercise.class);
-
-        populateQuizQuestions(quizExercises);
-        populateProgrammingExerciseParticipationsAndResults(programmingExercises);
-
-        return exam;
+    private void populateExerciseDetails(Exam exam) {
+        populateQuizQuestions(getAllExercisesForExamByType(exam, QuizExercise.class));
+        populateProgrammingExerciseParticipationsAndResults(getAllExercisesForExamByType(exam, ProgrammingExercise.class));
     }
 
     /**
@@ -395,10 +377,17 @@ public class ExamService {
 
         attachParticipationsToExercises(programmingExercises, templateParticipations, solutionParticipations);
 
-        Map<Long, Result> latestTemplateResults = loadLatestResultsBySubmissionIdForParticipations(templateParticipations);
-        Map<Long, Result> latestSolutionResults = loadLatestResultsBySubmissionIdForParticipations(solutionParticipations);
-
-        attachResultsToSubmissions(programmingExercises, latestTemplateResults, latestSolutionResults);
+        Set<Participation> participations = new HashSet<>(templateParticipations);
+        participations.addAll(solutionParticipations);
+        var results = loadLatestResultsBySubmissionIdForParticipations(participations);
+        for (var participation : participations) {
+            for (var submission : participation.getSubmissions()) {
+                var result = results.get(submission.getId());
+                if (result != null) {
+                    submission.setResults(Set.of(result));
+                }
+            }
+        }
     }
 
     /**
@@ -424,30 +413,6 @@ public class ExamService {
             }
             if (solutionByExerciseId.containsKey(exercise.getId())) {
                 exercise.setSolutionParticipation(solutionByExerciseId.get(exercise.getId()));
-            }
-        });
-    }
-
-    /**
-     * Attaches the latest results to submissions of both template and solution participations.
-     */
-    private void attachResultsToSubmissions(Set<ProgrammingExercise> programmingExercises, Map<Long, Result> latestTemplateResults, Map<Long, Result> latestSolutionResults) {
-        programmingExercises.forEach(ex -> {
-            if (ex.getSolutionParticipation() != null && ex.getSolutionParticipation().getSubmissions() != null) {
-                ex.getSolutionParticipation().getSubmissions().forEach(sub -> {
-                    Result result = latestSolutionResults.get(sub.getId());
-                    if (result != null) {
-                        sub.setResults(Set.of(result));
-                    }
-                });
-            }
-            if (ex.getTemplateParticipation() != null && ex.getTemplateParticipation().getSubmissions() != null) {
-                ex.getTemplateParticipation().getSubmissions().forEach(sub -> {
-                    Result result = latestTemplateResults.get(sub.getId());
-                    if (result != null) {
-                        sub.setResults(Set.of(result));
-                    }
-                });
             }
         });
     }

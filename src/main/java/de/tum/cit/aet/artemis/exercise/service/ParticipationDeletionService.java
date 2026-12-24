@@ -241,4 +241,15 @@ public class ParticipationDeletionService {
         }
     }
 
+    /**
+     * Discover the participations once, including test runs. Each still goes through the normal cleanup of
+     * submissions, repositories, build plans and assessment data.
+     *
+     * @param exercises exercises being reset before exam generation
+     */
+    public void deleteExamParticipations(List<Exercise> exercises) {
+        var exerciseIds = exercises.stream().map(Exercise::getId).toList();
+        studentParticipationRepository.findIdsForExamReset(exerciseIds).forEach(this::delete);
+        competencyProgressApi.ifPresent(api -> exercises.forEach(api::updateProgressByLearningObjectAsync));
+    }
 }

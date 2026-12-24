@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.plagiarism.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 
@@ -96,4 +97,8 @@ public interface PlagiarismResultRepository extends ArtemisJpaRepository<Plagiar
      * @return true if the plagiarism result exists and belongs to the exercise
      */
     boolean existsByIdAndExerciseId(long plagiarismResultId, long exerciseId);
+
+    // Keep the derived delete so Hibernate still cascades removal to comparisons and their children.
+    @Transactional // ok because of delete
+    void deletePlagiarismResultsByExerciseIdIn(Collection<Long> exerciseIds);
 }
