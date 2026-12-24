@@ -157,7 +157,14 @@ public class SandboxPolicyService {
     public SandboxPolicyPreviewDTO preview(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
         validateJavaExercise(exercise);
         PolicyChangeRules.requireValidChange(change);
-        return readTestRepository(exercise, (repository, commit) -> previewAt(repository, commit, change));
+        return readTestRepository(exercise, (repository, commit) -> {
+            // Like the save, which applies the change only while the policies are as the editor loaded them, so the review shows what the save writes: a
+            // policy that someone changed in between and changed back is then rendered alike by both.
+            if (change.baseCommitHash() != null && ObjectId.isId(change.baseCommitHash())) {
+                PolicyConflicts.requireUnchangedSince(repository, commit, change.baseCommitHash());
+            }
+            return previewAt(repository, commit, change);
+        });
     }
 
     private SandboxPolicyPreviewDTO previewAt(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {

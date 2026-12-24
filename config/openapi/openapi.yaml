@@ -12013,6 +12013,9 @@ components:
         inheritedCases:
           type: array
           items: {type: string}
+        subclassCases:
+          type: array
+          items: {type: string}
     SandboxTestStructure:
       type: object
       properties:
