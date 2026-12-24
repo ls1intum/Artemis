@@ -119,10 +119,15 @@ apply the topic rule. Checks never run per editor keystroke. Keep each check to 
 
 The handshake checks the token and its stored session. When the user session ends, for example after a logout or
 password reset, `WebsocketConnectionService` closes the associated connections on each node that receives the event.
-If a node misses the event, the nightly cleanup of the sessions closes the connection.
 A node starts listening before it checks the session. If it receives a session end notification between that check
 and registering the socket, it checks the session again after registration. This closes a connection whose logout
-arrived too early to find it. The usual handshake makes one session lookup. Features do not have to handle this.
+arrived too early to find it.
+
+Once a minute, each node checks the stored sessions of its open connections in a single query. It closes the
+connections of expired, ended or deleted sessions. This catches missed notifications and honours renewals on other
+nodes. The nightly cleanup only deletes expired rows. The client stops reconnecting when the server closes a
+connection with code `1008` and reason `Session ended`.
+
 A connection that was opened with a token from before Artemis stored sessions stays open until the client closes it.
 
 ## Messages from the client

@@ -74,6 +74,7 @@ describe('WebsocketService', () => {
 
     afterEach(() => {
         websocketService.ngOnDestroy();
+        vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });
 
@@ -97,6 +98,26 @@ describe('WebsocketService', () => {
         expect(config.brokerURL).toBe(`ws://${window.location.host}/websocket/websocket`);
     });
 
+    it('stops reconnecting only when the server ends the current session', () => {
+        vi.stubGlobal('WebSocket', EventTarget);
+        websocketService.connect();
+        const client = constructedRxStompClients[0];
+        const socket = client.configure.mock.calls[0][0].webSocketFactory();
+        socket.dispatchEvent(new CloseEvent('close', { code: 1008, reason: 'Other policy' }));
+        expect(client.deactivate).not.toHaveBeenCalled();
+        expect(websocketService.sessionEnded()).toBe(false);
+
+        const ended = new CloseEvent('close', { code: 1008, reason: 'Session ended' });
+        socket.dispatchEvent(ended);
+        expect(client.deactivate).toHaveBeenCalledOnce();
+        expect(websocketService.sessionEnded()).toBe(true);
+
+        websocketService.connect();
+        socket.dispatchEvent(ended);
+        expect(websocketService.sessionEnded()).toBe(false);
+        expect(constructedRxStompClients[1].deactivate).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['https:', 'wss://artemis.example.org/websocket/websocket'],
         ['http:', 'ws://artemis.example.org/websocket/websocket'],
@@ -108,17 +129,28 @@ describe('WebsocketService', () => {
         expect(buildWebsocketUrl({ protocol: 'https:', host: 'localhost:9000' })).toBe('wss://localhost:9000/websocket/websocket');
     });
 
+    it('does not send a STOMP disconnect when the server is already closing the socket', () => {
+        websocketService.connect();
+        const client = constructedRxStompClients[0];
+        client.stompClient.webSocket = { readyState: WebSocket.CLOSING };
+
+        websocketService.disconnect();
+
+        expect(client.deactivate).toHaveBeenCalledWith({ force: true });
+    });
+
     it('disconnects gracefully and updates connection state', () => {
         websocketService.connect();
         const rxStomp = constructedRxStompClients[0];
         rxStomp.connected = vi.fn().mockReturnValue(true);
+        rxStomp.stompClient.webSocket = { readyState: WebSocket.OPEN };
 
         let latestState: ConnectionState | undefined;
         websocketService.connectionState.subscribe((state) => (latestState = state));
 
         websocketService.disconnect();
 
-        expect(rxStomp.deactivate).toHaveBeenCalled();
+        expect(rxStomp.deactivate).toHaveBeenCalledWith({ force: false });
         expect((websocketService as any).rxStomp).toBeUndefined();
         expect(latestState).toEqual(new ConnectionState(false, false));
     });

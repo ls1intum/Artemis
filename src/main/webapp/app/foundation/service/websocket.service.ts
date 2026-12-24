@@ -1,4 +1,4 @@
-import { OnDestroy, Service } from '@angular/core';
+import { OnDestroy, Service, signal } from '@angular/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { IWatchParams, ReconnectionTimeMode, RxStomp, RxStompConfig, RxStompState, TickerStrategy } from '@stomp/rx-stomp';
 import { IMessage } from '@stomp/stompjs';
@@ -287,6 +287,8 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
      */
     private readonly connectionStateInternal: BehaviorSubject<ConnectionState>;
 
+    readonly sessionEnded = signal(false);
+
     /**
      * Creates a new instance of {@link WebsocketService}.
      *
@@ -329,6 +331,8 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
             // reconnect would leave it watching a dead client and silently receiving nothing.
             this.sharedChannelObservables.clear();
         }
+        this.sessionEnded.set(false);
+        const client = new RxStomp();
         const url = buildWebsocketUrl(window.location);
         const config: RxStompConfig = {
             brokerURL: url,
@@ -342,13 +346,23 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
             heartbeatStrategy: TickerStrategy.Worker, // use Web Worker for heartbeats so that browser tabs stay connected when in background
             discardWebsocketOnCommFailure: true,
             debug: () => {},
-            webSocketFactory: () => new WebSocket(url, ['v12.stomp']),
+            webSocketFactory: () => {
+                const socket = new WebSocket(url, ['v12.stomp']);
+                socket.addEventListener('close', ({ code, reason }) => {
+                    // A previous connection can finish closing after a new sign-in.
+                    if (this.rxStomp === client && code === 1008 && reason === 'Session ended') {
+                        this.sessionEnded.set(true);
+                        void client.deactivate();
+                    }
+                });
+                return socket;
+            },
         };
         this.sessionId = this.generateSecureSessionId();
-        this.rxStomp = new RxStomp();
-        this.rxStomp.configure(config);
-        this.handleConnectionChanges(this.rxStomp);
-        this.rxStomp.activate();
+        this.rxStomp = client;
+        client.configure(config);
+        this.handleConnectionChanges(client);
+        client.activate();
     }
 
     /**
@@ -517,8 +531,10 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
      * calls will behave as if no connection exists. A subsequent call to {@link connect} or a lazy `subscribe` will create a new connection.
      */
     disconnect(): void {
+        this.sessionEnded.set(false);
         if (this.rxStomp) {
-            void this.rxStomp.deactivate();
+            // Logout can close the socket before its HTTP response arrives. STOMP cannot send DISCONNECT on a closing socket.
+            void this.rxStomp.deactivate({ force: this.rxStomp.stompClient.webSocket?.readyState === WebSocket.CLOSING });
             this.connectionStateSubscription?.unsubscribe();
             this.rxStomp = undefined;
             // we do not want to show a disconnected state if the disconnect was intentional

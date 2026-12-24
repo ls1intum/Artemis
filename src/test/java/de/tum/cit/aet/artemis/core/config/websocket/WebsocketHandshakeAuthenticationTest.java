@@ -60,7 +60,7 @@ class WebsocketHandshakeAuthenticationTest {
 
     private UserSessionService userSessionService;
 
-    private final WebsocketConnectionService websocketConnectionService = spy(new WebsocketConnectionService(new LocalDataProviderService()));
+    private final WebsocketConnectionService websocketConnectionService = spy(new WebsocketConnectionService(new LocalDataProviderService(), mock()));
 
     @BeforeEach
     void setUp() {
@@ -115,7 +115,7 @@ class WebsocketHandshakeAuthenticationTest {
         websocketConnectionService.closeConnections(new UserSessionsEndedEvent(Set.of(SESSION_ID)));
         decorate(delegate).afterConnectionEstablished(connection);
 
-        verify(connection).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection).close(WebsocketConnectionService.SESSION_ENDED);
         verify(delegate, never()).afterConnectionEstablished(connection);
         verify(websocketConnectionService).remove(SESSION_ID, connection);
     }
@@ -132,7 +132,7 @@ class WebsocketHandshakeAuthenticationTest {
         websocketConnectionService.closeConnections(new UserSessionsEndedEvent(Set.of("other")));
         decorate(delegate).afterConnectionEstablished(connection);
 
-        verify(connection, never()).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection, never()).close(WebsocketConnectionService.SESSION_ENDED);
         verify(delegate).afterConnectionEstablished(connection);
     }
 

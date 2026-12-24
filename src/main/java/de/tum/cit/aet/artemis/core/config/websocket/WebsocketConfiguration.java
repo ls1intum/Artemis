@@ -437,7 +437,7 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
                     // A logout before registration could not close this socket. Recheck only if a notification overlapped the upgrade.
                     if (!Long.valueOf(connections.revocationVersion()).equals(session.getAttributes().get(REVOCATION_VERSION))
                             && !userSessionService.getObject().isActive(userSessionId)) {
-                        session.close(CloseStatus.POLICY_VIOLATION);
+                        session.close(WebsocketConnectionService.SESSION_ENDED);
                         return;
                     }
                     super.afterConnectionEstablished(session);

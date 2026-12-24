@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -13,9 +14,9 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
+import de.tum.cit.aet.artemis.account.repository.UserSessionRepository;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.topic.DistributedTopic;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
@@ -29,6 +30,8 @@ class WebsocketConnectionServiceTest {
 
     private WebsocketConnectionService otherNode;
 
+    private final UserSessionRepository userSessionRepository = mock();
+
     private final WebSocketSession connection = mock(WebSocketSession.class);
 
     private final WebSocketSession secondConnection = mock(WebSocketSession.class);
@@ -36,10 +39,16 @@ class WebsocketConnectionServiceTest {
     @BeforeEach
     void setUp() {
         var provider = new LocalDataProviderService();
-        thisNode = new WebsocketConnectionService(provider);
+        thisNode = new WebsocketConnectionService(provider, userSessionRepository);
         thisNode.subscribe();
-        otherNode = new WebsocketConnectionService(provider);
+        otherNode = new WebsocketConnectionService(provider, userSessionRepository);
         otherNode.subscribe();
+    }
+
+    @Test
+    void aNodeWithoutOpenConnectionsDoesNotQuerySessions() {
+        thisNode.closeInactiveSessions();
+        verifyNoInteractions(userSessionRepository);
     }
 
     @Test
@@ -51,8 +60,8 @@ class WebsocketConnectionServiceTest {
 
         thisNode.closeConnections(new UserSessionsEndedEvent(Set.of(USER_SESSION)));
 
-        verify(connection).close(CloseStatus.POLICY_VIOLATION);
-        verify(secondConnection).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection).close(WebsocketConnectionService.SESSION_ENDED);
+        verify(secondConnection).close(WebsocketConnectionService.SESSION_ENDED);
         verify(connectionOfOtherSession, never()).close(any());
     }
 
@@ -67,7 +76,7 @@ class WebsocketConnectionServiceTest {
 
         thisNode.closeConnections(new UserSessionsEndedEvent(Set.of(USER_SESSION)));
 
-        verify(thirdConnection).close(CloseStatus.POLICY_VIOLATION);
+        verify(thirdConnection).close(WebsocketConnectionService.SESSION_ENDED);
     }
 
     @Test
@@ -79,7 +88,7 @@ class WebsocketConnectionServiceTest {
         thisNode.closeConnections(new UserSessionsEndedEvent(Set.of(USER_SESSION)));
 
         verify(connection, never()).close(any());
-        verify(secondConnection).close(CloseStatus.POLICY_VIOLATION);
+        verify(secondConnection).close(WebsocketConnectionService.SESSION_ENDED);
     }
 
     @Test
@@ -88,12 +97,12 @@ class WebsocketConnectionServiceTest {
         doThrow(new IllegalStateException("not connected")).when(brokenTopic).publish(any());
         DistributedDataProvider provider = mock(DistributedDataProvider.class);
         when(provider.getTopic(any())).thenReturn(brokenTopic);
-        var service = new WebsocketConnectionService(provider);
+        var service = new WebsocketConnectionService(provider, userSessionRepository);
         service.subscribe();
         service.add(USER_SESSION, connection);
 
         assertThatCode(() -> service.closeConnections(new UserSessionsEndedEvent(Set.of(USER_SESSION)))).doesNotThrowAnyException();
 
-        verify(connection).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection).close(WebsocketConnectionService.SESSION_ENDED);
     }
 }

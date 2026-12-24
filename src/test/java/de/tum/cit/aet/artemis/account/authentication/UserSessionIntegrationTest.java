@@ -46,7 +46,6 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -413,11 +412,11 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         websocketConnectionService.add(otherSessionId, connectionOfOtherSession);
 
         userSessionService.endSessions(user.getId(), otherSessionId);
-        verify(connection, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection, timeout(5000)).close(WebsocketConnectionService.SESSION_ENDED);
         verify(connectionOfOtherSession, never()).close(any());
 
         userSessionService.endSession(otherSessionId);
-        verify(connectionOfOtherSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
+        verify(connectionOfOtherSession, timeout(5000)).close(WebsocketConnectionService.SESSION_ENDED);
     }
 
     /** Telling the other nodes takes long if the shared data store does not answer. A logout must not wait for that. */
@@ -436,7 +435,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         assertThat(closedAfterwards.get(30, TimeUnit.SECONDS)).isTrue();
     }
 
-    /** A connection can outlive its session until the nightly cleanup. */
+    /** A connection can outlive its session until the next check on this node. */
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void endingAllSessionsClosesTheConnectionOfAnExpiredSession(boolean isAccountDeleted) throws Exception {
@@ -452,7 +451,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
             userSessionService.endSessions(user.getId(), null);
         }
 
-        verify(connection, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection, timeout(5000)).close(WebsocketConnectionService.SESSION_ENDED);
     }
 
     /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */
@@ -462,29 +461,31 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     }
 
     @Test
-    void theCleanupKeepsAnEndedSessionUntilItExpires() throws Exception {
+    void theMinuteCheckClosesInactiveSessionsAndKeepsRenewedSessionsOpen() throws Exception {
         Instant now = Instant.now();
         String expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)), null)).getId();
         String ended = userSessionRepository.save(new UserSession(user.getId(), now, now.plus(Duration.ofDays(1)), null)).getId();
         userSessionRepository.endById(ended, now);
-        String endedAndExpired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)), null)).getId();
-        userSessionRepository.endById(endedAndExpired, now);
+        String renewed = userSessionService.startSession(LOGIN, now, now.plusSeconds(60));
         WebSocketSession connectionOfExpiredSession = mock(WebSocketSession.class);
         websocketConnectionService.add(expired, connectionOfExpiredSession);
-        WebSocketSession connectionOfEndedAndExpiredSession = mock(WebSocketSession.class);
-        websocketConnectionService.add(endedAndExpired, connectionOfEndedAndExpiredSession);
-        // still open because this node missed that the session ended
         WebSocketSession connectionOfEndedSession = mock(WebSocketSession.class);
         websocketConnectionService.add(ended, connectionOfEndedSession);
+        WebSocketSession connectionOfRenewedSession = mock(WebSocketSession.class);
+        websocketConnectionService.add(renewed, connectionOfRenewedSession);
+        userSessionService.extendSession(renewed, now.plus(Duration.ofDays(1)));
+
+        websocketConnectionService.closeInactiveSessions();
+
+        verify(connectionOfExpiredSession).close(WebsocketConnectionService.SESSION_ENDED);
+        verify(connectionOfEndedSession).close(WebsocketConnectionService.SESSION_ENDED);
+        verify(connectionOfRenewedSession, never()).close(any());
+        websocketConnectionService.remove(renewed, connectionOfRenewedSession);
+        assertThat(userSessionRepository.existsById(expired)).isTrue();
 
         userSessionScheduleService.deleteExpiredSessions();
 
-        verify(connectionOfExpiredSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
-        verify(connectionOfEndedAndExpiredSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
-        verify(connectionOfEndedSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
-
         assertThat(userSessionRepository.existsById(expired)).isFalse();
-        assertThat(userSessionRepository.existsById(endedAndExpired)).isFalse();
         assertThat(userSessionRepository.existsById(ended)).isTrue();
     }
 

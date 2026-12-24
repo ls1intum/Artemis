@@ -3,10 +3,12 @@ package de.tum.cit.aet.artemis.core.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import jakarta.annotation.PostConstruct;
@@ -17,10 +19,12 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
+import de.tum.cit.aet.artemis.account.repository.UserSessionRepository;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.topic.DistributedTopic;
 
@@ -33,11 +37,16 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.topic.DistributedTopi
 @Service
 public class WebsocketConnectionService {
 
+    /** The browser stops reconnecting only for this reason. Other policy violations can have unrelated causes. */
+    public static final CloseStatus SESSION_ENDED = CloseStatus.POLICY_VIOLATION.withReason("Session ended");
+
     private static final Logger log = LoggerFactory.getLogger(WebsocketConnectionService.class);
 
     private static final String ENDED_SESSIONS_TOPIC = "endedUserSessions";
 
     private final DistributedDataProvider distributedDataProvider;
+
+    private final UserSessionRepository userSessionRepository;
 
     /** The connections of this node by user session. */
     private final Map<String, Set<WebSocketSession>> connections = new ConcurrentHashMap<>();
@@ -46,8 +55,9 @@ public class WebsocketConnectionService {
 
     private DistributedTopic<HashSet<String>> endedSessionsTopic;
 
-    public WebsocketConnectionService(DistributedDataProvider distributedDataProvider) {
+    public WebsocketConnectionService(DistributedDataProvider distributedDataProvider, UserSessionRepository userSessionRepository) {
         this.distributedDataProvider = distributedDataProvider;
+        this.userSessionRepository = userSessionRepository;
     }
 
     /**
@@ -94,8 +104,23 @@ public class WebsocketConnectionService {
     }
 
     /**
-     * Closes the connections of the given user sessions on all nodes. The request that ended them does not wait for it, as the topic can take long if the data store does not
-     * answer.
+     * Checks only sessions with open connections on this node. A renewal on another node can extend a session past the expiry of the token used for the handshake.
+     * This also closes connections if this node missed a logout notification.
+     */
+    @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
+    public void closeInactiveSessions() {
+        Set<String> inactive = new HashSet<>(connections.keySet());
+        if (inactive.isEmpty()) {
+            return;
+        }
+        inactive.removeAll(userSessionRepository.findActiveIds(inactive, Instant.now()));
+        if (!inactive.isEmpty()) {
+            closeLocalConnections(inactive);
+        }
+    }
+
+    /**
+     * Closes the connections on all nodes without making the logout wait for the distributed topic.
      *
      * @param event names the sessions that ended
      */
@@ -112,8 +137,8 @@ public class WebsocketConnectionService {
             endedSessionsTopic.publish(new HashSet<>(userSessionIds));
         }
         catch (RuntimeException e) {
-            log.warn("Could not announce {} ended user sessions, so connections on other nodes stay open until the client or the nightly cleanup closes them",
-                    userSessionIds.size(), e);
+            // The sessions have ended and their tokens are refused, so ending them must not fail.
+            log.warn("Could not announce {} ended user sessions. Other nodes will close their connections at the next session check", userSessionIds.size(), e);
         }
     }
 
@@ -129,7 +154,7 @@ public class WebsocketConnectionService {
 
     private static void close(WebSocketSession connection) {
         try {
-            connection.close(CloseStatus.POLICY_VIOLATION);
+            connection.close(SESSION_ENDED);
         }
         catch (IOException | RuntimeException e) {
             log.debug("Could not close the websocket connection {}", connection.getId(), e);
