@@ -69,16 +69,16 @@ class CourseScoreCalculatorTest {
     }
 
     @Test
-    void shouldCreditEveryRatedParticipationForExercise() {
+    void shouldCreditTheBestRatedParticipationOncePerExercise() {
         ExerciseCourseScoreDTO exercise = exercise(1L, IncludedInOverallScore.INCLUDED_COMPLETELY, 10.0, null, null);
         CourseScoreContextDTO context = CourseScoreCalculator.createContext(SETTINGS, null, Set.of(exercise), CALCULATION_TIME);
 
         StudentScoresDTO scores = CourseScoreCalculator.calculateCourseScoreForStudent(context,
                 input(List.of(grade(101L, 1L, 50.0, true), grade(102L, 1L, 60.0, true)), List.of(), 0.0, 0));
 
-        assertThat(scores.absoluteScore()).isEqualTo(11.0);
-        assertThat(scores.absoluteScoreTotal()).isEqualTo(11.0);
-        assertThat(scores.relativeScore()).isEqualTo(110.0);
+        assertThat(scores.absoluteScore()).isEqualTo(6.0);
+        assertThat(scores.absoluteScoreTotal()).isEqualTo(6.0);
+        assertThat(scores.relativeScore()).isEqualTo(60.0);
     }
 
     @Test

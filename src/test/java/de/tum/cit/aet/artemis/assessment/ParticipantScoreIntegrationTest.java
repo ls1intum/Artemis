@@ -40,11 +40,13 @@ import de.tum.cit.aet.artemis.assessment.util.GradingScaleFactory;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseExercisesForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -728,7 +730,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void getGradeScoresForCourse_usesCorrectorsGradeForLateSubmission() throws Exception {
+    void unratedLateAssessmentDoesNotCountTowardCourseScores() throws Exception {
         var exercise = exerciseRepository.findByIdElseThrow(idOfIndividualTextExercise);
         var dueDate = ZonedDateTime.now().minusHours(1);
         exercise.setDueDate(dueDate);
@@ -749,14 +751,50 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         resultRepository.save(result);
 
         var afterAssessment = request.get(scoresUrl, HttpStatus.OK, CourseGradeInformationDTO.class);
-        assertThat(afterAssessment.students()).extracting(StudentDTO::id).contains(studentId);
-        assertThat(afterAssessment.gradeScores()).filteredOn(grade -> grade.userId() == studentId).singleElement().satisfies(grade -> {
-            assertThat(grade.exerciseId()).isEqualTo(exercise.getId());
-            assertThat(grade.score()).isEqualTo(60.0);
-        });
-        assertThat(afterAssessment.studentPoints().get(studentId).overallPoints()).isEqualTo(0.6 * exercise.getMaxPoints());
+        assertThat(afterAssessment.students()).extracting(StudentDTO::id).doesNotContain(studentId);
+        assertThat(afterAssessment.gradeScores()).noneMatch(grade -> grade.userId() == studentId);
         var overview = request.get(scoresUrl + "/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
-        assertThat(overview.studentPoints()).isEqualTo(afterAssessment.studentPoints());
+        assertThat(overview.studentPoints()).doesNotContainKey(studentId);
+        assertThat(courseScorePageForStudent2().total()).isZero();
+        assertThat(student2OverviewPoints()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void twoRatedParticipationsCreditOneExerciseConsistently() throws Exception {
+        var student = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
+        var exercise = exerciseRepository.findByIdElseThrow(idOfIndividualTextExercise);
+        var first = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        first.setInitializationState(InitializationState.FINISHED);
+        participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(first), 60, true);
+
+        var second = new StudentParticipation();
+        second.setParticipant(student);
+        second.setExercise(exercise);
+        second.setInitializationDate(ZonedDateTime.now().minusWeeks(2));
+        second.setInitializationState(InitializationState.INITIALIZED);
+        participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(second), 50, true);
+
+        double credited = exercise.getMaxPoints() * 0.6;
+        var overview = request.get("/api/assessment/courses/" + courseId + "/grade-scores/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
+        assertThat(overview.gradeScores()).filteredOn(grade -> grade.userId() == student.getId().longValue()).hasSize(2);
+        assertThat(overview.studentPoints().get(student.getId()).overallPoints()).isEqualTo(credited);
+        assertThat(courseScorePageForStudent2().rows()).singleElement().satisfies(row -> {
+            assertThat(row.participated()).isOne();
+            assertThat(row.points().overallPoints()).isEqualTo(credited);
+        });
+        assertThat(student2OverviewPoints()).isEqualTo(credited);
+    }
+
+    private CoursePage courseScorePageForStudent2() throws Exception {
+        return request.postWithResponseBody("/api/assessment/courses/" + courseId + "/grade-scores/page",
+                new ScorePageRequestDTO(0, 50, "student.login", true, TEST_PREFIX + "student2", null, null, null, null), CoursePage.class, HttpStatus.OK, null);
+    }
+
+    private double student2OverviewPoints() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "student2");
+        var overview = request.get("/api/course/courses/" + courseId + "/exercises-for-overview", HttpStatus.OK, CourseExercisesForOverviewDTO.class);
+        return overview.totalScores().studentScores().absoluteScore();
     }
 
     @Test
