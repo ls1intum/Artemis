@@ -1,5 +1,5 @@
 .courses-title {
-    font-size: clamp(1.125rem, 2.5vw, 1.75rem);
+    font-size: var(--text-lg);
 }
 
 .courses-actions {
@@ -28,7 +28,7 @@
     }
 
     .course-section-title {
-        font-size: clamp(1rem, 4vw, 1.25rem);
+        font-size: var(--text-lg);
     }
 }
 

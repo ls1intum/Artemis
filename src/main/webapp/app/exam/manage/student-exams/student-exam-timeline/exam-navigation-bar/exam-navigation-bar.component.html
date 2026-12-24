@@ -2,12 +2,12 @@
     <div class="m-0 min-w-0 flex-1">
         @if (exercises() && exercises().length > 0) {
             <div
-                class="text-overflow m-0 hidden text-2xl font-medium lg:block"
+                class="text-overflow m-0 hidden text-lg font-medium lg:block"
                 jhiTranslate="artemisApp.examParticipation.progress"
                 [translateValues]="{ current: exerciseIndex() + 1, all: exercises().length }"
             ></div>
             <div
-                class="text-overflow m-0 block text-2xl font-medium lg:hidden"
+                class="text-overflow m-0 block text-lg font-medium lg:hidden"
                 jhiTranslate="artemisApp.examParticipation.progressSmall"
                 [translateValues]="{ current: exerciseIndex() + 1, all: exercises().length }"
             ></div>

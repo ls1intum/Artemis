@@ -108,7 +108,7 @@
  */
 .iris-strip-status {
     min-width: 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     line-height: 1.6;
     color: color-mix(in srgb, var(--body-color) 45%, transparent);
 }
@@ -139,19 +139,19 @@
 /* ── Endings ────────────────────────────────────────────────────────────────── */
 .iris-quiet-note {
     padding: 0.5rem 0.75rem 0.625rem;
-    font-size: 0.7813rem;
+    font-size: var(--text-xs);
     line-height: 1.5;
     color: var(--text-body-secondary);
 }
 
 .iris-quiet-icon {
     margin-top: 0.15rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: color-mix(in srgb, var(--primary) 55%, transparent);
 }
 
 .iris-quiet-sub {
-    font-size: 0.7188rem;
+    font-size: var(--text-xs);
     color: color-mix(in srgb, var(--text-body-secondary) 70%, transparent);
 }
 
@@ -160,7 +160,7 @@
     padding: 0;
     border: 0;
     background: transparent;
-    font-size: 0.7188rem;
+    font-size: var(--text-xs);
     color: var(--primary);
     cursor: pointer;
 }
@@ -170,13 +170,13 @@
 }
 
 .iris-card-label {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--primary);
 }
 
 .iris-ai-badge {
     padding: 0.125rem 0.375rem;
-    font-size: 0.5625rem;
+    font-size: var(--text-xs);
     letter-spacing: 0.04em;
     color: var(--primary);
     background: color-mix(in srgb, var(--primary) 12%, transparent);
@@ -236,7 +236,7 @@
 }
 
 .iris-answer-text {
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     line-height: 1.6;
     color: var(--body-color);
     transition: max-height 0.38s cubic-bezier(0.4, 0, 0.2, 1);
@@ -257,7 +257,7 @@
     padding: 0.125rem 0.75rem 0;
     border: 0;
     background: transparent;
-    font-size: 0.6875rem;
+    font-size: var(--text-xs);
     color: color-mix(in srgb, var(--primary) 60%, transparent);
     cursor: pointer;
     transition: color 0.15s;
@@ -301,6 +301,7 @@
     background: transparent;
     border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
     color: color-mix(in srgb, var(--primary) 60%, transparent);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.5rem;
     cursor: pointer;
     transition:
@@ -352,7 +353,7 @@
     min-width: 0;
     background: transparent;
     border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
-    font-size: 0.6875rem;
+    font-size: var(--text-xs);
     color: var(--body-color);
     transition:
         border-color 0.15s,
@@ -369,6 +370,7 @@
 
 .iris-chip-icon {
     color: var(--primary);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.625rem;
 }
 
@@ -390,6 +392,7 @@
     padding: 0 0.3rem;
     margin-left: 0.15rem;
     border-radius: 0.3rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.66rem;
     font-weight: 700;
     line-height: 1.4;
@@ -430,14 +433,14 @@
     border-radius: 0.5rem;
     background: var(--body-bg);
     box-shadow: 0 4px 14px color-mix(in srgb, black 12%, transparent);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     white-space: nowrap;
     pointer-events: none;
     z-index: 10;
 }
 
 .iris-chip-n {
-    font-size: 0.65rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--text-body-secondary);

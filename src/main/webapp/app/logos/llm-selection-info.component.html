@@ -1,18 +1,18 @@
 <div class="mx-auto mb-12 flex w-full max-w-4xl flex-col gap-6 px-4 py-8">
     <header class="flex flex-col gap-3">
-        <h1 class="m-0 text-3xl font-semibold" jhiTranslate="artemisApp.aiExperienceInfo.header">Your AI Options in Artemis</h1>
+        <h1 class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.aiExperienceInfo.header">Your AI Options in Artemis</h1>
         <p class="text-muted-color m-0 text-lg leading-relaxed" jhiTranslate="artemisApp.aiExperienceInfo.intro"></p>
     </header>
 
     @for (section of sections; track section.id) {
         <section class="border-border bg-surface-raised flex flex-col gap-6 rounded-2xl border p-6 md:p-8" [attr.aria-labelledby]="'ai-info-' + section.id">
-            <h2 class="m-0 text-2xl font-semibold" [id]="'ai-info-' + section.id" [jhiTranslate]="section.headingKey"></h2>
+            <h2 class="m-0 text-lg font-semibold" [id]="'ai-info-' + section.id" [jhiTranslate]="section.headingKey"></h2>
 
             <div class="grid gap-x-8 gap-y-5 md:grid-cols-2">
                 @for (paragraph of section.paragraphs; track paragraph.textKey) {
                     <div class="flex flex-col gap-1 md:[&:last-child:nth-child(odd)]:col-span-2">
                         @if (paragraph.headingKey) {
-                            <h3 class="m-0 text-base font-semibold" [jhiTranslate]="paragraph.headingKey"></h3>
+                            <h3 class="m-0 text-sm font-semibold" [jhiTranslate]="paragraph.headingKey"></h3>
                         }
                         <p class="m-0 leading-relaxed" [jhiTranslate]="paragraph.textKey"></p>
                     </div>
@@ -24,7 +24,7 @@
                     @for (list of section.lists; track $index) {
                         <div class="bg-surface-sunken border-border flex flex-col gap-3 rounded-xl border p-5 md:[&:last-child:nth-child(odd)]:col-span-2">
                             @if (list.headingKey) {
-                                <h3 class="m-0 text-base font-semibold" [jhiTranslate]="list.headingKey"></h3>
+                                <h3 class="m-0 text-sm font-semibold" [jhiTranslate]="list.headingKey"></h3>
                             }
                             <ul class="m-0 flex list-none flex-col gap-2.5 p-0">
                                 @for (item of list.items; track item.textKey) {

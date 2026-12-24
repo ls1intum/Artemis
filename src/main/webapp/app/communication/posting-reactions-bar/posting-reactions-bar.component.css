@@ -58,7 +58,7 @@
     padding-block: 0;
     padding-inline: 0.5rem;
     border-radius: 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 1;
 }
 

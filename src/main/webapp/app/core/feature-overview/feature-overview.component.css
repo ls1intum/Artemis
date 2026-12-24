@@ -16,17 +16,17 @@
 }
 
 .feature-overview h1 {
-    font-size: 2rem;
+    font-size: var(--text-lg);
     font-weight: 700;
 }
 
 .feature-overview h2 {
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
     font-weight: 600;
 }
 
 .feature-overview h3 {
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     font-weight: 600;
 }
 

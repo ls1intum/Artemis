@@ -28,7 +28,7 @@
 }
 
 .course-card-header .course-title {
-    font-size: 16px;
+    font-size: var(--text-sm);
     color: inherit;
     margin-top: 0;
 
@@ -63,11 +63,12 @@
 
 .course-card-header .course-circle .course-initial {
     /* the responsive size of a fourth-level heading */
-    font-size: calc(1.275rem + 0.3vw);
+    font-size: var(--text-lg);
 }
 
 @media (min-width: 1200px) {
     .course-card-header .course-circle .course-initial {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- letters that fill a picture */
         font-size: 1.5rem;
     }
 }

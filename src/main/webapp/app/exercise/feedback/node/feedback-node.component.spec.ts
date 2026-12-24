@@ -139,7 +139,7 @@ describe('FeedbackNodeComponent', () => {
 
             const title: HTMLElement = bar.querySelector('h4')!;
             expect(title.classList).toContain('m-0');
-            expect(title.classList).toContain('text-base');
+            expect(title.classList).toContain('text-sm');
             expect(title.classList).toContain('font-semibold');
         });
 
@@ -170,7 +170,7 @@ describe('FeedbackNodeComponent', () => {
 
             const title: HTMLElement = fixture.nativeElement.querySelector('.feedback-item h4.feedback-item__category');
             expect(title.classList).toContain('m-0');
-            expect(title.classList).toContain('text-base');
+            expect(title.classList).toContain('text-sm');
             expect(title.classList).toContain('font-semibold');
             // used by the Playwright page object ScaFeedbackModal
             expect(fixture.nativeElement.querySelector('.feedback-item__credits')?.textContent).toContain('1P');

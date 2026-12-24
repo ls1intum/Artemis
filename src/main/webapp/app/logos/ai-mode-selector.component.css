@@ -164,7 +164,7 @@
 
 .option-header h2,
 .option-header h1 {
-    font-size: 22px;
+    font-size: var(--text-lg);
     font-weight: 700;
     margin: 0;
     color: var(--body-color);
@@ -173,7 +173,7 @@
 .badge-recommended {
     padding: 4px 12px;
     border-radius: 20px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--white);
     white-space: nowrap;
@@ -184,7 +184,7 @@
 }
 
 .description {
-    font-size: 14px;
+    font-size: var(--text-sm);
     color: var(--ai-modal-description-color);
     line-height: 1.5;
     margin: 0;
@@ -203,7 +203,7 @@
     align-items: center;
     gap: 10px;
     padding: 6px 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--body-color);
 }
 
@@ -231,7 +231,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
     font-weight: 700;
 }
 

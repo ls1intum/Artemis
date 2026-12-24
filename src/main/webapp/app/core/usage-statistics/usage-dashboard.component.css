@@ -4,7 +4,7 @@
  */
 .usage__pill {
     padding: 0.25rem 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--body-color);
     background: transparent;
     border: 1px solid var(--border-color);

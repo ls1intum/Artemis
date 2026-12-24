@@ -17,7 +17,7 @@
     padding: 0.375rem 0.75rem;
     overflow-wrap: anywhere;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--feedback-code-reference-muted-color);
     border-bottom: 1px solid var(--feedback-code-reference-border-color);
@@ -39,7 +39,7 @@
     align-items: stretch;
     min-height: 2rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .feedback-item__code-reference-line--referenced {

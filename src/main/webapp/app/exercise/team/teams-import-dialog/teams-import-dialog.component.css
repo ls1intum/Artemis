@@ -11,7 +11,7 @@
     position: relative;
     top: -4.5px;
     line-height: 1rem;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     margin-left: 5px;
 }
 
@@ -34,7 +34,7 @@
     text-align: right;
     margin-left: 0.5rem;
     margin-right: 1rem;
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     font-weight: 500;
 }
 
@@ -87,7 +87,7 @@
 
 .source-teams-legend {
     cursor: default;
-    font-size: 12.5px;
+    font-size: var(--text-xs);
 }
 
 .source-teams-legend > * {
@@ -100,7 +100,7 @@
 
 .source-teams-legend .team-list-item--teams {
     padding: 0 0.5rem;
-    font-size: 11px;
+    font-size: var(--text-xs);
     border: 1px solid var(--tumaet-ui-border-color);
     border-radius: 0.15rem;
 }
@@ -110,7 +110,7 @@
 }
 
 .source-teams-legend .team-list-item--teams .team-students {
-    font-size: 11px;
+    font-size: var(--text-xs);
 }
 
 .source-teams-legend .team-list-item--teams .team-students .student-group-item {
@@ -138,7 +138,7 @@
 .team-students {
     flex-grow: 1;
     overflow-x: hidden;
-    font-size: 12.5px;
+    font-size: var(--text-xs);
 }
 
 .label-narrow {

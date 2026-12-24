@@ -20,7 +20,7 @@
     justify-content: flex-end;
     align-items: center;
     padding-right: 0.25rem;
-    font-size: 0.5rem;
+    font-size: var(--text-xs);
     font-weight: 550;
 }
 
@@ -41,7 +41,7 @@
     background-color: var(--body-bg);
     border-radius: 0.25rem;
     padding: 0.35rem;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     line-height: 0.75rem;
     overflow: hidden;
     text-overflow: ellipsis;

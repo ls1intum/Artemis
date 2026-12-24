@@ -255,7 +255,7 @@ describe('ProgrammingExamSummaryComponent', () => {
             // 'Your Submission', 'Assessment' and 'Problem Statement'
             expect(headings).toHaveLength(3);
             headings.forEach((heading) => {
-                expect(heading.classList).toContain('text-base');
+                expect(heading.classList).toContain('text-sm');
                 expect(heading.classList).toContain('font-semibold');
             });
             // the first heading sits in a flex column that already provides the gap to the code button

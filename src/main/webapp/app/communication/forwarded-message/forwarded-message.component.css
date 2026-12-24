@@ -28,7 +28,7 @@
 }
 
 .forwarded-message-container .forwarded-message-header {
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     margin-bottom: 0.5rem;
     margin-top: 0.5rem;
 }

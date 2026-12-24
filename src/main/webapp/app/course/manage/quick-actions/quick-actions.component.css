@@ -36,7 +36,7 @@ a.member-group:focus-visible {
 }
 
 .member-group-count {
-    font-size: 1.125rem;
+    font-size: var(--text-lg);
     font-weight: 600;
     line-height: 1.5rem;
 }

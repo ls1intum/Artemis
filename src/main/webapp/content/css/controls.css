@@ -1,0 +1,56 @@
+/*
+ * One size for the controls of TUM AET UI: buttons, inputs and selects are `--control-height` high and have the size of
+ * the text, on every page and whatever the `size` of the component is. The heights are minimums, so that nothing is cut
+ * when a label wraps.
+ *
+ * The rules are in the layer of the kit. A utility on a control, for example for an icon-only button inside a chip,
+ * therefore still overrides them. The toolbars of the Markdown and the diagram editor are dense and keep their own size.
+ */
+@layer tumaet-ui {
+    .tumaet-ui-btn:not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+        min-height: var(--control-height);
+        padding: 5px 10px;
+        font-size: var(--text-sm);
+        line-height: 1.25rem;
+    }
+
+    /* A counter in a button is as high as its label. */
+    :root .tumaet-ui-btn tumaet-ui-tag > span {
+        padding-block: 0;
+    }
+
+    :root
+        :is(
+            .tumaet-ui-input,
+            .tumaet-ui-input-number-input,
+            .tumaet-ui-input-group-addon,
+            .tumaet-ui-date-picker-input,
+            .tumaet-ui-select-trigger,
+            .tumaet-ui-multi-select-trigger,
+            .tumaet-ui-autocomplete-container
+        ) {
+        min-height: var(--control-height);
+        padding-block: 5px;
+        font-size: var(--text-sm);
+        line-height: 1.25rem;
+    }
+
+    :root .tumaet-ui-autocomplete-input {
+        font-size: inherit;
+        line-height: inherit;
+    }
+
+    :root .tumaet-ui-select-button-option {
+        min-height: var(--control-height);
+        padding: 5px 12px;
+        font-size: var(--text-sm);
+        line-height: 1.25rem;
+    }
+
+    /* Safari on phones zooms into the page when a field with a smaller font gets the focus. */
+    @media (max-width: 40rem) {
+        :root :is(.tumaet-ui-input, .tumaet-ui-input-number-input, .tumaet-ui-date-picker-input, .tumaet-ui-autocomplete-container) {
+            font-size: 1rem;
+        }
+    }
+}

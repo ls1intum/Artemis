@@ -29,7 +29,7 @@
     body {
         margin: 0;
         font-family: var(--font-family-sans-serif);
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
         font-weight: 400;
         line-height: 1.5;
         color: var(--body-color);
@@ -54,65 +54,22 @@
     h6 {
         margin-top: 0;
         margin-bottom: 0.5rem;
-        font-weight: 500;
+        font-weight: 600;
         line-height: 1.2;
         color: inherit;
     }
 
+    /* Two styles of headings: the title of a page or a section, and the title of something inside a section, which has the size of the text. */
     h1,
     h2,
-    h3,
-    h4 {
-        font-weight: 400;
-    }
-
-    /* A heading has a font size that scales with the viewport below 1200px and a fixed size from there on. */
-    h1 {
-        font-size: calc(1.35rem + 1.2vw);
-    }
-
-    @media (min-width: 1200px) {
-        h1 {
-            font-size: 2.25rem;
-        }
-    }
-
-    h2 {
-        font-size: calc(1.305rem + 0.66vw);
-    }
-
-    @media (min-width: 1200px) {
-        h2 {
-            font-size: 1.8rem;
-        }
-    }
-
     h3 {
-        font-size: calc(1.2825rem + 0.39vw);
+        font-size: var(--text-lg);
     }
 
-    @media (min-width: 1200px) {
-        h3 {
-            font-size: 1.575rem;
-        }
-    }
-
-    h4 {
-        font-size: calc(1.26rem + 0.12vw);
-    }
-
-    @media (min-width: 1200px) {
-        h4 {
-            font-size: 1.35rem;
-        }
-    }
-
-    h5 {
-        font-size: 1.125rem;
-    }
-
+    h4,
+    h5,
     h6 {
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
     }
 
     p {
@@ -175,7 +132,7 @@
 
     small,
     .small {
-        font-size: 0.875em;
+        font-size: var(--text-xs);
     }
 
     mark {
@@ -382,13 +339,7 @@
         padding: 0;
         margin-bottom: 0.5rem;
         line-height: inherit;
-        font-size: calc(1.275rem + 0.3vw);
-    }
-
-    @media (min-width: 1200px) {
-        legend {
-            font-size: 1.5rem;
-        }
+        font-size: var(--text-lg);
     }
 
     legend + * {

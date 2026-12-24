@@ -1,6 +1,6 @@
 <div class="mb-4 flex flex-wrap items-baseline gap-2">
-    <span class="text-4xl font-bold leading-none text-color">{{ completed() }} / {{ total() }}</span>
-    <span class="text-base text-muted-color">
+    <span class="text-lg font-bold leading-none text-color">{{ completed() }} / {{ total() }}</span>
+    <span class="text-sm text-muted-color">
         <span [jhiTranslate]="complaints() ? 'artemisApp.assessmentDashboard.complaintsResolved' : 'artemisApp.assessmentDashboard.assessmentsCompleted'"></span>
         ({{ assessedPercentage() }}%)
     </span>

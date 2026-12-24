@@ -4,7 +4,7 @@
 
 .effort-summary td {
     text-align: center;
-    font-size: x-large;
+    font-size: var(--text-lg);
     font-weight: bolder;
 }
 
@@ -20,6 +20,7 @@
 }
 
 jhi-help-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.2rem;
     margin-bottom: 0.5rem;
     margin-left: 5px;

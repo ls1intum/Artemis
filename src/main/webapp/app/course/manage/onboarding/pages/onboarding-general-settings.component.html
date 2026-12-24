@@ -130,9 +130,9 @@
                     ></a>
                 </h5>
                 @if (isIrisEnabled()) {
-                    <p class="text-(--text-body-secondary) text-[0.875em] mb-2!" jhiTranslate="artemisApp.course.onboarding.generalSettings.irisEnabledHint"></p>
+                    <p class="text-(--text-body-secondary) text-xs mb-2!" jhiTranslate="artemisApp.course.onboarding.generalSettings.irisEnabledHint"></p>
                 } @else {
-                    <p class="text-(--text-body-secondary) text-[0.875em] mb-2!" jhiTranslate="artemisApp.course.onboarding.generalSettings.irisDisabledHint"></p>
+                    <p class="text-(--text-body-secondary) text-xs mb-2!" jhiTranslate="artemisApp.course.onboarding.generalSettings.irisDisabledHint"></p>
                 }
                 <jhi-enabled-toggle
                     class="max-w-fit"
@@ -141,7 +141,7 @@
                     testId="onboarding-iris"
                     (enabledChange)="setIrisEnabled($event)"
                 />
-                <p class="text-(--text-body-secondary) text-[0.875em] mt-2!" [innerHTML]="'artemisApp.course.onboarding.generalSettings.irisPrivacyNote' | artemisTranslate"></p>
+                <p class="text-(--text-body-secondary) text-xs mt-2!" [innerHTML]="'artemisApp.course.onboarding.generalSettings.irisPrivacyNote' | artemisTranslate"></p>
             </div>
             <jhi-about-iris-modal [(visible)]="aboutIrisModalVisible" [hideTryButton]="true" />
         }

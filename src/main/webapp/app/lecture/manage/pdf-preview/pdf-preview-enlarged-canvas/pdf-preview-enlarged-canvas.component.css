@@ -26,6 +26,7 @@
     display: flex;
     justify-content: center;
     align-items: center;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 20px;
     z-index: 3;
 }
@@ -54,7 +55,7 @@
     position: absolute;
     bottom: 10px;
     right: calc(5% + 10px);
-    font-size: 18px;
+    font-size: var(--text-lg);
     color: var(--body-color);
     z-index: 2;
     text-shadow: 0 1px 3px color-mix(in srgb, var(--lecture-scrim-color) 30%, transparent);

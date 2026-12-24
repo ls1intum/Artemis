@@ -8,7 +8,7 @@
 
 .metadata-section h4 {
     margin: 0 0 0.6rem;
-    font-size: 1.03rem;
+    font-size: var(--text-sm);
     font-weight: 700;
 }
 
@@ -27,7 +27,7 @@
 
 .metadata-row__label {
     color: var(--tumaet-ui-muted-color);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -50,7 +50,7 @@
 
 .metadata-row__value--mono {
     font-family: var(--artemis-font-family-monospace, monospace);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
 }
 
 .metadata-row__value--commit {
@@ -76,6 +76,7 @@
 }
 
 .metadata-commit__button fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.9rem;
 }
 
@@ -100,7 +101,7 @@
     display: inline-block;
     margin-bottom: 0.35rem;
     color: var(--text-color-secondary);
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
@@ -123,7 +124,7 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-family: var(--artemis-font-family-monospace, monospace);
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
 }
 
 .json-block--empty,

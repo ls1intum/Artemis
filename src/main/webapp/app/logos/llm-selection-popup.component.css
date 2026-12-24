@@ -14,7 +14,7 @@
 }
 
 .llm-modal-header h1 {
-    font-size: 36px;
+    font-size: var(--text-lg);
     font-weight: 700;
     margin: 0 0 12px;
     letter-spacing: -0.5px;
@@ -22,7 +22,7 @@
 }
 
 .subtitle {
-    font-size: 16px;
+    font-size: var(--text-sm);
     line-height: 1.6;
     margin: 0 auto;
     color: var(--ai-modal-subtitle);
@@ -33,7 +33,7 @@
 .footer-note {
     text-align: center;
     margin-top: 20px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--ai-modal-subtitle);
 }
@@ -56,16 +56,16 @@
     }
 
     .llm-modal-header h1 {
-        font-size: 26px;
+        font-size: var(--text-lg);
     }
 
     .subtitle {
-        font-size: 14px;
+        font-size: var(--text-sm);
     }
 }
 
 @media (max-width: 600px) {
     .llm-modal-header h1 {
-        font-size: 30px;
+        font-size: var(--text-lg);
     }
 }

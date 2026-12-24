@@ -39,7 +39,7 @@
                 <tumaet-ui-panel class="min-w-0" data-testid="exercise-assessment-progress">
                     <span
                         tumAetUiPanelHeader
-                        class="text-base font-semibold text-color"
+                        class="text-sm font-semibold text-color"
                         [jhiTranslate]="showsComplaintProgress() ? 'artemisApp.assessmentDashboard.complaintProgressTitle' : 'artemisApp.assessmentDashboard.progressTitle'"
                     ></span>
                     <jhi-assessment-progress
@@ -227,7 +227,7 @@
             <div class="w-full text-center mt-2 mb-6">
                 <p jhiTranslate="artemisApp.exerciseAssessmentDashboard.pleaseContactIfUnclear"></p>
 
-                <button type="button" data-testid="participate-in-assessment" class="p-1!" (click)="readInstruction()" [disabled]="isLoading()" tumAetUiButton severity="primary">
+                <button type="button" data-testid="participate-in-assessment" (click)="readInstruction()" [disabled]="isLoading()" tumAetUiButton severity="primary">
                     @if (exercise().gradingInstructions && exercise().gradingInstructions!.length > 0) {
                         <span jhiTranslate="artemisApp.exerciseAssessmentDashboard.readAndUnderstood"></span>
                     }
@@ -304,7 +304,7 @@
                         <div class="flex flex-wrap gap-y-2">
                             @if (stats.toReview.total > 0) {
                                 <div class="w-6/12">
-                                    <p class="text-2xl font-semibold">
+                                    <p class="text-lg font-semibold">
                                         {{ 'artemisApp.exerciseAssessmentDashboard.readSubmissions' | artemisTranslate }} ({{ stats.toReview.done }} / {{ stats.toReview.total }})
                                     </p>
 
@@ -352,7 +352,7 @@
 
                             @if (stats.toAssess.total > 0 && stats.toReview.done >= stats.toReview.total) {
                                 <div class="w-6/12">
-                                    <p class="text-2xl font-semibold">
+                                    <p class="text-lg font-semibold">
                                         {{ 'artemisApp.exerciseAssessmentDashboard.assessedSubmissions' | artemisTranslate }} ({{ stats.toAssess.done }} /
                                         {{ stats.toAssess.total }})
                                     </p>

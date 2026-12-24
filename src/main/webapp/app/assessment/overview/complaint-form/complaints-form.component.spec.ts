@@ -218,7 +218,7 @@ describe('ComplaintsFormComponent', () => {
         it('should render the heading as a 16px semibold section heading', () => {
             const heading = fixture.debugElement.query(By.css('h3')).nativeElement as HTMLElement;
 
-            expect(heading.classList.contains('text-base')).toBe(true);
+            expect(heading.classList.contains('text-sm')).toBe(true);
             expect(heading.classList.contains('font-semibold')).toBe(true);
         });
 
@@ -227,7 +227,7 @@ describe('ComplaintsFormComponent', () => {
             fixture.changeDetectorRef.detectChanges();
 
             const heading = fixture.debugElement.query(By.css('h3')).nativeElement as HTMLElement;
-            expect(heading.classList.contains('text-base')).toBe(true);
+            expect(heading.classList.contains('text-sm')).toBe(true);
             expect(heading.classList.contains('font-semibold')).toBe(true);
         });
 

@@ -86,7 +86,7 @@
 
 .unreferenced-feedback__group-title {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 

@@ -68,7 +68,7 @@
     border-radius: 999px;
     background: var(--danger);
     color: var(--white);
-    font-size: 0.65rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     line-height: 1;
 }
@@ -163,7 +163,7 @@
     border: 0;
     background: transparent;
     color: inherit;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     text-align: start;
     cursor: pointer;
 }

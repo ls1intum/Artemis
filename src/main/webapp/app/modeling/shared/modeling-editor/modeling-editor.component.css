@@ -137,7 +137,7 @@
     border-color: color-mix(in srgb, currentcolor 22%, var(--apollon-chrome-border));
     background: color-mix(in srgb, currentcolor 7%, var(--apollon-chrome-glass-solid));
     box-shadow: 0 1px 2px color-mix(in srgb, currentcolor 10%, transparent);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     white-space: nowrap;
 }

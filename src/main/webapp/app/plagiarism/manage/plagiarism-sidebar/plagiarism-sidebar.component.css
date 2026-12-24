@@ -84,7 +84,7 @@
 }
 
 .plagiarism-sidebar .plagiarism-list-item-students {
-    font-size: 10px;
+    font-size: var(--text-xs);
 }
 
 .plagiarism-sidebar .plagiarism-list-item-content {

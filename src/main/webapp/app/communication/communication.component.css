@@ -1,5 +1,5 @@
 .post-result-information {
-    font-size: small;
+    font-size: var(--text-xs);
     font-style: italic;
 }
 
@@ -73,7 +73,7 @@
 
     .post-header-date span {
         color: var(--tumaet-ui-muted-color);
-        font-size: 0.75rem !important;
+        font-size: var(--text-xs) !important;
     }
 }
 

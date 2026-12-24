@@ -12,7 +12,7 @@
     border-radius: 1rem;
     color: var(--body-color);
     padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .iris-settings-content {
@@ -26,7 +26,7 @@
  */
 .iris-general-panel,
 .admin-section {
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     line-height: 1.5;
 }
 
@@ -45,13 +45,13 @@
 }
 
 .iris-card-title {
-    font-size: 1rem;
+    font-size: var(--text-sm);
 }
 
 /* On a <small> this also overrides the element's default 0.875em shrink */
 .iris-card-subtitle {
     color: var(--iris-label-color) !important;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 /*
@@ -329,7 +329,7 @@
     /* Reserve room for the absolutely positioned labels */
     height: 1.5em;
     color: var(--body-color);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
 }
 
 .iris-slider-labels .iris-slider-label {
@@ -347,7 +347,7 @@
     border-radius: 0.5rem;
     padding: 1.25rem;
     margin-top: 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--iris-label-color) !important;
 }
 
@@ -358,7 +358,7 @@
 
 /* "Best suited for" line — cancel the <small> shrink to match the body text */
 .iris-support-description > small {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--iris-label-color) !important;
 }
 
@@ -376,7 +376,7 @@
 
 /* "Example conversation at this level" label */
 .iris-example-conversation > small {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .iris-user-avatar {
@@ -389,7 +389,7 @@
     border-radius: 50%;
     background: var(--iris-tertiary-background);
     color: var(--iris-label-color);
-    font-size: 1rem;
+    font-size: var(--text-sm);
 }
 
 .iris-message-user {
@@ -430,6 +430,7 @@
  */
 .iris-message-iris .bubble code {
     font-family: Menlo, Monaco, Consolas, 'Courier New', monospace;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.85em;
     background: var(--iris-accent-background);
     color: var(--body-color);
@@ -442,7 +443,7 @@
     border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
     border-radius: 0.5rem;
     padding: 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     color: var(--primary);
     display: flex;

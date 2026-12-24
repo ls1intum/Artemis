@@ -65,7 +65,7 @@
     padding: 0.125rem 0.35rem;
     border-radius: 0.25rem;
     background: var(--body-bg);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     line-height: normal;
     flex: 0 0 auto;
 }

@@ -66,7 +66,7 @@
 }
 
 .forwarded-message-container .forwarded-message-header {
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     margin-bottom: 0.5rem;
 }
 
@@ -75,7 +75,7 @@
 }
 
 .forwarded-message-container .forwarded-message-body {
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     margin-bottom: 0.5rem;
     max-height: 120px;
     display: -webkit-box;

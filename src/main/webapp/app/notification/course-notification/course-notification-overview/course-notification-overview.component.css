@@ -166,7 +166,7 @@
 
 .course-notification-overview-overlay-headline {
     font-weight: 700;
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
@@ -233,12 +233,14 @@
 }
 
 .course-notification-overview-notification-empty-prompt-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
     color: var(--secondary);
 }
 
 .course-notification-overview-notification-loading {
     padding: 3rem 0;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
     text-align: center;
     color: var(--secondary);

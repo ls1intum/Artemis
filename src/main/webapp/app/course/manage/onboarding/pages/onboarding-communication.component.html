@@ -39,9 +39,9 @@
             </div>
         </div>
         @if (communicationEnabled) {
-            <p class="text-(--text-body-secondary) text-[0.875em] mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.communicationEnabled"></p>
+            <p class="text-(--text-body-secondary) text-xs mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.communicationEnabled"></p>
         } @else {
-            <p class="text-(--text-body-secondary) text-[0.875em] mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.communicationDisabled"></p>
+            <p class="text-(--text-body-secondary) text-xs mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.communicationDisabled"></p>
         }
 
         @if (communicationEnabled) {
@@ -72,14 +72,14 @@
                     </div>
                 </div>
                 @if (messagingEnabled) {
-                    <p class="text-(--text-body-secondary) text-[0.875em] mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.messagingEnabled"></p>
+                    <p class="text-(--text-body-secondary) text-xs mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.messagingEnabled"></p>
                 } @else {
-                    <p class="text-(--text-body-secondary) text-[0.875em] mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.messagingDisabled"></p>
+                    <p class="text-(--text-body-secondary) text-xs mb-4!" jhiTranslate="artemisApp.course.onboarding.communication.messagingDisabled"></p>
                 }
 
                 <div class="mb-4">
                     <span class="mb-2 inline-block" jhiTranslate="artemisApp.codeOfConduct.title"></span>
-                    <p class="text-(--text-body-secondary) text-[0.875em] mb-2!" jhiTranslate="artemisApp.course.onboarding.communication.codeOfConductHint"></p>
+                    <p class="text-(--text-body-secondary) text-xs mb-2!" jhiTranslate="artemisApp.course.onboarding.communication.codeOfConductHint"></p>
                     <jhi-markdown-editor-monaco
                         class="markdown-editor"
                         [markdown]="course().courseInformationSharingMessagingCodeOfConduct"

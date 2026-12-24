@@ -24,13 +24,13 @@
 }
 
 .no-results-hint {
-    font-size: 0.875em;
+    font-size: var(--text-xs);
     color: color-mix(in srgb, var(--body-color) 50%, transparent);
 }
 
 .content-hits-row-inner {
     padding: 0.5rem 1rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     border: 1px solid var(--global-search-border-color);
     border-left: 3px solid transparent;
     border-radius: 0.375rem;
@@ -53,7 +53,7 @@
 .show-more-results-btn {
     border: 0;
     background: transparent;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--primary);
     cursor: pointer;
 }

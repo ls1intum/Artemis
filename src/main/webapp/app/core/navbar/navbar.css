@@ -40,7 +40,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     line-height: 1;
     color: var(--white);
 }
@@ -116,7 +116,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 .jh-menu-item {
     width: 100%;
     padding: 0.25rem 1rem;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     font-weight: 400;
     white-space: nowrap;
 }
@@ -171,7 +171,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 
 .jh-navbar .jh-logo-container .jh-brand {
     display: flex;
-    font-size: 1.125rem;
+    font-size: var(--text-lg);
     color: var(--link-color);
     text-decoration: none;
     gap: 0.5rem;
@@ -190,6 +190,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 
 .jh-navbar .jh-logo-container .jh-brand .jh-brand-version {
     padding-top: 3px;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- a label smaller than text */
     font-size: 10px;
     font-weight: 700;
     color: var(--navbar-foreground);
@@ -242,6 +243,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 18px;
     height: 50px;
     justify-content: flex-start;
@@ -256,6 +258,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 
 .jh-navbar .jh-logo-container .toggler-wrapper .toggler {
     color: var(--navbar-foreground);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.5em;
     padding: 10px;
 }
@@ -308,7 +311,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     margin-left: 1rem;
     margin-bottom: 0;
     padding: 0.25rem 1rem;
-    font-size: smaller;
+    font-size: var(--text-xs);
 }
 
 .jh-breadcrumb-container .jh-breadcrumb .jh-breadcrumb-link {

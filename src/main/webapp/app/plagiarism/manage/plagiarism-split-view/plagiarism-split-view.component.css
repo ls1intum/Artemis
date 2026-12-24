@@ -23,7 +23,7 @@
 
 .plagiarism-split-pane {
     /* The splitter host resets the font size to the kit base (1rem); the submissions keep the application base size. */
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     padding-top: 30px;
     position: relative;
     height: 100%;

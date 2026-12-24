@@ -80,7 +80,7 @@
             <div class="flex justify-between items-baseline">
                 <span
                     data-testid="sidebar-card-title"
-                    class="text-[0.875em] truncate me-2"
+                    class="text-xs truncate me-2"
                     [title]="item.title"
                     [class.muted]="item.conversation?.isMuted"
                     [ngClass]="sidebarType() === 'conversation' ? (unreadCount() > 0 && !item.conversation?.isMuted ? 'font-bold' : 'font-normal') : 'font-semibold'"
@@ -118,7 +118,7 @@
                     </div>
                 }
             </div>
-            <div class="flex justify-between items-baseline text-[0.875em]" [ngClass]="{ 'mt-1': item.subtitleLeft }">
+            <div class="flex justify-between items-baseline text-xs" [ngClass]="{ 'mt-1': item.subtitleLeft }">
                 <small class="me-2 truncate" [ngClass]="item.subtitleLeftClass" [title]="item.subtitleLeftTooltip">
                     @if (item.subtitleLeftIcon) {
                         <fa-icon [icon]="item.subtitleLeftIcon" />

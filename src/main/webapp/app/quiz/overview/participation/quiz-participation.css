@@ -39,7 +39,7 @@
 .mc-question p,
 .sa-question p {
     margin: 10px 0;
-    font-size: 16px;
+    font-size: var(--text-sm);
 }
 
 .dnd-question .question-title-display,

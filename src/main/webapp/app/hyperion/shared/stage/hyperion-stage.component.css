@@ -66,7 +66,7 @@
  * ink than a finished stage and pull the eye to the part of the ladder that matters least.
  */
 :host([data-state='skipped']) .hyperion-stage-marker {
-    font-size: calc(var(--text-xs) * 0.85);
+    font-size: var(--text-xs);
 }
 
 :host(:has(+ jhi-hyperion-stage[data-state='current'])) {

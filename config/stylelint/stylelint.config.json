@@ -2,6 +2,19 @@
     "extends": ["stylelint-config-standard", "stylelint-config-html"],
     "overrides": [
         {
+            "files": ["src/main/webapp/app/**/*.css"],
+            "rules": {
+                "declaration-property-value-allowed-list": [
+                    {
+                        "font-size": ["/^var\\(--text-(?:xs|sm|lg)\\)$/", "inherit", "1em", "100%", "0"]
+                    },
+                    {
+                        "message": "Use one of the three text sizes: var(--text-lg), var(--text-sm) or var(--text-xs). See client-theming.mdx (## Text and button sizes)."
+                    }
+                ]
+            }
+        },
+        {
             "files": ["**/*.html"],
             "customSyntax": "postcss-html"
         },

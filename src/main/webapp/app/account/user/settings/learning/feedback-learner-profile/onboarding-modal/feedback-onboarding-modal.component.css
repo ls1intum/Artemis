@@ -30,7 +30,7 @@
 
 .onboarding-subtitle {
     color: var(--artemis-control-muted);
-    font-size: 1rem;
+    font-size: var(--text-sm);
 }
 
 .feedback-choice-row {
@@ -81,12 +81,12 @@
 
 .feedback-choice-title {
     font-weight: 600;
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
 }
 
 .feedback-choice-subtitle {
     color: var(--artemis-control-muted);
-    font-size: 0.98rem;
+    font-size: var(--text-sm);
     margin-bottom: 1rem;
 }
 

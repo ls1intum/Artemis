@@ -241,7 +241,7 @@ jhi-iris-mcq-question {
 
 .streaming-draft-meta {
     color: var(--secondary);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
 }
 
 /*
@@ -254,7 +254,7 @@ jhi-iris-mcq-question {
     align-items: center;
     gap: 0.5rem;
     color: var(--iris-label-color);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .thinking-indicator-text {
@@ -652,7 +652,7 @@ pre {
 
 .chat-history-label p {
     color: var(--iris-label-color);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     margin: 0.5rem 0;
     padding-left: 1rem;
 }
@@ -704,7 +704,7 @@ pre {
 }
 
 .disclaimer-message {
-    font-size: 80%;
+    font-size: var(--text-xs);
     color: var(--iris-label-color);
     text-align: center;
     padding: 8px;

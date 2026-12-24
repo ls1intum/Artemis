@@ -27,7 +27,7 @@
 
     /* Text Styles */
     color: var(--navbar-dark-color);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 400;
     cursor: pointer;
     user-select: none; /* Prevent text selection on click */
@@ -66,7 +66,7 @@
     background: transparent;
 
     /* Text Styles */
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 400;
     font-family: inherit;
     color: var(--white);

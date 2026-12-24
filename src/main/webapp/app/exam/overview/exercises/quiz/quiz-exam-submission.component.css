@@ -26,7 +26,7 @@
     border-radius: 15px;
     color: var(--tumaet-ui-text-color);
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 12px;
+    font-size: var(--text-xs);
     cursor: help;
 }
 
@@ -39,6 +39,7 @@
     .quiz-nav-step {
         width: 23px;
         height: 23px;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
         font-size: 10px;
     }
 }
@@ -47,6 +48,7 @@
     .quiz-nav-step {
         width: 16px;
         height: 16px;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
         font-size: 6px;
     }
 }
