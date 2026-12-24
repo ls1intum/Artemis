@@ -18,7 +18,6 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipantSettingsView;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
-import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
@@ -29,12 +28,9 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 @Service
 public class ChannelAuthorizationService extends ConversationAuthorizationService {
 
-    private final ChannelRepository channelRepository;
-
     public ChannelAuthorizationService(UserRepository userRepository, AuthorizationCheckService authorizationCheckService,
-            ConversationParticipantRepository conversationParticipantRepository, ChannelRepository channelRepository) {
+            ConversationParticipantRepository conversationParticipantRepository) {
         super(conversationParticipantRepository, userRepository, authorizationCheckService);
-        this.channelRepository = channelRepository;
     }
 
     /**
@@ -63,7 +59,7 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
         if (isArchivedChannel) {
             throw new AccessForbiddenException("You are not allowed to create a new answer post in an archived channel.");
         }
-        var isChannelMember = isMember(channel.getId(), userToCheck.getId());
+        var isChannelMember = isMember(channel, userToCheck.getId());
         if (!isChannelMember) {
             throw new AccessForbiddenException("User is not a member of the channel");
         }
@@ -83,7 +79,7 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
         }
         var userToCheck = getUserIfNecessary(user);
         if (isAnnouncementChannel) {
-            if (!hasChannelModerationRights(channel.getId(), userToCheck)) {
+            if (!hasChannelModerationRights(channel, userToCheck)) {
                 throw new AccessForbiddenException("You are not allowed to post in this channel");
             }
         }
@@ -98,7 +94,7 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
     public void isAllowedToUpdateChannel(@NonNull Channel channel, @NonNull User user) {
         var userToCheck = getUserIfNecessary(user);
         checkChannelAccessibleToUserElseThrow(channel, userToCheck);
-        if (!hasChannelModerationRights(channel.getId(), userToCheck)) {
+        if (!hasChannelModerationRights(channel, userToCheck)) {
             throw new AccessForbiddenException("You are not allowed to update this channel");
         }
     }
@@ -112,7 +108,7 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
      */
     public boolean isAllowedToEditOrDeleteMessagesOfOtherUsers(@NonNull Channel channel, @NonNull User user) {
         var userToCheck = getUserIfNecessary(user);
-        return hasChannelModerationRights(channel.getId(), userToCheck);
+        return hasChannelModerationRights(channel, userToCheck);
     }
 
     /**
@@ -125,14 +121,8 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
         var userToCheck = getUserIfNecessary(user);
         checkChannelAccessibleToUserElseThrow(channel, userToCheck);
         // either instructor or moderator who is also the creator
-        var channelFromDb = channelRepository.findById(channel.getId()).orElseThrow();
         var isInstructor = authorizationCheckService.isAtLeastInstructorInCourse(channel.getCourse(), userToCheck);
-        var isModerator = isChannelModerator(channelFromDb.getId(), userToCheck.getId());
-        var isCreator = false;
-        if (channelFromDb.getCreator() != null) {
-            isCreator = channelFromDb.getCreator().equals(userToCheck);
-        }
-        if (!(isInstructor || (isModerator && isCreator))) {
+        if (!isInstructor && (!userToCheck.equals(channel.getCreator()) || !isChannelModerator(channel.getId(), userToCheck.getId()))) {
             throw new AccessForbiddenException("You are not allowed to delete this channel");
         }
     }
@@ -140,17 +130,12 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
     /**
      * Checks if a user is a member of a channel
      *
-     * @param channelId the id of the channel
-     * @param userId    the id of the user
-     * @return true if the user is a member of the channel, false otherwise
+     * @param channel the channel loaded for this request
+     * @param userId  the id of the user
+     * @return whether the channel is course-wide or has an explicit membership
      */
-    public boolean isMember(Long channelId, Long userId) {
-        if (conversationParticipantRepository.existsByConversationIdAndUserId(channelId, userId)) {
-            return true;
-        }
-
-        Channel channel = channelRepository.findByIdElseThrow(channelId);
-        return channel.getIsCourseWide();
+    private boolean isMember(Channel channel, long userId) {
+        return channel.getIsCourseWide() || conversationParticipantRepository.existsByConversationIdAndUserId(channel.getId(), userId);
     }
 
     /**
@@ -171,8 +156,8 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
      * @param userId    the id of the user
      * @return true if the user is a moderator of the channel, false otherwise
      */
-    public boolean isChannelModerator(Long channelId, Long userId) {
-        return conversationParticipantRepository.findModeratorConversationParticipantByConversationIdAndUserId(channelId, userId).isPresent();
+    private boolean isChannelModerator(long channelId, long userId) {
+        return conversationParticipantRepository.existsByConversationIdAndUserIdAndIsModeratorTrue(channelId, userId);
     }
 
     /**
@@ -180,14 +165,12 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
      * <p>
      * Note: Either the user is a course instructor or a channel moderator to have moderation rights
      *
-     * @param channelId the id of the channel
-     * @param user      the user to check
-     * @return true if the user has moderation rights, false otherwise
+     * @param channel the persisted channel loaded for this request
+     * @param user    the user to check
+     * @return whether the user moderates the channel or is an instructor
      */
-    public boolean hasChannelModerationRights(@NonNull Long channelId, @NonNull User user) {
-        var userToCheck = getUserIfNecessary(user);
-        var channel = channelRepository.findById(channelId);
-        return isChannelModerator(channelId, userToCheck.getId()) || authorizationCheckService.isAtLeastInstructorInCourse(channel.orElseThrow().getCourse(), userToCheck);
+    public boolean hasChannelModerationRights(@NonNull Channel channel, @NonNull User user) {
+        return isChannelModerator(channel.getId(), user.getId()) || authorizationCheckService.isAtLeastInstructorInCourse(channel.getCourse(), getUserIfNecessary(user));
     }
 
     /**
@@ -216,20 +199,13 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
         var userToCheck = getUserIfNecessary(user);
         checkChannelAccessibleToUserElseThrow(channel, userToCheck);
         var isJoinRequest = userLoginsToCheck.size() == 1 && userLoginsToCheck.getFirst().equals(userToCheck.getLogin());
-        var channelFromDb = channelRepository.findById(channel.getId());
-        var isAtLeastInstructor = authorizationCheckService.isAtLeastInstructorInCourse(channelFromDb.orElseThrow().getCourse(), userToCheck);
-        var isChannelModerator = isChannelModerator(channel.getId(), userToCheck.getId());
-
-        var isPrivateChannel = !channel.getIsPublic();
         if (isJoinRequest) {
-            if (isPrivateChannel && !isAtLeastInstructor) {
+            if (!channel.getIsPublic() && !authorizationCheckService.isAtLeastInstructorInCourse(channel.getCourse(), userToCheck)) {
                 throw new AccessForbiddenException("You are not allowed to join this channel");
             }
         }
-        else {
-            if (!(isAtLeastInstructor || isChannelModerator)) {
-                throw new AccessForbiddenException("You are not allowed to register users to this channel");
-            }
+        else if (!hasChannelModerationRights(channel, userToCheck)) {
+            throw new AccessForbiddenException("You are not allowed to register users to this channel");
         }
     }
 
@@ -242,7 +218,7 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
     public void isAllowedToGrantChannelModeratorRole(@NonNull Channel channel, @NonNull User user) {
         var userToCheck = getUserIfNecessary(user);
         checkChannelAccessibleToUserElseThrow(channel, userToCheck);
-        if (!hasChannelModerationRights(channel.getId(), userToCheck)) {
+        if (!hasChannelModerationRights(channel, userToCheck)) {
             throw new AccessForbiddenException("You are not allowed to grant channel moderator role");
         }
     }
@@ -256,7 +232,7 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
     public void isAllowedToRevokeChannelModeratorRole(@NonNull Channel channel, @NonNull User user) {
         var userToCheck = getUserIfNecessary(user);
         checkChannelAccessibleToUserElseThrow(channel, userToCheck);
-        if (!hasChannelModerationRights(channel.getId(), userToCheck)) {
+        if (!hasChannelModerationRights(channel, userToCheck)) {
             throw new AccessForbiddenException("You are not allowed to revoke the channel moderator role");
         }
     }
@@ -272,10 +248,10 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
         var userLoginsToCheck = Objects.requireNonNullElse(userLogins, new ArrayList<>());
         var userToCheck = getUserIfNecessary(user);
         checkChannelAccessibleToUserElseThrow(channel, userToCheck);
-        if (hasChannelModerationRights(channel.getId(), userToCheck)) {
+        if (hasChannelModerationRights(channel, userToCheck)) {
             return;
         }
-        var isChannelMember = isMember(channel.getId(), userToCheck.getId());
+        var isChannelMember = isMember(channel, userToCheck.getId());
         if (!isChannelMember) {
             throw new AccessForbiddenException("User is not a member of the channel");
         }
@@ -308,7 +284,7 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
     private void isAllowedToChangeArchivalStatus(@NonNull Channel channel, @NonNull User user) {
         var userToCheck = getUserIfNecessary(user);
         checkChannelAccessibleToUserElseThrow(channel, userToCheck);
-        if (!hasChannelModerationRights(channel.getId(), userToCheck)) {
+        if (!hasChannelModerationRights(channel, userToCheck)) {
             throw new AccessForbiddenException("You are not allowed to archive/unarchive this channel");
         }
     }

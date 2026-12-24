@@ -25,7 +25,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.RequestBody;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
@@ -325,8 +324,7 @@ public class ConversationService {
         }
         if (!newConversationParticipants.isEmpty()) {
             conversationParticipantRepository.saveAll(newConversationParticipants);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.CREATE, conversation, usersToBeRegistered);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.UPDATE, conversation, existingUsers);
+            broadcastMembershipChanges(course, conversation, CommunicationCrudAction.CREATE, usersToBeRegistered, existingUsers);
         }
     }
 
@@ -336,7 +334,8 @@ public class ConversationService {
      * @param conversation conversation which members to notify
      */
     public void notifyAllConversationMembersAboutUpdate(Conversation conversation) {
-        var usersToContact = conversationParticipantRepository.findMemberUsers(conversation.getId());
+        var usersToContact = conversation instanceof Channel ? conversationParticipantRepository.findMemberUsersWithRoles(conversation.getId())
+                : conversationParticipantRepository.findMemberUsers(conversation.getId());
         broadcastOnConversationMembershipChannel(conversation.getCourse(), CommunicationCrudAction.UPDATE, conversation, usersToContact);
     }
 
@@ -356,8 +355,7 @@ public class ConversationService {
             usersToContact = userRepository.findAllWithCourseRolesAndAuthoritiesByDeletedIsFalseAndLoginIn(logins);
         }
         else {
-            usersToContact = conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(channel.getId()).stream()
-                    .map(ConversationParticipant::getUser).collect(Collectors.toSet());
+            usersToContact = conversationParticipantRepository.findMemberUsersWithRoles(channel.getId());
         }
         broadcastOnConversationMembershipChannel(channel.getCourse(), CommunicationCrudAction.UPDATE, channel, usersToContact);
     }
@@ -374,12 +372,9 @@ public class ConversationService {
         var existingUsers = conversationParticipantRepository.findMemberUsers(conversation.getId());
         var usersToBeDeregistered = users.stream().filter(existingUsers::contains).collect(Collectors.toSet());
         var remainingUsers = existingUsers.stream().filter(user -> !usersToBeDeregistered.contains(user)).collect(Collectors.toSet());
-        var participantsToRemove = conversationParticipantRepository.findConversationParticipantsByConversationIdAndUserIds(conversation.getId(),
-                usersToBeDeregistered.stream().map(User::getId).collect(Collectors.toSet()));
-        if (!participantsToRemove.isEmpty()) {
-            conversationParticipantRepository.deleteAll(participantsToRemove);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.DELETE, conversation, usersToBeDeregistered);
-            broadcastOnConversationMembershipChannel(course, CommunicationCrudAction.UPDATE, conversation, remainingUsers);
+        var ids = usersToBeDeregistered.stream().map(User::getId).toList();
+        if (!ids.isEmpty() && conversationParticipantRepository.removeMembers(conversation.getId(), ids) > 0) {
+            broadcastMembershipChanges(course, conversation, CommunicationCrudAction.DELETE, usersToBeDeregistered, remainingUsers);
         }
         return usersToBeDeregistered;
     }
@@ -405,10 +400,20 @@ public class ConversationService {
      */
     // TODO: this should be Async
     public void broadcastOnConversationMembershipChannel(Course course, CommunicationCrudAction crudAction, Conversation conversation, Set<User> recipients) {
-        if (recipients.isEmpty()) {
+        broadcastMembershipChanges(course, conversation, crudAction, recipients, Set.of());
+    }
+
+    // Load the same post-change membership state once for both the affected users and the remaining members.
+    private void broadcastMembershipChanges(Course course, Conversation conversation, CommunicationCrudAction action, Set<User> affected, Set<User> remaining) {
+        if (affected.isEmpty() && remaining.isEmpty()) {
             return;
         }
-        boolean newMessage = crudAction == CommunicationCrudAction.NEW_MESSAGE;
+        Set<User> recipients = affected;
+        if (!remaining.isEmpty()) {
+            recipients = new HashSet<>(affected);
+            recipients.addAll(remaining);
+        }
+        boolean newMessage = action == CommunicationCrudAction.NEW_MESSAGE;
         if (!newMessage && conversation instanceof Channel && recipients.size() > 1) {
             recipients = loadChannelRecipients(recipients);
         }
@@ -430,13 +435,13 @@ public class ConversationService {
         if (newMessage) {
             // Unread events do not need personalized membership data.
             for (var user : visible) {
-                sendMembershipUpdate(course, user, conversationDTOService.convertToDTOWithNoExtraDBCalls(conversation), crudAction);
+                sendMembershipUpdate(course, user, conversationDTOService.convertToDTOWithNoExtraDBCalls(conversation), action);
             }
             return;
         }
         var updates = conversationDTOService.membershipUpdates(conversation, visible);
         for (var user : visible) {
-            sendMembershipUpdate(course, user, updates.apply(user), crudAction);
+            sendMembershipUpdate(course, user, updates.apply(user), affected.contains(user) ? action : CommunicationCrudAction.UPDATE);
         }
     }
 
@@ -639,16 +644,9 @@ public class ConversationService {
      * @param userLogins the logins to search users by
      * @return set of users with the given logins
      */
-    public Set<User> findUsersInDatabase(@RequestBody List<String> userLogins) {
-        Set<User> users = new HashSet<>();
-        for (String userLogin : userLogins) {
-            if (userLogin == null || userLogin.isEmpty()) {
-                continue;
-            }
-            var userToRegister = userRepository.findOneWithAuthoritiesByLogin(userLogin);
-            userToRegister.ifPresent(users::add);
-        }
-        return users;
+    public Set<User> findUsersInDatabase(List<String> userLogins) {
+        var logins = userLogins.stream().filter(login -> login != null && !login.isEmpty()).collect(Collectors.toSet());
+        return logins.isEmpty() ? new HashSet<>() : userRepository.findAllWithAuthoritiesByLoginIn(logins);
     }
 
     /**

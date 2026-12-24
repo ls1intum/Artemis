@@ -11,7 +11,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
@@ -26,12 +25,9 @@ public class OneToOneChatService {
 
     private final OneToOneChatRepository oneToOneChatRepository;
 
-    private final UserRepository userRepository;
-
-    public OneToOneChatService(ConversationParticipantRepository conversationParticipantRepository, OneToOneChatRepository oneToOneChatRepository, UserRepository userRepository) {
+    public OneToOneChatService(ConversationParticipantRepository conversationParticipantRepository, OneToOneChatRepository oneToOneChatRepository) {
         this.conversationParticipantRepository = conversationParticipantRepository;
         this.oneToOneChatRepository = oneToOneChatRepository;
-        this.userRepository = userRepository;
     }
 
     /**
@@ -43,22 +39,21 @@ public class OneToOneChatService {
      * click. The chat row carries the pair of users, and the database allows one such row per course, so exactly one request creates it. Every request then makes sure
      * both participants exist, which a request does not leave half done when it fails: the next one completes it.
      *
-     * @param course the course the OneToOneChat is in
-     * @param userA  the first user
-     * @param userB  the second user
+     * @param course         the course the OneToOneChat is in
+     * @param requestingUser the authenticated user starting the chat
+     * @param partner        the other participant
      * @return the newly created OneToOneChat or the existing one
      */
-    public OneToOneChat startOneToOneChat(Course course, User userA, User userB) {
-        var requestingUser = userRepository.getUserWithAuthorities();
-        var existingChatBetweenUsers = oneToOneChatRepository.findWithParticipantsAndUserCourseRolesInCourseBetweenUsers(course.getId(), userA.getId(), userB.getId());
+    public OneToOneChat startOneToOneChat(Course course, User requestingUser, User partner) {
+        var existingChatBetweenUsers = oneToOneChatRepository.findWithParticipantsAndUserCourseRolesInCourseBetweenUsers(course.getId(), requestingUser.getId(), partner.getId());
         if (existingChatBetweenUsers.isPresent()) {
             return claimIfNotStarted(existingChatBetweenUsers.get(), requestingUser);
         }
 
-        String pairKey = OneToOneChat.pairKeyOf(userA.getId(), userB.getId());
+        String pairKey = OneToOneChat.pairKeyOf(requestingUser.getId(), partner.getId());
         OneToOneChat chat = oneToOneChatRepository.findByCourseIdAndParticipantPairKey(course.getId(), pairKey).orElseGet(() -> createChat(course, requestingUser, pairKey));
         var now = ZonedDateTime.now();
-        for (User user : List.of(userA, userB)) {
+        for (User user : List.of(requestingUser, partner)) {
             // As for a new conversation: the user has not read anything yet, which is why the last read date lies in the past
             conversationParticipantRepository.createIfAbsent(chat.getId(), user.getId(), false, now.minusYears(2), 0L);
         }

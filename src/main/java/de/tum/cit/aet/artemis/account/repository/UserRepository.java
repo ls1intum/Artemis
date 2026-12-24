@@ -190,6 +190,10 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             """)
     Optional<Boolean> isInternalUserByEmailIgnoreCase(@Param("email") String email);
 
+    // Revoking access must also find a former member whose account was deleted or who left the course.
+    @EntityGraph(type = LOAD, attributePaths = { "authorities" })
+    Set<User> findAllWithAuthoritiesByLoginIn(Set<String> logins);
+
     @EntityGraph(type = LOAD, attributePaths = { "authorities" })
     Set<User> findAllWithAuthoritiesByDeletedIsFalseAndLoginIn(Set<String> logins);
 
