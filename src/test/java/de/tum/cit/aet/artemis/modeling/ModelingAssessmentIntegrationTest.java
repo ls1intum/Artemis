@@ -309,8 +309,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         ExampleSubmission storedExampleSubmission = participationUtilService
                 .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
+        queryInterceptor.startQueryCount();
         ResultDTO storedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
         assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
         assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
         // the tutor reads the example assessment

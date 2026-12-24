@@ -1618,8 +1618,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(unlockedSubmissionForSecondRound).isEqualTo(submissionWithoutFirstAssessment);
 
         // An older submission link for round two must reopen the current commit with the feedback of round one.
+        queryInterceptor.startQueryCount();
         var roundTwoFromOlderLink = request.get("/api/programming/programming-submissions/" + firstSubmission.getId() + "/lock?correction-round=1", HttpStatus.OK,
                 ProgrammingSubmission.class);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
         assertThat(roundTwoFromOlderLink.getId()).isEqualTo(thirdSubmission.getId());
         var secondRoundDraft = roundTwoFromOlderLink.getLatestResult();
         assertThat(secondRoundDraft.getFeedbacks()).extracting(Feedback::getDetailText).contains("Good work here", "correction round failure message");
