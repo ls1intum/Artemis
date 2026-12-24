@@ -680,6 +680,23 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(resultRepository.findByIdElseThrow(complaintResult.getId()).getScore()).isEqualTo(100.0);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submitAssessmentOfResultReplacedAfterComplaintWhoseCopyBecameManual_badRequest() throws Exception {
+        TextSubmission textSubmission = submitAssessmentAndAcceptComplaint();
+        Result originalResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(textSubmission.getLatestResult().getId());
+        originalResult.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+        resultRepository.save(originalResult);
+        Result complaintResult = resultWithNewestCompletionDate(textSubmission);
+        complaintResult.setAssessmentType(AssessmentType.MANUAL);
+        resultRepository.save(complaintResult);
+        TextAssessmentDTO staleAssessment = new TextAssessmentDTO(originalResult.getFeedbacks().stream().map(FeedbackDTO::of).toList(), Set.of(), null);
+
+        saveOrSubmitTextAssessment(textSubmission.getParticipation().getId(), originalResult.getId(), staleAssessment, true, HttpStatus.BAD_REQUEST);
+
+        assertThat(resultWithNewestCompletionDate(textSubmission).getId()).as("the copy of the complaint still counts after its type changed").isEqualTo(complaintResult.getId());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
@@ -691,11 +708,14 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
                 ParticipationFactory.generateTextSubmission("Some submitted text", Language.ENGLISH, true), TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
         Result originalResult = resultRepository.findByIdElseThrow(textSubmission.getLatestResult().getId());
         originalResult.setHasComplaint(true);
+        originalResult.setAssessmentType(AssessmentType.MANUAL);
         resultRepository.save(originalResult);
-        complaintUtilService.createComplaintAndResponse(originalResult, TEST_PREFIX + "instructor1");
+        Complaint rejectedComplaint = complaintUtilService.createComplaintAndResponse(originalResult, TEST_PREFIX + "instructor1").complaintResponse().getComplaint();
+        complaintRepo.save(rejectedComplaint);
+        assertThat(complaintRepo.findByResultId(originalResult.getId()).orElseThrow().isAccepted()).as("the complaint is stored as answered").isFalse();
         Result newerResult = new Result().submission(textSubmission).exerciseId(textExercise.getId());
         if (unfinishedCopy) {
-            newerResult.setAssessmentType(originalResult.getAssessmentType());
+            newerResult.setAssessmentType(AssessmentType.MANUAL);
         }
         else {
             newerResult.setAssessmentType(AssessmentType.AUTOMATIC_ATHENA);
