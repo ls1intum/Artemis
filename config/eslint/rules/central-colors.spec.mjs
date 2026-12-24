@@ -79,6 +79,9 @@ const COLOR_VALUE = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:(?:rgb|hs
 const COLOR_PROPERTY =
     /^(?:color|fill|stroke|background|background-color|background-image|border|border-.*|outline|outline-color|box-shadow|text-shadow|caret-color|accent-color|filter|text-decoration|text-decoration-color|scrollbar-color|column-rule|column-rule-color|stop-color|flood-color|--.+)$/;
 const NAMED_COLOR = new RegExp(`(?<![\\w-])(?:${NAMED_COLORS})(?![\\w-])`, 'i');
+// `background: white`, and `[style.color]="active ? 'white' : 'black'"`
+const NAMED_COLOR_ASSIGNMENT = new RegExp(`(?:color|background|fill|stroke)[\\w-]*['"\\]]*\\s*[:=]\\s*["'\`]*(?:[^;]*['\`])?(?:${NAMED_COLORS})['"\`;]`, 'i');
+const NAMED_INLINE_STYLE_COLOR = new RegExp(`\\bstyle="[^"]*(?<![\\w-])(?:${NAMED_COLORS})(?![\\w-])`, 'i');
 
 const files = (pattern) =>
     globSync(pattern, { cwd: webapp }).filter((file) => !file.endsWith('.spec.ts') && !file.startsWith('app/openapi/') && !file.startsWith('content/css/themes/'));
@@ -117,10 +120,7 @@ function ownColorsOfCode(file, source) {
     return withoutComments.split('\n').flatMap((line, index) => {
         const direct =
             /(?:['"`:\s(,_[])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?=['"`;\s,)\]])/i.test(line) || /\b(?:(?:rgb|hsl)a?|hwb|(?:ok)?lab|(?:ok)?lch)\(\s*[\d$]/i.test(line);
-        const named =
-            // `background: white`, and `[style.color]="active ? 'white' : 'black'"`
-            new RegExp(`(?:color|background|fill|stroke)[\\w-]*['"\\]]*\\s*[:=]\\s*["'\`]*(?:[^;]*['\`])?(?:${NAMED_COLORS})['"\`;]`, 'i').test(line) ||
-            new RegExp(`\\bstyle="[^"]*(?<![\\w-])(?:${NAMED_COLORS})(?![\\w-])`, 'i').test(line);
+        const named = NAMED_COLOR_ASSIGNMENT.test(line) || NAMED_INLINE_STYLE_COLOR.test(line);
         return direct || named ? [`${file}:${index + 1}: ${line.trim()}`] : [];
     });
 }
