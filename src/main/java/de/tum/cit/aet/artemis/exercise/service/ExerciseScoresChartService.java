@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.StudentScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -35,11 +36,13 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 
-/** Computes legacy and similar-student exercise statistics from maintained participant scores. */
+/** Computes legacy exercise statistics and similar-student comparisons. */
 @Profile(PROFILE_CORE)
 @Lazy
 @Service
 public class ExerciseScoresChartService {
+
+    private final ResultRepository resultRepository;
 
     private final StudentScoreRepository studentScoreRepository;
 
@@ -52,7 +55,8 @@ public class ExerciseScoresChartService {
     private final ParticipationRepository participationRepository;
 
     public ExerciseScoresChartService(StudentScoreRepository studentScoreRepository, TeamScoreRepository teamScoreRepository, ParticipantScoreRepository participantScoreRepository,
-            ExerciseRepository exerciseRepository, ParticipationRepository participationRepository) {
+            ExerciseRepository exerciseRepository, ParticipationRepository participationRepository, ResultRepository resultRepository) {
+        this.resultRepository = resultRepository;
         this.studentScoreRepository = studentScoreRepository;
         this.teamScoreRepository = teamScoreRepository;
         this.participantScoreRepository = participantScoreRepository;
@@ -157,12 +161,7 @@ public class ExerciseScoresChartService {
             }
         }
         Map<Long, Double> ownScores = new HashMap<>();
-        if (!individualExercises.isEmpty()) {
-            studentScoreRepository.findOwnRatedScores(exerciseIds, user.getId()).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
-        }
-        if (!teamExercises.isEmpty()) {
-            teamScoreRepository.findOwnRatedScores(exerciseIds, user.getId()).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
-        }
+        resultRepository.findLatestScoresForStudent(exerciseIds, user.getId(), true).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
         var rows = exercises.stream().map(exercise -> {
             Double own = ownScores.get(exercise.id());
             Double ownScore = own != null ? roundScoreSpecifiedByCourseSettings(own, course) : null;

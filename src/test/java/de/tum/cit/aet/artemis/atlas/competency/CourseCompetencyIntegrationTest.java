@@ -67,6 +67,30 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void linkingExerciseRefreshesExistingUsersAndIncludesStudentsWithoutStoredScores() {
+        participantScoreScheduleService.shutdown();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, null, null, null);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        participationUtilService.createSubmissionAndResult(participation, 80, false);
+        var first = competencyUtilService.createCompetency(course);
+        var second = competencyUtilService.createCompetency(course);
+        competencyProgressUtilService.createCompetencyProgress(first, other, 100, 1);
+        var links = Set.of(new CompetencyExerciseLink(first, exercise, 1), new CompetencyExerciseLink(second, exercise, 1));
+        competencyExerciseLinkRepository.saveAll(links);
+        exercise.setCompetencyLinks(links);
+
+        competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), exercise);
+
+        await().untilAsserted(() -> {
+            assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(first.getId())).containsExactlyInAnyOrder(student.getId(), other.getId());
+            assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(second.getId())).containsExactly(student.getId());
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void findUserIdsWithProgress_readsOnlyTheSelectedCompetencyInOneQuery() {
         var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");

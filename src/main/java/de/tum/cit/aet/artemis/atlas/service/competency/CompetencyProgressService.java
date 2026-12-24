@@ -20,6 +20,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
@@ -58,6 +59,8 @@ public class CompetencyProgressService {
 
     private final LearningPathService learningPathService;
 
+    private final ResultRepository resultRepository;
+
     private final ParticipantScoreService participantScoreService;
 
     private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
@@ -77,7 +80,9 @@ public class CompetencyProgressService {
     private static final double CONFIDENCE_REASON_DEADZONE = 0.05;
 
     public CompetencyProgressService(CompetencyProgressRepository competencyProgressRepository, LearningPathService learningPathService,
-            ParticipantScoreService participantScoreService, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, CourseCompetencyRepository courseCompetencyRepository) {
+            ParticipantScoreService participantScoreService, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, CourseCompetencyRepository courseCompetencyRepository,
+            ResultRepository resultRepository) {
+        this.resultRepository = resultRepository;
         this.competencyProgressRepository = competencyProgressRepository;
         this.learningPathService = learningPathService;
         this.participantScoreService = participantScoreService;
@@ -94,18 +99,18 @@ public class CompetencyProgressService {
     @Async
     public void updateProgressByLearningObjectForParticipantAsync(LearningObject learningObject, @NonNull Participant participant) {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
-        updateProgressByLearningObjectSync(learningObject, participant.getParticipants());
+        updateProgressByLearningObject(learningObject, participant.getParticipants(), false);
     }
 
     /**
-     * Asynchronously update the progress for the competencies linked to the given learning object (for all students in the course)
+     * Asynchronously update existing progress for the competencies linked to the given learning object.
      *
      * @param learningObject The learning object for which to fetch the competencies
      */
     @Async
     public void updateProgressByLearningObjectAsync(LearningObject learningObject) {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
-        updateProgressByCompetencyIds(courseCompetencyRepository.findAllIdsByLearningObject(learningObject));
+        updateProgressByCompetencyIds(courseCompetencyRepository.findAllIdsByLearningObject(learningObject), Set.of());
     }
 
     /**
@@ -130,12 +135,12 @@ public class CompetencyProgressService {
             log.debug("Competency was deleted before async progress update could run, skipping.");
             return;
         }
-        updateProgressByCompetencyId(competencyId);
+        updateProgressByCompetencyId(competencyId, Set.of());
     }
 
     /**
-     * Asynchronously update the existing progress for all changed competencies linked to the given learning object
-     * If new competencies are added, the progress is updated for all users in the course, otherwise only the existing progresses are updated.
+     * Asynchronously update the existing progress for all changed competencies linked to the given learning object.
+     * New links also include learners who have completed the lecture unit or have eligible exercise results.
      *
      * @param originalLearningObject The original learning object before the update
      * @param updatedLearningObject  The updated learning object after the update (empty if the learning object was deleted)
@@ -148,8 +153,8 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Asynchronously update the existing progress for all changed competencies linked to the given learning object
-     * If new competencies are added, the progress is updated for all users in the course, otherwise only the existing progresses are updated.
+     * Asynchronously update the existing progress for all changed competencies linked to the given learning object.
+     * New links also include learners who have completed the lecture unit or have eligible exercise results.
      *
      * @param originalCompetencyIds The original competency ids before the update
      * @param updatedLearningObject The updated learning object after the update
@@ -166,21 +171,27 @@ public class CompetencyProgressService {
         Set<Long> removedCompetencyIds = originalCompetencyIds.stream().filter(id -> !updatedCompetencyIds.contains(id)).collect(Collectors.toSet());
         Set<Long> addedCompetencyIds = updatedCompetencyIds.stream().filter(id -> !originalCompetencyIds.contains(id)).collect(Collectors.toSet());
 
-        updateProgressByCompetencyIds(removedCompetencyIds);
-        if (!addedCompetencyIds.isEmpty()) {
-            updateProgressByCompetencyIdsAndLearningObject(addedCompetencyIds, updatedLearningObject);
+        updateProgressByCompetencyIds(removedCompetencyIds, Set.of());
+        if (updatedLearningObject != null && !addedCompetencyIds.isEmpty()) {
+            updateProgressByCompetencyIds(addedCompetencyIds, findParticipantIds(updatedLearningObject));
         }
     }
 
-    private void updateProgressByCompetencyIds(Set<Long> competencyIds) {
-        competencyIds.forEach(this::updateProgressByCompetencyId);
+    private Set<Long> findParticipantIds(LearningObject learningObject) {
+        // A newly linked learning object contributes the same users to every affected competency.
+        return switch (learningObject) {
+            case Exercise exercise -> resultRepository.findStudentIdsWithEligibleResults(exercise.getId());
+            case LectureUnit lectureUnit -> lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class))
+                    .findCompletedUsersForLectureUnit(lectureUnit).stream().map(User::getId).collect(Collectors.toSet());
+            default -> throw new IllegalStateException("Unexpected value: " + learningObject);
+        };
     }
 
-    private void updateProgressByCompetencyId(long competencyId) {
-        updateProgressByCompetencyId(competencyId, Set.of());
+    private void updateProgressByCompetencyIds(Set<Long> competencyIds, Set<Long> participantIds) {
+        competencyIds.forEach(competencyId -> updateProgressByCompetencyId(competencyId, participantIds));
     }
 
-    private void updateProgressByCompetencyId(long competencyId, Set<User> participants) {
+    private void updateProgressByCompetencyId(long competencyId, Set<Long> participantIds) {
         var competency = courseCompetencyRepository.findById(competencyId);
         if (competency.isEmpty()) {
             return;
@@ -189,38 +200,33 @@ public class CompetencyProgressService {
         // Existing rows already carry the user needed for the calculation. Skip rows deleted since the ID lookup.
         for (long userId : userIds) {
             competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, userId)
-                    .ifPresent(progress -> updateCompetencyProgress(competency.get(), progress.getUser(), progress));
+                    .ifPresent(progress -> updateCompetencyProgress(competency.get(), progress.getUser(), progress, false));
         }
-        for (User participant : participants) {
-            if (!userIds.contains(participant.getId())) {
-                updateCompetencyProgress(competency.get(), participant, null);
+        for (long participantId : participantIds) {
+            if (!userIds.contains(participantId)) {
+                updateCompetencyProgress(competency.get(), new User(participantId), null, false);
             }
         }
     }
 
-    private void updateProgressByCompetencyIdsAndLearningObject(Set<Long> competencyIds, LearningObject learningObject) {
-        Set<User> participants = switch (learningObject) {
-            case Exercise exercise -> participantScoreService.getAllParticipatedUsersInExercise(exercise);
-            case LectureUnit lectureUnit ->
-                lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class)).findCompletedUsersForLectureUnit(lectureUnit);
-            default -> throw new IllegalStateException("Unexpected value: " + learningObject);
-        };
-        competencyIds.forEach(competencyId -> updateProgressByCompetencyId(competencyId, participants));
-    }
-
     /**
-     * Update the progress for all competencies linked to the given learning object synchronously
+     * Update the linked competencies synchronously. A newly stored exercise score must be applied
+     * even if a link refresh just computed progress before that score was available.
      *
      * @param learningObject The learning object for which to fetch the competencies
      * @param users          The users for which to update the progress
      */
     public void updateProgressByLearningObjectSync(LearningObject learningObject, Set<User> users) {
+        updateProgressByLearningObject(learningObject, users, learningObject instanceof Exercise);
+    }
+
+    private void updateProgressByLearningObject(LearningObject learningObject, Set<User> users, boolean scoreChanged) {
         Set<Long> competencyIds = courseCompetencyRepository.findAllIdsByLearningObject(learningObject);
 
         for (long competencyId : competencyIds) {
             log.debug("Updating competency progress synchronously for {} users.", users.size());
 
-            users.forEach(user -> updateCompetencyProgress(competencyId, user));
+            users.forEach(user -> updateCompetencyProgress(competencyId, user, scoreChanged));
         }
     }
 
@@ -232,6 +238,10 @@ public class CompetencyProgressService {
      * @return The updated competency progress, which is also persisted to the database
      */
     public CompetencyProgress updateCompetencyProgress(Long competencyId, User user) {
+        return updateCompetencyProgress(competencyId, user, false);
+    }
+
+    private CompetencyProgress updateCompetencyProgress(Long competencyId, User user, boolean scoreChanged) {
         Optional<CourseCompetency> optionalCompetency = courseCompetencyRepository.findById(competencyId);
 
         if (user == null || optionalCompetency.isEmpty()) {
@@ -240,11 +250,11 @@ public class CompetencyProgressService {
         }
 
         var progress = competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElse(null);
-        return updateCompetencyProgress(optionalCompetency.get(), user, progress);
+        return updateCompetencyProgress(optionalCompetency.get(), user, progress, scoreChanged);
     }
 
-    private CompetencyProgress updateCompetencyProgress(CourseCompetency competency, User user, @Nullable CompetencyProgress existing) {
-        if (existing != null && existing.getLastModifiedDate() != null && existing.getLastModifiedDate().isAfter(Instant.now().minusSeconds(1))) {
+    private CompetencyProgress updateCompetencyProgress(CourseCompetency competency, User user, @Nullable CompetencyProgress existing, boolean scoreChanged) {
+        if (!scoreChanged && existing != null && existing.getLastModifiedDate() != null && existing.getLastModifiedDate().isAfter(Instant.now().minusSeconds(1))) {
             log.debug("Competency progress has been updated very recently, skipping.");
             return existing;
         }
@@ -266,11 +276,16 @@ public class CompetencyProgressService {
                 }
             }
 
-            // Do not mutate the entity that supplied the timestamp. A concurrent refresh may have
-            // committed while we read the inputs. In that case return its result without propagating ours.
-            if (existing != null && competencyProgressRepository.updateProgressAndConfidence(competencyId, user.getId(), studentProgress.getProgress(),
-                    studentProgress.getConfidence(), studentProgress.getConfidenceReason(), Instant.now(), existing.getLastModifiedDate()) == 0) {
-                return competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElse(studentProgress);
+            if (existing != null && !updateIfUnchanged(competencyId, user.getId(), studentProgress, existing)) {
+                var current = competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId());
+                if (!scoreChanged || current.isEmpty()) {
+                    return current.orElse(studentProgress);
+                }
+                // A link refresh may have committed a calculation from before the score write. Retry once with fresh inputs.
+                studentProgress = computeProgress(competency, user);
+                if (!updateIfUnchanged(competencyId, user.getId(), studentProgress, current.get())) {
+                    return competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).orElse(studentProgress);
+                }
             }
         }
         catch (org.hibernate.ObjectNotFoundException e) {
@@ -286,6 +301,11 @@ public class CompetencyProgressService {
 
         learningPathService.updateLearningPathProgress(competency.getCourse().getId(), user.getId());
         return studentProgress;
+    }
+
+    private boolean updateIfUnchanged(long competencyId, long userId, CompetencyProgress calculated, CompetencyProgress existing) {
+        return competencyProgressRepository.updateProgressAndConfidence(competencyId, userId, calculated.getProgress(), calculated.getConfidence(),
+                calculated.getConfidenceReason(), Instant.now(), existing.getLastModifiedDate()) == 1;
     }
 
     private CompetencyProgress computeProgress(CourseCompetency competency, User user) {

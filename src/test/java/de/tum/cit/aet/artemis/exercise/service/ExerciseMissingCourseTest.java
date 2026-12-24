@@ -15,6 +15,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.ParticipantScore;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.StudentScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
@@ -40,7 +41,7 @@ class ExerciseMissingCourseTest {
     @Test
     void exerciseScoresChartThrowsWhenCourseCannotBeResolved() {
         var service = new ExerciseScoresChartService(mock(StudentScoreRepository.class), mock(TeamScoreRepository.class), mock(ParticipantScoreRepository.class),
-                mock(ExerciseRepository.class), mock(ParticipationRepository.class));
+                mock(ExerciseRepository.class), mock(ParticipationRepository.class), mock(ResultRepository.class));
         var exercise = exerciseWithoutCourse();
 
         assertThatThrownBy(() -> service.getExerciseScores(Set.of(exercise), new User())).isInstanceOf(IllegalStateException.class).hasMessageContaining("5");

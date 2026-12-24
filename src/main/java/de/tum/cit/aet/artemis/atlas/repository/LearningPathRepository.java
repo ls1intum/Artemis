@@ -9,9 +9,11 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
@@ -54,6 +56,37 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
     default LearningPath findWithEagerUserAndCourseByIdElseThrow(long learningPathId) {
         return getValueElseThrow(findWithEagerUserAndCourseById(learningPathId), learningPathId);
     }
+
+    /**
+     * A progress refresh must not overwrite a concurrent decision to start the path.
+     *
+     * @param pathId   learning path to refresh
+     * @param progress percentage of mastered competencies
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE LearningPath lp
+            SET lp.progress = :progress
+            WHERE lp.id = :pathId
+            """)
+    void updateProgress(@Param("pathId") long pathId, @Param("progress") int progress);
+
+    /**
+     * Start the path once without writing an earlier progress snapshot back to the database.
+     *
+     * @param pathId path to start
+     * @param userId owner starting the path
+     * @return one if the owner started the path, zero if no row matched
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE LearningPath lp
+            SET lp.startedByStudent = TRUE
+            WHERE lp.id = :pathId AND lp.user.id = :userId AND lp.startedByStudent = FALSE
+            """)
+    int startForUser(@Param("pathId") long pathId, @Param("userId") long userId);
 
     @Query("""
             SELECT lp.id, lp.user.login, lp.user.firstName, lp.user.lastName, lp.progress
