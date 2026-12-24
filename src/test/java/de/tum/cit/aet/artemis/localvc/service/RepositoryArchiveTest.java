@@ -42,6 +42,8 @@ import org.eclipse.jgit.transport.RefSpec;
 import org.eclipse.jgit.transport.UploadPack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO;
@@ -93,6 +95,38 @@ class RepositoryArchiveTest {
             assertThat(git.getRepository().resolve("refs/heads/main")).isEqualTo(tip);
         }
         assertThat(RepositoryArchive.isArchived(other)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void repairKeepsTheRepositoryWritableAfterAnIndividualDeadlineExtension(boolean extendedBeforeSelection) throws Exception {
+        var exercises = mock(ProgrammingExerciseRepository.class);
+        var participations = mock(ProgrammingExerciseStudentParticipationRepository.class);
+        var now = ZonedDateTime.now();
+        var exercise = new ArchiveExerciseDTO(42L, "PROJECT", now.minusDays(60), now.minusDays(50), null, null);
+        var live = temp.resolve("PROJECT/student.git");
+        var tip = createBareRepository(live);
+        // Archiving stopped after publishing the ZIP, while the matching live directory still existed.
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        FileUtils.moveDirectory(RepositoryArchive.extractForReading(live).toFile(), live.toFile());
+        assertThat(RepositoryArchive.isArchived(live)).isFalse();
+
+        // The extension can commit before the first deadline read or between selection and repair.
+        var extended = new ArchiveParticipationDTO(7L, "/PROJECT/student.git", false, now.plusDays(1));
+        when(exercises.findArchiveCandidatesAfter(eq(0L), any(), any())).thenReturn(List.of(exercise));
+        when(exercises.findArchiveExerciseById(42L)).thenReturn(Optional.of(exercise));
+        var selected = extendedBeforeSelection ? extended : extended.withIndividualDueDate(null);
+        when(participations.findArchiveParticipationsByExerciseId(42L)).thenReturn(List.of(selected)).thenReturn(List.of(extended));
+
+        new RepositoryArchiveScheduleService(exercises, participations, temp, Duration.ofDays(30), Duration.ofMinutes(1), false).archiveIdleRepositories();
+
+        assertThat(live.resolve("HEAD")).isRegularFile();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().resolve(Constants.HEAD)).isEqualTo(tip);
+            git.branchCreate().setName("after-extension").call();
+            assertThat(git.getRepository().resolve("refs/heads/after-extension")).isEqualTo(tip);
+        }
     }
 
     @Test
@@ -223,7 +257,7 @@ class RepositoryArchiveTest {
         RepositoryArchive.reopen(live);
         FileUtils.copyFile(zipBackup.toFile(), RepositoryArchive.zipPath(live).toFile());
 
-        RepositoryArchive.repair(live);
+        RepositoryArchive.repair(live, true);
 
         assertThat(RepositoryArchive.isArchived(live)).isTrue();
     }
@@ -243,7 +277,7 @@ class RepositoryArchiveTest {
         }
         FileUtils.copyFile(zipBackup.toFile(), RepositoryArchive.zipPath(live).toFile());
 
-        RepositoryArchive.repair(live);
+        RepositoryArchive.repair(live, true);
 
         assertThat(live).isDirectory();
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
@@ -446,7 +480,7 @@ class RepositoryArchiveTest {
             var result = invocation.callRealMethod();
             if (invocation.getMethod().getName().equals("isRegularFile") && head.equals(invocation.getArgument(0)) && Boolean.TRUE.equals(result)
                     && repaired.compareAndSet(false, true)) {
-                RepositoryArchive.repair(live);
+                RepositoryArchive.repair(live, true);
             }
             return result;
         })) {
@@ -631,7 +665,7 @@ class RepositoryArchiveTest {
         // What a push leaves behind that fails because the repository was archived while it was running
         Files.createDirectories(live.resolve("refs/heads"));
 
-        RepositoryArchive.repair(live);
+        RepositoryArchive.repair(live, true);
 
         assertThat(RepositoryArchive.isArchived(live)).isTrue();
         try (var archived = RepositoryArchive.open(live)) {

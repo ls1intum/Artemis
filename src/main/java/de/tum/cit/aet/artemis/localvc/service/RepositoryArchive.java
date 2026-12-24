@@ -290,13 +290,14 @@ public final class RepositoryArchive {
     }
 
     /**
-     * Cleans up after an interrupted archiving or reopening: if the directory and the ZIP agree, the archiving is finished, otherwise the ZIP is dropped. A directory that
-     * is not a repository is removed instead, and the ZIP stays.
+     * Finishes an interrupted archive only when the copies agree and the deadline still allows it. Otherwise the live repository stays.
+     * A failed comparison preserves both copies. A directory without a repository is removed and the ZIP stays.
      *
-     * @param live the repository directory
+     * @param live     the repository directory
+     * @param eligible whether the repository may still be archived
      * @throws IOException if the file system fails
      */
-    public static void repair(Path live) throws IOException {
+    public static void repair(Path live, boolean eligible) throws IOException {
         var zip = zipPath(live);
         if (!Files.exists(live) || !Files.exists(zip)) {
             return;
@@ -305,7 +306,7 @@ public final class RepositoryArchive {
         if (!Files.exists(live)) {
             return;
         }
-        if (matchesRepository(live, zip)) {
+        if (matchesRepository(live, zip) && eligible) {
             removeArchivedDirectory(live, zip);
         }
         else {

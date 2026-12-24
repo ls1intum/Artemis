@@ -136,27 +136,23 @@ public class RepositoryArchiveScheduleService {
                     students = RepositoryArchivePolicy.studentsByRepositoryFolder(participationRepository.findArchiveParticipationsByExerciseId(exercise.id()));
                 }
                 var deadline = RepositoryArchivePolicy.deadline(exercise, students.get(repository.getFileName().toString()));
-                if (!RepositoryArchivePolicy.isEligible(deadline, now, margin)) {
+                boolean eligible = RepositoryArchivePolicy.isEligible(deadline, now, margin);
+                if (dryRun) {
+                    if (eligible && !Files.exists(RepositoryArchive.zipPath(repository))) {
+                        log.info("Would archive {}", repository);
+                        archived++;
+                    }
                     continue;
                 }
-                if (dryRun) {
-                    log.info("Would archive {}", repository);
-                    archived++;
+                try {
+                    if (archiveIfEligible(repository, eligible)) {
+                        published.add(repository);
+                        archived++;
+                    }
                 }
-                else {
-                    try {
-                        if (RepositoryArchive.archive(repository)) {
-                            published.add(repository);
-                            archived++;
-                        }
-                        else {
-                            log.warn("The repository {} cannot be archived and stays live", repository);
-                        }
-                    }
-                    catch (IOException | RuntimeException e) {
-                        // One repository that fails must not stop the others of the exercise, the next night tries again
-                        log.warn("Could not archive the repository {}", repository, e);
-                    }
+                catch (IOException | RuntimeException e) {
+                    // One repository that fails must not stop the others of the exercise, the next night tries again
+                    log.warn("Could not archive or repair the repository {}", repository, e);
                 }
             }
         }
@@ -165,7 +161,7 @@ public class RepositoryArchiveScheduleService {
             log.warn("Could not archive the repositories of the exercise {}", exercise.id(), e);
         }
         // An extension can commit after selection, even while the pack is being written. Only re-read
-        // deadlines for exercises where we actually published a ZIP, once per exercise rather than per student.
+        // deadlines after publishing a ZIP or finishing an interrupted archive, once per exercise.
         if (!published.isEmpty()) {
             try {
                 archived -= reopenExtendedRepositories(exercise.id(), published);
@@ -175,6 +171,26 @@ public class RepositoryArchiveScheduleService {
             }
         }
         return archived;
+    }
+
+    /** Returns true when archiving or repairing removed the live directory, so the final deadline check must include it. */
+    private static boolean archiveIfEligible(Path repository, boolean eligible) throws IOException {
+        var zip = RepositoryArchive.zipPath(repository);
+        if (Files.exists(zip)) {
+            // An extension can leave both copies in place because a repository with a live HEAD is already writable.
+            RepositoryArchive.repair(repository, eligible);
+            if (Files.exists(zip)) {
+                return RepositoryArchive.isArchived(repository);
+            }
+        }
+        if (!eligible) {
+            return false;
+        }
+        if (!RepositoryArchive.archive(repository)) {
+            log.warn("The repository {} cannot be archived and stays live", repository);
+            return false;
+        }
+        return true;
     }
 
     private int reopenExtendedRepositories(long exerciseId, List<Path> published) {
@@ -220,7 +236,7 @@ public class RepositoryArchiveScheduleService {
         }
     }
 
-    /** Repairs and cleans up the folder of a project, and returns its repositories that are live. */
+    /** Cleans up staging directories. A live directory beside a ZIP needs a deadline check before repair. */
     private List<Path> prepareAndListLiveRepositories(Path projectDirectory) throws IOException {
         var live = new ArrayList<Path>();
         try (var entries = Files.list(projectDirectory)) {
@@ -237,18 +253,7 @@ public class RepositoryArchiveScheduleService {
                     }
                 }
                 else if (name.endsWith(REPOSITORY_SUFFIX) && Files.isDirectory(entry)) {
-                    if (Files.exists(RepositoryArchive.zipPath(entry)) && !dryRun) {
-                        try {
-                            RepositoryArchive.repair(entry);
-                        }
-                        catch (IOException | RuntimeException e) {
-                            // One repository that cannot be repaired must not stop the others of the exercise. It keeps both its directory and its archive and is skipped.
-                            log.warn("Could not repair the repository {}", entry, e);
-                        }
-                    }
-                    if (Files.isDirectory(entry) && !Files.exists(RepositoryArchive.zipPath(entry))) {
-                        live.add(entry);
-                    }
+                    live.add(entry);
                 }
             }
         }
