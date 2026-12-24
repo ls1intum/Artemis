@@ -52,10 +52,10 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
-import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
 
 /**
  * Spring Data JPA repository for the Participation entity.
@@ -156,13 +156,17 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND TYPE(ex) <> QuizExercise
                 AND p.testRun = FALSE
                 AND u.id = :studentId
-                AND (ex.dueDate IS NULL OR s.submissionDate <= FUNCTION('timestampadd', SECOND, de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
                 AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.rated = TRUE
                 AND r.completionDate IS NOT NULL
                 AND r.score IS NOT NULL
                 AND s.submissionDate IS NOT NULL
-                AND s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
+                AND s.submissionDate = (
+                    SELECT MAX(s2.submissionDate) FROM Submission s2
+                    WHERE s2.participation = p
+                        AND (ex.dueDate IS NULL OR s2.submissionDate <= FUNCTION('timestampadd', SECOND,
+                            de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
+                )
                 AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
                     AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r2.submission.participation.exercise) <> ProgrammingExercise AND r2.successful = TRUE)))
             """)
@@ -187,13 +191,17 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             WHERE ex.course.id IN :courseIds
                 AND p.testRun = FALSE
                 AND u.id = :studentId
-                AND (ex.dueDate IS NULL OR s.submissionDate <= FUNCTION('timestampadd', SECOND, de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
                 AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.rated = TRUE
                 AND r.completionDate IS NOT NULL
                 AND r.score IS NOT NULL
                 AND s.submissionDate IS NOT NULL
-                AND s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
+                AND s.submissionDate = (
+                    SELECT MAX(s2.submissionDate) FROM Submission s2
+                    WHERE s2.participation = p
+                        AND (ex.dueDate IS NULL OR s2.submissionDate <= FUNCTION('timestampadd', SECOND,
+                            de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
+                )
                 AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
                     AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r2.submission.participation.exercise) <> ProgrammingExercise AND r2.successful = TRUE)))
             """)
@@ -331,9 +339,17 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Set<CourseGradeScoreDTO> findIndividualQuizGradesByCourseId(@Param("courseId") long courseId);
 
-    // NOTE: we add a minimal grace period of 1 second because processing a commit can take a bit of time
+    /**
+     * Rank only on-time submissions, including the processing grace period. A later practice submission must
+     * not hide a grade. Keep on-time submissions without eligible results in the window, so an ungraded
+     * submission or an unrated regrade cannot restore an older grade. Keep distinct grades at equal timestamps.
+     *
+     * @param courseId course to restrict the windows to
+     * @return latest grades for individual non-quiz exercises
+     */
     @Query("""
-            SELECT DISTINCT NEW de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO(p.id, u.id, ex.id, r.score, r.rated, p.presentationScore,
+            SELECT DISTINCT new de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO(
+                g.participationId, g.studentId, g.exerciseId, g.score, g.rated, g.presentationScore,
                 CASE TYPE(ex)
                     WHEN ProgrammingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.PROGRAMMING
                     WHEN ModelingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.MODELING
@@ -341,24 +357,29 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     WHEN FileUploadExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.FILE_UPLOAD
                     ELSE de.tum.cit.aet.artemis.exercise.domain.ExerciseType.QUIZ
                 END)
-            FROM StudentParticipation p
-                JOIN p.student u
-                JOIN p.exercise ex
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE ex.course.id = :courseId
-                AND TYPE(ex) <> QuizExercise
-                AND p.testRun = FALSE
-                AND p.student IS NOT NULL
-                AND (ex.dueDate IS NULL OR s.submissionDate <= FUNCTION('timestampadd', SECOND, de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
-                AND r.rated = TRUE
-                AND r.completionDate IS NOT NULL
-                AND r.score IS NOT NULL
-                AND s.submissionDate IS NOT NULL
-                AND s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
-                AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
-                    AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r2.submission.participation.exercise) <> ProgrammingExercise AND r2.successful = TRUE)))
+            FROM (
+                SELECT p.id AS participationId, p.student.id AS studentId, ex.id AS exerciseId,
+                    r.score AS score, r.rated AS rated, p.presentationScore AS presentationScore,
+                    s.submissionDate AS submittedAt, MAX(s.submissionDate) OVER (PARTITION BY p.id) AS latestSubmission,
+                    r.completionDate AS completedAt, MAX(r.completionDate) OVER (PARTITION BY s.id) AS latestCompletion
+                FROM StudentParticipation p
+                    JOIN p.exercise ex
+                    JOIN p.submissions s
+                    LEFT JOIN s.results r ON r.assessmentType IS NULL
+                        OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                        OR (TYPE(ex) <> ProgrammingExercise AND r.successful = TRUE)
+                WHERE ex.course.id = :courseId
+                    AND TYPE(ex) <> QuizExercise
+                    AND p.testRun = FALSE
+                    AND p.student IS NOT NULL
+                    AND (ex.dueDate IS NULL OR s.submissionDate <= FUNCTION('timestampadd', SECOND,
+                        de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
+            ) g
+                JOIN Exercise ex ON ex.id = g.exerciseId
+            WHERE g.submittedAt = g.latestSubmission
+                AND g.completedAt = g.latestCompletion
+                AND g.rated = TRUE
+                AND g.score IS NOT NULL
             """)
     Set<CourseGradeScoreDTO> findIndividualGradesByCourseId(@Param("courseId") long courseId);
 
@@ -381,13 +402,17 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             WHERE ex.course.id = :courseId
                 AND p.testRun = FALSE
                 AND p.team IS NOT NULL
-                AND (ex.dueDate IS NULL OR s.submissionDate <= FUNCTION('timestampadd', SECOND, de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
                 AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.rated = TRUE
                 AND r.completionDate IS NOT NULL
                 AND r.score IS NOT NULL
                 AND s.submissionDate IS NOT NULL
-                AND s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
+                AND s.submissionDate = (
+                    SELECT MAX(s2.submissionDate) FROM Submission s2
+                    WHERE s2.participation = p
+                        AND (ex.dueDate IS NULL OR s2.submissionDate <= FUNCTION('timestampadd', SECOND,
+                            de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate)))
+                )
                 AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
                     AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r2.submission.participation.exercise) <> ProgrammingExercise AND r2.successful = TRUE)))
             """)
@@ -976,15 +1001,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @param studentId  the id of the student
      * @return the student's participations in that exercise, repeated once per fetched row
      */
-    @Query("""
-            SELECT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-            """)
-    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
+    // The exercise is already loaded. Keep the student and full history, without the exercise/course or masked assessors.
+    @EntityGraph(attributePaths = { "student", "submissions.results.id" })
+    List<StudentParticipation> findWithSubmissionsAndResultsByExerciseIdAndStudentId(long exerciseId, long studentId);
 
     @Query("""
             SELECT DISTINCT p
@@ -1870,14 +1889,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     }
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount(COUNT(a.id), s.id, p.id)
+            SELECT DISTINCT a.submission.participation.id
             FROM SubmittedAnswer a
-                LEFT JOIN a.submission s
-                LEFT JOIN s.participation p
-            WHERE p.exercise.exerciseGroup.exam.id = :examId
-            GROUP BY s.id, p.id
+            WHERE a.submission.participation.exercise.exerciseGroup.exam.id = :examId
             """)
-    List<QuizSubmittedAnswerCount> findSubmittedAnswerCountForQuizzesInExam(@Param("examId") long examId);
+    Set<Long> findParticipationIdsWithQuizAnswersInExam(@Param("examId") long examId);
 
     /**
      * Gets the sum of all presentation scores for the given course and student.
@@ -2249,26 +2265,33 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             @Param("excludedParticipationId") long excludedParticipationId);
 
     /**
-     * Bulk fetch all participations for multiple students and exercises with latest submission and result
+     * Reads the highest-id submission and its highest-id result per participation, as used for the displayed score,
+     * submission status and correction rounds. Apply the rated filter after selecting the result so an unrated latest
+     * result cannot expose an older score. The date-based query for awarded points has separate semantics.
      *
-     * @param studentIds the student IDs to fetch participations for
-     * @param exercises  the exercises to fetch participations for
-     * @return list of student participations with the latest submission and result
+     * @param studentIds  students with a real exam
+     * @param exerciseIds exercises assigned in the exam
+     * @return submission details without the student, exercise, submission or result entities
      */
     @Query("""
-            SELECT DISTINCT p
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO(
+                p.student.id, p.exercise.id, p.id, s.id,
+                CASE WHEN r.completionDate IS NOT NULL AND (r.assessmentType IS NULL
+                    OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                    OR (TYPE(s) <> ProgrammingSubmission AND r.successful = TRUE)) THEN r.score ELSE NULL END,
+                s.type, s.text, s.filePath,
+                s.model, s.explanationText)
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
+                JOIN p.submissions s
+                JOIN s.results r
             WHERE p.testRun = FALSE
                 AND p.student.id IN :studentIds
-                AND p.exercise IN :exercises
-                AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2))
-                AND (r.id = (SELECT MAX(r2.id) FROM s.results r2))
+                AND p.exercise.id IN :exerciseIds
+                AND s.id = (SELECT MAX(s2.id) FROM p.submissions s2)
+                AND r.id = (SELECT MAX(r2.id) FROM s.results r2)
                 AND r.rated = TRUE
             """)
-    List<StudentParticipation> findByStudentIdsAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(@Param("studentIds") Collection<Long> studentIds,
-            @Param("exercises") Collection<Exercise> exercises);
+    List<ExamSubmissionScoreDTO> findLatestExamSubmissionScores(@Param("studentIds") Collection<Long> studentIds, @Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
      * Load participations by their IDs with the latest submission (individual mode).

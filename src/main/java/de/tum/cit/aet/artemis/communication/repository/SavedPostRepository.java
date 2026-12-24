@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -55,7 +56,9 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
     List<SavedPost> findSavedPostByPostIdAndPostType(Long postId, PostingType postType);
 
     /***
-     * Query all post ids that a user has saved by a certain posting type. Cached by user id and post type.
+     * Find the saved ids of one posting type on the displayed page.
+     *
+     * @param postIds  ids on this page
      *
      * @param userId   of the bookmarks
      * @param postType of the bookmarks
@@ -67,8 +70,9 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
             FROM SavedPost s
             WHERE s.user.id = :userId
                 AND s.postType = :postType
+                AND s.postId IN :postIds
             """)
-    List<Long> findSavedPostIdsByUserIdAndPostType(@Param("userId") long userId, @Param("postType") PostingType postType);
+    Set<Long> findSavedIdsOnPage(@Param("userId") long userId, @Param("postType") PostingType postType, @Param("postIds") Set<Long> postIds);
 
     /***
      * Query all saved posts of a user by status. E.g. for displaying the saved posts. Cached by user id and status.

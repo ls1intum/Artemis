@@ -20,10 +20,12 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
+import de.tum.cit.aet.artemis.programming.dto.ParticipationSubmissionDateDTO;
 
 /**
  * Spring Data JPA repository for the Participation entity.
@@ -291,16 +293,44 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
     List<ProgrammingExerciseStudentParticipation> findAllWithSubmissionsByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
 
     @Query("""
-            SELECT participation
-            FROM ProgrammingExerciseStudentParticipation participation
-                LEFT JOIN FETCH participation.team team
-                LEFT JOIN FETCH team.students student
-                LEFT JOIN FETCH participation.submissions
-            WHERE participation.exercise.id = :exerciseId
-                AND student.id = :studentId
-            ORDER BY participation.testRun ASC
+            SELECT p.id, s.id, s.submissionDate
+            FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.submissions s
+            WHERE p.exercise.id = :exerciseId
+                AND p.student.id = :studentId
+            ORDER BY p.testRun ASC, p.id ASC
             """)
-    List<ProgrammingExerciseStudentParticipation> findAllWithSubmissionByExerciseIdAndStudentIdInTeam(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
+    List<ParticipationSubmissionDateDTO> findSubmissionDatesForStudent(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
+
+    @Query("""
+            SELECT p.id, s.id, s.submissionDate
+            FROM ProgrammingExerciseStudentParticipation p
+                JOIN p.team.students student
+                LEFT JOIN p.submissions s
+            WHERE p.exercise.id = :exerciseId
+                AND student.id = :studentId
+            ORDER BY p.testRun ASC, p.id ASC
+            """)
+    List<ParticipationSubmissionDateDTO> findSubmissionDatesForTeamMember(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
+
+    /**
+     * Pick the preferred participation before considering its submissions. Only the selected submission needs its graph loaded.
+     *
+     * @param exerciseId exercise being discussed
+     * @param studentId  student chatting about the exercise
+     * @param teamMode   whether to resolve participation through team membership
+     * @return the latest submission id, empty if the selected participation has no submissions
+     */
+    default Optional<Long> findLatestSubmissionIdForStudent(long exerciseId, long studentId, boolean teamMode) {
+        var dates = teamMode ? findSubmissionDatesForTeamMember(exerciseId, studentId) : findSubmissionDatesForStudent(exerciseId, studentId);
+        if (dates.isEmpty()) {
+            return Optional.empty();
+        }
+        long participationId = dates.getLast().participationId();
+        return dates.stream().filter(row -> row.participationId() == participationId && row.submissionId() != null)
+                .max((a, b) -> Submission.compareSubmissionDates(a.submissionDate(), a.submissionId(), b.submissionDate(), b.submissionId()))
+                .map(ParticipationSubmissionDateDTO::submissionId);
+    }
 
     @EntityGraph(type = LOAD, attributePaths = "team.students")
     Optional<ProgrammingExerciseStudentParticipation> findWithTeamStudentsById(long participationId);

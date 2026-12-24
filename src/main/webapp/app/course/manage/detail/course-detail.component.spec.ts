@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Data, Router, UrlTree, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { CourseDetailComponent } from 'app/course/manage/detail/course-detail.component';
+import { CoursePreparationComponent } from 'app/course/manage/preparation/course-preparation.component';
 import { MockProvider } from 'ng-mocks';
 import dayjs from 'dayjs/esm';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -61,8 +63,9 @@ describe('Course Management Detail Component', () => {
     const mockActivatedRoute = {
         data: courseDataSubject.asObservable(),
         params: of({ courseId: course.id }),
-        snapshot: { paramMap: convertToParamMap({ courseId: course.id }) },
+        snapshot: { data: {}, paramMap: convertToParamMap({ courseId: course.id }) },
         queryParams: of({}),
+        queryParamMap: of(convertToParamMap({})),
     } as unknown as ActivatedRoute;
 
     beforeEach(async () => {
@@ -144,6 +147,24 @@ describe('Course Management Detail Component', () => {
         expect(component.courseDTO()).toEqual(dtoMock);
     });
 
+    it('closes the import dialog on course switch, so nothing is imported into the other course', async () => {
+        courseDataSubject.next({ course: { ...course, isAtLeastInstructor: true } });
+        fixture.detectChanges();
+        component['onPreparationState']({ courseId: 123, expanded: false });
+        await fixture.whenStable();
+        const firstDialog = component['importDialog']();
+        expect(firstDialog?.targetCourseId()).toBe(123);
+
+        courseDataSubject.next({ course: { ...course, id: 456, isAtLeastInstructor: true } });
+        await fixture.whenStable();
+        expect(component['importDialog']()).toBeUndefined();
+
+        component['onPreparationState']({ courseId: 456, expanded: false });
+        await fixture.whenStable();
+        expect(component['importDialog']()).not.toBe(firstDialog);
+        expect(component['importDialog']()?.targetCourseId()).toBe(456);
+    });
+
     it('scopes the overview opened by completing the detailed wizard to its own course', () => {
         const route = TestBed.inject(ActivatedRoute);
         route.queryParams = of({ fromOnboarding: 'true' });
@@ -152,6 +173,43 @@ describe('Course Management Detail Component', () => {
         courseDataSubject.next({ course: { ...course, id: 456, isAtLeastInstructor: true } });
         expect(component.fromOnboarding()).toBe(false);
         route.queryParams = of({});
+    });
+
+    it('scrolls to the features to explore after the wizard, and only then', async () => {
+        const scrollIntoView = vi.fn();
+        HTMLElement.prototype.scrollIntoView = scrollIntoView;
+        const openOverview = async () => {
+            courseDataSubject.next({ course: { ...course, isAtLeastInstructor: true } });
+            fixture.detectChanges();
+            component['onPreparationState']({ courseId: 123, expanded: false });
+            await fixture.whenStable();
+        };
+        await openOverview();
+        expect(fixture.nativeElement.querySelector('jhi-onboarding-explore')).toBeTruthy();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        component['fromWizardCourseId'].set(123);
+        await openOverview();
+        expect(scrollIntoView).toHaveBeenCalledOnce();
+
+        // Opening and closing the checklist renders the section again, but the page stays where it is.
+        component['onPreparationState']({ courseId: 123, expanded: true });
+        await fixture.whenStable();
+        await openOverview();
+        expect(scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it('opens the import dialog when the title bar asks for it', async () => {
+        courseDataSubject.next({ course: { ...course, isAtLeastInstructor: true } });
+        fixture.detectChanges();
+        const [preparationBlock] = await fixture.getDeferBlocks();
+        await preparationBlock.render(DeferBlockState.Complete);
+        await fixture.whenStable();
+        const open = vi.spyOn(component['importDialog']()!, 'open').mockImplementation(() => undefined);
+
+        fixture.debugElement.query(By.directive(CoursePreparationComponent)).componentInstance.importRequested.emit();
+
+        expect(open).toHaveBeenCalledOnce();
     });
 
     it('should not make iris settings call when not instructor', async () => {
@@ -203,17 +261,41 @@ describe('Course Management Detail Component', () => {
         }
     });
 
+    it('shows the settings beside each other in two columns and offers to change them to instructors only', async () => {
+        component.ngOnInit();
+        component.courseDetailSections.update((sections) => [...sections]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const element: HTMLElement = fixture.nativeElement;
+        const columns = [...element.querySelectorAll('.overview-column')].map((column) =>
+            [...column.querySelectorAll('.form-section-title')].map((title) => title.id.split('.').pop()),
+        );
+        expect(columns).toEqual([['general', 'enrollment', 'messaging'], ['mode']]);
+        expect(element.querySelector('[id="detail-value-artemisApp.course.title"]')?.textContent).toContain('Course Title');
+        expect(element.querySelector('[data-testid="edit-course-settings"]')).toBeNull();
+        expect(element.querySelector('jhi-onboarding-explore')).toBeNull();
+
+        component.course.set({ ...course, isAtLeastInstructor: true });
+        component['onPreparationState']({ courseId: 123, expanded: false });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(element.querySelector('[data-testid="edit-course-settings"]')).toBeTruthy();
+        expect(element.querySelector('jhi-onboarding-explore')).toBeTruthy();
+        expect(element.querySelector('[data-testid="course-onboarding"]')).toBeTruthy();
+    });
+
     it('should keep the charts unmounted behind a geometry-bearing placeholder until the viewport defer block triggers', async () => {
         vi.spyOn(courseManagementService, 'getStatisticsData').mockReturnValue(of([]));
         component.course.set({ ...course, complaintsEnabled: true, requestMoreFeedbackEnabled: true, numberOfStudents: 42 });
         fixture.detectChanges();
 
         // Regression guard: the defer trigger must target a placeholder with real geometry, not an empty/zero-height sentinel.
-        const placeholder = fixture.nativeElement.querySelector('div[style*="min-height: 350px"]');
+        const placeholder = fixture.nativeElement.querySelector('.min-h-\\[480px\\]');
         expect(placeholder).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-course-detail-line-chart')).toBeNull();
 
-        const [chartsBlock] = await fixture.getDeferBlocks();
+        const chartsBlock = (await fixture.getDeferBlocks()).at(-1)!;
         expect(chartsBlock).toBeDefined();
 
         await chartsBlock.render(DeferBlockState.Complete);
@@ -239,7 +321,7 @@ describe('Course Management Detail Component', () => {
         await fixture.whenStable();
         component.isHyperionEnabled.set(true);
         component.courseDTO.set({ ...dtoMock, currentTotalLlmCostInUsd: cost, unpricedLlmRequestCount: unpriced });
-        const [chartsBlock] = await fixture.getDeferBlocks();
+        const chartsBlock = (await fixture.getDeferBlocks()).at(-1)!;
         await chartsBlock.render(DeferBlockState.Complete);
         fixture.detectChanges();
         await fixture.whenStable();

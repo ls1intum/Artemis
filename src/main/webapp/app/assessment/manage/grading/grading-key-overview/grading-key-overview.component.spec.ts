@@ -15,10 +15,9 @@ import { BonusApi } from 'app/openapi/api/bonus-api';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { ScoresStorageService } from 'app/course/manage/course-scores/scores-storage.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
-import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
+import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
 import { ActivatedRoute, ActivatedRouteSnapshot, Params, Router } from '@angular/router';
 import { GradingKeyTableComponent } from 'app/assessment/manage/grading/grading-key/grading-key-table.component';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
@@ -30,11 +29,9 @@ describe('GradingKeyOverviewComponent', () => {
     let component: GradingKeyOverviewComponent;
     let route: ActivatedRoute;
 
-    const studentGrade = '2.0';
-
     beforeEach(async () => {
         route = {
-            snapshot: { params: {} as Params, queryParams: { grade: studentGrade } as Params, data: {} },
+            snapshot: { params: {} as Params, queryParams: {}, data: {} },
             parent: {
                 snapshot: { params: {} },
                 parent: {
@@ -60,9 +57,9 @@ describe('GradingKeyOverviewComponent', () => {
             ],
         })
             .overrideComponent(GradingKeyOverviewComponent, {
-                remove: { imports: [GradingKeyTableComponent, FaIconComponent, ArtemisTranslatePipe, TranslateDirective] },
+                remove: { imports: [GradingKeyTableComponent, FaIconComponent, TranslateDirective] },
                 add: {
-                    imports: [MockComponent(GradingKeyTableComponent), MockComponent(FaIconComponent), MockPipe(ArtemisTranslatePipe), MockDirective(TranslateDirective)],
+                    imports: [MockComponent(GradingKeyTableComponent), MockComponent(FaIconComponent), MockDirective(TranslateDirective)],
                 },
             })
             .compileComponents();
@@ -78,7 +75,6 @@ describe('GradingKeyOverviewComponent', () => {
         expect(component).toBeTruthy();
         expect(component.examId).toBe(123);
         expect(component.courseId).toBe(345);
-        expect(component.studentGradeOrBonusPointsOrGradeBonus).toBe(studentGrade);
     });
 
     it('should print PDF', () => {
@@ -128,6 +124,7 @@ describe('GradingKeyOverviewComponent actual route purpose requests', () => {
     const management = managementRoutes.find((route) => route.path === ':examId/student-exams/:studentExamId/summary/overview/grading-key')!;
     const student = examParticipationRoute.find((route) => route.path === 'overview/grading-key')!;
     const course = courseStatisticsRoutes.find((route) => route.path === 'grading-key')!;
+    const courseEndpoint = 'api/assessment/courses/345/grading-scale/grade-steps';
     const steps: GradeStepsDTO = {
         title: 'Published exam',
         gradeType: GradeType.GRADE,
@@ -149,8 +146,9 @@ describe('GradingKeyOverviewComponent actual route purpose requests', () => {
     it.each([
         { name: 'student exam view', config: student, examId: '123', expected: 'api/assessment/courses/345/exams/123/grading-scale/grade-steps' },
         { name: 'instructor management view', config: management, examId: '123', expected: 'api/assessment/courses/345/exams/123/grading-scale' },
-        { name: 'student course statistics view', config: course, examId: undefined, expected: 'api/assessment/courses/345/grading-scale/grade-steps' },
-    ])('requests the fixed API from the real overview and table in $name', async ({ config, examId, expected }) => {
+        { name: 'course grade', config: course, examId: undefined, expected: courseEndpoint, gradeType: GradeType.GRADE, help: 'gradeInfo' },
+        { name: 'course bonus', config: course, examId: undefined, expected: courseEndpoint, gradeType: GradeType.BONUS, help: 'bonusInfo' },
+    ])('requests the fixed API and shows the matching help in $name', async ({ config, examId, expected, gradeType = GradeType.GRADE, help }) => {
         const parent = new ActivatedRoute();
         parent.snapshot = new ActivatedRouteSnapshot();
         parent.snapshot.params = { courseId: '345', examId };
@@ -178,8 +176,19 @@ describe('GradingKeyOverviewComponent actual route purpose requests', () => {
         fixture.detectChanges();
         const request = http.expectOne({ method: 'GET' });
         const actualUrl = request.request.url;
-        request.flush(actualUrl.endsWith('/grade-steps') ? steps : { id: 7, gradeSteps: steps });
+        const courseHelp = () => fixture.nativeElement.querySelector('[data-testid="course-grading-help"]')?.textContent;
+        expect(courseHelp()).toBeUndefined();
+        request.flush(actualUrl.endsWith('/grade-steps') ? { ...steps, gradeType } : { id: 7, gradeSteps: steps });
         fixture.detectChanges();
+        expect(courseHelp()).toBe(help ? `artemisApp.gradingSystem.overview.${help}` : undefined);
+        if (!examId) {
+            const typeLabel = gradeType === GradeType.BONUS ? 'bonus' : 'grade';
+            expect(fixture.nativeElement.querySelector('h1').textContent).toBe(`artemisApp.gradingSystem.overview.${typeLabel}Title`);
+            expect(fixture.nativeElement.querySelector('thead th').textContent).toBe(`artemisApp.gradingSystem.gradeType.${typeLabel}`);
+        } else {
+            expect(fixture.nativeElement.querySelector('h1').textContent).toBe('artemisApp.gradingSystem.titleExam');
+            expect(fixture.nativeElement.querySelector('thead th').textContent).toBe('artemisApp.exam.examSummary.grade');
+        }
         expect(actualUrl).toBe(expected);
         const table = fixture.debugElement.query(By.directive(GradingKeyTableComponent)).componentInstance as GradingKeyTableComponent;
         expect(table.title()).toBe('Published exam');

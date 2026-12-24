@@ -3,12 +3,15 @@ package de.tum.cit.aet.artemis.plagiarism.repository;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,20 +51,6 @@ public interface PlagiarismResultRepository extends ArtemisJpaRepository<Plagiar
     }
 
     /**
-     * Store the given PlagiarismResult in the database.
-     *
-     * @param result PlagiarismResult to store in the database.
-     * @return the saved result
-     */
-    default PlagiarismResult savePlagiarismResultAndRemovePrevious(PlagiarismResult result) {
-        Optional<PlagiarismResult> optionalPreviousResult = Optional
-                .ofNullable(findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(result.getExercise().getId()));
-        result = save(result);
-        optionalPreviousResult.ifPresent(this::delete);
-        return result;
-    }
-
-    /**
      * prepare the result for sending it as JSON to the client by removing unnecessary values
      *
      * @param plagiarismResult the result for which a couple of related objects should be set to null
@@ -84,14 +73,20 @@ public interface PlagiarismResultRepository extends ArtemisJpaRepository<Plagiar
     void deletePlagiarismResultsByExerciseId(Long exerciseId);
 
     /**
-     * Deletes all plagiarism results associated to the given exercise id except the one with the given plagiarism result id
+     * Finds the ids of the plagiarism results of the given exercise that were created before the one with the given id. A newer result is left out, so
+     * that a clean-up requested for a result that is no longer the latest one does not delete the latest one.
      *
-     * @param plagiarismResultId ID of the plagiarism result that won't be deleted.
-     * @param exerciseId         ID of exercise with plagiarism results that will be deleted.
+     * @param exerciseId         the id of the exercise
+     * @param plagiarismResultId the id of the plagiarism result
+     * @return the ids of the older plagiarism results of the exercise
      */
-    @Modifying
-    @Transactional // ok because of delete
-    void deletePlagiarismResultsByIdNotAndExerciseId(Long plagiarismResultId, Long exerciseId);
+    @Query("""
+            SELECT result.id
+            FROM PlagiarismResult result
+            WHERE result.exercise.id = :exerciseId
+                AND result.id < :plagiarismResultId
+            """)
+    Set<Long> findIdsByExerciseIdAndIdLessThan(@Param("exerciseId") long exerciseId, @Param("plagiarismResultId") long plagiarismResultId);
 
     /**
      * Checks whether the plagiarism result with the given id belongs to the given exercise.

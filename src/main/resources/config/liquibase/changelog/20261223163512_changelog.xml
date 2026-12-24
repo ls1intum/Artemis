@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+                   logicalFilePath="config/liquibase/changelog/20261223163512_changelog.xml">
+
+    <changeSet id="20261223163512-01-add-user-session-client-name" author="krusche">
+        <comment>The browser or app of the login, so that users can tell their sessions apart. Null if it was not recognised.</comment>
+        <addColumn tableName="user_session">
+            <column name="client_name" type="varchar(100)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

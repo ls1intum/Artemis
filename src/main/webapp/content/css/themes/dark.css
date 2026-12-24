@@ -386,7 +386,6 @@
     --onboarding-input-bg: #101214;
     --overview-card-bg: #16191d;
     --overview-card-nested-bg: #343a42;
-    --overview-card-hover-bg: #434c56;
 }
 
 /* `html:where(…)` keeps the specificity of an element selector, see the Apollon tokens in light.css. */

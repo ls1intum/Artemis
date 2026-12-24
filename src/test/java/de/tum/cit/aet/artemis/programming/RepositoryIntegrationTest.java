@@ -946,6 +946,25 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void testPlagiarismViewWhileOwnIndividualDueDateIsOpen_notAllowed() throws Exception {
+        programmingExercise.setDueDate(ZonedDateTime.now().minusHours(1));
+        programmingExerciseRepository.save(programmingExercise);
+        addPlagiarismCaseToProgrammingExercise(TEST_PREFIX + "student1", TEST_PREFIX + "student2");
+        // the due date of student 1 is over, but student 2 still may submit because of an individual due date
+        var ownParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student2");
+        ownParticipation.setIndividualDueDate(ZonedDateTime.now().plusDays(1));
+        ownParticipation = programmingExerciseStudentParticipationRepository.save(ownParticipation);
+
+        request.getMap(participationsBaseUrl + participation.getId() + "/repository/files-plagiarism-view", HttpStatus.FORBIDDEN, String.class, FileType.class);
+        request.get(participationsBaseUrl + participation.getId() + "/repository/file-plagiarism-view", HttpStatus.FORBIDDEN, byte[].class, fileParams(currentLocalFileName));
+
+        ownParticipation.setIndividualDueDate(ZonedDateTime.now().minusMinutes(1));
+        programmingExerciseStudentParticipationRepository.save(ownParticipation);
+        request.get(participationsBaseUrl + participation.getId() + "/repository/file-plagiarism-view", HttpStatus.OK, byte[].class, fileParams(currentLocalFileName));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetFileAsDifferentStudentWithRelevantPlagiarismCase() throws Exception {
         programmingExercise.setDueDate(ZonedDateTime.now().minusHours(1));
         programmingExerciseRepository.save(programmingExercise);

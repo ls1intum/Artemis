@@ -486,7 +486,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const templateOf = (language: ProgrammingLanguage) => `# ${language} template`;
             const createPage = async (inExam: boolean) => {
                 const courseResponse = new Subject<HttpResponse<Course>>();
-                const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+                const groupResponse = new Subject<ExerciseGroup>();
                 const getTemplateFile = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => of(templateOf(language)));
                 vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
                 vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
@@ -502,7 +502,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 const respond = async (defaultProgrammingLanguage?: ProgrammingLanguage) => {
                     const answer = { id: 1, defaultProgrammingLanguage } as Course;
                     if (inExam) {
-                        groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: answer } } as ExerciseGroup }));
+                        groupResponse.next({ id: 8, exam: { id: 7, course: answer } } as ExerciseGroup);
                     } else {
                         courseResponse.next(new HttpResponse({ body: answer }));
                     }
@@ -1539,7 +1539,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('should be in exam mode after onInit', () => {
             // GIVEN
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
 
             // WHEN
@@ -1593,7 +1593,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 exerciseGroup.exam = { id: examId, course };
                 route.params = of({ courseId, examId, exerciseGroupId });
                 route.data = of({ programmingExercise: new ProgrammingExercise(undefined, exerciseGroup) });
-                vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+                vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             } else {
                 route.params = of({ courseId });
                 route.data = of({ programmingExercise: new ProgrammingExercise(course, undefined) });
@@ -2120,7 +2120,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it.each([false, true])('refreshes the grading field when the destination loads asynchronously (exam: %s)', async (examDestination) => {
             const destination = { ...course, accuracyOfScores: 5 } as Course;
             const loadedCourse = new Subject<HttpResponse<Course>>();
-            const loadedGroup = new Subject<HttpResponse<ExerciseGroup>>();
+            const loadedGroup = new Subject<ExerciseGroup>();
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(loadedCourse);
             vi.spyOn(exerciseGroupService, 'find').mockReturnValue(loadedGroup);
             route = TestBed.inject(ActivatedRoute);
@@ -2140,7 +2140,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(precisionMessage()).not.toBeNull();
 
             if (examDestination) {
-                loadedGroup.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: destination } } as ExerciseGroup }));
+                loadedGroup.next({ id: 8, exam: { id: 7, course: destination } } as ExerciseGroup);
             } else {
                 loadedCourse.next(new HttpResponse({ body: destination }));
             }
@@ -2157,7 +2157,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             exerciseGroup.id = exerciseGroupId;
             exerciseGroup.exam = { id: examId, course };
             const programmingExercise = new ProgrammingExercise(undefined, exerciseGroup);
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             route = TestBed.inject(ActivatedRoute);
             route.params = of({ courseId, examId, exerciseGroupId });
             route.data = of({ programmingExercise });
@@ -2173,7 +2173,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         async function openExamImport(path: string, source: ProgrammingExercise) {
             const group = { id: 8, exam: { id: 7, course } } as ExerciseGroup;
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: group })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(group));
             route.url = of([{ path } as UrlSegment]);
             if (path === 'import-from-file') history.replaceState({ programmingExerciseForImportFromFile: source }, '');
             route.params = of({ courseId, examId: 7, exerciseGroupId: 8 });
@@ -2306,7 +2306,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             { target: 'exam', params: { courseId: 1, examId: 7, exerciseGroupId: 8 }, label: 'includedInOverallScoreExamLabel' },
         ])('shows the sections the $target that arrives after the form', async ({ target, params, label }) => {
             const courseResponse = new Subject<HttpResponse<Course>>();
-            const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+            const groupResponse = new Subject<ExerciseGroup>();
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
             vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
@@ -2320,7 +2320,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.title = 'Typed before the response';
 
             courseResponse.next(new HttpResponse({ body: { id: 1, defaultProgrammingLanguage: ProgrammingLanguage.PYTHON } as Course }));
-            groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup }));
+            groupResponse.next({ id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup);
             await fixture.whenStable();
 
             expect(grading.nativeElement.textContent).toContain(label);
@@ -2399,7 +2399,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.url = of([{ path: 'import' } as UrlSegment]);
 
             // mock exerciseGroupService
-            const findSpy = vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            const findSpy = vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
 
             // WHEN
@@ -2443,7 +2443,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             { target: 'exam', params: { courseId: 1, examId: 7, exerciseGroupId: 8 }, label: 'includedInOverallScoreExamLabel' },
         ])('shows the sections the $target that arrives after the form', async ({ params, label }) => {
             const courseResponse = new Subject<HttpResponse<Course>>();
-            const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+            const groupResponse = new Subject<ExerciseGroup>();
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
             vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
@@ -2454,7 +2454,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const statement = comp.programmingExercise.problemStatement;
 
             courseResponse.next(new HttpResponse({ body: { id: 1, defaultProgrammingLanguage: ProgrammingLanguage.PYTHON } as Course }));
-            groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup }));
+            groupResponse.next({ id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup);
             await fixture.whenStable();
 
             expect(grading.nativeElement.textContent).toContain(label);
@@ -3491,7 +3491,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         };
         const setUpExam = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise) => {
             const exerciseGroup = { id: 8, exam: { id: 7, course: formCourse } } as ExerciseGroup;
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             await setUp(path, exercise, false, { courseId, examId: 7, exerciseGroupId: 8 });
         };
         const validExercise = (language = ProgrammingLanguage.JAVA) => {
@@ -4044,8 +4044,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             exercise.maxStaticCodeAnalysisPenalty = -1;
             exercise.submissionPolicy = { type: SubmissionPolicyType.SUBMISSION_PENALTY, submissionLimit: 0, exceedingPenalty: 0 } as SubmissionPenaltyPolicy;
             comp.timelineStatus.set({ valid: false, empty: false, invalidItems: [invalidDueDate] });
-            comp.exercisePlagiarismComponent()!.form.controls.continuousPlagiarismControlEnabled.setValue(true);
-            comp.exercisePlagiarismComponent()!.form.controls.similarityThreshold.setValue(-1);
+            // Team exercises have no plagiarism inputs. Only set an invalid threshold when those controls are rendered.
+            const plagiarism = comp.exercisePlagiarismComponent()!;
+            if (!plagiarism.teamMode()) {
+                plagiarism.form.controls.continuousPlagiarismControlEnabled.setValue(true);
+                plagiarism.form.controls.similarityThreshold.setValue(-1);
+            }
         };
 
         it('lists the problems in the order of the page, each with its section, setting and field', async () => {
@@ -4662,6 +4666,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.allowComplaintsForAutomaticAssessments).toBe(false);
             expect(complaints().disabled).toBe(true);
             expect(fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"]')).not.toBeNull();
+        });
+
+        it('turns off continuous checks when switching a programming exercise to team mode in place', async () => {
+            await setUp('new', validExercise());
+            const plagiarism = comp.exercisePlagiarismComponent()!;
+            plagiarism.form.controls.continuousPlagiarismControlEnabled.setValue(true);
+            plagiarism.form.controls.similarityThreshold.setValue(-1);
+            await update();
+            expect(plagiarism.invalidControlNames()).toContain('similarityThreshold');
+
+            comp.programmingExercise.mode = ExerciseMode.TEAM;
+            await update();
+
+            expect(comp.programmingExercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled).toBe(false);
+            expect(plagiarism.invalidControlNames()).toEqual([]);
+            expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-control-team-hint"]')).toBeTruthy();
         });
 
         it('opens the fold of the plagiarism control for a jump to its invalid setting', async () => {

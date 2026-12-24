@@ -177,6 +177,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly appNameRegexForSwift = RegExp(APP_NAME_PATTERN_FOR_SWIFT);
     private readonly packageNameRegexForGo = RegExp(PACKAGE_NAME_PATTERN_FOR_GO);
     private readonly packageNameRegexForDart = RegExp(PACKAGE_NAME_PATTERN_FOR_DART);
+    protected readonly ExerciseMode = ExerciseMode;
     protected readonly documentationType: DocumentationType = 'Programming';
     protected readonly maxPenaltyPattern = MAX_PENALTY_PATTERN;
     protected readonly invalidRepositoryNamePattern = INVALID_REPOSITORY_NAME_PATTERN;
@@ -686,8 +687,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                     } else {
                         if (params['courseId'] && params['examId'] && params['exerciseGroupId']) {
                             this.isExamMode.set(true);
-                            this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
-                                this.programmingExercise.exerciseGroup = res.body!;
+                            this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((exerciseGroup) => {
+                                this.programmingExercise.exerciseGroup = exerciseGroup;
                                 this.changeDetector.markForCheck();
                                 this.selectDefaultLanguage(this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage);
                                 this.showCourseInSections();
@@ -863,8 +864,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         const courseId = params['courseId'];
         this.courseId.set(courseId);
         if (courseId && params['examId'] && params['exerciseGroupId']) {
-            this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
-                this.programmingExercise.exerciseGroup = res.body!;
+            this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((exerciseGroup) => {
+                this.programmingExercise.exerciseGroup = exerciseGroup;
                 this.changeDetector.markForCheck();
                 // Set course to undefined if a normal exercise is imported
                 this.programmingExercise.course = undefined;

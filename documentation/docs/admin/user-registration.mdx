@@ -166,12 +166,21 @@ intruder would choose.
 
 ### Sessions and new credentials
 
-A password reset or change, a deactivation and an administrator setting a password record the moment the credentials changed.
-Tokens that are already issued cannot be revoked, so the session in use before that moment would otherwise keep working until its
-token expires, and could use that time to add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password reset.
+Artemis records when a password changes or an administrator renames or deactivates an account.
+These changes end the stored sessions of the account, including sessions in apps and tools. When users change their own password, the
+session in which they do it stays signed in. A token that was issued before Artemis stored sessions cannot be ended and keeps working until it expires.
+Such a session could add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password change.
 Artemis therefore compares the start of the session, the `iat` claim of its token, to that moment before it creates any of these
 credentials, and refuses a session that started earlier with `401`. The client then asks the user to sign in again. The same check
 applies to turning a session into a tool token.
+
+Artemis does not learn of a change that is made only at the identity provider, such as a blocked account or a new password. To sign the person
+out, deactivate the account in Artemis.
+
+Renewals of the same pre-upgrade token share one session. Signing out ends every renewal and all tool tokens issued
+from the session. The original pre-upgrade token still works until it expires.
+
+Before rolling back or restoring a backup, follow the [session recovery instructions](/admin/production-setup/security#session-recovery).
 
 Reading a credential back is guarded the same way: the endpoints that return the student git token or the staff git token
 require a current session. The account that the client reads when it loads the app does not
@@ -179,8 +188,7 @@ refuse an outdated session, because the client would otherwise sign the user out
 credential: the deprecated personal VCS token is never sent, only the date on which it expires.
 
 The check is made when a credential is created or read back. Other ordinary requests make no check
-and no database access for it. It does not end the read access of an older session, which stays valid until its token expires,
-and a side effect is that a user who has just changed their own password signs in again before adding a new SSH key or passkey.
+and no database access for it. A side effect is that a user who has just changed their own password signs in again before adding a new SSH key or passkey.
 The student page [Your Account](/student/getting-started/account) describes what the user sees.
 
 ### Deactivation versus deletion
@@ -218,7 +226,7 @@ value. To the launch, `activated = false` used to mean "this account still has t
 administrator it means "this account is disabled". An account that an administrator had deactivated was
 therefore indistinguishable from one that had never been initialised, and `PUT api/account/users/initialize`
 activated it again and handed out a working password. Reaching that endpoint needs only an authenticated
-session, and one issued before the deactivation keeps working.
+session, and a token that was issued before Artemis stored sessions keeps working after the deactivation.
 
 With a separate marker, initialisation happens at most once per account: the marker is claimed in a single
 conditional statement, so a second — or concurrent — call finds nothing to claim, and a deactivated account

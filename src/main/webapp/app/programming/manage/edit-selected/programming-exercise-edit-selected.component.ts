@@ -53,6 +53,9 @@ export class ProgrammingExerciseEditSelectedComponent {
     // eslint-disable-next-line localRules/prefer-signal-template-state -- backs deep [(x)] two-way targets (e.g. [(releaseDate)]="newProgrammingExercise.releaseDate") whose in-place writes come from the child timeline component and cannot be intercepted to commit a signal rebuild
     newProgrammingExercise: ProgrammingExercise = new ProgrammingExercise(undefined, undefined);
 
+    /** Whether the user changed the assessment type. Otherwise every exercise keeps its own, which the dialog cannot show. */
+    private isAssessmentTypeChanged = false;
+
     readonly isSaving = signal(false);
     readonly timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
     savedExercises = 0;
@@ -73,6 +76,7 @@ export class ProgrammingExerciseEditSelectedComponent {
                     this.newProgrammingExercise = new ProgrammingExercise(undefined, undefined);
                     // The timeline only sets its default when it is created, which happens before the dialog opens.
                     this.newProgrammingExercise.assessmentType = AssessmentType.AUTOMATIC;
+                    this.isAssessmentTypeChanged = false;
                     // Without a value until the user changes them: the dialog cannot show the stored values, so the server keeps an option that was not changed.
                     this.newProgrammingExercise.showTestNamesToStudents = undefined;
                     this.newProgrammingExercise.releaseTestsWithExampleSolution = undefined;
@@ -84,6 +88,11 @@ export class ProgrammingExerciseEditSelectedComponent {
                 });
             }
         });
+    }
+
+    protected onAssessmentTypeChange(assessmentType: AssessmentType | undefined) {
+        this.newProgrammingExercise.assessmentType = assessmentType;
+        this.isAssessmentTypeChanged = true;
     }
 
     saveAll() {
@@ -122,7 +131,7 @@ export class ProgrammingExerciseEditSelectedComponent {
         programmingExercise.startDate = this.newProgrammingExercise.startDate;
         programmingExercise.dueDate = this.newProgrammingExercise.dueDate;
         programmingExercise.buildAndTestStudentSubmissionsAfterDueDate = this.newProgrammingExercise.buildAndTestStudentSubmissionsAfterDueDate;
-        programmingExercise.assessmentType = this.newProgrammingExercise.assessmentType;
+        programmingExercise.assessmentType = this.isAssessmentTypeChanged ? this.newProgrammingExercise.assessmentType : undefined;
         programmingExercise.assessmentDueDate = this.newProgrammingExercise.assessmentDueDate;
         programmingExercise.exampleSolutionPublicationDate = this.newProgrammingExercise.exampleSolutionPublicationDate;
         programmingExercise.showTestNamesToStudents = this.newProgrammingExercise.showTestNamesToStudents;

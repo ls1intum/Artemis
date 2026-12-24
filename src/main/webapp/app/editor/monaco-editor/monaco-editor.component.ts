@@ -28,6 +28,14 @@ const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'graphem
     styleUrls: ['monaco-editor.component.css'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     encapsulation: ViewEncapsulation.None,
+    // A page that saves with these keys handles them after the editor and must not miss what was typed last.
+    host: {
+        '(keydown.control.s)': 'flushPendingTextChange()',
+        '(keydown.meta.s)': 'flushPendingTextChange()',
+        // The same key on a keyboard whose layout has no Latin letters.
+        '(keydown.control.code.KeyS)': 'flushPendingTextChange()',
+        '(keydown.meta.code.KeyS)': 'flushPendingTextChange()',
+    },
 })
 export class MonacoEditorComponent implements OnInit, OnDestroy {
     /**

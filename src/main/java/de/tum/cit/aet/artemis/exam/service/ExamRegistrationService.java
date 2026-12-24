@@ -236,16 +236,6 @@ public class ExamRegistrationService {
     }
 
     /**
-     * Returns <code>true</code> if the current user is registered for the exam
-     *
-     * @param examId the id of the exam
-     * @return <code>true</code> if the user is registered for the exam, false if this is not the case or the exam does not exist
-     */
-    public boolean isCurrentUserRegisteredForExam(Long examId) {
-        return isUserRegisteredForExam(examId, userRepository.getUser().getId());
-    }
-
-    /**
      * Returns <code>true</code> if the user with the given id is registered for the exam
      *
      * @param examId the id of the exam
@@ -336,7 +326,7 @@ public class ExamRegistrationService {
         if (deleteParticipationsAndSubmission && studentExam.getUser() != null) {
             List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerSubmissions(studentExam);
             for (var participation : participations) {
-                participationDeletionService.delete(participation.getId(), true);
+                participationDeletionService.delete(participation.getId());
             }
         }
 
