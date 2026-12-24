@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import jakarta.validation.Valid;
 
@@ -138,7 +137,7 @@ public class ParticipantScoreResource {
     /**
      * GET /courses/:courseId/grade-scores : get all grade information (scores) for a course
      * <p>
-     * Late submissions contribute the score assigned by a corrector once the manual assessment is complete.
+     * Only grade-relevant results count. An unrated assessment of a late submission does not award points.
      * Users who currently hold a teaching role (tutor, editor or instructor) in the course are excluded, so that the course scores view, its statistics (average,
      * median, standard deviation) and its export only contain students. Users without any role in the course (e.g. students who left it later) are kept.
      *
@@ -190,12 +189,8 @@ public class ParticipantScoreResource {
         log.info("REST request to get grade scores for Course {}", courseId);
         long start = System.nanoTime();
         Set<Long> teachingStaffIds = userRepository.findIdsOfTeachingStaffByCourseId(courseId);
-        var ratedGrades = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId);
-        var ratedParticipationIds = ratedGrades.stream().map(CourseGradeScoreDTO::participationId).collect(Collectors.toSet());
-        var lateGrades = studentParticipationRepository.findManuallyGradedLateSubmissionsByCourseId(courseId).stream()
-                .filter(grade -> !ratedParticipationIds.contains(grade.participationId()));
-        Set<CourseGradeScoreDTO> gradeScores = Stream.concat(ratedGrades.stream(), lateGrades).filter(grade -> !teachingStaffIds.contains(grade.userId()))
-                .collect(Collectors.toSet());
+        Set<CourseGradeScoreDTO> gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId).stream()
+                .filter(grade -> !teachingStaffIds.contains(grade.userId())).collect(Collectors.toSet());
         Set<Long> userIds = gradeScores.stream().map(CourseGradeScoreDTO::userId).collect(Collectors.toSet());
         List<StudentDTO> students = userIds.isEmpty() ? List.of() : userRepository.findAllStudentsByIdIn(userIds);
         log.info("Found {} grade scores, {} students, in {}", gradeScores.size(), students.size(), TimeLogUtil.formatDurationFrom(start));

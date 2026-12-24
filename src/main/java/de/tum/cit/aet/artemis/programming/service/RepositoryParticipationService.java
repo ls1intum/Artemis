@@ -23,8 +23,12 @@ import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -59,6 +63,10 @@ public class RepositoryParticipationService {
 
     private final RateLimitService rateLimitService;
 
+    private final StudentParticipationRepository studentParticipationRepository;
+
+    private final ExerciseDateService exerciseDateService;
+
     /**
      * Constructor for the RepositoryParticipationService.
      *
@@ -70,10 +78,13 @@ public class RepositoryParticipationService {
      * @param repositoryService               the repository service used to read file contents
      * @param programmingSubmissionRepository the programming submission repository
      * @param rateLimitService                the service that counts the commits of a user
+     * @param studentParticipationRepository  the student participation repository
+     * @param exerciseDateService             the service that checks the due dates of participations
      */
     public RepositoryParticipationService(ParticipationRepository participationRepository, GitService gitService, UserRepository userRepository,
             RepositoryAccessService repositoryAccessService, ProgrammingExerciseRepository programmingExerciseRepository, RepositoryService repositoryService,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, RateLimitService rateLimitService) {
+            ProgrammingSubmissionRepository programmingSubmissionRepository, RateLimitService rateLimitService, StudentParticipationRepository studentParticipationRepository,
+            ExerciseDateService exerciseDateService) {
         this.rateLimitService = rateLimitService;
         this.participationRepository = participationRepository;
         this.gitService = gitService;
@@ -82,6 +93,8 @@ public class RepositoryParticipationService {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.repositoryService = repositoryService;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
+        this.studentParticipationRepository = studentParticipationRepository;
+        this.exerciseDateService = exerciseDateService;
     }
 
     /**
@@ -138,9 +151,25 @@ public class RepositoryParticipationService {
         if (liveAccess) {
             return new PlagiarismViewTarget(programmingParticipation, null);
         }
+        if (isRepositoryOfOtherStudent(participation, user) && isOwnSubmissionPeriodOpen(participation.getExercise(), user)) {
+            throw new AccessForbiddenException("The submission period of the student for this exercise is not over yet.");
+        }
         String comparedCommitHash = findComparedCommitHash(programmingParticipation, user.getLogin(), plagiarismSubmissionId)
                 .orElseThrow(() -> new AccessForbiddenException("The compared state of this repository is not available."));
         return new PlagiarismViewTarget(programmingParticipation, comparedCommitHash);
+    }
+
+    private static boolean isRepositoryOfOtherStudent(Participation participation, User user) {
+        return !(participation instanceof StudentParticipation studentParticipation) || !studentParticipation.isOwnedBy(user);
+    }
+
+    /**
+     * Whether the student may still submit to the exercise. The access check only looks at the due date of the compared participation, but a student with an
+     * individual due date must not see the code of another student before the own submission period is over.
+     */
+    private boolean isOwnSubmissionPeriodOpen(Exercise exercise, User student) {
+        return studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId()).stream()
+                .anyMatch(ownParticipation -> !ownParticipation.isTestRun() && !exerciseDateService.isAfterDueDate(ownParticipation, exercise));
     }
 
     /**

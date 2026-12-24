@@ -603,6 +603,18 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(foldComponent('plagiarism').invalid()).toBe(false);
         });
 
+        it('sums up the plagiarism control as off once the exercise is switched to team mode', async () => {
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            fixture.componentRef.setInput('plagiarismEnabled', true);
+            await render();
+            expect(foldComponent('plagiarism').summary()).toBe('artemisApp.exercise.form.folds.on');
+
+            fixture.componentRef.setInput('teamMode', true);
+            await render();
+
+            expect(foldComponent('plagiarism').summary()).toBe('artemisApp.exercise.form.folds.off');
+        });
+
         it('has no plagiarism control in exams', async () => {
             fixture.componentRef.setInput('programmingExerciseCreationConfig', Object.assign({}, programmingExerciseCreationConfigMock, { isExamMode: true }));
             await render();
