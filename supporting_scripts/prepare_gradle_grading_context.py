@@ -10,12 +10,15 @@ from exercise_images.images import TEMPLATES_DIR
 from exercise_images.phases import load_phases
 
 
+REPOSILITE = "https://reposilite.aet.cit.tum.de/releases"
+
+
 def prepare_context(context: Path) -> None:
     variant = Variant("java", "plain_gradle")
     context.mkdir()
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp) / "project"
-        assemble(TEMPLATES_DIR, variant, project)
+        assemble(TEMPLATES_DIR, variant, project, mirror_url=REPOSILITE)
         for name in ("build.gradle", "settings.gradle", "gradlew"):
             shutil.copy2(project / name, context / name)
         shutil.copytree(project / "gradle", context / "gradle")
