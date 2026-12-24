@@ -12,7 +12,15 @@
     }
     @if (attachmentVideoUnit()?.id; as unitId) {
         @if (lectureId(); as interactiveSlidesLectureId) {
-            <jhi-interactive-slides-upload [lectureId]="interactiveSlidesLectureId" [unitId]="unitId" />
+            <div #slidesPanel>
+                @defer (on viewport(slidesPanel)) {
+                    <jhi-interactive-slides-upload [lectureId]="interactiveSlidesLectureId" [unitId]="unitId" />
+                } @placeholder {
+                    <h3 class="mt-6">{{ 'artemisApp.interactiveSlides.manage.title' | artemisTranslate }}</h3>
+                } @error {
+                    <tumaet-ui-message data-testid="interactive-slides-manager-load-error" severity="error" [text]="'artemisApp.interactiveSlides.loadFailed' | artemisTranslate" />
+                }
+            </div>
         }
         @for (id of [unitId]; track id) {
             <jhi-tum-live-upload

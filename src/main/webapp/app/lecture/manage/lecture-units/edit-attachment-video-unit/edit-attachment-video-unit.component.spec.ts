@@ -8,7 +8,7 @@ import { InteractiveSlides } from 'app/openapi/model/interactive-slides';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import dayjs from 'dayjs/esm';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
@@ -41,7 +41,7 @@ describe('EditAttachmentVideoUnitComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
-            imports: [],
+            deferBlockBehavior: DeferBlockBehavior.Manual,
             providers: [
                 MockProvider(AttachmentVideoUnitService),
                 MockProvider(AlertService),
@@ -116,16 +116,30 @@ describe('EditAttachmentVideoUnitComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('lets the editor manage the interactive slides of the unit it edits', () => {
+    it('waits for the slide manager to enter the viewport before requesting the slides of the edited unit', async () => {
         const interactiveSlidesApi = TestBed.inject(InteractiveSlidesApi);
         const load = vi.spyOn(interactiveSlidesApi, 'getInteractiveSlides').mockReturnValue(of(null as unknown as InteractiveSlides));
 
+        fixture.detectChanges();
+
+        expect(load).not.toHaveBeenCalled();
+        const [slideManager] = await fixture.getDeferBlocks();
+        await slideManager.render(DeferBlockState.Complete);
         fixture.detectChanges();
 
         const manager: InteractiveSlidesUploadComponent = fixture.debugElement.query(By.directive(InteractiveSlidesUploadComponent)).componentInstance;
         expect(manager.lectureId()).toBe(1);
         expect(manager.unitId()).toBe(1);
         expect(load).toHaveBeenCalledWith(1, 1);
+    });
+
+    it('shows an error when the slide manager cannot be loaded', async () => {
+        fixture.detectChanges();
+        const [slideManager] = await fixture.getDeferBlocks();
+        await slideManager.render(DeferBlockState.Error);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="interactive-slides-manager-load-error"]')).not.toBeNull();
     });
 
     it('updates a video-only unit without sending attachment metadata', () => {
