@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Fail when the documentation points at something that no longer exists.
 
-Documentation drifts when the code moves and nobody notices. Five kinds of drift are cheap to detect
+Documentation drifts when the code moves and nobody notices. Six kinds of drift are cheap to detect
 without false alarms, so this check detects exactly those:
 
   * Sidebar registration. Every page below documentation/docs/<area>/ has to appear in the sidebar of
     its area (documentation/sidebar-<area>.ts). Docusaurus renders an unregistered page, but nobody
     can navigate to it, so it silently stops being maintained.
+  * Navigation. Use site paths or links to the source file for other pages. After hydration, an
+    extensionless relative link can resolve differently depending on a trailing slash in the URL.
   * Repository paths. An inline code span in the prose that names a repository path, for example
     `src/main/resources/config/application-localci.yml`, has to exist. A moved or deleted file is
     the commonest way a setup guide goes stale. Paths that the version control ignores (build
@@ -640,12 +642,25 @@ def unknown_labels(page: Path, text: str, index: SourceIndex) -> list[str]:
 # ---------------------------------------------------------------------------------------------
 
 
+RELATIVE_PAGE_LINK = re.compile(r"\]\(\s*((?:\.\.?/)*[\w-]+(?:/[\w-]+)*/?)(?=[?#\s)])")
+
+
+def relative_page_links(page: Path, text: str) -> list[str]:
+    """Docusaurus resolves .md and .mdx files at build time. Other relative page paths depend on the starting URL."""
+    return [
+        f"{rel(page)}:{number}: use an absolute site path or a .mdx/.md file for `{link}`"
+        for number, line in prose_lines(text)
+        for link in RELATIVE_PAGE_LINK.findall(INLINE_CODE.sub("code", line))
+    ]
+
+
 def check() -> list[str]:
     problems = unregistered_pages()
     index = source_index()
     for area in AREAS:
         for page in doc_pages(area):
             text = page.read_text(encoding="utf-8")
+            problems.extend(relative_page_links(page, text))
             problems.extend(missing_paths(page, text))
             problems.extend(unknown_classes(page, text, index))
             if area in CONFIG_AREAS:
@@ -664,6 +679,9 @@ def self_test() -> None:
     """Proves that the matchers still match, because a scan that stopped matching reports a clean tree."""
     page = Path("documentation/docs/admin/x.mdx")
     text = "See `src/main/java/DoesNotExistAnywhere.java` and `build.gradle`.\n```\n`src/also/missing.txt`\n```\n`src/main/<module>/x` `src/*/y`\n"
+    links = "[A](./a#details) [B](../b/c) [C](d) [D](/admin/d) [E](#here) [F](./guide.mdx) ![G](./a.png)"
+    assert len(relative_page_links(REPO_ROOT / page, links)) == 3
+    assert not relative_page_links(REPO_ROOT / page, "`[A](./example)`\n```md\n[B](./example)\n```")
     found = missing_paths(REPO_ROOT / page, text)
     assert len(found) == 1 and "DoesNotExistAnywhere" in found[0], found
     assert not missing_paths(REPO_ROOT / page, "`README.md` `documentation/docs/admin/telemetry.mdx`"), "existing paths must pass"
