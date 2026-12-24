@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 
@@ -33,7 +34,7 @@ class QuizResultServiceTest {
         when(exercises.findByIdWithQuestionsElseThrow(42L)).thenReturn(quiz);
         var ids = List.of(1L, 2L, 3L, 4L);
         when(submissions.findEvaluationCandidates(42L)).thenReturn(ids);
-        var failure = new IllegalArgumentException("Invalid answer");
+        var failure = new QuizEvaluationException(1L, new IllegalArgumentException("Invalid answer"));
         when(submissions.evaluateBatch(quiz, ids)).thenThrow(failure);
         when(submissions.evaluateBatch(quiz, List.of(1L, 2L))).thenThrow(failure);
         when(submissions.evaluateBatch(quiz, List.of(1L))).thenThrow(failure);

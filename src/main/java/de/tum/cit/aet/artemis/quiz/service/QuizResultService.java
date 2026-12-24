@@ -9,13 +9,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionException;
 
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository;
 
@@ -64,12 +62,8 @@ public class QuizResultService {
         try {
             return quizSubmissionRepository.evaluateBatch(quiz, submissionIds);
         }
-        catch (DataAccessResourceFailureException | TransientDataAccessException | TransactionException unavailable) {
-            // Retrying every submission separately would amplify a database outage or lock timeout.
-            throw unavailable;
-        }
-        catch (RuntimeException failure) {
-            // A failed transaction leaves no partial scores. Retry smaller groups until the bad submission is isolated.
+        catch (QuizEvaluationException failure) {
+            // Only split a rolled-back batch for a scoring failure. Database and transaction failures must propagate.
             if (submissionIds.size() == 1) {
                 log.error("Failed to evaluate submission {} of quiz {}", submissionIds.getFirst(), quiz.getId(), failure);
                 return 0;

@@ -1,6 +1,10 @@
 package de.tum.cit.aet.artemis.exam.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.spy;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -34,6 +38,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
@@ -336,6 +341,22 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
         }
         checkEvaluationResults(quizExercise);
         assertThat(quizSubmissionRepository.findEvaluationCandidates(quizExercise.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void scoringFailureRollsBackTheEntireBatchBeforeRetry() throws Exception {
+        prepareQuizSubmissions();
+        var ids = quizSubmissionRepository.findEvaluationCandidates(quizExercise.getId());
+        var quiz = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quizExercise.getId());
+        var failingQuiz = spy(quiz);
+        doCallRealMethod().doThrow(new IllegalArgumentException("Invalid answer")).when(failingQuiz).getScoreForSubmission(any(QuizSubmission.class));
+
+        assertThatThrownBy(() -> quizSubmissionRepository.evaluateBatch(failingQuiz, ids)).isInstanceOf(QuizEvaluationException.class)
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+        assertThat(quizSubmissionRepository.findEvaluationCandidates(quiz.getId())).containsExactlyElementsOf(ids);
+        assertThat(quizSubmissionRepository.evaluateBatch(quiz, ids)).isEqualTo(NUMBER_OF_STUDENTS);
+        checkEvaluationResults(quiz);
     }
 
     private void prepareQuizSubmissions() throws Exception {

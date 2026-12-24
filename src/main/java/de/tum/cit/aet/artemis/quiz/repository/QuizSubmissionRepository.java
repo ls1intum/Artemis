@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.StoredSubmittedAnswerIdDTO;
+import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.exception.QuizSubmissionException;
 
 /**
@@ -110,8 +111,13 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
             var result = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC).completionDate(ZonedDateTime.now());
             result.setExerciseId(quiz.getId());
             submission.addResult(result);
-            submission.calculateAndUpdateScores(quiz.getQuizQuestions());
-            result.evaluateQuizSubmission(quiz);
+            try {
+                submission.calculateAndUpdateScores(quiz.getQuizQuestions());
+                result.evaluateQuizSubmission(quiz);
+            }
+            catch (RuntimeException failure) {
+                throw new QuizEvaluationException(submission.getId(), failure);
+            }
         }
         return submissions.size();
     }
