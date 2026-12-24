@@ -1,6 +1,7 @@
 <jhi-form-section titleKey="artemisApp.exercise.form.sections.general">
     <div class="form-fields">
         <jhi-exercise-title-channel-name
+            (exerciseChange)="programmingExerciseChange.emit(programmingExercise())"
             [exercise]="programmingExercise()"
             [course]="programmingExercise().course"
             [minTitleLength]="3"
@@ -32,7 +33,7 @@
                         minlength="3"
                         [maxlength]="PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH"
                         [pattern]="programmingExerciseCreationConfig().shortNamePattern"
-                        [(ngModel)]="programmingExercise().shortName"
+                        [ngModel]="programmingExercise().shortName"
                         (ngModelChange)="onShortNameEntered($event)"
                         (blur)="onShortNameLeft()"
                         [readOnly]="!programmingExerciseCreationConfig().isImportFromExistingExercise && !!programmingExercise().id"
@@ -64,6 +65,10 @@
                 />
             </div>
         }
-        <jhi-programming-exercise-difficulty [programmingExercise]="programmingExercise()" [difficulty]="difficulty()" />
+        <jhi-programming-exercise-difficulty
+            (programmingExerciseChange)="programmingExerciseChange.emit($event)"
+            [programmingExercise]="programmingExercise()"
+            [difficulty]="difficulty()"
+        />
     </div>
 </jhi-form-section>
