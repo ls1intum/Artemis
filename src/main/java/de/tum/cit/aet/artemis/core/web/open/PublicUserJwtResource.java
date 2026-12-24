@@ -255,9 +255,10 @@ public class PublicUserJwtResource {
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) throws ServletException {
         request.logout();
         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(request, tokenProvider);
-        String sessionId = jwtWithSource == null ? null : tokenProvider.getSessionId(jwtWithSource.jwt());
-        if (sessionId != null) {
-            userSessionService.endSession(sessionId);
+        if (jwtWithSource != null) {
+            String sessionId = tokenProvider.getSessionId(jwtWithSource.jwt());
+            // A previous renewal of the same pre-upgrade cookie may already have started a session.
+            userSessionService.endSession(sessionId != null ? sessionId : JWTFilter.digestOf(jwtWithSource.jwt()));
         }
         // Logout needs to build the same cookie (secure, httpOnly and sameSite='Lax'), or browsers will ignore the header and not unset the cookie
         ResponseCookie responseCookie = jwtCookieService.buildLogoutCookie();
