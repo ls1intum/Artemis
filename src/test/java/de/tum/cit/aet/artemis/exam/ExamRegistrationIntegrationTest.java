@@ -294,6 +294,26 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceExamSetupReportsExhaustedAttemptsBeforeConductionStarts() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var open = ExamFactory.generateStudentExamForPracticeExam(exam);
+        open.setUser(student1);
+        open.addExercise(exercise);
+        studentExamRepository.save(open);
+        for (int attempt = 0; attempt <= 255; attempt++) {
+            var participation = ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, exercise, student1);
+            participation.setAttempt(attempt);
+            studentParticipationRepository.save(participation);
+        }
+
+        assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("No free participation attempt");
+        assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void supervisedStartCreatesItsOwnParticipationAfterAnEarlierHandIn() {
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession1, false, false);
         var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();

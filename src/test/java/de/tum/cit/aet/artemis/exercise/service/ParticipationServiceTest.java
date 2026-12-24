@@ -23,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
@@ -272,24 +273,24 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
     }
 
     @ParameterizedTest
-    @EnumSource(value = ExamMode.class, names = { "PRACTICE", "PRACTICE_WITH_SUPERVISED_SESSION" })
+    @CsvSource({ "PRACTICE,1,2", "PRACTICE_WITH_SUPERVISED_SESSION,1,2", "PRACTICE,255,0", "PRACTICE_WITH_SUPERVISED_SESSION,255,0" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void practiceExamReservesTheNextAttemptBeforeInsertingEvenWithGaps(ExamMode mode) {
+    void practiceExamReservesTheNextAttemptBeforeInsertingEvenWithGaps(ExamMode mode, int retained, int expected) {
         var exercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
         exercise.getExam().setExamMode(mode);
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         StudentParticipation previous = new StudentParticipation();
         previous.setParticipant(student);
         previous.setExercise(exercise);
-        previous.setAttempt(1);
+        previous.setAttempt(retained);
         previous.setInitializationState(InitializationState.FINISHED);
         studentParticipationRepository.saveAndFlush(previous);
 
         var next = participationService.startExercise(exercise, student, false);
 
-        assertThat(next.getAttempt()).isEqualTo(2);
+        assertThat(next.getAttempt()).isEqualTo(expected);
         assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId())).extracting(StudentParticipation::getAttempt)
-                .containsExactlyInAnyOrder(1, 2);
+                .containsExactlyInAnyOrder(retained, expected);
     }
 
     @ParameterizedTest

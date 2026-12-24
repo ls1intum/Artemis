@@ -52,8 +52,24 @@ class ParticipationAttemptMigrationTest(unittest.TestCase):
                     self.assertEqual(self.sql(database, rows), expected)
                     self.sql(database, "INSERT INTO participation VALUES (8, NULL, 20, 11, 'INITIALIZED', 1, FALSE);", reject=True)
                     self.sql(database, "INSERT INTO participation VALUES (9, 10, NULL, 11, 'FINISHED', 0, FALSE);", reject=True)
-                    rollback = liquibase.command(database, CHANGELOG, "rollback-count", command_args=("--count=4",))
+                    # Simulate MySQL committing the first DROP before Liquibase recorded the change.
+                    if engine.name == "mysql":
+                        self.sql(database, """
+                            DELETE FROM DATABASECHANGELOG WHERE ID LIKE '20261224165325-04%' OR ID LIKE '20261224165325-05%';
+                            CREATE UNIQUE INDEX UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS
+                                ON participation(team_id, exercise_id, initialization_state);
+                        """)
+                        liquibase.apply(database, CHANGELOG)
+                    old_indexes = """
+                        SELECT COUNT(*) FROM information_schema.statistics
+                        WHERE table_schema = DATABASE() AND table_name = 'participation' AND column_name = 'initialization_state';
+                    """ if engine.name == "mysql" else """
+                        SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'participation' AND indexdef LIKE '%initialization_state%';
+                    """
+                    self.assertEqual(self.sql(database, old_indexes), "0")
+                    rollback = liquibase.command(database, CHANGELOG, "rollback-count", command_args=("--count=5",))
                     self.assertEqual(rollback.returncode, 0, rollback.stderr)
+                    self.assertEqual(self.sql(database, old_indexes), "2")
                     self.assertEqual(self.sql(database, rows), expected)
                     liquibase.apply(database, CHANGELOG)
                     self.assertEqual(self.sql(database, rows), expected)

@@ -52,9 +52,13 @@
     <changeSet id="20261224165325-03-unique-team-participation" author="krusche">
         <addUniqueConstraint tableName="participation" columnNames="team_id, exercise_id" constraintName="uq_participation_team_exercise"/>
     </changeSet>
-    <changeSet id="20261224165325-04-drop-state-indexes" author="krusche" dbms="postgresql,mysql">
+
+    <!-- MySQL commits DDL before Liquibase records completion. A retry may find either index already gone. -->
+    <changeSet id="20261224165325-04-drop-student-state-index" author="krusche" dbms="postgresql,mysql">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v"/>
+        </preConditions>
         <dropIndex tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v"/>
-        <dropIndex tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS"/>
         <rollback>
             <createIndex tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v" unique="true">
                 <column name="student_id"/>
@@ -62,6 +66,14 @@
                 <column name="initialization_state"/>
                 <column name="attempt"/>
             </createIndex>
+        </rollback>
+    </changeSet>
+    <changeSet id="20261224165325-05-drop-team-state-index" author="krusche" dbms="postgresql,mysql">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS"/>
+        </preConditions>
+        <dropIndex tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS"/>
+        <rollback>
             <createIndex tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS" unique="true">
                 <column name="team_id"/>
                 <column name="exercise_id"/>

@@ -93,6 +93,9 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Service
 public class ParticipationService {
 
+    // The MySQL attempt column is an unsigned TINYINT.
+    private static final int MAX_ATTEMPT = 255;
+
     private static final Logger log = LoggerFactory.getLogger(ParticipationService.class);
 
     @Value("${artemis.version-control.default-branch:main}")
@@ -209,9 +212,10 @@ public class ParticipationService {
         // Instead, all previous participations are marked as finished and a new one is created
         if (exercise.isPracticeExamExercise()) {
             List<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), participant.getId());
+            // Keep increasing the number until the column limit, then reuse a gap left by a deleted attempt.
+            int highest = participations.stream().mapToInt(Participation::getAttempt).max().orElse(-1);
+            int nextAttempt = highest < MAX_ATTEMPT ? highest + 1 : firstFreeAttempt(participations.stream().map(Participation::getAttempt).collect(Collectors.toSet()));
             participations.forEach(studentParticipation -> studentParticipation.setInitializationState(InitializationState.FINISHED));
-            // Deleted attempts can leave gaps. Allocate the final number before the first insert.
-            int nextAttempt = participations.stream().mapToInt(Participation::getAttempt).max().orElse(-1) + 1;
             participation = createNewParticipation(exercise, participant, testRun, nextAttempt);
             participations.add(participation);
             // NOTE: saveAll rather than a bulk modifying UPDATE plus a save: the new participation has to be persisted in
@@ -940,11 +944,16 @@ public class ParticipationService {
             return 0;
         }
         Set<Integer> attemptsInUse = studentParticipationRepository.findAttemptsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), user.getId(), !testRun);
-        int attempt = 0;
-        while (attemptsInUse.contains(attempt)) {
-            attempt++;
+        return firstFreeAttempt(attemptsInUse);
+    }
+
+    private static int firstFreeAttempt(Set<Integer> attemptsInUse) {
+        for (int attempt = 0; attempt <= MAX_ATTEMPT; attempt++) {
+            if (!attemptsInUse.contains(attempt)) {
+                return attempt;
+            }
         }
-        return attempt;
+        throw new IllegalStateException("No free participation attempt remains for this exercise");
     }
 
     /**
