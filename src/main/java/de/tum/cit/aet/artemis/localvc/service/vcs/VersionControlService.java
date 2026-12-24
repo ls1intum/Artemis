@@ -80,7 +80,7 @@ public interface VersionControlService {
      * @param projectKey            the exercise project
      * @param participantIdentifier the student login or team short name
      * @param attempt               the candidate attempt number
-     * @return whether the destination is already occupied
+     * @return whether the destination is occupied by more than an empty repository skeleton
      */
     boolean repositoryExistsForAttempt(String projectKey, String participantIdentifier, int attempt);
 

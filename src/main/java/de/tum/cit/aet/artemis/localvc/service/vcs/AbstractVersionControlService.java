@@ -64,13 +64,16 @@ public abstract class AbstractVersionControlService implements VersionControlSer
 
     @Override
     public boolean repositoryExistsForAttempt(String projectKey, String participantIdentifier, int attempt) {
-        return repositoryExists(getCloneRepositoryUri(projectKey, targetRepositorySlug(projectKey, participantIdentifier, attempt)));
+        LocalVCRepositoryUri target = getCloneRepositoryUri(projectKey, targetRepositorySlug(projectKey, participantIdentifier, attempt));
+        // Only the copy repairs a broken repository. An empty skeleton need not reserve an attempt, but even a damaged repository can still hold student work.
+        return repositoryExists(target) && !bareGitRepositoryService.isEmptyRepositorySkeleton(target);
     }
 
     private static String targetRepositorySlug(String targetProjectKey, String targetRepositoryName, Integer attempt) {
         targetRepositoryName = targetRepositoryName.toLowerCase(Locale.ROOT);
         String targetProjectKeyLowerCase = targetProjectKey.toLowerCase(Locale.ROOT);
-        if (attempt != null && attempt > 0 && !targetRepositoryName.contains("practice-")) {
+        // Course practice passes zero. An exam login can itself start with "practice-".
+        if (attempt != null && attempt > 0) {
             targetProjectKeyLowerCase = targetProjectKeyLowerCase + attempt;
         }
         return targetProjectKeyLowerCase + "-" + targetRepositoryName;
