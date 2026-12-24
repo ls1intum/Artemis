@@ -6,19 +6,16 @@ import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/ex
 import { ExamSubmissionComponent } from 'app/exam/overview/exercises/exam-submission.component';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
-import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { MAX_SUBMISSION_TEXT_LENGTH } from 'app/foundation/constants/input.constants';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
-import { SafeHtml } from '@angular/platform-browser';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ExamExerciseHeaderComponent } from 'app/exam/overview/exercises/exam-exercise-header/exam-exercise-header.component';
 import { ExerciseSaveButtonComponent } from '../exercise-save-button/exercise-save-button.component';
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { ExamExerciseUpdateHighlighterComponent } from '../exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
+import { ExamProblemStatementComponent } from '../exam-problem-statement/exam-problem-statement.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { onTextEditorTab } from 'app/foundation/util/text.utils';
@@ -29,14 +26,13 @@ import { onTextEditorTab } from 'app/foundation/util/text.utils';
     providers: [{ provide: ExamSubmissionComponent, useExisting: TextExamSubmissionComponent }],
     styleUrls: ['./text-exam-submission.component.css'],
     imports: [
-        ExerciseStatementStylesDirective,
         TranslateDirective,
         ExamExerciseHeaderComponent,
         ExerciseSaveButtonComponent,
         ResizeableContainerComponent,
         FormsModule,
         FaIconComponent,
-        ExamExerciseUpdateHighlighterComponent,
+        ExamProblemStatementComponent,
         ArtemisTranslatePipe,
         TumAetUiTagComponent,
     ],
@@ -44,7 +40,6 @@ import { onTextEditorTab } from 'app/foundation/util/text.utils';
 export class TextExamSubmissionComponent extends ExamSubmissionComponent implements OnInit {
     private textService = inject(TextEditorService);
     private stringCountService = inject(StringCountService);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private examParticipationService = inject(ExamParticipationService);
 
     exerciseType = ExerciseType.TEXT;
@@ -59,7 +54,6 @@ export class TextExamSubmissionComponent extends ExamSubmissionComponent impleme
 
     // answer represents the view state
     readonly answer = signal('');
-    readonly problemStatementHtml = signal<SafeHtml | undefined>(undefined);
 
     // Icons
     protected readonly faListAlt = faListAlt;
@@ -69,7 +63,6 @@ export class TextExamSubmissionComponent extends ExamSubmissionComponent impleme
 
     ngOnInit(): void {
         // show submission answers in UI
-        this.problemStatementHtml.set(this.artemisMarkdown.safeHtmlForMarkdown(this.exercise()?.problemStatement));
         this.updateViewFromSubmission();
     }
 
@@ -79,10 +72,6 @@ export class TextExamSubmissionComponent extends ExamSubmissionComponent impleme
 
     getExercise(): Exercise {
         return this.exercise();
-    }
-
-    updateProblemStatement(newProblemStatementHtml: SafeHtml): void {
-        this.problemStatementHtml.set(newProblemStatementHtml);
     }
 
     getSubmission(): Submission {

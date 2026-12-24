@@ -1,11 +1,10 @@
 import dayjs from 'dayjs/esm';
 import { ChangeDetectorRef } from '@angular/core';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 import { Course } from 'app/course/shared/entities/course.model';
-import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
+import { MockDirective, MockProvider } from 'ng-mocks';
 import { MockTranslateService, TranslatePipeMock } from 'test/helpers/mocks/service/mock-translate.service';
 import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload-submission.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
@@ -18,13 +17,12 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { FileUploadSubmissionService } from 'app/fileupload/overview/file-upload-submission.service';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
-import { ExamExerciseUpdateHighlighterComponent } from 'app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addPublicFilePrefix } from 'app/app.constants';
 
@@ -52,13 +50,7 @@ describe('FileUploadExamSubmissionComponent', () => {
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            imports: [
-                FileUploadExamSubmissionComponent,
-                MockDirective(MarkdownDirective),
-                TranslatePipeMock,
-                MockComponent(ExamExerciseUpdateHighlighterComponent),
-                MockDirective(TranslateDirective),
-            ],
+            imports: [FileUploadExamSubmissionComponent, TranslatePipeMock, MockDirective(TranslateDirective)],
             providers: [
                 MockProvider(ChangeDetectorRef),
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -258,15 +250,14 @@ describe('FileUploadExamSubmissionComponent', () => {
         });
     });
 
-    describe('updateProblemStatement', () => {
-        beforeEach(() => {
-            resetComponent();
-        });
-        it('should update problem statement', () => {
-            const newProblemStatement = 'new problem statement';
-            comp.updateProblemStatement(TestBed.inject(ArtemisMarkdownService).safeHtmlForMarkdown(newProblemStatement));
-            expect((comp.problemStatementHtml() as any).changingThisBreaksApplicationSecurity).toEqual(htmlForMarkdown(newProblemStatement));
-        });
+    it('displays the live exam statement for the exercise', () => {
+        resetComponent();
+        mockExercise.id = 42;
+        const render = vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'render').mockReturnValue(of('<strong>Exam snapshot</strong>'));
+        fixture.detectChanges();
+
+        expect(render).toHaveBeenCalledWith(mockExercise.problemStatement, undefined, { kind: 'exam', exerciseId: 42 });
+        expect(fixture.nativeElement.querySelector('[jhiExerciseStatement] strong')?.textContent).toBe('Exam snapshot');
     });
 
     describe('updateSubmissionFromView', () => {

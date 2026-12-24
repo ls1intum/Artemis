@@ -10,16 +10,13 @@ import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/ex
 import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
-import { SafeHtml } from '@angular/platform-browser';
-import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseJson } from 'app/foundation/util/json.util';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ExamExerciseHeaderComponent } from 'app/exam/overview/exercises/exam-exercise-header/exam-exercise-header.component';
 import { ExerciseSaveButtonComponent } from '../exercise-save-button/exercise-save-button.component';
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { ExamExerciseUpdateHighlighterComponent } from '../exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
+import { ExamProblemStatementComponent } from '../exam-problem-statement/exam-problem-statement.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
@@ -30,19 +27,17 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     // change deactivation must be triggered manually
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
-        ExerciseStatementStylesDirective,
         TranslateDirective,
         ExamExerciseHeaderComponent,
         ExerciseSaveButtonComponent,
         ResizeableContainerComponent,
         ModelingEditorComponent,
         FaIconComponent,
-        ExamExerciseUpdateHighlighterComponent,
+        ExamProblemStatementComponent,
         ArtemisTranslatePipe,
     ],
 })
 export class ModelingExamSubmissionComponent extends ExamSubmissionComponent implements OnInit {
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private examParticipationService = inject(ExamParticipationService);
 
     exerciseType = ExerciseType.MODELING;
@@ -51,7 +46,6 @@ export class ModelingExamSubmissionComponent extends ExamSubmissionComponent imp
 
     // IMPORTANT: this reference must be contained in this.studentParticipation.submissions[0] otherwise the parent component will not be able to react to changes
     studentSubmission = input.required<ModelingSubmission>();
-    readonly problemStatementHtml = signal<SafeHtml | undefined>(undefined);
 
     exercise = input.required<ModelingExercise>();
     readonly umlModel = signal<UMLModel>(undefined!); // input model for Apollon
@@ -85,16 +79,7 @@ export class ModelingExamSubmissionComponent extends ExamSubmissionComponent imp
 
     ngOnInit(): void {
         // show submission answers in UI
-        this.problemStatementHtml.set(this.artemisMarkdown.safeHtmlForMarkdown(this.exercise()?.problemStatement));
         this.updateViewFromSubmission();
-    }
-
-    /**
-     * Updates the problem statement html of the currently loaded modeling exercise which is part of the user's student exam.
-     * @param newProblemStatementHtml is the updated problem statement html that should be displayed to the user.
-     */
-    updateProblemStatement(newProblemStatementHtml: SafeHtml): void {
-        this.problemStatementHtml.set(newProblemStatementHtml);
     }
 
     getSubmission(): Submission {
