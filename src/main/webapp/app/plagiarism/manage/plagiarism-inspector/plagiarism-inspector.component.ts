@@ -341,7 +341,8 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
 
         this.plagiarismResult.set(result?.plagiarismResult);
         this.plagiarismResultStats.set(result?.plagiarismResultStats);
-        this.visibleComparisons.set(result?.plagiarismResult?.comparisons);
+        // a chart filter belongs to the previous result
+        this.resetFilter();
     }
 
     sortComparisonsForResult(result: PlagiarismResult) {

@@ -252,6 +252,19 @@ describe('Plagiarism Inspector Component', () => {
         expect(comp.showRunDetails()).toBe(true);
     });
 
+    it('should drop the chart filter of the previous result when a new result arrives', () => {
+        comp.handlePlagiarismResult(textPlagiarismResultDTO);
+        comp.chartFilterApplied.set(true);
+        comp.sidebarOffset.set(1);
+        comp.visibleComparisons.set([]);
+
+        comp.handlePlagiarismResult(textPlagiarismResultDTO);
+
+        expect(comp.visibleComparisons()).toEqual(comparisons);
+        expect(comp.chartFilterApplied()).toBe(false);
+        expect(comp.sidebarOffset()).toBe(0);
+    });
+
     it('should render a translated download menu and a secondary reset filter button', () => {
         fixture.detectChanges();
         comp.plagiarismResult.set(textPlagiarismResult);
