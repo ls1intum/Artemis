@@ -359,18 +359,18 @@ public class CourseRequestService {
     private void linkCreatedCourses(CourseRequest courseRequest, Course createdCourse, @Nullable Course additionalTestCourse) {
         Long previousCourseId = courseRequest.getPreviousCourseId();
         if (previousCourseId != null) {
-            Optional<Course> previousCourse = courseRepository.findById(previousCourseId);
-            if (previousCourse.isPresent()) {
-                try {
+            try {
+                Optional<Course> previousCourse = courseRepository.findById(previousCourseId);
+                if (previousCourse.isPresent()) {
                     courseLinkService.joinSeriesOf(createdCourse, previousCourse.get());
                 }
-                catch (RuntimeException e) {
-                    // The courses are stored already, so the request is accepted without the link instead of staying pending and blocking the next attempt
-                    log.warn("The course {} created for request {} cannot continue course {}: {}", createdCourse.getId(), courseRequest.getId(), previousCourseId, e.getMessage());
+                else {
+                    log.warn("The previous course {} of request {} no longer exists", previousCourseId, courseRequest.getId());
                 }
             }
-            else {
-                log.warn("The previous course {} of request {} no longer exists", previousCourseId, courseRequest.getId());
+            catch (RuntimeException e) {
+                // Both lookup and linking happen after course creation. A failure must still allow the request to be accepted.
+                log.warn("The course {} created for request {} cannot continue course {}: {}", createdCourse.getId(), courseRequest.getId(), previousCourseId, e.getMessage());
             }
         }
         if (additionalTestCourse != null) {

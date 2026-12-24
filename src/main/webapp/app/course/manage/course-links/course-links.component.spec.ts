@@ -335,6 +335,33 @@ describe('CourseLinksComponent', () => {
         expect(alertService.success).not.toHaveBeenCalled();
     });
 
+    it('should refresh a returning course when an earlier save finishes while the options are still loading', () => {
+        const save = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.setPreviousCourse.mockReturnValue(save);
+        createComponent();
+        component['selected'].set(8);
+        component['save']();
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+
+        const options = new Subject<{ resultsOnPage: typeof courses; numberOfPages: number }>();
+        courseSearchService.search.mockReturnValueOnce(options);
+        fixture.componentRef.setInput('courseId', 5);
+        fixture.detectChanges();
+        expect(component['loaded']()).toBe(false);
+
+        // The link read has completed with the old value. The options response is still pending.
+        linksService.getLinks.mockReturnValue(of({ seriesId: 2, previousCourseId: 8 }));
+        save.next({ seriesId: 2, previousCourseId: 8 });
+        options.next({ resultsOnPage: courses, numberOfPages: 1 });
+        options.complete();
+
+        expect(component['loaded']()).toBe(true);
+        expect(component['links']().previousCourseId).toBe(8);
+        expect(component['selected']()).toBe(8);
+        expect(alertService.success).not.toHaveBeenCalled();
+    });
+
     it('should read the links again when the answer of a save arrives after the course was loaded again', () => {
         const firstSave = new Subject<{ seriesId: number; previousCourseId: number }>();
         linksService.setPreviousCourse.mockReturnValue(firstSave);

@@ -195,8 +195,13 @@ export class CourseLinksComponent {
      * @param courseId the course the save was for
      */
     private refreshLinksOfShownCourse(courseId: number): void {
-        if (this.courseId() !== courseId || !this.loaded()) {
-            // Another course is shown, or the load of this one is still running and reads the links after the save anyway
+        if (this.destroyRef.destroyed || this.courseId() !== courseId) {
+            return;
+        }
+        if (!this.loaded()) {
+            // The links may already have arrived before the save while forkJoin still waits for the options.
+            // Cancel that read so it cannot publish the old links after the save.
+            this.load(courseId);
             return;
         }
         const generation = this.loadGeneration;
