@@ -210,9 +210,8 @@ Use a value from `ToolTokenType` when signing in, for example `POST /api/core/pu
 A successful response includes `access_token`. Without `tool`, only `returnToken=true` requests a token in the
 body. The web client uses the cookie. Tool tokens authenticate only under `/api/` and at `/websocket/websocket`.
 
-By default, `POST /api/account/tool-token` issues an independent bearer token without a `sid`.
-With `as-cookie=true`, the tool cookie replaces the login cookie and inherits its session when present.
-Logging out with this cookie also ends the original login.
+Both the bearer token and the optional replacement cookie returned by `POST /api/account/tool-token` inherit
+the source session when present. Logging out with a tool token also ends the original login.
 
 **Pre-upgrade cookies.** A login token issued before Artemis stored sessions has no `sid` and remains valid
 until it expires, even after logout. If the replacement tool cookie also lacks a `sid`, logging out with it
@@ -231,8 +230,8 @@ The first renewal of a pre-upgrade cookie creates a stored session. If the user 
 of an eligible cookie can still be renewed until it expires. All renewals share the same session, so ending
 it prevents further renewals.
 
-A password reset does not end existing sessions. Check the original session start before issuing
-a new credential that could outlive the password reset.
+A password reset, login change, deactivation or deletion ends all stored sessions. When users change their
+own password, the session they use for the change stays active.
 
 Call `sessionFreshnessService.requireCurrentSession()` before creating or returning a credential or exchanging
 a session for another token. See `SshPublicKeysResource.addSshPublicKey`.

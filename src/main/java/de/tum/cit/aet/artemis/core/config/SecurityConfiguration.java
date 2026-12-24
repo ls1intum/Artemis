@@ -503,9 +503,9 @@ public class SecurityConfiguration {
                     // the IP-gated prometheus rule are matched earlier, so this rule covers the rest. Actuator
                     // endpoints are not served by an annotated handler, so this is the only place that can ask for
                     // administrator elevation on their behalf. It asks the same service every other administrator
-                    // decision asks, which weighs the persisted account as well as the session: a token cannot be
-                    // revoked, so an account that was deactivated, deleted or demoted has to be rejected here rather
-                    // than trusted until the token expires.
+                    // decision asks, which weighs the persisted account as well as the session: a demotion
+                    // does not end a session, and a token from before sessions were stored cannot be ended, so such an
+                    // account has to be rejected here rather than trusted until the token expires.
                     .requestMatchers("/management/**").access((authentication, _) ->
                         new AuthorizationDecision(elevatedAccessService.getObject().isAdminElevationActive(authentication.get())))
                     .requestMatchers("/api/calendar/courses/*/calendar-events-ics").permitAll()

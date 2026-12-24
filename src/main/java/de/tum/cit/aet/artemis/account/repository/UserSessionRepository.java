@@ -73,6 +73,48 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
     void endById(@Param("id") String id, @Param("now") Instant now);
 
     /**
+     * Ends all sessions of a user.
+     *
+     * @param userId the user
+     * @param now    the moment they end
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE UserSession session
+            SET session.endedAt = :now
+            WHERE session.userId = :userId
+                AND session.endedAt IS NULL
+            """)
+    void endAllByUserId(@Param("userId") long userId, @Param("now") Instant now);
+
+    /**
+     * Ends all sessions of a user except one.
+     *
+     * @param userId        the user
+     * @param keptSessionId the session that stays active
+     * @param now           the moment the others end
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE UserSession session
+            SET session.endedAt = :now
+            WHERE session.userId = :userId
+                AND session.id <> :keptSessionId
+                AND session.endedAt IS NULL
+            """)
+    void endOthersByUserId(@Param("userId") long userId, @Param("keptSessionId") String keptSessionId, @Param("now") Instant now);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            DELETE FROM UserSession session
+            WHERE session.userId = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
+
+    /**
      * Deletes the sessions whose tokens have all expired.
      *
      * @param now the current time

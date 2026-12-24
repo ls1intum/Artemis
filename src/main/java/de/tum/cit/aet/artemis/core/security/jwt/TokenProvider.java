@@ -79,8 +79,10 @@ public class TokenProvider {
     /** Whether the session was established with "remember me", which is what makes it eligible for extension at all. */
     public static final String REMEMBER_ME = "remember-me";
 
-    /** The {@code UserSession} this token belongs to. Tokens issued before sessions were stored and independent tool tokens do not have it. */
-    private static final String SESSION_ID = "sid";
+    /**
+     * The {@code UserSession} this token belongs to. Tokens issued before sessions were stored do not have it. Also the key of the id in the details of a request authentication.
+     */
+    public static final String SESSION_ID = "sid";
 
     private SecretKey key;
 
@@ -326,6 +328,10 @@ public class TokenProvider {
         if (issuedAt != null) {
             details.put(SESSION_STARTED_AT, issuedAt.toInstant());
         }
+        String sessionId = getSessionId(claims);
+        if (sessionId != null) {
+            details.put(SESSION_ID, sessionId);
+        }
         authentication.setDetails(Map.copyOf(details));
         return authentication;
     }
@@ -419,7 +425,7 @@ public class TokenProvider {
 
     /**
      * @param authToken the token to read
-     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored and for an independent tool token
+     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored
      */
     @Nullable
     public String getSessionId(String authToken) {
@@ -428,7 +434,7 @@ public class TokenProvider {
 
     /**
      * @param claims claims of an already parsed token
-     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored and for an independent tool token
+     * @return the stored session the token belongs to, or {@code null} for a token issued before sessions were stored
      */
     @Nullable
     String getSessionId(Claims claims) {

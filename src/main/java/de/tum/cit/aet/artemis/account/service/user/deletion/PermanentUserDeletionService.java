@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.account.dto.UserDeletionResultDTO;
 import de.tum.cit.aet.artemis.account.dto.UserDeletionResultStatus;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.FileService;
@@ -53,11 +54,14 @@ public class PermanentUserDeletionService {
 
     private final CustomAuditEventRepository auditEventRepository;
 
+    private final UserSessionService userSessionService;
+
     private final String internalAdminUsername;
 
     public PermanentUserDeletionService(UserRepository userRepository, UserDeletionPlanService userDeletionPlanService, UserReferenceCleanupService userReferenceCleanupService,
             UserOwnedContentDeletionService userOwnedContentDeletionService, AccountCredentialRevocationService accountCredentialRevocationService, FileService fileService,
-            CustomAuditEventRepository auditEventRepository, @Nullable @Value("${artemis.user-management.internal-admin.username:#{null}}") String internalAdminUsername) {
+            CustomAuditEventRepository auditEventRepository, UserSessionService userSessionService,
+            @Nullable @Value("${artemis.user-management.internal-admin.username:#{null}}") String internalAdminUsername) {
         this.userRepository = userRepository;
         this.userDeletionPlanService = userDeletionPlanService;
         this.userReferenceCleanupService = userReferenceCleanupService;
@@ -65,6 +69,7 @@ public class PermanentUserDeletionService {
         this.accountCredentialRevocationService = accountCredentialRevocationService;
         this.fileService = fileService;
         this.auditEventRepository = auditEventRepository;
+        this.userSessionService = userSessionService;
         this.internalAdminUsername = internalAdminUsername;
     }
 
@@ -202,11 +207,12 @@ public class PermanentUserDeletionService {
     /**
      * Takes the account out of use before anything is removed. A deactivated account is refused by every authentication
      * provider - password, SAML2, OIDC, passkey - and by git over HTTPS and SSH, and dropping its course
-     * memberships removes what it could still reach. A session that is already signed in keeps its token until it
-     * expires, since the deletion does not end its session, but it can no longer be renewed.
+     * memberships removes what it could still reach. Its sessions are removed, so a client that is
+     * still signed in is refused. Only a token issued before sessions were stored stays valid until it expires.
      */
     private void closeAccount(long userId) {
         userRepository.deactivateForDeletion(userId);
+        userSessionService.deleteSessions(userId);
         userReferenceCleanupService.resolve(UserDeletionReferencePolicy.COURSE_ROLE, userId);
     }
 
