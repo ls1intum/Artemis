@@ -310,7 +310,11 @@ public class SandboxTestRepositoryService {
         return lease;
     }
 
-    private void replaySkippedTestCaseDiscovery(ProgrammingExercise exercise) {
+    /**
+     * Replays the discovery of test cases that build results skipped while a lease of the exercise was held; it checks again that each result belongs to the
+     * current heads. A failure is logged, since the change itself is not affected.
+     */
+    void replaySkippedTestCaseDiscovery(ProgrammingExercise exercise) {
         try {
             feedbackCreationService.replaySkippedTestCaseDiscovery(exercise.getId());
         }

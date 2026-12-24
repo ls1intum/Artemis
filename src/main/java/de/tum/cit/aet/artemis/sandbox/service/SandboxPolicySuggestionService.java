@@ -106,26 +106,47 @@ public class SandboxPolicySuggestionService {
     /**
      * Starts a suggestion for the head commit of the tests repository. It replaces the previous suggestion of the exercise.
      *
-     * @param exercise the programming exercise, with its template and solution participation
-     * @param courseId the course of the exercise, for which the token usage of the model is recorded
-     * @param userId   the instructor who starts the suggestion, for whom the token usage of the model is recorded
+     * @param exercise  the programming exercise, with its template and solution participation
+     * @param courseId  the course of the exercise, for which the token usage of the model is recorded
+     * @param userId    the instructor who starts the suggestion, for whom the token usage of the model is recorded
+     * @param admission checks that the suggestion may start, e.g. that no automatic application runs for the exercise, and refuses it by throwing; it runs
+     *                      while the slot of the exercise is locked, so that nothing else takes the slot or replaces its suggestion between the check and the start
      * @return the state of the suggestion right after its start
      * @throws BadRequestAlertException         if the exercise is no Java exercise or its sandbox is not active and configured
      * @throws ConflictException                if a suggestion for the exercise is already running
      * @throws ServiceUnavailableAlertException if too many suggestions are running
      */
-    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId) {
+    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId, Runnable admission) {
+        return start(exercise, courseId, userId, false, admission);
+    }
+
+    /**
+     * Starts a suggestion like {@link #start(ProgrammingExercise, long, long, Runnable)}, but, if asked to, from the builds of the commit it is made for, e.g. for the
+     * next round of an automatic application, which judges the commit it saved by the builds of that commit only, not by a later build of another one.
+     *
+     * @param exercise              the programming exercise, with its template and solution participation
+     * @param courseId              the course of the exercise, for which the token usage of the model is recorded
+     * @param userId                the instructor who starts the suggestion, for whom the token usage of the model is recorded
+     * @param buildsOfTheBaseCommit whether the suggestion reads the latest builds of the head commit of the tests repository instead of the latest builds
+     * @return the state of the suggestion right after its start
+     */
+    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId, boolean buildsOfTheBaseCommit) {
+        return start(exercise, courseId, userId, buildsOfTheBaseCommit, () -> {
+        });
+    }
+
+    private SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId, boolean buildsOfTheBaseCommit, Runnable admission) {
         SandboxPolicyService.Snapshot snapshot = policyService.getSnapshot(exercise);
         if (snapshot.status() != SandboxStatus.CONFIGURED) {
             throw new BadRequestAlertException("A policy can only be suggested while the sandbox is active and configured.", ENTITY_NAME, "sandboxSuggestionNotConfigured");
         }
         String key = String.valueOf(exercise.getId());
         Progress progress = new Progress(ZonedDateTime.now(ZoneId.systemDefault()), snapshot.policies().baseCommitHash());
-        Claim claim = claim(key, progress.at(PolicySuggestionState.COLLECTING));
+        Claim claim = claim(key, progress.at(PolicySuggestionState.COLLECTING), admission);
         progress.stored = claim.stored();
         try {
             SandboxPolicySuggestionModelService.Caller caller = new SandboxPolicySuggestionModelService.Caller(courseId, exercise.getId(), userId);
-            executor.execute(() -> run(key, exercise, snapshot, progress, caller));
+            executor.execute(() -> run(key, exercise, snapshot, buildsOfTheBaseCommit, progress, caller));
         }
         catch (TaskRejectedException _) {
             giveBack(key, claim);
@@ -219,14 +240,16 @@ public class SandboxPolicySuggestionService {
      * Takes the slot of the exercise for a new suggestion, on whichever node the request arrived. It holds the lock of the slot, so that it does not overlap
      * with another start or with a refused start that gives its slot back.
      *
+     * @param admission checks under the lock that the suggestion may start, and refuses it by throwing
      * @return the slot this suggestion took
      * @throws ConflictException if a suggestion of the exercise is running, or if another request took the slot at the same time
      */
-    private Claim claim(String key, SandboxPolicySuggestionDTO started) {
+    private Claim claim(String key, SandboxPolicySuggestionDTO started, Runnable admission) {
         DistributedMap<String, String> suggestions = suggestions();
         String claimed = write(started);
         suggestions.lock(key);
         try {
+            admission.run();
             String previous = suggestions.putIfAbsent(key, claimed);
             if (previous == null) {
                 return new Claim(claimed, null);
@@ -249,9 +272,10 @@ public class SandboxPolicySuggestionService {
      * Makes the suggestion and stores how it ended. Every failure ends in a stored state, so that the client never waits for a suggestion that is gone. Only
      * a suggestion that lost the slot of its exercise stores nothing: the client then reads the suggestion that took the slot.
      */
-    private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, SandboxPolicySuggestionModelService.Caller caller) {
+    private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, boolean buildsOfTheBaseCommit, Progress progress,
+            SandboxPolicySuggestionModelService.Caller caller) {
         try {
-            store(key, progress, collectAndSuggest(key, exercise, snapshot, progress, caller));
+            store(key, progress, collectAndSuggest(key, exercise, snapshot, buildsOfTheBaseCommit, progress, caller));
         }
         catch (SupersededException _) {
             log.info("A policy suggestion for programming exercise {} stopped, because it no longer has the slot of the exercise", exercise.getId());
@@ -261,15 +285,16 @@ public class SandboxPolicySuggestionService {
     /**
      * Reads the input of the suggestion and asks the model.
      *
+     * @param buildsOfTheBaseCommit whether the input takes the latest builds of the base commit, see {@link #start(ProgrammingExercise, long, long, boolean)}
      * @return the suggestion as it ended, also a failed one
      * @throws SupersededException if the suggestion has lost the slot of its exercise
      */
-    private SandboxPolicySuggestionDTO collectAndSuggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress,
-            SandboxPolicySuggestionModelService.Caller caller) throws SupersededException {
+    private SandboxPolicySuggestionDTO collectAndSuggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, boolean buildsOfTheBaseCommit,
+            Progress progress, SandboxPolicySuggestionModelService.Caller caller) throws SupersededException {
         try {
             // A suggestion that waited in the queue until another one took its slot stops here, before it reads the repositories.
             store(key, progress, progress.at(PolicySuggestionState.COLLECTING));
-            PolicySuggestionInput input = inputService.collect(exercise, snapshot);
+            PolicySuggestionInput input = inputService.collect(exercise, snapshot, buildsOfTheBaseCommit);
             PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, snapshot.policies(), snapshot.structure());
             progress.builds = PolicySuggestionResults.builds(input.builds(), snapshot.structure());
             progress.inputTruncated = data.truncated();

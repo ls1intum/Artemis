@@ -16,6 +16,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SandboxPolicySuggestion } from '../model/sandbox-policy-suggestion';
+import { SandboxPolicySuggestionLoop } from '../model/sandbox-policy-suggestion-loop';
 import { SandboxPolicyPreview } from '../model/sandbox-policy-preview';
 import { SandboxPolicyChange } from '../model/sandbox-policy-change';
 import { SandboxSuggestionSaveResult } from '../model/sandbox-suggestion-save-result';
@@ -35,6 +36,17 @@ export class SandboxPolicySuggestionApi {
     getPolicySuggestion(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<SandboxPolicySuggestion> {
         const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion`;
         return this.http.get<SandboxPolicySuggestion>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getPolicySuggestionLoop(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<SandboxPolicySuggestionLoop> {
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion/loop`;
+        return this.http.get<SandboxPolicySuggestionLoop>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -74,6 +86,36 @@ export class SandboxPolicySuggestionApi {
     startPolicySuggestion(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<SandboxPolicySuggestion> {
         const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion`;
         return this.http.post<SandboxPolicySuggestion>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param maxRounds
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    startPolicySuggestionLoop(exerciseId: number, maxRounds?: number, options?: import('./request-options').RequestOptions): Observable<SandboxPolicySuggestionLoop> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'maxRounds', maxRounds);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion/loop${queryString ? `?${queryString}` : ''}`;
+        return this.http.post<SandboxPolicySuggestionLoop>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param startedAt
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    stopPolicySuggestionLoop(exerciseId: number, startedAt?: string, options?: import('./request-options').RequestOptions): Observable<SandboxPolicySuggestionLoop> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'startedAt', startedAt);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion/loop${queryString ? `?${queryString}` : ''}`;
+        return this.http.delete<SandboxPolicySuggestionLoop>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

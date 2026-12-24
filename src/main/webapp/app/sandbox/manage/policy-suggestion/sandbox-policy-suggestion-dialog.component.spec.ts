@@ -24,6 +24,8 @@ import {
     SAVE_REQUEST_TIMEOUT,
     SandboxPolicySuggestionDialogComponent,
 } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
+import { LOOP_POLL_INTERVAL, SandboxPolicySuggestionLoopComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
+import { SandboxPolicySuggestionLoop } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const HASH = 'a'.repeat(40);
@@ -121,6 +123,9 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         startPolicySuggestion: ReturnType<typeof vi.fn>;
         previewSuggestedPolicies: ReturnType<typeof vi.fn>;
         saveSuggestedPolicies: ReturnType<typeof vi.fn>;
+        getPolicySuggestionLoop: ReturnType<typeof vi.fn>;
+        startPolicySuggestionLoop: ReturnType<typeof vi.fn>;
+        stopPolicySuggestionLoop: ReturnType<typeof vi.fn>;
     };
 
     /** The account that is signed in. */
@@ -158,6 +163,10 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             // The change of a suggestion goes through its own preview and save, which refuse it once the tests repository changed.
             previewSuggestedPolicies: vi.fn().mockReturnValue(of(PREVIEW)),
             saveSuggestedPolicies: vi.fn().mockReturnValue(of({ commitHash: 'd'.repeat(40) })),
+            // The exercise has no automatic application of suggestions unless a test says so.
+            getPolicySuggestionLoop: vi.fn().mockReturnValue(of(null)),
+            startPolicySuggestionLoop: vi.fn(),
+            stopPolicySuggestionLoop: vi.fn(),
         };
         configure();
         create();
@@ -1678,5 +1687,217 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(3);
         expect(comp.view()).toBe('succeeded');
+    });
+    describe('automatic application', () => {
+        const runningLoop = (extra: Partial<SandboxPolicySuggestionLoop> = {}): SandboxPolicySuggestionLoop => ({
+            state: 'RUNNING',
+            step: 'WAITING_FOR_BUILDS',
+            round: 1,
+            maxRounds: 3,
+            startedAt: '2026-12-15T10:00:00Z',
+            startedBy: 'instructor2',
+            rounds: [{ round: 1, baseCommitHash: HASH, changedPolicies: 2 }],
+            ...extra,
+        });
+
+        it('neither starts nor saves a suggestion while an application runs, and reads the suggestion again once it saved a change', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop()));
+            // The suggestion the dialog shows is the one of the application.
+            openWith(succeeded({ startedAt: '2026-12-15T10:00:05Z' }));
+
+            expect(comp.loopRunning()).toBe(true);
+            expect(button('sandbox-suggestion-again').disabled).toBe(true);
+            expect(button('sandbox-suggestion-review').disabled).toBe(true);
+            expect(element('sandbox-loop-running')).not.toBeNull();
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledOnce();
+
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(
+                of(runningLoop({ state: 'FINISHED', step: undefined, outcome: 'NO_BLOCKED_ACCESS', rounds: [{ round: 1, savedCommitHash: 'e'.repeat(40) }] })),
+            );
+            vi.advanceTimersByTime(LOOP_POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.loopRunning()).toBe(false);
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+            expect(button('sandbox-suggestion-again').disabled).toBe(false);
+        });
+
+        it('explains an outdated suggestion by the rounds of a running application instead of offering to suggest again', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop()));
+            openWith(succeeded({ startedAt: '2026-12-15T10:00:05Z', outdated: true }));
+
+            expect(element('sandbox-suggestion-outdated')?.textContent).toContain(`${PREFIX}.outdatedWhileLoopRuns`);
+            expect(button('sandbox-suggestion-again').disabled).toBe(true);
+        });
+
+        it('says that a running application asks the language model again when it did not answer', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', round: 2 })));
+            openWith({ state: 'FAILED', startedAt: '2026-12-15T10:00:05Z', failure: 'MODEL_FAILED' });
+
+            expect(element('sandbox-suggestion-failed')?.textContent).toContain(`${PREFIX}.failed.modelFailedWhileLoopRuns`);
+            expect(element('sandbox-suggestion-failed')?.textContent).not.toContain(`${PREFIX}.failed.MODEL_FAILED`);
+            expect(button('sandbox-suggestion-start').disabled).toBe(true);
+        });
+
+        it('keeps following the suggestions of an application that asks the language model again in the same round', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            openWith({ state: 'FAILED', startedAt: '2026-12-15T10:00:05Z', failure: 'MODEL_FAILED' });
+            expect(comp.view()).toBe('failed');
+
+            // The application asks again after a while; its state, which the dialog follows, stays the same meanwhile.
+            const again = { ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:02:10Z' };
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(again));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
+            expect(comp.suggestion()?.startedAt).toBe('2026-12-15T10:02:10Z');
+
+            // Once the dialog is closed, it no longer asks.
+            const calls = suggestionApi.getPolicySuggestion.mock.calls.length;
+            suggestionApi.getPolicySuggestion.mockReturnValue(of({ state: 'FAILED', startedAt: '2026-12-15T10:02:10Z', failure: 'MODEL_FAILED' }));
+            comp.visible.set(false);
+            fixture.detectChanges();
+            vi.advanceTimersByTime(POLL_INTERVAL * 3);
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(calls);
+        });
+
+        it('stops asking for the suggestion of a running application once several requests failed, and offers Retry', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            openWith({ ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:02:10Z' });
+            suggestionApi.getPolicySuggestion.mockReturnValue(refused(503));
+
+            vi.advanceTimersByTime(3 * POLL_INTERVAL);
+            fixture.detectChanges();
+            expect(comp.view()).toBe('loadFailed');
+            const calls = suggestionApi.getPolicySuggestion.mock.calls.length;
+
+            // The application still runs, but the dialog does not start asking again on its own.
+            vi.advanceTimersByTime(10 * POLL_INTERVAL);
+            fixture.detectChanges();
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(calls);
+            expect(element('sandbox-suggestion-reload')).not.toBeNull();
+        });
+
+        it('asks for the suggestion of an application that was just started until it is there', () => {
+            open();
+            expect(comp.view()).toBe('intro');
+            suggestionApi.startPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            const loop = fixture.debugElement.query(By.directive(SandboxPolicySuggestionLoopComponent)).componentInstance as SandboxPolicySuggestionLoopComponent;
+            loop.confirmed.set(true);
+            (loop as unknown as { start(): void }).start();
+            fixture.detectChanges();
+            // The application has not started its suggestion yet.
+            expect(comp.view()).toBe('intro');
+
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(running('COLLECTING')));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
+        });
+
+        it('follows the suggestion of a later round while the server still shows the succeeded one of the previous round', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', startedAt: '2026-12-15T10:00:00Z', rounds: [{ round: 1 }, { round: 2 }] })));
+            // The suggestion of round 1 started after the application, and round 2 has not replaced it yet.
+            openWith(succeeded({ startedAt: '2026-12-15T10:00:05Z' }));
+            expect(comp.view()).toBe('succeeded');
+
+            const ofRoundTwo = { ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:20:00Z' };
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(ofRoundTwo));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
+        });
+
+        it('follows the suggestion of an application that started after the suggestion the dialog shows', () => {
+            // A suggestion of before stays stored until the application starts its own.
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', startedAt: '2026-12-15T10:00:00Z', rounds: [{ round: 1 }] })));
+            openWith(succeeded({ startedAt: '2026-12-08T10:00:00Z' }));
+            expect(comp.view()).toBe('succeeded');
+
+            const ofTheLoop = { ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:00:05Z' };
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(ofTheLoop));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
+            expect(comp.suggestion()?.startedAt).toBe('2026-12-15T10:00:05Z');
+        });
+
+        it('offers an application only where a suggestion can be started', () => {
+            openWith(running());
+            expect(comp.loopStartAllowed()).toBe(false);
+
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+            expect(comp.loopStartAllowed()).toBe(true);
+            expect(element('sandbox-loop-offer')).not.toBeNull();
+        });
+
+        it('says why the server refuses a suggestion while an application that another instructor started runs', () => {
+            suggestionApi.startPolicySuggestion.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionLoopRunning' }));
+            open();
+
+            button('sandbox-suggestion-start').click();
+            fixture.detectChanges();
+
+            expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionLoopRunning');
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+            // The dialog reads the application too, so that it shows it and offers Stop.
+            expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(2);
+        });
+
+        it('shows the application that another instructor started if the refusal of a start arrives after the dialog was opened again', () => {
+            open();
+            const pending = new Subject<SandboxPolicySuggestion>();
+            suggestionApi.startPolicySuggestion.mockReturnValue(pending as Observable<SandboxPolicySuggestion>);
+            handlers.start();
+            comp.visible.set(false);
+            fixture.detectChanges();
+            open();
+            const loopReads = suggestionApi.getPolicySuggestionLoop.mock.calls.length;
+
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop()));
+            pending.error(new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxSuggestionLoopRunning' } }));
+            fixture.detectChanges();
+
+            // The application is read, so that the dialog shows it and offers Stop, but the refusal of the request from before is not shown.
+            expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(loopReads + 1);
+            expect(comp.loopRunning()).toBe(true);
+            expect(comp.failure()).toBeUndefined();
+        });
+
+        it('keeps a reviewed change that the server refuses to save while an application runs, without calling it outdated', () => {
+            suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionLoopRunning' }));
+            openWith(succeeded());
+            handlers.review();
+            handlers.save('Allow reading the input');
+            fixture.detectChanges();
+
+            expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionLoopRunning');
+            expect(comp.suggestion()?.outdated).toBeFalsy();
+            expect(comp.pendingSave()).toBeUndefined();
+            expect(pendingSaveInStorage()).toBeNull();
+            expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps a save that was sent before open when the server refuses its retry while an application runs', () => {
+            // The builds of the saved change did not start, so the save stays open; its retry comes while another instructor's application runs.
+            suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
+            openWith(succeeded());
+            reviewAndSave();
+            suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionLoopRunning' }));
+
+            handlers.retrySave();
+            fixture.detectChanges();
+
+            expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionLoopRunning');
+            expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
+            expect(pendingSaveInStorage()).not.toBeNull();
+        });
     });
 });

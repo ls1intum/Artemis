@@ -34,10 +34,16 @@ public class SandboxPolicySuggestionConfiguration implements LlmPresetAssignment
     /** The name of the executor that runs the suggestions. */
     public static final String EXECUTOR = "sandboxPolicySuggestionExecutor";
 
+    /** The name of the executor that runs the automatic applications of suggestions. */
+    public static final String LOOP_EXECUTOR = "sandboxPolicySuggestionLoopExecutor";
+
     /** A suggestion waits for the model most of its time, and each instructor starts at most one per exercise, so a few workers and a short queue suffice. */
     private static final int WORKERS = 2;
 
     private static final int QUEUED_SUGGESTIONS = 10;
+
+    /** An automatic application mostly waits for suggestions and builds, for up to hours, and runs at most once per exercise. */
+    private static final int LOOP_WORKERS = 2;
 
     private final String preset;
 
@@ -69,6 +75,31 @@ public class SandboxPolicySuggestionConfiguration implements LlmPresetAssignment
         executor.setMaxPoolSize(WORKERS);
         executor.setQueueCapacity(QUEUED_SUGGESTIONS);
         executor.setThreadNamePrefix("sandbox-suggestion-");
+        return new ExceptionHandlingAsyncTaskExecutor(executor);
+    }
+
+    /**
+     * The executor that runs the automatic applications of suggestions, apart from the one of the suggestions: an application waits for its suggestions,
+     * which need a worker of that executor themselves, and for builds, so it must not hold one of their workers. It has no queue, so a start either gets a
+     * worker or is refused.
+     * <p>
+     * In the {@code test} profile it is a {@link SyncTaskExecutor}, like the one of the suggestions.
+     *
+     * @param environment the environment
+     * @return a synchronous executor under the {@code test} profile, otherwise a dedicated bounded thread pool
+     */
+    @Bean(name = LOOP_EXECUTOR)
+    public Executor sandboxPolicySuggestionLoopExecutor(Environment environment) {
+        if (environment.acceptsProfiles(Profiles.of(SPRING_PROFILE_TEST))) {
+            return new SyncTaskExecutor();
+        }
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(LOOP_WORKERS);
+        executor.setMaxPoolSize(LOOP_WORKERS);
+        // No application waits in a queue: one that waited could count as interrupted before a worker took it, because only a running one reports. A start
+        // that finds every worker busy is refused instead, which the service reports to the instructor.
+        executor.setQueueCapacity(0);
+        executor.setThreadNamePrefix("sandbox-suggestion-loop-");
         return new ExceptionHandlingAsyncTaskExecutor(executor);
     }
 }

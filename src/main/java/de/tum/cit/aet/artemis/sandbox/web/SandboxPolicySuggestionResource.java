@@ -1,10 +1,15 @@
 package de.tum.cit.aet.artemis.sandbox.web;
 
+import java.time.ZonedDateTime;
+
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +23,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
@@ -29,9 +35,11 @@ import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionLoopDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
+import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionLoopService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionService;
 
 /**
@@ -57,10 +65,13 @@ public class SandboxPolicySuggestionResource {
 
     private final UserRepository userRepository;
 
+    private final SandboxPolicySuggestionLoopService loopService;
+
     public SandboxPolicySuggestionResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicySuggestionService suggestionService,
-            SandboxPolicyService policyService, UserRepository userRepository) {
+            SandboxPolicyService policyService, UserRepository userRepository, SandboxPolicySuggestionLoopService loopService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.suggestionService = suggestionService;
+        this.loopService = loopService;
         this.policyService = policyService;
         this.userRepository = userRepository;
     }
@@ -70,8 +81,8 @@ public class SandboxPolicySuggestionResource {
      * exercise-tests repository and the latest build results of its template and solution. It runs in the background and replaces the previous suggestion.
      *
      * @param exerciseId of the programming exercise
-     * @return 200 (OK) with the state of the suggestion right after its start, 409 (Conflict) if one is already running for the exercise, or 503 (Service
-     *         Unavailable) if too many are running
+     * @return 200 (OK) with the state of the suggestion right after its start, 409 (Conflict) if one or an automatic application is already running for
+     *         the exercise, or 503 (Service Unavailable) if too many are running
      */
     @PostMapping("programming-exercises/{exerciseId}/policy-suggestion")
     @EnforceAtLeastInstructorInExercise
@@ -80,7 +91,9 @@ public class SandboxPolicySuggestionResource {
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
         // The token usage of the model is recorded for the course and the instructor, like that of every other feature that calls a language model.
         long courseId = programmingExerciseRepository.findCourseIdById(exerciseId).orElseThrow();
-        return ResponseEntity.ok(suggestionService.start(exercise, courseId, userRepository.getUser().getId()));
+        // Checked while the suggestion slot of the exercise is locked: an application that took the exercise after an earlier check could otherwise have its
+        // finished suggestion replaced by this one before it reads it.
+        return ResponseEntity.ok(suggestionService.start(exercise, courseId, userRepository.getUser().getId(), () -> refuseWhileALoopRuns(exercise)));
     }
 
     /**
@@ -129,7 +142,7 @@ public class SandboxPolicySuggestionResource {
      *                       of a user who is no longer signed in cannot know that.
      * @param change     the change of the suggestion, with the commit it was made for
      * @return 200 (OK) with the commit that holds the change, 403 (Forbidden) if another user reviewed the change, or 409 (Conflict) if the exercise-tests
-     *         repository changed since the suggestion was made
+     *         repository changed since the suggestion was made or an automatic application is running
      */
     @PutMapping("programming-exercises/{exerciseId}/policy-suggestion/policies")
     @EnforceAtLeastInstructorInExercise
@@ -137,6 +150,7 @@ public class SandboxPolicySuggestionResource {
             @RequestBody SandboxPolicyChangeDTO change) {
         log.debug("REST request to save the suggested sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        refuseWhileALoopRuns(exercise);
         User user = userRepository.getUserWithAuthorities();
         if (!user.getLogin().equals(reviewedBy)) {
             throw new AccessForbiddenAlertException("The change was reviewed by another user, so it is not saved under this one.", SandboxConfigurationService.ENTITY_NAME,
@@ -144,5 +158,70 @@ public class SandboxPolicySuggestionResource {
         }
         // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
         return ResponseEntity.ok(new SandboxSuggestionSaveResultDTO(policyService.saveAtUnchangedHead(exercise, change, user)));
+    }
+
+    /**
+     * POST programming-exercises/:exerciseId/policy-suggestion/loop : starts an automatic application of policy suggestions. It suggests the policies, saves
+     * the change without a review, waits for the builds the save started and repeats that until the builds show no blocked access, a suggestion changes
+     * nothing or it saved as many changes as allowed. It runs in the background and replaces the previous one of the exercise.
+     *
+     * @param exerciseId of the programming exercise
+     * @param maxRounds  how many changes it may save, from 1 to {@link SandboxPolicySuggestionLoopService#MAX_ROUNDS}
+     * @return 200 (OK) with its state right after its start, 400 (Bad Request) if the number of rounds is out of range, 409 (Conflict) if one is already
+     *         running for the exercise, or 503 (Service Unavailable) if too many are running
+     */
+    @PostMapping("programming-exercises/{exerciseId}/policy-suggestion/loop")
+    @EnforceAtLeastInstructorInExercise
+    public ResponseEntity<SandboxPolicySuggestionLoopDTO> startPolicySuggestionLoop(@PathVariable long exerciseId,
+            @RequestParam(defaultValue = "" + SandboxPolicySuggestionLoopService.DEFAULT_ROUNDS) int maxRounds) {
+        log.debug("REST request to apply the sandbox policy suggestions of programming exercise {} automatically", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
+        long courseId = programmingExerciseRepository.findCourseIdById(exerciseId).orElseThrow();
+        return ResponseEntity.ok(loopService.start(exercise, courseId, userRepository.getUser(), maxRounds));
+    }
+
+    /**
+     * GET programming-exercises/:exerciseId/policy-suggestion/loop : the running automatic application of an exercise or the last one that ended. The client
+     * asks for it while one runs.
+     *
+     * @param exerciseId of the programming exercise
+     * @return 200 (OK) with the application in the body, or 204 (No Content) if the exercise has none
+     */
+    @GetMapping("programming-exercises/{exerciseId}/policy-suggestion/loop")
+    @EnforceAtLeastInstructorInExercise
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    public ResponseEntity<SandboxPolicySuggestionLoopDTO> getPolicySuggestionLoop(@PathVariable long exerciseId) {
+        log.debug("REST request to get the automatic application of the sandbox policy suggestions of programming exercise {}", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        return loopService.find(exercise).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /**
+     * DELETE programming-exercises/:exerciseId/policy-suggestion/loop : asks the running automatic application of an exercise to stop. It saves nothing more;
+     * a suggestion it waits for still ends.
+     *
+     * @param exerciseId of the programming exercise
+     * @param startedAt  when the application the instructor wants to stop was started; another application of the exercise is then left running. Without
+     *                       it, the current one is asked to stop
+     * @return 200 (OK) with the application, or 204 (No Content) if the exercise has none
+     */
+    @DeleteMapping("programming-exercises/{exerciseId}/policy-suggestion/loop")
+    @EnforceAtLeastInstructorInExercise
+    public ResponseEntity<SandboxPolicySuggestionLoopDTO> stopPolicySuggestionLoop(@PathVariable long exerciseId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable ZonedDateTime startedAt) {
+        log.debug("REST request to stop the automatic application of the sandbox policy suggestions of programming exercise {}", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        return loopService.stop(exercise, startedAt).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /**
+     * While an automatic application runs, it suggests and saves itself; a suggestion or a save of an instructor would take its slot or change the tests
+     * repository under it.
+     */
+    private void refuseWhileALoopRuns(ProgrammingExercise exercise) {
+        if (loopService.isRunning(exercise)) {
+            throw new ConflictException("An automatic application of policy suggestions is running for this exercise.", SandboxConfigurationService.ENTITY_NAME,
+                    "sandboxSuggestionLoopRunning");
+        }
     }
 }

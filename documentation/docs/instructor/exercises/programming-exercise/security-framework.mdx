@@ -433,6 +433,44 @@ Artemis sends, so that the model saw only a part of it. It also warns you if the
 its latest build failed before the tests ran or that build has no test results: the solution then shows no access
 that Ares 2 blocked, which is what the model learns most from.
 
+### Apply Suggestions Automatically
+
+Instead of reviewing each suggestion, you can let Artemis apply them in rounds. Open **Apply suggestions
+automatically** in the dialog, choose how many changes it may save at most, from 1 to 5, and confirm the warning.
+Each round then:
+
+1. suggests the policies, as **Suggest Policies** does,
+2. saves the suggested change without a review, as one commit in the tests repository authored by you, and
+3. waits until the template and solution builds of that commit have finished, so that the next suggestion reads
+   their results.
+
+It ends when the latest solution build shows no access that Ares 2 blocked, when a suggestion allows nothing that the
+policies do not allow already, or once it saved as many changes as you chose. If the solution build of the last saved
+change still has a blocked access, it checks the saved policies with one more suggestion, which it does not save.
+It also stops without saving a suggestion that carries a warning, for example because it allows a shell: the dialog
+then shows that suggestion, and you review and save it yourself if the tests need these accesses.
+It also ends if a suggestion fails, if a save is refused, if the builds of a saved change have not finished within
+30 minutes, or if the tests repository changes in a way it did not make. If the language model does not answer, for
+example because its provider limits the requests per minute, a round waits two minutes and asks again, at most three
+times in all.
+
+<Callout variant={CalloutVariant.warning}>
+
+  Every round sends the solution and the other parts listed above to the language model again, and every change is
+  saved without your review. Check the commits afterwards like the change of a colleague: the student code may use
+  every access a policy allows in these tests.
+
+</Callout>
+
+The application runs on the server, so you can close the dialog meanwhile; it shows the current round, its step and
+the rounds so far, also to other instructors of the exercise. While it runs, nobody can start or save another
+suggestion for the exercise. **Stop** ends it before its next step: a suggestion that is under way still finishes,
+and a save that is under way may still push its commit, which the round then names, but no new save starts. The
+changes saved so far stay in the tests repository. If the server restarts, the application stops reporting and the
+dialog shows it as interrupted after 10 minutes. Artemis keeps the last application of an exercise for about a day
+after its last update, longer than an application can run. The server runs only a
+few applications at a time; if all of them are busy, Artemis refuses the start and you can try again later.
+
 ## Edit the Policy by Hand
 
 You can still edit `SecurityPolicy.yaml`, the `@Policy` annotations and the build file yourself, in the online

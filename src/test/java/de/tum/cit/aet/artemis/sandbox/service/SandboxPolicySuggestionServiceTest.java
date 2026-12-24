@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -59,6 +60,9 @@ class SandboxPolicySuggestionServiceTest {
 
     private static final long EXERCISE_ID = 42L;
 
+    private static final Runnable ADMITTED = () -> {
+    };
+
     private static final TooLargeFiles NO_TOO_LARGE_FILES = new TooLargeFiles(Set.of(), Set.of(), Set.of());
 
     private static final long COURSE_ID = 7L;
@@ -96,7 +100,8 @@ class SandboxPolicySuggestionServiceTest {
                 "2.2.1", false, List.of(), null);
         when(policyService.getSnapshot(exercise)).thenReturn(
                 new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, policies, new SandboxTestStructureDTO(List.of()), Map.of(), null, Set.of(), Set.of(), _ -> false));
-        when(inputService.collect(any(), any())).thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), NO_TOO_LARGE_FILES, List.of()));
+        when(inputService.collect(any(), any(), anyBoolean()))
+                .thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), NO_TOO_LARGE_FILES, List.of()));
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(BASE_COMMIT));
     }
 
@@ -124,25 +129,25 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aQueuedSuggestionThatLostItsSlotReadsNothingAndStoresNothing() {
         SandboxPolicySuggestionService service = service(queued::add);
-        assertThat(service.start(exercise, COURSE_ID, USER_ID).state()).isEqualTo(PolicySuggestionState.COLLECTING);
+        assertThat(service.start(exercise, COURSE_ID, USER_ID, ADMITTED).state()).isEqualTo(PolicySuggestionState.COLLECTING);
         String other = anotherSuggestionTakesTheSlot();
 
         queued.remove().run();
 
         assertThat(suggestions().get(KEY)).isEqualTo(other);
         verifyNoInteractions(modelService);
-        verify(inputService, never()).collect(any(), any());
+        verify(inputService, never()).collect(any(), any(), anyBoolean());
     }
 
     @Test
     void aSuggestionThatLosesItsSlotWhileItReadsTheExerciseDoesNotAskTheModel() {
         String[] other = new String[1];
-        when(inputService.collect(any(), any())).thenAnswer(_ -> {
+        when(inputService.collect(any(), any(), anyBoolean())).thenAnswer(_ -> {
             other[0] = anotherSuggestionTakesTheSlot();
             return new PolicySuggestionInput(null, Map.of(), Map.of(), Map.of(), NO_TOO_LARGE_FILES, List.of());
         });
 
-        service(Runnable::run).start(exercise, COURSE_ID, USER_ID);
+        service(Runnable::run).start(exercise, COURSE_ID, USER_ID, ADMITTED);
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
         verifyNoInteractions(modelService);
@@ -157,7 +162,7 @@ class SandboxPolicySuggestionServiceTest {
             return Optional.<PolicySuggestionAnswer>empty();
         });
 
-        SandboxPolicySuggestionDTO read = service(Runnable::run).start(exercise, COURSE_ID, USER_ID);
+        SandboxPolicySuggestionDTO read = service(Runnable::run).start(exercise, COURSE_ID, USER_ID, ADMITTED);
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
         assertThat(read.state()).isEqualTo(PolicySuggestionState.ASKING_MODEL);
@@ -168,12 +173,12 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aSuggestionThatLosesItsSlotWhileItFailsDoesNotStoreTheFailure() {
         String[] other = new String[1];
-        when(inputService.collect(any(), any())).thenAnswer(_ -> {
+        when(inputService.collect(any(), any(), anyBoolean())).thenAnswer(_ -> {
             other[0] = anotherSuggestionTakesTheSlot();
             throw new IllegalStateException("The repository cannot be read");
         });
 
-        service(Runnable::run).start(exercise, COURSE_ID, USER_ID);
+        service(Runnable::run).start(exercise, COURSE_ID, USER_ID, ADMITTED);
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
     }
@@ -181,7 +186,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aSuggestionWhoseEntryExpiredStoresNothing() {
         SandboxPolicySuggestionService service = service(queued::add);
-        service.start(exercise, COURSE_ID, USER_ID);
+        service.start(exercise, COURSE_ID, USER_ID, ADMITTED);
         suggestions().remove(KEY);
 
         queued.remove().run();
@@ -194,7 +199,7 @@ class SandboxPolicySuggestionServiceTest {
     void aSuggestionThatKeepsItsSlotStoresHowItEnded() {
         when(modelService.ask(anyString(), anyList(), any())).thenThrow(new IllegalStateException("connection refused"));
         SandboxPolicySuggestionService service = service(queued::add);
-        service.start(exercise, COURSE_ID, USER_ID);
+        service.start(exercise, COURSE_ID, USER_ID, ADMITTED);
 
         queued.remove().run();
 
@@ -209,12 +214,12 @@ class SandboxPolicySuggestionServiceTest {
             throw new TaskRejectedException("The queue is full");
         });
 
-        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID));
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID, ADMITTED));
 
         assertThat(suggestions().get(KEY)).isNull();
         // The exercise is not blocked: the next suggestion starts as soon as a worker is free.
-        assertThat(service(queued::add).start(exercise, COURSE_ID, USER_ID).state()).isEqualTo(PolicySuggestionState.COLLECTING);
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service(queued::add).start(exercise, COURSE_ID, USER_ID));
+        assertThat(service(queued::add).start(exercise, COURSE_ID, USER_ID, ADMITTED).state()).isEqualTo(PolicySuggestionState.COLLECTING);
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service(queued::add).start(exercise, COURSE_ID, USER_ID, ADMITTED));
     }
 
     @Test
@@ -225,7 +230,7 @@ class SandboxPolicySuggestionServiceTest {
             throw new TaskRejectedException("The queue is full");
         });
 
-        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID));
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID, ADMITTED));
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
     }
@@ -241,7 +246,7 @@ class SandboxPolicySuggestionServiceTest {
             throw new TaskRejectedException("The queue is full");
         });
 
-        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID));
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID, ADMITTED));
 
         assertThat(suggestions().get(KEY)).isEqualTo(previous);
         assertThat(deadlineOf(KEY)).isBetween(before + Duration.ofMinutes(89).toNanos(), before + Duration.ofMinutes(91).toNanos());
@@ -281,7 +286,7 @@ class SandboxPolicySuggestionServiceTest {
                                 secondClaimed.countDown();
                                 awaitQuietly(firstStarted);
                                 throw new TaskRejectedException("The queue is full");
-                            }).start(exercise, COURSE_ID, USER_ID);
+                            }).start(exercise, COURSE_ID, USER_ID, ADMITTED);
                         }
                         catch (RuntimeException e) {
                             // The second start is refused, either as running or for lack of a worker.
@@ -297,7 +302,7 @@ class SandboxPolicySuggestionServiceTest {
         };
 
         try {
-            serviceWith(interleaved, queued::add).start(exercise, COURSE_ID, USER_ID);
+            serviceWith(interleaved, queued::add).start(exercise, COURSE_ID, USER_ID, ADMITTED);
         }
         catch (ConflictException e) {
             // The first start may lose the slot to the second one.
@@ -327,7 +332,7 @@ class SandboxPolicySuggestionServiceTest {
                 if (replaced && previous.equals(replacementValue)) {
                     other[0] = Thread.ofVirtual().start(() -> {
                         try {
-                            serviceWith(this, queued::add).start(exercise, COURSE_ID, USER_ID);
+                            serviceWith(this, queued::add).start(exercise, COURSE_ID, USER_ID, ADMITTED);
                         }
                         finally {
                             otherStarted.countDown();
@@ -342,7 +347,7 @@ class SandboxPolicySuggestionServiceTest {
 
         assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> serviceWith(interleaved, _ -> {
             throw new TaskRejectedException("The queue is full");
-        }).start(exercise, COURSE_ID, USER_ID));
+        }).start(exercise, COURSE_ID, USER_ID, ADMITTED));
         other[0].join();
 
         // The other start runs, and for its own time, not for the rest of the time of the suggestion that was put back.
@@ -372,9 +377,41 @@ class SandboxPolicySuggestionServiceTest {
             }
         };
 
-        serviceWith(recorded, queued::add).start(exercise, COURSE_ID, USER_ID);
+        serviceWith(recorded, queued::add).start(exercise, COURSE_ID, USER_ID, ADMITTED);
 
         assertThat(calls).startsWith("refresh", "replace");
+    }
+
+    @Test
+    void aRefusedAdmissionIsCheckedUnderTheLockOfTheSlotAndKeepsTheFinishedSuggestion() {
+        // An automatic application took the exercise after the manual request arrived, and its suggestion has finished but is not read yet.
+        String finished = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(1), BASE_COMMIT, false,
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
+        suggestions().put(KEY, finished);
+        List<String> calls = new ArrayList<>();
+        DistributedMap<String, String> recorded = new DelegatingDistributedMap<>(suggestions()) {
+
+            @Override
+            public void lock(String key) {
+                calls.add("lock");
+                super.lock(key);
+            }
+
+            @Override
+            public void unlock(String key) {
+                calls.add("unlock");
+                super.unlock(key);
+            }
+        };
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> serviceWith(recorded, queued::add).start(exercise, COURSE_ID, USER_ID, () -> {
+            calls.add("admission");
+            throw new ConflictException("An automatic application of policy suggestions is running for this exercise.", "sandbox", "sandboxSuggestionLoopRunning");
+        }));
+
+        assertThat(calls).containsExactly("lock", "admission", "unlock");
+        assertThat(suggestions().get(KEY)).isEqualTo(finished);
+        assertThat(queued).isEmpty();
     }
 
     private SandboxPolicySuggestionService serviceWith(DistributedMap<String, String> map, Executor executor) {
@@ -469,7 +506,7 @@ class SandboxPolicySuggestionServiceTest {
         long previousDeadline = deadlineOf(KEY);
         long before = System.nanoTime();
 
-        SandboxPolicySuggestionDTO started = service(queued::add).start(exercise, COURSE_ID, USER_ID);
+        SandboxPolicySuggestionDTO started = service(queued::add).start(exercise, COURSE_ID, USER_ID, ADMITTED);
 
         // The previous suggestion was still stored when the new one took the slot, so the slot was not simply free.
         assertThat(System.nanoTime()).isLessThan(previousDeadline);

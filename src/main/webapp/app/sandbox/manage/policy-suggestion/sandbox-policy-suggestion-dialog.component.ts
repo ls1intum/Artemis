@@ -1,5 +1,5 @@
-import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
@@ -19,12 +19,11 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Subscription, timer } from 'rxjs';
 import { switchMap, timeout } from 'rxjs/operators';
 
-import { translationNotFoundMessage } from 'app/core/config/translation.config';
-import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
+import { SandboxPolicySuggestionLoopStepEnum } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion, SandboxPolicySuggestionFailureEnum, SandboxPolicySuggestionStateEnum } from 'app/openapi/model/sandbox-policy-suggestion';
 import { SandboxSuggestionAccess } from 'app/openapi/model/sandbox-suggestion-access';
@@ -33,6 +32,8 @@ import { countKey, nameFromPath } from 'app/sandbox/manage/policy-editor/sandbox
 import { AssignmentChange, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { KeptSave, PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
+import { SandboxPolicySuggestionLoopComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
+import { answered, errorKeyOf, errorMessage, ownErrors } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion.util';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const REVIEW_PREFIX = 'artemisApp.sandbox.editor.review';
@@ -63,6 +64,18 @@ export const SAVE_REQUEST_TIMEOUT = 60000;
 type View = 'loading' | 'loadFailed' | 'intro' | 'running' | 'succeeded' | 'failed';
 
 /** A test that needs an access, as the dialog lists it. */
+/** A save that was sent, with what its answer is checked against. */
+interface SentSave {
+    exerciseId: number;
+    save: PendingSave;
+    kept: KeptSave;
+    retry: boolean;
+    /** Whether the dialog still shows the exercise of the save. */
+    sameExercise: () => boolean;
+    /** Whether the dialog still shows the suggestion of the save. */
+    sameSuggestion: () => boolean;
+}
+
 interface ShownTest {
     test: SandboxSuggestionTest;
     /** Each access with the translation key of its number of threads; undefined for an access that is no thread. */
@@ -77,6 +90,8 @@ const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
 const CONCURRENT_CHANGE = 'error.sandboxConcurrentChange';
 /** The server refuses a save that another account sends; the dialog says the same before it sends one. */
 const REVIEWED_BY_ANOTHER_USER = 'error.sandboxReviewedByAnotherUser';
+/** The server starts and saves no suggestion while an automatic application of suggestions runs for the exercise. */
+const LOOP_RUNNING = 'error.sandboxSuggestionLoopRunning';
 
 /**
  * Suggests the security policies of a Java exercise with a language model. The dialog first says what is read and sent, because the solution is part of it,
@@ -99,6 +114,7 @@ const REVIEWED_BY_ANOTHER_USER = 'error.sandboxReviewedByAnotherUser';
         TranslateDirective,
         ArtemisTranslatePipe,
         SandboxReviewDialogComponent,
+        SandboxPolicySuggestionLoopComponent,
     ],
 })
 export class SandboxPolicySuggestionDialogComponent {
@@ -155,6 +171,31 @@ export class SandboxPolicySuggestionDialogComponent {
     /** The rendered files of the suggested change; undefined while they render. */
     readonly reviewPreview = signal<SandboxPolicyPreview | undefined>(undefined);
     readonly saving = signal(false);
+    /** Whether an automatic application of suggestions runs for the exercise, during which the server starts and saves no other suggestion. */
+    readonly loopRunning = signal(false);
+    /** The automatic application, which the dialog asks to read its state again when the server says that one runs. */
+    private readonly loop = viewChild(SandboxPolicySuggestionLoopComponent);
+    /**
+     * Whether the dialog waits for the suggestion of a running automatic application: it shows none yet, one that was made before the application started,
+     * e.g. a suggestion an instructor reviewed by hand before another one started the application, or one that ended while the application still suggests:
+     * one the language model did not answer, after which the application asks again in the same round, or the succeeded one of the previous round, which
+     * the server still shows while the next round starts its suggestion.
+     */
+    private readonly waitsForTheSuggestionOfALoop = computed(() => {
+        if (!this.loopRunning()) {
+            return false;
+        }
+        const suggestion = this.suggestion();
+        const loop = this.loop()?.loop();
+        const loopStartedAt = loop?.startedAt;
+        if (!suggestion || (!!loopStartedAt && !!suggestion.startedAt && Date.parse(suggestion.startedAt) < Date.parse(loopStartedAt))) {
+            return true;
+        }
+        return (
+            loop?.step === SandboxPolicySuggestionLoopStepEnum.Suggesting &&
+            (suggestion.state === SandboxPolicySuggestionStateEnum.Failed || suggestion.state === SandboxPolicySuggestionStateEnum.Succeeded)
+        );
+    });
 
     /** The number of requests for the suggestion, so that only the answer to the latest one applies, and none after the dialog closed. */
     private suggestionRequests = 0;
@@ -238,7 +279,16 @@ export class SandboxPolicySuggestionDialogComponent {
      * Whether a suggestion can be started: not while a change is saved, and not before an open save is settled, because a new suggestion would be made for
      * a tests repository and for builds that this save is about to change.
      */
-    readonly canStart = computed(() => !this.starting() && !this.saving() && !this.pendingSave());
+    readonly canStart = computed(() => !this.starting() && !this.saving() && !this.pendingSave() && !this.loopRunning());
+
+    /**
+     * Whether an automatic application of suggestions can be started: for the same reasons as a suggestion, and not while a suggestion runs or the dialog
+     * reads one, because the application starts a suggestion of its own.
+     */
+    readonly loopStartAllowed = computed(() => {
+        const shown = this.view();
+        return !this.starting() && !this.saving() && !this.pendingSave() && (shown === 'intro' || shown === 'succeeded' || shown === 'failed');
+    });
 
     /**
      * Whether the suggested change can be reviewed and saved: not after a save, not once the tests repository moved on, and not while another suggestion
@@ -301,6 +351,16 @@ export class SandboxPolicySuggestionDialogComponent {
                 const exerciseId = this.exerciseId();
                 if (this.shownExerciseId === exerciseId) {
                     this.offerPendingSave(exerciseId, signedIn ? this.pendingSaves.open(exerciseId) : undefined);
+                }
+            });
+        });
+        effect(() => {
+            // An automatic application starts its suggestion a moment after it was started, so the dialog asks for it until it is there. Once reading it
+            // failed several times, the dialog offers Retry instead of asking on.
+            const waits = this.waitsForTheSuggestionOfALoop() && this.visible() && !this.loading() && !this.loadFailed();
+            untracked(() => {
+                if (waits && (!this.poll || this.poll.closed)) {
+                    this.pollLater();
                 }
             });
         });
@@ -401,6 +461,14 @@ export class SandboxPolicySuggestionDialogComponent {
                     if (error.status === 409 && (current || reopened())) {
                         // Someone started a suggestion for this exercise meanwhile: it is read, so that it is shown and waited for.
                         this.load();
+                        if (errorKeyOf(error) === LOOP_RUNNING) {
+                            // Another instructor started an automatic application, which the dialog shows and follows from now on, also after it was opened
+                            // again; only the request the dialog still shows reports why it was refused.
+                            if (current) {
+                                this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
+                            }
+                            this.loop()?.reload();
+                        }
                     } else if ((!answered(error) || error.status === 500) && (current || reopened())) {
                         // The server may have started this suggestion although its answer got lost, did not arrive in time or reports an error that occurred
                         // after the start: the suggestion of the exercise is read instead of starting another one, and the failure is shown only if it
@@ -506,52 +574,83 @@ export class SandboxPolicySuggestionDialogComponent {
                         this.closeReview();
                     }
                 },
-                error: (error: HttpErrorResponse) => {
-                    this.saving.set(false);
-                    if (sameExercise()) {
-                        this.closeReview();
-                    }
-                    const errorKey = (error.error as { message?: string } | null | undefined)?.message;
-                    if (errorKey === SAVED_BUT_NOT_READ) {
-                        // The change is pushed and its builds started; only reading the new commit failed.
-                        this.settlePendingSave(exerciseId);
-                        if (sameExercise()) {
-                            this.confirmedSave.set({ save, hash: '' });
-                        }
-                    } else if (errorKey === PROCESSING_FAILED) {
-                        // The server saved the change and only its builds failed, which the dialog says whether or not the browser can keep that state. It
-                        // keeps the request as it was sent; a retry is only sent once the browser holds it, see sendSave.
-                        // The client may be reading the identity of the account again meanwhile, so the save that is kept is marked, not kept anew.
-                        const unprocessed: KeptSave = this.pendingSaves.markSaved(exerciseId, kept) ?? cloneWith(kept, { saved: true });
-                        this.offerKeptSave(exerciseId, unprocessed);
-                    } else if (isFinalRefusal(error, errorKey, retry)) {
-                        // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
-                        this.settlePendingSave(exerciseId);
-                        if (sameExercise()) {
-                            if (sameSuggestion()) {
-                                this.showRefusalOfShownSuggestion(error, `${PREFIX}.saveFailed`);
-                            } else {
-                                this.showRefusal(error, `${PREFIX}.saveFailed`);
-                            }
-                        }
-                    } else {
-                        this.handleSaveWithoutVerdict(exerciseId, kept, error, errorKey, retry);
-                    }
-                },
+                error: (error: HttpErrorResponse) => this.onSaveFailed(error, { exerciseId, save, kept, retry, sameExercise, sameSuggestion }),
             });
     }
 
-    /** Handles a failed save that the server gave no verdict on, or refused because another save of the exercise was running, and shows the failure. */
-    private handleSaveWithoutVerdict(exerciseId: number, kept: KeptSave, error: HttpErrorResponse, errorKey: string | undefined, retry: boolean): void {
-        if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
+    /**
+     * Tells what a failed save means for its request and shows it, as far as the dialog still shows the exercise of the save.
+     *
+     * @param error the answer of the server
+     * @param sent  the save that was sent
+     */
+    private onSaveFailed(error: HttpErrorResponse, sent: SentSave): void {
+        this.saving.set(false);
+        if (sent.sameExercise()) {
+            this.closeReview();
+        }
+        const errorKey = errorKeyOf(error);
+        if (errorKey === SAVED_BUT_NOT_READ) {
+            // The change is pushed and its builds started; only reading the new commit failed.
+            this.settlePendingSave(sent.exerciseId);
+            if (sent.sameExercise()) {
+                this.confirmedSave.set({ save: sent.save, hash: '' });
+            }
+        } else if (errorKey === PROCESSING_FAILED) {
+            // The server saved the change and only its builds failed, which the dialog says whether or not the browser can keep that state. It keeps the
+            // request as it was sent; a retry is only sent once the browser holds it, see sendSave.
+            // The client may be reading the identity of the account again meanwhile, so the save that is kept is marked, not kept anew.
+            const unprocessed: KeptSave = this.pendingSaves.markSaved(sent.exerciseId, sent.kept) ?? cloneWith(sent.kept, { saved: true });
+            this.offerKeptSave(sent.exerciseId, unprocessed);
+        } else if (errorKey === LOOP_RUNNING) {
+            this.onLoopRunning(error, sent);
+        } else if (isFinalRefusal(error, errorKey, sent.retry)) {
+            this.onFinalRefusal(error, sent);
+        } else {
+            this.onSaveUnsettled(error, errorKey, sent);
+        }
+    }
+
+    /**
+     * Another instructor started an automatic application meanwhile. This request saved nothing, but one sent before may have, so a save that was sent
+     * before stays open to be sent again; a first one is settled.
+     */
+    private onLoopRunning(error: HttpErrorResponse, sent: SentSave): void {
+        if (sent.retry) {
+            this.offerKeptSave(sent.exerciseId, sent.kept);
+        } else {
+            this.settlePendingSave(sent.exerciseId);
+        }
+        if (sent.sameExercise()) {
+            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+            this.loop()?.reload();
+        }
+    }
+
+    /** The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed. */
+    private onFinalRefusal(error: HttpErrorResponse, sent: SentSave): void {
+        this.settlePendingSave(sent.exerciseId);
+        if (!sent.sameExercise()) {
+            return;
+        }
+        if (sent.sameSuggestion()) {
+            this.showRefusalOfShownSuggestion(error, `${PREFIX}.saveFailed`);
+        } else {
+            this.showRefusal(error, `${PREFIX}.saveFailed`);
+        }
+    }
+
+    /** The server gave no verdict about the change, or refused a first save because another save of the exercise was running. */
+    private onSaveUnsettled(error: HttpErrorResponse, errorKey: string | undefined, sent: SentSave): void {
+        if (sent.retry || errorKey !== EXERCISE_SAVE_RUNNING) {
             // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is written here: the
             // answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
-            this.offerKeptSave(exerciseId, kept);
+            this.offerKeptSave(sent.exerciseId, sent.kept);
         } else {
             // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed and saved again.
-            this.settlePendingSave(exerciseId);
+            this.settlePendingSave(sent.exerciseId);
         }
-        if (exerciseId === this.exerciseId()) {
+        if (sent.sameExercise()) {
             this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
         }
     }
@@ -588,7 +687,7 @@ export class SandboxPolicySuggestionDialogComponent {
         // The server answers without content if no suggestion was made.
         this.suggestion.set(outdated && suggestion ? cloneWith(suggestion, { outdated: true }) : (suggestion ?? undefined));
         this.failedPolls = 0;
-        if (this.view() === 'running') {
+        if (this.view() === 'running' || this.waitsForTheSuggestionOfALoop()) {
             this.pollLater();
         }
     }
@@ -665,15 +764,7 @@ export class SandboxPolicySuggestionDialogComponent {
 
     /** The message of a refused request: the server's translated explanation, or a generic one. */
     private errorMessage(error: HttpErrorResponse, fallbackKey: string): string {
-        const body = error.error as { title?: string; detail?: string; message?: string; params?: Record<string, unknown> | null } | undefined;
-        if (typeof body?.message === 'string' && body.message.startsWith('error.')) {
-            const params = typeof body.params === 'object' && body.params !== null ? body.params : undefined;
-            const translated: string = this.translateService.instant(body.message, params);
-            if (!translated.startsWith(translationNotFoundMessage)) {
-                return translated;
-            }
-        }
-        return body?.title ?? body?.detail ?? this.translateService.instant(fallbackKey);
+        return errorMessage(this.translateService, error, fallbackKey);
     }
 }
 
@@ -702,17 +793,4 @@ function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined, 
     // A save that another account sends is refused with 403; the account that reviewed the change can still send it once it is signed in again.
     const passes = error.status === 403 || error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
     return error.status >= 400 && error.status < 500 && !passes;
-}
-
-/**
- * Whether the server answered a request itself, so that it did not do what the request asked for. A gateway that reports a server it could not reach or
- * that answered too late (502, 504) did not hear from the server, which may have done it.
- */
-function answered(error: HttpErrorResponse): boolean {
-    return error.status >= 400 && error.status < 600 && error.status !== 502 && error.status !== 504;
-}
-
-/** The options of a request whose failure the dialog shows itself, so no error alert pops up for it as well. */
-function ownErrors(): { context: HttpContext } {
-    return { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) };
 }

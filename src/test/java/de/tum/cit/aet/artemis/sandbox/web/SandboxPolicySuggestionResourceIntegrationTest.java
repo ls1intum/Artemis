@@ -36,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.util.LinkedMultiValueMap;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -57,6 +58,9 @@ import de.tum.cit.aet.artemis.sandbox.AbstractSandboxIntegrationTest;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FindingVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionFailure;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopState;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopStep;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionState;
 import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolationCategory;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
@@ -70,7 +74,9 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.AssignmentC
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.BuildDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.FindingDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.ViolationDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionLoopDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
+import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionLoopService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionModelService;
 
 /**
@@ -208,6 +214,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     @AfterEach
     void cleanUp() throws Exception {
         suggestions().remove(String.valueOf(programmingExercise.getId()));
+        loops().remove(String.valueOf(programmingExercise.getId()));
         RepositoryExportTestUtil.cleanupTrackedRepositories();
     }
 
@@ -279,6 +286,21 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         return distributedDataProvider.getExpiringMap("sandboxPolicySuggestions", Duration.ofHours(2));
     }
 
+    private DistributedMap<String, String> loops() {
+        return distributedDataProvider.getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE);
+    }
+
+    private String loopPath(int maxRounds) {
+        return basePath + "/policy-suggestion/loop?maxRounds=" + maxRounds;
+    }
+
+    /** An automatic application that is running, as one on another node is while its worker waits for builds. */
+    private void anApplicationRuns() {
+        ZonedDateTime now = ZonedDateTime.now();
+        loops().put(String.valueOf(programmingExercise.getId()), jsonMapper.writeValueAsString(new SandboxPolicySuggestionLoopDTO(PolicySuggestionLoopState.RUNNING,
+                PolicySuggestionLoopStep.WAITING_FOR_BUILDS, 1, 3, now, now, TEST_PREFIX + "instructor2", false, null, null, List.of())));
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void theTokenUsageOfEveryRequestToTheModelIsRecordedForTheCourseTheExerciseAndTheInstructor() throws Exception {
@@ -299,6 +321,67 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(requests).extracting(LLMTokenUsageExportDTO::pipeline, LLMTokenUsageExportDTO::model, LLMTokenUsageExportDTO::inputTokens, LLMTokenUsageExportDTO::outputTokens)
                 .containsExactlyInAnyOrder(tuple(SandboxPolicySuggestionModelService.PIPELINE_ID, "suggestion-model", 1200, 300),
                         tuple(SandboxPolicySuggestionModelService.PIPELINE_ID, "suggestion-model", 1500, 400));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void anAutomaticApplicationEndsWithTheFailureOfItsSuggestionAndSavesNothing() throws Exception {
+        String wildcard = ANSWER.replace("./data/input.txt", "*");
+        String headBefore = pushedHead();
+        theModelAnswers(wildcard, wildcard);
+
+        SandboxPolicySuggestionLoopDTO loop = request.postWithResponseBody(loopPath(2), null, SandboxPolicySuggestionLoopDTO.class, HttpStatus.OK);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FAILED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SUGGESTION_FAILED);
+        assertThat(loop.failure()).isEqualTo(PolicySuggestionFailure.INVALID_ANSWER);
+        assertThat(loop.maxRounds()).isEqualTo(2);
+        assertThat(loop.startedBy()).isEqualTo(TEST_PREFIX + "instructor1");
+        assertThat(pushedHead()).isEqualTo(headBefore);
+        // The application and the suggestion it made can be read again, and an application that has ended is not stopped.
+        assertThat(request.get(basePath + "/policy-suggestion/loop", HttpStatus.OK, SandboxPolicySuggestionLoopDTO.class)).isEqualTo(loop);
+        assertThat(request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class).failure()).isEqualTo(PolicySuggestionFailure.INVALID_ANSWER);
+        assertThat(request.delete(basePath + "/policy-suggestion/loop", new LinkedMultiValueMap<>(), null, SandboxPolicySuggestionLoopDTO.class, HttpStatus.OK).stopRequested())
+                .isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void anAutomaticApplicationSavesFromOneToFiveChanges() throws Exception {
+        request.postWithResponseBody(loopPath(0), null, SandboxPolicySuggestionLoopDTO.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody(loopPath(6), null, SandboxPolicySuggestionLoopDTO.class, HttpStatus.BAD_REQUEST);
+
+        request.get(basePath + "/policy-suggestion/loop", HttpStatus.NO_CONTENT, SandboxPolicySuggestionLoopDTO.class);
+        request.delete(basePath + "/policy-suggestion/loop", HttpStatus.NO_CONTENT);
+        verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void nobodyElseSuggestsOrSavesWhileAnAutomaticApplicationRunsAndItCanBeStopped() throws Exception {
+        String headBefore = pushedHead();
+        anApplicationRuns();
+
+        startSuggestion(HttpStatus.CONFLICT);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
+        request.postWithResponseBody(loopPath(3), null, SandboxPolicySuggestionLoopDTO.class, HttpStatus.CONFLICT);
+        verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+
+        // Any instructor of the exercise may stop it; it stops before its next step.
+        SandboxPolicySuggestionLoopDTO stopping = request.delete(basePath + "/policy-suggestion/loop", new LinkedMultiValueMap<>(), null, SandboxPolicySuggestionLoopDTO.class,
+                HttpStatus.OK);
+        assertThat(stopping.stopRequested()).isTrue();
+        assertThat(stopping.state()).isEqualTo(PolicySuggestionLoopState.RUNNING);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void editorsCannotApplySuggestionsAutomatically() throws Exception {
+        request.postWithResponseBody(loopPath(3), null, SandboxPolicySuggestionLoopDTO.class, HttpStatus.FORBIDDEN);
+        request.get(basePath + "/policy-suggestion/loop", HttpStatus.FORBIDDEN, SandboxPolicySuggestionLoopDTO.class);
+        request.delete(basePath + "/policy-suggestion/loop", HttpStatus.FORBIDDEN);
+        verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
     }
 
     @Test
@@ -597,11 +680,11 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void anAnswerThatStoppedAtTheOutputLimitOrIsEmptyIsNotUsed() throws Exception {
+    void anAnswerThatStoppedAtTheOutputLimitIsNotUsed() throws Exception {
         String headBefore = pushedHead();
         // The object is complete, but the model stopped at its output limit, so tests or findings may be missing behind it.
         ChatResponse truncated = new ChatResponse(List.of(new Generation(new AssistantMessage(ANSWER), ChatGenerationMetadata.builder().finishReason("length").build())));
-        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(truncated, response("  "));
+        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(truncated, truncated);
 
         SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
@@ -613,6 +696,22 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         // The second request says that the first answer could not be read.
         assertThat(requestsToTheModel(2).getLast().get(MessageType.USER)).contains("Your previous answer was refused for the reasons between the following markers.",
                 "---\n- " + suggestion.problems().getFirst() + "\n---END REFUSAL ");
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void anEmptyReplyCountsAsNoAnswer() throws Exception {
+        String headBefore = pushedHead();
+        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(response("  "));
+
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
+
+        // Like a request that fails, an empty reply is no answer to refuse, so the model is not asked again at once; an automatic application asks it later.
+        assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
+        assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.MODEL_FAILED);
+        assertThat(suggestion.problems()).isEmpty();
+        requestsToTheModel(1);
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
 
