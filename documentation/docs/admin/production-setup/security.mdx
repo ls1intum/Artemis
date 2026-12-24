@@ -72,6 +72,17 @@ ARTEMIS_VERSIONCONTROL_BUILDAGENTGITPASSWORD="<a unique password, kept in sync w
 
 Artemis delegates diagram rendering and validation to an isolated service. The service has no authentication, so publish its listener only on a private address that the core nodes and Hyperion workers can reach, for example on a [services node](/admin/production-setup/diagram-renderer#run-the-renderer-on-a-dedicated-services-node). If you offer anonymous rendering, expose only the two render operations through the rate-limited reverse proxy. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer).
 
+### Session Recovery
+
+An older server that ignores the session table can accept a signed token after logout. Restoring a database backup can
+also undo a logout recorded after the backup. Keep traffic off nodes that do not check session state during an upgrade.
+
+Before rolling back to a version without session checks or restoring a backup that could lose logouts, stop traffic to
+all core nodes. Generate a fresh JWT signing key as described under [Startup Validation](#startup-validation). Replace
+the key on every core node, including any key restored from a backup. If you use `base64-secret`, remove any plain
+`secret` that would take precedence. Restart all nodes with the same new key. Check that a previously valid token is
+rejected and that a fresh login works before reopening traffic. All users will need to sign in again.
+
 ### Build Agent Authentication
 
 Which components may connect to each other, and how to check that your network follows this, is described in the [network model](/admin/production-setup/network-model).
