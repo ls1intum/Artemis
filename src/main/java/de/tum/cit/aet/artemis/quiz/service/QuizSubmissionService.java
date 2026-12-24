@@ -6,6 +6,7 @@ import static de.tum.cit.aet.artemis.quiz.web.QuizWebsocketTopics.QUIZ_PARTICIPA
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -711,7 +712,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
     private DragAndDropSubmittedAnswer buildDragAndDropSubmittedAnswer(DragAndDropSubmittedAnswerFromLiveClientDTO dto, DragAndDropQuestion question) {
         DragAndDropSubmittedAnswer answer = new DragAndDropSubmittedAnswer();
         answer.setQuizQuestion(question);
-        Set<DragAndDropMapping> mappings = new HashSet<>();
+        // Keeps the order of the DTO, which is the same for the same answer. The mappings have no id and thus the same hash code, so a HashSet could reorder them on every save.
+        Set<DragAndDropMapping> mappings = new LinkedHashSet<>();
         if (dto.mappings() != null && !dto.mappings().isEmpty()) {
             Map<Long, DragItem> dragItemsById = question.getDragItems().stream().filter(item -> item.getId() != null)
                     .collect(Collectors.toMap(DragItem::getId, Function.identity()));
@@ -741,7 +743,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
     private ShortAnswerSubmittedAnswer buildShortAnswerSubmittedAnswer(ShortAnswerSubmittedAnswerFromLiveClientDTO dto, ShortAnswerQuestion question) {
         ShortAnswerSubmittedAnswer answer = new ShortAnswerSubmittedAnswer();
         answer.setQuizQuestion(question);
-        Set<ShortAnswerSubmittedText> submittedTexts = new HashSet<>();
+        // Keeps the order of the DTO, for the same reason as the drag and drop mappings above.
+        Set<ShortAnswerSubmittedText> submittedTexts = new LinkedHashSet<>();
         if (dto.submittedTexts() != null && !dto.submittedTexts().isEmpty()) {
             Map<Long, ShortAnswerSpot> spotsById = question.getSpots().stream().filter(spot -> spot.getId() != null)
                     .collect(Collectors.toMap(ShortAnswerSpot::getId, Function.identity()));

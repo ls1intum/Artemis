@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.quiz.domain;
 
+import java.util.Objects;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -55,5 +57,16 @@ public class ShortAnswerTextSelection {
 
     public void setIsCorrect(Boolean isCorrect) {
         this.isCorrect = isCorrect;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof ShortAnswerTextSelection that && Objects.equals(spotId, that.spotId) && Objects.equals(text, that.text)
+                && Objects.equals(isCorrect, that.isCorrect);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(spotId, text, isCorrect);
     }
 }

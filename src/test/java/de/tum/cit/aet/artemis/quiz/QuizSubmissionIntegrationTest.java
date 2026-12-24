@@ -31,13 +31,19 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import jakarta.persistence.EntityManagerFactory;
 
 import javax.sql.DataSource;
 
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -60,6 +66,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
@@ -77,6 +84,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.repository.SubmissionVersionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -106,6 +114,9 @@ import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationWit
 import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionFromLiveClientDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionFromStudentDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.MultipleChoiceSubmittedAnswerFromStudentDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.ShortAnswerSubmittedAnswerFromLiveClientDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.ShortAnswerSubmittedTextFromLiveClientDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveClientDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromStudentDTO;
 import de.tum.cit.aet.artemis.quiz.exception.QuizSubmissionException;
 import de.tum.cit.aet.artemis.quiz.service.QuizBatchService;
@@ -182,6 +193,12 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private SubmissionVersionRepository submissionVersionRepository;
 
     @Autowired
     private JsonMapper objectMapper;
@@ -1123,6 +1140,60 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(answeredQuestionIds(quizSubmission.getId())).as("the answer to the removed question is removed with it").isNotEmpty().doesNotContain(removedQuestionId);
     }
 
+    /**
+     * Whether a short answer text is correct is stored inside the selection of the answer. If the re-evaluation does not change the points of the answer, it is the only change to
+     * its row and has to be saved nevertheless.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateShortAnswer_savesCorrectnessThatDoesNotChangeThePoints() throws Exception {
+        QuizExercise quizExercise = setupQuizExerciseParameters();
+        quizExercise.getQuizQuestions().get(2).setScoringType(ScoringType.ALL_OR_NOTHING);
+        quizExercise = quizExerciseService.save(quizExercise);
+        ShortAnswerQuestion question = (ShortAnswerQuestion) quizExercise.getQuizQuestions().get(2);
+        ShortAnswerSpot acceptedSpot = question.getSpots().getFirst();
+        ShortAnswerSpot wrongSpot = question.getSpots().get(1);
+
+        ShortAnswerSubmittedAnswer answer = new ShortAnswerSubmittedAnswer();
+        answer.setQuizQuestion(question);
+        answer.addSubmittedTexts(submittedText(acceptedSpot, "accepted later"));
+        answer.addSubmittedTexts(submittedText(wrongSpot, "still wrong"));
+        QuizSubmission quizSubmission = new QuizSubmission();
+        quizSubmission.addSubmittedAnswers(answer);
+        quizSubmission.submitted(true);
+        quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
+        participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student1");
+        participationUtilService.addResultToSubmission(quizSubmission, AssessmentType.AUTOMATIC, null, 0D, true);
+        ShortAnswerSubmittedAnswer gradedAnswer = storedShortAnswer(quizSubmission.getId());
+        assertThat(gradedAnswer.getScoreInPoints()).isZero();
+        assertThat(correctnessBySpotId(gradedAnswer)).containsOnly(Map.entry(acceptedSpot.getId(), false), Map.entry(wrongSpot.getId(), false));
+
+        QuizExercise changedQuizExercise = quizExerciseTestRepository.findByIdWithQuestionsAndBatchesElseThrow(quizExercise.getId());
+        ShortAnswerQuestion changedQuestion = (ShortAnswerQuestion) changedQuizExercise.getQuizQuestions().get(2);
+        changedQuestion.getCorrectSolutionForSpot(acceptedSpot).iterator().next().setText("accepted later");
+        quizExerciseService.reEvaluate(QuizExerciseReEvaluateDTO.of(changedQuizExercise), quizExerciseTestRepository.findByIdWithQuestionsAndBatchesElseThrow(quizExercise.getId()),
+                List.of());
+
+        ShortAnswerSubmittedAnswer reEvaluatedAnswer = storedShortAnswer(quizSubmission.getId());
+        assertThat(reEvaluatedAnswer.getScoreInPoints()).as("one text is still wrong, so the points stay the same").isZero();
+        assertThat(correctnessBySpotId(reEvaluatedAnswer)).containsOnly(Map.entry(acceptedSpot.getId(), true), Map.entry(wrongSpot.getId(), false));
+    }
+
+    private static ShortAnswerSubmittedText submittedText(ShortAnswerSpot spot, String text) {
+        ShortAnswerSubmittedText submittedText = new ShortAnswerSubmittedText();
+        submittedText.setSpot(spot);
+        submittedText.setText(text);
+        return submittedText;
+    }
+
+    private ShortAnswerSubmittedAnswer storedShortAnswer(long submissionId) {
+        return (ShortAnswerSubmittedAnswer) quizSubmissionTestRepository.findWithEagerSubmittedAnswersById(submissionId).getSubmittedAnswers().iterator().next();
+    }
+
+    private static Map<Long, Boolean> correctnessBySpotId(ShortAnswerSubmittedAnswer answer) {
+        return answer.getSubmittedTexts().stream().collect(Collectors.toMap(text -> text.getSpot().getId(), ShortAnswerSubmittedText::isIsCorrect));
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testDeleteQuizResult_asTutor_forbidden() throws Exception {
@@ -2039,6 +2110,182 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
                     assertThat(persistedSpotIds).as("SA: persisted submitted-text spot ids must cover every spot the student answered").isEqualTo(expectedSpotIds);
                     persistedTexts.forEach(t -> assertThat(t.getText()).as("SA: each persisted text must be non-blank (lifted from the request body)").isNotBlank());
                 }
+            }
+        }
+
+        /**
+         * A client always sends all answers of the quiz. Only the row of the answer that the student changed may be written, and its new content must be stored.
+         */
+        @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        @ValueSource(classes = { MultipleChoiceQuestion.class, DragAndDropQuestion.class, ShortAnswerQuestion.class })
+        void testQuizSaveLiveMode_writesOnlyTheChangedAnswer(Class<? extends QuizQuestion> changedQuestionType) throws Throwable {
+            QuizExercise quizExercise = startQuiz(createActiveQuiz());
+            User student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+            QuizSubmission firstSubmission = new QuizSubmission();
+            QuizSubmission changedSubmission = new QuizSubmission();
+            for (QuizQuestion question : quizExercise.getQuizQuestions()) {
+                firstSubmission.addSubmittedAnswers(QuizExerciseFactory.generateSubmittedAnswerFor(question, false));
+                changedSubmission.addSubmittedAnswers(QuizExerciseFactory.generateSubmittedAnswerFor(question, changedQuestionType.isInstance(question)));
+            }
+            quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), livePayload(firstSubmission), student, false);
+            assertThat(contentByQuestionId(storedSubmission(quizExercise))).isEqualTo(contentByQuestionId(firstSubmission)).isNotEqualTo(contentByQuestionId(changedSubmission));
+
+            RowUpdates updates = countUpdates(() -> quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), livePayload(changedSubmission), student, false));
+
+            assertThat(updates).isEqualTo(new RowUpdates(1, 1));
+            assertThat(contentByQuestionId(storedSubmission(quizExercise))).isEqualTo(contentByQuestionId(changedSubmission));
+        }
+
+        /**
+         * The clients send an empty text for a blank field. The stored JSON omits it, which must not make the answer look changed.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void testQuizSaveLiveMode_unchangedAnswersAreNotWritten() throws Throwable {
+            QuizExercise quizExercise = startQuiz(createActiveQuiz());
+            User student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+            QuizSubmission submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null);
+            quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), withOneBlankShortAnswerText(livePayload(submission)), student, false);
+            ZonedDateTime firstSubmissionDate = storedSubmission(quizExercise).getSubmissionDate();
+
+            RowUpdates updates = countUpdates(
+                    () -> quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), withOneBlankShortAnswerText(livePayload(submission)), student, false));
+
+            assertThat(updates).isEqualTo(new RowUpdates(0, 1));
+            assertThat(storedSubmission(quizExercise).getSubmissionDate().toInstant()).isAfter(firstSubmissionDate.toInstant());
+        }
+
+        /**
+         * From 11 mappings or texts on, a HashSet of these objects has an unpredictable order, because they all have the same hash code. If the server reordered them, the
+         * unchanged
+         * answers would look changed.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void testQuizSaveLiveMode_unchangedLargeAnswersAreNotWritten() throws Throwable {
+            int size = 15;
+            QuizExercise unsavedQuizExercise = createActiveQuiz();
+            DragAndDropQuestion unsavedDragAndDropQuestion = (DragAndDropQuestion) unsavedQuizExercise.getQuizQuestions().get(1);
+            while (unsavedDragAndDropQuestion.getDropLocations().size() < size) {
+                unsavedDragAndDropQuestion.addDropLocation(new DropLocation().posX(10D).posY(10D).height(10D).width(10D));
+                unsavedDragAndDropQuestion.addDragItem(new DragItem().text("item"));
+            }
+            ShortAnswerQuestion unsavedShortAnswerQuestion = (ShortAnswerQuestion) unsavedQuizExercise.getQuizQuestions().get(2);
+            while (unsavedShortAnswerQuestion.getSpots().size() < size) {
+                unsavedShortAnswerQuestion.addSpot(new ShortAnswerSpot().spotNr(unsavedShortAnswerQuestion.getSpots().size() + 1).width(1));
+            }
+            QuizExercise quizExercise = startQuiz(unsavedQuizExercise);
+            User student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+
+            DragAndDropQuestion dragAndDropQuestion = (DragAndDropQuestion) quizExercise.getQuizQuestions().get(1);
+            DragAndDropSubmittedAnswer dragAndDropAnswer = new DragAndDropSubmittedAnswer();
+            dragAndDropAnswer.setQuizQuestion(dragAndDropQuestion);
+            IntStream.range(0, size).forEach(i -> dragAndDropAnswer
+                    .addMappings(new DragAndDropMapping().dragItem(dragAndDropQuestion.getDragItems().get(i)).dropLocation(dragAndDropQuestion.getDropLocations().get(i))));
+            ShortAnswerQuestion shortAnswerQuestion = (ShortAnswerQuestion) quizExercise.getQuizQuestions().get(2);
+            ShortAnswerSubmittedAnswer shortAnswer = new ShortAnswerSubmittedAnswer();
+            shortAnswer.setQuizQuestion(shortAnswerQuestion);
+            shortAnswerQuestion.getSpots().forEach(spot -> shortAnswer.addSubmittedTexts(submittedText(spot, "text " + spot.getId())));
+            QuizSubmission submission = new QuizSubmission().addSubmittedAnswers(dragAndDropAnswer).addSubmittedAnswers(shortAnswer);
+            // Serialized once, because serializing the entity again would already change the order. The client sends its answers in the same order every time.
+            String clientJson = jsonMapper.writeValueAsString(submission);
+            quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(), jsonMapper.readValue(clientJson, QuizSubmissionFromLiveClientDTO.class), student, false);
+            assertThat(contentByQuestionId(storedSubmission(quizExercise))).isEqualTo(contentByQuestionId(submission));
+
+            RowUpdates updates = countUpdates(() -> quizSubmissionService.saveSubmissionForLiveMode(quizExercise.getId(),
+                    jsonMapper.readValue(clientJson, QuizSubmissionFromLiveClientDTO.class), student, false));
+
+            assertThat(updates).isEqualTo(new RowUpdates(0, 1));
+        }
+
+        /**
+         * An autosave without changes writes no answers, but it is still a save: it updates the submission date and adds a version.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void testQuizExamModeSave_unchangedAnswersAreNotWritten() throws Throwable {
+            QuizExercise quizExercise = startQuiz(createActiveQuiz());
+            User student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+            QuizSubmission submission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null);
+            long submissionId = storedSubmission(quizExercise).getId();
+            saveForExam(quizExercise, submission, submissionId, student);
+            await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(1));
+            ZonedDateTime firstSubmissionDate = storedSubmission(quizExercise).getSubmissionDate();
+
+            RowUpdates updates = countUpdates(() -> saveForExam(quizExercise, submission, submissionId, student));
+
+            assertThat(updates).isEqualTo(new RowUpdates(0, 1));
+            assertThat(storedSubmission(quizExercise).getSubmissionDate().toInstant()).isAfter(firstSubmissionDate.toInstant());
+            await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(2));
+        }
+
+        private QuizExercise createActiveQuiz() {
+            QuizExercise quizExercise = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusMinutes(2), null, QuizMode.SYNCHRONIZED);
+            quizExercise.setDuration(600);
+            return quizExercise;
+        }
+
+        private QuizExercise startQuiz(QuizExercise unsavedQuizExercise) throws Exception {
+            QuizExercise quizExercise = quizExerciseService.save(unsavedQuizExercise);
+            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
+            return quizExercise;
+        }
+
+        private QuizSubmissionFromLiveClientDTO livePayload(QuizSubmission submission) {
+            return jsonMapper.readValue(jsonMapper.writeValueAsString(submission), QuizSubmissionFromLiveClientDTO.class);
+        }
+
+        private QuizSubmissionFromLiveClientDTO withOneBlankShortAnswerText(QuizSubmissionFromLiveClientDTO payload) {
+            Set<SubmittedAnswerFromLiveClientDTO> answers = payload.submittedAnswers().stream().map(answer -> {
+                if (!(answer instanceof ShortAnswerSubmittedAnswerFromLiveClientDTO shortAnswer)) {
+                    return answer;
+                }
+                long blankSpotId = shortAnswer.submittedTexts().stream().mapToLong(text -> text.spot().id()).min().orElseThrow();
+                return new ShortAnswerSubmittedAnswerFromLiveClientDTO(shortAnswer.quizQuestion(), shortAnswer.submittedTexts().stream()
+                        .map(text -> text.spot().id() == blankSpotId ? new ShortAnswerSubmittedTextFromLiveClientDTO("", text.spot()) : text).collect(Collectors.toSet()));
+            }).collect(Collectors.toSet());
+            return new QuizSubmissionFromLiveClientDTO(payload.id(), answers);
+        }
+
+        private void saveForExam(QuizExercise quizExercise, QuizSubmission submission, long submissionId, User student) {
+            QuizSubmission submissionFromClient = quizSubmissionService.buildSubmissionFromLiveClientDTO(livePayload(submission), quizExercise);
+            submissionFromClient.setId(submissionId);
+            quizSubmissionService.saveSubmissionForExamMode(quizExercise, submissionFromClient, student, null);
+        }
+
+        private QuizSubmission storedSubmission(QuizExercise quizExercise) {
+            var participation = participationRepository.findByExerciseId(quizExercise.getId()).iterator().next();
+            return quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst();
+        }
+
+        private static Map<Long, Set<?>> contentByQuestionId(QuizSubmission submission) {
+            return submission.getSubmittedAnswers().stream().collect(Collectors.toMap(answer -> answer.getQuizQuestion().getId(), answer -> switch (answer) {
+                case MultipleChoiceSubmittedAnswer multipleChoiceAnswer -> multipleChoiceAnswer.toSelectedIds();
+                case DragAndDropSubmittedAnswer dragAndDropAnswer -> dragAndDropAnswer.toDnDMapping();
+                case ShortAnswerSubmittedAnswer shortAnswer -> shortAnswer.toSAMappings();
+                default -> throw new IllegalArgumentException("Unknown answer type " + answer);
+            }));
+        }
+
+        /**
+         * The number of rows an operation updates. A count of the SQL statements does not show it, because Hibernate batches the updates of several rows into one statement.
+         */
+        private record RowUpdates(long answers, long submissions) {
+        }
+
+        private RowUpdates countUpdates(Executable operation) throws Throwable {
+            var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            try {
+                operation.execute();
+                long answers = Stream.of(MultipleChoiceSubmittedAnswer.class, DragAndDropSubmittedAnswer.class, ShortAnswerSubmittedAnswer.class)
+                        .mapToLong(answerType -> statistics.getEntityStatistics(answerType.getName()).getUpdateCount()).sum();
+                return new RowUpdates(answers, statistics.getEntityStatistics(QuizSubmission.class.getName()).getUpdateCount());
+            }
+            finally {
+                statistics.setStatisticsEnabled(false);
             }
         }
     }
