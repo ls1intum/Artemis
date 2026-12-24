@@ -333,6 +333,49 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void concurrentPracticeStartsShareTheSameSubmissionTarget() throws Exception {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var open = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        open.setExercises(List.of(exercise));
+        studentExamRepository.save(open);
+        var startTogether = new CyclicBarrier(2);
+        Callable<Long> prepare = () -> {
+            var attempt = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId());
+            attempt.setUser(student1);
+            startTogether.await(10, TimeUnit.SECONDS);
+            studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt);
+            return attempt.getStudentParticipations().getFirst().getId();
+        };
+
+        try (ExecutorService executor = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(2))) {
+            var results = executor.invokeAll(List.of(prepare, prepare), 30, TimeUnit.SECONDS);
+            var retainedId = results.getFirst().get();
+            assertThat(results.getLast().get()).isEqualTo(retainedId);
+            assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).hasSize(1);
+            assertThat(studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(exercise.getId(), student1.getId()).orElseThrow().id()).isEqualTo(retainedId);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void bulkPreparationKeepsTheParticipationAlreadyInUseForPracticeAutosave() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var open = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        savePracticeAnswer(open, exercise, 0, "Already saved", false);
+        var retained = open.getStudentParticipations().getFirst();
+
+        studentExamService.startExercises(exam.getId()).join();
+
+        assertThat(studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(exercise.getId(), student1.getId()).orElseThrow().id())
+                .isEqualTo(retained.getId());
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).containsExactly(retained);
+        assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations()).containsExactly(retained);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void practiceSetupPreservesWorkLinkedDuringProvisioning() {
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
         var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();

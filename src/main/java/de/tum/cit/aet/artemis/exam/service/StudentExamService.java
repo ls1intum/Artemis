@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_EXERCISE_START_S
 import static de.tum.cit.aet.artemis.core.util.TimeLogUtil.formatDurationFrom;
 import static de.tum.cit.aet.artemis.exam.web.ExamWebsocketTopics.EXERCISE_START_STATUS;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -43,7 +44,9 @@ import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.util.ExamExerciseStartPreparationStatus;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -141,6 +144,8 @@ public class StudentExamService {
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
 
+    private final DistributedDataProvider distributedDataProvider;
+
     public StudentExamService(StudentExamRepository studentExamRepository, UserRepository userRepository, ParticipationService participationService,
             QuizSubmissionRepository quizSubmissionRepository, SubmittedAnswerRepository submittedAnswerRepository, Optional<TextSubmissionApi> textSubmissionApi,
             Optional<ModelingSubmissionApi> modelingSubmissionApi, SubmissionVersionService submissionVersionService, SubmissionService submissionService,
@@ -148,7 +153,7 @@ public class StudentExamService {
             ProgrammingTriggerService programmingTriggerService, ExerciseRepository exerciseRepository, ExamRepository examRepository, ExamUserRepository examUserRepository,
             CacheManager cacheManager, WebsocketMessagingService websocketMessagingService, @Qualifier("taskScheduler") TaskScheduler scheduler, ExamService examService,
             StudentExamSubmitMapper studentExamSubmitMapper, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            CourseAthenaConfigRepository courseAthenaConfigRepository) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository, DistributedDataProvider distributedDataProvider) {
         this.participationService = participationService;
         this.studentExamRepository = studentExamRepository;
         this.userRepository = userRepository;
@@ -172,6 +177,7 @@ public class StudentExamService {
         this.examService = examService;
         this.studentExamSubmitMapper = studentExamSubmitMapper;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
+        this.distributedDataProvider = distributedDataProvider;
     }
 
     /**
@@ -619,21 +625,36 @@ public class StudentExamService {
         if (studentExam.getExercises().isEmpty()) {
             return;
         }
-        var current = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-        var linked = current.getStudentParticipations();
-        var started = linked.stream().filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
         List<StudentParticipation> generated = new ArrayList<>();
+        var linked = preparePracticeParticipations(studentExam.getId(), studentExam.getUser(), studentExam.getExercises(), Set.of(), generated);
+        studentExam.setStudentParticipations(linked);
+    }
+
+    // Conduction and bulk preparation must check the links after acquiring the same lock. Otherwise the loser
+    // can finish the retained participation and create a newer one that autosave will select instead.
+    private List<StudentParticipation> preparePracticeParticipations(long studentExamId, User student, List<Exercise> exercises, Set<Long> alreadyStarted,
+            List<StudentParticipation> generated) {
+        var lock = distributedDataProvider.getLock("practice-exam-preparation:" + studentExamId);
+        if (!lock.tryLock(Duration.ofSeconds(10))) {
+            throw new ServiceUnavailableException("This practice exam is already being prepared. Please retry.");
+        }
         try {
-            // Propagate setup failures before conduction records the start time.
-            setUpExerciseParticipationsAndSubmissions(studentExam.getId(), studentExam.getUser(), studentExam.getExercises(), false, started, generated, true);
+            var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId).getStudentParticipations();
+            var started = linked.stream().filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
+            started.addAll(alreadyStarted);
+            try {
+                setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, started, generated, true);
+            }
+            finally {
+                // A failed exercise must not undo the work that a retry can reuse.
+                if (!generated.isEmpty()) {
+                    linked = studentExamRepository.linkPreparedPracticeParticipations(studentExamId, generated);
+                }
+            }
+            return linked;
         }
         finally {
-            // Preserve successful exercises even if a later one failed. A retry must reuse their original participation and submissions.
-            if (!generated.isEmpty()) {
-                linked = studentExamRepository.linkPreparedPracticeParticipations(studentExam.getId(), generated);
-                studentParticipationRepository.saveAll(generated);
-            }
-            studentExam.setStudentParticipations(linked);
+            lock.unlock();
         }
     }
 
@@ -736,14 +757,14 @@ public class StudentExamService {
                 return CompletableFuture.runAsync(() -> {
                     List<StudentParticipation> localParticipations = new ArrayList<>();
                     try {
-                        setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, startedExerciseIds, localParticipations, true);
+                        if (practiceExam) {
+                            preparePracticeParticipations(studentExamId, student, exercises, startedExerciseIds, localParticipations);
+                        }
+                        else {
+                            setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, startedExerciseIds, localParticipations, true);
+                        }
                     }
                     finally {
-                        // Also link the participations that were set up before a later exercise failed. A retry skips those already initialized
-                        // exercises, so they would otherwise never be linked to the student exam and be missing during the conduction.
-                        if (practiceExam && !localParticipations.isEmpty()) {
-                            studentExamRepository.linkPreparedPracticeParticipations(studentExamId, localParticipations);
-                        }
                         generatedParticipations.addAll(localParticipations);
                     }
                 }, threadPool).thenRun(() -> sendAndCacheExercisePreparationStatus(examId, finishedExamsCounter.incrementAndGet(), failedExamsCounter.get(), studentExamCount,
