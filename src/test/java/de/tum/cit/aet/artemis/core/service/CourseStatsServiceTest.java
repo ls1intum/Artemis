@@ -108,13 +108,7 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
         var participation2 = new StudentParticipation();
         participation2.setParticipant(student2);
         participation2.exercise(exercise);
-        var participation3 = new StudentParticipation();
-        participation3.setParticipant(student2);
-        participation3.exercise(exercise);
-        var participation4 = new StudentParticipation();
-        participation4.setParticipant(student2);
-        participation4.exercise(exercise);
-        studentParticipationRepo.saveAll(Arrays.asList(participation1, participation2, participation3, participation4));
+        studentParticipationRepo.saveAll(Arrays.asList(participation1, participation2));
 
         var submission1 = new TextSubmission();
         submission1.text("text of text submission1");
@@ -135,14 +129,14 @@ class CourseStatsServiceTest extends AbstractSpringIntegrationIndependentTest {
         submission3.setLanguage(Language.ENGLISH);
         submission3.setSubmitted(true);
         submission3.setSubmissionDate(date.minusDays(14));
-        submission3.setParticipation(participation3);
+        submission3.setParticipation(participation2);
 
         var submission4 = new TextSubmission();
         submission4.text("text of text submission4");
         submission4.setLanguage(Language.ENGLISH);
         submission4.setSubmitted(true);
         submission4.setSubmissionDate(date.minusDays(7));
-        submission4.setParticipation(participation4);
+        submission4.setParticipation(participation2);
 
         submissionRepository.saveAll(Arrays.asList(submission1, submission2, submission3, submission4));
 

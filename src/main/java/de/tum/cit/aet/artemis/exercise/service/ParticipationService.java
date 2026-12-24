@@ -629,6 +629,7 @@ public class ParticipationService {
             else {
                 participation = new StudentParticipation();
             }
+            participation.setAttempt(firstFreeAttempt(exercise, participant, false));
             participation.setInitializationState(InitializationState.UNINITIALIZED);
             participation.setInitializationDate(ZonedDateTime.now());
             participation.setExercise(exercise);

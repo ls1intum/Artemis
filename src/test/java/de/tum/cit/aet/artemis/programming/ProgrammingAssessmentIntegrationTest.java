@@ -179,12 +179,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         programmingExercise = programmingExerciseRepository.findWithEagerStudentParticipationsById(programmingExercise.getId()).orElseThrow();
 
         exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingSubmission = ParticipationFactory.generateProgrammingSubmission(true);
-        programmingSubmission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise, programmingSubmission, TEST_PREFIX + "student1",
-                TEST_PREFIX + "tutor1", AssessmentType.SEMI_AUTOMATIC, true);
-
         programmingExerciseStudentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student2");
-        programmingSubmission.setParticipation(programmingExerciseStudentParticipation);
+        programmingSubmission = ParticipationFactory.generateProgrammingSubmission(true);
+        programmingSubmission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise, programmingSubmission, TEST_PREFIX + "student2",
+                TEST_PREFIX + "tutor1", AssessmentType.SEMI_AUTOMATIC, true);
         // A new manual result and submission are created during the locking of submission for manual assessment
         // The new result has an assessment type, automatic feedbacks and assessor
         var automaticFeedback = new Feedback().credits(0.0).detailText("asdfasdf").type(FeedbackType.AUTOMATIC).text("asdf");

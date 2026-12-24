@@ -166,6 +166,23 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void externalSubmissionPreservesAnExistingExamTestRun() {
+        var exercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
+        var user = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var testRun = participationService.startExercise(exercise, user, true, true);
+        assertThat(testRun.getAttempt()).isZero();
+
+        var graded = participationService.createParticipationWithEmptySubmissionIfNotExisting(exercise, user, SubmissionType.EXTERNAL);
+
+        assertThat(graded.getAttempt()).isEqualTo(1);
+        assertThat(graded.isTestRun()).isFalse();
+        assertThat(graded.findLatestSubmission().orElseThrow().getType()).isEqualTo(SubmissionType.EXTERNAL);
+        assertThat(participationService.findOneByExerciseAndParticipantAndTestRun(exercise, user, true)).contains(testRun);
+        assertThat(participationService.findOneGradedByExerciseAndParticipant(exercise, user)).contains(graded);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetBuildJobsForResultsOfParticipation() throws Exception {
         User student = userRepository.findOneWithAuthoritiesByLogin(TEST_PREFIX + "student1").orElseThrow();
         StudentParticipation participation = setupParticipation(programmingExercise, student, SubmissionType.EXTERNAL);

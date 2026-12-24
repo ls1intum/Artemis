@@ -38,7 +38,6 @@ import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
@@ -353,13 +352,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetFeedbackSuggestionsAthenaEnabled() throws Exception {
-        // Create example participation with submission
-        var participation = new StudentParticipation();
-        participation.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        participation.setExercise(programmingExercise);
-        participation = studentParticipationRepository.save(participation);
-        programmingSubmission.setParticipation(participation);
-        programmingSubmissionRepository.save(programmingSubmission);
+        var participation = programmingSubmission.getParticipation();
         // Create example result
         var result = new Result();
         result.setScore(1.0);
@@ -435,7 +428,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         courseUtilService.saveWithConfigurations(course);
 
         // Create a programming student participation with a submission and result
-        var studentLogin = TEST_PREFIX + "student1";
+        var studentLogin = TEST_PREFIX + "student2";
         var result = participationUtilService.addProgrammingParticipationWithResultForExercise(programmingExercise, studentLogin);
         programmingSubmission = (ProgrammingSubmission) result.getSubmission();
 

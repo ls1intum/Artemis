@@ -1525,6 +1525,7 @@ public class CourseTestService {
         StudentParticipation practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise,
                 student);
         practiceParticipation.setPracticeMode(true);
+        practiceParticipation.setAttempt(1);
         participationRepository.save(practiceParticipation);
         Submission practiceSubmission = participationUtilService.addSubmission(practiceParticipation, new ProgrammingSubmission());
         Result practiceResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(1), practiceSubmission);
@@ -1809,9 +1810,10 @@ public class CourseTestService {
         var testCourse = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(userPrefix, true, 5).getFirst();
         var exercise = ExerciseUtilService.getFirstExerciseWithType(testCourse, TextExercise.class);
 
+        // The course fixture already gives student1 a participation in this exercise.
         int[] ratings = { 3, 4, 5 };
         for (int i = 0; i < ratings.length; i++) {
-            var submission = textExerciseUtilService.createSubmissionForTextExercise(exercise, userUtilService.getUserByLogin(userPrefix + "student" + (i + 1)), "text");
+            var submission = textExerciseUtilService.createSubmissionForTextExercise(exercise, userUtilService.getUserByLogin(userPrefix + "student" + (i + 2)), "text");
             var assessment = participationUtilService.addResultToSubmission(submission, AssessmentType.MANUAL, null, 0.0, true).getLatestResult();
             participationUtilService.addRatingToResult(assessment, ratings[i]);
         }
