@@ -141,6 +141,17 @@ final class AresTestCases {
     }
 
     /**
+     * @param source          the content of a Java file
+     * @param typeName        the simple name of a top-level type of the file
+     * @param repositoryTypes see {@link #testCases(String, String, AresTestSources.RepositoryTypes)}
+     * @return whether a type nested in the type declares a test method, e.g. a jqwik group or a JUnit {@code @Nested} class; such tests follow the class
+     *         annotation, since no {@code @Policy} may go on them
+     */
+    static boolean hasNestedTests(String source, String typeName, AresTestSources.RepositoryTypes repositoryTypes) {
+        return testMethods(source, typeName, repositoryTypes).nested();
+    }
+
+    /**
      * @param source   the content of a Java file
      * @param typeName the simple name of a top-level type of the file
      * @return for each test method the type declares, in the order of the source, the offset of its first test annotation; a new annotation of the method
@@ -821,8 +832,9 @@ final class AresTestCases {
      *
      * @param offsets    for each name, the offset of the first test annotation of the first method with it
      * @param overloaded the names that more than one test method has
+     * @param nested     whether a type nested in it, e.g. a jqwik group, declares a test method
      */
-    private record TestMethods(Map<String, Integer> offsets, Set<String> overloaded) {
+    private record TestMethods(Map<String, Integer> offsets, Set<String> overloaded, boolean nested) {
     }
 
     private static TestMethods testMethods(String source, String typeName, AresTestSources.RepositoryTypes repositoryTypes) {
@@ -835,14 +847,19 @@ final class AresTestCases {
         List<AresTestSources.Declaration> types = AresTestSources.topLevelDeclarations(masked, index, depth);
         Optional<AresTestSources.Declaration> type = types.stream().filter(declaration -> declaration.simpleName().equals(typeName)).findFirst();
         if (type.isEmpty()) {
-            return new TestMethods(offsets, overloaded);
+            return new TestMethods(offsets, overloaded, false);
         }
+        boolean nested = false;
         MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
         for (MatchResult annotation : testAnnotations(masked, index, repositoryTypes)) {
             MatchResult method = methods.after(annotation);
             // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.
-            if (method != null && AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
+            if (method != null && !AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
+                // A local or anonymous type in a method or an initializer, e.g. a fixture of a helper, is no group whose tests run with the class.
+                nested |= type.get().bodyStart() < method.start(1) && method.start(1) < type.get().bodyEnd() && EnclosingTypes.inMemberTypes(masked, index, depth, method.start(1));
+            }
+            else if (method != null) {
                 String name = method.group(1);
                 offsets.putIfAbsent(name, annotation.start());
                 // Two test annotations of one method find the same declaration; another declaration with the name is an overload.
@@ -852,7 +869,7 @@ final class AresTestCases {
                 }
             }
         }
-        return new TestMethods(offsets, overloaded);
+        return new TestMethods(offsets, overloaded, nested);
     }
 
     /**

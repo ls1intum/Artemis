@@ -253,6 +253,114 @@ class AresTestCasesTest {
         // A @Policy on the method of the group would not be accepted, so it is no test case to assign.
         assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("runs");
         assertThat(AresTestCases.testAnnotationOffsets(source, "SortingTest")).containsOnlyKeys("runs");
+        // Its tests follow the class annotation all the same.
+        assertThat(AresTestCases.hasNestedTests(source, "SortingTest", AresTestSources.RepositoryTypes.NONE)).isTrue();
+        assertThat(AresTestCases.hasNestedTests(source.replace("@net.jqwik.api.Example\n        void sorts", "void sorts"), "SortingTest", AresTestSources.RepositoryTypes.NONE))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { """
+            class SortingTest {
+
+                @org.junit.jupiter.api.Test
+                void sorts() {
+                }
+
+                private static Object fixture() {
+                    class Fixture {
+
+                        @net.jqwik.api.Example
+                        void example() {
+                        }
+                    }
+                    return new Fixture();
+                }
+            }
+            """, """
+            class SortingTest {
+
+                @org.junit.jupiter.api.Test
+                void sorts() {
+                }
+
+                private final Object fixture = new Object() {
+
+                    @net.jqwik.api.Example
+                    void example() {
+                    }
+                };
+            }
+            """, """
+            class SortingTest {
+
+                @org.junit.jupiter.api.Test
+                void sorts() {
+                }
+
+                static class Helpers {
+
+                    void fixture() {
+                        Runnable runnable = new Runnable() {
+
+                            @net.jqwik.api.Example
+                            public void run() {
+                            }
+                        };
+                    }
+                }
+            }
+            """ })
+    void countsNoTestOfALocalOrAnonymousTypeAsANestedTest(String source) {
+        // A local or anonymous type is no group whose tests run with the class, so the tests of the class keep their own policies.
+        assertThat(AresTestCases.hasNestedTests(source, "SortingTest", AresTestSources.RepositoryTypes.NONE)).isFalse();
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
+    }
+
+    @Test
+    void countsTheTestsOfAGroupInAGroupAsNestedTests() {
+        String source = """
+                class SortingTest {
+
+                    @net.jqwik.api.Group
+                    class Edges {
+
+                        @net.jqwik.api.Group
+                        class Empty {
+
+                            @net.jqwik.api.Example
+                            void sorts() {
+                            }
+                        }
+                    }
+                }
+                """;
+
+        assertThat(AresTestCases.hasNestedTests(source, "SortingTest", AresTestSources.RepositoryTypes.NONE)).isTrue();
+    }
+
+    @Test
+    void countsTheTestsOfAGroupWithABraceInAnAnnotationOfItsHeaderAsNestedTests() {
+        String source = """
+                class SortingTest {
+
+                    @org.junit.jupiter.api.Test
+                    void sorts() {
+                    }
+
+                    @net.jqwik.api.Group
+                    class Edges implements @Tagged({"edge"}) Marker {
+
+                        @net.jqwik.api.Example
+                        void sortsNothing() {
+                        }
+                    }
+                }
+                """;
+
+        // The braces of the annotation argument are no body, so the group is still found as a member type whose tests run with the class.
+        assertThat(AresTestCases.hasNestedTests(source, "SortingTest", AresTestSources.RepositoryTypes.NONE)).isTrue();
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
     }
 
     @Test

@@ -3,13 +3,17 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
+import org.eclipse.jgit.ignore.IgnoreNode;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
@@ -19,6 +23,7 @@ import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.PathSuffixFilter;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
@@ -66,6 +71,28 @@ public final class TestRepositoryCommitFiles {
     }
 
     /**
+     * Names the build files at the root of a commit that {@link #buildFiles} counts as missing although they are files, because they are larger than
+     * {@link TestRepositoryFiles#MAX_SOURCE_SIZE}.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the paths of those build files
+     * @throws IOException if the tree cannot be read
+     */
+    public static Set<String> tooLargeBuildFiles(Repository repository, RevTree tree) throws IOException {
+        Set<String> tooLarge = new TreeSet<>();
+        for (String path : List.of(GRADLE_BUILD_FILE, MAVEN_BUILD_FILE)) {
+            try (TreeWalk treeWalk = TreeWalk.forPath(repository, path, tree)) {
+                if (treeWalk != null && (treeWalk.getRawMode(0) & FileMode.TYPE_MASK) == FileMode.TYPE_FILE
+                        && repository.open(treeWalk.getObjectId(0)).getSize() > TestRepositoryFiles.MAX_SOURCE_SIZE) {
+                    tooLarge.add(path);
+                }
+            }
+        }
+        return tooLarge;
+    }
+
+    /**
      * The places that pin the Ares version in a commit.
      *
      * @param buildFile the build file that pins the version, e.g. {@code build.gradle}
@@ -109,7 +136,7 @@ public final class TestRepositoryCommitFiles {
      * @param read      the content of each source within {@link TestRepositoryFiles#MAX_SOURCE_SIZE}, by its path in the repository
      * @param oversized the paths of the sources above it, which were not loaded
      */
-    private record JavaSources(Map<String, String> read, Set<String> oversized) {
+    public record JavaSources(Map<String, String> read, Set<String> oversized) {
     }
 
     /**
@@ -125,7 +152,15 @@ public final class TestRepositoryCommitFiles {
         return readJavaSources(repository, tree).read();
     }
 
-    private static JavaSources readJavaSources(Repository repository, RevTree tree) throws IOException {
+    /**
+     * Reads the Java sources of a commit like {@link #javaSources}, and names the ones that were left out because they are too large.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the content of each Java source within the limit and the paths of the ones above it
+     * @throws IOException if a file of the commit cannot be read
+     */
+    public static JavaSources readJavaSources(Repository repository, RevTree tree) throws IOException {
         Map<String, ObjectId> files = new TreeMap<>();
         try (TreeWalk treeWalk = new TreeWalk(repository)) {
             treeWalk.addTree(tree);
@@ -151,6 +186,119 @@ public final class TestRepositoryCommitFiles {
             }
         }
         return new JavaSources(javaSources, oversized);
+    }
+
+    /** The largest {@code .gitignore} file that is read; a larger one makes every new path below its directory count as ignored. */
+    private static final long MAX_GITIGNORE_SIZE = 1024L * 1024;
+
+    /**
+     * Reads which paths the {@code .gitignore} files of a commit ignore, as Git does when it stages a new file: a path is ignored if it or one of its
+     * directories matches a rule, each judged by the nearest {@code .gitignore} with a rule that matches it. Git reads an executable {@code .gitignore} file
+     * like any other.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return whether a path of a new file would be ignored; every path below the directory of a {@code .gitignore} file that is too large to read, whose
+     *         rules may ignore any of them
+     * @throws IOException if the tree cannot be read
+     */
+    public static Predicate<String> ignoredPaths(Repository repository, RevTree tree) throws IOException {
+        Map<String, IgnoreNode> ignoreFiles = new HashMap<>();
+        Set<String> unreadDirectories = new HashSet<>();
+        try (TreeWalk treeWalk = new TreeWalk(repository)) {
+            treeWalk.addTree(tree);
+            treeWalk.setRecursive(true);
+            treeWalk.setFilter(PathSuffixFilter.create("/" + Constants.DOT_GIT_IGNORE));
+            while (treeWalk.next()) {
+                if (Constants.DOT_GIT_IGNORE.equals(treeWalk.getNameString())) {
+                    readIgnoreFile(repository, treeWalk, treeWalk.getPathString(), ignoreFiles, unreadDirectories);
+                }
+            }
+        }
+        // The filter needs a separator before the name, so the file at the root is read on its own.
+        TreeWalk root = TreeWalk.forPath(repository, Constants.DOT_GIT_IGNORE, tree);
+        if (root != null) {
+            try (root) {
+                readIgnoreFile(repository, root, Constants.DOT_GIT_IGNORE, ignoreFiles, unreadDirectories);
+            }
+        }
+        return path -> unreadDirectories.stream().anyMatch(directory -> directory.isEmpty() || path.startsWith(directory + "/")) || isIgnored(ignoreFiles, path);
+    }
+
+    /**
+     * Reads a {@code .gitignore} file, regular or executable, which Git both reads; a link or a submodule of that name holds no rules.
+     *
+     * @param unreadDirectories takes the directory of a file too large to read
+     */
+    private static void readIgnoreFile(Repository repository, TreeWalk treeWalk, String path, Map<String, IgnoreNode> ignoreFiles, Set<String> unreadDirectories)
+            throws IOException {
+        if ((treeWalk.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
+            return;
+        }
+        ObjectLoader loader = repository.open(treeWalk.getObjectId(0));
+        if (loader.getSize() > MAX_GITIGNORE_SIZE) {
+            unreadDirectories.add(parentOf(path));
+            return;
+        }
+        IgnoreNode node = new IgnoreNode();
+        node.parse(path, loader.openStream());
+        ignoreFiles.put(parentOf(path), node);
+    }
+
+    private static boolean isIgnored(Map<String, IgnoreNode> ignoreFiles, String path) {
+        String[] names = path.split("/");
+        StringBuilder prefix = new StringBuilder();
+        for (int depth = 0; depth < names.length; depth++) {
+            prefix.append(depth == 0 ? "" : "/").append(names[depth]);
+            if (matches(ignoreFiles, prefix.toString(), depth < names.length - 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return whether the nearest {@code .gitignore} with a rule for the path ignores it */
+    private static boolean matches(Map<String, IgnoreNode> ignoreFiles, String path, boolean directory) {
+        String directoryOfRules = parentOf(path);
+        while (true) {
+            IgnoreNode node = ignoreFiles.get(directoryOfRules);
+            if (node != null) {
+                Boolean ignored = node.checkIgnored(directoryOfRules.isEmpty() ? path : path.substring(directoryOfRules.length() + 1), directory);
+                if (ignored != null) {
+                    return ignored;
+                }
+            }
+            if (directoryOfRules.isEmpty()) {
+                return false;
+            }
+            directoryOfRules = parentOf(directoryOfRules);
+        }
+    }
+
+    private static String parentOf(String path) {
+        return path.lastIndexOf('/') < 0 ? "" : path.substring(0, path.lastIndexOf('/'));
+    }
+
+    /**
+     * Lists the paths a commit has taken, to find one for a new file. The directories count, because a file cannot have the path of a directory either.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the path of every file, directory, symbolic link and submodule of the commit
+     * @throws IOException if the tree cannot be read
+     */
+    public static Set<String> takenPaths(Repository repository, RevTree tree) throws IOException {
+        Set<String> paths = new TreeSet<>();
+        try (TreeWalk treeWalk = new TreeWalk(repository)) {
+            treeWalk.addTree(tree);
+            while (treeWalk.next()) {
+                paths.add(treeWalk.getPathString());
+                if (treeWalk.isSubtree()) {
+                    treeWalk.enterSubtree();
+                }
+            }
+        }
+        return paths;
     }
 
     /**

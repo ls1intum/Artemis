@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
@@ -104,6 +104,9 @@ public class SandboxTestRepositoryService {
      */
     private static final String PROCESSED_MAP = "sandboxProcessedCommits";
 
+    /** The changes accepted without a commit, see {@link #recordAcceptedWithoutCommit}. */
+    private static final String ACCEPTED_WITHOUT_COMMIT_MAP = "sandboxAcceptedWithoutCommit";
+
     /** The prefix of the name of the lease that the processing of the sandbox commits of an exercise holds, see {@link #processingLease}. */
     private static final String PROCESSING_LEASE = "sandboxProcessing:";
 
@@ -182,7 +185,7 @@ public class SandboxTestRepositoryService {
      *                                      refused until the end date of the course is extended
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
-        return change(exercise, user, commitMessage, action, "", change, repository -> configurationAfter(exercise, repository));
+        return change(exercise, user, commitMessage, action, "", change, (repository, _) -> configurationAfter(exercise, repository));
     }
 
     /**
@@ -214,27 +217,21 @@ public class SandboxTestRepositoryService {
      * @param action        what the change does, recorded in the commit
      * @param trailers      further trailer lines of the commit, each ending with a line break; empty for none
      * @param change        changes the files of the checkout
-     * @return the commit the checkout ends at: the commit of the change, or the commit it started from if the change wrote nothing new
+     * @return the hash of the commit the change created; null if the change wrote nothing new, so that no commit was created
      */
-    public String commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
-        return change(exercise, user, commitMessage, action, trailers, change, repository -> {
-            try {
-                return gitService.getLocalHeadHash(repository);
-            }
-            catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
+    public @Nullable String commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
+        return change(exercise, user, commitMessage, action, trailers, change, (_, commitHash) -> commitHash);
     }
 
     /**
      * Applies a change to a checkout of the tests repository, commits it and pushes it.
      *
-     * @param afterChange reads what the caller needs from the checkout once the change is pushed, e.g. its configuration
+     * @param afterChange reads what the caller needs from the checkout once the change is pushed, e.g. its configuration, with the hash of the commit the
+     *                        change created, or null if the change wrote nothing new
      * @return what {@code afterChange} read
      */
     private <T> T change(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change,
-            Function<Repository, T> afterChange) {
+            BiFunction<Repository, @Nullable String, T> afterChange) {
         // Like a push to the tests repository, a change is refused once the course has ended, see RepositoryAccessService#checkCourseOpenElseThrow.
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         if (course != null && ExerciseDateService.isCourseEnded(course.getEndDate())) {
@@ -252,10 +249,11 @@ public class SandboxTestRepositoryService {
             change.accept(repository);
             boolean changed = gitService.stageAllChanges(repository);
             requireStagedPolicyFiles(repository);
+            String commitHash = null;
             if (changed) {
                 requireWithinRepositoryLimits(testRepositoryUri, branch, repository);
                 String allTrailers = "\n\n" + trailers + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
-                String commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
+                commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
                 // The live-save boundary of the exercise is held only while the change is pushed and its version is created, so that no build result arrives
                 // while it is held, whose test cases would then not be discovered. Releasing it admits the builds, see pushAndProcess.
                 try (var _ = claimBoundary(exercise)) {
@@ -284,7 +282,7 @@ public class SandboxTestRepositoryService {
                     lease.unlock();
                 }
             }
-            return afterChange.apply(repository);
+            return afterChange.apply(repository, commitHash);
         }
         catch (GitAPIException | IOException | UncheckedIOException e) {
             // Writing a file of the checkout throws UncheckedIOException; like a failed push, it leaves nothing pushed.
@@ -664,9 +662,34 @@ public class SandboxTestRepositoryService {
     }
 
     /**
+     * Records that a change was accepted without a commit, because it wrote only what the files held already, so that a retry of the same request, e.g. after
+     * its answer was lost, is answered alike although nothing carries its fingerprint and the branch may have moved on.
+     *
+     * @param exercise    the exercise whose tests repository the change was meant for
+     * @param fingerprint the fingerprint of the change
+     * @param commit      the commit the change was checked against, which holds it
+     */
+    public void recordAcceptedWithoutCommit(ProgrammingExercise exercise, String fingerprint, String commit) {
+        acceptedWithoutCommit().put(exercise.getId() + ":" + fingerprint, commit);
+    }
+
+    /**
+     * @param exercise    the exercise whose tests repository the change was meant for
+     * @param fingerprint the fingerprint of a change
+     * @return the commit an earlier request of the change was accepted at without a commit, see {@link #recordAcceptedWithoutCommit}; empty if there was none
+     */
+    public Optional<String> acceptedWithoutCommit(ProgrammingExercise exercise, String fingerprint) {
+        return Optional.ofNullable(acceptedWithoutCommit().get(exercise.getId() + ":" + fingerprint));
+    }
+
+    /**
      * The map is requested on each use rather than in the constructor, so creating the service never contacts the distributed data provider. Every provider
      * returns a cheap view of the named map, so there is nothing worth keeping in a field.
      */
+    private DistributedMap<String, String> acceptedWithoutCommit() {
+        return distributedDataProvider.getExpiringMap(ACCEPTED_WITHOUT_COMMIT_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
+    }
+
     private DistributedMap<String, String> pendingProcessing() {
         return distributedDataProvider.getExpiringMap(PENDING_PROCESSING_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
     }
