@@ -7,6 +7,9 @@ description: Apply Artemis architecture rules when changing server Java or diagn
 
 Artemis enforces server conventions with ArchUnit tests under `src/test/java`. This skill maps
 server changes to those checks and explains rules whose failure messages lack context.
+Start with the owning module, the entry point and the behavior to verify. For a worked example,
+[trace an approval request](../../documentation/docs/developer/guidelines/server-development.mdx#general-best-practices)
+from the controller to the conditional update and the response.
 
 ## Run them locally
 
@@ -20,7 +23,8 @@ This is much faster than the full server test suite. Run it before pushing any c
 `src/main/java`. A violation fails both Server Code Style and Server Tests, so it is worth catching
 locally.
 
-A single class while iterating:
+Select a single class while iterating. `--tests ArchitectureTest` runs only that class.
+Replace it with the test that covers the change, such as `AsyncMailArchitectureTest` for email.
 
 ```bash
 ./gradlew test --tests ArchitectureTest -x webapp
@@ -32,6 +36,7 @@ A single class while iterating:
 | -------------------------------------- | --------------------------------------------------- |
 | A service or REST resource             | Transactions, persistence access, module boundaries |
 | A repository                           | Transactions, raw JDBC                              |
+| A method that sends mail               | [Mail executor](../../documentation/docs/developer/guidelines/server-development.mdx#sending-emails) |
 | A DTO record                           | DTO conventions                                     |
 | Anything holding state across requests | Caching, distributed data                           |
 | An entity or an association            | Caching, entity conventions, column mapping         |
@@ -44,8 +49,8 @@ A single class while iterating:
 | A quiz endpoint or a DTO it uses       | Quiz OpenAPI specification                          |
 | A dependency in `build.gradle`         | Runtime classpath                                   |
 
-The detail for each, with the reason and the failing rule name, is in `reference/gates.md`. Read
-it rather than guessing; several of these rules forbid something that looks completely reasonable.
+Use the sections below and `reference/gates.md` to match a failure to the rule that reports it.
+Report the affected test, the commands run and what still needs verification.
 
 **Jackson 2 must not appear in production code.** Artemis serializes with Jackson 3, whose packages are
 `tools.jackson`. Jackson 2 stays on the runtime classpath for third-party libraries that carry their own
@@ -87,14 +92,20 @@ For a repository `@Query`, prefer matching Java parameter names and named placeh
 bindable parameters of a method if names differ or a parameter expression needs it.
 `testRepositoryParamAnnotation` checks implicit bindings with Spring Data's parser.
 
-**No transaction boundaries in services or controllers.** `@Transactional`,
-`TransactionTemplate`, and `PlatformTransactionManager` belong in repositories, typically on
-modifying queries, and `TransactionSynchronizationManager` is banned outright. Enforced globally by
+**Transaction boundaries.** Only a `@Repository` interface can declare `@Transactional`, typically on
+a modifying query. Production code cannot use `TransactionTemplate` or `PlatformTransactionManager`,
+including in repositories. `TransactionSynchronizationManager` is banned even in tests. Enforced globally by
 `testTransactionBoundariesOnlyInRepositories`, `testNoProgrammaticTransactionManagement` and
 `testNoTransactionSynchronization` in
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/ArchitectureTest.java`. The replacements
 are a check in the `WHERE` clause of a `@Modifying` query, or explicit compensation in a `catch`
 block.
+
+**Mail executor.** For asynchronous work that reaches `MailSendingService`, use
+`@Async("mailTaskExecutor")` on the public method called through another bean. This includes lookups
+and template preparation done only for mail. Inside that task a synchronous send avoids scheduling
+a second task. Keep synchronous sends off request threads. The named executor runs synchronously
+in tests. See `src/test/java/de/tum/cit/aet/artemis/shared/architecture/AsyncMailArchitectureTest.java`.
 
 **No direct persistence access.** No injected `EntityManager` or `EntityManagerFactory`, and no
 `JdbcClient`, `JdbcTemplate`, or `DataSource`. Write the statement as a `@Query` on a repository,
