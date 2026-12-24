@@ -44,6 +44,8 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 
 ### Server
 
+- Avoid explicit database, JVM and distributed locks. Prefer unique keys, idempotent writes and conditional
+  updates. Get maintainer agreement before adding an exception. [Concurrency guidance](documentation/docs/developer/guidelines/server-development.mdx#avoid-explicit-locks)
 - Transactions belong in repositories, not services or controllers. Do not use `@Transactional`,
   `TransactionTemplate` or `PlatformTransactionManager` there. [server development](documentation/docs/developer/guidelines/server-development.mdx)
 - Do not keep `EntityManager` or `EntityManagerFactory` fields in production code. Use Spring Data
