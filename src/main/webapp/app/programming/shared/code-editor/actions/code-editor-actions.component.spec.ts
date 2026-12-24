@@ -4,7 +4,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { By } from '@angular/platform-browser';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { isEqual as _isEqual } from 'lodash-es';
 import { CodeEditorRepositoryFileService, CodeEditorRepositoryService, ConnectionError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
@@ -246,6 +246,36 @@ describe('CodeEditorActionsComponent', () => {
         expect(onErrorSpy).toHaveBeenCalledWith('saveFailed');
         expect(comp.editorState()).toEqual(EditorState.UNSAVED_CHANGES);
         fixture.detectChanges();
+    });
+
+    it.each(['save', 'autosave', 'submit'])('should keep rejected content unsaved after %s exceeds the file line limit', (action) => {
+        vi.useFakeTimers();
+        const fileContent = 'line\n'.repeat(5000);
+        fixture.componentRef.setInput('unsavedFiles', { 'Main.java': fileContent });
+        comp.editorState.set(EditorState.UNSAVED_CHANGES);
+        comp.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        const onErrorSpy = vi.spyOn(comp.onError, 'emit');
+        const onCommitSpy = vi.spyOn(comp.onCommit, 'emit');
+        updateFilesStub.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'onlineEditorFileLineLimitExceeded' } })));
+        fixture.detectChanges();
+
+        if (action === 'autosave') {
+            vi.advanceTimersByTime(30_000);
+        } else if (action === 'submit') {
+            comp.commit();
+        } else {
+            comp.onSave();
+        }
+
+        expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith([{ fileName: 'Main.java', fileContent }], action === 'submit');
+        expect(comp.unsavedFiles()).toEqual({ 'Main.java': fileContent });
+        expect(comp.editorState()).toEqual(EditorState.UNSAVED_CHANGES);
+        expect(comp.commitState()).toEqual(CommitState.UNCOMMITTED_CHANGES);
+        expect(onSavedFilesSpy).not.toHaveBeenCalled();
+        expect(onCommitSpy).not.toHaveBeenCalled();
+        expect(onErrorSpy).not.toHaveBeenCalled();
+        fixture.destroy();
     });
 
     it('should commit if no unsaved changes exist and update its state on response', () => {

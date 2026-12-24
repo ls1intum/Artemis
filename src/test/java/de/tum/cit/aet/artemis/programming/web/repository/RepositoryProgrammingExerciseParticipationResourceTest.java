@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -525,6 +528,66 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
         var response = resource.updateParticipationFiles(PARTICIPATION_ID, List.of(), false);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "\n", "\r\n", "\r" })
+    void updateParticipationFiles_countsTheTrailingEmptyLine(String lineBreak, @TempDir Path directory) throws Exception {
+        withAccessibleParticipation();
+        Path savedFile = Files.createFile(directory.resolve("Main.java"));
+        when(gitService.getFileByName(repository, "Main.java")).thenReturn(Optional.of(new File(savedFile, repository)));
+        String atLimit = ("// line" + lineBreak).repeat(4_999);
+        var submission = fileSubmission("Main.java", atLimit);
+
+        assertThat(resource.updateParticipationFiles(PARTICIPATION_ID, List.of(submission), false).getBody()).containsEntry("Main.java", null);
+        assertThat(Files.readString(savedFile)).isEqualTo(atLimit);
+
+        submission.setFileContent(atLimit + lineBreak);
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> resource.updateParticipationFiles(PARTICIPATION_ID, List.of(submission), false))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("onlineEditorFileLineLimitExceeded"));
+        assertThat(Files.readString(savedFile)).isEqualTo(atLimit);
+    }
+
+    @Test
+    void updateParticipationFiles_allowsSavingAnAlreadyOversizedFile(@TempDir Path directory) throws Exception {
+        withAccessibleParticipation();
+        String existingContent = "// existing\n".repeat(5_000);
+        Path savedFile = Files.writeString(directory.resolve("Main.java"), existingContent);
+        when(gitService.getFileByName(repository, "Main.java")).thenReturn(Optional.of(new File(savedFile, repository)));
+        String expandedContent = existingContent + "// edited\n";
+
+        assertThat(resource.updateParticipationFiles(PARTICIPATION_ID, List.of(fileSubmission("Main.java", expandedContent)), false).getBody()).containsEntry("Main.java", null);
+        assertThat(Files.readString(savedFile)).isEqualTo(expandedContent);
+
+        assertThat(resource.updateParticipationFiles(PARTICIPATION_ID, List.of(fileSubmission("Main.java", "// shortened")), false).getBody()).containsEntry("Main.java", null);
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> resource.updateParticipationFiles(PARTICIPATION_ID, List.of(fileSubmission("Main.java", expandedContent)), false));
+        assertThat(Files.readString(savedFile)).isEqualTo("// shortened");
+    }
+
+    @Test
+    void updateParticipationFiles_rejectsAnOversizedNewFileBeforeSavingOrCommitting(@TempDir Path directory) throws Exception {
+        withAccessibleParticipation();
+        Path existingFile = Files.writeString(directory.resolve("Main.java"), "original");
+        Path newFile = Files.createFile(directory.resolve("New.java"));
+        when(gitService.getFileByName(repository, "New.java")).thenReturn(Optional.of(new File(newFile, repository)));
+        var submissions = List.of(fileSubmission("Main.java", "edited"), fileSubmission("New.java", "// line\n".repeat(5_000)));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> resource.updateParticipationFiles(PARTICIPATION_ID, submissions, true)).satisfies(exception -> {
+            assertThat(exception.getErrorKey()).isEqualTo("onlineEditorFileLineLimitExceeded");
+            assertThat(exception.getBody().getProperties()).containsEntry("params", Map.of("fileName", "New.java", "maxLines", 5_000));
+        });
+        verify(gitService, never()).getFileByName(repository, "Main.java");
+        verify(repositoryService, never()).commitChanges(any(), any());
+        assertThat(existingFile).hasContent("original");
+        assertThat(newFile).isEmptyFile();
+    }
+
+    private static FileSubmission fileSubmission(String fileName, String content) {
+        var submission = new FileSubmission();
+        submission.setFileName(fileName);
+        submission.setFileContent(content);
+        return submission;
     }
 
     // --- build logs ------------------------------------------------------------------------------------------------

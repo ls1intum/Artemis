@@ -10,11 +10,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -56,6 +58,10 @@ import de.tum.cit.aet.artemis.programming.web.repository.util.RepositoryExecutor
  * the repository and the permission checks can be outsourced to child classes. The domain could be any ID needed to make API calls (exercise, participation, etc.).
  */
 public abstract class RepositoryResource {
+
+    private static final int MAX_FILE_LINES = 5_000;
+
+    private static final Pattern LINE_BREAK = Pattern.compile("\\r\\n|[\\r\\n]");
 
     protected final Logger log = LoggerFactory.getLogger(getClass());
 
@@ -278,6 +284,7 @@ public abstract class RepositoryResource {
         return executeAndCheckForExceptions(() -> {
             try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
                 Repository repository = repositoryLoader.load();
+                validateFileLineCounts(submissions, repository);
                 Map<String, String> fileSaveResult = saveFileSubmissions(submissions, repository);
 
                 if (commit) {
@@ -397,6 +404,32 @@ public abstract class RepositoryResource {
             return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return responseEntitySuccess;
+    }
+
+    private void validateFileLineCounts(List<FileSubmission> submissions, Repository repository) throws IOException {
+        for (FileSubmission submission : submissions) {
+            if (!exceedsFileLineLimit(submission.getFileContent())) {
+                continue;
+            }
+            String fileName = submission.getFileName();
+            Optional<File> existingFile = gitService.getFileByName(repository, fileName).filter(File::isFile);
+            if (existingFile.isEmpty() || !exceedsFileLineLimit(new String(Files.readAllBytes(existingFile.get().toPath()), StandardCharsets.UTF_8))) {
+                throw new BadRequestAlertException("Shorten the file to " + MAX_FILE_LINES + " lines or fewer before saving.", "repository", "onlineEditorFileLineLimitExceeded",
+                        Map.of("fileName", fileName, "maxLines", MAX_FILE_LINES));
+            }
+        }
+    }
+
+    private static boolean exceedsFileLineLimit(String content) {
+        // Like Monaco, count a final line break as the start of an empty line.
+        int lines = 1;
+        var lineBreaks = LINE_BREAK.matcher(content);
+        while (lineBreaks.find()) {
+            if (++lines > MAX_FILE_LINES) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

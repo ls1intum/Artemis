@@ -34,7 +34,7 @@ import { FileTypeService } from 'app/programming/shared/services/file-type.servi
 import { EditorPosition } from 'app/editor/monaco-editor/model/actions/monaco-editor.util';
 import { CodeEditorHeaderComponent } from 'app/programming/manage/code-editor/header/code-editor-header.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { CodeEditorRepositoryFileService, ConnectionError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
+import { CodeEditorRepositoryFileService, ConnectionError, isOnlineEditorFileLineLimitError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CommitState, CreateFileChange, DeleteFileChange, EditorState, FileChange, FileType, RenameFileChange, RepositoryType } from '../model/code-editor.model';
 import { CodeEditorFileService } from 'app/programming/shared/code-editor/services/code-editor-file.service';
 import { ReviewCommentWidgetManager } from 'app/exercise/review/review-comment-widget-manager';
@@ -941,7 +941,7 @@ export class CodeEditorMonacoComponent implements OnDestroy {
                 error: (error: Error) => {
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('saveFailed' + error.message);
-                    } else {
+                    } else if (!isOnlineEditorFileLineLimitError(error)) {
                         this.onError.emit('saveFailed');
                     }
                 },

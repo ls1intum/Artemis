@@ -55,6 +55,9 @@ export class ConnectionError extends Error {
     }
 }
 
+// The HTTP alert already explains the rejection and names the file.
+export const isOnlineEditorFileLineLimitError = (error: unknown): boolean => error instanceof HttpErrorResponse && error.error?.errorKey === 'onlineEditorFileLineLimitExceeded';
+
 /**
  * Type guard for checking if the file submission received through the websocket is an error object.
  * @param toBeDetermined either a FileSubmission or a FileSubmissionError.
