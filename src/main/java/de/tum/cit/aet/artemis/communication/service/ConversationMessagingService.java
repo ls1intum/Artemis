@@ -287,7 +287,7 @@ public class ConversationMessagingService extends PostingService {
         setAuthorRoleOfPostings(conversationPosts.getContent(), courseId);
 
         // students must never see unverified Iris replies, even if a previous fetch included them in the in-memory answers
-        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), courseId);
+        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), requesterIsAtLeastTutor);
 
         // This check is needed to avoid resetting the unread count when searching
         if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {

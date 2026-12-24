@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
@@ -50,6 +51,11 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 @Lazy
 @Service
 public class AuthorizationCheckService {
+
+    private record CourseMembership(String login, long courseId) {
+    }
+
+    private static final ScopedValue<CourseMembership> VERIFIED_MEMBERSHIP = ScopedValue.newInstance();
 
     private final UserRepository userRepository;
 
@@ -421,7 +427,34 @@ public class AuthorizationCheckService {
     @CheckReturnValue
     public boolean isAtLeastStudentInCourse(long courseId) {
         final var userLogin = SecurityUtils.getCurrentUserLogin();
+        if (VERIFIED_MEMBERSHIP.isBound()) {
+            var membership = VERIFIED_MEMBERSHIP.get();
+            if (membership.courseId() == courseId && userLogin.filter(membership.login()::equals).isPresent()) {
+                return true;
+            }
+        }
         return userLogin.filter(login -> userRepository.isAtLeastStudentInCourse(login, courseId)).isPresent() || isCurrentUserAdminAccessEnabled();
+    }
+
+    /**
+     * Checks course access before assembling a read-only response. Nested sections can independently check the same
+     * membership without another database round trip. The binding ends when the read returns or throws. Never use
+     * this around membership changes. Administrator elevation and higher course roles are always checked separately.
+     *
+     * @param courseId course to read
+     * @param read     synchronous read of the course
+     * @param <T>      response type
+     * @return the authorized response
+     */
+    public <T> T readWithCourseMembership(long courseId, Supplier<T> read) {
+        var login = SecurityUtils.getCurrentUserLogin();
+        if (login.isPresent() && userRepository.isAtLeastStudentInCourse(login.get(), courseId)) {
+            return ScopedValue.where(VERIFIED_MEMBERSHIP, new CourseMembership(login.get(), courseId)).call(read::get);
+        }
+        if (!isCurrentUserAdminAccessEnabled()) {
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        return read.get();
     }
 
     /**

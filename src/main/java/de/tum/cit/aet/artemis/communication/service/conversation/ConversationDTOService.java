@@ -10,12 +10,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.persistence.Persistence;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -161,7 +163,7 @@ public class ConversationDTOService {
         }
         var ids = channels.stream().map(Channel::getId).collect(Collectors.toSet());
         var settings = channelRepository.findOverview(ids, requestingUser.getId()).stream().collect(Collectors.toMap(ChannelRepository.Overview::channelId, Function.identity()));
-        var groups = tutorialGroupCommunicationApi.map(api -> api.getTutorialGroupCommunicationDetails(ids)).orElseGet(Map::of);
+        var groups = tutorialGroups(ids);
         int courseMembers = channels.stream().anyMatch(Channel::getIsCourseWide) ? courseRepository.countCourseMembers(channels.getFirst().getCourse().getId()) : 0;
         return channels.stream().map(channel -> {
             var dto = new ChannelDTO(channel);
@@ -178,26 +180,41 @@ public class ConversationDTOService {
             dto.setUnreadMessagesCount(row.unread());
             setDTOCreatorProperty(requestingUser, channel, dto);
             dto.setNumberOfMembers(channel.getIsCourseWide() ? courseMembers : Math.toIntExact(row.members()));
-            var group = groups.get(channel.getId());
-            if (group != null) {
-                dto.setTutorialGroupId(group.getFirst());
-                dto.setTutorialGroupTitle(group.getSecond());
-            }
+            setTutorialGroup(dto, groups);
             return dto;
         }).toList();
     }
 
+    private Map<Long, Pair<Long, String>> tutorialGroups(Set<Long> channelIds) {
+        return tutorialGroupCommunicationApi.map(api -> api.getTutorialGroupCommunicationDetails(channelIds)).orElseGet(Map::of);
+    }
+
+    private static void setTutorialGroup(ChannelDTO channel, Map<Long, Pair<Long, String>> groups) {
+        var group = groups.get(channel.getId());
+        if (group != null) {
+            channel.setTutorialGroupId(group.getFirst());
+            channel.setTutorialGroupTitle(group.getSecond());
+        }
+    }
+
     /**
-     * Creates a ChannelDTO from a Channel
-     *
-     * @param requestingUser the user requesting the DTO
-     * @param channel        the channel to create the DTO from
-     * @param userInfo       the current participant settings and unread count
-     * @param generalInfo    the channel member count
-     * @return the created ChannelDTO
+     * Builds the visible channels with the participant settings and member counts already loaded for the conversation list.
+     * Only the tutorial group details require a separate batch lookup.
      */
-    @NonNull
-    public ChannelDTO convertChannelToDTO(User requestingUser, Channel channel, UserConversationInfo userInfo, GeneralConversationInfo generalInfo) {
+    Stream<ChannelDTO> convertChannelsForConversationList(User requestingUser, List<Channel> channels, Map<Long, UserConversationInfo> userInfos,
+            Map<Long, GeneralConversationInfo> generalInfos) {
+        if (channels.isEmpty()) {
+            return Stream.empty();
+        }
+        var groups = tutorialGroups(channels.stream().map(Channel::getId).collect(Collectors.toSet()));
+        return channels.stream().map(channel -> {
+            var dto = convertChannelToDTO(requestingUser, channel, userInfos.get(channel.getId()), generalInfos.get(channel.getId()));
+            setTutorialGroup(dto, groups);
+            return dto;
+        });
+    }
+
+    private ChannelDTO convertChannelToDTO(User requestingUser, Channel channel, UserConversationInfo userInfo, GeneralConversationInfo generalInfo) {
         var channelDTO = new ChannelDTO(channel);
         fillGeneralConversationDtoFields(channelDTO, requestingUser.getId(), userInfo, generalInfo);
 
@@ -207,14 +224,6 @@ public class ConversationDTOService {
 
         channelDTO.setIsMember(channelAuthorizationService.isMember(channel, participantOptional));
         channelDTO.setHasChannelModerationRights(channelAuthorizationService.hasChannelModerationRights(channel, requestingUser, participantOptional));
-
-        if (tutorialGroupCommunicationApi.isPresent()) {
-            var tutorialGroupCommunicationDetails = tutorialGroupCommunicationApi.get().getTutorialGroupCommunicationDetails(channel.getId());
-            if (tutorialGroupCommunicationDetails != null) {
-                channelDTO.setTutorialGroupId(tutorialGroupCommunicationDetails.getFirst());
-                channelDTO.setTutorialGroupTitle(tutorialGroupCommunicationDetails.getSecond());
-            }
-        }
 
         return channelDTO;
     }

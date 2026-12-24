@@ -53,7 +53,9 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     void firstVisitIsReadOnlyAndCarriesTheCompleteDeterministicCore() throws Exception {
         var before = visits.count();
+        queryInterceptor.startQueryCount();
         var result = get();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && sql.contains("login=?")).hasSize(1);
         assertThat(result.course().id()).isEqualTo(course.getId());
         assertThat(result.visit().firstVisit()).isTrue();
         assertThat(result.visit().newSince()).isEqualTo(result.asOf().minusSeconds(7 * 86400));
@@ -64,6 +66,14 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         assertThat(visits.count()).isEqualTo(before);
         get();
         assertThat(visits.count()).isEqualTo(before);
+    }
+
+    @Test
+    void homeRechecksMembershipOnTheNextRequest() throws Exception {
+        var student = userUtilService.getUserByLogin(PREFIX + "student1");
+        assertThat(get().course().id()).isEqualTo(course.getId());
+        userUtilService.unenrollUserFromCourse(student, course);
+        request.get(url(), HttpStatus.FORBIDDEN, CourseHomeDTO.class);
     }
 
     @Test

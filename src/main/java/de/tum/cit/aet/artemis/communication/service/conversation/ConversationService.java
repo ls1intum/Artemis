@@ -195,6 +195,9 @@ public class ConversationService {
         var filteredChannels = isOnlyStudent ? filterVisibleChannelsForStudents(channelsOfUser.stream()).toList() : channelsOfUser;
 
         var conversationIds = Stream.concat(chatsById.keySet().stream(), filteredChannels.stream().map(Channel::getId)).toList();
+        if (conversationIds.isEmpty()) {
+            return List.of();
+        }
         var userConversationInfos = conversationRepository.getUserInformationForConversations(conversationIds, requestingUser.getId()).stream()
                 .collect(Collectors.toMap(UserConversationInfo::getConversationId, Function.identity()));
         // Every course member takes part in a course-wide channel, so its participants are not counted row by row but taken from the course member count below
@@ -218,8 +221,7 @@ public class ConversationService {
 
         var chatDTOs = chatsById.entrySet().stream().map(entry -> conversationDTOService.convertChatToDto(entry.getValue(), requestingUser.getId(),
                 userConversationInfos.get(entry.getKey()), generalConversationInfos.get(entry.getKey())));
-        var channelDTOs = filteredChannels.stream().map(channel -> conversationDTOService.convertChannelToDTO(requestingUser, channel, userConversationInfos.get(channel.getId()),
-                generalConversationInfos.get(channel.getId())));
+        var channelDTOs = conversationDTOService.convertChannelsForConversationList(requestingUser, filteredChannels, userConversationInfos, generalConversationInfos);
 
         List<ConversationDTO> conversationDTOs = Stream.concat(chatDTOs, channelDTOs).toList();
         conversationDTOService.fillSubTypeReferenceDates(conversationDTOs);

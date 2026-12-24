@@ -211,7 +211,11 @@ public abstract class PostingService {
      * @param courseId the course used for the tutor role check
      */
     public void hidePendingIrisRepliesFromStudents(Collection<Post> posts, Long courseId) {
-        if (authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId)) {
+        hidePendingIrisRepliesFromStudents(posts, authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId));
+    }
+
+    protected static void hidePendingIrisRepliesFromStudents(Collection<Post> posts, boolean requesterIsAtLeastTutor) {
+        if (requesterIsAtLeastTutor) {
             return;
         }
         posts.forEach(post -> {
@@ -438,6 +442,10 @@ public abstract class PostingService {
             String userLogin = matcher.group(2);
 
             matches.put(userLogin, fullName);
+        }
+
+        if (matches.isEmpty()) {
+            return Set.of();
         }
 
         // Pre-load course roles for all mentioned users so the per-user isAtLeastStudentInCourse check below - and the

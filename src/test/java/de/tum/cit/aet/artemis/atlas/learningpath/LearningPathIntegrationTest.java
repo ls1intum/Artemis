@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyNameDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathAverageProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyGraphDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
@@ -658,6 +659,19 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     }
 
     @Test
+    void recommendationEdgesIncludeIncomingMatchesButExcludeIncomingPrerequisites() {
+        var match = new CompetencyRelation();
+        match.setTailCompetency(competencies[4]);
+        match.setHeadCompetency(competencies[1]);
+        match.setType(RelationType.MATCHES);
+        competencyRelationRepository.save(match);
+
+        var edges = competencyRelationRepository.findForRecommendations(Set.of(competencies[1].getId()));
+        assertThat(edges).extracting(CompetencyRelationDTO::tailCompetencyId).containsExactlyInAnyOrder(competencies[1].getId(), competencies[4].getId());
+        assertThat(edges).extracting(CompetencyRelationDTO::relationType).containsExactlyInAnyOrder(RelationType.EXTENDS, RelationType.MATCHES);
+    }
+
+    @Test
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
     void testGetLearningPathNavigation() throws Exception {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
@@ -684,8 +698,12 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
 
         competencyProgressService.updateProgressByLearningObjectSync(textUnit, Set.of(student));
 
+        queryInterceptor.startQueryCount();
         final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("competency_relation") || sql.contains("transitive_closure")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from lecture_unit_user ")).hasSize(1);
         verifyNavigationResult(result, textUnit, textExercise, null);
     }
 

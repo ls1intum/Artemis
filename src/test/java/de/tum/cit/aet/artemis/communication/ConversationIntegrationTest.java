@@ -7,6 +7,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -49,6 +51,8 @@ import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
+import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupTestRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 class ConversationIntegrationTest extends AbstractConversationTest {
 
@@ -68,6 +72,12 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
     @Autowired
     private GroupChatRepository groupChatRepository;
+
+    @Autowired
+    private TutorialGroupUtilService tutorialGroupUtilService;
+
+    @Autowired
+    private TutorialGroupTestRepository tutorialGroupRepository;
 
     private List<User> users = List.of();
 
@@ -322,11 +332,8 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         var courseWideChannel = createChannel(false, TEST_PREFIX + "2");
         conversationUtilService.createCourseWideChannel(exampleCourse, "course-wide");
         // then
-        // TODO: Hibernate 7 increased query count from 10 to 11 — investigate remaining 1 extra query in a follow-up
-        // 4 calls are for user authentication checks, 6 calls are made for retrieving conversation related data, and 1
-        // projects the exercise/lecture/exam dates for all channels at once. That last one must stay a single call:
-        // reading those dates off each channel's referenced entity would resolve one lazy proxy per channel.
-        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledTimes(12);
+        // The channel dates and tutorial group titles each take one query regardless of the number of channels.
+        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledTimes(10);
 
         // cleanup
         conversationMessageRepository.deleteById(post.id());
@@ -334,6 +341,44 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         conversationRepository.deleteById(oneToOneChat.getId());
         conversationRepository.deleteById(channel.getId());
         conversationRepository.deleteById(courseWideChannel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void emptyConversationListSkipsSettingsAndTutorialGroupQueries() throws Exception {
+        queryInterceptor.startQueryCount();
+        var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(conversations).isEmpty();
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from tutorial_group ") || sql.contains("1=0"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void conversationsLoadTutorialGroupsOnceForAllVisibleChannels() throws Exception {
+        var tutorial = conversationUtilService.createCourseWideChannel(exampleCourse, "tutorial");
+        var group = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, "Study group", "Intro", 10, false, "Garching", Language.ENGLISH.name(),
+                userRepository.findOneByLogin(TEST_PREFIX + "tutor1").orElseThrow(), Set.of());
+        group.setTutorialGroupChannel(tutorial);
+        var groupId = tutorialGroupRepository.save(group).getId();
+        for (int i = 0; i < 30; i++) {
+            conversationUtilService.createCourseWideChannel(exampleCourse, "announcements-" + i);
+        }
+
+        queryInterceptor.startQueryCount();
+        var conversations = request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from tutorial_group ")).hasSize(1);
+        assertThat(conversations).hasSize(31).extracting(ConversationDTO::getId).containsOnlyOnce(tutorial.getId());
+        assertThat(conversations).allSatisfy(conversation -> {
+            var channel = (ChannelDTO) conversation;
+            if (channel.getId().equals(tutorial.getId())) {
+                assertThat(channel.getTutorialGroupId()).isEqualTo(groupId);
+                assertThat(channel.getTutorialGroupTitle()).isEqualTo("Study group");
+            }
+            else {
+                assertThat(channel.getTutorialGroupId()).isNull();
+                assertThat(channel.getTutorialGroupTitle()).isNull();
+            }
+        });
     }
 
     @Test

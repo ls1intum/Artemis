@@ -73,6 +73,45 @@ class AuthorizationCheckServiceAdminElevationTest {
     }
 
     @Test
+    void readOnlyMembershipIsSpecificToTheCurrentLoginCourseAndStudentRole() {
+        authenticate("student", Role.STUDENT);
+        when(userRepository.isAtLeastStudentInCourse("student", 2L)).thenReturn(true, false);
+        boolean otherUserAllowed = authorizationCheckService.readWithCourseMembership(2L, () -> {
+            assertThat(authorizationCheckService.isAtLeastStudentInCourse(2L)).isTrue();
+            assertThat(authorizationCheckService.isAtLeastStudentInCourse(3L)).isFalse();
+            assertThat(authorizationCheckService.isAtLeastTeachingAssistantInCourse(2L)).isFalse();
+            authenticate("other", Role.STUDENT);
+            return authorizationCheckService.isAtLeastStudentInCourse(2L);
+        });
+        assertThat(otherUserAllowed).isFalse();
+        authenticate("student", Role.STUDENT);
+        assertThat(authorizationCheckService.isAtLeastStudentInCourse(2L)).isFalse();
+        verify(userRepository, times(2)).isAtLeastStudentInCourse("student", 2L);
+    }
+
+    @Test
+    void failedReadReleasesMembershipAndDeniedReadDoesNotRun() {
+        authenticate("student", Role.STUDENT);
+        when(userRepository.isAtLeastStudentInCourse("student", 2L)).thenReturn(true, false);
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> authorizationCheckService.readWithCourseMembership(2L, () -> {
+            throw new IllegalStateException();
+        }));
+        assertThat(authorizationCheckService.isAtLeastStudentInCourse(2L)).isFalse();
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.readWithCourseMembership(2L, () -> {
+            throw new AssertionError("Denied reads must not run");
+        }));
+    }
+
+    @Test
+    void elevatedAdministratorAccessDoesNotCountAsMembership() {
+        authenticate("admin", Role.ADMIN);
+        when(userRepository.isAdmin("admin")).thenReturn(true, false);
+        boolean stillAllowed = authorizationCheckService.readWithCourseMembership(2L, () -> authorizationCheckService.isAtLeastStudentInCourse(2L));
+        assertThat(stillAllowed).isFalse();
+        verify(userRepository, times(2)).isAdmin("admin");
+    }
+
+    @Test
     void unreleasedExerciseDeniesEnrolledStudentsWithoutReportingMissingCourseAccess() {
         authenticate("student");
         when(userRepository.getCurrentUserLogin()).thenReturn("student");
