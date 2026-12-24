@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,9 +25,9 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
-import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
@@ -47,7 +48,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     private ExamTestRepository examRepository;
 
     @Autowired
-    private StudentExamRepository studentExamRepository;
+    private StudentExamTestRepository studentExamRepository;
 
     @Autowired
     private ExamUserRepository examUserRepository;
@@ -87,8 +88,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void practiceScoresLoadRepeatedAttemptsTogether() {
         var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
         var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
-        var attempts = new java.util.ArrayList<Long>();
-        var participations = new java.util.ArrayList<Long>();
+        var attempts = new ArrayList<Long>();
+        var participations = new ArrayList<Long>();
         for (int i = 0; i < 4; i++) {
             var participation = participationService.startExercise(exercise, student1, true, false);
             var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);

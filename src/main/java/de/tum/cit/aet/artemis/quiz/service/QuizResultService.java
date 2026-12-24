@@ -9,7 +9,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
@@ -23,11 +26,11 @@ public class QuizResultService {
 
     private static final Logger log = LoggerFactory.getLogger(QuizResultService.class);
 
+    private static final int EVALUATION_BATCH_SIZE = 100;
+
     private final QuizExerciseRepository quizExerciseRepository;
 
     private final QuizStatisticsService quizStatisticsService;
-
-    private static final int EVALUATION_BATCH_SIZE = 100;
 
     private final QuizSubmissionRepository quizSubmissionRepository;
 
@@ -46,7 +49,7 @@ public class QuizResultService {
         long start = System.nanoTime();
         log.info("Starting quiz evaluation for quiz {}", quizExerciseId);
         QuizExercise quizExercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(quizExerciseId);
-        var ids = quizSubmissionRepository.findEvaluationCandidates(quizExerciseId, quizExercise.getDueDate());
+        var ids = quizSubmissionRepository.findEvaluationCandidates(quizExerciseId);
         int created = 0;
         for (int startIndex = 0; startIndex < ids.size(); startIndex += EVALUATION_BATCH_SIZE) {
             created += evaluateBatch(quizExercise, ids.subList(startIndex, Math.min(startIndex + EVALUATION_BATCH_SIZE, ids.size())));
@@ -60,6 +63,10 @@ public class QuizResultService {
     private int evaluateBatch(QuizExercise quiz, List<Long> submissionIds) {
         try {
             return quizSubmissionRepository.evaluateBatch(quiz, submissionIds);
+        }
+        catch (DataAccessResourceFailureException | TransientDataAccessException | TransactionException unavailable) {
+            // Retrying every submission separately would amplify a database outage or lock timeout.
+            throw unavailable;
         }
         catch (RuntimeException failure) {
             // A failed transaction leaves no partial scores. Retry smaller groups until the bad submission is isolated.

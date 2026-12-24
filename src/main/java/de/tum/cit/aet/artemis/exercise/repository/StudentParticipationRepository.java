@@ -352,7 +352,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * not hide a grade. Keep on-time submissions without eligible results in the window, so an ungraded
      * submission or an unrated regrade cannot restore an older grade. Keep distinct grades at equal timestamps.
      *
-     * @param courseId course to restrict the windows to
+     * @param courseId    course to restrict the windows to
+     * @param allStudents whether to include every student in the course
+     * @param studentIds  students to include when allStudents is false
      * @return latest grades for individual non-quiz exercises
      */
     @Query("""
@@ -2281,7 +2283,13 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         return Stream.of(individualGradeScores, individualQuizGradeScores, teamGradeScores).flatMap(Collection::stream).collect(Collectors.toSet());
     }
 
-    /** Restrict the three course score queries to students whose bonus is being calculated. */
+    /**
+     * Restrict the three course score queries to students whose bonus is being calculated.
+     *
+     * @param courseId   course providing the bonus
+     * @param studentIds students included in the calculation
+     * @return individual and team grades of the requested students
+     */
     default Set<CourseGradeScoreDTO> findCourseGradeScoresForStudents(long courseId, Collection<Long> studentIds) {
         return Stream.of(findIndividualGradesByCourseId(courseId, false, studentIds), findIndividualQuizGradesByCourseId(courseId, false, studentIds),
                 findTeamGradesByCourseId(courseId, false, studentIds)).flatMap(Collection::stream).collect(Collectors.toSet());
@@ -2364,7 +2372,8 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             SELECT se.id, p.id, p.exercise.id, s.id, s.type, s.text, s.filePath, s.model, s.explanationText,
                    s.submissionDate IS NOT NULL, s.submitted IS TRUE, s.buildFailed IS TRUE,
                    r.id IS NOT NULL, r.rated IS TRUE, r.score
-            FROM StudentExam se JOIN se.studentParticipations p
+            FROM StudentExam se
+                JOIN se.studentParticipations p
                 LEFT JOIN p.submissions s ON s.id = (SELECT MAX(s2.id) FROM p.submissions s2)
                 LEFT JOIN s.results r ON r.id = (
                     SELECT r2.id FROM s.results r2
@@ -2372,7 +2381,8 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                             OR (TYPE(s) <> ProgrammingSubmission AND r2.successful = TRUE))
                     ORDER BY r2.completionDate DESC, r2.id DESC LIMIT 1)
-            WHERE se.id IN :attemptIds AND p.testRun = FALSE
+            WHERE se.id IN :attemptIds
+                AND p.testRun = FALSE
             """)
     List<PracticeExamSubmissionDTO> findPracticeExamSubmissionScores(Collection<Long> attemptIds);
 

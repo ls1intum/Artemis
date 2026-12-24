@@ -48,32 +48,44 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
      * highest id submitted by the deadline is eligible. A rated result on any submission excludes the participation.
      *
      * @param exerciseId quiz being evaluated
-     * @param dueDate    optional quiz deadline
      * @return submission ids in a stable order for bounded evaluation transactions
      */
     @Query("""
             SELECT s.id
-            FROM StudentParticipation p JOIN p.submissions s
-            WHERE p.exercise.id = :exerciseId AND p.testRun IS NOT TRUE
+            FROM StudentParticipation p
+                JOIN p.exercise exercise
+                JOIN p.submissions s
+            WHERE exercise.id = :exerciseId
+                AND p.testRun IS NOT TRUE
                 AND NOT EXISTS (SELECT r.id FROM Result r WHERE r.submission.participation = p AND r.rated = TRUE)
                 AND (NOT EXISTS (SELECT other.id FROM p.submissions other WHERE other.id <> s.id)
                     OR s.id = (SELECT MAX(candidate.id) FROM p.submissions candidate
-                        WHERE :dueDate IS NULL OR candidate.submissionDate <= :dueDate))
+                        WHERE exercise.dueDate IS NULL OR candidate.submissionDate <= exercise.dueDate))
             ORDER BY s.id
             """)
-    List<Long> findEvaluationCandidates(long exerciseId, @Nullable ZonedDateTime dueDate);
+    List<Long> findEvaluationCandidates(long exerciseId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s.id FROM QuizSubmission s WHERE s.id IN :ids ORDER BY s.id")
+    @Query("""
+            SELECT s.id
+            FROM QuizSubmission s
+            WHERE s.id IN :ids
+            ORDER BY s.id
+            """)
     List<Long> lockForEvaluation(List<Long> ids);
 
-    @EntityGraph(attributePaths = { "submittedAnswers.quizQuestion", "results" })
     @Query("""
-            SELECT s FROM QuizSubmission s
-            WHERE s.id IN :ids AND s.participation.exercise.id = :exerciseId AND s.participation.testRun IS NOT TRUE
+            SELECT s.id
+            FROM QuizSubmission s
+            WHERE s.id IN :ids
+                AND s.participation.exercise.id = :exerciseId
+                AND s.participation.testRun IS NOT TRUE
                 AND NOT EXISTS (SELECT r.id FROM Result r WHERE r.submission.participation = s.participation AND r.rated = TRUE)
             """)
-    List<QuizSubmission> findUnratedForEvaluation(long exerciseId, List<Long> ids);
+    List<Long> findUnratedIdsForEvaluation(long exerciseId, List<Long> ids);
+
+    @EntityGraph(attributePaths = { "submittedAnswers.quizQuestion", "results" })
+    List<QuizSubmission> findForEvaluationByIdIn(List<Long> ids);
 
     /**
      * Recheck eligibility after acquiring the submission rows in id order. A competing evaluation can have
@@ -89,7 +101,11 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
         if (locked.isEmpty()) {
             return 0;
         }
-        var submissions = findUnratedForEvaluation(quiz.getId(), locked);
+        var unrated = findUnratedIdsForEvaluation(quiz.getId(), locked);
+        if (unrated.isEmpty()) {
+            return 0;
+        }
+        var submissions = findForEvaluationByIdIn(unrated);
         for (var submission : submissions) {
             var result = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC).completionDate(ZonedDateTime.now());
             result.setExerciseId(quiz.getId());

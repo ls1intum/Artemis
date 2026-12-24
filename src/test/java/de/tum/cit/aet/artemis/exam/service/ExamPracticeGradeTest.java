@@ -8,11 +8,14 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -566,7 +569,7 @@ class ExamPracticeGradeTest {
         firstParticipation.setId(1L);
         firstParticipation.setExercise(quiz);
         var targetRows = List.of(ExamService.practiceSubmission(attempt, firstParticipation), ExamService.practiceSubmission(secondTarget, secondParticipation));
-        var sourceRows = new java.util.ArrayList<PracticeExamSubmissionDTO>();
+        var sourceRows = new ArrayList<PracticeExamSubmissionDTO>();
         exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
         exam.setNumberOfCorrectionRoundsInExam(1);
         when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
@@ -594,8 +597,8 @@ class ExamPracticeGradeTest {
         when(studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(2L)).thenReturn(sourceAttempts);
         when(studentParticipationRepository.findGradesByExamId(2L)).thenReturn(sourceGrades);
         when(studentParticipationRepository.findPracticeExamSubmissionScores(org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(invocation -> {
-            java.util.Collection<Long> ids = invocation.getArgument(0);
-            return java.util.stream.Stream.concat(targetRows.stream(), sourceRows.stream()).filter(row -> ids.contains(row.attemptId())).toList();
+            Collection<Long> ids = invocation.getArgument(0);
+            return Stream.concat(targetRows.stream(), sourceRows.stream()).filter(row -> ids.contains(row.attemptId())).toList();
         });
         var sourceScale = new GradingScale();
         sourceScale.setExam(sourceExam);

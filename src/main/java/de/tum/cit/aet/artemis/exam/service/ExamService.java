@@ -790,7 +790,8 @@ public class ExamService {
 
     /** A bonus uses just the result of the source exam, subject to the same publication checks. */
     StudentExamWithGradeDTO getStudentExamGradesForBonus(StudentExam studentExam, boolean instructor) {
-        return getStudentExamGradesForSummary(studentExam, instructor, ExamReadAudience.STUDENT, false, false);
+        checkGradePublication(studentExam, instructor);
+        return loadGrades(studentExam, false);
     }
 
     /**
@@ -801,7 +802,11 @@ public class ExamService {
      * @return the owner's result, points and grade
      */
     public StudentExamWithGradeDTO getStudentExamGradesForOwnerSummary(StudentExam studentExam, boolean includeStudentExam) {
-        return getStudentExamGradesForSummary(studentExam, false, ExamReadAudience.STUDENT, includeStudentExam && studentExam.shouldRevealQuizSolutions(), includeStudentExam);
+        if (includeStudentExam) {
+            return getStudentExamGradesForSummary(studentExam, false, ExamReadAudience.STUDENT);
+        }
+        checkGradePublication(studentExam, false);
+        return loadGrades(studentExam, false);
     }
 
     /**
@@ -813,7 +818,8 @@ public class ExamService {
      * @return the student exam result with points and grade
      */
     public StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience) {
-        return getStudentExamGradesForSummary(studentExam, accessingUserIsAtLeastInstructor, audience, studentExam.shouldRevealQuizSolutions(), true);
+        checkGradePublication(studentExam, accessingUserIsAtLeastInstructor);
+        return loadDetailedGrades(studentExam, audience, studentExam.shouldRevealQuizSolutions());
     }
 
     /**
@@ -824,11 +830,10 @@ public class ExamService {
      * @return the student exam result with points and grade
      */
     public StudentExamWithGradeDTO getStudentExamGradesForInstructorDocument(StudentExam studentExam) {
-        return getStudentExamGradesForSummary(studentExam, true, ExamReadAudience.INSTRUCTOR, true, true);
+        return loadDetailedGrades(studentExam, ExamReadAudience.INSTRUCTOR, true);
     }
 
-    private StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience,
-            boolean revealQuizSolutions, boolean includeStudentExam) {
+    private void checkGradePublication(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor) {
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
         if (!Boolean.TRUE.equals(studentExam.isSubmitted()) && !accessToSummaryAlwaysAllowed) {
@@ -838,11 +843,16 @@ public class ExamService {
             throw new AccessForbiddenException(NOT_ALLOWED_TO_ACCESS_THE_GRADE_SUMMARY + "before the release date of results");
         }
 
-        if (includeStudentExam) {
-            loadQuizExercisesForStudentExam(studentExam, revealQuizSolutions);
-            // This also loads submitted answers before filtering quiz solutions for the audience.
-            fetchParticipationsSubmissionsAndResultsForExam(studentExam, audience);
-        }
+    }
+
+    private StudentExamWithGradeDTO loadDetailedGrades(StudentExam studentExam, ExamReadAudience audience, boolean revealQuizSolutions) {
+        loadQuizExercisesForStudentExam(studentExam, revealQuizSolutions);
+        // This also loads submitted answers before filtering quiz solutions for the audience.
+        fetchParticipationsSubmissionsAndResultsForExam(studentExam, audience);
+        return loadGrades(studentExam, true);
+    }
+
+    private StudentExamWithGradeDTO loadGrades(StudentExam studentExam, boolean includeStudentExam) {
         Set<ExamGradeScoreDTO> examGrades;
         if (studentExam.isTestRun()) {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentIdForTestRun(studentExam.getExam().getId(), studentExam.getUser().getId());

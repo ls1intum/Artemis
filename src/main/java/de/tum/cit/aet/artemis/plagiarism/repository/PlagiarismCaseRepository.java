@@ -231,7 +231,9 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
      * Projects the plagiarism fields that affect the course scores of all students in a course, like {@link #findScoreInformationByStudentIdAndExerciseIds} for one student.
      * Team cases are resolved to one entry per team member; a team case without members has no affected student and is left out.
      *
-     * @param courseId the course whose exercises are looked at
+     * @param courseId    the course whose exercises are looked at
+     * @param allStudents whether to include every student in the course
+     * @param studentIds  students to include when allStudents is false
      * @return the score-relevant plagiarism cases of the course exercises
      */
     @Query("""
