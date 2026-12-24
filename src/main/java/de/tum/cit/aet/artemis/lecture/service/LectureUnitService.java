@@ -98,22 +98,11 @@ public class LectureUnitService {
      * @param completed   True if the lecture unit was completed, false otherwise
      */
     public void setLectureUnitCompletion(@NonNull LectureUnit lectureUnit, @NonNull User user, boolean completed) {
-        Optional<LectureUnitCompletion> existingCompletion = lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnit.getId(), user.getId());
         if (completed) {
-            if (existingCompletion.isEmpty()) {
-                LectureUnitCompletion completion = createLectureUnitCompletion(lectureUnit, user);
-                try {
-                    // Flush, so that the asynchronous mastery calculation uses the correct completion status
-                    lectureUnitCompletionRepository.saveAndFlush(completion);
-                }
-                catch (DataIntegrityViolationException e) {
-                    // In rare instances the completion status might already exist if this method runs in parallel.
-                    // This fails the SQL unique constraint and throws an exception. We can safely ignore it.
-                }
-            }
+            lectureUnitCompletionRepository.completeIfAbsent(lectureUnit.getId(), user.getId(), ZonedDateTime.now());
         }
         else {
-            existingCompletion.ifPresent(lectureUnitCompletionRepository::delete);
+            lectureUnitCompletionRepository.removeCompletion(lectureUnit.getId(), user.getId());
         }
     }
 

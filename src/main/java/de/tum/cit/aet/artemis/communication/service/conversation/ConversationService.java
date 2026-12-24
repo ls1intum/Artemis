@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRep
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -137,7 +138,19 @@ public class ConversationService {
      * @return an optional conversation
      */
     public Optional<Conversation> isMemberOrCreateForCourseWideElseThrow(Long conversationId, User user, Optional<ZonedDateTime> lastReadDate) {
-        Conversation conversation = getConversationById(conversationId);
+        return isMemberOrCreateForCourseWideElseThrow(getConversationById(conversationId), user, lastReadDate);
+    }
+
+    /**
+     * Check visibility and membership using the conversation loaded with a post.
+     *
+     * @param conversation the persisted conversation
+     * @param user         the requesting user
+     * @param lastReadDate optional initial read timestamp
+     * @return the conversation if a course-wide join was needed
+     */
+    public Optional<Conversation> isMemberOrCreateForCourseWideElseThrow(Conversation conversation, User user, Optional<ZonedDateTime> lastReadDate) {
+        var conversationId = conversation.getId();
         checkConversationVisibilityElseThrow(conversation, user);
         if (isMember(conversationId, user.getId())) {
             return Optional.empty();
@@ -166,9 +179,16 @@ public class ConversationService {
      * @return the conversation that has been loaded
      */
     public Conversation loadConversationWithParticipantsIfGroupChat(Long conversationId) {
-        var conversation = conversationRepository.findByIdElseThrow(conversationId);
+        return loadParticipantsIfGroupChat(getConversationById(conversationId));
+    }
+
+    /**
+     * @param conversation the conversation loaded by the caller
+     * @return the conversation with members loaded if its display name needs them
+     */
+    public Conversation loadParticipantsIfGroupChat(Conversation conversation) {
         if (conversation instanceof GroupChat) {
-            return conversationRepository.findWithParticipantsById(conversationId).orElseThrow();
+            return conversationRepository.findWithParticipantsById(conversation.getId()).orElseThrow();
         }
         return conversation;
     }
@@ -233,15 +253,14 @@ public class ConversationService {
      * Determines if the user has unread messages in that course: new messages of other users since they last read a conversation, or
      * replies that raised the unread count of a conversation, which are no new messages
      *
-     * @param courseId       the id of the course
-     * @param requestingUser the user for which the conversations should be checked
+     * @param courseId the id of the course
+     * @param viewer   the authorized viewer and their staff visibility
      * @return true if the user has unread messages in that course, false otherwise
      */
-    public boolean userHasUnreadMessages(Long courseId, User requestingUser) {
-        boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, requestingUser);
+    public boolean userHasUnreadMessages(Long courseId, CourseViewerDTO viewer) {
         ZonedDateTime now = ZonedDateTime.now();
-        return conversationRepository.userHasUnreadMessageInCourse(courseId, requestingUser.getId(), isTutor, now)
-                || conversationParticipantRepository.userHasConversationWithUnreadCountInCourse(courseId, requestingUser.getId(), isTutor, now);
+        return conversationRepository.userHasUnreadMessageInCourse(courseId, viewer.userId(), viewer.staff(), now)
+                || conversationParticipantRepository.userHasConversationWithUnreadCountInCourse(courseId, viewer.userId(), viewer.staff(), now);
     }
 
     public void markAsRead(Long conversationId, Long userId) {

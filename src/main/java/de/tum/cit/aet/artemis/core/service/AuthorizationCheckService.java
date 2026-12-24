@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -1315,5 +1316,24 @@ public class AuthorizationCheckService {
         if (!exerciseId.equals(exerciseInRequestBodyId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "error.exerciseIdMismatch");
         }
+    }
+
+    /**
+     * Resolve membership and staff visibility together. Administrator access still requires active elevation.
+     *
+     * @param courseId course being viewed
+     * @return the authorized viewer with effective staff access
+     */
+    @CheckReturnValue
+    public CourseViewerDTO getCurrentCourseViewerElseThrow(long courseId) {
+        var viewer = userRepository.findCourseViewer(userRepository.getCurrentUserLogin(), courseId, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))
+                .orElseThrow(() -> new EntityNotFoundException("User"));
+        if (!viewer.staff() && isCurrentUserAdminAccessEnabled()) {
+            return new CourseViewerDTO(viewer.userId(), viewer.member(), true);
+        }
+        if (!viewer.member()) {
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        return viewer;
     }
 }

@@ -826,8 +826,11 @@ class ConversationIntegrationTest extends AbstractConversationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void unreadMessages_shouldReturnCorrectValue_NoMessage() throws Exception {
+        queryInterceptor.startQueryCount();
         boolean unreadMessages = request.get("/api/communication/courses/" + exampleCourseId + "/unread-messages", HttpStatus.OK, Boolean.class);
         assertThat(unreadMessages).isFalse();
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
     }
 
     @Test

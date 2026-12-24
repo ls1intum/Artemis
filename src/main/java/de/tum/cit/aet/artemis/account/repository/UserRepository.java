@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO.MemberRoleRowDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
@@ -1839,4 +1840,13 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 .and(orderByColumn(search.sortedColumn(), search.sortingOrder()));
         return findAll(spec, pageable);
     }
+
+    @Query("""
+            SELECT u.id, COUNT(r.role) > 0, COUNT(r.role) FILTER (WHERE r.role IN :staffRoles) > 0
+            FROM User u
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course.id = :courseId
+            WHERE u.login = :login
+            GROUP BY u.id
+            """)
+    Optional<CourseViewerDTO> findCourseViewer(String login, long courseId, Collection<CourseRole> staffRoles);
 }

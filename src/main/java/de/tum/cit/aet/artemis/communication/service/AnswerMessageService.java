@@ -120,8 +120,8 @@ public class AnswerMessageService extends PostingService {
 
         var conversationId = post.getConversation().getId();
         // For group chats we need the participants to generate the conversation title
-        var conversation = conversationService.isMemberOrCreateForCourseWideElseThrow(conversationId, author, Optional.empty())
-                .orElse(conversationService.loadConversationWithParticipantsIfGroupChat(conversationId));
+        conversationService.isMemberOrCreateForCourseWideElseThrow(post.getConversation(), author, Optional.empty());
+        var conversation = conversationService.loadParticipantsIfGroupChat(post.getConversation());
 
         var course = preCheckUserAndCourseForMessaging(author, courseId);
 

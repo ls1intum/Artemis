@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.lecture.web;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -169,21 +170,22 @@ public class LectureUnitResource {
     @EnforceAtLeastStudentInLectureUnit
     public ResponseEntity<Void> completeLectureUnit(@PathVariable Long lectureUnitId, @PathVariable Long lectureId, @RequestParam("completed") boolean completed) {
         log.info("REST request to mark lecture unit as completed: {}", lectureUnitId);
-        LectureUnit lectureUnit = lectureUnitRepository.findById(lectureUnitId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME));
+        var access = lectureUnitRepository.findCompletionAccess(lectureUnitId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME));
 
-        if (lectureUnit.getLecture() == null || lectureUnit.getLecture().getCourse() == null) {
+        if (access.lectureId() == null || access.courseId() == null) {
             throw new BadRequestAlertException("Lecture unit must be associated to a lecture of a course", ENTITY_NAME, "lectureOrCourseMissing");
         }
 
-        if (!lectureUnit.getLecture().getId().equals(lectureId)) {
+        if (!access.lectureId().equals(lectureId)) {
             throw new BadRequestAlertException("Requested lecture unit is not part of the specified lecture", ENTITY_NAME, "lectureIdMismatch");
         }
 
-        if (!lectureUnit.isVisibleToStudents()) {
+        if (access.examExercise() || (access.releaseDate() != null && !access.releaseDate().isBefore(ZonedDateTime.now()))) {
             throw new BadRequestAlertException("Requested lecture unit is not yet visible for students", ENTITY_NAME, "lectureUnitNotReleased");
         }
 
-        User user = userRepository.getUserWithAuthorities();
+        var user = new User(access.userId());
+        var lectureUnit = lectureUnitRepository.getReferenceById(lectureUnitId);
 
         lectureUnitService.setLectureUnitCompletion(lectureUnit, user, completed);
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectForUsersAsync(lectureUnit, Set.of(user)));
