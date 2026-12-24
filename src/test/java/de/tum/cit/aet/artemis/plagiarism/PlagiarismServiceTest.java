@@ -2,8 +2,8 @@ package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -23,9 +23,11 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
+import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -45,6 +47,8 @@ class PlagiarismServiceTest {
 
     private UserTestRepository userRepository;
 
+    private PlagiarismResultRepository resultRepository;
+
     private PlagiarismService service;
 
     @BeforeEach
@@ -54,7 +58,8 @@ class PlagiarismServiceTest {
         authCheckService = mock(AuthorizationCheckService.class);
         submissionRepository = mock(SubmissionTestRepository.class);
         userRepository = mock(UserTestRepository.class);
-        service = new PlagiarismService(comparisonRepository, plagiarismCaseService, authCheckService, submissionRepository, userRepository);
+        resultRepository = mock(PlagiarismResultRepository.class);
+        service = new PlagiarismService(comparisonRepository, plagiarismCaseService, authCheckService, submissionRepository, userRepository, resultRepository);
     }
 
     private static Submission submissionWithScore(Double score) {
@@ -115,19 +120,19 @@ class PlagiarismServiceTest {
     }
 
     @Test
-    void updatePlagiarismComparisonStatus_onlyConfirmingAndDenyingChangeTheCases() {
+    void updatePlagiarismComparisonStatus_denyingAndResettingAreLeftToTheCaseService() {
         service.updatePlagiarismComparisonStatus(1L, PlagiarismStatus.CONFIRMED);
         verify(comparisonRepository).updatePlagiarismComparisonStatus(1L, PlagiarismStatus.CONFIRMED);
         verify(plagiarismCaseService).createOrAddToPlagiarismCasesForComparison(1L);
 
         service.updatePlagiarismComparisonStatus(2L, PlagiarismStatus.DENIED);
-        verify(comparisonRepository).updatePlagiarismComparisonStatus(2L, PlagiarismStatus.DENIED);
-        verify(plagiarismCaseService).removeSubmissionsInPlagiarismCasesForComparison(2L);
+        verify(plagiarismCaseService).denyComparisonAndRemoveSubmissionsFromCases(2L);
 
         service.updatePlagiarismComparisonStatus(3L, PlagiarismStatus.NONE);
-        verify(comparisonRepository).updatePlagiarismComparisonStatus(3L, PlagiarismStatus.NONE);
-        verify(plagiarismCaseService, never()).createOrAddToPlagiarismCasesForComparison(3L);
-        verify(plagiarismCaseService, never()).removeSubmissionsInPlagiarismCasesForComparison(3L);
+        verify(plagiarismCaseService).resetComparisonStatus(3L);
+
+        // the case service checks the verdicts and changes the status together with the cases, so the status must not be written without this check
+        verifyNoMoreInteractions(comparisonRepository, plagiarismCaseService);
     }
 
     @Test
@@ -141,7 +146,10 @@ class PlagiarismServiceTest {
         var otherComparison = new PlagiarismComparison();
         otherComparison.setSubmissionA(plagiarismSubmission(active));
         otherComparison.setSubmissionB(plagiarismSubmission(unknown));
-        when(comparisonRepository.findAllByPlagiarismResultExerciseId(EXERCISE_ID)).thenReturn(Set.of(comparison, otherComparison));
+        var latestResult = new PlagiarismResult();
+        latestResult.setId(9L);
+        when(resultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(EXERCISE_ID)).thenReturn(Optional.of(latestResult));
+        when(comparisonRepository.findAllByPlagiarismResultId(9L)).thenReturn(Set.of(comparison, otherComparison));
 
         assertThat(service.getNumberOfPotentialPlagiarismCasesForExercise(EXERCISE_ID)).as("one plagiarism submission of the active user per comparison").isEqualTo(2);
     }

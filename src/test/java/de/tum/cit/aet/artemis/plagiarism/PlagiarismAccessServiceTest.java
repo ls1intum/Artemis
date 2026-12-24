@@ -80,20 +80,20 @@ class PlagiarismAccessServiceTest {
 
     @Test
     void findComparedCommitHash_asksForTheNewestRowOnly() {
-        when(submissionRepository.findComparedCommitHashes(EXERCISE_ID, COMPARED_ID, Pageable.ofSize(1))).thenReturn(List.of("newest"));
-        when(submissionRepository.findComparedCommitHashes(OTHER_EXERCISE_ID, COMPARED_ID, Pageable.ofSize(1))).thenReturn(List.of());
+        when(submissionRepository.findComparedCommitHashes(EXERCISE_ID, COMPARED_ID, "student1", null, Pageable.ofSize(1))).thenReturn(List.of("newest"));
+        when(submissionRepository.findComparedCommitHashes(OTHER_EXERCISE_ID, COMPARED_ID, "student1", null, Pageable.ofSize(1))).thenReturn(List.of());
 
-        assertThat(service.findComparedCommitHash(EXERCISE_ID, COMPARED_ID)).contains("newest");
-        assertThat(service.findComparedCommitHash(OTHER_EXERCISE_ID, COMPARED_ID)).isEmpty();
+        assertThat(service.findComparedCommitHash(EXERCISE_ID, COMPARED_ID, "student1", null)).contains("newest");
+        assertThat(service.findComparedCommitHash(OTHER_EXERCISE_ID, COMPARED_ID, "student1", null)).isEmpty();
     }
 
     @Test
     void findComparisonCreatedDate_asksForTheNewestRowOnly() {
         Instant created = Instant.parse("2026-01-01T10:00:00Z");
-        when(submissionRepository.findComparisonCreatedDates(EXERCISE_ID, COMPARED_ID, Pageable.ofSize(1))).thenReturn(List.of(created));
+        when(submissionRepository.findComparisonCreatedDates(EXERCISE_ID, COMPARED_ID, "student1", null, Pageable.ofSize(1))).thenReturn(List.of(created));
 
-        assertThat(service.findComparisonCreatedDate(EXERCISE_ID, COMPARED_ID)).contains(created);
-        assertThat(service.findComparisonCreatedDate(OTHER_EXERCISE_ID, COMPARED_ID)).isEmpty();
+        assertThat(service.findComparisonCreatedDate(EXERCISE_ID, COMPARED_ID, "student1", null)).contains(created);
+        assertThat(service.findComparisonCreatedDate(OTHER_EXERCISE_ID, COMPARED_ID, "student1", null)).isEmpty();
     }
 
     /**

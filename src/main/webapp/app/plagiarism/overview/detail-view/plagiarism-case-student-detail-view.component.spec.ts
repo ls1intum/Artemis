@@ -5,8 +5,8 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { ActivatedRoute, Params } from '@angular/router';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { BehaviorSubject, Subject, of } from 'rxjs';
-import { provideHttpClient } from '@angular/common/http';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { PlagiarismCase, PlagiarismCaseExercise } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import dayjs from 'dayjs/esm';
@@ -197,12 +197,12 @@ describe('Plagiarism Cases Student View Component', () => {
 
         it('should show the posts of the communication service', () => {
             respondWith({ id: 7, type: ExerciseType.TEXT } as PlagiarismCaseExercise);
-            const posts = [{ id: 3, content: 'Please explain' }] as Post[];
+            const posts = [{ id: 3, content: 'Please explain', plagiarismCase: { id: 1 } }] as Post[];
             component.ngOnInit();
 
             postsSubject.next(posts);
 
-            expect(component.posts()).toBe(posts);
+            expect(component.posts()).toEqual(posts);
         });
 
         it('should ignore route and post changes after it has been destroyed', () => {
@@ -211,10 +211,66 @@ describe('Plagiarism Cases Student View Component', () => {
 
             component.ngOnDestroy();
             routeParamsSubject.next({ plagiarismCaseId: 2 });
-            postsSubject.next([{ id: 3 }] as Post[]);
+            postsSubject.next([{ id: 3, plagiarismCase: { id: 2 } }] as Post[]);
 
             expect(plagiarismCasesServiceSpy).toHaveBeenCalledOnce();
             expect(component.posts()).toEqual([]);
         });
+    });
+
+    it('should show that an unavailable case cannot be shown and load the next case', () => {
+        routeParamsSubject.next({ plagiarismCaseId: 5 });
+        plagiarismCasesServiceSpy.mockImplementation((courseId: number, plagiarismCaseId: number) =>
+            plagiarismCaseId === 6 ? throwError(() => new HttpErrorResponse({ status: 404 })) : of({ ...plagiarismCase, id: plagiarismCaseId }),
+        );
+        fixture.detectChanges();
+        expect(component.plagiarismCase()?.id).toBe(5);
+
+        routeParamsSubject.next({ plagiarismCaseId: 6 });
+        expect(component.plagiarismCase()).toBeUndefined();
+        expect(component.unavailable()).toBe(true);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-case-unavailable"]')).not.toBeNull();
+
+        routeParamsSubject.next({ plagiarismCaseId: 7 });
+        expect(component.unavailable()).toBe(false);
+        expect(component.plagiarismCase()?.id).toBe(7);
+    });
+
+    it('should ignore the answer for a case the route left', () => {
+        routeParamsSubject.next({ plagiarismCaseId: 8 });
+        const slowAnswer = new Subject<PlagiarismCase>();
+        plagiarismCasesServiceSpy.mockImplementation((courseId: number, plagiarismCaseId: number) =>
+            plagiarismCaseId === 8 ? slowAnswer.asObservable() : of({ ...plagiarismCase, id: plagiarismCaseId }),
+        );
+        component.ngOnInit();
+
+        routeParamsSubject.next({ plagiarismCaseId: 9 });
+        slowAnswer.next({ ...plagiarismCase, id: 8 });
+
+        expect(component.plagiarismCase()?.id).toBe(9);
+    });
+
+    it('should leave other failures to the alert service', () => {
+        routeParamsSubject.next({ plagiarismCaseId: 10 });
+        plagiarismCasesServiceSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        component.ngOnInit();
+
+        expect(component.plagiarismCase()).toBeUndefined();
+        expect(component.unavailable()).toBe(false);
+    });
+
+    it('should show only the posts of the current case', () => {
+        routeParamsSubject.next({ plagiarismCaseId: 1 });
+        const postsSubject = new Subject<Post[]>();
+        vi.spyOn(fixture.debugElement.injector.get(CommunicationService), 'posts', 'get').mockReturnValue(postsSubject.asObservable());
+        component.ngOnInit();
+
+        postsSubject.next([
+            { id: 1, plagiarismCase: { id: 2 } },
+            { id: 2, plagiarismCase: { id: 1 } },
+        ]);
+
+        expect(component.posts().map((post) => post.id)).toEqual([2]);
     });
 });

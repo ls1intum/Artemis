@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismDetectionService;
+import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService;
 import de.tum.cit.aet.artemis.plagiarism.service.ProgrammingPlagiarismDetectionService;
 import de.tum.cit.aet.artemis.plagiarism.service.TextPlagiarismDetectionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -56,8 +58,10 @@ class PlagiarismDetectionServiceTest {
 
     private final PlagiarismResultRepository plagiarismResultRepository = mock();
 
+    private final PlagiarismService plagiarismService = mock();
+
     private final PlagiarismDetectionService service = new PlagiarismDetectionService(textPlagiarismDetectionService, Optional.of(programmingLanguageFeatureService),
-            programmingPlagiarismDetectionService, plagiarismResultRepository);
+            programmingPlagiarismDetectionService, plagiarismResultRepository, plagiarismService);
 
     // Constants for test content
     private List<Double> savedSimilarities;
@@ -82,7 +86,7 @@ class PlagiarismDetectionServiceTest {
     void limitTheStoredComparisons() {
         ReflectionTestUtils.setField(service, "plagiarismResultsLimit", 2);
         // the result is a mutable entity, so its comparisons have to be recorded at the moment they are saved
-        lenient().when(plagiarismResultRepository.savePlagiarismResultAndRemovePrevious(any())).thenAnswer(invocation -> {
+        lenient().when(plagiarismResultRepository.save(any(PlagiarismResult.class))).thenAnswer(invocation -> {
             PlagiarismResult savedResult = invocation.getArgument(0);
             savedSimilarities = savedResult.getComparisons().stream().map(PlagiarismComparison::getSimilarity).toList();
             return savedResult;
@@ -109,7 +113,7 @@ class PlagiarismDetectionServiceTest {
         assertThat(savedSimilarities).as("trimmed before it is saved").containsExactlyInAnyOrder(90.0, 50.0);
         assertThat(result.getComparisons()).extracting(PlagiarismComparison::getSimilarity).containsExactlyInAnyOrder(90.0, 50.0);
         var order = inOrder(plagiarismResultRepository);
-        order.verify(plagiarismResultRepository).savePlagiarismResultAndRemovePrevious(result);
+        order.verify(plagiarismResultRepository).save(result);
         order.verify(plagiarismResultRepository).prepareResultForClient(result);
     }
 
@@ -117,10 +121,14 @@ class PlagiarismDetectionServiceTest {
     void shouldExecuteChecksForTextExercise() {
         // given
         var textExercise = new TextExercise();
+        textExercise.setId(1L);
         textExercise.setPlagiarismDetectionConfig(config);
         var textPlagiarismResult = resultWithComparisonsOfSimilarity(10.0, 90.0, 50.0);
         when(textPlagiarismDetectionService.checkPlagiarism(textExercise, config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize()))
                 .thenReturn(textPlagiarismResult);
+        var previousResult = new PlagiarismResult();
+        previousResult.setId(2L);
+        when(plagiarismResultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(1L)).thenReturn(Optional.of(previousResult));
 
         // when
         var result = service.checkTextExercise(textExercise);
@@ -128,6 +136,7 @@ class PlagiarismDetectionServiceTest {
         // then
         assertThat(result).isEqualTo(textPlagiarismResult);
         assertTrimmedSavedAndPrepared(result);
+        verify(plagiarismService).deletePlagiarismResultKeepingEvidenceOfVerdicts(2L);
     }
 
     @Test

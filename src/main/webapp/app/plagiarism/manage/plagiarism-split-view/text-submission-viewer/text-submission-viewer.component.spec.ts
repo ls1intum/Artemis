@@ -56,7 +56,7 @@ describe('Text Submission Viewer Component', () => {
         repositoryService = TestBed.inject(CodeEditorRepositoryFileService);
         textSubmissionService = TestBed.inject(TextSubmissionService);
 
-        fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 1 } as PlagiarismSubmission);
+        fixture.componentRef.setInput('plagiarismSubmission', { id: 4, submissionId: 1 } as PlagiarismSubmission);
         fixture.componentRef.setInput('exercise', { type: ExerciseType.TEXT } as Exercise);
         fixture.componentRef.setInput('fileSelectedSubject', new Subject<PlagiarismFileElement>());
         fixture.componentRef.setInput('showFilesSubject', new Subject<boolean>());
@@ -86,10 +86,10 @@ describe('Text Submission Viewer Component', () => {
         vi.spyOn(repositoryService, 'getRepositoryContentForPlagiarismView').mockReturnValue(of({}));
 
         // The constructor effect reloads whenever plagiarismSubmission() changes (replaces the former ngOnChanges).
-        fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 2 } as PlagiarismSubmission);
+        fixture.componentRef.setInput('plagiarismSubmission', { id: 5, submissionId: 2 } as PlagiarismSubmission);
         fixture.detectChanges();
 
-        expect(repositoryService.getRepositoryContentForPlagiarismView).toHaveBeenCalledOnce();
+        expect(repositoryService.getRepositoryContentForPlagiarismView).toHaveBeenCalledExactlyOnceWith([DomainType.PARTICIPATION, { id: 2 }], 5);
         expect(comp.isProgrammingExercise()).toBe(true);
         expect(comp.cannotLoadFiles()).toBe(false);
     });
@@ -206,7 +206,7 @@ describe('Text Submission Viewer Component', () => {
         fixture.changeDetectorRef.detectChanges();
 
         const expectedDomain: DomainChange = [DomainType.PARTICIPATION, { id: submissionId }];
-        expect(repositoryService.getFileForPlagiarismView).toHaveBeenCalledWith(fileName, expectedDomain);
+        expect(repositoryService.getFileForPlagiarismView).toHaveBeenCalledWith(fileName, expectedDomain, 4);
         expect(comp.currentFile()).toEqual(fileName);
         expect(comp.fileContent()).toBe('if(current&gt;max)');
     });
@@ -680,12 +680,12 @@ describe('Text Submission Viewer Component', () => {
             fixture.componentRef.setInput('exercise', { type: ExerciseType.PROGRAMMING } as Exercise);
             const pending = new Subject<{ [fileName: string]: FileType }>();
             const repositorySpy = vi.spyOn(repositoryService, 'getRepositoryContentForPlagiarismView').mockReturnValue(pending);
-            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 6 } as PlagiarismSubmission);
+            fixture.componentRef.setInput('plagiarismSubmission', { id: 4, submissionId: 6 } as PlagiarismSubmission);
 
             render();
 
             const expectedDomain: DomainChange = [DomainType.PARTICIPATION, { id: 6 }];
-            expect(repositorySpy).toHaveBeenCalledWith(expectedDomain);
+            expect(repositorySpy).toHaveBeenCalledWith(expectedDomain, 4);
             expect(comp.loading()).toBe(true);
 
             pending.next({ 'Main.java': FileType.FILE });
@@ -751,7 +751,7 @@ describe('Text Submission Viewer Component', () => {
             comp.handleFileSelect('src/Main.java');
 
             const expectedDomain: DomainChange = [DomainType.PARTICIPATION, { id: undefined }];
-            expect(fileSpy).toHaveBeenCalledWith('src/Main.java', expectedDomain);
+            expect(fileSpy).toHaveBeenCalledWith('src/Main.java', expectedDomain, undefined);
         });
 
         it('offers a download instead of rendering a selected binary file', () => {

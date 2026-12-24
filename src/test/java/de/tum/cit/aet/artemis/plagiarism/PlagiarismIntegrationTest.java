@@ -9,13 +9,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -30,13 +34,17 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismMatch;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
+import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -60,6 +68,9 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Autowired
     private PlagiarismResultRepository plagiarismResultRepository;
+
+    @Autowired
+    private PlagiarismSubmissionRepository plagiarismSubmissionRepository;
 
     @Autowired
     private PostTestRepository postRepository;
@@ -185,6 +196,61 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
         assertThat(plagiarismCaseOptionalEmpty3).as("should NOT remove plagiarism case for student 3").isPresent();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = PlagiarismStatus.class, names = { "DENIED", "NONE" })
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_deniedOrResetWithVerdict_conflictAndUnchanged(PlagiarismStatus status) throws Exception {
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status",
+                new PlagiarismComparisonStatusDTO(CONFIRMED), HttpStatus.OK);
+        var plagiarismCase = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId()).orElseThrow();
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        Post post = new Post();
+        post.setAuthor(instructor);
+        post.setContent("Content");
+        post.setVisibleForStudents(true);
+        post.setPlagiarismCase(plagiarismCase);
+        post = postRepository.save(post);
+        plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCase.getId(), PlagiarismVerdict.POINT_DEDUCTION, null, 30, ZonedDateTime.now(), instructor);
+
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(status),
+                HttpStatus.CONFLICT);
+
+        assertThat(plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId()).getStatus())
+                .as("the comparison is the evidence for the verdict and stays confirmed").isEqualTo(CONFIRMED);
+        var keptCase = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId());
+        assertThat(keptCase).as("the case with the verdict is kept").isPresent();
+        assertThat(keptCase.get().getVerdict()).isEqualTo(PlagiarismVerdict.POINT_DEDUCTION);
+        assertThat(keptCase.get().getPlagiarismSubmissions()).as("the case keeps the submission of the comparison").hasSize(1);
+        assertThat(postRepository.findById(post.getId())).as("the notification of the student is kept").isPresent();
+        assertThat(plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student2", textExercise.getId()))
+                .as("the case of the other student, without a verdict, is kept too").isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_deniedWithoutCases() throws Exception {
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
+                HttpStatus.OK);
+        // denying again finds no cases either
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
+                HttpStatus.OK);
+
+        assertThat(plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId()).getStatus()).isEqualTo(DENIED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_deniedWithCaseOfOneSubmission_deletesTheCase() throws Exception {
+        createCaseForFirstSubmission(true);
+
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
+                HttpStatus.OK);
+
+        assertThat(plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId()).getStatus()).isEqualTo(DENIED);
+        assertThat(plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId()))
+                .as("the case without a verdict and without submissions is deleted").isEmpty();
+    }
+
     /**
      * Creates a plagiarism case for the student of the first submission of the comparison, and optionally communicates it to the student with a post.
      */
@@ -209,9 +275,9 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetPlagiarismComparisonsForSplitView_studentNotYetCommunicated_forbidden() throws Exception {
+    void testGetPlagiarismComparisonsForSplitView_studentNotYetCommunicated_notFound() throws Exception {
         createCaseForFirstSubmission(false);
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.FORBIDDEN,
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
                 PlagiarismComparisonDTO.class);
     }
 
@@ -227,19 +293,47 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetPlagiarismComparisonsForSplitView_studentWithNullSubmissionLogin_forbidden() throws Exception {
+    void testGetPlagiarismComparisonsForSplitView_studentWithNullSubmissionLogin_notFound() throws Exception {
         createCaseForFirstSubmission(true);
         plagiarismComparison1.getSubmissionA().setStudentLogin(null);
         plagiarismComparison1 = plagiarismComparisonRepository.save(plagiarismComparison1);
 
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.FORBIDDEN,
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
                 plagiarismComparison1.getClass());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
-    void testGetPlagiarismComparisonsForSplitView_student_forbidden() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.FORBIDDEN,
+    void testGetPlagiarismComparisonsForSplitView_studentNonexistentComparison_notFound() throws Exception {
+        // the same answer as for a comparison of other students, so the existence of a comparison is not revealed
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + Long.MAX_VALUE + "/for-split-view", HttpStatus.NOT_FOUND,
+                PlagiarismComparisonDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
+    void testGetPlagiarismComparisonsForSplitView_studentComparisonOfOtherCourse_notFound() throws Exception {
+        var otherCourse = textExerciseUtilService.addEnrolledCourseWithOneFinishedTextExercise(TEST_PREFIX);
+        var otherTextExercise = textExerciseRepository.findByCourseIdWithCategories(otherCourse.getId()).getFirst();
+        var otherComparison = new PlagiarismComparison();
+        otherComparison.setPlagiarismResult(textExerciseUtilService.createPlagiarismResultForExercise(otherTextExercise));
+        otherComparison.setStatus(CONFIRMED);
+        var submissionA = new PlagiarismSubmission();
+        submissionA.setStudentLogin(TEST_PREFIX + "student1");
+        var submissionB = new PlagiarismSubmission();
+        submissionB.setStudentLogin(TEST_PREFIX + "student2");
+        otherComparison.setSubmissionA(submissionA);
+        otherComparison.setSubmissionB(submissionB);
+        otherComparison = plagiarismComparisonRepository.save(otherComparison);
+
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + otherComparison.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
+                PlagiarismComparisonDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
+    void testGetPlagiarismComparisonsForSplitView_student_notFound() throws Exception {
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
                 plagiarismComparison1.getClass());
 
     }
@@ -344,6 +438,154 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
                 HttpStatus.OK);
         var result = plagiarismResultRepository.findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(textExercise.getId());
         assertThat(result).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeletePlagiarismComparisons_olderResult_keepsTheEvidenceOfAVerdict() throws Exception {
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status",
+                new PlagiarismComparisonStatusDTO(CONFIRMED), HttpStatus.OK);
+        var plagiarismCase = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId()).orElseThrow();
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        Post post = new Post();
+        post.setAuthor(instructor);
+        post.setContent("Content");
+        post.setVisibleForStudents(true);
+        post.setPlagiarismCase(plagiarismCase);
+        postRepository.save(post);
+        plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCase.getId(), PlagiarismVerdict.POINT_DEDUCTION, null, 30, ZonedDateTime.now(), instructor);
+        var newerResult = textExerciseUtilService.createPlagiarismResultForExercise(textExercise);
+
+        request.delete("/api/plagiarism/exercises/" + textExercise.getId() + "/plagiarism-results/" + newerResult.getId() + "/plagiarism-comparisons?deleteAll=false",
+                HttpStatus.OK);
+
+        assertThat(plagiarismComparisonRepository.findById(plagiarismComparison1.getId())).as("the comparison is the evidence for the verdict").isPresent();
+        assertThat(plagiarismComparisonRepository.findById(plagiarismComparison2.getId())).as("the other comparison of the older result is deleted").isEmpty();
+        assertThat(plagiarismResultRepository.findById(textPlagiarismResult.getId())).as("the older result is kept as an archive of the evidence").isPresent();
+        assertThat(plagiarismResultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(textExercise.getId())).map(PlagiarismResult::getId)
+                .as("the archive does not become the latest result").contains(newerResult.getId());
+        assertThat(plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(plagiarismCase.getId()).getPlagiarismSubmissions())
+                .as("the case with the verdict keeps its submission").hasSize(1);
+        var caseWithoutVerdict = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student2", textExercise.getId()).orElseThrow();
+        assertThat(caseWithoutVerdict.getPlagiarismSubmissions()).as("the kept comparison does not keep the case of the other student alive").isEmpty();
+        assertThat(request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class))
+                .as("only the latest result is counted").isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSaveVerdict_caseWhoseComparisonWasReset_conflict() throws Exception {
+        var plagiarismCase = confirmComparisonAndNotifyStudent1();
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(NONE),
+                HttpStatus.OK);
+
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase.getId() + "/verdict",
+                new PlagiarismVerdictRequestDTO(PlagiarismVerdict.PLAGIARISM, null, 0), HttpStatus.CONFLICT);
+
+        assertThat(plagiarismCaseRepository.findByIdElseThrow(plagiarismCase.getId()).getVerdict()).as("a verdict needs a confirmed comparison as evidence").isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSaveVerdict_caseWhoseComparisonANewerCheckRemoved_conflict() throws Exception {
+        var plagiarismCase = confirmComparisonAndNotifyStudent1();
+        var newerResult = textExerciseUtilService.createPlagiarismResultForExercise(textExercise);
+        request.delete("/api/plagiarism/exercises/" + textExercise.getId() + "/plagiarism-results/" + newerResult.getId() + "/plagiarism-comparisons?deleteAll=false",
+                HttpStatus.OK);
+
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase.getId() + "/verdict",
+                new PlagiarismVerdictRequestDTO(PlagiarismVerdict.PLAGIARISM, null, 0), HttpStatus.CONFLICT);
+
+        assertThat(plagiarismCaseRepository.findByIdElseThrow(plagiarismCase.getId()).getVerdict()).as("a verdict needs a comparison as evidence").isNull();
+    }
+
+    private PlagiarismCase confirmComparisonAndNotifyStudent1() throws Exception {
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status",
+                new PlagiarismComparisonStatusDTO(CONFIRMED), HttpStatus.OK);
+        var plagiarismCase = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId()).orElseThrow();
+        Post post = new Post();
+        post.setAuthor(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));
+        post.setContent("Content");
+        post.setVisibleForStudents(true);
+        post.setPlagiarismCase(plagiarismCase);
+        postRepository.save(post);
+        return plagiarismCase;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeletePlagiarismComparisons_olderResultWithoutVerdicts_isDeleted() throws Exception {
+        var newerResult = textExerciseUtilService.createPlagiarismResultForExercise(textExercise);
+
+        request.delete("/api/plagiarism/exercises/" + textExercise.getId() + "/plagiarism-results/" + newerResult.getId() + "/plagiarism-comparisons?deleteAll=false",
+                HttpStatus.OK);
+
+        assertThat(plagiarismResultRepository.findById(textPlagiarismResult.getId())).isEmpty();
+        assertThat(plagiarismComparisonRepository.findById(plagiarismComparison1.getId())).isEmpty();
+        assertThat(plagiarismResultRepository.findById(newerResult.getId())).isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeletePlagiarismComparisons_resultThatIsNoLongerTheLatest_keepsTheLatest() throws Exception {
+        var newerResult = textExerciseUtilService.createPlagiarismResultForExercise(textExercise);
+
+        request.delete("/api/plagiarism/exercises/" + textExercise.getId() + "/plagiarism-results/" + textPlagiarismResult.getId() + "/plagiarism-comparisons?deleteAll=false",
+                HttpStatus.OK);
+
+        assertThat(plagiarismResultRepository.findById(newerResult.getId())).as("a clean-up from an outdated view does not delete the latest result").isPresent();
+        assertThat(plagiarismResultRepository.findById(textPlagiarismResult.getId())).isPresent();
+    }
+
+    @Test
+    void testFindComparedCommitHashes_onlyFromTheComparisonsOfTheCaseOfTheStudent() {
+        var participationId = plagiarismComparison1.getSubmissionB().getSubmissionId();
+        var hashOfTheEarlierComparison = "a".repeat(40);
+        var hashOfTheLaterComparison = "b".repeat(40);
+        var hashOfAComparisonOutsideTheCase = "c".repeat(40);
+        var plagiarismCase = new PlagiarismCase();
+        plagiarismCase.setExercise(textExercise);
+        plagiarismCase.setStudent(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
+        var earlierComparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId());
+        var submissionOfTheStudent = earlierComparison.getSubmissionA();
+        submissionOfTheStudent.setPlagiarismCase(plagiarismCase);
+        plagiarismSubmissionRepository.save(submissionOfTheStudent);
+        var earlierComparedSubmission = earlierComparison.getSubmissionB();
+        earlierComparedSubmission.setCommitHash(hashOfTheEarlierComparison);
+        earlierComparedSubmission = plagiarismSubmissionRepository.save(earlierComparedSubmission);
+        // a later check added a comparison of the same pair to the case, and another one that is not part of the case
+        saveComparisonOfStudent1With(participationId, hashOfTheLaterComparison, plagiarismCase);
+        saveComparisonOfStudent1With(participationId, hashOfAComparisonOutsideTheCase, null);
+
+        assertThat(plagiarismSubmissionRepository.findComparedCommitHashes(textExercise.getId(), participationId, TEST_PREFIX + "student1", earlierComparedSubmission.getId(),
+                Pageable.ofSize(1))).as("the state of the comparison the student looks at").containsExactly(hashOfTheEarlierComparison);
+        assertThat(plagiarismSubmissionRepository.findComparedCommitHashes(textExercise.getId(), participationId, TEST_PREFIX + "student1", null, Pageable.ofSize(1)))
+                .as("without a comparison, the newest state of the case").containsExactly(hashOfTheLaterComparison);
+        assertThat(plagiarismSubmissionRepository.findComparisonCreatedDates(textExercise.getId(), participationId, TEST_PREFIX + "student1", earlierComparedSubmission.getId(),
+                Pageable.ofSize(10))).as("only the result of the comparison the student looks at").hasSize(1);
+        assertThat(plagiarismSubmissionRepository.findComparedCommitHashes(textExercise.getId(), participationId, TEST_PREFIX + "student3", null, Pageable.ofSize(1)))
+                .as("a student without a case in these comparisons gets no state").isEmpty();
+        plagiarismComparisonRepository.updatePlagiarismComparisonStatus(earlierComparison.getId(), DENIED);
+        assertThat(plagiarismSubmissionRepository.findComparedCommitHashes(textExercise.getId(), participationId, TEST_PREFIX + "student1", earlierComparedSubmission.getId(),
+                Pageable.ofSize(1))).as("a denied comparison that is still linked to the case shows no state").isEmpty();
+    }
+
+    private void saveComparisonOfStudent1With(long participationId, String commitHash, PlagiarismCase plagiarismCase) {
+        var comparison = new PlagiarismComparison();
+        comparison.setPlagiarismResult(textExerciseUtilService.createPlagiarismResultForExercise(textExercise));
+        comparison.setStatus(plagiarismCase == null ? NONE : CONFIRMED);
+        var ownSubmission = new PlagiarismSubmission();
+        ownSubmission.setStudentLogin(TEST_PREFIX + "student1");
+        ownSubmission.setSubmissionId(plagiarismComparison1.getSubmissionA().getSubmissionId());
+        ownSubmission.setPlagiarismCase(plagiarismCase);
+        var otherSubmission = new PlagiarismSubmission();
+        otherSubmission.setStudentLogin(TEST_PREFIX + "student2");
+        otherSubmission.setSubmissionId(participationId);
+        otherSubmission.setCommitHash(commitHash);
+        comparison.setSubmissionA(ownSubmission);
+        comparison.setSubmissionB(otherSubmission);
+        plagiarismComparisonRepository.save(comparison);
     }
 
     @Test
