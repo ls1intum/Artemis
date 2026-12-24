@@ -4,6 +4,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.service.PasskeyTokenRenewalService;
 
 /**
@@ -20,6 +21,8 @@ public class JWTConfigurer extends AbstractHttpConfigurer<JWTConfigurer, HttpSec
 
     private final PasskeyTokenRenewalService passkeyTokenRenewalService;
 
+    private final UserSessionService userSessionService;
+
     private final long maxSessionLifetimeInSeconds;
 
     /**
@@ -30,11 +33,12 @@ public class JWTConfigurer extends AbstractHttpConfigurer<JWTConfigurer, HttpSec
      * @param tokenValidityInSecondsForPasskey the passkey token validity in seconds.
      */
     public JWTConfigurer(TokenProvider tokenProvider, JWTCookieService jwtCookieService, long tokenValidityInSecondsForPasskey,
-            PasskeyTokenRenewalService passkeyTokenRenewalService, long maxSessionLifetimeInSeconds) {
+            PasskeyTokenRenewalService passkeyTokenRenewalService, UserSessionService userSessionService, long maxSessionLifetimeInSeconds) {
         this.tokenProvider = tokenProvider;
         this.jwtCookieService = jwtCookieService;
         this.tokenValidityInSecondsForPasskey = tokenValidityInSecondsForPasskey;
         this.passkeyTokenRenewalService = passkeyTokenRenewalService;
+        this.userSessionService = userSessionService;
         this.maxSessionLifetimeInSeconds = maxSessionLifetimeInSeconds;
     }
 
@@ -47,7 +51,8 @@ public class JWTConfigurer extends AbstractHttpConfigurer<JWTConfigurer, HttpSec
      */
     @Override
     public void configure(HttpSecurity http) {
-        JWTFilter customFilter = new JWTFilter(tokenProvider, jwtCookieService, tokenValidityInSecondsForPasskey, passkeyTokenRenewalService, maxSessionLifetimeInSeconds);
+        JWTFilter customFilter = new JWTFilter(tokenProvider, jwtCookieService, tokenValidityInSecondsForPasskey, passkeyTokenRenewalService, userSessionService,
+                maxSessionLifetimeInSeconds);
         // Adds the JWTFilter to the security chain before the UsernamePasswordAuthenticationFilter.
         // This ensures that the JWTFilter processes the request first to extract and validate JWTs.
         http.addFilterBefore(customFilter, UsernamePasswordAuthenticationFilter.class);

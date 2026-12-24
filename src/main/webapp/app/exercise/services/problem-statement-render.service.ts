@@ -121,6 +121,7 @@ export class ProblemStatementRenderService {
     private session?: ExamSession;
     private examRequests = new Map<string, Observable<string | undefined>>();
     private readonly participationIds = new Map<number, number>();
+    private readonly latestExamRevision = new Map<number, string>();
     private prefetch?: Subscription;
 
     /** Pin the mode and scope to the issued exam. Store separately from local answers, only for this tab. */
@@ -143,6 +144,7 @@ export class ProblemStatementRenderService {
         const id = JSON.stringify([user, exam.exam.id, exam.id]);
         // Readers may still be awaiting a response on this very attempt. Preserve its identity and in-memory copies.
         if (this.session?.id !== id) {
+            this.latestExamRevision.clear();
             this.examRequests = new Map();
             this.session = undefined;
             const previous = this.storedSession();
@@ -163,7 +165,13 @@ export class ProblemStatementRenderService {
         this.prefetch = from(exam.exercises)
             .pipe(
                 filter((exercise) => !!exercise.problemStatement && !!exercise.id && this.participationIds.has(exercise.id)),
-                concatMap((exercise) => timer(2200).pipe(concatMap(() => this.render(exercise.problemStatement!, undefined, { kind: 'exam', exerciseId: exercise.id! })))),
+                concatMap((exercise) =>
+                    timer(2200).pipe(
+                        // A reader may already have requested a correction while the original text waited in the queue.
+                        filter(() => !this.latestExamRevision.has(exercise.id!)),
+                        concatMap(() => this.render(exercise.problemStatement!, undefined, { kind: 'exam', exerciseId: exercise.id! })),
+                    ),
+                ),
             )
             .subscribe();
     }
@@ -186,6 +194,7 @@ export class ProblemStatementRenderService {
     }
 
     private clearExam() {
+        this.latestExamRevision.clear();
         this.examRequests = new Map();
         this.prefetch?.unsubscribe();
         this.session = undefined;
@@ -253,6 +262,10 @@ export class ProblemStatementRenderService {
         // An empty result does not change the exam POST. Saved statements still depend on the result on the server.
         const resultId = liveId && !tests.size ? undefined : result?.id;
         const key = JSON.stringify([user, session?.id, participation, source, resultId, body]);
+        if (liveId && session && !tests.size && participation) {
+            // Record the newest request before checking the cache. An older response must never replace that revision.
+            this.latestExamRevision.set(liveId, key);
+        }
         const cached = liveId && !tests.size && session?.entries[liveId];
         if (cached && cached.revision === key && typeof cached.html === 'string') {
             return of(statementBody('<div class="artemis-problem-statement">' + cached.html + '</div>'));
@@ -285,18 +298,12 @@ export class ProblemStatementRenderService {
         }
         const request = response$.pipe(
             timeout(10000),
-            filter(() => user === account.userIdentity()?.id && (!session || this.session === session)),
             map((response) => {
+                if (user !== account.userIdentity()?.id || (session && this.session !== session) || response.mathDiagnostics?.some((issue) => issue.code === 'UNAVAILABLE')) {
+                    return undefined;
+                }
                 const html = response.mathMode === 'SERVER_SVG' && response.html ? statementBody(response.html) : undefined;
-                if (
-                    html &&
-                    liveId &&
-                    session &&
-                    !tests.size &&
-                    participation &&
-                    !response.mathDiagnostics?.some((issue) => issue.code === 'UNAVAILABLE') &&
-                    key.length + html.length < 500_000
-                ) {
+                if (html && liveId && session && !tests.size && participation && this.latestExamRevision.get(liveId) === key && key.length + html.length < 500_000) {
                     session.entries[liveId] = { revision: key, html };
                     for (const id of Object.keys(session.entries)) {
                         if (JSON.stringify(session.entries).length <= 1_000_000) {

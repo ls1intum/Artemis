@@ -1,5 +1,5 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { Component, ElementRef, Injector, OnInit, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
@@ -56,6 +56,7 @@ export class ComplaintsStudentViewComponent implements OnInit {
     submission!: Submission; // set in ngOnInit() from the participation's submissions before loadPotentialComplaint() reads it
     readonly complaint = signal<Complaint | undefined>(undefined);
     readonly course = signal<Course | undefined>(undefined);
+    readonly complaintLimit = computed(() => (this.exercise().teamMode ? this.course()?.maxTeamComplaints : this.course()?.maxComplaints) ?? 0);
     readonly formComplaintType = signal<ComplaintType | undefined>(undefined);
     readonly remainingNumberOfComplaints = signal(0);
     readonly isCorrectUserToFileAction = signal(false);
@@ -138,7 +139,13 @@ export class ComplaintsStudentViewComponent implements OnInit {
             .pipe(filter((res) => !!res.body))
             .subscribe((res: HttpResponse<ComplaintDTO>) => {
                 // Accepting a complaint creates a new result on the same submission. The complaint stays on the original result.
-                this.complaint.set(this.complaintService.convertComplaintFromServer(res.body!, this.result()));
+                const dto = res.body!;
+                const displayed = this.result();
+                const complaint =
+                    dto.result?.id !== undefined && dto.result.id !== displayed?.id
+                        ? this.complaintService.convertComplaintFromServerInList(dto)
+                        : this.complaintService.convertComplaintFromServer(dto, displayed);
+                this.complaint.set(complaint);
             });
     }
 

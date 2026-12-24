@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.atlas;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
-import de.tum.cit.aet.artemis.assessment.util.StudentScoreUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyProgressUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.PrerequisiteUtilService;
@@ -158,9 +157,6 @@ public abstract class AbstractAtlasIntegrationTest extends AbstractSpringIntegra
 
     @Autowired
     protected LectureUtilService lectureUtilService;
-
-    @Autowired
-    protected StudentScoreUtilService studentScoreUtilService;
 
     @Autowired
     protected ParticipationUtilService participationUtilService;

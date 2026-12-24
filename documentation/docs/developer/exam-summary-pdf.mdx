@@ -57,11 +57,11 @@ See the [UML component diagrams and call counts](/developer/system-design#render
 
 ### Web client
 
-`ProblemStatementRenderService` calls the [statement API in Artemis core](/developer/system-design#problem-statements). The web app uses the saved statement endpoint for course readers and the preview endpoint for programming exercise drafts with an exercise ID. A new exercise, issued exam statement or historical view uses the stateless endpoint. The app accepts formula and diagram images, rejects inline SVG, reuses its own stylesheet and mounts Angular task controls from the test markers.
+When both `artemis.math-renderer.html-enabled` and `artemis.math-renderer.web-enabled` are true, `ProblemStatementRenderService` calls the [statement API in Artemis core](/developer/system-design#problem-statements). The web app uses the saved statement endpoint for course readers and the preview endpoint for programming exercise drafts with an exercise ID. A new exercise, issued exam statement or historical view uses the stateless endpoint. The app accepts formula and diagram images, rejects inline SVG, reuses its own stylesheet and mounts Angular task controls from the test markers.
 
 Identical requests share an in-flight response. A grading update requests a fresh rendering. The instructor code editor keeps the last formatted preview visible while the next draft is pending.
 
-The deprecated local renderer handles disabled installations, offline use and comparisons of exam revisions. Live exams require a separate switch. The web app pins the setting for the exam session. After the exam is issued, it waits 2.2 seconds before each eligible statement and prefetches one at a time. It stores only feedback-free rendered copies for the same user, exam, participation, theme, language and Markdown revision in tab storage. The original issued text remains available. Other clients can adopt these APIs independently.
+The deprecated local renderer handles disabled installations, offline use and comparisons of exam revisions. Live exams and instructor test runs also require `artemis.math-renderer.live-exams-enabled`. The web app pins the setting for each attempt. A late prefetch cannot overwrite a more recent correction. After the exam is issued, it waits 2.2 seconds before each eligible statement and prefetches one at a time. It stores only feedback-free rendered copies for the same user, exam, participation, theme, language and Markdown revision in tab storage. The original issued text remains available. Other clients can adopt these APIs independently.
 
 ## Run the renderer locally
 

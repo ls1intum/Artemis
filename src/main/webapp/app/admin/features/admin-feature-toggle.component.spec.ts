@@ -7,6 +7,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
 
+import deFeatures from 'src/main/webapp/i18n/de/featureToggles.json';
+import enFeatures from 'src/main/webapp/i18n/en/featureToggles.json';
 import { AdminFeatureToggleComponent } from 'app/admin/features/admin-feature-toggle.component';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -157,6 +159,18 @@ describe('AdminFeatureToggleComponentTest', () => {
             // Profile and module features load independently and must still be populated despite the toggle failure.
             expect(comp.profileFeatures()).toHaveLength(3);
             expect(comp.moduleFeatures()).toHaveLength(26);
+        });
+
+        it.each([
+            ['de', deFeatures],
+            ['en', enFeatures],
+        ] as const)('provides a name and description in %s for every displayed module', (_, translations) => {
+            comp.ngOnInit();
+
+            for (const { feature } of comp.moduleFeatures()) {
+                expect(translations).toHaveProperty(comp.getModuleFeatureNameKey(feature), expect.stringMatching(/\S/));
+                expect(translations).toHaveProperty(comp.getModuleFeatureDescriptionKey(feature), expect.stringMatching(/\S/));
+            }
         });
 
         it('should set documentation links for features that have them', () => {

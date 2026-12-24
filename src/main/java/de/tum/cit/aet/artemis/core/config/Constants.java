@@ -720,7 +720,9 @@ public final class Constants {
      */
     public static final String EXAM_PDF_ENABLED_PROPERTY_NAME = "artemis.exam-pdf.enabled";
 
-    public static final String SERVER_STATEMENTS_PROPERTY_NAME = "artemis.math-renderer.html-enabled";
+    public static final String HTML_MATH_PROPERTY_NAME = "artemis.math-renderer.html-enabled";
+
+    public static final String SERVER_STATEMENTS_PROPERTY_NAME = "artemis.math-renderer.web-enabled";
 
     public static final String SERVER_EXAM_STATEMENTS_PROPERTY_NAME = "artemis.math-renderer.live-exams-enabled";
 

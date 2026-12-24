@@ -81,21 +81,31 @@ public final class PlagiarismDetectionConfigHelper {
             // allowed when CPC disabled
             return;
         }
-        int similarityThreshold = config.getSimilarityThreshold();
-        if (similarityThreshold < 0 || similarityThreshold > 100) {
-            throw new BadRequestAlertException("Similarity threshold must be between 0 and 100", entityName, "invalidSimilarityThreshold");
-        }
-        int minimumScore = config.getMinimumScore();
-        if (minimumScore < 0 || minimumScore > 100) {
-            throw new BadRequestAlertException("Minimum score must be between 0 and 100", entityName, "invalidMinimumScore");
-        }
-        int minimumSize = config.getMinimumSize();
-        if (minimumSize < 0) {
-            throw new BadRequestAlertException("Minimum size must be >= 0", entityName, "invalidMinimumSize");
-        }
+        validateDetectionParametersOrThrow(config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize(), entityName);
         int responsePeriod = config.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod();
         if (responsePeriod < 7 || responsePeriod > 31) {
             throw new BadRequestAlertException("Response period must be between 7 and 31 days", entityName, "invalidResponsePeriod");
+        }
+    }
+
+    /**
+     * Validates the detection parameters shared by permanent configurations and manually started plagiarism checks.
+     * Manual checks call this before any submission is loaded.
+     *
+     * @param similarityThreshold the similarity threshold in percent, between 0 and 100
+     * @param minimumScore        the minimum score in percent, between 0 and 100
+     * @param minimumSize         the minimum submission size, at least 0
+     * @param entityName          entity name for error construction
+     */
+    public static void validateDetectionParametersOrThrow(int similarityThreshold, int minimumScore, int minimumSize, String entityName) {
+        if (similarityThreshold < 0 || similarityThreshold > 100) {
+            throw new BadRequestAlertException("Similarity threshold must be between 0 and 100", entityName, "invalidSimilarityThreshold");
+        }
+        if (minimumScore < 0 || minimumScore > 100) {
+            throw new BadRequestAlertException("Minimum score must be between 0 and 100", entityName, "invalidMinimumScore");
+        }
+        if (minimumSize < 0) {
+            throw new BadRequestAlertException("Minimum size must be >= 0", entityName, "invalidMinimumSize");
         }
     }
 }

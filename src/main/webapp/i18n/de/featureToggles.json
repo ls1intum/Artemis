@@ -77,6 +77,10 @@
                     "name": "Prüfungsmodus",
                     "description": "Aktiviert den Prüfungsmodus für die Durchführung sicherer Online-Prüfungen mit Beaufsichtigungsfunktionen."
                 },
+                "examPdf": {
+                    "name": "PDF-Export für Prüfungen",
+                    "description": "Studierende können ihre Prüfungszusammenfassung als PDF herunterladen."
+                },
                 "plagiarism": {
                     "name": "Plagiatserkennung",
                     "description": "Aktiviert die Plagiatserkennung mit JPlag für Text-, Modellierungs- und Programmieraufgaben."

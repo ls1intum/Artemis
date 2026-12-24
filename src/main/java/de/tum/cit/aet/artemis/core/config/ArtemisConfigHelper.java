@@ -396,7 +396,9 @@ public class ArtemisConfigHelper {
         if (isApollonEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_APOLLON);
         }
-        if (environment.getProperty(Constants.SERVER_STATEMENTS_PROPERTY_NAME, Boolean.class, false)) {
+        // An existing API opt-in must not add web traffic to the worker queue shared with PDF exports.
+        if (environment.getProperty(Constants.HTML_MATH_PROPERTY_NAME, Boolean.class, false)
+                && environment.getProperty(Constants.SERVER_STATEMENTS_PROPERTY_NAME, Boolean.class, false)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_SERVER_STATEMENTS);
             if (environment.getProperty(Constants.SERVER_EXAM_STATEMENTS_PROPERTY_NAME, Boolean.class, false)) {
                 enabledFeatures.add(Constants.MODULE_FEATURE_SERVER_EXAM_STATEMENTS);

@@ -130,7 +130,7 @@ describe('ProblemStatementRenderService', () => {
         service.render('one').subscribe(callback);
         user.set({ id: 2 });
         http.expectOne(endpoint).flush(output);
-        expect(callback).not.toHaveBeenCalledWith(expect.stringContaining('svg'));
+        expect(callback).toHaveBeenCalledExactlyOnceWith(undefined);
         service.render('two').subscribe(callback);
         http.expectOne(endpoint).flush('', { status: 429, statusText: 'Too many requests' });
         expect(callback).toHaveBeenLastCalledWith(undefined);
@@ -254,6 +254,39 @@ describe('ProblemStatementRenderService', () => {
         }
         service.render('one more').subscribe();
         http.expectNone(endpoint);
+    });
+
+    it('uses the local renderer when the math service is unavailable', () => {
+        const reader = vi.fn();
+        service.render('$x$').subscribe(reader);
+        http.expectOne(endpoint).flush({ html: output.html, mathMode: output.mathMode, mathDiagnostics: [{ code: 'UNAVAILABLE' }] });
+        expect(reader).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
+    it.each(['queued', 'in flight'])('keeps the corrected offline copy when the previous prefetch is %s', (state) => {
+        vi.useFakeTimers();
+        try {
+            const exam = { id: 888, exam: { id: 5 }, exercises: [{ id: 7, problemStatement: 'issued', studentParticipations: [{ id: 8 }] }] } as StudentExam;
+            const source = { kind: 'exam' as const, exerciseId: 7 };
+            service.openExam(exam);
+            if (state === 'in flight') {
+                vi.advanceTimersByTime(2200);
+            }
+            const pending = state === 'in flight' ? http.expectOne(endpoint) : undefined;
+            service.render('corrected', undefined, source).subscribe();
+            http.expectOne(endpoint).flush(output);
+            pending?.flush({ mathMode: output.mathMode, html: '<div class="artemis-problem-statement">issued</div>' });
+            vi.advanceTimersByTime(2200);
+            http.expectNone(endpoint);
+            const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+            const reader = vi.fn();
+            service.render('corrected', undefined, source).subscribe(reader);
+            offline.mockRestore();
+            expect(reader).toHaveBeenCalledWith(expect.stringContaining('artemis-task'));
+        } finally {
+            service.closeExam(5, 888);
+            vi.useRealTimers();
+        }
     });
 
     it('never persists transient errors or feedback and tolerates a full session store', () => {

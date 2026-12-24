@@ -1,39 +1,23 @@
 ---
 id: intro
-title: Welcome to the Development Guide
+title: Developing Artemis
 sidebar_label: Introduction
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-23
 ---
 
-import DocCardList from '@theme/DocCardList';
-
-This section provides the technical setup and configuration details needed to develop, maintain, or extend Artemis.
-
-You'll find information on:
-
-- Setting up a **local development environment**
-- Running the **Artemis server (Spring Boot)** and **client (Angular)**
-- Database and build configuration
-- Integration with version control and CI/CD systems
-- Setting up **local LLM services** for AI-assisted features
-
-Start with the **[Setup Guide](./setup.mdx)** to install and run Artemis on your local machine.
+[Run Artemis from source](/developer/setup#set-up-artemis) to work on the Spring Boot server or Angular client.
+To explore a running instance without compiling the project, [try Artemis with Docker](/about/try#run-it-locally-with-docker).
 
 ## Core development guides
 
-<DocCardList
-    items={[
-        {
-            type: 'link',
-            label: 'Coding and Design Guidelines',
-            href: '/developer/guidelines/',
-            description: 'Find the implementation, testing, design-system, and server conventions.',
-        },
-        {
-            type: 'link',
-            label: 'Development Process',
-            href: '/developer/development-process',
-            description: 'Follow the project workflow from feature proposal through review and merge.',
-        },
-    ]}
-/>
+| Task | Where to start |
+| --- | --- |
+| Understand Artemis | [System design](/developer/system-design) shows how services interact. The [data model](/developer/system-design#data-model) connects courses, exams and exercises to student work. |
+| Plan a contribution | [Agree on the scope](/developer/development-process#scope-contract) and check the [coding and design guidelines](/developer/guidelines/). |
+| Change a screen | Find the [Angular component](https://github.com/ls1intum/Artemis/tree/develop/src/main/webapp/app), then check the [client guidelines](/developer/guidelines/client-development) and [TUM AET UI reference](/developer/tum-aet-ui-reference). |
+| Change an endpoint | Find the [server module](https://github.com/ls1intum/Artemis/tree/develop/src/main/java/de/tum/cit/aet/artemis), check the [REST API conventions](/developer/guidelines/rest-api) and [regenerate the API client](/developer/openapi) if needed. |
+| Test a change | Use [Vitest for the client](/developer/guidelines/client-tests), [JUnit for the server](/developer/guidelines/server-tests) or [Playwright for a user workflow](/developer/e2e-testing-playwright#set-up-playwright-locally). |
+| Update a guide | Choose the [audience](https://github.com/ls1intum/Artemis/tree/develop/documentation/docs) and [build the documentation site](/developer/guidelines/documentation#checking-your-work). |
+| Open or review a pull request | Check [pull request readiness](/developer/development-process#pull-request-readiness) or follow the [reviewer guidelines](/developer/reviewer-guidelines). |
+
+To explore a course as a student, tutor or instructor, start the server with [demo data](/developer/setup#demo-data-optional).

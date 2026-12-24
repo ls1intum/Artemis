@@ -374,7 +374,7 @@
                 "reviewChangesDescription": "The AI suggested the changes shown below. Lines highlighted in green will be added; lines highlighted in red will be removed.",
                 "revertAll": "Discard All",
                 "revertAllTooltip": "Reject all AI suggestions and restore your original problem statement.",
-                "doneReviewing": "Accept & Save",
+                "doneReviewing": "Accept",
                 "doneReviewingTooltip": "Accept all AI suggestions and apply them to your problem statement.",
                 "diffView": {
                     "originalLabel": "Your Original",
