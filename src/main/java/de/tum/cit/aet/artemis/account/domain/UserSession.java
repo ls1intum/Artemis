@@ -39,10 +39,7 @@ public class UserSession implements Serializable {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    /**
-     * The latest moment a token of this session can be valid. It is fixed at the login, so rotating a token does not write to this row. The token carries its own, usually earlier,
-     * expiration.
-     */
+    /** When the latest token of this session expires. Renewing the token moves it forward. */
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
