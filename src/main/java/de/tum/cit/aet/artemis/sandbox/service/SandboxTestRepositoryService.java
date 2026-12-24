@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
@@ -24,6 +25,7 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -43,15 +45,18 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
+import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.StagedContentValidator;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
@@ -70,15 +75,22 @@ public class SandboxTestRepositoryService {
     private static final Logger log = LoggerFactory.getLogger(SandboxTestRepositoryService.class);
 
     /** The error key of a change whose push was refused because the tests repository changed while the change was prepared. */
-    private static final String CONCURRENT_CHANGE_ERROR_KEY = "sandboxConcurrentChange";
+    public static final String CONCURRENT_CHANGE_ERROR_KEY = "sandboxConcurrentChange";
+
+    private static final String COMMIT_TRAILER_KEY = "Changed-by";
+
+    private static final String COMMIT_TRAILER_VALUE = "Artemis Sandbox";
 
     /** Marks the commits of this service whose push processing it runs itself, so a retry can tell an unprocessed change of its own from any other commit. */
-    private static final String COMMIT_TRAILER = "Changed-by: Artemis Sandbox";
+    private static final String COMMIT_TRAILER = COMMIT_TRAILER_KEY + ": " + COMMIT_TRAILER_VALUE;
 
     /**
-     * Records what a commit of this service did. Activating looks up the last deactivation by it, to restore the annotations as they were before.
+     * Records what a commit of this service did. Activating looks up the last deactivation by it, to restore the annotations as they were before. It is read
+     * from the trailers of a commit only, because the message above them may be written by an instructor and say anything.
      */
-    public static final String ACTION_TRAILER = "Sandbox-Action: ";
+    public static final String ACTION_TRAILER_KEY = "Sandbox-Action";
+
+    private static final String ACTION_TRAILER = ACTION_TRAILER_KEY + ": ";
 
     /**
      * The sandbox commits whose push processing has not completed, by exercise id and commit hash. An entry is added before the commit is pushed and removed only
@@ -129,11 +141,17 @@ public class SandboxTestRepositoryService {
 
     private final SandboxConfigurationService configurationService;
 
+    private final ProgrammingExerciseMutationGuardService mutationGuard;
+
+    private final ProgrammingExerciseFeedbackCreationService feedbackCreationService;
+
     public SandboxTestRepositoryService(GitService gitService, BareGitRepositoryService bareGitRepositoryService, TempFileUtilService tempFileUtilService,
             Optional<LocalVCPushProcessingService> localVCPushProcessingService, SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
             ProgrammingSubmissionRepository programmingSubmissionRepository, BuildJobRepository buildJobRepository,
-            Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider,
-            SandboxConfigurationService configurationService) {
+            Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider, SandboxConfigurationService configurationService,
+            ProgrammingExerciseMutationGuardService mutationGuard, ProgrammingExerciseFeedbackCreationService feedbackCreationService) {
+        this.mutationGuard = mutationGuard;
+        this.feedbackCreationService = feedbackCreationService;
         this.gitService = gitService;
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.tempFileUtilService = tempFileUtilService;
@@ -164,6 +182,60 @@ public class SandboxTestRepositoryService {
      *                                      refused until the end date of the course is extended
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
+        return change(exercise, user, commitMessage, action, "", change, repository -> configurationAfter(exercise, repository));
+    }
+
+    /**
+     * The configuration that the change leaves in the repository. If the branch moved past the checkout, e.g. because someone pushed while a retry resumed the
+     * processing, the processing built the newer head, so the configuration of that head is returned instead of the one of the checkout.
+     */
+    private SandboxConfigurationDTO configurationAfter(ProgrammingExercise exercise, Repository repository) {
+        String branch = configurationService.repositoryBranch(exercise);
+        try (Repository serverRepository = serverRepository(exercise, branch)) {
+            String head = serverHead(serverRepository, branch);
+            if (head != null && !head.equals(gitService.getLocalHeadHash(repository))) {
+                return configurationService.getConfiguration(exercise);
+            }
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return configurationService.getConfiguration(repository.getLocalPath());
+    }
+
+    /**
+     * Like {@link #changeTestRepository(ProgrammingExercise, User, String, String, Consumer)}, with further trailers for the commit, but without reading the
+     * configuration of the checkout afterwards: the caller reads what it needs from the pushed commit, so that a failed read after the push is not reported
+     * as a failed push.
+     *
+     * @param exercise      the programming exercise
+     * @param user          the acting user, who authors the commit
+     * @param commitMessage the message of the commit
+     * @param action        what the change does, recorded in the commit
+     * @param trailers      further trailer lines of the commit, each ending with a line break; empty for none
+     * @param change        changes the files of the checkout
+     * @return the commit the checkout ends at: the commit of the change, or the commit it started from if the change wrote nothing new
+     */
+    public String commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
+        return change(exercise, user, commitMessage, action, trailers, change, repository -> {
+            try {
+                return gitService.getLocalHeadHash(repository);
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+    }
+
+    /**
+     * Applies a change to a checkout of the tests repository, commits it and pushes it.
+     *
+     * @param afterChange reads what the caller needs from the checkout once the change is pushed, e.g. its configuration
+     * @return what {@code afterChange} read
+     */
+    private <T> T change(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change,
+            Function<Repository, T> afterChange) {
+        // Like a push to the tests repository, a change is refused once the course has ended, see RepositoryAccessService#checkCourseOpenElseThrow.
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         if (course != null && ExerciseDateService.isCourseEnded(course.getEndDate())) {
             throw new AccessForbiddenException("The course has ended. Extend the course end date to change the sandbox of this exercise.");
@@ -181,14 +253,38 @@ public class SandboxTestRepositoryService {
             boolean changed = gitService.stageAllChanges(repository);
             requireStagedPolicyFiles(repository);
             if (changed) {
-                String trailers = "\n\n" + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
-                String commitHash = gitService.commitStagedChanges(repository, commitMessage + trailers, user);
-                pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
+                requireWithinRepositoryLimits(testRepositoryUri, branch, repository);
+                String allTrailers = "\n\n" + trailers + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
+                String commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
+                // The live-save boundary of the exercise is held only while the change is pushed and its version is created, so that no build result arrives
+                // while it is held, whose test cases would then not be discovered. Releasing it admits the builds, see pushAndProcess.
+                try (var _ = claimBoundary(exercise)) {
+                    pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
+                }
             }
             else if (checkedOutHead != null) {
-                resumeProcessing(exercise, user, branch);
+                // Only a sandbox commit whose processing did not complete is resumed. Its retry creates the version of the head, too, in case the attempt that
+                // pushed the change failed before; an unchanged exercise gets none. The deferred processing checks again under the processing lease. A retry
+                // of a change that was processed holds no boundary, so a build result of that change that arrives meanwhile still has its test cases discovered.
+                // The decision, the version and the processing run under the processing lease, so that the processing of another request cannot complete
+                // in between and admit builds whose results would arrive while this retry holds the boundary, which would then skip their discovery.
+                DistributedLock lease = processingLease(exercise);
+                lease.lock();
+                try (Repository serverRepository = serverRepository(exercise, branch)) {
+                    String head = serverHead(serverRepository, branch);
+                    if (head != null && unprocessedSandboxCommit(exercise, serverRepository, head).isPresent()) {
+                        try (var _ = claimBoundary(exercise)) {
+                            createExerciseVersion(exercise, user, branch, head);
+                            mutationGuard.afterExternalMutation(exercise.getId(),
+                                    () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch, head)));
+                        }
+                    }
+                }
+                finally {
+                    lease.unlock();
+                }
             }
-            return configurationAfter(exercise, repository, branch);
+            return afterChange.apply(repository);
         }
         catch (GitAPIException | IOException | UncheckedIOException e) {
             // Writing a file of the checkout throws UncheckedIOException; like a failed push, it leaves nothing pushed.
@@ -206,16 +302,36 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * The configuration that the change leaves in the repository. If the branch moved past the checkout, e.g. because someone pushed while a retry resumed the
-     * processing, the processing built the newer head, so the configuration of that head is returned instead of the one of the checkout.
+     * Claims the live-save boundary of the exercise. A build result that arrives while it is held skips the discovery of its test cases, e.g. the result of a
+     * push after the checkout, which also rejects the push of this change, so that no further build would discover them. Such a discovery is replayed once
+     * the boundary is released, whether the change was pushed or not; it checks again that the result belongs to the current heads.
      */
-    private SandboxConfigurationDTO configurationAfter(ProgrammingExercise exercise, Repository repository, String branch) throws IOException {
-        String localHead = gitService.getLocalHeadHash(repository);
-        Optional<String> head = serverHead(exercise, branch);
-        if (head.isPresent() && !head.get().equals(localHead)) {
-            return configurationService.getConfiguration(exercise);
+    private ProgrammingExerciseMutationGuardService.MutationLease claimBoundary(ProgrammingExercise exercise) {
+        ProgrammingExerciseMutationGuardService.MutationLease lease = mutationGuard.claimExternalMutation(exercise.getId());
+        mutationGuard.afterExternalMutation(exercise.getId(), () -> replaySkippedTestCaseDiscovery(exercise));
+        return lease;
+    }
+
+    private void replaySkippedTestCaseDiscovery(ProgrammingExercise exercise) {
+        try {
+            feedbackCreationService.replaySkippedTestCaseDiscovery(exercise.getId());
         }
-        return configurationService.getConfiguration(repository.getLocalPath());
+        catch (RuntimeException e) {
+            // The change itself is not affected; the next build of the current heads discovers the test cases.
+            log.warn("Could not replay the skipped test case discovery of exercise {}", exercise.getId(), e);
+        }
+    }
+
+    /**
+     * Refuses a change whose staged content breaks a limit that a push to the tests repository has to keep, e.g. a policy that grows the repository beyond
+     * its configured size, like the online editor refuses such a commit, see {@link StagedContentValidator}. The change is not pushed then.
+     *
+     * @throws BadRequestAlertException if the staged content breaks a limit
+     */
+    private void requireWithinRepositoryLimits(LocalVCRepositoryUri testRepositoryUri, String branch, Repository repository) {
+        try (Repository destination = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
+            StagedContentValidator.validate(repository, destination, bareGitRepositoryService.getMaxRepositorySizeBytes(repository));
+        }
     }
 
     /**
@@ -233,18 +349,30 @@ public class SandboxTestRepositoryService {
             // processing at the head if the processing of that push fails as well.
             return;
         }
+        // The version of the exercise is created while the request holds the live-save boundary, which a competing writer could hold afterwards. The builds
+        // are admitted only once the request released it, since a build result that arrives while it is held skips the discovery of its test cases. The
+        // pending entry lets a retry resume the processing if it fails then.
+        // The results are marked as outdated right after the push, before the version, whose failure starts no build, so that they do not look current
+        // meanwhile; the processing marks them again.
+        markResultsOutdated(exercise, branch, commitHash);
+        createExerciseVersion(exercise, user, branch, commitHash);
+        mutationGuard.afterExternalMutation(exercise.getId(), () -> withProcessingFailure(exercise, commitHash, () -> process(exercise, user, branch, commitHash)));
+    }
+
+    /** Processes a pushed sandbox commit unless its processing completed already or someone pushed on top of it. */
+    private void process(ProgrammingExercise exercise, User user, String branch, String commitHash) throws IOException {
         DistributedLock lease = processingLease(exercise);
         lease.lock();
-        try {
-            // Someone may have pushed on top of the change before this call got the lease; that push is processed on its own, at the newer head, and a retry
-            // resumes the processing if that fails. The pending entry stays for that case.
-            if (!commitHash.equals(serverHead(exercise, branch).orElse(commitHash))) {
-                return;
-            }
+        try (Repository serverRepository = serverRepository(exercise, branch)) {
             if (processingCompleted(exercise, commitHash)) {
                 // An earlier send of the same request created the very same commit, e.g. within the same second, or a retry resumed it while this call
                 // waited for the lease, and its processing completed already.
                 pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+                return;
+            }
+            // Someone may have pushed on top of the change while this call waited for the lease. That push is processed on its own, at the newer head, like
+            // after a push whose answer showed a newer head; the pending entry stays for a retry.
+            if (!commitHash.equals(serverHead(serverRepository, branch))) {
                 return;
             }
             processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
@@ -255,17 +383,30 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * A retry after the processing of an earlier change failed: the change is already pushed, so the processing is resumed at the head, which contains it.
+     * A retry after the processing of an earlier change failed: the change is already pushed, so the processing is resumed at the head of the server, which
+     * contains it. The head is read while the lease is held, since another push may have advanced the branch after the checkout of the retry: processing the
+     * older head of the checkout would build an older state of the tests, e.g. without test cases the newer push added.
+     *
+     * Only the head whose version this retry created is processed, since the processing does not create a version. If another save pushed a successor after
+     * that version was created, e.g. once this retry released the live-save boundary, the successor is left to its own processing or to a later retry, which
+     * creates its version first. If it still needs processing then, the retry fails like a failed processing, so that it is retried.
+     *
+     * @param versionedHead the head whose version this retry created
      */
-    private void resumeProcessing(ProgrammingExercise exercise, User user, String branch) throws IOException {
+    private void resumeProcessing(ProgrammingExercise exercise, User user, String branch, String versionedHead) throws IOException {
         DistributedLock lease = processingLease(exercise);
         lease.lock();
-        // The head is read from the server under the lease, so a push since the checkout, which may have been processed meanwhile, is taken into account.
-        try (Repository serverRepository = bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false)) {
-            ObjectId serverHead = serverRepository.resolve(Constants.R_HEADS + branch);
-            Optional<String> unprocessed = serverHead == null ? Optional.empty() : unprocessedSandboxCommit(exercise, serverRepository, serverHead.name());
-            if (serverHead != null && unprocessed.isPresent()) {
-                processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, serverHead.name(), user);
+        try (Repository serverRepository = serverRepository(exercise, branch)) {
+            String head = serverHead(serverRepository, branch);
+            Optional<String> unprocessed = head == null ? Optional.empty() : unprocessedSandboxCommit(exercise, serverRepository, head);
+            if (unprocessed.isPresent() && !versionedHead.equals(head)) {
+                log.warn("The tests repository of exercise {} advanced from {} to {} before the processing was resumed, so the processing is left to a later retry",
+                        exercise.getId(), versionedHead, head);
+                throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME,
+                        "sandboxProcessingFailed");
+            }
+            if (unprocessed.isPresent()) {
+                processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, head, user);
                 // The processing of the head built the unprocessed sandbox commit, too.
                 completeProcessing(exercise, unprocessed.get());
             }
@@ -275,11 +416,62 @@ public class SandboxTestRepositoryService {
         }
     }
 
-    /** @return the commit the branch of the tests repository on the server points to; empty if it has none */
-    private Optional<String> serverHead(ProgrammingExercise exercise, String branch) throws IOException {
-        try (Repository serverRepository = bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false)) {
-            return Optional.ofNullable(serverRepository.resolve(Constants.R_HEADS + branch)).map(ObjectId::name);
+    /**
+     * Creates the version of the exercise for a pushed commit of the tests repository, see {@link LocalVCPushProcessingService#createExerciseVersionOfPush}. A
+     * failure is reported like a failed processing, which a retry resumes.
+     */
+    private void markResultsOutdated(ProgrammingExercise exercise, String branch, String commitHash) {
+        localVCPushProcessingService.ifPresent(pushProcessingService -> {
+            try (Repository serverRepository = serverRepository(exercise, branch)) {
+                pushProcessingService.markResultsOutdatedByTestsPush(serverRepository);
+            }
+            catch (RuntimeException e) {
+                log.error("Could not mark the results of exercise {} as outdated for the sandbox commit {}", exercise.getId(), commitHash, e);
+                throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME,
+                        "sandboxProcessingFailed");
+            }
+        });
+    }
+
+    private void createExerciseVersion(ProgrammingExercise exercise, User user, String branch, String commitHash) {
+        localVCPushProcessingService.ifPresent(pushProcessingService -> {
+            try (Repository serverRepository = serverRepository(exercise, branch)) {
+                pushProcessingService.createExerciseVersionOfPush(commitHash, serverRepository, user);
+            }
+            catch (RuntimeException e) {
+                log.error("Could not create the exercise version for the sandbox commit {} of exercise {}", commitHash, exercise.getId(), e);
+                throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME,
+                        "sandboxProcessingFailed");
+            }
+        });
+    }
+
+    /** A processing step that reads the repository of the server. */
+    @FunctionalInterface
+    private interface ProcessingStep {
+
+        void run() throws IOException;
+    }
+
+    /** Runs a processing step and reports a failure to read the repository of the server like a failed processing, which a retry resumes. */
+    private void withProcessingFailure(ProgrammingExercise exercise, String commitHash, ProcessingStep step) {
+        try {
+            step.run();
         }
+        catch (IOException e) {
+            log.error("Could not read the tests repository of exercise {} to process the sandbox commit {}", exercise.getId(), commitHash, e);
+            throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME, "sandboxProcessingFailed");
+        }
+    }
+
+    private Repository serverRepository(ProgrammingExercise exercise, String branch) {
+        return bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false);
+    }
+
+    /** @return the commit the branch points to in the repository of the server; null if the branch does not exist */
+    private static @Nullable String serverHead(Repository serverRepository, String branch) throws IOException {
+        ObjectId head = serverRepository.resolve(Constants.R_HEADS + branch);
+        return head == null ? null : head.name();
     }
 
     /**
@@ -346,7 +538,7 @@ public class SandboxTestRepositoryService {
     private void processPushToTestRepository(ProgrammingExercise exercise, LocalVCRepositoryUri testRepositoryUri, String branch, String commitHash, User user) {
         localVCPushProcessingService.ifPresent(pushProcessingService -> {
             try (Repository serverRepository = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
-                pushProcessingService.processNewPush(commitHash, serverRepository, user, Optional.empty(), Optional.empty());
+                pushProcessingService.processNewPushWithoutVersion(commitHash, serverRepository, user);
                 if (distributedDataAccessService.isPresent() && !buildsAdmitted(exercise, commitHash)) {
                     // LocalCI skips a build whose commits are not available yet, e.g. the head of the solution repository, without an error. The builds
                     // were not started then, so the change must not count as processed; a retry starts them.
@@ -389,7 +581,7 @@ public class SandboxTestRepositoryService {
         try (RevWalk revWalk = new RevWalk(repository)) {
             revWalk.markStart(revWalk.parseCommit(repository.resolve(head)));
             for (RevCommit commit : revWalk) {
-                if (commit.getFullMessage().contains(COMMIT_TRAILER)) {
+                if (commit.getFooterLines(COMMIT_TRAILER_KEY).contains(COMMIT_TRAILER_VALUE)) {
                     if (processingCompleted(exercise, commit.name())) {
                         return Optional.empty();
                     }

@@ -179,6 +179,70 @@ public class LocalVCPushProcessingService {
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
             Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash) {
+        processPush(commitHash, repository, user, cachedExercise, cachedParticipation, vcsAccessLog, new VersionOfPush(triggeringCommitHash));
+    }
+
+    /**
+     * Creates the exercise version of a push to a staff repository on its own, so that a caller can create it while it holds the live-save boundary of the
+     * exercise and admit the builds later, see {@link #processNewPushWithoutVersion}. A synchronous version needs a reservation of the exercise, which a
+     * competing writer could hold once the caller released the boundary.
+     *
+     * Unlike the version of {@link #processNewPush}, it is created on the calling thread and a failure reaches the caller, so that the caller can keep the push
+     * retryable instead of admitting builds of a push without a version. The version records the pushed commit, also if the branch moved on meanwhile.
+     *
+     * @param commitHash the hash of the pushed commit
+     * @param repository the remote repository which was pushed to
+     * @param user       the user who pushed the commit
+     */
+    public void createExerciseVersionOfPush(String commitHash, Repository repository, User user) {
+        LocalVCRepositoryUri localVCRepositoryUri = getLocalVCRepositoryUri(repository.getDirectory().toPath());
+        String repositoryTypeOrUserName = localVCRepositoryUri.getRepositoryTypeOrUserName();
+        ProgrammingExercise exercise = getProgrammingExercise(localVCRepositoryUri.getProjectKey());
+        RepositoryType repositoryType = getRepositoryType(repositoryTypeOrUserName, exercise);
+        if (!exerciseVersionService.isRepositoryTypeVersionable(repositoryType)) {
+            return;
+        }
+        exerciseVersionService.createExerciseVersionOfCommitOrThrow(exercise, user, repositoryType, auxiliaryRepositoryIdOf(exercise, repositoryType, repositoryTypeOrUserName),
+                commitHash);
+    }
+
+    /**
+     * Marks the results of the exercise as outdated for a push to its tests repository, as the processing of the push does, see
+     * {@link #processNewPushWithoutVersion}. A caller that creates the exercise version before the processing marks them right after the push, so that a
+     * failure to create the version, after which no build starts, does not leave the results of the former tests looking current.
+     *
+     * @param repository the server-side repository the push went to; a repository of another type is not marked
+     */
+    public void markResultsOutdatedByTestsPush(Repository repository) {
+        LocalVCRepositoryUri localVCRepositoryUri = getLocalVCRepositoryUri(repository.getDirectory().toPath());
+        ProgrammingExercise exercise = getProgrammingExercise(localVCRepositoryUri.getProjectKey());
+        if (getRepositoryType(localVCRepositoryUri.getRepositoryTypeOrUserName(), exercise) == RepositoryType.TESTS) {
+            programmingExerciseTestCaseChangedService.setTestCasesChanged(exercise.getId(), true);
+        }
+    }
+
+    /**
+     * Like {@link #processNewPush(String, Repository, User, Optional, Optional)}, for a push whose exercise version the caller already created, see
+     * {@link #createExerciseVersionOfPush}.
+     *
+     * @param commitHash the hash of the pushed commit
+     * @param repository the remote repository which was pushed to
+     * @param user       the user who pushed the commit
+     */
+    public void processNewPushWithoutVersion(String commitHash, Repository repository, User user) {
+        processPush(commitHash, repository, user, Optional.empty(), Optional.empty(), Optional.empty(), null);
+    }
+
+    /**
+     * The exercise version that {@link #processPush} creates for a push; the method gets none if the caller already created it.
+     *
+     * @param triggeringCommitHash the id of the commit this request created, or null when the caller does not know it
+     */
+    private record VersionOfPush(@Nullable String triggeringCommitHash) {
+    }
+
+    private void processPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
+            Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable VersionOfPush versionOfPush) {
         long timeNanoStart = System.nanoTime();
 
         Path repositoryFolderPath = repository.getDirectory().toPath();
@@ -206,7 +270,9 @@ public class LocalVCPushProcessingService {
         }
 
         try {
-            createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, triggeringCommitHash);
+            if (versionOfPush != null) {
+                createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, versionOfPush.triggeringCommitHash());
+            }
 
             if (repositoryType.equals(RepositoryType.TESTS)) {
                 processNewPushToTestOrAuxRepository(exercise, commitHash, (SolutionProgrammingExerciseParticipation) participation, repositoryType);
@@ -268,15 +334,17 @@ public class LocalVCPushProcessingService {
         if (!exerciseVersionService.isRepositoryTypeVersionable(repositoryType)) {
             return;
         }
-        Long triggeringAuxiliaryRepositoryId = repositoryType == RepositoryType.AUXILIARY
-                ? auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise(repositoryTypeOrUserName, exercise).orElse(null)
-                : null;
+        Long triggeringAuxiliaryRepositoryId = auxiliaryRepositoryIdOf(exercise, repositoryType, repositoryTypeOrUserName);
         if (hyperionMutationApi.map(HyperionExerciseMutationApi::isCoordinationEnabled).orElse(false) && !exercise.isExamExercise()) {
             exerciseVersionService.createExerciseVersionSynchronously(exercise, user, repositoryType, triggeringAuxiliaryRepositoryId, triggeringCommitHash);
         }
         else {
             exerciseVersionService.createExerciseVersion(exercise, user, repositoryType, triggeringAuxiliaryRepositoryId, triggeringCommitHash);
         }
+    }
+
+    private @Nullable Long auxiliaryRepositoryIdOf(ProgrammingExercise exercise, RepositoryType repositoryType, String repositoryTypeOrUserName) {
+        return repositoryType == RepositoryType.AUXILIARY ? auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise(repositoryTypeOrUserName, exercise).orElse(null) : null;
     }
 
     /**
