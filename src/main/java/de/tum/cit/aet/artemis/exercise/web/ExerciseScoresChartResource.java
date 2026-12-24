@@ -6,12 +6,16 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.validation.Valid;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,6 +31,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.ExercisePeerComparisonDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExercisePeerFilterDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseScoresChartService;
@@ -64,14 +69,14 @@ public class ExerciseScoresChartResource {
      * GET /courses/:courseId/charts/exercise-scores
      * <p>
      * Preserves the published legacy response with the requesting student's score, course average and best score.
-     * The redesigned statistics page uses {@link #getPeerComparison(Long)} instead.
+     * The redesigned statistics page uses {@link #getPeerComparison(Long, ExercisePeerFilterDTO)} instead.
      * <p>
      * Note: Only released course exercises with assessment due date over are considered!
      * <p>
      *
      * @param courseId id of the course for which to get the exercise scores
      * @return the ResponseEntity with status 200 (OK) and with the exercise scores in the body
-     * @deprecated New clients should migrate to {@link #getPeerComparison(Long)} for anonymous similar-student comparisons.
+     * @deprecated New clients should migrate to {@link #getPeerComparison(Long, ExercisePeerFilterDTO)} for anonymous similar-student comparisons.
      *             The response formats differ; this operation remains available for API compatibility.
      */
     @Deprecated(since = "10.5")
@@ -92,19 +97,23 @@ public class ExerciseScoresChartResource {
     }
 
     /**
-     * Returns the student's own results and averages for students with similar overall assessed results.
+     * Returns up to five exercises with the student's own scores and averages for students with similar recent results.
      * Small or indistinguishable cohorts produce no comparison rather than a whole-course fallback.
      *
      * @param courseId the course to compare within
+     * @param filter   optional chart filters and a cursor for fetching older exercises
      * @return only aggregate peer results, never individual peer records
      */
     @GetMapping("courses/{courseId}/charts/peer-comparison")
     @EnforceAtLeastStudent
-    public ResponseEntity<ExercisePeerComparisonDTO> getPeerComparison(@PathVariable Long courseId) {
+    public ResponseEntity<ExercisePeerComparisonDTO> getPeerComparison(@PathVariable Long courseId, @ParameterObject @ModelAttribute @Valid ExercisePeerFilterDTO filter) {
+        if ((filter.before() == null) != (filter.beforeId() == null)) {
+            return ResponseEntity.badRequest().build();
+        }
         Course course = courseRepository.findByIdElseThrow(courseId);
         User user = userRepository.getUserWithAuthorities();
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
-        return ResponseEntity.ok(exerciseScoresChartService.getPeerComparison(course, user));
+        return ResponseEntity.ok(exerciseScoresChartService.getPeerComparison(course, user, filter));
     }
 
     private boolean isExerciseFinished(Exercise exercise) {

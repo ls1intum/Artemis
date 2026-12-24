@@ -1,0 +1,400 @@
+---
+id: hyperion-workers
+title: Deploy and Operate Hyperion Workers
+sidebar_label: Hyperion Workers
+last_reviewed: 2026-12-24
+---
+
+Start with [Hyperion setup](./hyperion) and [AI Worker deployment](./aiworker). Use this guide to
+enable programming exercise generation, plan capacity and recover interrupted operations.
+
+## Whole-exercise generation workers
+
+Whole-exercise generation uses a separate worker supervisor and the application
+DistributedDataProvider. Authoring and verification do not execute generated code
+in the core JVM or on ordinary LocalCI build agents. Provision the worker's access
+to the selected provider following the [AI Worker deployment instructions](/admin/aiworker).
+A reachable worker without a generation engine advertises no capacity.
+
+Enable the core integration only on nodes with the `core`, `localci`, and
+`localvc` profiles:
+
+```yaml
+artemis:
+    hyperion:
+        enabled: true
+        exercise-generation:
+            enabled: true
+    aiworker:
+        ids: [worker-1]
+```
+
+Core and worker connect to the same Redis or Valkey store. Worker IDs must match the configured pool. A missing capable worker returns `503 generationCapacityUnavailable`;
+starting a supervisor process is not evidence that generation is available.
+
+Generation and adaptation accept mutable Java exercises built with Gradle
+(`PLAIN_GRADLE` or `GRADLE_GRADLE`) or Maven (`PLAIN_MAVEN` or `MAVEN_MAVEN`)
+without auxiliary repositories, sequential test runs, or static code analysis.
+Maven black-box (`MAVEN_BLACKBOX`) exercises are not supported. The worker runs
+the exercise's own build tool: one offline sandbox image contains the canonical
+Java 25 / Ares 2 Gradle and Maven harnesses and their dependencies. Ares 1 harnesses are not supported by generation or adaptation. Migrate an older
+exercise to the current Artemis harness separately; Hyperion does not rewrite its build files.
+Rebuild and qualify `deployment/docker/hyperion/Dockerfile` when its
+canonical toolchain or dependencies change; an older Java 17 sandbox cannot grade
+this harness. Keep `SecurityPolicy.yaml` explicit. The worker writes its instructor-test
+class list from the test sources before every build; the agent cannot edit the file. The
+only permission generation adds is the `org.junit.jupiter` package import, when the
+approved specification assigns test classes to students. The supervised package and
+all other resource permissions stay as seeded.
+The pre-provider readiness build rejects incompatible exercise harnesses before
+model authoring starts. The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
+against that snapshot before persisting them, and checks repository heads and
+exercise metadata again before writing.
+
+For the checks applied before a result can be saved, see [Generation checks](./hyperion-verification).
+
+## Coordinate saves across nodes
+
+Configure exactly one AI Worker identity for generation. Use the same distributed-data
+provider on generation-capable core nodes and that worker. Core reserves one job
+per exercise with an atomic operation on the shared job map. A second generation
+or adaptation for that exercise is rejected while its reservation exists. The
+worker can offer several execution slots for different exercises; this does not
+permit two runs for the same exercise.
+
+Long-running authoring does not lock ordinary exercise edits or student starts.
+Saving and undo use a separate per-exercise live-operation reservation. The same
+reservation covers ordinary exercise mutations, staff repository pushes, template
+copies, source exercise imports, and complete version capture. Imports reserve the
+source before reloading its metadata and grading, and keep the reservation until
+all repository copies finish. Conflicting operations fail with a retryable
+conflict instead of observing a partially updated exercise. This boundary includes
+post-save LocalCI test synchronization, which can take up to ten minutes. It is
+not a deployment-wide lock and does not block student submission repository pushes.
+Several course-exercise template copies can run concurrently; saving and undo
+exclude them until all copies finish. Exam template copies and exam version capture
+do not use this boundary; exam exercises are not eligible for generation in this layer.
+
+Before saving, Hyperion also checks expected repository heads and exercise metadata.
+These checks do not make several Git repositories and the database one transaction.
+An interrupted save can still require manual reconciliation.
+
+Set `artemis.hyperion.exercise-generation.enabled` consistently on **every core and
+LocalVC writer**, including writers that do not offer the generation API. With it
+false throughout the deployment, ordinary operations do not claim live-operation
+reservations. Mixed settings are unsupported: stop admission, drain generation and
+live operations, then update all writers before enabling generation. There is no
+separate fencing-enabled setting, writer-role announcement, or Redis client-list
+requirement for generation.
+
+A save in progress is not automatically handed to another process after a
+heartbeat timeout or disconnect. After a crash, stop the old core and worker
+executions and reconcile repository heads, exercise metadata, and grading before
+releasing their reservations. Job and live-operation records are operational
+state, not a durable SQL recovery journal. Do not flush or replace that state
+while writers run. After complete state loss, stop writers and reconcile
+interrupted operations before reopening writes. Asynchronous Redis or Valkey failover can lose ownership records.
+
+## One worker and concurrent exercise slots
+
+Configure exactly one worker identity in `artemis.aiworker.ids`. That worker
+process can handle several exercises concurrently. Set
+`artemis.aiworker.max-concurrent-executions=4` on the worker to offer four
+slots (default `1`, maximum `16`). Each execution has its own sandbox, state,
+lease and cancellation identity. A single exercise still permits only one active
+run: generation and adaptation must not race to replace its repositories.
+
+Core nodes reserve slots atomically through the distributed data provider. The
+same worker transport supports one core node or several core nodes. Set
+`artemis.hyperion.generation.max-concurrent-jobs-per-core-node` to accommodate the
+intended local concurrency; it defaults to `2`. Worker slots do not override
+per-user token admission quotas or individual run budgets. A full worker rejects
+additional admission rather than accumulating an unbounded queue.
+
+Rolling admission budgets count raw input and output tokens. The per-job token limit is weighted: cached input counts at `artemis.hyperion.agent.cached-input-token-weight` (default `0.5`). Admission reserves `ceil(weighted job limit / cached input weight)` raw tokens, then reduces that reservation as raw usage is stored. Each enabled user, course, or global budget must fit the raw-token ceiling of the largest configured effort profile. With a weighted job limit of 3,000,000 and a cache weight of 0.5, one job needs a 6,000,000-token admission reservation. Cache weights must be finite and greater than zero, and must not exceed one.
+
+Budget RAM for all simultaneously active sandboxes plus the worker JVM and host
+services. Sandbox CPU, RAM and PID limits remain per execution. Slots are a bounded
+concurrency setting, not automatic host scaling. Keep generation outside the core
+JVM: a single-host installation can run a separate isolated worker, while a
+multi-host installation uses the same selected provider. The worker connects to Redis or Valkey and has no database access.
+Deploy matching core and worker protocol versions together after draining runs.
+Protocol version 7 uses the shared AI Worker envelope, explicit workload schema/profile, the names
+of the LLM preset and the optional repair preset, and review findings that carry a location; core
+and worker must be upgraded together after draining.
+
+## Toolchains and deployment placement
+
+The standalone process runs `Artemis-aiworker.war` with the `aiworker` profile. Its execution infrastructure has no Hyperion
+imports. Hyperion supplies `HyperionWorkloadService`, which validates and decodes its
+bounded assignment, selects a qualified toolchain and returns typed generation evidence.
+The generic transport does not interpret briefs, tests, quality findings or exercise IDs.
+
+The worker selects workload `hyperion-generation`, schema `1`, profile `java-gradle` by default;
+the shipped versioned offline sandbox image is pulled only if missing locally, as with build-agent images. The profile name predates Maven support:
+the same profile and image serve Java exercises built with Gradle or Maven, and the brief names
+the build tool. Only Java is qualified; naming another profile does not add a language implementation. Core admission
+and returned evidence must agree on the workload schema, profile, image and execution.
+See [AI Worker operations](/admin/aiworker) for infrastructure configuration.
+
+| Environment | Worker placement                              | Operational requirement                                                                                                                             |
+| ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staging     | Dedicated generation process on a host        | Separate distributed-data and model-provider credentials and capacity from production. Qualify the exact images and configuration before promotion. |
+| Production  | Dedicated generation process on a host        | Start with one slot, monitor actual resource use, and increase only within host and provider limits. Keep generation off exam-critical hosts.       |
+| Test server | Dedicated generation process on the test host | No VM is required. Use a dedicated Docker execution environment; do not share core credentials or repository mounts with it.                        |
+
+The supervisor's Docker socket is host-level authority even when the supervisor
+container is unprivileged. Provision outbound access only to the configured
+Redis or Valkey store, the approved model
+provider, image registry and approved telemetry endpoint.
+Deny access to databases, repository/NFS services, core management interfaces and
+cloud metadata. Generated-code containers retain network isolation and receive
+neither provider credentials nor the Docker socket.
+
+Before enabling admission, configure
+distributed-data access and per-worker permissions, and confirm the administrator view
+reports the intended toolchain and capacity. Then run a controlled generation,
+verify solution/starter grading and persistence, cancel a second run, and verify
+undo. Test an interrupted worker and manual save reconciliation in staging before
+production. A heartbeat alone verifies neither provider access nor generation.
+
+For upgrades, stop new admission at the deployment boundary, wait for active runs
+and persistence to finish, back up database and repository state, then update core
+writers and workers as one compatible set. Disabling the feature or stopping a
+worker is not a drain mechanism. Re-enable admission only after capacity and the
+controlled workflow pass. Retain the prior application and sandbox digests for
+rollback; do not roll back only one side of the protocol.
+
+The shared job record includes the cancellation decision. Drain generation and
+undo before upgrading generation-capable core processes and their worker. Do not
+mix incompatible job-record readers while runs are active. This is a provider
+record compatibility requirement, not a database schema migration or a reason to
+stop ordinary exercise edits across the deployment.
+
+## Upgrade live-save coordination encoding
+
+Live-save coordination uses serialized `LiveSaveSlot` records, including the readers map. Changing its map encoding
+can leave readable stored values whose bytes no longer match a conditional update or removal. This also requires a
+coordinated upgrade when the distributed-data schema number is unchanged; do not mix old and new writers.
+
+1. Stop new generation requests and ordinary programming-exercise mutations at the deployment boundary, including
+   saves, undo, template copies, source imports and version capture. Keep coordination enabled while work drains.
+2. Wait for generation, live saves, undo, shared copies and post-save LocalCI test synchronization to finish. An empty
+   **AI generations** view is insufficient: ordinary saves and shared copies also hold live-operation reservations.
+3. Before recovering any reservation, stop or drain generation and build-result processing on every affected core,
+   following the [save and recovery procedure](#save-cancellation-and-recovery). No remaining callback may still update
+   grading. Inspect remaining reservations with the old application. For each affected exercise, an administrator can use
+   `GET /api/hyperion/admin/exercises/{exerciseId}/wedged-slot`. Stop its old core/worker execution and reconcile
+   repository heads, metadata and grading before using the matching
+   `DELETE /api/hyperion/admin/exercises/{exerciseId}/wedged-slot/{token}?reason=...` recovery operation.
+   Recovery is audited but does not establish process liveness or repair incomplete writes. A legacy reservation may
+   remain visible because its stored bytes prevent the recovery endpoint's conditional removal. Record the token,
+   stopped execution and evidence that repository heads, metadata and grading have been reconciled. Treat this as a
+   reconciled reservation awaiting map cleanup in step 5; do not keep retrying recovery or reopen admission. If the
+   external mutations of any reservation cannot be reconciled safely, postpone the upgrade and keep admission closed.
+4. Stop every old core, LocalVC writer, generation worker and build agent connected to the store, prevent automatic
+   restarts, and take a consistent
+   distributed-store backup. Confirm that no active operation or reservation with unresolved external mutations remains
+   before clearing any state. Only the documented, reconciled legacy reservations from step 3 may still await map cleanup.
+5. For Redis or Valkey, remove only the live-save coordination map, using the current schema number from
+   `GET artemis:distributed-data-schema`. With schema `1`, the exact key is:
+
+    ```bash
+    redis-cli DEL 'artemis:v1:{hyperion-live-save-coordination}'
+    ```
+
+    This also removes the reconciled legacy reservations whose conditional recovery failed in step 3. Do not clear it
+    while any writer is running or any external mutation remains unresolved. Preserve the generation baselines, job maps, build queues and results;
+    they are not part of this cleanup.
+
+6. Start all replacement processes with the same application release, verify a controlled save/copy/undo workflow,
+   then reopen admission. Keep the old application stopped; rollback requires the same drain and reconciliation.
+
+See [distributed-data upgrades](/admin/production-setup/distributed-data) for store backup and schema migration.
+
+## Inspect runs and worker capacity
+
+Open **Administration → Monitoring → AI Generation** to see active generation/adaptation
+runs, their owners and start times, assigned workers and slots, and free versus
+total capacity. Worker diagnostics include heartbeat times, sandbox image digests,
+and execution identities. The page refreshes every 15 seconds while visible;
+**Refresh** requests an immediate snapshot. A snapshot never reserves capacity.
+
+**Cancel run** asks for an audit reason and targets only the selected run.
+Other runs on the worker continue. While cancellation is pending, the action is
+disabled with an explanation. Once persistence starts, cancellation is disabled:
+interrupting repository writes is unsafe. A stale selection returns a conflict,
+not an instruction to cancel a replacement run. Failed cancellation keeps the
+entered reason so the operator can refresh and assess the current state.
+
+Administrator-only APIs expose the same metadata and controls:
+
+- `GET /api/aiworker/admin/workers` (404 when AI Worker coordination is disabled).
+- `GET /api/hyperion/admin/generations` (active runs only).
+- `DELETE /api/hyperion/admin/exercises/{exerciseId}/generations/{generationId}?reason=...`
+  (202 when accepted, 409 if no longer cancellable).
+
+| State            | Meaning                                                                  |
+| ---------------- | ------------------------------------------------------------------------ |
+| Offline          | No unexpired heartbeat is available. A core reservation can still exist. |
+| Not ready        | The worker has not advertised usable capacity.                           |
+| Available        | At least one slot is free; other slots can already be running.           |
+| Reserved by core | Slots have been reserved but no active execution is reported yet.        |
+| Running          | The worker reports active executions and no free slot.                   |
+
+This view contains no prompts, generated artifacts, or credentials. It cannot
+execute commands, terminate a worker, or release a generation reservation.
+Ordinary LocalCI monitoring continues to report ordinary build agents separately.
+
+The unified **AI Generation** page shows worker state, free/total slots, last
+contact and running jobs. Offline capacity is unknown, not a usable zero-slot
+worker. Compatibility and ownership identifiers remain internal safeguards rather
+than instructor-facing configuration. See [AI Worker operations](/admin/aiworker)
+for the column definitions and live-update behavior.
+
+## Save, cancellation, and recovery
+
+Cancellation before persistence saves no generated candidate. A variant can
+already have an imported destination draft, which remains available for inspection.
+Activity admission is synchronous and precedes the variant draft transaction's
+commit. If recording that identity fails, draft preparation rolls back and no
+worker is dispatched; a later executor rejection retains an inspectable failed run.
+Read-only retained artifacts and job transcripts are temporary inspection data,
+not saved exercises. A worker disconnect cannot authorize a replacement to save
+under the old execution identity. Inspect incomplete accounting as unknown usage,
+not as zero usage.
+
+A rate-limit rejection (HTTP 429) or a request that never left the worker can be
+retried with a bounded backoff of up to five retries over about five minutes.
+Presets of exercise generation (`artemis.hyperion.agent.llm-preset`,
+`artemis.hyperion.agent.repair-llm-preset` and their `profiles.<name>` overrides) must have `max-retries: 0`, on
+the preset or on its endpoint. The server refuses another value at startup, and the
+worker refuses it when a run starts, because an HTTP client retry sends a request that
+Hyperion cannot count. This setting changes HTTP client retries, not Hyperion's bounded
+retries for requests that provably produced no completion. Core does not send these
+model requests, so retries of other core AI features stay unaffected.
+
+A server or gateway
+failure (HTTP 5xx), HTTP 408, or a read timeout after sending the request leaves
+usage unknown: the model may have run before the error was returned. Hyperion
+does not automatically replay these calls and marks accounting incomplete.
+Missing or invalid usage stops further authoring and
+review calls locally; it does not depend on a stop message from core.
+A previously verified candidate can still be saved with incomplete accounting;
+an error response must never be treated as proof of zero usage.
+Failed reviewer calls log the exception classes and HTTP status, when available,
+without provider error bodies, prompts, or credentials.
+
+Once persistence begins, cancellation is blocked and the per-exercise live-operation
+reservation excludes conflicting edits and template copies. Shutdown
+allows the non-cancellable phase to drain; keep the process termination grace
+period longer than `artemis.hyperion.generation.shutdown-drain-timeout` (default
+11 minutes). An uncertain save is reported as `PARTIAL` and requires manual
+repository and database reconciliation rather than automatic undo.
+
+If a core process dies during saving or undo, confirm that its JVM is stopped,
+not merely disconnected. Inspect all affected repository heads, exercise metadata,
+and grading state. Resolve incomplete writes before admitting another Hyperion
+operation. Do not retry saving automatically after a crash.
+Before releasing the exact reservation token, stop or drain generation execution
+and build-result processing on all affected core nodes, as well as the worker.
+A result callback can still update test cases on another core after the original
+generation core has stopped.
+
+A stale authoring heartbeat requests cancellation but does not release the
+exercise reservation. Before manually releasing it, confirm that both the old
+core job and its worker execution have stopped. An old heartbeat, a cancellation
+request, or a network disconnect is not proof that execution has finished. Stop
+the old execution if necessary; do not start a replacement while it can still run.
+
+An administrator can inspect a stale authoring, save, or undo reservation with
+`GET /api/hyperion/admin/exercises/{id}/wedged-slot` and release its exact
+token with
+`DELETE /api/hyperion/admin/exercises/{id}/wedged-slot/{token}?reason=...`.
+Supply an incident reason after confirming that the old executions have stopped
+and reconciling the exercise. The diagnostic can report a job or a `LIVE_SAVE` reservation, including one left
+by an ordinary write or template copy. If both remain, release and recheck each
+exact token after reconciliation. A shared-copy reservation can name several
+owner processes; confirm that all of their copy operations have stopped before
+releasing it. They do not prove that a disconnected process has stopped and do
+not repair an interrupted save. No cluster quorum or topology inspection replaces
+the operator's checks.
+
+The LocalCI build that synchronizes saved tests is restricted to network `none`
+and receives no exercise-configured environment variables. Its persisted build
+job ID carries the `hyperion-sync-` prefix so retries retain the same restrictions.
+Provision the matching offline Gradle or Maven toolchain and dependencies on those build
+agents; retries do not fall back to a network-enabled build. This post-save
+synchronization consumes ordinary LocalCI build capacity. A separate AI Worker
+does not isolate these jobs from exam builds. Use suitable build agents and
+qualify available capacity before enabling generation during exams.
+
+## Module flags, profiles, and process boundaries
+
+Hyperion uses the same startup module condition as Iris and Athena, not an
+administrator-switchable runtime feature toggle. Core configuration and the
+`activeModuleFeatures` reported to the client use the same condition:
+
+| Node and settings                                                | What happens                                                                                                                                                           |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core with both settings false                                    | No Hyperion tools, generation, or cross-node Hyperion mutation coordination.                                                                                           |
+| Core with only `artemis.hyperion.enabled=true`                   | AI help for problem statements, quizzes, FAQs, and quiz variants. No programming exercise generation, worker connection, or cross-node Hyperion mutation coordination. |
+| Core with both settings true and profiles `core,localci,localvc` | All Hyperion tools plus programming exercise generation and AI Worker coordination. Worker and provider configuration is required.                                     |
+| Writer with both Hyperion settings false                         | Does not coordinate repository writes with generation on another node. Do not admit generation elsewhere until this writer enables the generation setting.             |
+| Core with both settings true but a required profile missing      | Generation stays off. Cross-node mutation coordination remains active if this node is a core or LocalVC writer.                                                        |
+
+The **Administration → Configuration → Features** page shows AI authoring and programming exercise
+generation as separate module cards. Their status reports which features this
+core offers; it does not report worker capacity. A missing ready worker or a
+full worker returns `503 generationCapacityUnavailable` without changing the
+status. A core or LocalVC writer participates in cross-node mutation coordination
+only when `artemis.hyperion.exercise-generation.enabled=true`, even if its
+generation card is inactive. Set this flag on every writer before admitting
+generation on any node.
+
+The standalone worker runs the dedicated AI Worker WAR or the universal WAR with
+`prod,aiworker`. It starts without an HTTP server. Provision access to the Redis or Valkey store shared with core, an immutable sandbox image and positive
+resource limits. An unconfigured worker fails startup; a transport-only worker without a generation
+engine does not advertise usable capacity. Core module flags do not stop a
+worker process. Drain active runs before changing profiles, disabling
+coordination, or replacing either artifact.
+
+Generation is disabled by default. Enable the existing generation setting
+consistently on all core and LocalVC writers before admission. Template copies and
+ordinary mutations share the live-operation boundary only when it is enabled.
+Exam assignment is not changed by this layer. Run admission and replay use the existing distributed-data provider,
+not a SQL job journal. A full deployment restart does not promise automatic
+continuation of interrupted runs.
+
+## Build-agent and worker deployment boundaries
+
+| Process | Application contents | Activation and exclusions |
+| --- | --- | --- |
+| Standalone LocalCI build agent | Build Agent WAR or universal WAR | The `buildagent` profile disables feature modules and excludes database auto-configuration. Hyperion server services require `core`. |
+| Combined core and LocalCI build agent | Universal WAR | Place `buildagent` before `core` so the core profile restores database configuration. Hyperion generation also requires both opt-ins and `localci,localvc`. |
+| Hyperion generation worker | AI Worker WAR or universal WAR | The `aiworker` profile starts worker services, the selected workload and the Redis client. It runs without a database connection or incoming HTTP server. |
+
+The generation worker uses chat models only; its bundled configuration excludes
+OpenAI embedding, image, speech, transcription, and moderation auto-configuration.
+Keep those exclusions when supplying external Spring configuration. Use the core
+profile for core services; do not enable server modules in the worker process.
+
+A single-host installation still runs core and the generation worker as separate
+processes. The worker requires its own isolated Docker execution environment;
+sharing a host does not authorize sharing core credentials, repository mounts,
+or a privileged Docker daemon. LocalCI and generation capacity are managed
+separately, even when core also runs the `buildagent` profile.
+
+## Concurrent edits and interrupted undo
+
+Student template copies and ordinary edits do not claim the long-running generation
+job slot. They use the separate live-operation reservation, which also covers save,
+undo, and complete version capture. Expected-head and metadata checks additionally
+reject save or undo when the exercise no longer matches its captured baseline.
+
+If a save or undo restores only some repositories, inspect and reconcile the
+repositories, exercise metadata, and grading before trying another operation.
+Do not infer consistency from a missing activity transcript or expired undo
+reference. Inform editors of the incident and retain the live-operation reservation until the exercise is consistent.
+A fully compensated failure needs no manual content restoration, but confirm the
+reported outcome before starting another generation.

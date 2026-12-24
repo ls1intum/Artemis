@@ -486,7 +486,7 @@ public class ExamDeletionService {
         for (final Exercise exercise : exercisesWithParticipationsToBeDeleted) {
             // Only delete participations that exist (and were not deleted in some other way)
             if (!exercise.getStudentParticipations().isEmpty()) {
-                participationDeletionService.delete(exercise.getStudentParticipations().iterator().next().getId(), true);
+                participationDeletionService.delete(exercise.getStudentParticipations().iterator().next().getId());
             }
         }
 

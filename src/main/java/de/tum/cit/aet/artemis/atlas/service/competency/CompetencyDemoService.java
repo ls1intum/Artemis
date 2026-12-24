@@ -166,7 +166,7 @@ public class CompetencyDemoService {
 
         // The prerequisite is left out because nothing is linked to it.
         competencyProgressService.refreshForUsers(Set.of(architectureCompetency.getId(), algorithmsCompetency.getId(), modelingCompetency.getId(), communicationCompetency.getId()),
-                students, null);
+                students);
 
         // Last, because restoring a relation fails if a relation an instructor added in the meantime would close a cycle with it.
         Set<CompetencyRelation> relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(course.getId());
