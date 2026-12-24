@@ -183,7 +183,7 @@ func main() {
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
 		case "worker":
-			os.Exit(workerMain())
+			os.Exit(workerMain(mappedMemory))
 		case "healthcheck":
 			client := http.Client{Timeout: 2 * time.Second}
 			res, err := client.Get("http://127.0.0.1:8080/health")

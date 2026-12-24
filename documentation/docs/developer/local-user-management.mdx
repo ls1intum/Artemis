@@ -1,27 +1,127 @@
 ---
 id: local-user-management
-title: Using Local User Management
-sidebar_label: Using Local User Management
-last_reviewed: 2026-12-18
+title: Local Accounts and Sign-In
+sidebar_label: Local Accounts and Sign-In
+description: Choose a local Artemis account, test a course role and check whether sign-in uses an Artemis password or Keycloak.
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
+For most changes, use a local Artemis account. Start the [development server](/developer/setup),
+open **Log in** or go to `/sign-in`, enter the login and select **Continue**.
+Use the credentials below only on your own local development instance.
 
-If you want to test in a local environment using different users, it makes sense to rely on local instead of external user management.
+| What do you need to test? | Start here |
+| --- | --- |
+| Administration or a new course | On a fresh development database, use `artemis_admin` as both login and password. |
+| A student, tutor, editor or instructor workflow | [Start the demo course](#try-a-course-role). |
+| A specific permission or a new user | [Create an internal account](#create-an-internal-account) and assign its course role. |
+| Sign-in through an identity provider | [Start local Keycloak](#start-local-keycloak), then choose OIDC or SAML2. |
+| An automated browser test | Use the [Playwright accounts](#playwright-accounts) in an isolated test database. |
 
-## Configuration
+## Try a course role
 
-Go to the `application-artemis.yml` file, and set `use-external` in the `user-management` section to `false`.
+Add `demo` to your development profiles. Keep `core` and `scheduling` active and `local` last.
+See [demo data](/developer/setup#demo-data-optional) for the course contents.
+Wait for the server to finish creating **Introduction to Software Engineering**.
+The password for a newly created demo account is `demo1234`.
 
-```yaml title="src/main/resources/config/application-artemis.yml"
+| Login | What to try |
+| --- | --- |
+| `demo_student` | Open a released exercise and submit work. |
+| `demo_tutor` | Open the assessment queue and inspect a submission. |
+| `demo_editor` | Edit an exercise. |
+| `demo_instructor` | Manage exercises and course participants. |
+
+Use separate browser profiles for different users. The administrator has broader access and can hide a missing permission.
+Restarting with `demo` creates missing data and keeps existing users and their passwords.
+
+## Create an internal account
+
+1. As the local administrator, open **Administration → Users → Create a new user**.
+2. Enter a unique login, first name, last name and test email address. Select **Internal** and **Activated**.
+   Clear **Random password** and set a local password. This lets you sign in without receiving email.
+3. Choose **Student** under **Global Roles** for a regular account. Save the user.
+
+### Assign a course role
+
+1. Edit the saved user in **Administration → Users**. The steps also work for an external account after its first sign-in.
+2. Under **Course Roles → Add to a course**, find the course, choose the role and select **Add**.
+   Course role changes take effect immediately.
+3. Sign in as the user in a separate browser profile. Open the course and verify the action that needs the role.
+
+**Student** under **Global Roles** grants ordinary account access. Membership in a particular course comes from
+**Course Roles**. The **Test user** checkbox excludes the account from usage statistics.
+See [access rights](/admin/access-rights#roles-overview) and [account types](/admin/user-registration#account-types).
+
+## How Artemis chooses the next step {/* #configuration */}
+
+After **Continue**, [LoginOptionsService](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/account/service/LoginOptionsService.java)
+looks up the login or email address in Artemis.
+
+- **Internal account** — enter its Artemis password, even if a Keycloak account has the same login.
+- **External or first-time user** — Artemis offers the configured provider. OIDC takes precedence when both providers are enabled.
+- **No provider enabled** — the form offers a password. An external account still needs its provider to sign in.
+
+To test the local **password reset** page, merge the following into `src/main/resources/config/application-local.yml`
+and restart with the `local` profile. This setting controls where the reset page sends users.
+It leaves the account type and sign-in method unchanged. Use [Mailpit](/developer/mailpit-setup) to capture the email.
+
+```yaml
 artemis:
-  user-management:
-    use-external: false
+    user-management:
+        use-external: false
 ```
 
-<Callout variant={CalloutVariant.info}>
-`use-external` only decides whether the password reset page points users to an external account management. It does not enable or disable OpenID Connect or SAML2, which have their own properties, and it does not make an external account accept an Artemis password.
-For local testing, create internal accounts, for example with the admin user form, and sign in with their password.
-This is particularly useful for development and testing environments.
-</Callout>
+## Playwright accounts
+
+The `e2e` Liquibase context loads [seven internal accounts](https://github.com/ls1intum/Artemis/blob/develop/src/main/resources/config/liquibase/e2e/users.csv).
+They are `artemis_admin` and the numbered logins `artemis_test_user_1` through `_4`, `_6` and `_16`.
+The ordinary `dev` context does not create those numbered users. The `demo` profile creates its own accounts.
+
+Use the [Playwright setup](/developer/e2e-testing-playwright) for automated tests.
+For manual reviews, prefer the demo course. Running the test setup can replace the development database.
+
+## Start local Keycloak
+
+Use this only for provider sign-in. From the repository root, [check the Docker context and existing resources](/developer/docker-compose#getting-started-with-docker-compose).
+Use a local Docker host, an unused project name and a free port `9080`. The example uses Compose
+with [`!reset` and `!override` support](https://docs.docker.com/reference/compose-file/merge/).
+
+Define the following function in Bash or Zsh. Keep that shell open for the log and cleanup commands.
+
+```bash
+local_keycloak() {
+    docker compose --env-file .env -p artemis-login \
+        -f deployment/docker/saml-test.yml \
+        -f documentation/docs/developer/assets/keycloak/local.yml "$@"
+}
+
+local_keycloak config --quiet
+local_keycloak up -d
+local_keycloak port keycloak 9080
+```
+
+Expect `127.0.0.1:9080`. The [local override](https://github.com/ls1intum/Artemis/blob/develop/documentation/docs/developer/assets/keycloak/local.yml)
+loads two separate realms into one Keycloak container. Choose **one** sign-in method for the Artemis server.
+
+- [OpenID Connect (OIDC)](/developer/keycloak-oidc-setup) uses the `artemis-oidc` realm.
+- [SAML2](/developer/keycloak-saml2-setup) uses the `artemis` realm and local signing credentials.
+
+If startup fails, run `local_keycloak logs --tail=80 keycloak`.
+After testing, restart Artemis without the provider settings and run `local_keycloak stop`.
+Use `local_keycloak down` to discard the disposable realm state, including changes made in the Keycloak console.
+
+## Verify the sign-in method
+
+For a read-only check, use a known test login on your local server.
+This command works for contributors and agents without entering a password.
+
+```bash
+curl -fsS 'http://localhost:8080/api/core/public/login-options?usernameOrEmail=artemis_admin'
+```
+
+Expect `loginMethod` to be `PASSWORD`. For an unused login with a provider enabled, expect `OIDC` or `SAML2`.
+This response tells you which form to expect. Complete sign-in to verify the callback and open the course to verify access.
+
+When reporting a test, include the server revision, profiles, sign-in method, course role and observed result.
+Keep passwords, session cookies, tokens and provider responses private.

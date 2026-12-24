@@ -13,35 +13,34 @@ import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.ParticipantScore;
-import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
-import de.tum.cit.aet.artemis.assessment.domain.TeamScore;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
-import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.StudentScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
-import de.tum.cit.aet.artemis.exercise.dto.ExerciseLatestDueDateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExercisePeerComparisonDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExercisePeerFilterDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExercisePeerMetadataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExercisePeerScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresAggregatedInformation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
-import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 
-/** Computes legacy and similar-student exercise statistics from maintained participant scores. */
+/** Computes legacy exercise statistics and similar-student comparisons. */
 @Profile(PROFILE_CORE)
 @Lazy
 @Service
 public class ExerciseScoresChartService {
+
+    private final ResultRepository resultRepository;
 
     private final StudentScoreRepository studentScoreRepository;
 
@@ -51,15 +50,15 @@ public class ExerciseScoresChartService {
 
     private final ExerciseRepository exerciseRepository;
 
-    private final ParticipationRepository participationRepository;
+    private static final int PAGE_SIZE = 5;
 
     public ExerciseScoresChartService(StudentScoreRepository studentScoreRepository, TeamScoreRepository teamScoreRepository, ParticipantScoreRepository participantScoreRepository,
-            ExerciseRepository exerciseRepository, ParticipationRepository participationRepository) {
+            ExerciseRepository exerciseRepository, ResultRepository resultRepository) {
+        this.resultRepository = resultRepository;
         this.studentScoreRepository = studentScoreRepository;
         this.teamScoreRepository = teamScoreRepository;
         this.participantScoreRepository = participantScoreRepository;
         this.exerciseRepository = exerciseRepository;
-        this.participationRepository = participationRepository;
     }
 
     /**
@@ -76,118 +75,98 @@ public class ExerciseScoresChartService {
         if (exercises.isEmpty()) {
             return List.of();
         }
-        // Getting the score of the student in the exercises
-        Map<Long, StudentScore> individualExerciseIdToStudentScore = getScoreOfStudentForIndividualExercises(user,
-                exercises.stream().filter(exercise -> exercise.getMode().equals(ExerciseMode.INDIVIDUAL)).collect(Collectors.toSet()));
-        Map<Long, TeamScore> teamExerciseIdToTeamScore = getScoreOfStudentForTeamExercises(user,
-                exercises.stream().filter(exercise -> exercise.getMode().equals(ExerciseMode.TEAM)).collect(Collectors.toSet()));
+        // This chart uses the stored score even when the last rated result reference is missing.
+        var byTeamMode = exercises.stream().collect(Collectors.partitioningBy(Exercise::isTeamMode, Collectors.toSet()));
+        var individual = byTeamMode.get(false);
+        var teams = byTeamMode.get(true);
+        var scores = new ArrayList<OwnExerciseScoreDTO>(exercises.size());
+        if (!individual.isEmpty()) {
+            scores.addAll(studentScoreRepository.findChartScores(individual, user));
+        }
+        if (!teams.isEmpty()) {
+            scores.addAll(teamScoreRepository.findChartScores(teams, user));
+        }
+        // Reject ambiguous team memberships instead of choosing a score by query order.
+        var ownScores = scores.stream().collect(Collectors.toMap(OwnExerciseScoreDTO::exerciseId, OwnExerciseScoreDTO::score));
         // Getting the average and max scores in the exercise
         Map<Long, ExerciseScoresAggregatedInformation> exerciseIdToAggregatedInformation = participantScoreRepository.getAggregatedExerciseScoresInformation(exercises).stream()
                 .collect(Collectors.toMap(ExerciseScoresAggregatedInformation::exerciseId, exerciseScoresAggregatedInformation -> exerciseScoresAggregatedInformation));
 
         return exercises.stream()
-                .map(exercise -> createExerciseScoreDTO(exerciseIdToAggregatedInformation, individualExerciseIdToStudentScore, teamExerciseIdToTeamScore, exercise)).toList();
+                .map(exercise -> createExerciseScoreDTO(exerciseIdToAggregatedInformation.get(exercise.getId()), ownScores.getOrDefault(exercise.getId(), 0D), exercise)).toList();
     }
 
     /**
-     * Computes comparison groups on demand from bulk score aggregates, with no retained state or result-history loads.
-     * The number of repository calls is bounded independently of the number of students and exercises.
+     * Select peers from the same recent exercises across all pages and filters.
+     * Only load the requesting student's scores and peer aggregates for the exercises returned.
      *
      * @param course the authorized course
      * @param user   the requesting student
-     * @return own scores and sufficiently populated, anonymous peer aggregates
+     * @param filter chart filters and optional cursor
+     * @return own scores and sufficiently populated, anonymous peer aggregates, newest deadline first
      */
-    public ExercisePeerComparisonDTO getPeerComparison(Course course, User user) {
-        long courseId = course.getId();
-        ZonedDateTime now = ZonedDateTime.now();
-        var candidates = exerciseRepository.findMetadataForPeerComparison(courseId, now, course.isOnlineCourse(), user.getLogin());
-        Set<Long> extensionIds = candidates.stream().filter(exercise -> exercise.assessmentDueDate() != null || exercise.dueDate() != null).map(ExercisePeerMetadataDTO::id)
-                .collect(Collectors.toSet());
-        Map<Long, ZonedDateTime> latestDueDates = extensionIds.isEmpty() ? Map.of()
-                : participationRepository.findLatestIndividualDueDates(extensionIds).stream()
-                        .collect(Collectors.toMap(ExerciseLatestDueDateDTO::exerciseId, ExerciseLatestDueDateDTO::dueDate));
-        // Submission extensions can outlast the assessment deadline, so every applicable cutoff must have passed.
-        var exercises = candidates.stream().filter(exercise -> extensionIds.contains(exercise.id()))
-                .filter(exercise -> exercise.dueDate() == null || now.isAfter(exercise.dueDate()))
-                .filter(exercise -> exercise.assessmentDueDate() == null || now.isAfter(exercise.assessmentDueDate()))
-                .filter(exercise -> !latestDueDates.containsKey(exercise.id()) || now.isAfter(latestDueDates.get(exercise.id()))).toList();
+    public ExercisePeerComparisonDTO getPeerComparison(Course course, User user, ExercisePeerFilterDTO filter) {
+        var now = ZonedDateTime.now();
+        var page = exerciseRepository.findMetadataForPeerComparison(course.getId(), now, course.isOnlineCourse(), user.getLogin(), filter.search(), filter.type(),
+                filter.excludedIds(), filter.before() == null ? now : filter.before(), filter.beforeId() == null ? 0L : filter.beforeId(), false, PageRequest.of(0, PAGE_SIZE));
+        var exercises = page.getContent();
         if (exercises.isEmpty()) {
-            return new ExercisePeerComparisonDTO(List.of(), 0, 0);
+            return new ExercisePeerComparisonDTO(List.of(), 0, 0, false);
         }
+        boolean initialPage = filter.before() == null && filter.search().isEmpty() && filter.type().isEmpty();
+        if (initialPage) {
+            exercises = preferRecent(exercises, now);
+        }
+        boolean hasMore = page.hasNext() || exercises.size() < page.getNumberOfElements();
         Set<Long> exerciseIds = exercises.stream().map(ExercisePeerMetadataDTO::id).collect(Collectors.toSet());
-        Set<ExercisePeerMetadataDTO> individualExercises = exercises.stream().filter(exercise -> exercise.mode() == ExerciseMode.INDIVIDUAL).collect(Collectors.toSet());
-        Set<ExercisePeerMetadataDTO> teamExercises = exercises.stream().filter(exercise -> exercise.mode() == ExerciseMode.TEAM).collect(Collectors.toSet());
-        Set<Long> groupingIds = exercises.stream().filter(exercise -> exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY)
+        Map<Long, Double> ownScores = new HashMap<>();
+        resultRepository.findLatestScoresForStudent(exerciseIds, user.getId(), true).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
+        Set<Long> visibleIncluded = exercises.stream().filter(exercise -> exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY)
                 .map(ExercisePeerMetadataDTO::id).collect(Collectors.toSet());
-        Map<Long, double[]> totals = new HashMap<>();
-        if (!groupingIds.isEmpty()) {
-            List<StudentScoreAverageDTO> aggregates = new ArrayList<>();
-            if (individualExercises.stream().anyMatch(exercise -> groupingIds.contains(exercise.id()))) {
-                aggregates.addAll(studentScoreRepository.findStudentAveragesForComparison(courseId, groupingIds));
-            }
-            if (teamExercises.stream().anyMatch(exercise -> groupingIds.contains(exercise.id()))) {
-                aggregates.addAll(teamScoreRepository.findStudentAveragesForComparison(courseId, groupingIds));
-            }
-            for (var aggregate : aggregates) {
-                double[] total = totals.computeIfAbsent(aggregate.studentId(), key -> new double[2]);
-                total[0] += aggregate.scoreSum();
-                total[1] += aggregate.scoreCount();
+        Map<Long, Double> averages = new HashMap<>();
+        if (visibleIncluded.stream().filter(ownScores::containsKey).count() >= 2) {
+            // Reuse the initial page only if it is exactly the unfiltered reference set.
+            boolean isReference = initialPage && filter.excludedIds().isEmpty() && visibleIncluded.size() == exercises.size();
+            Set<Long> referenceIds = isReference ? visibleIncluded : findReferenceExercises(course, user, now);
+            if (referenceIds.size() >= 2) {
+                for (var aggregate : resultRepository.findStudentAveragesForComparison(course.getId(), referenceIds)) {
+                    // A single result must not determine the requesting student's comparison group.
+                    if (aggregate.studentId() != user.getId() || aggregate.scoreCount() >= 2) {
+                        averages.put(aggregate.studentId(), aggregate.scoreSum() / aggregate.scoreCount());
+                    }
+                }
             }
         }
-        Map<Long, Double> averages = new HashMap<>();
-        totals.forEach((id, total) -> {
-            if (total[1] > 0) {
-                averages.put(id, total[0] / total[1]);
-            }
-        });
         var cohort = SimilarStudentCohort.select(averages, user.getId());
         Map<Long, PeerExerciseAverageDTO> peerScores = new HashMap<>();
         if (!cohort.studentIds().isEmpty()) {
-            if (!individualExercises.isEmpty()) {
-                studentScoreRepository.findPeerExerciseAverages(exerciseIds, cohort.studentIds()).forEach(score -> peerScores.put(score.exerciseId(), score));
-            }
-            if (!teamExercises.isEmpty()) {
-                teamScoreRepository.findPeerExerciseAverages(exerciseIds, cohort.studentIds(), user.getId()).forEach(score -> peerScores.put(score.exerciseId(), score));
-            }
-        }
-        Map<Long, Double> ownScores = new HashMap<>();
-        if (!individualExercises.isEmpty()) {
-            studentScoreRepository.findOwnRatedScores(exerciseIds, user.getId()).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
-        }
-        if (!teamExercises.isEmpty()) {
-            teamScoreRepository.findOwnRatedScores(exerciseIds, user.getId()).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
+            resultRepository.findPeerExerciseAverages(exerciseIds, cohort.studentIds(), user.getId()).forEach(score -> peerScores.put(score.exerciseId(), score));
         }
         var rows = exercises.stream().map(exercise -> {
             Double own = ownScores.get(exercise.id());
             Double ownScore = own != null ? roundScoreSpecifiedByCourseSettings(own, course) : null;
             PeerExerciseAverageDTO peer = peerScores.get(exercise.id());
             boolean sufficient = peer != null && peer.participantCount() >= SimilarStudentCohort.MINIMUM_PEERS;
-            return new ExercisePeerScoreDTO(exercise.id(), exercise.title(), exercise.type(), exercise.releaseDate(), ownScore,
+            return new ExercisePeerScoreDTO(exercise.id(), exercise.title(), exercise.type(), exercise.releaseDate(), exercise.deadline(), ownScore,
                     sufficient ? roundScoreSpecifiedByCourseSettings(peer.average(), course) : null, sufficient ? peer.participantCount() : 0);
         }).toList();
-        return new ExercisePeerComparisonDTO(rows, cohort.groupCount(), cohort.studentIds().size());
+        return new ExercisePeerComparisonDTO(rows, cohort.groupCount(), cohort.studentIds().size(), hasMore);
     }
 
-    private Map<Long, TeamScore> getScoreOfStudentForTeamExercises(User user, Set<Exercise> teamExercises) {
-        if (teamExercises.isEmpty()) {
-            return Map.of();
-        }
-        return teamScoreRepository.findAllByExerciseAndUserWithEagerExercise(teamExercises, user).stream()
-                .collect(Collectors.toMap(teamScore -> teamScore.getExercise().getId(), teamScore -> teamScore));
+    private Set<Long> findReferenceExercises(Course course, User user, ZonedDateTime now) {
+        // Only the course, visibility rules and time can influence the reference exercises.
+        var reference = exerciseRepository.findMetadataForPeerComparison(course.getId(), now, course.isOnlineCourse(), user.getLogin(), "", "", Set.of(), now, 0L, true,
+                PageRequest.of(0, PAGE_SIZE));
+        return preferRecent(reference.getContent(), now).stream().map(ExercisePeerMetadataDTO::id).collect(Collectors.toSet());
     }
 
-    private Map<Long, StudentScore> getScoreOfStudentForIndividualExercises(User user, Set<Exercise> individualExercises) {
-        if (individualExercises.isEmpty()) {
-            return Map.of();
-        }
-        return studentScoreRepository.findAllByExerciseAndUserWithEagerExercise(individualExercises, user).stream()
-                .collect(Collectors.toMap(studentScore -> studentScore.getExercise().getId(), studentSore -> studentSore));
+    private static List<ExercisePeerMetadataDTO> preferRecent(List<ExercisePeerMetadataDTO> exercises, ZonedDateTime now) {
+        var cutoff = now.minusWeeks(1);
+        var recent = exercises.stream().takeWhile(exercise -> !exercise.deadline().isBefore(cutoff)).toList();
+        return recent.isEmpty() ? exercises : recent;
     }
 
-    private ExerciseScoresDTO createExerciseScoreDTO(Map<Long, ExerciseScoresAggregatedInformation> exerciseIdToAggregatedInformation,
-            Map<Long, StudentScore> individualExerciseIdToStudentScore, Map<Long, TeamScore> teamExerciseIdToTeamScore, Exercise exercise) {
-        ExerciseScoresAggregatedInformation aggregatedInformation = exerciseIdToAggregatedInformation.get(exercise.getId());
-
+    private ExerciseScoresDTO createExerciseScoreDTO(ExerciseScoresAggregatedInformation aggregatedInformation, double ownScore, Exercise exercise) {
         Course course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
 
         double averageScoreAchieved = 0D;
@@ -198,11 +177,7 @@ public class ExerciseScoresChartService {
             maxScoreAchieved = roundScoreSpecifiedByCourseSettings(aggregatedInformation.maxScoreAchieved(), course);
         }
 
-        ParticipantScore participantScore = exercise.getMode().equals(ExerciseMode.INDIVIDUAL) ? individualExerciseIdToStudentScore.get(exercise.getId())
-                : teamExerciseIdToTeamScore.get(exercise.getId());
-        final double scoreOfStudent = participantScore == null || participantScore.getLastRatedScore() == null ? 0D
-                : roundScoreSpecifiedByCourseSettings(participantScore.getLastRatedScore(), course);
-
+        double scoreOfStudent = roundScoreSpecifiedByCourseSettings(ownScore, course);
         return ExerciseScoresDTO.of(exercise, scoreOfStudent, averageScoreAchieved, maxScoreAchieved);
     }
 }

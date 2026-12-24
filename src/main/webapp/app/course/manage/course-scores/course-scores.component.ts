@@ -1,24 +1,28 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
-import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, forkJoin, of } from 'rxjs';
+import { EMPTY, finalize, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import dayjs from 'dayjs/esm';
-import { sum } from 'lodash-es';
+import { isEqual, sum } from 'lodash-es';
 import { downloadCsv } from 'app/foundation/util/csv-download.util';
 import { Exercise, ExerciseType, IncludedInOverallScore, exerciseTypes } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
-import { SortService } from 'app/foundation/service/sort.service';
+import { ScoreTable } from 'app/assessment/manage/score-table/score-table';
+import { ScoreTableFiltersComponent } from 'app/assessment/manage/score-table/score-table-filters.component';
+import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
 import { average, round, roundScorePercentSpecifiedByCourseSettings, roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { catchError } from 'rxjs/operators';
-import { HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
+import { onError } from 'app/foundation/util/global.utils';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
@@ -47,9 +51,9 @@ import {
     USERNAME_KEY,
 } from 'app/shared-ui/export/export-constants';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
-import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
-import { PlagiarismCaseDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
+import { PlagiarismCaseScoreDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ParticipantScoresDistributionComponent } from 'app/course/participant-scores/participant-scores-distribution/participant-scores-distribution.component';
@@ -58,11 +62,17 @@ import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CourseScoresStudentStatistics } from 'app/course/manage/course-scores/course-scores-student-statistics';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
-import { CourseManagementService, GradeScoreDTO, StudentGradeDTO } from 'app/course/manage/services/course-management.service';
+import {
+    CourseGradeInformationDTO,
+    CourseManagementService,
+    CourseScoreRow,
+    CourseScoreSummary,
+    StudentCoursePointsDTO,
+} from 'app/course/manage/services/course-management.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { GradingScaleDTO, toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
 
 export enum HighlightType {
     AVERAGE = 'average',
@@ -70,8 +80,8 @@ export enum HighlightType {
     NONE = 'none',
 }
 
-/** Prefix of the sortable column of the points a student achieved for one exercise type. */
-const POINTS_PER_TYPE_PREFIX = 'sumPointsPerExerciseType.';
+// The verdicts from the least to the most severe, as ordered on the server by PlagiarismVerdict.BY_SEVERITY
+const VERDICTS_FROM_LEAST_SEVERE = [PlagiarismVerdict.NO_PLAGIARISM, PlagiarismVerdict.WARNING, PlagiarismVerdict.POINT_DEDUCTION, PlagiarismVerdict.PLAGIARISM];
 
 @Component({
     selector: 'jhi-course-scores',
@@ -90,16 +100,19 @@ const POINTS_PER_TYPE_PREFIX = 'sumPointsPerExerciseType.';
         ExportButtonComponent,
         TumAetUiTableDirective,
         TumAetUiTableLayoutComponent,
+        ScoreTableFiltersComponent,
+        TumAetUiPaginatorComponent,
         TumAetUiTableSortableColumnComponent,
+        TumAetUiMessageComponent,
         ArtemisTranslatePipe,
         CourseTitleBarActionsDirective,
         HelpIconComponent,
     ],
 })
 export class CourseScoresComponent implements OnInit {
+    private readonly alertService = inject(AlertService);
     private readonly route = inject(ActivatedRoute);
     private readonly courseManagementService = inject(CourseManagementService);
-    private readonly sortService = inject(SortService);
     private readonly localeConversionService = inject(LocaleConversionService);
     private readonly gradingService = inject(GradingService);
     private readonly plagiarismCasesService = inject(PlagiarismCasesService);
@@ -109,13 +122,15 @@ export class CourseScoresComponent implements OnInit {
     // State signals
     readonly plagiarismEnabled = signal(false);
     readonly course = signal<Course | undefined>(undefined);
-    readonly gradeScores = signal<GradeScoreDTO[]>([]);
-    readonly students = signal<StudentGradeDTO[]>([]);
+    private readonly scoreRows = viewChild<ElementRef<HTMLTableElement>>('scoreRows');
+    readonly table = new ScoreTable(this.scoreRows);
+    readonly exporting = signal(false);
+    readonly studentCount = signal(0);
     readonly includedExercises = signal<Exercise[]>([]);
     readonly studentStatistics = signal<CourseScoresStudentStatistics[]>([]);
     readonly exportReady = signal(false);
-    readonly predicate = signal('id');
-    readonly reverse = signal(false);
+    /** Whether a complete and consistent export is unavailable for the current snapshot. */
+    readonly scoresUnavailable = signal(false);
 
     // Exercise type statistics (kept as regular properties due to complex Map operations)
     private exerciseTypesWithExercises: ExerciseType[] = [];
@@ -185,54 +200,98 @@ export class CourseScoresComponent implements OnInit {
     readonly faSpinner = faSpinner;
     readonly faClipboard = faClipboard;
 
-    /**
-     * On init fetch the course, all released exercises and all participations with the result for the course from the server.
-     */
     ngOnInit() {
-        this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-            this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
-            this.courseManagementService.findWithExercises(params['courseId']).subscribe((findWithExercisesResult) => {
-                this.initializeWithCourse(findWithExercisesResult.body!);
+        this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
+        this.route.params
+            .pipe(
+                switchMap(({ courseId }) => {
+                    this.exportReady.set(false);
+                    this.scoresUnavailable.set(false);
+                    this.studentStatistics.set([]);
+                    this.scoresToDisplay.set([]);
+                    this.studentCount.set(0);
+                    this.course.set(undefined);
+                    return this.table.pages(
+                        'student.name',
+                        (query) => this.courseManagementService.getCourseScorePage(courseId, query),
+                        () => this.refreshScoreSettings(courseId),
+                    );
+                }),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe((response) => {
+                if (response?.summary) {
+                    this.applySummary(response.summary);
+                    this.exportReady.set(true);
+                }
+                this.studentStatistics.set((response?.rows ?? []).map((row) => this.tableRow(row)));
             });
-        });
     }
 
-    onSort(event: TumAetUiTableSortEvent): void {
-        this.predicate.set(event.field);
-        this.reverse.set(event.order === 1);
-        this.sortRows();
+    private loadScoreSettings(courseId: number) {
+        return forkJoin([this.courseManagementService.findWithExercises(courseId), this.gradingService.findGradingScaleForCourse(courseId)]).pipe(
+            map(([response, grading]) => {
+                const course = response.body!;
+                const scale = grading.body ? toEntity(grading.body) : undefined;
+                if (scale) {
+                    scale.gradeSteps = this.gradingService.sortGradeSteps(scale.gradeSteps);
+                }
+                this.initializeExerciseTitles(course);
+                return { course, scale, included: this.determineExercisesIncludedInScore(course) };
+            }),
+        );
     }
 
-    sortRows() {
-        const statistics = [...this.studentStatistics()];
-        const field = this.predicate();
-        if (field.startsWith(POINTS_PER_TYPE_PREFIX)) {
-            // The points per exercise type live in a Map, which a property path cannot read.
-            const exerciseType = field.slice(POINTS_PER_TYPE_PREFIX.length) as ExerciseType;
-            this.sortService.sortByFunction(statistics, (statistic) => statistic.sumPointsPerExerciseType.get(exerciseType) ?? 0, this.reverse());
-        } else {
-            this.sortService.sortByProperty(statistics, field, this.reverse());
-        }
-        this.studentStatistics.set(statistics);
+    private refreshScoreSettings(courseId: number) {
+        return this.loadScoreSettings(courseId).pipe(
+            tap(({ course, scale, included }) => {
+                this.course.set(course);
+                this.gradingScaleExists.set(!!scale);
+                this.gradingScale.set(scale);
+                this.isBonus.set(scale?.gradeType === GradeType.BONUS);
+                this.maxGrade.set(scale ? this.gradingService.maxGrade(scale.gradeSteps) : undefined);
+                this.maxNumberOfPresentationPoints.set(0);
+                this.includedExercises.set(included);
+                this.numberOfReleasedExercises.set(this.determineReleasedExercises(course).length);
+                this.calculateExerciseLevelStatistics();
+                this.exerciseTypesWithExercises = this.filterExercisesTypesWithExercises();
+                this.scoresUnavailable.set(false);
+            }),
+        );
     }
 
-    /**
-     * Initialize the component with the given course.
-     * @param course The course which should be displayed.
-     */
-    private initializeWithCourse(course: Course) {
-        this.course.set(course);
-        this.initializeExerciseTitles();
-        this.includedExercises.set(this.determineExercisesIncludedInScore(course));
-        this.numberOfReleasedExercises.set(this.determineReleasedExercises(course).length);
-        void this.calculateCourseStatistics(course.id!);
+    private tableRow(row: CourseScoreRow) {
+        const result = new CourseScoresStudentStatistics(row.student);
+        result.numberOfParticipatedExercises = row.participated;
+        result.numberOfSuccessfulExercises = row.successful;
+        this.setStudentPoints(result, row.points);
+        result.gradeName = this.gradeForPoints(result.overallPoints, row.plagiarism);
+        return result;
+    }
+
+    /** Filtering and sorting the table must not change the chart or the two reference rows. */
+    private applySummary(summary: CourseScoreSummary) {
+        const included = summary.includedPoints ?? [];
+        this.studentCount.set(included.length);
+        this.averageNumberOfOverallPoints.set(summary.average.overallPoints);
+        this.averageNumberOfUncappedPoints.set(summary.average.uncappedPoints);
+        this.averageNumberOfExcessVariantPoints.set(summary.average.uncappedPoints - summary.average.overallPoints);
+        this.averageNumberOfPresentationPoints.set(summary.average.presentationPoints);
+        this.averageNumberOfPointsPerExerciseTypes.set(new Map(this.exerciseTypes.map((type) => [type, summary.average.pointsByType[type] ?? 0])));
+        this.averageNumberOfSuccessfulExercises.set(summary.averageSuccessful);
+        this.averageNumberOfParticipatedExercises.set(summary.averageParticipated);
+        this.averageGrade.set(this.gradeForPoints(summary.average.overallPoints));
+        this.calculateAverageAndMedianScores(included, summary.totalPoints ?? []);
+        const maximum = this.maxNumberOfOverallPoints();
+        this.scoresToDisplay.set(included.map((points) => (maximum ? roundScorePercentSpecifiedByCourseSettings(points / maximum, this.course()) : 0)));
+        this.highlightedType.set(HighlightType.NONE);
+        this.highlightBar(HighlightType.AVERAGE);
     }
 
     /**
      * Makes sure the exercise titles are unique.
      */
-    private initializeExerciseTitles() {
-        const course = this.course();
+    private initializeExerciseTitles(course: Course) {
         if (!course?.exercises) {
             return;
         }
@@ -277,47 +336,6 @@ export class CourseScoresComponent implements OnInit {
         return this.exerciseTypes.filter((exerciseType) => {
             const exercisesWithType = this.exercisesPerType.get(exerciseType)?.length ?? 0;
             return exercisesWithType !== 0;
-        });
-    }
-
-    /**
-     * Fetch all participations with results from the server for the specified course and calculate the corresponding course statistics
-     * @param courseId Id of the course
-     */
-    private async calculateCourseStatistics(courseId: number) {
-        const findGradeScoresObservable = this.courseManagementService.findGradeScores(courseId);
-        // alternative course scores calculation using participant scores table
-        // find grading scale if it exists for course
-        const gradingScaleObservable = this.gradingService.findGradingScaleForCourse(courseId).pipe(catchError(() => of(new HttpResponse<GradingScaleDTO>())));
-
-        // Without the plagiarism module there are no cases, and the grade calculation runs without plagiarism grades.
-        const plagiarismCasesObservable: Observable<PlagiarismCaseDTO[] | undefined> = this.plagiarismEnabled()
-            ? this.plagiarismCasesService.getCoursePlagiarismCasesForScores(courseId)
-            : of(undefined);
-
-        forkJoin([findGradeScoresObservable, gradingScaleObservable, plagiarismCasesObservable]).subscribe(([courseGradeInformation, gradingScaleResponse, plagiarismCases]) => {
-            this.gradeScores.set(courseGradeInformation.gradeScores ?? []);
-            this.students.set(courseGradeInformation.students ?? []);
-            if (gradingScaleResponse.body) {
-                this.setUpGradingScale(gradingScaleResponse.body);
-            }
-
-            this.calculateExerciseLevelStatistics();
-            this.exerciseTypesWithExercises = this.filterExercisesTypesWithExercises();
-
-            this.calculateStudentLevelStatistics();
-
-            // if grading scale exists set properties
-            if (this.gradingScaleExists()) {
-                this.calculateGradingScaleInformation(plagiarismCases);
-            }
-
-            this.calculateAverageAndMedianScores();
-            const stats = this.studentStatistics();
-            const maxPoints = this.maxNumberOfOverallPoints();
-            const course = this.course();
-            this.scoresToDisplay.set(stats.map((student) => roundScorePercentSpecifiedByCourseSettings(student.overallPoints / maxPoints, course)));
-            this.highlightBar(HighlightType.AVERAGE);
         });
     }
 
@@ -390,54 +408,36 @@ export class CourseScoresComponent implements OnInit {
 
     /**
      * Creates students and calculates the points for each exercise and exercise type.
+     * Uses the credited server totals and applies deductions only to the per-exercise breakdown.
+     * @param information the full grade breakdown fetched for export
+     * @param plagiarismCases the score-relevant information of the plagiarism cases of the course
      */
-    private calculateStudentLevelStatistics() {
-        const studentsMap = this.mapStudentIdToStudentStatistics();
+    private calculateStudentLevelStatistics(information: CourseGradeInformationDTO, plagiarismCases: PlagiarismCaseScoreDTO[]) {
+        const studentsMap = this.mapStudentIdToStudentStatistics(information);
+        const plagiarismCasesPerStudent = this.mapPlagiarismCasesToStudentAndExercise(plagiarismCases);
         const includedExercises = this.includedExercises();
-        const course = this.course()!;
 
-        // prepare exercises
         for (const exercise of includedExercises) {
             exercise.numberOfParticipationsWithRatedResult = 0;
             exercise.numberOfSuccessfulParticipations = 0;
         }
 
         const statistics: CourseScoresStudentStatistics[] = [];
-        const maxPointsPerType = this.maxNumberOfPointsPerExerciseType();
 
         studentsMap.forEach((student) => {
             statistics.push(student);
-            // We need the information of not included exercises as well in order to compute the total average and median
-            for (const exercise of this.determineReleasedExercises(course)) {
-                this.updateStudentStatisticsWithExerciseResults(student, exercise);
+            const plagiarismCasesOfStudent = plagiarismCasesPerStudent.get(student.student.id);
+            for (const exercise of includedExercises) {
+                this.updateStudentStatisticsWithExerciseResults(student, exercise, plagiarismCasesOfStudent?.get(exercise.id!));
             }
 
-            this.applyVariantGroupCaps(student, includedExercises);
-
-            for (const exerciseType of this.exerciseTypes) {
-                if (maxPointsPerType.get(exerciseType)! > 0) {
-                    student.scorePerExerciseType.set(exerciseType, (student.sumPointsPerExerciseType.get(exerciseType)! / maxPointsPerType.get(exerciseType)!) * 100);
-                }
+            this.setStudentPoints(student, information.studentPoints![student.student.id]);
+            const plagiarism = !!plagiarismCasesOfStudent && CourseScoresComponent.hasPlagiarismVerdict(plagiarismCasesOfStudent);
+            if (plagiarism) {
+                this.resetPointsForPlagiarism(student);
             }
-
-            this.addPresentationPointsForStudent(student);
+            student.gradeName = this.gradeForPoints(student.overallPoints, plagiarism);
         });
-
-        this.studentStatistics.set(statistics);
-
-        const avgPointsPerType = new Map<ExerciseType, number>();
-        for (const exerciseType of this.exerciseTypes) {
-            // TODO: can we calculate this average only with students who participated in the exercise?
-            avgPointsPerType.set(exerciseType, average(statistics.map((student) => student.sumPointsPerExerciseType.get(exerciseType)!)));
-        }
-        this.averageNumberOfPointsPerExerciseTypes.set(avgPointsPerType);
-
-        this.averageNumberOfOverallPoints.set(average(statistics.map((student) => student.overallPoints)));
-        this.averageNumberOfUncappedPoints.set(average(statistics.map((student) => student.overallPointsUncapped)));
-        this.averageNumberOfExcessVariantPoints.set(average(statistics.map((student) => student.excessVariantPoints)));
-        this.averageNumberOfPresentationPoints.set(average(statistics.map((student) => student.presentationPoints)));
-        this.averageNumberOfSuccessfulExercises.set(average(statistics.map((student) => student.numberOfSuccessfulExercises)));
-        this.averageNumberOfParticipatedExercises.set(average(statistics.map((student) => student.numberOfParticipatedExercises)));
 
         for (const exerciseType of this.exerciseTypes) {
             for (const exercise of this.exercisesPerType.get(exerciseType)!) {
@@ -448,48 +448,129 @@ export class CourseScoresComponent implements OnInit {
             }
         }
 
-        this.exportReady.set(true);
+        return statistics;
+    }
+
+    private setStudentPoints(student: CourseScoresStudentStatistics, points: StudentCoursePointsDTO) {
+        const course = this.course()!;
+        const maxPointsPerType = this.maxNumberOfPointsPerExerciseType();
+        student.overallPoints = points.overallPoints;
+        student.overallPointsUncapped = points.uncappedPoints;
+        student.presentationPoints = points.presentationPoints;
+        student.excessVariantPoints = roundValueSpecifiedByCourseSettings(student.overallPointsUncapped - student.overallPoints, course);
+
+        for (const exerciseType of this.exerciseTypes) {
+            const typePoints = points.pointsByType?.[exerciseType] ?? 0;
+            student.sumPointsPerExerciseType.set(exerciseType, typePoints);
+            const maxTypePoints = maxPointsPerType.get(exerciseType) ?? 0;
+            if (maxTypePoints > 0) {
+                student.scorePerExerciseType.set(exerciseType, (typePoints / maxTypePoints) * 100);
+            }
+        }
     }
 
     /**
-     * Updates the students' statistics with the presentation points. Both the credited overall points and the uncapped
-     * points receive them, so the exported relation "uncapped - excess variant points = overall" keeps holding; the
-     * excess variant points themselves are unaffected by presentations.
-     * @param studentStatistics
+     * Whether every plagiarism case carries the student id and the exercise id that the scores are calculated by.
+     * @param plagiarismCases the plagiarism cases the server answered with
      */
-    private addPresentationPointsForStudent(studentStatistics: CourseScoresStudentStatistics) {
-        const scale = this.gradingScale();
-        const presentationsNumber = scale?.presentationsNumber ?? 0;
-        const maxPresentationPoints = this.maxNumberOfPresentationPoints();
-        const course = this.course()!;
+    private static arePlagiarismCasesForScores(plagiarismCases: PlagiarismCaseScoreDTO[]): boolean {
+        return plagiarismCases.every((plagiarismCase) => typeof plagiarismCase.studentId === 'number' && typeof plagiarismCase.exerciseId === 'number');
+    }
 
-        if (studentStatistics.presentationScore > 0 && presentationsNumber > 0 && maxPresentationPoints > 0) {
-            const presentationPointAvg = studentStatistics.presentationScore / presentationsNumber;
-            const presentationPoints = (maxPresentationPoints * presentationPointAvg) / 100.0;
-
-            studentStatistics.presentationPoints = roundValueSpecifiedByCourseSettings(presentationPoints, course);
-            studentStatistics.overallPoints += studentStatistics.presentationPoints;
-            studentStatistics.overallPointsUncapped += studentStatistics.presentationPoints;
+    /**
+     * Maps the plagiarism cases to the id of the student and the id of the exercise. Like on the server, if a student has more than one case for the same exercise,
+     * the more severe case counts, independent of the order of the cases.
+     * @param plagiarismCases the score-relevant information of the plagiarism cases of the course
+     * @return the plagiarism case per exercise id per student id
+     */
+    private mapPlagiarismCasesToStudentAndExercise(plagiarismCases: PlagiarismCaseScoreDTO[]): Map<number, Map<number, PlagiarismCaseScoreDTO>> {
+        const plagiarismCasesPerStudent = new Map<number, Map<number, PlagiarismCaseScoreDTO>>();
+        for (const plagiarismCase of plagiarismCases) {
+            let plagiarismCasesOfStudent = plagiarismCasesPerStudent.get(plagiarismCase.studentId);
+            if (!plagiarismCasesOfStudent) {
+                plagiarismCasesOfStudent = new Map<number, PlagiarismCaseScoreDTO>();
+                plagiarismCasesPerStudent.set(plagiarismCase.studentId, plagiarismCasesOfStudent);
+            }
+            const otherPlagiarismCase = plagiarismCasesOfStudent.get(plagiarismCase.exerciseId);
+            if (!otherPlagiarismCase || CourseScoresComponent.compareSeverity(plagiarismCase, otherPlagiarismCase) > 0) {
+                plagiarismCasesOfStudent.set(plagiarismCase.exerciseId, plagiarismCase);
+            }
         }
+        return plagiarismCasesPerStudent;
+    }
+
+    /**
+     * Compares two plagiarism cases by how strongly they affect the score, like the server: by the severity of their verdict, and between two point deductions by the
+     * deducted percentage. A case without a verdict is the least severe.
+     * @return a positive number if the first case is more severe, a negative number if the second one is, and zero if both are equally severe
+     */
+    private static compareSeverity(first: PlagiarismCaseScoreDTO, second: PlagiarismCaseScoreDTO): number {
+        const verdictSeverity = CourseScoresComponent.verdictSeverity(first.verdict) - CourseScoresComponent.verdictSeverity(second.verdict);
+        return verdictSeverity !== 0 ? verdictSeverity : (first.pointDeduction ?? 0) - (second.pointDeduction ?? 0);
+    }
+
+    /**
+     * The severity of a verdict, higher for a more severe verdict, as defined by the order of the verdicts on the server.
+     * @param verdict the verdict, or undefined for a case without a verdict
+     */
+    private static verdictSeverity(verdict: PlagiarismVerdict | undefined): number {
+        return verdict ? VERDICTS_FROM_LEAST_SEVERE.indexOf(verdict) + 1 : 0;
+    }
+
+    /**
+     * Whether one of the plagiarism cases of a student, as mapped by {@link mapPlagiarismCasesToStudentAndExercise}, has a PLAGIARISM verdict.
+     * @param plagiarismCasesOfStudent the plagiarism case per exercise id of the student
+     */
+    private static hasPlagiarismVerdict(plagiarismCasesOfStudent: Map<number, PlagiarismCaseScoreDTO>): boolean {
+        return [...plagiarismCasesOfStudent.values()].some((plagiarismCase) => plagiarismCase.verdict === PlagiarismVerdict.PLAGIARISM);
+    }
+
+    /**
+     * A plagiarism verdict sets all points and scores of the student in the course to zero, as on the server. An exercise without participation keeps NaN.
+     * @param student the student with a plagiarism verdict
+     */
+    private resetPointsForPlagiarism(student: CourseScoresStudentStatistics) {
+        for (const exerciseId of student.pointsPerExercise.keys()) {
+            student.pointsPerExercise.set(exerciseId, 0);
+        }
+        for (const exerciseType of this.exerciseTypes) {
+            const pointsPerExercise = student.pointsPerExerciseType.get(exerciseType);
+            pointsPerExercise?.forEach((points, exerciseId) => {
+                if (!Number.isNaN(points)) {
+                    pointsPerExercise.set(exerciseId, 0);
+                }
+            });
+            student.sumPointsPerExerciseType.set(exerciseType, 0);
+            student.scorePerExerciseType.set(exerciseType, 0);
+        }
+        student.overallPoints = 0;
+        student.overallPointsUncapped = 0;
+        student.excessVariantPoints = 0;
+        student.presentationPoints = 0;
+        student.presentationScore = 0;
     }
 
     /**
      * Goes through all grade scores, collects the found students and adds all grade scores.
      * @return A map of the student's id to the student statistic.
      */
-    private mapStudentIdToStudentStatistics(): Map<number, CourseScoresStudentStatistics> {
+    private mapStudentIdToStudentStatistics(information: CourseGradeInformationDTO): Map<number, CourseScoresStudentStatistics> {
         // student user id --> CourseScoresStudentStatistics
         const studentsMap = new Map<number, CourseScoresStudentStatistics>();
-        const gradeScores = this.gradeScores();
-        const students = this.students();
+        const gradeScores = information.gradeScores ?? [];
+        const studentsById = new Map((information.students ?? []).map((student) => [student.id, student]));
 
         for (const gradeScore of gradeScores) {
             let studentStatistic = studentsMap.get(gradeScore.userId);
             if (!studentStatistic) {
-                studentStatistic = new CourseScoresStudentStatistics(students.find((student) => student.id === gradeScore.userId)!);
+                studentStatistic = new CourseScoresStudentStatistics(studentsById.get(gradeScore.userId)!);
                 studentsMap.set(gradeScore.userId, studentStatistic);
             }
-            studentStatistic.gradeScores.push(gradeScore);
+            // Use the best exercise grade. The server sends each participation’s presentation once per student.
+            const best = studentStatistic.gradeScoresByExerciseId.get(gradeScore.exerciseId);
+            if (!best || gradeScore.score > best.score) {
+                studentStatistic.gradeScoresByExerciseId.set(gradeScore.exerciseId, gradeScore);
+            }
             if (gradeScore.presentationScore) {
                 studentStatistic.presentationScore += gradeScore.presentationScore;
             }
@@ -501,12 +582,12 @@ export class CourseScoresComponent implements OnInit {
      * Updates the student statistics with their result in the given exercise.
      * @param student The student that should be updated.
      * @param exercise The exercise that should be included in the statistics.
+     * @param plagiarismCase The plagiarism case of the student in the exercise, whose point deduction is applied like on the server.
      */
-    private updateStudentStatisticsWithExerciseResults(student: CourseScoresStudentStatistics, exercise: Exercise) {
+    private updateStudentStatisticsWithExerciseResults(student: CourseScoresStudentStatistics, exercise: Exercise, plagiarismCase?: PlagiarismCaseScoreDTO) {
         const relevantMaxPoints = exercise.maxPoints!;
         const course = this.course()!;
-        const includedExercises = this.includedExercises();
-        const gradeScore = student.gradeScores.find((gradeScore) => gradeScore.exerciseId === exercise.id);
+        const gradeScore = student.gradeScoresByExerciseId.get(exercise.id!);
 
         if (gradeScore) {
             // Note: It is important that we round on the individual exercise level first and then sum up.
@@ -515,57 +596,22 @@ export class CourseScoresComponent implements OnInit {
             // In the client, these are now displayed rounded as 1.1 points.
             // If the student adds up the displayed points, they get a total of 5.5 points.
             // In order to get the same total result as the student, we have to round before summing.
-            const pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((gradeScore.score * relevantMaxPoints) / 100, course);
-            student.pointsPerExercise.set(exercise.id!, pointsAchievedByStudentInExercise);
-            const includedIDs = includedExercises.map((includedExercise) => includedExercise.id);
-            // We only include this exercise if it is included in the exercise score.
-            // Note: overallPoints and sumPointsPerExerciseType are summed up in a separate pass (see applyVariantGroupCaps)
-            // so that the points of variants in an exercise variant group can be capped at the group's maxPoints.
-            if (includedIDs.includes(exercise.id)) {
-                student.numberOfParticipatedExercises += 1;
-                exercise.numberOfParticipationsWithRatedResult! += 1;
-                if (gradeScore.score >= 100) {
-                    student.numberOfSuccessfulExercises += 1;
-                    exercise.numberOfSuccessfulParticipations! += 1;
-                }
-
-                student.pointsPerExerciseType.setValue(exercise.type!, exercise, pointsAchievedByStudentInExercise);
+            let pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((gradeScore.score * relevantMaxPoints) / 100, course);
+            const pointDeduction = plagiarismCase?.pointDeduction ?? 0;
+            if (pointDeduction > 0) {
+                pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((pointsAchievedByStudentInExercise * (100 - pointDeduction)) / 100, course);
             }
+            student.pointsPerExercise.set(exercise.id!, pointsAchievedByStudentInExercise);
+            exercise.numberOfParticipationsWithRatedResult! += 1;
+            if (gradeScore.score >= 100) {
+                exercise.numberOfSuccessfulParticipations! += 1;
+            }
+            student.pointsPerExerciseType.setValue(exercise.type!, exercise, pointsAchievedByStudentInExercise);
         } else {
-            // there is no result, the student has not participated or submitted too late
+            // No grade was returned for this exercise.
             student.pointsPerExercise.set(exercise.id!, 0);
             student.pointsPerExerciseType.setValue(exercise.type!, exercise, Number.NaN);
         }
-    }
-
-    /**
-     * Computes the per-type and overall point sums, capping each variant group at its maxPoints (mirrors the
-     * server's CourseScoreCalculationService).
-     * @param student the student whose point sums should be (re)computed
-     * @param includedExercises the exercises that are included in the course score
-     */
-    private applyVariantGroupCaps(student: CourseScoresStudentStatistics, includedExercises: Exercise[]): void {
-        const pointsAchieved = (exercise: Exercise) => student.pointsPerExercise.get(exercise.id!)!;
-        for (const exerciseType of this.exerciseTypes) {
-            const exercisesOfType = includedExercises.filter((exercise) => exercise.type === exerciseType && student.pointsPerExercise.has(exercise.id!));
-            // Non-variant exercises are summed individually.
-            const nonVariantPoints = sum(exercisesOfType.filter((exercise) => !this.isExerciseVariant(exercise)).map(pointsAchieved));
-            // Exercise variants: capped per group at the group's configured maxPoints.
-            const variantGroupPoints = this.variantGroupCappedPoints(exercisesOfType.map((exercise) => ({ exercise, value: pointsAchieved(exercise) })));
-            student.sumPointsPerExerciseType.set(exerciseType, nonVariantPoints + variantGroupPoints);
-        }
-        // The overall points cap each group as a whole across all types (summing the per-type sums would not cap
-        // cross-type groups), so compute it over all included exercises directly, mirroring the server-side total.
-        const overallExercises = includedExercises.filter((exercise) => student.pointsPerExercise.has(exercise.id!));
-        // Non-variant exercises are summed individually.
-        const nonVariantOverall = sum(overallExercises.filter((exercise) => !this.isExerciseVariant(exercise)).map(pointsAchieved));
-        // Exercise variants: capped per group (across all exercise types).
-        const variantGroupOverall = this.variantGroupCappedPoints(overallExercises.map((exercise) => ({ exercise, value: pointsAchieved(exercise) })));
-        student.overallPoints = nonVariantOverall + variantGroupOverall;
-        // The points not counting towards the grade: the uncapped achieved points minus the credited (capped) overallPoints.
-        const overallPointsUncapped = sum(overallExercises.map(pointsAchieved));
-        student.overallPointsUncapped = overallPointsUncapped;
-        student.excessVariantPoints = overallPointsUncapped - student.overallPoints;
     }
 
     /**
@@ -600,79 +646,16 @@ export class CourseScoresComponent implements OnInit {
         return total;
     }
 
-    /**
-     * Sets the grading scale
-     * @param gradingScaleDTO
-     */
-    setUpGradingScale(gradingScaleDTO: GradingScaleDTO) {
-        this.gradingScaleExists.set(true);
-        gradingScaleDTO.gradeSteps.gradeSteps = this.gradingService.sortGradeSteps(gradingScaleDTO.gradeSteps.gradeSteps);
-        this.gradingScale.set(toEntity(gradingScaleDTO, this.course()));
-        this.isBonus.set(gradingScaleDTO.gradeSteps.gradeType === GradeType.BONUS);
-        this.maxGrade.set(this.gradingService.maxGrade(gradingScaleDTO.gradeSteps.gradeSteps));
-    }
-
-    /**
-     * Sets grading scale related properties
-     * @param plagiarismCases the list of plagiarism cases involving the students of the course
-     */
-    calculateGradingScaleInformation(plagiarismCases?: PlagiarismCaseDTO[]) {
-        const maxOverall = this.maxNumberOfOverallPoints();
-        const avgOverall = this.averageNumberOfOverallPoints();
+    private gradeForPoints(points: number, plagiarism = false): string | undefined {
         const scale = this.gradingScale();
-        const statistics = this.studentStatistics();
-
-        if (maxOverall >= 0 && scale) {
-            const plagiarismMap = this.createStudentPlagiarismMap(plagiarismCases);
-            const overallPercentage = maxOverall > 0 ? (avgOverall / maxOverall) * 100 : 0;
-            const matchingGradeStep = this.gradingService.findMatchingGradeStep(scale.gradeSteps, overallPercentage);
-            if (matchingGradeStep) {
-                this.averageGrade.set(matchingGradeStep.gradeName);
-            }
-
-            const updatedStatistics = statistics.map((student) => {
-                student.gradeStep = this.findStudentGradeStep(student, scale, plagiarismMap);
-                return student;
-            });
-            this.studentStatistics.set(updatedStatistics);
+        if (!scale) {
+            return undefined;
         }
-    }
-
-    /**
-     * Finds the correct grade step for the student according to the given gradingScale, also handles special grades.
-     * @param studentStatistics The student for which the grade should be determined.
-     * @param gradingScale The grading scale of the course.
-     * @param plagiarismMap An object which has value true for a student id if the student has at least one PlagiarismVerdict.PLAGIARISM verdict assigned in the course.
-     */
-    findStudentGradeStep(studentStatistics: CourseScoresStudentStatistics, gradingScale: GradingScale, plagiarismMap: { [id: number]: boolean }): GradeStep | undefined {
-        const maxOverall = this.maxNumberOfOverallPoints();
-
-        if (!studentStatistics.gradeScores.length) {
-            // Currently the server does not return CourseScoresStudentStatistics for users without participations,
-            // but this should handle noParticipation grade if the server response changes.
-            const noParticipationGradeStep: Partial<GradeStep> = {
-                gradeName: gradingScale.noParticipationGrade || GradingScale.DEFAULT_NO_PARTICIPATION_GRADE,
-            };
-            return noParticipationGradeStep as GradeStep;
-        } else if (plagiarismMap[studentStatistics.student.id]) {
-            const plagiarismGradeStep: Partial<GradeStep> = {
-                gradeName: gradingScale.plagiarismGrade || GradingScale.DEFAULT_PLAGIARISM_GRADE,
-            };
-            return plagiarismGradeStep as GradeStep;
-        } else {
-            const overallPercentageForStudent = studentStatistics.overallPoints && maxOverall ? (studentStatistics.overallPoints / maxOverall) * 100 : 0;
-            return this.gradingService.findMatchingGradeStep(gradingScale.gradeSteps, overallPercentageForStudent);
+        if (plagiarism) {
+            return scale.plagiarismGrade || GradingScale.DEFAULT_PLAGIARISM_GRADE;
         }
-    }
-
-    private createStudentPlagiarismMap(plagiarismCases?: PlagiarismCaseDTO[]): { [id: number]: boolean } {
-        const plagiarismMap: { [id: number]: boolean } = {};
-        plagiarismCases?.forEach((plagiarismCase) => {
-            if (plagiarismCase.verdict === PlagiarismVerdict.PLAGIARISM && plagiarismCase.studentId) {
-                plagiarismMap[plagiarismCase.studentId] = true;
-            }
-        });
-        return plagiarismMap;
+        const maximum = this.maxNumberOfOverallPoints();
+        return this.gradingService.findMatchingGradeStep(scale.gradeSteps, maximum ? (points / maximum) * 100 : 0)?.gradeName;
     }
 
     /**
@@ -708,11 +691,62 @@ export class CourseScoresComponent implements OnInit {
      * Method for exporting the csv with the needed data
      */
     exportResults(customCsvOptions?: CsvExportOptions) {
-        const statistics = this.studentStatistics();
-        if (!this.exportReady() || statistics.length === 0) {
+        const course = this.course();
+        if (!course?.id || !this.exportReady() || this.exporting()) {
             return;
         }
+        this.scoresUnavailable.set(false);
+        this.exporting.set(true);
+        forkJoin([
+            this.courseManagementService.findGradeScores(course.id),
+            this.loadScoreSettings(course.id),
+            this.plagiarismEnabled() ? this.plagiarismCasesService.getCoursePlagiarismCasesForScores(course.id) : of([]),
+        ])
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                catchError((error: HttpErrorResponse) => {
+                    onError(this.alertService, error);
+                    return EMPTY;
+                }),
+                finalize(() => this.exporting.set(false)),
+            )
+            .subscribe(([information, settings, cases]) => {
+                const current = this.course();
+                if (!current || current.id !== course.id) {
+                    return;
+                }
+                // Never combine new totals with the wrong exercise columns, maximum or grading key.
+                if (
+                    settings.course.accuracyOfScores !== current.accuracyOfScores ||
+                    settings.course.presentationScore !== current.presentationScore ||
+                    !isEqual(settings.scale, this.gradingScale()) ||
+                    !isEqual(this.exerciseColumns(settings.included), this.exerciseColumns(this.includedExercises())) ||
+                    information.gradeScores?.some((grade) => !information.studentPoints?.[grade.userId]) ||
+                    !CourseScoresComponent.arePlagiarismCasesForScores(cases)
+                ) {
+                    this.scoresUnavailable.set(true);
+                    return;
+                }
+                const statistics = this.calculateStudentLevelStatistics(information, cases);
+                if (statistics.length) {
+                    this.writeExport(statistics, customCsvOptions);
+                }
+            });
+    }
 
+    private exerciseColumns(exercises: Exercise[]) {
+        return exercises.map(({ id, type, title, maxPoints, includedInOverallScore, exerciseVariantGroup }) => ({
+            id,
+            type,
+            title,
+            maxPoints,
+            includedInOverallScore,
+            groupId: exerciseVariantGroup?.id,
+            groupMax: exerciseVariantGroup?.maxPoints,
+        }));
+    }
+
+    private writeExport(statistics: CourseScoresStudentStatistics[], customCsvOptions?: CsvExportOptions) {
         const rows: ExportRow[] = [];
 
         const keys = this.generateExportColumnNames();
@@ -723,7 +757,7 @@ export class CourseScoresComponent implements OnInit {
         rows.push(this.prepareEmptyExportRow('', customCsvOptions).build());
 
         rows.push(this.generateExportRowMaxValues(customCsvOptions));
-        rows.push(this.generateExportRowAverageValues(customCsvOptions));
+        rows.push(this.generateExportRowAverageValues(statistics, customCsvOptions));
         rows.push(this.generateExportRowParticipation(customCsvOptions));
         rows.push(this.generateExportRowSuccessfulParticipation(customCsvOptions));
 
@@ -871,7 +905,7 @@ export class CourseScoresComponent implements OnInit {
             rowData.setPoints(PRESENTATION_SCORE_KEY, studentStatistics.presentationScore);
         }
 
-        this.setExportRowGradeValue(rowData, studentStatistics.gradeStep?.gradeName);
+        this.setExportRowGradeValue(rowData, studentStatistics.gradeName);
 
         return rowData.build();
     }
@@ -921,13 +955,13 @@ export class CourseScoresComponent implements OnInit {
      * Generates a row for the exported csv with the average values of the various statistics.
      * @param csvExportOptions If present, generates a CSV row with these options, otherwise an Excel row is generated.
      */
-    private generateExportRowAverageValues(csvExportOptions?: CsvExportOptions): ExportRow {
+    private generateExportRowAverageValues(statistics: CourseScoresStudentStatistics[], csvExportOptions?: CsvExportOptions): ExportRow {
         const rowData = this.prepareEmptyExportRow('Average', csvExportOptions);
-        const avgPointsPerType = this.averageNumberOfPointsPerExerciseTypes();
+        const avgPointsPerType = new Map(this.exerciseTypes.map((type) => [type, average(statistics.map((student) => student.sumPointsPerExerciseType.get(type) ?? 0))]));
         const maxPointsPerType = this.maxNumberOfPointsPerExerciseType();
-        const avgPresentationPoints = this.averageNumberOfPresentationPoints();
+        const avgPresentationPoints = average(statistics.map((student) => student.presentationPoints));
         const maxPresentationPoints = this.maxNumberOfPresentationPoints();
-        const avgOverall = this.averageNumberOfOverallPoints();
+        const avgOverall = average(statistics.map((student) => student.overallPoints));
         const maxOverall = this.maxNumberOfOverallPoints();
         const course = this.course()!;
 
@@ -951,10 +985,10 @@ export class CourseScoresComponent implements OnInit {
         }
 
         if (this.variantCapReducesPoints()) {
-            rowData.setPoints(UNCAPPED_COURSE_POINTS_KEY, this.averageNumberOfUncappedPoints());
-            rowData.setPoints(EXCESS_VARIANT_POINTS_KEY, this.excessVariantPointsAsDeduction(this.averageNumberOfExcessVariantPoints()));
+            rowData.setPoints(UNCAPPED_COURSE_POINTS_KEY, average(statistics.map((student) => student.overallPointsUncapped)));
+            rowData.setPoints(EXCESS_VARIANT_POINTS_KEY, this.excessVariantPointsAsDeduction(average(statistics.map((student) => student.excessVariantPoints))));
         }
-        const averageOverallScore = roundScorePercentSpecifiedByCourseSettings(avgOverall / maxOverall, course);
+        const averageOverallScore = roundScorePercentSpecifiedByCourseSettings(maxOverall ? avgOverall / maxOverall : 0, course);
         rowData.setPoints(COURSE_OVERALL_POINTS_KEY, avgOverall);
         rowData.setScore(COURSE_OVERALL_SCORE_KEY, averageOverallScore);
 
@@ -962,7 +996,7 @@ export class CourseScoresComponent implements OnInit {
             rowData.set(PRESENTATION_SCORE_KEY, '');
         }
 
-        this.setExportRowGradeValue(rowData, this.averageGrade());
+        this.setExportRowGradeValue(rowData, this.gradeForPoints(avgOverall));
 
         return rowData.build();
     }
@@ -1132,15 +1166,14 @@ export class CourseScoresComponent implements OnInit {
     /**
      * Sets the statistical values displayed in the table next to the distribution chart
      */
-    private calculateAverageAndMedianScores(): void {
+    private calculateAverageAndMedianScores(includedPointsPerStudent: number[], achievedPointsTotal: number[]): void {
         const course = this.course()!;
-        const statistics = this.studentStatistics();
         const maxOverall = this.maxNumberOfOverallPoints();
         const maxPresentationPoints = this.maxNumberOfPresentationPoints();
         const avgOverall = this.averageNumberOfOverallPoints();
 
         // Guard against empty statistics array - mean/median require at least one data point
-        if (statistics.length === 0) {
+        if (!includedPointsPerStudent.length || !achievedPointsTotal.length) {
             return;
         }
 
@@ -1149,22 +1182,12 @@ export class CourseScoresComponent implements OnInit {
         const nonVariantCoursePoints = sum(allCourseExercises.filter((exercise) => !this.isExerciseVariant(exercise)).map((exercise) => exercise.maxPoints ?? 0));
         const variantGroupCoursePoints = this.variantGroupCappedPoints(allCourseExercises.map((exercise) => ({ exercise, value: exercise.maxPoints ?? 0 })));
         const allCoursePoints = nonVariantCoursePoints + variantGroupCoursePoints + maxPresentationPoints;
-        const includedPointsPerStudent = statistics.map((student) => student.overallPoints);
         // average points and score included
-        const scores = includedPointsPerStudent.map((point) => point / maxOverall);
-        this.averageScoreIncluded.set(roundScorePercentSpecifiedByCourseSettings(avgOverall / maxOverall, course));
+        const scores = includedPointsPerStudent.map((point) => (maxOverall ? point / maxOverall : 0));
+        this.averageScoreIncluded.set(roundScorePercentSpecifiedByCourseSettings(maxOverall ? avgOverall / maxOverall : 0, course));
 
         // average points and score total
-        const achievedPointsTotal = statistics.map((student) => {
-            const participatedExercises = allCourseExercises.filter((exercise) => exercise.id !== undefined && student.pointsPerExercise.has(exercise.id));
-            const pointsAchieved = (exercise: Exercise) => student.pointsPerExercise.get(exercise.id!)!;
-            // Non-variant exercises are summed individually.
-            const nonVariantPoints = sum(participatedExercises.filter((exercise) => !this.isExerciseVariant(exercise)).map(pointsAchieved));
-            // Exercise variants: capped per group.
-            const variantGroupPoints = this.variantGroupCappedPoints(participatedExercises.map((exercise) => ({ exercise, value: pointsAchieved(exercise) })));
-            return nonVariantPoints + variantGroupPoints + student.presentationPoints;
-        });
-        const averageScores = achievedPointsTotal.map((totalPoints) => totalPoints / allCoursePoints);
+        const averageScores = achievedPointsTotal.map((totalPoints) => (allCoursePoints ? totalPoints / allCoursePoints : 0));
 
         this.averagePointsTotal.set(this.calculateAveragePoints(achievedPointsTotal));
         this.averageScoreTotal.set(this.calculateAverageScore(averageScores));

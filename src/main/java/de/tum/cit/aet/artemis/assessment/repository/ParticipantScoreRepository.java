@@ -64,15 +64,15 @@ public interface ParticipantScoreRepository extends ArtemisJpaRepository<Partici
     /**
      * Gets average rated score for a set of exercise
      *
-     * @param exercises The set of exercises to get the average rated score for
+     * @param exerciseIds IDs of the exercises to average
      * @return The average rated score as double
      */
     @Query("""
             SELECT AVG(p.lastRatedScore)
             FROM ParticipantScore p
-            WHERE p.exercise IN :exercises
+            WHERE p.exercise.id IN :exerciseIds
             """)
-    Double findAvgRatedScore(@Param("exercises") Set<Exercise> exercises);
+    Double findAvgRatedScore(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Gets average score for each exercise
@@ -87,19 +87,6 @@ public interface ParticipantScoreRepository extends ArtemisJpaRepository<Partici
             GROUP BY p.exercise.id
             """)
     List<ExerciseAverageScoreDTO> findAverageScoreForExercises(@Param("exercises") Collection<Exercise> exercises);
-
-    /**
-     * Gets average score for a single exercise
-     *
-     * @param exerciseId the id of the exercise to get the average score for
-     * @return The average score as double
-     */
-    @Query("""
-            SELECT AVG(p.lastScore)
-            FROM ParticipantScore p
-            WHERE p.exercise.id = :exerciseId
-            """)
-    Double findAverageScoreForExercise(@Param("exerciseId") Long exerciseId);
 
     /**
      * Safely removes the result from all participant scores by setting it to null.

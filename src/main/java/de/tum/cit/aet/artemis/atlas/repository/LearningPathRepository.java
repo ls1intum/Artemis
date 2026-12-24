@@ -2,20 +2,23 @@ package de.tum.cit.aet.artemis.atlas.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
-import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathInformationDTO;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRepositoryService;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -27,6 +30,27 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface LearningPathRepository extends ArtemisJpaRepository<LearningPath, Long> {
+
+    /**
+     * Count both competencies and prerequisites. An unattempted competency still contributes to the denominator.
+     *
+     * @param courseId course containing the affected competencies
+     * @param userIds  learners whose paths need updating
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE LearningPath lp
+            SET lp.progress = CAST(COALESCE(ROUND(100.0 * (
+                SELECT COUNT(cp)
+                FROM CompetencyProgress cp
+                    JOIN cp.competency c
+                WHERE cp.user = lp.user AND c.course.id = :courseId
+                    AND cp.progress * cp.confidence >= c.masteryThreshold
+            ) / NULLIF((SELECT COUNT(c) FROM CourseCompetency c WHERE c.course.id = :courseId), 0)), 0) AS integer)
+            WHERE lp.course.id = :courseId AND lp.user.id IN :userIds
+            """)
+    void refreshProgress(@Param("courseId") long courseId, @Param("userIds") Set<Long> userIds);
 
     Optional<LearningPath> findByCourseIdAndUserId(long courseId, long userId);
 
@@ -41,13 +65,6 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
         return getValueElseThrow(findWithEagerUserById(learningPathId), learningPathId);
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "course" })
-    Optional<LearningPath> findWithEagerCourseById(long learningPathId);
-
-    default LearningPath findWithEagerCourseByIdElseThrow(long learningPathId) {
-        return getValueElseThrow(findWithEagerCourseById(learningPathId), learningPathId);
-    }
-
     @EntityGraph(type = LOAD, attributePaths = { "user", "course" })
     Optional<LearningPath> findWithEagerUserAndCourseById(long learningPathId);
 
@@ -55,17 +72,48 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
         return getValueElseThrow(findWithEagerUserAndCourseById(learningPathId), learningPathId);
     }
 
+    /**
+     * A progress refresh must not overwrite a concurrent decision to start the path.
+     *
+     * @param pathId   learning path to refresh
+     * @param progress percentage of mastered competencies
+     */
+    @Transactional
+    @Modifying
     @Query("""
-            SELECT lp
+            UPDATE LearningPath lp
+            SET lp.progress = :progress
+            WHERE lp.id = :pathId
+            """)
+    void updateProgress(@Param("pathId") long pathId, @Param("progress") int progress);
+
+    /**
+     * Start the path once without writing an earlier progress snapshot back to the database.
+     *
+     * @param pathId path to start
+     * @param userId owner starting the path
+     * @return one if the owner started the path, zero if no row matched
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE LearningPath lp
+            SET lp.startedByStudent = TRUE
+            WHERE lp.id = :pathId AND lp.user.id = :userId AND lp.startedByStudent = FALSE
+            """)
+    int startForUser(@Param("pathId") long pathId, @Param("userId") long userId);
+
+    @Query("""
+            SELECT lp.id, lp.user.login, lp.user.firstName, lp.user.lastName, lp.progress
             FROM LearningPath lp
-                JOIN FETCH lp.user
+                JOIN lp.user
             WHERE (lp.course.id = :courseId)
                 AND (
                     LOWER(lp.user.login) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                     OR LOWER(CONCAT(lp.user.firstName, ' ', lp.user.lastName)) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                 )
             """)
-    Page<LearningPath> findWithEagerUserByLoginOrNameInCourse(@Param("searchTerm") String searchTerm, @Param("courseId") long courseId, Pageable pageable);
+    Page<LearningPathInformationDTO> findInformationByLoginOrNameInCourse(@Param("searchTerm") String searchTerm, @Param("courseId") long courseId, Pageable pageable);
 
     @Query("""
             SELECT COUNT (learningPath)
@@ -76,12 +124,16 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
             """)
     long countLearningPathsOfEnrolledStudentsInCourse(@Param("courseId") long courseId);
 
+    /** Sum and count keep the previous rounding rule and also cover an empty course. */
+    record ProgressTotals(long totalProgress, long totalStudents) {
+    }
+
     @Query("""
-            SELECT lp
+            SELECT COALESCE(SUM(lp.progress), 0L), COUNT(lp)
             FROM LearningPath lp
             WHERE lp.course.id = :courseId
                 AND lp.user.deleted = FALSE
                 AND EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = lp.user AND ucr.course.id = lp.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT)
             """)
-    List<LearningPath> findAllByCourseIdForEnrolledStudents(@Param("courseId") long courseId);
+    ProgressTotals findProgressTotalsForEnrolledStudents(@Param("courseId") long courseId);
 }

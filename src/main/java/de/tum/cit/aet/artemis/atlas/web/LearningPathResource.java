@@ -40,7 +40,6 @@ import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationOverviewDTO;
 import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
-import de.tum.cit.aet.artemis.atlas.service.LearningObjectService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathNavigationService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService;
@@ -90,14 +89,12 @@ public class LearningPathResource {
 
     private final LearningPathRecommendationService learningPathRecommendationService;
 
-    private final LearningObjectService learningObjectService;
-
     private final LearningPathNavigationService learningPathNavigationService;
 
     public LearningPathResource(CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService,
             LearningPathService learningPathService, LearningPathRepository learningPathRepository, LearningPathRepositoryService learningPathRepositoryService,
             UserRepository userRepository, CompetencyProgressService competencyProgressService, LearningPathRecommendationService learningPathRecommendationService,
-            LearningObjectService learningObjectService, LearningPathNavigationService learningPathNavigationService) {
+            LearningPathNavigationService learningPathNavigationService) {
         this.courseService = courseService;
         this.courseRepository = courseRepository;
         this.authorizationCheckService = authorizationCheckService;
@@ -107,7 +104,6 @@ public class LearningPathResource {
         this.userRepository = userRepository;
         this.competencyProgressService = competencyProgressService;
         this.learningPathRecommendationService = learningPathRecommendationService;
-        this.learningObjectService = learningObjectService;
         this.learningPathNavigationService = learningPathNavigationService;
     }
 
@@ -224,12 +220,12 @@ public class LearningPathResource {
     @EnforceAtLeastStudent
     public ResponseEntity<LearningPathCompetencyGraphDTO> getLearningPathCompetencyGraph(@PathVariable long learningPathId) {
         log.debug("REST request to get competency graph for learning path with id: {}", learningPathId);
-        LearningPath learningPath = learningPathRepositoryService.findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(learningPathId);
+        LearningPath learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
         User user = userRepository.getUser();
 
         checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.of(user));
 
-        return ResponseEntity.ok(learningPathService.generateLearningPathCompetencyGraph(learningPath, user));
+        return ResponseEntity.ok(learningPathService.generateLearningPathCompetencyGraph(learningPath.getCourse().getId(), learningPath.getUser().getId()));
     }
 
     /**
@@ -357,9 +353,9 @@ public class LearningPathResource {
 
         checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.empty());
 
-        // update progress and construct DTOs
+        var progressById = competencyProgressService.updateProgressForLearningPath(learningPath.getCompetencies(), learningPath.getUser());
         final var progressDTOs = learningPath.getCompetencies().stream().map(competency -> {
-            var progress = competencyProgressService.updateCompetencyProgress(competency.getId(), learningPath.getUser());
+            var progress = progressById.get(competency.getId());
             return new CompetencyProgressForLearningPathDTO(competency.getId(), competency.getMasteryThreshold(), progress.getProgress(), progress.getConfidence());
         }).collect(Collectors.toSet());
         return ResponseEntity.ok(progressDTOs);
@@ -405,10 +401,7 @@ public class LearningPathResource {
             throw new BadRequestAlertException("The competency is not part of the learning path", "learningPath", "competencyNotInLearningPath");
         }
 
-        List<LearningPathNavigationObjectDTO> learningObjects = learningPathRecommendationService.getOrderOfLearningObjectsForCompetency(competencyId, user).stream()
-                .map(learningObject -> LearningPathNavigationObjectDTO.of(learningObject, false, learningObjectService.isCompletedByUser(learningObject, user), competencyId))
-                .toList();
-        return ResponseEntity.ok(learningObjects);
+        return ResponseEntity.ok(learningPathRecommendationService.getOrderOfLearningObjectsForCompetency(competencyId, user));
     }
 
     /**

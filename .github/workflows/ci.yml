@@ -362,7 +362,7 @@ jobs:
               - 'deployment/docker/test-server-*'
               - 'deployment/docker/prepare-test-server-agent.sh'
               - 'deployment/docker/artemis/config/**'
-              - 'deployment/docker/{artemis,nginx,mysql,postgres,redis,broker,exam-pdf,docker-compose,artemis-prod-mysql,artemis-prod-postgres}.yml'
+              - 'deployment/docker/{artemis,nginx,mysql,postgres,redis,broker,exam-pdf,math-renderer,docker-compose,artemis-prod-mysql,artemis-prod-postgres}.yml'
               - 'deployment/docker/compose-stacks.test.mjs'
               - '.github/python-dependencies/**'
               - '.env'

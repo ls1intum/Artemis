@@ -1,194 +1,234 @@
 ---
 id: database
-title: Database
+title: Database and Persistence
 sidebar_label: Database
-last_reviewed: 2026-12-21
+toc_max_heading_level: 2
+last_reviewed: 2026-12-24
 ---
 
-import Callout from "../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
+Start with one row. Find what owns it, how the server reads it and what should happen when the owner is deleted.
+Check the entity, repository and Liquibase changelog together. A Java annotation alone cannot change an installed database.
 
-<Callout variant={CalloutVariant.info}>
-  <strong>Important:</strong> For REST API design and Data Transfer Objects (DTOs), see the <a href="/developer/guidelines/rest-api">REST API Guidelines</a>. Entities must never be used directly in REST API request or response bodies.
-</Callout>
+| Task | Start here |
+|---|---|
+| Add an entity | [Ownership](#relationships) and [cascades](#cascade-types) |
+| Save or remove a child | [Write paths](#saving-and-deleting-entities-with-cascade-and-orphanremoval) and [ordering](#choosing-collection-types) |
+| Load settings | [Configuration rows](#read-a-configuration-through-its-own-repository) |
+| Change a query | [Fetching](#dynamic-fetching), [paging](#in-memory-paging) and [portability](#queries-that-behave-differently-on-mysql-and-postgresql) |
+| Migrate data | [Liquibase](#structural-migration-with-liquibase) or [Java](#data-migration-with-java) |
+| Review a change | [Checks](#best-practices) and [approval](#approval-process) |
 
-<Callout variant={CalloutVariant.warning}>
-  Hibernate second-level cache (<code>@Cache</code>) is disabled cluster-wide in Artemis. Do not add <code>@Cache</code> annotations on entities or associations — an ArchUnit rule fails the build if you do. See <a href="/developer/guidelines/caching">Caching Guidelines</a> for the rationale and the canonical Spring <code>@Cacheable</code> eviction pattern.
-</Callout>
+## Decide who owns a row {/* #relationships */}
 
-## Structural Migration with Liquibase
+Consider feedback on a result. Each `Feedback` belongs to one `Result`. Deleting the result should remove its
+feedback. The assessor is a reference to a user who can assess many results. Deleting the result must leave
+that user intact.
 
-To prevent accidental irreversible database modifications, we use [Liquibase](https://docs.liquibase.com/home.html) to prepare changes when developing that can be confirmed in the review process.
+To trace this example, run the following from the repository root. Read both sides of the relationship and find
+the changesets for the foreign key and its `NOT NULL` constraint.
 
-### Gradle Commands
-
-We offer two Gradle commands with Liquibase:
-
-- `liquibaseClearChecksums`: Use this whenever Liquibase detects inconsistencies between the database changelog and the XML changelog
-- `liquibaseDiffChangeLog`: Generates a new changelog from the current database state. The command appears to not work for all operating systems, and you might have to add a changelog manually.
-
-### Liquibase Changelog
-
-The changelog manifest lies in `src/main/resources/config/liquibase/master.xml`, which imports all single changelog files. To create a new change, you have to do the following:
-
-1. Get the current time in the format `YYYYMMDDHHmmss`.
-2. Create a new file in `/changelog` named `<formatted-time>_changelog.xml` and include this file at the bottom of the `master.xml` as every other file.
-3. Add your changelog in your newly created file. Take other changes and the Liquibase documentation as inspiration.
-
-#### MySQL and PostgreSQL Compatibility
-
-We support both PostgreSQL and MySQL databases. MySQL support is deprecated and removed in Artemis 11 (see [Planned removals in Artemis 11](/about/roadmap#planned-removals-in-artemis-11)); until then, new changes must still work on both. In case you introduce database changes, carefully check the results of the continuous integration tests run against the different databases to make sure the migration works on both of them.
-
-<Callout variant={CalloutVariant.warning}>
-  Especially for manually written SQL statements (<code>&lt;sql&gt;…&lt;/sql&gt;</code> blocks in the changelog) you have to make sure they are compatible with both database types.
-</Callout>
-
-Only in special cases where you cannot avoid different SQL statements depending on the database type, you can use preconditions as part of your changeset to apply it only to one database type.
-
-<Callout variant={CalloutVariant.info}>
-  Only use those preconditions in exceptional cases where it definitely cannot be avoided. They increase the risk of migrations that are inconsistent between the two different database types.
-</Callout>
-
-```xml title="Pattern for database changes with preconditions depending on the database type"
-<databaseChangelog>
-    <!-- … -->
-
-    <changeSet id="00000000000000m" author="you">
-        <!-- Only runs for MySQL -->
-        <preConditions onFail="CONTINUE">
-            <dbms type="mysql"/>
-        </preConditions>
-
-        <!-- your <sql> and other Liquibase changes here -->
-    </changeSet>
-
-    <changeSet id="00000000000000p" author="you">
-        <!-- Only runs for PostgreSQL -->
-        <preConditions onFail="CONTINUE">
-            <dbms type="postgresql"/>
-        </preConditions>
-
-        <!-- your <sql> and other Liquibase changes here -->
-    </changeSet>
-
-    <!-- … -->
-</databaseChangelog>
+```bash
+rg -n 'result_id|@Parent|addFeedback\(|mappedBy = "result"|hashCode\(' \
+  src/main/java/de/tum/cit/aet/artemis/assessment/domain/{Feedback,Result}.java
+rg -n -C 2 'result_id|03-feedback-names-its-result' -g '20260918135254_changelog.xml' \
+  src/main/resources/config/liquibase
 ```
 
-#### DATETIME Data Type
+The first feedback changeset removes unreachable rows and sets `ON DELETE CASCADE`. The next one uses
+`onFail="CONTINUE"`, so remaining nulls would defer the constraint. If new code depends on a constraint,
+[halt the upgrade](#development-best-practices) when the check fails.
 
-The recommended default data type for storing values that involve date and time, such as creation dates and timestamps, is `datetime(3)`. Liquibase will translate this to `datetime(3)` for MySQL and `timestamp(3)` for PostgreSQL. This choice ensures consistent support for milliseconds across both MySQL and PostgreSQL databases.
+Before adding an entity, check the [ownership inventory](/developer/guidelines/entity-ownership#ownership-by-module).
+Declare the parent with `@Parent` or explain an independent root with `@AggregateRoot`. For alternative parents,
+use a named database check constraint and reference it with `@Parent(enforcedBy = "…")` on the relevant fields.
+See [how to declare ownership](/developer/guidelines/entity-ownership#saying-it-in-the-code).
 
-### Development Best Practices
+### Many children belong to one parent {/* #manytoone */}
 
-- All executed entries are saved in the table `databasechangelog`. If you delete something, it gets executed again.
-- Test your changes locally first, and only commit changes you are confident that work.
-- Before deploying any database changes to a test server, ask for official permission from the project lead. If the changes don't get approved, manual rollbacks can be necessary, which are avoidable.
-- Make sure to add your name to the `changeSet` in your file as well as your formatted time as the `id`. Refer to other changes for further help.
+`Feedback.result` owns the foreign key. A required parent needs a non-nullable column in the mapping and in
+the migrated schema. An optional reference such as `Result.assessor` has a different lifetime.
 
-## Data Migration with Java
+```java
+@ManyToOne(optional = false)
+@JoinColumn(name = "result_id", nullable = false)
+@JsonIgnoreProperties("feedbacks")
+@Parent
+private Result result;
+```
 
-<Callout variant={CalloutVariant.warning}>
-  This type of migration should only be used if the logic cannot be implemented in SQL as part of a Liquibase changelog. Java migrations are <strong>significantly slower</strong> since they need to load and convert data from the DBMS into Java objects, apply the changes, and then write the new data back to the database.
-</Callout>
+### One parent has many children {/* #onetomany */}
 
-### Java Migration Changelog
+`Result.feedbacks` names the Java field that owns the relationship in `mappedBy`. The parent can cascade
+operations to the children even though the foreign key is on the other side.
 
-The changelog can be found in `src/main/java/de/tum/cit/aet/artemis/core/config/migration/MigrationRegistry.java`. To create a new change, follow these steps:
+```java
+@OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
+@JsonIgnoreProperties(value = "result", allowSetters = true)
+private Set<Feedback> feedbacks = new HashSet<>();
+```
 
-1. Get the current time in the format `YYYYMMDD_HHmmss`.
-2. Create a new file in `/entries` named `MigrationEntry<formatted-time>.java` containing a class extending `MigrationEntry`.
-3. Implement the required methods in your class and follow the JavaDoc.
-4. Add the class to the `migrationEntryMap` attribute in the `MigrationRegistry.java` together with the next Integer key inside the constructor.
+Keep the safeguards against cycles on bidirectional associations. Use [DTOs](/developer/guidelines/rest-api#data-transfer-objects-dtos)
+for REST inputs and outputs. A serialization annotation does not control which rows Hibernate fetches.
 
-### Development Best Practices for Java Migrations
+### One dependent row per parent {/* #onetoone */}
 
-- All executed entries are saved in the table `migration_changelog`. If you delete entries, they get executed again.
-- Test your changes locally first, and only commit changes you are confident that work.
-- Before deploying any database changes to a test server, ask for official permission from the project lead. If the changes don't get approved, manual rollbacks can be necessary, which are avoidable.
-- If queries fail due to the authorization object being null, call `SecurityUtils.setAuthorizationObject()` beforehand to set a dummy object.
+Put a unique foreign key on the dependent row. A required key prevents a configuration from outliving its
+owner. Uniqueness limits it to one row per owner. The application still has to [create that row](#permanent-configuration-rows).
+Declare `fetch = FetchType.LAZY` explicitly.
 
-## General Guidelines
+### Shared entities {/* #manytomany */}
 
-### Weekly Database Meeting
+Use a join table when both entities exist independently. `StudentExam.exercises` stores each student's
+selection and order in `student_exam_exercise`. Removing a link must leave the shared exercise available
+to other students. Give a link with its own lifecycle an entity of its own.
 
-We hold a weekly, in-person, cross-functional meeting involving database, infrastructure, and operations teams. Attendance is required whenever changes to the database, configurations, or related operations are proposed.
-Please prepare for the meeting and enter your PR and a short description of the changes in the [meeting agenda](https://outline.aet.cit.tum.de/doc/meetings-stDhTnsRvf).
+## Choose a cascade {/* #cascade-types */}
 
-### Approval Process
+A JPA cascade propagates an operation from an entity to its associations. The database enforces its foreign
+key when a row is deleted, including by SQL. Review both. A required parent key should either cascade the
+delete in the database or restrict it until the application removes the children. `SET NULL` would orphan them.
 
-- **Mandatory Review:** Every change affecting the database or configuration must be explicitly discussed and approved during the weekly meeting. Final approval is granted by [Stephan Krusche](https://github.com/krusche) or [Patrick Bassner](https://github.com/bassner).
-- **Deployment Restrictions:** Database-affecting deployments cannot proceed without prior approval from designated reviewers to ensure accountability and prevent unauthorized changes. For test server deployments, approval is required from [Benjamin Schmitz](https://github.com/bensofficial).
+### CascadeType.ALL
 
-### Values That Reference a Stored File
+Use it when the child shares the parent's lifecycle, as feedback does with a result. It includes all
+[Jakarta Persistence cascade operations](https://jakarta.ee/specifications/persistence/3.2/apidocs/jakarta.persistence/jakarta/persistence/CascadeType.html),
+including `DETACH`. Avoid it on references to shared users, courses or exercises.
 
-A column that points at an uploaded file stores **the filename only**, never a path fragment and never a REST path. The request path and the location on disk are both derived from the owning entity instead, so that renaming an endpoint never becomes a schema change and the storage layer never parses a URL. See [File Storage, Stored Values and REST Paths Are Independent](rest-api.mdx#file-storage-stored-values-and-rest-paths-are-independent).
+### CascadeType.PERSIST
 
-A migration written in order to rename a REST path is a sign that this rule has been broken somewhere; fix the coupling rather than migrating the data.
+Persisting the parent also persists new children. Set the owning field first so the insert carries the foreign key.
 
-### Database Review Guidelines
+### CascadeType.MERGE
 
-- **Third Normal Form (3NF):** Database schema changes should adhere strictly to the third normal form to avoid redundancy and ensure data integrity.
-- **Cross-Compatibility:** Ensure compatibility with both MySQL and PostgreSQL databases.
-- **Foreign Keys:** Deletions involving foreign keys must be verified thoroughly to maintain referential integrity.
-- **Advisor/Maintainer Approval:** The database schema must always be reviewed and approved by an advisor or maintainer prior to implementation.
-- **Joins Limitation:** Limit the number of `LEFT JOIN` operations to a maximum of 5, unless proven that the resulting dataset remains small and performant.
-- **Indexed Columns:** `WHERE` clauses must leverage appropriate indices to optimize query performance.
-- **Nullable Fields:** Use nullable fields sparingly and only when explicitly necessary.
-- **Optimized Data Types:** Minimize the size of `VARCHAR` and `DATETIME` fields (e.g., `DATETIME(3)` precision). For enumeration fields, use actual ENUM types in MySQL and `TEXT` types in PostgreSQL.
-- **Atomic Changesets:** Implement small, atomic database changesets that are easy to roll back in case of issues.
-- **Redundancy and Cleanup:** Identify and avoid unnecessary redundancy; implement periodic cleanup services to manage and remove obsolete data.
-- **Rollback Procedures:** Ensure robust and sensible rollback procedures are always available and tested. Rollbacks can be performed and tested using the corresponding rollback Gradle tasks provided by Liquibase. Information about this can be found in the [Liquibase documentation](https://docs.liquibase.com/workflows/liquibase-community/automatic-custom-rollbacks.html).
-- **Delete Policy:** Adopt a rename-first approach before deleting database objects, enabling safer rollback.
-- **Major Migrations:** Major database migrations should only occur during `X.X.0` releases.
-- **Hibernate Fetching Strategies:** Carefully handle Hibernate fetching strategies (`ManyToOne`, `OneToMany`, etc.), always preferring lazy loading over eager loading.
-- **Use of DTOs:** Prefer the use of Data Transfer Objects (DTOs) in queries to manage database fetch size and improve performance.
+Merging the parent also copies the child's state into a managed instance. Use the instance returned by the
+save. A detached object can carry stale fields, so prefer a [modifying query](/developer/guidelines/performance#prefer-a-modifying-query-to-saving-a-detached-entity)
+for a targeted update.
 
-## Retrieving and Building Objects
+### CascadeType.REMOVE
 
-The cost of retrieving and building an object's relationships far exceeds the cost of selecting the object. This is especially true for relationships where it would trigger the loading of every child through the relationship hierarchy. The solution to this issue is **lazy fetching** (lazy loading). Lazy fetching allows the fetching of a relationship to be deferred until it is accessed. This is important not only to avoid the database access, but also to avoid the cost of building the objects if they are not needed.
+Removing the parent also removes the associated children. `orphanRemoval = true` additionally covers removing
+an owned child from the managed association while keeping the parent.
 
-In JPA lazy fetching can be set on any relationship using the fetch attribute. The fetch can be set to either `LAZY` or `EAGER` as defined in the `FetchType` enum. The default fetch type is `LAZY` for all relationships except for **OneToOne** and **ManyToOne**, but in general it is a good idea to make every relationship `LAZY`. The `EAGER` default for **OneToOne** and **ManyToOne** is for implementation reasons (more easier to implement), not because it is a good idea.
+### CascadeType.REFRESH
 
-### Eager fetching is not allowed
+Refreshing the parent also reloads the child from the database. Unsaved changes to that child can be lost.
 
-No `@OneToOne`, `@OneToMany` or `@ManyToMany` may fetch eagerly. The ArchUnit rule `ArchitectureTest.testNoEagerFetching` fails the build for any that does; the associations that are still eager are listed in `FIELDS_ALLOWED_TO_FETCH_EAGERLY`, which may only shrink.
+## Save and delete children {/* #saving-and-deleting-entities-with-cascade-and-orphanremoval */}
 
-The rule judges the fetch type that actually applies, not what is written down. `@OneToOne` defaults to `EAGER`, so it has to spell out `fetch = FetchType.LAZY`; `@OneToMany` and `@ManyToMany` are lazy already and need not repeat it, though writing it out does no harm.
+### Save a new child {/* #saving-new-child-entities */}
 
-`@ManyToOne` is out of scope. Hibernate cannot make a to-one association lazy without bytecode enhancement or a proxy, and a proxied `@ManyToOne` does not work with entity hierarchies - which most of ours are. Its eager default is a fact to design around, not something to declare.
+Use the parent's helper. `Result.addFeedback` sets the owning side before inserting into the set.
+Adding only to the collection can leave `feedback.result_id` null at flush time.
 
-<Callout variant={CalloutVariant.info}>
-  Additional effort to use <code>FetchType.LAZY</code> does not count as a strong argument.
-</Callout>
+```java
+public Result addFeedback(Feedback feedback) {
+    if (feedback == null) {
+        return this;
+    }
+    feedback.setResult(this);
+    this.feedbacks.add(feedback);
+    return this;
+}
+```
 
-An eager association is loaded for every caller, including the overwhelming majority that never read it, and the cost never appears where it was written. `Course.athenaConfig` was two booleans behind an eager one-to-one: the server issued **155,848** queries for it during a single 2000-student exam, and an exam does not care whether Athena is switched on.
+If the association only cascades `REMOVE`, set the parent on the child and save the child through its repository.
+Keep any loaded parent collection consistent with the saved child. Test creation, import and copying because
+each path must supply the parent before the first insert.
+
+### Delete children that need separate cleanup {/* #deleting-parent-entities-after-explicit-child-deletion */}
+
+Some children have files, build logs or scores that a foreign key cannot clean up. Follow the deletion service
+for the module. For example, `ParticipationDeletionService.deleteResultsAndSubmissionsOfParticipation`
+removes results and build logs before deleting submissions.
+
+After explicit deletion, avoid cascading over a collection that still contains the deleted rows.
+`ExerciseDeletionService` reloads the exercise with `findByIdWithStudentParticipationsElseThrow` before
+deleting it. Verify the children are gone and shared references survive.
+
+## Choose a collection {/* #choosing-collection-types */}
+
+### Unordered children {/* #unordered-collection-set */}
+
+Use a `Set` backed by a `HashSet` when position has no meaning. It removes duplicates according to equality.
+It can still contain `null`. A set can deduplicate joined rows in memory, but it does not reduce the number
+of rows the database sends.
+
+### Sorted values {/* #ordered-collection-without-duplicates-treeset */}
+
+Use `TreeSet` for distinct values sorted by their natural order or a comparator. Values that compare as equal
+occupy one slot. Use a stored position when the author chooses the order.
+
+### Ordered associations
+
+For an ordered one-to-many relationship, keep the foreign key on the child and use `@OrderBy` with a
+`LinkedHashSet`. For a history, use a timestamp with a unique tie-breaker, as in `IrisSession.messages`
+(`sentAt ASC, id ASC`). For author-defined order, store the position on the child, as in `Exam.exerciseGroups`.
+
+```java
+@OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true,
+        fetch = FetchType.LAZY)
+@OrderBy("sortOrder ASC, id ASC")
+@JsonIgnoreProperties(value = "exam", allowSetters = true)
+private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
+```
+
+Expose a read-only list and maintain the parent reference and positions in add, remove and reorder methods.
+A reorder alone may never trigger `@PreUpdate` on the parent. Load the complete collection before renumbering.
+Use the same order in standalone queries.
+
+`ArchitectureTest.testOrderColumnUsage` rejects `@OrderColumn` on `@OneToMany` or alongside `@JoinColumn`.
+An owning many-to-many list can store its position in the join table. Name that column explicitly,
+as in `@OrderColumn(name = "exercise_order")` on `StudentExam.exercises`.
+
+### Keep set membership stable after saving {/* #unordered-child-collection-set--constant-hashcode */}
+
+`DomainObject.hashCode()` uses the database ID. If an importer adds an unsaved child to a `HashSet`,
+assigning its ID can change the hash. Then `contains` and `remove` may fail for an object still in the set.
+
+For a small child collection that accepts unsaved entities, follow `Feedback`. Keep ID-based equality and
+return a constant hash for that class. Test membership before and after the save. All instances share one
+bucket, so keep the ID-based default for large maps and caches.
+
+```java
+@Override
+public int hashCode() {
+    return Feedback.class.hashCode();
+}
+```
+
+## Load entities and settings {/* #retrieving-and-building-objects */}
+
+### Keep associations lazy {/* #eager-fetching-is-not-allowed */}
+
+Choose the data each use case needs at the repository method. `ArchitectureTest.testNoEagerFetching`
+checks the effective fetch mode. The exception set `FIELDS_ALLOWED_TO_FETCH_EAGERLY` may only shrink.
+
+* `@OneToOne` defaults to eager, so always specify `fetch = FetchType.LAZY`.
+* `@OneToMany` and `@ManyToMany` are lazy by default. Keep them lazy.
+* `@ManyToOne` is outside this rule. Its eager default can cause secondary queries. Check the actual SQL,
+  especially for associations to an inheritance hierarchy where a proxy may behave differently.
+
+Hibernate second-level caching is disabled. Never add `@Cache` to an entity or association.
+See [caching](/developer/guidelines/caching) for Spring caching and explicit eviction.
+
+### Lazy relationships
+
+Artemis disables `open-in-view`. By the time the controller serializes a response, a lazy association may
+have no open session to load it. Decide which associations to fetch before leaving the repository.
+A projection can return exactly the fields required for a list or a permission check.
 
 ### Read a configuration through its own repository
 
-Do not add a lazy association to an `@EntityGraph` or a `JOIN FETCH` just so that some code further down can read it off the entity. That couples every query that happens to be on the path to a decision made somewhere else, and it does not even work reliably: where the owning entity is reached through an eager `@ManyToOne` chain - `Exercise` to `ExerciseGroup` to `Exam` to `Course`, for instance - Hibernate resolves that chain by secondary select and the fetch plan no longer applies, so the association stays uninitialized however you spell the query.
-
-Give the configuration its own repository and read it where the decision is made. `CourseConfigurationRepository` and `CourseAthenaConfigRepository` are the pattern: a `findByCourseId`, plus a projection of the fields a hot path actually reads.
+Read settings where the decision is made. Do not fetch a configuration through its parent, even with
+`@EntityGraph` or `JOIN FETCH`. An exercise reached through an exam can load its course in a separate
+statement that never sees the original fetch plan.
 
 #### Which side holds the key
 
-A configuration that must not outlive what it configures holds the **parent's** key, not the other way round. A foreign
-key constrains the row that holds it: with the key on the parent, the database can require that parent's configuration
-to exist, but nothing can require the configuration's parent to exist. Deleting the parent by any route other than the
-application's own cascade then leaves the configuration behind, and the schema has no way to refuse it.
-
-Moving the key has a consequence that decides how the parent maps it. JPA makes whichever side holds the column the
-owner, so the parent becomes the inverse side of the `@OneToOne` - and **an inverse one-to-one cannot be proxied**:
-Hibernate issues a select on every parent read to find out whether the row exists, whether or not the caller looks at
-it. `optional = false` does not change this, and no fetch removes it from a query that reaches the parent
-polymorphically, because the subclass attribute is not on the polymorphic type. Mapping `ProgrammingExercise.buildConfig`
-that way cost one select per exercise on the course dashboard and on git authorization, neither of which reads it.
-
-So the parent does not carry the configuration at all - there is no field, mapped or otherwise. Only the configuration
-knows the relation:
+`ProgrammingExerciseBuildConfig` holds the exercise ID. `ProgrammingExercise` has no inverse one-to-one
+field. Such a field can cost a query per exercise just to determine whether the settings exist.
 
 ```java
-// ProgrammingExerciseBuildConfig - owns the key, so a deleted exercise takes it along
 @OneToOne(fetch = FetchType.LAZY, optional = false)
 @JoinColumn(name = "exercise_id", nullable = false, unique = true)
 @JsonIgnore
@@ -196,695 +236,388 @@ knows the relation:
 private ProgrammingExercise programmingExercise;
 ```
 
-The database refuses a configuration that belongs to no exercise, and a read that does not want the configuration does
-not pay for it. Everything that needs it reads it at that point -
-`ProgrammingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId)` - or takes it as a
-parameter next to the exercise. A shared primary key (`@MapsId`) would keep the association mapped without the select,
-but it cannot be combined with the generated id that `DomainObject` provides.
+Read the settings with `ProgrammingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow`.
+Pass them to the DTO mapper only for responses that need them. When querying from a configuration back
+to its owner, fetch the owner in that query if the caller needs it. For example, tutorial group and online
+course settings are read through their repositories via `TutorialGroupApi` and `LtiApi`.
 
-The API is unaffected, because responses and request bodies are records rather than entities: the configuration is a
-component of `CreateProgrammingExerciseDTO`, `UpdateProgrammingExerciseDTO`, `ImportProgrammingExerciseRequestDTO` and
-`ProgrammingExerciseResponseDTO`, and the endpoints that carry it pass it to the mapper explicitly. An endpoint whose
-client does not read the configuration leaves it out instead of spending a query on it.
-
-Writing follows the key as well: the parent is saved first, then the configuration that names it.
-
-`TutorialGroupsConfiguration` and `OnlineCourseConfiguration` follow the same shape: they hold the course's key, `Course`
-carries no association to either, and the course management endpoints read them through
-`TutorialGroupsConfigurationRepository.findByCourseId` and `OnlineCourseConfigurationRepository.findByCourseId`, reached
-from the course module through `TutorialGroupApi` and `LtiApi`. Because the configuration's `course` is lazy, a query that
-returns a configuration whose course the caller reads has to fetch it (`JOIN FETCH t.course`); with open-in-view disabled,
-an unfetched proxy fails with a `LazyInitializationException` rather than loading quietly.
-
-`TeamAssignmentConfig` has the same shape for `Exercise`: `Exercise` keeps a `@Transient` slot, nothing fills it by itself, and a flow that needs it reads it through `TeamAssignmentConfigRepository`, attaching a single exercise with `attachTo(Exercise)` or a list of them in one query with `attachTo(Collection)`. `ExerciseConfigurationLoadProfileTest` pins that reading an exercise never reads the table.
-
-`PlagiarismDetectionConfig` follows the same shape, through `PlagiarismDetectionConfigRepository`, and `ExercisePlagiarismDetectionConfigLoadProfileTest` pins it. Because the configuration is not part of the exercise, saving an exercise never stores it and a copy returned by a second save does not carry it: a flow that only reports the configuration attaches it first. The scheduled continuous plagiarism control filters on the configuration with a join from the configuration's side and attaches the configurations of all the exercises it found in one query.
-
-`CourseConfiguration` and `CourseAthenaConfig` have the same shape. `Course` keeps a `@Transient` slot for each so that code which already asks the course keeps working, but nothing ever fills the slot: a flow reads the configuration through `CourseConfigurationRepository` or `CourseAthenaConfigRepository` and attaches it with `attachTo`, and a flow that looks at many courses attaches them in one query with `CourseConfigurationRepository.attachTo(Collection)`. An empty slot reads as the defaults, so a flow that forgets to attach reports a course as grade-relevant with Athena switched off rather than failing; `CourseConfigurationLoadProfileTest` pins which statements a course read may and may not contain.
+Some existing parents have `@Transient` fields for callers that expect attached settings. Hibernate leaves
+them empty. Use `attachTo` on the relevant repository and prefer the collection overload for a list,
+as in `CourseConfigurationRepository.attachTo(Collection)` and `TeamAssignmentConfigRepository.attachTo(Collection)`.
+A second save can return a merged instance without those fields. Reattach the settings or use
+`ExerciseConfigurationService.carryOver` when passing them to that instance.
 
 #### Permanent configuration rows
 
-Course and exercise settings belong to the lifetime of their owner. Create default rows when the owner is created,
-including settings for optional modules that are disabled on that server. Backfill missing rows for existing owners in
-a migration, preserving their existing settings. Do not insert or delete configurations when enabling or disabling a
-feature: update its flag and keep its settings for the next time it is enabled.
+Create defaults with the owner, even for disabled optional modules. Backfill missing rows for existing owners
+without overwriting their settings. A feature switch updates a flag and keeps the row and its ID.
 
-Create courses through `CourseRepository.saveWithDefaultConfigurations`. It stores the course and then inserts the
-default settings with plain statements, without a transaction around them, so no lock is held across the statements. A
-failure between two of them leaves the course without the settings not yet inserted, and the caller sees the exception.
-Every later save through `saveWithDefaultConfigurations` and every course update adds the missing rows
-(`CourseRepository.ensureDefaultConfigurations`), so the course repairs itself without being deleted. A row that
-already exists is never replaced, and a concurrent save that inserts the same row first is tolerated. Course edits and
-feature toggles do not use a course-row lock or a transaction spanning multiple settings operations. Online-course settings are active only while `Course.onlineCourse`
-is true. Tutorial-group settings remain inactive until both tutorial-period dates are configured; configure those defaults
-through the configuration repository's modifying query.
+**Courses.** Use `CourseRepository.saveWithDefaultConfigurations`. It saves the course first and calls
+`ensureDefaultConfigurations`. A later save through this method or a course update fills gaps after a
+partial failure. The default-setting methods tolerate a concurrent insert only if the expected row now exists.
+Online course settings apply while `Course.onlineCourse` is true. Tutorial groups need both period dates.
 
-Every exercise, whatever its type and whether or not it is a team exercise, owns one `TeamAssignmentConfig` and one
-`PlagiarismDetectionConfig` row. Both hold the key to the exercise, so they can only be inserted once the exercise is
-stored: every path that stores a new exercise (creation, every kind of import, copies) calls
-`ExerciseConfigurationService.initialize` right after the first save, which checks for each row with a plain read, inserts
-the missing one with a plain `INSERT ... VALUES` (never an `INSERT ... SELECT ... WHERE NOT EXISTS`, which locks an index
-range on MySQL) through the `insertDefaultsFor` statements of the two repositories, and then applies the settings the request carried with their `applyTo`. No callback
-and no lazy fill creates a row for a new exercise, so a new creation path has to call the service itself. No
-transaction spans these statements, so a failure between them leaves the exercise without the rows not yet inserted;
-the caller sees the exception, and the next save repairs it, because `applyTo` adds a missing default row
-(`ensureExistsFor`, a plain read and a plain insert that tolerates a concurrent insert of the same row) before it updates
-the row in place. Updates only change the stored
-row in place with a modifying query, so its id survives and nothing is inserted or deleted when a setting changes, and
-team settings are exposed only for team-mode exercises (`Exercise.getTeamAssignmentConfig`). Programming creation and
-import persist the build settings after the exercise exists through
-`ProgrammingExerciseBuildConfigRepository.saveForExercise`.
+**Exercises.** After the first save, call `ExerciseConfigurationService.initialize` on creation, copy and import.
+Every exercise owns team and plagiarism settings. The repositories insert missing defaults and apply the requested
+values in place. `getTeamAssignmentConfig` exposes team settings only in team mode. When an update applies
+settings, `ensureExistsFor` repairs a missing row. Saving the exercise alone does not save those settings.
 
-A programming exercise also owns one `MetisExerciseConfig` row, the settings of the Metis comprehension check, whether or
-not the Metis module is enabled on the server. The module's repositories only exist while it is enabled, so the exercise
-module writes the row itself, the way `CourseDefaultConfigurationsRepository` writes the Iris and tutorial-group rows of a
-course: `ExerciseConfigurationService.initialize` calls `ExerciseDefaultConfigurationsRepository.ensureDefaultConfigurations`,
-which decides from the exercise type, checks for the row with a plain read and inserts it with a plain `INSERT ... VALUES`
-that names only the exercise, so every setting comes from the column defaults and Metis starts switched off. Both
-statements are JPQL that names the entity only by its name, which keeps the exercise module free of any Metis class. A
-concurrent insert of the same row is tolerated, and a call that finds the row changes nothing, so the call stays idempotent
-like the rest of `initialize`. The programming import, which goes to the repositories directly, makes the same call.
-Unlike the team and plagiarism rows, which the exercise module reads and so repairs on every update, the exercise module
-never touches the Metis row again: a server that does not use Metis pays a read and an insert per new programming exercise
-and nothing on an update. The migration that created the table gave every existing programming exercise its row. Two kinds
-of programming exercise have none: one whose creation failed between storing it and inserting the row, and one that a node
-still running the previous version stored during a rolling deployment, after another node had run the migration. Both are
-left to the Metis module, which reads a missing row as the defaults; a request that saves the exercise's Metis settings, or
-at least one tutorial-group window, inserts it first, through `MetisExerciseConfigRepository.ensureExistsFor` and the
-module's own JPQL insert. Switching Metis on or off later only changes the row's `enabled` flag.
+**Programming exercises.** Save build settings with `ProgrammingExerciseBuildConfigRepository.saveForExercise`.
+`ExerciseDefaultConfigurationsRepository.ensureDefaultConfigurations` creates the Metis row even when the
+module is disabled. `ProgrammingExerciseImportBasicService` calls the repositories directly. Verify both
+creation paths. If setup was interrupted, Metis reads missing settings as defaults and
+`MetisExerciseConfigRepository.ensureExistsFor` restores the row when saving settings or tutorial group windows.
+
+These writes can commit separately. Avoid a transaction spanning the entire setup. Follow the existing
+read and plain `INSERT … VALUES` pattern for defaults. A conditional `INSERT … SELECT … WHERE NOT EXISTS`
+can lock an index range on MySQL.
 
 #### Turning an existing association lazy
 
-`open-in-view` is disabled, so the persistence context is already closed when a response is serialized. An association the query did not fetch reads as **absent** - which surfaces either as a `LazyInitializationException` or, where the getter guards with `Hibernate.isInitialized`, as a silently wrong value.
+Find every reader, including imports, scheduled tasks and response mappers. Add explicit reads where needed.
+Check both the SQL and the returned values. A missing Athena configuration can look like a disabled feature
+without throwing an exception. `CourseConfigurationLoadProfileTest` checks which statements run and
+`AthenaConfigWireContractTest` checks what reaches the client.
 
-Making `Course.athenaConfig` lazy was the second kind: its getters answer `false` when it was not loaded, so every response whose query did not resolve it would have reported Athena as switched off and quietly removed the feature from the client. Find every place that reads it, give each an explicit read, and pin the result - `AthenaConfigWireContractTest` does that for the endpoints the webapp reads those two flags from.
+### Map long text without a LOB {/* #a-long-text-column-is-text-not-a-lob */}
 
-### A long text column is text, not a LOB
+Prefer a bounded column and validate the limit on input. For an existing text column use a plain `String`
+or an attribute converter, as in `Exercise.problemStatement` or `IrisMessage.toolActivity`. Never add `@Lob`.
+On PostgreSQL that mapping can treat a text value as a large object ID and fail with `Bad value for type long`.
+`ArchitectureTest.testNoLobAnnotation` enforces this rule.
 
-Never annotate a field `@Lob`. `ArchitectureTest.testNoLobAnnotation` fails the build for any that is.
+For structured values, consider `@JdbcTypeCode(SqlTypes.JSON)` on a JSON column. PostgreSQL's `json` type
+has no equality operator for `DISTINCT`. Select distinct IDs first or deduplicate the result in Java.
+Check any [new text column](#mysql-and-postgresql-compatibility) against the schema verifier.
 
-A CLOB on PostgreSQL is a **large object**: Hibernate writes the value into `pg_largeobject` and stores the object's id in the column, then reads the column back as that id. The long text columns in Artemis are declared `longtext` in Liquibase, and `tool_activity` is declared `clob`; both become `text` on PostgreSQL, so the column holds text and the mapping expects an object id. The two agree only as long as the same mapping wrote the row: a row holding the text itself - as MySQL writes it, and as every row written before the move to PostgreSQL is stored - fails the read with `Bad value for type long` and takes the whole query with it, not just the one column. On `IrisMessage.toolActivity` that meant one unreadable message made every Iris session load for that user fail.
+### Values that reference a stored file {/* #values-that-reference-a-stored-file */}
 
-The large objects are also never reclaimed. Nothing unlinks them when the message is deleted, so they accumulate outside the table and are invisible to a table-size check.
+Store the filename in a file column. Build the public URL and disk location independently from the owner's
+metadata. A route rename should never require a wider column. See [file storage and legacy references](/developer/guidelines/rest-api#file-storage-stored-values-and-rest-paths-are-independent).
 
-A `String`, or an attribute converted to one, needs no annotation at all: bound and extracted as text it round-trips on both databases whatever its length, since a length in the mapping only ever shapes generated DDL and Artemis generates none. `Exercise.problemStatement` is the pattern - a plain `@Column` over a `longtext`.
+## Write a repository query {/* #dynamic-fetching */}
 
-```java
-// IrisMessage - a converted list in a clob column, mapped as the text it is
-@Nullable
-@Convert(converter = IrisMessageToolActivityConverter.class)
-@Column(name = "tool_activity")
-private List<PyrisActivityDTO> toolActivity;
-```
+Use Spring Data repositories. Keep `@Transactional` on repository interfaces where needed.
+Do not use programmatic transaction management, keep an `EntityManager` or `EntityManagerFactory` field,
+or access JDBC directly outside `core.config`. For a conditional write, put the condition in the `WHERE`
+clause of a `@Modifying` query and check the row count. See [transaction boundaries](/developer/guidelines/performance#avoid-transactions).
 
-Where the value is structured rather than free text, `@JdbcTypeCode(SqlTypes.JSON)` over a `json` column is the other option. It costs the column its equality operator on PostgreSQL, so a query fetching such an entity cannot use `DISTINCT` and has to deduplicate in Java instead.
-
-## Relationships
-
-A relationship is a reference from one object to another. In a relational database relationships are defined through foreign keys. The source row contains the primary key of the target row to define the relationship (and sometimes the inverse). A query must be performed to read the target objects of the relationship using the foreign key and primary key information. If there is a relationship to a collection of other objects, a `Collection` or `array` type is used to hold the contents of the relationship. In a relational database, collection relations are either defined by the target objects having a foreign key back to the source object's primary key, or by having an intermediate join table to store the relationship (containing both objects' primary keys).
-
-In this section, we depict common entity relationships we use in Artemis and show some code snippets.
-
-Which relationship an entity *belongs to*, and whether the database guarantees it, is recorded per
-entity in [Entity Ownership](/developer/guidelines/entity-ownership). Read it before adding an
-entity: a nullable owning foreign key is how a row ends up unreachable but undeleted, which also
-puts it outside every data privacy cleanup.
-
-### OneToOne
-
-A unique reference from one object to another. It is also inverse of itself. Example: one `Complaint` has a reference to one `Result`.
-
-```java
-// Complaint.java
-@OneToOne
-@JoinColumn(unique = true)
-private Result result;
-```
-
-### OneToMany
-
-A `Collection` or `Map` of objects. It is the inverse of a **ManyToOne** relationship. Example: one `Result` has a set of `Feedback` elements.
-Default to a `Set` unless presentation order is semantically meaningful — see the [ordered collections section](#choosing-collection-types) below for when (and how) to use a `List`.
-
-```java
-// Result.java
-@OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-@JsonIgnoreProperties(value = "result", allowSetters = true)
-private Set<Feedback> feedbacks = new HashSet<>();
-```
-
-### ManyToOne
-
-A reference from one object to another. It is the inverse of an **OneToMany** relationship. Example: one `Feedback` has a reference to one `Result`.
-
-```java
-// Feedback.java
-@ManyToOne
-@JsonIgnoreProperties("feedbacks")
-private Result result;
-```
-
-### ManyToMany
-
-A `Collection` or `Map` of objects. It is the inverse of itself. Example: one `Exercise` has a list of `LearningGoal` elements, one `LearningGoal` has list of `Exercise` elements. In other words: many exercises are connected to many learning goals and vice-versa.
-
-```java
-// Exercise.java
-@ManyToMany(mappedBy = "exercises")
-public Set<LearningGoal> learningGoals = new HashSet<>();
-
-// LearningGoal.java
-@ManyToMany
-@JoinTable(name = "learning_goal_exercise", joinColumns = @JoinColumn(name = "learning_goal_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "exercise_id", referencedColumnName = "id"))
-@JsonIgnoreProperties("learningGoals")
-private Set<Exercise> exercises = new HashSet<>();
-```
-
-<Callout variant={CalloutVariant.danger}>
-  For <strong>OneToMany</strong>, <strong>ManyToOne</strong>, and <strong>ManyToMany</strong> relationships you must not forget to mark the associated elements with <code>@JsonIgnoreProperties()</code>. Without this, the object serialization process will be stuck in an endless loop and throw an error. For more information check out the examples listed above and see: <a href="https://www.concretepage.com/jackson-api/jackson-jsonignore-jsonignoreproperties-and-jsonignoretype">Jackson and JsonIgnoreType</a>.
-</Callout>
-
-### Lazy Relationships
-
-Lazy relationships in Artemis may require some additional special handling to work correctly:
-
-- Lazy **OneToOne** relationships require the additional presence of the `@JoinColumn` annotation and only work in one direction.
-  They can only lazily load the child of the relationship, not the parent. The parent is the entity whose database table owns the foreign key.
-
-  E.g., You can lazily load `ProgrammingExercise::solutionParticipation` but not `SolutionProgrammingExerciseParticipation::programmingExercise`, as the foreign key is part of the `exercise` table.
-
-- Lazy **ManyToOne** relationships require the additional presence of the `@JoinColumn` annotation.
-
-- Lazy **OneToMany** and **ManyToMany** relationships work without further changes.
-
-## Cascade Types
-
-Entity relationships often depend on the existence of another entity — for example, the Result-Feedback relationship. Without the Result, the Feedback entity doesn't have any meaning of its own. When we delete the Result entity, our Feedback entity should also get deleted. For more information see: [jpa cascade types](https://www.baeldung.com/jpa-cascade-types).
-
-### CascadeType.ALL
-
-Propagates all operations mentioned below from the parent object to the child object.
-
-```java
-// Result.java
-@OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-@JsonIgnoreProperties(value = "result", allowSetters = true)
-private Set<Feedback> feedbacks = new HashSet<>();
-```
-
-### CascadeType.PERSIST
-
-When persisting a parent entity, it also persists the child entities held in its fields. This cascade rule is helpful for relationships where the parent acts as a *container* to the child entity. If you do not use this, you have to ensure that you persist the child entity first, otherwise an error will be thrown. Example: The code below propagates the **persist** operation from parent `AnswerCounter` to child `AnswerOption`. When an `AnswerCounter` is persisted, its `AnswerOption` is persisted as well.
-
-```java
-// AnswerCounter.java
-@OneToOne(cascade = { CascadeType.PERSIST })
-@JoinColumn(unique = true)
-private AnswerOption answer;
-```
-
-### CascadeType.MERGE
-
-If you merge the source entity (saved/updated/synchronized) to the database, the merge is cascaded to the target of the association. This rule applies to existing objects only. Use this type to always merge/synchronize the existing data in the table with the data in the object. Example below: whenever we merge a `Result` to the database, i.e. save the changes on the object, the `Assessor` object is also merged/saved.
-
-```java
-// Result.java
-@OneToOne(cascade = CascadeType.MERGE, fetch = FetchType.LAZY)
-@JoinColumn(unique = false)
-private User assessor;
-```
-
-### CascadeType.REMOVE
-
-If the source entity is removed, the target of the association is also removed. Example below: propagates **remove** operation from parent `Submission` to child `Result`. When a `Submission` is deleted, the corresponding `Result` is also deleted.
-
-```java
-// Submission.java
-@OneToOne(mappedBy = "submission", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE)
-@JsonIgnoreProperties({ "submission", "participation" })
-@JoinColumn(unique = true)
-private Result result;
-```
-
-### CascadeType.REFRESH
-
-If the source entity is refreshed, it cascades the refresh to the target of the association. This is used to refresh the data in the object and its associations. This is useful for cases where there is a change which needs to be synchronized FROM the database.
-
-<Callout variant={CalloutVariant.info}>
-  This cascade type is not used in Artemis yet.
-</Callout>
-
-## Saving and Deleting Entities with Cascade and OrphanRemoval
-
-When using `CascadeType.REMOVE` and `orphanRemoval = true` on `@OneToMany` relationships, special care is needed when saving new child entities and when explicitly deleting children before their parent.
-
-### Saving New Child Entities
-
-When adding a new child entity to a parent's collection with `CascadeType.REMOVE` and `orphanRemoval = true`:
-
-1. Set the child's reference to the parent: `child.setParent(parent)`
-2. Save the child entity via its repository: `childRepository.save(child)`
-3. Add to the parent's collection for in-memory consistency: `parent.addChild(child)`
-
-The foreign key is on the child side, so the parent does NOT need to be saved again after adding a child (assuming the parent is managed in the current persistence context; otherwise merge/save it).
-
-```java
-// Example: Adding a submission to a participation
-submission.setParticipation(participation);
-submission = submissionRepository.save(submission);
-participation.addSubmission(submission);  // For in-memory consistency only
-```
-
-### Deleting Parent Entities After Explicit Child Deletion
-
-When you delete child entities explicitly (for example, to run extra cleanup the cascade does not cover) and then delete the parent, reload the parent with its collection before issuing the delete. This guarantees that the cascade processes the post-deletion collection state rather than a stale in-memory or persistence-context view that still references the children you just removed.
-
-```java
-// Example: Deleting a participation with its submissions
-public void delete(long participationId) {
-    // Step 1: Delete children explicitly (for special cleanup like build logs)
-    deleteSubmissionsOfParticipation(participationId);
-
-    // Step 2: Reload parent WITH the collection so cascade sees the post-deletion state
-    // The collection is now empty because the children were deleted in step 1.
-    var participation = participationRepository.findByIdWithSubmissionsElseThrow(participationId);
-
-    // Step 3: Delete the parent — cascade has nothing to do
-    participationRepository.delete(participation);
-}
-```
-
-This pattern is used in several places in Artemis:
-
-* `ParticipationDeletionService.delete()` — reloads participation with submissions
-* `ExampleParticipationService.deleteById()` — reloads example participation with submissions
-* `ExerciseDeletionService` — reloads exercise with participations
-* `ProgrammingExerciseDeletionService` — reloads exercise with participations
-
-<Callout variant={CalloutVariant.info}>
-  Hibernate second-level cache is disabled cluster-wide in Artemis (see <a href="/developer/guidelines/caching">Caching Guidelines</a>), so the historic <code>EntityNotFoundException</code>-during-cascade failure caused by stale L2 collections no longer applies. The explicit-reload pattern remains good practice because it makes the post-deletion collection state explicit at the call site and avoids confusion in the persistence context.
-</Callout>
-
-## Dynamic Fetching
-
-In Artemis, we use dynamic fetching to load the relationships of an entity on demand. As we do not want to load all relationships of an entity every time we fetch it from the database, we use as described above `FetchType.LAZY`.
-In order to load the relationships of an entity on demand, we then use one of 4 methods:
+Use named parameters such as `:exerciseId` with matching Java parameter names. If names differ or a parameter
+expression requires `@Param`, annotate all bindable parameters on that method consistently.
 
 ### EntityGraph
 
-The `@EntityGraph` annotation is the simplest way to specify a graph of relationships to fetch. It should be used when a query is auto-constructed by Spring Data JPA and does not have a custom `@Query` annotation. Example:
+Use `@EntityGraph` for a derived query when the caller really needs the related entities.
+This method in `ResultRepository` fetches feedback for several results at once.
 
 ```java
-// CourseRepository.java
-@EntityGraph(type = LOAD, attributePaths = { "exercises", "exercises.categories", "exercises.teamAssignmentConfig" })
-Course findWithEagerExercisesById(long courseId);
+@EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
+List<Result> findResultsWithFeedbacksByIdIn(List<Long> ids);
 ```
-
-### Reading an exercise reads its course
-
-`Exercise.course` is an eager `@ManyToOne`, so every query that returns an exercise brings its course along, and when the course is not part of the statement, Hibernate reads it with a second one. Every wide load of an exercise therefore costs two statements unless the course is named in the graph:
-
-```java
-@EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation" })
-Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationById(long exerciseId);
-```
-
-The same holds for a `JOIN FETCH` query: add `LEFT JOIN FETCH exercise.course`. Adding a path to a method that already has more than five does not change the over-fetch count of the Query Quality check.
-
-A graph that is assembled from several queries, to avoid the product of several collections, must not read the exercise again for each of them. Select the part by the id of the exercise, from the part's own entity, and put it on the exercise in Java. The children point back at the exercise with an eager `@ManyToOne`, so run the queries in one read-only transaction on the repository method: they share one session, and the exercise and its course the first query read are found in it. `ProgrammingExerciseRepository.findForCreationById` and `findForVersioningById` are the worked examples, and `ProgrammingExerciseGraphQueryCountTest` pins them. If a flow needs only a few values of an exercise or of its course, read them as a projection instead, as `findSubmissionPolicyValuesByExerciseId` does.
 
 ### JOIN FETCH
 
-The `JOIN FETCH` keyword is used in a custom query to specify a graph of relationships to fetch. It should be used when a query is custom and has a custom `@Query` annotation. You can see the example below. Also, explicitly or implicitly limiting queries in Hibernate can lead to in-memory paging. For more details, see the 'In-memory paging' section.
+In custom JPQL, name the associations to load. Here `LEFT JOIN FETCH` keeps results that have no feedback.
+The method name describes this query's fetch plan. The entity mapping stays lazy.
 
 ```java
-// ProgrammingExerciseRepository.java
 @Query("""
-        SELECT pe
-        FROM ProgrammingExercise pe
-            LEFT JOIN FETCH pe.exerciseGroup eg
-            LEFT JOIN FETCH eg.exam e
-        WHERE e.endDate > :dateTime
+        SELECT r
+        FROM Result r
+            LEFT JOIN FETCH r.feedbacks f
+        WHERE r.id = :resultId
         """)
-List<ProgrammingExercise> findAllWithEagerExamByExamEndDateAfterDate(@Param("dateTime") ZonedDateTime dateTime);
+Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") long resultId);
 ```
 
 ### DynamicSpecificationRepository
 
-For repositories that use a lot of different queries with different relationships to fetch, we use the `DynamicSpecificationRepository`. You can let a repository additionally implement this interface and then use the `findAllWithEagerRelationships` and then use the `getDynamicSpecification(Collection<? extends FetchOptions> fetchOptions)` method in combination with a custom enum implementing the `FetchOptions` interface to dynamically specify which relationships to fetch inside of service methods.
+When callers need different combinations, use the repository's typed `FetchOptions`. For example,
+`ProgrammingExerciseService` passes its choices to `findByIdWithDynamicFetchElseThrow`.
+`DynamicSpecificationRepository.getDynamicSpecification` builds the fetch plan from those options.
 
-<details>
-<summary>Example: DynamicSpecificationRepository Usage</summary>
+### Reading an exercise reads its course
 
-```java
-// ProgrammingExerciseFetchOptions.java
-public enum ProgrammingExerciseFetchOptions implements FetchOptions {
+`Exercise.course` is an eager `@ManyToOne`. For a directly assigned exercise, omitting the course from a
+wide query can trigger a second statement. Include `course` in the graph or use `LEFT JOIN FETCH exercise.course`.
+An exam exercise reaches its course through the exercise group and exam. For just a few values, use a
+projection such as `findSubmissionPolicyValuesByExerciseId`.
 
-    GradingCriteria(Exercise_.GRADING_CRITERIA),
-    AuxiliaryRepositories(Exercise_.AUXILIARY_REPOSITORIES),
-    // ...
+Fetching independent collections in one join multiplies rows. Compare two methods in `ProgrammingExerciseRepository`
+that share a persistence context through a read-only repository transaction.
 
-    private final String fetchPath;
+* `findForCreationById` loads the main graph, then initializes grading criteria and competency links separately.
+  The managed collections stay attached.
+* `findForVersioningById` reads the base exercise once and queries the test cases, tasks and static analysis
+  categories separately by exercise ID.
 
-    ProgrammingExerciseFetchOptions(String fetchPath) {
-        this.fetchPath = fetchPath;
-    }
+`ProgrammingExerciseGraphQueryCountTest` checks these paths. See [query count tests](/developer/guidelines/performance#guard-hot-endpoints-with-a-query-count-test)
+when adding another frequently used query.
 
-    public String getFetchPath() {
-        return fetchPath;
-    }
-}
+### Page IDs before fetching collections {/* #in-memory-paging */}
 
+Artemis enables `hibernate.query.fail_on_pagination_over_collection_fetch`. A limit applied to joined rows
+can cut a parent's collection in half. Check `Pageable` and single-result methods such as `findFirst`.
 
-// ProgrammingExerciseRepository.java
-@NonNull
-default ProgrammingExercise findByIdWithDynamicFetchElseThrow(long exerciseId, Collection<ProgrammingExerciseFetchOptions> fetchOptions) throws EntityNotFoundException {
-    var specification = getDynamicSpecification(fetchOptions);
-    return findOneByIdElseThrow(specification, exerciseId, "Programming Exercise");
-}
+Follow `UserRepository.getMemberSearchPage`. One user can have several roles and should use only one slot.
 
+1. Select a page of matching user IDs in a [stable order](#order-pages-totally). Use `EXISTS` to filter by role.
+2. Fetch the details for those IDs without a limit. `findMemberRoleRows` can return several rows per user.
+3. Group rows by user and preserve the page order. An `IN` clause alone does not preserve input order.
+4. Keep the ID page's total count and pageable, including when a page beyond the last result is empty.
 
-// ProgrammingExerciseService.java
-final Set<ProgrammingExerciseFetchOptions> fetchOptions = withGradingCriteria ? Set.of(GradingCriteria, AuxiliaryRepositories) : Set.of(AuxiliaryRepositories);
-var programmingExercise = programmingExerciseRepository.findByIdWithDynamicFetchElseThrow(exerciseId, fetchOptions);
+## Write portable queries {/* #queries-that-behave-differently-on-mysql-and-postgresql */}
+
+### Compare case explicitly
+
+For case-insensitive search, normalize both sides. A difference in collation can hide a missing conversion.
+`UserRepository.findConversationMemberIds` uses this JPQL condition for a login prefix.
+
+```sql
+LOWER(u.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
 ```
 
-</details>
+An explicit cast gives a nullable parameter a string type and avoids PostgreSQL's `lower(bytea)` error.
+For a Criteria query, use `criteriaBuilder.lower` and normalize the Java pattern with `Locale.ROOT`.
+Test mixed-case values, empty input and any supported null filter.
 
-### In-Memory Paging
+Check the query plan on realistic data. A plain index on a column may not serve `LOWER(column)`.
+An expression index uses `(LOWER(login))` on PostgreSQL and `((LOWER(login)))` on MySQL after the table name.
+A leading wildcard can still make a prefix index ineffective.
 
-Since the flag `hibernate.query.fail_on_pagination_over_collection_fetch: true` is now active, it is crucial to carefully craft database queries that involve FETCH statements with collections and thoroughly test the changes. In-memory paging would cause performance decrements and is, therefore, disabled. Any use of it will lead to runtime errors.
+### Sort distinct results {/* #order-by-with-select-distinct */}
 
-Queries that may result in this error can return `Page<>` and contain `JOIN FETCH`es or involve internal limiting in Hibernate, such as `findFirst`, `findLast`, or `findOne`. One solution is to split the original query into multiple queries and a default method. The first query fetches only the IDs of entities whose full dependencies need to be fetched. The second query eagerly fetches all necessary dependencies, and the third query uses counting to build Pages, if they are utilized.
+PostgreSQL requires `ORDER BY` expressions in the select list for `SELECT DISTINCT`. Inspect the sort in
+the caller's `Pageable` too. When a join only filters membership, use `EXISTS` so that a user with several
+matching roles appears once. See `findConversationMemberIdsWithRoles`.
 
-When possible, use the default Spring Data/JPA methods for second (fetching) and third (counting) queries.
+### Order pages totally
 
-<details>
-<summary>Example: Avoiding In-Memory Paging</summary>
+Append a unique tie-breaker to the requested sort. For example, `ORDER BY u.firstName, u.lastName, u.id`
+keeps people with identical names in a stable order across pages.
 
-```java
-// Repository interface
-default Page<User> searchAllByLoginOrNameInCourseAndReturnPage(Pageable pageable, String loginOrName, long courseId) {
-    List<Long> userIds = findUserIdsByLoginOrNameInCourse(loginOrName, courseId, pageable).stream().map(DomainObject::getId).toList();
+### Name every grouped column
 
-    if (userIds.isEmpty()) {
-        return new PageImpl<>(Collections.emptyList(), pageable, 0);
-    }
+Include each selected, non-aggregated column in `GROUP BY`. The two engines infer different functional
+dependencies. Test with several rows in a group and verify the aggregate as well as the row count.
 
-    List<User> users = findUsersWithAuthoritiesByIds(userIds);
-    long total = countUsersByLoginOrNameInCourse(loginOrName, courseId);
+## Change the schema with Liquibase {/* #structural-migration-with-liquibase */}
 
-    return new PageImpl<>(users, pageable, total);
-}
+Use Liquibase for schema changes and data changes expressible in SQL. Start with the
+[review requirements](#approval-process) and the [migration skill](https://github.com/ls1intum/Artemis/blob/develop/skills/liquibase-migration/SKILL.md).
+For a new column, trace reads, inserts, updates, imports and deletes in both the current and previous release.
 
-@Query("""
-        SELECT DISTINCT userCourseRole.user
-        FROM UserCourseRole userCourseRole
-        WHERE userCourseRole.course.id = :courseId
-            AND userCourseRole.user.deleted = FALSE
-            AND (
-                userCourseRole.user.login LIKE :#{#loginOrName}%
-                OR CONCAT(userCourseRole.user.firstName, ' ', userCourseRole.user.lastName) LIKE %:#{#loginOrName}%
-            )
-        """)
-List<User> findUsersByLoginOrNameInCourse(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId, Pageable pageable);
+### Add a changelog {/* #liquibase-changelog */}
 
-@Query("""
-        SELECT DISTINCT user
-        FROM User user
-            LEFT JOIN FETCH user.authorities
-        WHERE user.id IN :ids
-        """)
-List<User> findUsersWithAuthoritiesByIds(@Param("ids") List<Long> ids);
+1. Run `date '+%Y%m%d%H%M%S'`. Create `changelog/<timestamp>_changelog.xml` under
+   `src/main/resources/config/liquibase/`. Include it in `master.xml` after its dependencies.
+2. Give each changeset an ID such as `<timestamp>-01-add-result-index` and use your username as author.
+   Keep the change small. Write a rollback when Liquibase cannot infer it or an automatic rollback would lose data.
+3. Put context-specific seed data in `data/`. A migration picked from a release branch still belongs in
+   `changelog/` even when its timestamp predates the baseline.
 
-@Query("""
-        SELECT COUNT(DISTINCT userCourseRole.user)
-        FROM UserCourseRole userCourseRole
-        WHERE userCourseRole.course.id = :courseId
-            AND userCourseRole.user.deleted = FALSE
-            AND (
-                userCourseRole.user.login LIKE :#{#loginOrName}%
-                OR CONCAT(userCourseRole.user.firstName, ' ', userCourseRole.user.lastName) LIKE %:#{#loginOrName}%
-            )
-        """)
-long countUsersByLoginOrNameInCourse(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId);
+Leave `history/` and the generated `baseline/` alone. On fresh installations Artemis can record the folded
+history without executing it. A new migration placed there would never run. See
+[migration consolidation](/developer/guidelines/database-migration-consolidation#what-runs-when).
+
+### Review the Gradle tasks before using them {/* #gradle-commands */}
+
+Write the changeset explicitly. `liquibaseDiffChangeLog` and `liquibaseGenerateChangelog` use the local
+MySQL connections in `gradle/liquibase.gradle`. Review the targets and any generated output.
+
+**If a checksum fails, stop and compare the file with the version applied to that database.** Liquibase
+records the changeset's path, ID, author and checksum in `DATABASECHANGELOG`. Restore the original forward
+changes and add a new changeset for the correction. Clearing checksums with `liquibaseClearChecksums`
+can hide differences without applying the missing SQL. Never delete tracking rows to force a replay.
+
+### Keep PostgreSQL and MySQL compatible {/* #mysql-and-postgresql-compatibility */}
+
+PostgreSQL is the default. Support both engines until [MySQL support ends in Artemis 11](/about/roadmap#planned-removals-in-artemis-11).
+Prefer Liquibase change types. If the SQL must differ, use `dbms="postgresql"` and `dbms="mysql"` and verify
+both paths. Keep business logic out of triggers and stored routines.
+
+Give `varchar` a deliberate length. For enums check the allowed values on both engines, including the MySQL
+`ENUM` and PostgreSQL text representations. New unbounded text needs explicit review.
+`verify_schema.py` checks both the source of a change and the resulting column types. A custom change or raw
+SQL it cannot analyze can require manual review even if the final schema looks right.
+
+#### Date and time precision {/* #datetime-data-type */}
+
+Use `datetime(3)` for millisecond precision. Liquibase maps it to `datetime(3)` on MySQL and `timestamp(3)`
+on PostgreSQL. Compare instants in tests when the database can return a different offset.
+
+### Protect existing rows and plan rollback {/* #development-best-practices */}
+
+For a required `NOT NULL` constraint, find nulls and dependent rows first. Check that every write sets
+the foreign key before insertion. Backfill the missing values or handle invalid rows in a reviewed change.
+Verify the remaining count is zero before adding the constraint.
+
+Use `onFail="HALT"` for a required [changeset precondition](https://docs.liquibase.com/community/user-guide-5-0/what-are-preconditions).
+Use `onFail="CONTINUE"` only if the application remains correct without the constraint. It skips that
+changeset and retries on a later update. `MARK_RAN` would record it as completed. Explain any deferral
+and follow-up in the changeset. Check startup logs for skipped IDs.
+
+[Deployments stop every node](/admin/production-setup/multiple-artemis-instances#deploying-a-new-version).
+One instance applies migrations before the others start. A new column, backfill and constraint can therefore
+ship together. **Reverting the application leaves the migrated schema in place.** Test the previous release's
+writes as well as reads. A required column without a default can break an old insert that omits it.
+
+For a rename or removal, first introduce the replacement, backfill it and move readers and writers across.
+Keep the old representation usable for rollback. Retire the old mapping before dropping the column in a later
+release. Follow the rename-first deletion policy for unused objects. If restoring a backup is necessary,
+record when to take it and how to restore it. Recreating an empty column cannot restore deleted values.
+
+## Migrate data in Java {/* #data-migration-with-java */}
+
+Use a Java entry only for work SQL cannot perform. For example, `MigrationEntry20260907_175735` moves
+attachment files after Liquibase changes their ownership. The application must be able to read the files
+between those steps.
+
+### Register an entry {/* #java-migration-changelog */}
+
+Under `src/main/java/de/tum/cit/aet/artemis/core/config/migration/`, create
+`entries/MigrationEntryYYYYMMDD_HHmmss.java`. Extend `MigrationEntry` and implement `execute()`, `author()`
+and `date()`. Use the same timestamp for the class suffix and `date()`.
+
+Add the class under the next integer key in `MigrationRegistry.migrationEntryMap`. Dates must be unique
+and increasing by key. The registry listens for `ApplicationReadyEvent` under `PROFILE_CORE_AND_SCHEDULING`.
+`MigrationService` skips automatic execution under the test profile, so test the entry directly as well.
+
+### Handle partial execution {/* #development-best-practices-for-java-migrations */}
+
+A normal return records the entry's date in `migration_changelog`. A swallowed failure can make incomplete work
+look finished. Throw `MigrationIncompleteException` only if the application is usable and running the entry again
+is safe. Startup continues, the reason is logged and the entry remains pending for the next start.
+Other exceptions abort startup.
+
+Process large inputs in batches. Use `SecurityUtils.setAuthorizationObject()` only when a query needs a
+principal or a write requires one for auditing. Test the completed, partially completed and repeated runs.
+See `MigrationIntegrityTest`, `MigrationServiceTest` and `MigrationEntry20260907_175735Test`.
+
+## Verify the change {/* #best-practices */}
+
+Run the relevant checks from the repository root. Start with the check that exercises the change.
+
+**Schema.** The first command checks layout and new text declarations without Docker. The second runs
+the [complete schema checks](/developer/guidelines/database-migration-consolidation#the-checks) on both engines
+in disposable Docker containers. The script exports the JDBC drivers with Gradle if needed.
+
+```bash
+python3 supporting_scripts/liquibase/verify_schema.py --check layout
+python3 supporting_scripts/liquibase/verify_schema.py
 ```
 
-</details>
+**Existing data.** The schema checks start from empty databases. Test the affected migration with representative
+rows in a disposable database as well. Compare row counts, values and constraints before and after the upgrade.
+For an example, run `python3 supporting_scripts/liquibase/test_reset_key_migration.py`. It checks that existing
+reset keys become invalid while activation keys and accounts survive. Use a fixture specific to your own change.
 
-## Best Practices
+**Mapping.** These tests compare the declared parents to the migrated schema and check fetch and ordering rules.
+[Server integration tests](/developer/guidelines/server-tests) use PostgreSQL by default. Use `testMysql` for
+the corresponding MySQL run. Include a test that executes the affected repository query.
+
+```bash
+./gradlew test -x webapp \
+  --tests EntityOwnershipArchitectureTest \
+  --tests EntityOwnershipDatabaseTest \
+  --tests ArchitectureTest.testNoEagerFetching \
+  --tests ArchitectureTest.testOrderColumnUsage
+```
 
 ### Repository query initialization
 
-Production builds use Spring Data's HQL parser at build time to record metadata for fixed `@Query` methods. Core reuses that metadata when it creates the repositories. Hibernate still validates the queries against the entity model at startup. Methods with dynamic projections, sorting or pagination use the normal Spring Data parser.
-
-To exercise the production metadata locally when changing repository queries or upgrading Spring Data, run the equivalence tests with the following command.
+Production builds record Spring Data metadata for fixed queries. Dynamic projections, sorting and pagination
+use the normal parser. After a query or Spring Data change, compare the precomputed and runtime behavior.
 
 ```bash
 ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' -x webapp
 ```
 
-### Choosing Collection Types
-
-If you want to create a `@OneToMany` relationship or `@ManyToMany` relationship, first think about if it is important for the association to be ordered. If you do not need the association to be ordered, then always go for a `Set` instead of `List`. If you are unsure, start with a `Set`.
-
-#### Unordered Collection (Set)
-
-A `Set` comes with certain advantages such as ensuring that there are no duplicates and null values in your collection. There are also performance arguments to use a `Set`, especially for `@ManyToMany` relationships. For more information see this [stackoverflow thread](https://stackoverflow.com/questions/4655392/which-java-type-do-you-use-for-jpa-collections-and-why).
+CI also runs `PackagedRepositoryVerifier` against the universal and core WARs with optional modules enabled.
+It checks repository discovery and validates derived, JPQL and page count queries against the packaged model.
+It works offline. Keep integration tests for native SQL, parameter binding and projection results.
 
 <details>
-<summary>Example: Unordered Collection with Set</summary>
+<summary>Check the packaged repositories locally with Java 25</summary>
 
-```java
-// Course.java
-@OneToMany(mappedBy = "course", fetch = FetchType.LAZY)
-@JsonIgnoreProperties("course")
-private Set<Exercise> exercises = new HashSet<>();
+Use `both` for both archives or `core` for just the core WAR. The script removes its temporary extraction directory
+on exit. See the [build workflow](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/ci-build.yml)
+for the CI invocation.
+
+```bash
+bash -s -- both <<'BASH'
+set -euo pipefail
+case "$1" in
+    both)
+        ./gradlew -Pprod -Pwar bootWar bootCoreWar -x webapp
+        shopt -s nullglob
+        wars=(build/libs/Artemis-*.war)
+        if [ "${#wars[@]}" -ne 1 ]; then
+            echo "Expected exactly one Artemis WAR in build/libs, found ${#wars[@]}." >&2
+            exit 1
+        fi
+        wars+=(build/role-wars/Artemis-core.war)
+        ;;
+    core)
+        ./gradlew -Pprod -Pwar classes bootCoreWar -x webapp
+        wars=(build/role-wars/Artemis-core.war)
+        ;;
+    *) echo "Choose both or core." >&2; exit 1 ;;
+esac
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+for war in "${wars[@]}"; do
+    dest="$root/$(basename "$war")"
+    unzip -q "$war" 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$dest"
+    java -Xmx1g -cp "$dest/WEB-INF/classes:$dest/WEB-INF/lib/*" \
+        src/test/java/de/tum/cit/aet/artemis/core/config/PackagedRepositoryVerifier.java build/classes/java/main
+done
+BASH
 ```
 
 </details>
 
-#### Ordered Collection without Duplicates (TreeSet)
-
-When you want to order the collection of objects of the relationship, while having no duplicates use a `TreeSet`. A `TreeSet` is a sorted set, which means that the elements are ordered using their natural ordering or by a comparator provided at set creation time.
-
-<details>
-<summary>Example: TreeSet for Ordered Collection without Duplicates</summary>
-
-```java
-// IrisSubSettings.java
-@Column(name = "allowed_models")
-@Convert(converter = IrisModelListConverter.class)
-private TreeSet<String> allowedVariants = new TreeSet<>();
-```
-
-</details>
-
-#### Ordered associations
-
-Use a `Set` backed by a `LinkedHashSet` with `@OrderBy` for ordered one-to-many associations.
-Hibernate warns about `@OrderColumn` on the inverse side of a relationship
-([#12491](https://github.com/ls1intum/Artemis/issues/12491)). Moving the foreign key to a
-unidirectional collection can cause Hibernate to recreate child rows and change their IDs
-([#12574](https://github.com/ls1intum/Artemis/issues/12574), [#12584](https://github.com/ls1intum/Artemis/issues/12584)).
-`ArchitectureTest.testOrderColumnUsage` rejects both patterns.
-
-Choose an order that reflects the data.
-
-- For chronological histories, use the timestamp and a unique tie-breaker. `IrisSession.messages`
-  orders by `sentAt ASC, id ASC`. Appenders can insert independently and deletes leave no indices to repair.
-- For author-defined order, store an integer position on the child, as in `Lecture.lectureUnits`,
-  `Exam.exerciseGroups`, `QuizExercise.quizQuestions` and `IrisMessage.content`. Keep the foreign key
-  on the child. Use the same order in standalone queries that bypass the collection mapping.
-- For an owning many-to-many list, the order may belong to the join table. For example, each
-  `StudentExam` has its own order for shared exercises and participations. These lists use
-  `@OrderColumn` with an explicit column name.
-
-```java
-// Exam
-@OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-@OrderBy("sortOrder ASC, id ASC")
-private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
-
-public void addExerciseGroup(ExerciseGroup group) {
-    if (exerciseGroups.add(group)) {
-        group.setExam(this);
-        group.setSortOrder(exerciseGroups.size() - 1);
-    }
-}
-```
-
-Expose a read-only list and update positions in the parent's add, remove and reorder methods.
-A reorder alone may never trigger a parent `@PreUpdate`. Load the full collection before rewriting
-positions. Renumbering a filtered subset would overwrite positions belonging to other rows.
-Keep the child's hash code stable when persisting new objects as described below.
-
-An ordered set also prevents repeated children when a join fetch returns several rows per child.
-A `List` with only `@OrderBy` has bag semantics and fetching two such lists together can cause
-`MultipleBagFetchException`.
-
-#### Unordered child collection: `Set` + constant `hashCode()`
-
-When the child collection has no semantically meaningful order (e.g. each row is identified by a tuple of associations, like `(dragItem, dropLocation)` or `(spot, solution)`), prefer `Set<Child>` over `List<Child>`. A `Set`:
-
-- dedupes Cartesian products that appear when callers `JOIN FETCH` the collection alongside another collection;
-- avoids `MultipleBagFetchException` if a sibling collection later drops `@OrderColumn`;
-- matches the conceptual model and reads honestly in code.
-
-However, `DomainObject.hashCode()` is id-based by default, and `id` is `null` for transient entities. Adding a transient child to a `HashSet` places it in bucket `0`; once Hibernate assigns the id on persist, the hashCode changes, the entity is now in the wrong bucket, and `set.contains(...)` / `set.remove(...)` silently fail. This violates the `equals` ⇒ `hashCode` contract at the worst possible moment.
-
-**Fix it by overriding `hashCode()` on the child to a class constant**, mirroring the [`Feedback`](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/assessment/domain/Feedback.java) pattern. All instances collide into a single bucket; the id-based `equals` still discriminates them; the `Set` lookup degrades to a linear scan, which is free for the small collections this pattern targets.
-
-<details>
-<summary>Example: Set + constant <code>hashCode()</code></summary>
-
-```java
-// DragAndDropQuestion.java — parent declares the relationship as a Set
-@OneToMany(mappedBy = "question", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
-private Set<DragAndDropMapping> correctMappings = new HashSet<>();
-```
-
-```java
-// DragAndDropMapping.java — child owns the FK and provides a stable hashCode
-@ManyToOne(fetch = FetchType.LAZY)
-@JoinColumn(name = "question_id")
-@JsonIgnore
-private DragAndDropQuestion question;
-
-/**
- * Stable, constant hashCode that does not change when Hibernate assigns the id on persist.
- * Required because DragAndDropQuestion.correctMappings is a Set: factories and DTO mappers add
- * transient mappings (id == null), and the id-based default would change after persist and
- * silently break HashSet membership. The (id-based) equals contract still distinguishes instances.
- * Mirrors the same pattern on Feedback.
- */
-@Override
-public int hashCode() {
-    return DragAndDropMapping.class.hashCode();
-}
-```
-
-</details>
-
-<Callout variant={CalloutVariant.info}>
-    Apply the constant <code>hashCode()</code> override <em>only</em> on entities that are the child side of a <code>Set</code>-mapped <code>@OneToMany</code> and may be constructed transient by application code (importers, DTO mappers, factories). Entities used as keys in large <code>HashMap</code>s or caches should keep the id-based default, since the linear-scan degradation matters at scale.
-</Callout>
-
-## Queries That Behave Differently on MySQL and PostgreSQL
-
-Artemis runs on both MySQL and PostgreSQL. A query can work on one and fail on the other, or, worse, return
-different rows without any error. Integration tests run against PostgreSQL only, so a MySQL-only difference
-never shows up locally, and a difference that changes the result rather than raising an error shows up in
-neither.
-
-### Compare Case Explicitly
-
-MySQL compares with the `utf8mb4_unicode_ci` collation, which ignores case, so `LIKE '%max%'` matches
-`Max Mustermann`. PostgreSQL compares case sensitively and the same pattern matches nothing. A search written
-without this in mind therefore returns an empty list rather than an error, and nothing in the log says so.
-
-Lower case both sides rather than relying on a collation. In JPQL, keep it inside the query so that no caller
-can defeat it:
-
-```java
-@Query("""
-        SELECT user
-        FROM User user
-        WHERE LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-            OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-        """)
-Page<User> searchAllByLoginOrName(Pageable pageable, @Param("loginOrName") String loginOrName);
-```
-
-The `CAST` is what makes the parameter a string for the database rather than only for Java. Without it, a
-parameter that arrives as `null`, which an optional filter does on every request that leaves it out, is sent
-untyped, PostgreSQL reads it as `bytea`, and the query fails with
-`function lower(bytea) does not exist` rather than returning nothing. A parameter that is never null works
-without the cast, so the failure appears the first time somebody makes the filter optional.
-
-With the Criteria API, wrap the path in `lower` and lower case the pattern in Java with an explicit locale:
-
-```java
-String pattern = "%" + searchTerm.toLowerCase(Locale.ROOT) + "%";
-Predicate titleMatches = criteriaBuilder.like(criteriaBuilder.lower(root.get(Exercise_.TITLE)), pattern);
-```
-
-<Callout variant={CalloutVariant.warning}>
-  Lower casing one side only is the worst of the three, because it hides itself: <code>LOWER(column) LIKE '%Max%'</code> still matches on MySQL, whose collation ignores case anyway, and matches nothing on PostgreSQL. Whenever the column is wrapped, the parameter has to be wrapped with it.
-</Callout>
-
-A comparison wrapped in `LOWER` cannot use a plain index on the column. Where a search runs against a large
-table, add a functional index for it. The two databases spell it differently, so a changelog needs one
-changeset per database type:
-
-```sql
--- PostgreSQL
-CREATE INDEX user_login_lower ON jhi_user (LOWER(login));
--- MySQL, which needs the expression in its own parentheses
-CREATE INDEX user_login_lower ON jhi_user ((LOWER(login)));
-```
-
-A pattern with a leading wildcard cannot use an index on either database, so a full-text search is the answer
-where that becomes the bottleneck.
-
-### ORDER BY With SELECT DISTINCT
-
-PostgreSQL requires every `ORDER BY` expression of a `SELECT DISTINCT` to appear in the select list, and
-rejects the query with `for SELECT DISTINCT, ORDER BY expressions must appear in select list`. The
-combination is easy to miss, because a repository method that selects an id can receive the order from a
-`Pageable` the caller builds, so neither the query nor the call site shows it.
-
-Duplicates usually come from a join that only filters. Replace it with `EXISTS`: the `DISTINCT` is then
-unnecessary, and the caller's order stays legal.
-
-```java
-@Query("""
-        SELECT user.id
-        FROM User user
-        WHERE EXISTS (
-                SELECT 1
-                FROM UserCourseRole ucr
-                WHERE ucr.user.id = user.id AND ucr.course.id = :courseId
-            )
-        """)
-List<Long> findUserIdsInCourse(@Param("courseId") long courseId, Pageable pageable);
-```
-
-### Order Pages Totally
-
-A page window only means something if the order is total. Rows an order cannot tell apart are free to change
-places between two queries, so one of them can appear on two pages and another on none. Append the id to
-whatever order the caller asked for rather than replacing it, so that the requested order still decides the
-page.
-
-### Name Every Grouped Column
-
-Both databases reject a selected column that is neither aggregated nor grouped, but they draw the line in
-different places: MySQL applies `ONLY_FULL_GROUP_BY`, which is on by default and recognises some functional
-dependencies, and PostgreSQL accepts columns that are functionally dependent on a grouped primary key. Name
-every non-aggregated column of the select list in the `GROUP BY` and the query means the same thing on both.
-
-## Solutions for Known Issues
+## Diagnose a failed read {/* #solutions-for-known-issues */}
 
 ### LazyInitializationException
 
-`org.hibernate.LazyInitializationException : could not initialize proxy – no Session` caused by `fetchType.LAZY`. You must explicitly load the associated object from the database before trying to access those.
-
-<details>
-<summary>Example: Eagerly Fetch with LEFT JOIN FETCH</summary>
-
-```java
-// ResultRepository.java
-@Query("select r from Result r left join fetch r.feedbacks where r.id = :resultId")
-Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") Long id);
-```
-
-</details>
+Find the first access to the unloaded field. For an ordinary association, adjust the
+[repository fetch plan](#dynamic-fetching) or return a projection. For a configuration, use its
+[own repository](#read-a-configuration-through-its-own-repository). Verify the returned data and query count.
+Keep the mapping lazy and `open-in-view` disabled.
 
 ### Missing indices in an ordered list
 
-If Hibernate reports `null index column for collection` or returns null slots in a list, check the
-stored indices and any filters on the fetch join. For a join table with `@OrderColumn`, each
-parent needs consecutive indices starting at zero. Fetch the complete list before modifying it.
-For one-to-many relationships, follow the [ordered association pattern](#ordered-associations).
-Sorting by a child property returns the matching rows in order even when positions are sparse.
+If Hibernate reports `null index column for collection` or returns null slots, inspect the stored indices and
+any filtered fetch joins. A join table with `@OrderColumn` needs consecutive indices starting at zero per parent.
+Load the complete list before editing it. For one-to-many relationships use [ordered sets](#ordered-associations).
+
+## Prepare for review {/* #general-guidelines */}
+
+### Database review guidelines
+
+* Keep the schema in third normal form. Justify nullable fields and plan periodic cleanup of obsolete data.
+* Check that filters use suitable indexes. Use at most five `LEFT JOIN` operations unless measurements
+  show the result stays small and fast. Prefer DTO projections when only a few fields are needed.
+* Test creation, updates and deletion with the actual foreign keys. Verify shared data survives.
+* Keep changesets small and atomic. Test the rollback and report what happened to existing data on
+  each engine. Schedule major migrations for `X.X.0` releases.
+
+When [working with an agent](/developer/work-with-ai), ask for the owning field and column, the affected
+readers and writers, the migration ID, the rollback plan and the checks run on each engine. List anything
+still untested, including data-dependent preconditions.
+
+### Weekly database meeting
+
+For a proposed database, configuration or related operations change, attend the weekly in-person meeting
+with the database, infrastructure and operations teams. Add the PR and a short description to the
+[meeting agenda](https://outline.aet.cit.tum.de/doc/meetings-stDhTnsRvf).
+
+### Approval process
+
+Get an advisor or maintainer to review and approve the schema before implementation. Database and configuration
+changes require discussion and approval at the weekly meeting. [Stephan Krusche](https://github.com/krusche)
+or [Patrick Bassner](https://github.com/bassner) gives final approval.
+
+Obtain approval before deploying a database change. Test server deployments require approval from
+[Benjamin Schmitz](https://github.com/bensofficial).
