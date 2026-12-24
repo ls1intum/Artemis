@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { HomeComponent } from './home.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
-import { LoginService } from 'app/core/login/login.service';
+import { LoginService, SignInCancelledError, SignOutPendingError } from 'app/core/login/login.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -367,13 +367,87 @@ describe('HomeComponent', () => {
             await fixture.whenStable();
 
             expect(component.isSubmittingLogin()).toBe(false);
-            expect(loginSpy).toHaveBeenCalledWith({
-                username: 'testUser',
-                password: 'password123',
-                rememberMe: true,
-            });
+            expect(loginSpy).toHaveBeenCalledWith(
+                {
+                    username: 'testUser',
+                    password: 'password123',
+                    rememberMe: true,
+                },
+                expect.any(AbortSignal),
+            );
             expect(handleLoginSuccessSpy).toHaveBeenCalled();
             expect(component.authenticationError()).toBe(false);
+        });
+
+        it('should cancel a sign-in that still waits when the page is left, and show no error for it', async () => {
+            const loginSpy = vi.spyOn(loginService, 'login').mockRejectedValue(new SignInCancelledError());
+            component.username = 'testUser';
+            component.password = 'password123';
+
+            component.login();
+            const signal = loginSpy.mock.calls[0][1]!;
+            expect(signal.aborted).toBe(false);
+            component.ngOnDestroy();
+            await fixture.whenStable();
+
+            expect(signal.aborted).toBe(true);
+            expect(component.authenticationError()).toBe(false);
+        });
+
+        it('should cancel a sign-in that still waits when the user goes back to change the identifier', async () => {
+            const loginSpy = vi.spyOn(loginService, 'login').mockReturnValue(new Promise<void>(() => {}));
+            component.username = 'testUser';
+            component.password = 'password123';
+
+            component.login();
+            const signal = loginSpy.mock.calls[0][1]!;
+            component.goBack();
+
+            expect(signal.aborted).toBe(true);
+        });
+
+        it('should cancel a selected passkey that still waits for a sign-out when the user goes back, and offer the passkey autofill again', () => {
+            const stopSpy = vi.spyOn(webauthnService, 'stopConditionalMediation');
+            const prefillSpy = vi.spyOn(component, 'prefillPasskeysIfPossible').mockResolvedValue(undefined);
+            component.currentStage.set(2);
+
+            component.goBack();
+
+            // Stopping aborts the signal the passkey waits with, so it sends no credential once the sign-out has its answer.
+            expect(stopSpy).toHaveBeenCalledOnce();
+            expect(prefillSpy).toHaveBeenCalledOnce();
+            expect(stopSpy.mock.invocationCallOrder[0]).toBeLessThan(prefillSpy.mock.invocationCallOrder[0]);
+        });
+
+        it('should keep submitting while a newer sign-in runs, although the one it replaced ended', async () => {
+            let cancelFirst!: (error: unknown) => void;
+            vi.spyOn(loginService, 'login')
+                .mockReturnValueOnce(new Promise<void>((_, reject) => (cancelFirst = reject)))
+                .mockReturnValueOnce(new Promise<void>(() => {}));
+            component.username = 'testUser';
+            component.password = 'password123';
+
+            component.login();
+            component.login();
+            cancelFirst(new SignInCancelledError());
+            await fixture.whenStable();
+
+            expect(component.isSubmittingLogin()).toBe(true);
+            expect(component.authenticationError()).toBe(false);
+        });
+
+        it('should say that the user can try again if a sign-out still had no answer, instead of reporting wrong credentials', async () => {
+            vi.spyOn(loginService, 'login').mockRejectedValue(new SignOutPendingError());
+            const alertSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+            component.username = 'testUser';
+            component.password = 'password123';
+
+            component.login();
+            await fixture.whenStable();
+
+            expect(component.authenticationError()).toBe(false);
+            expect(alertSpy).toHaveBeenCalledWith('login.messages.error.signOutPending');
+            expect(component.isSubmittingLogin()).toBe(false);
         });
 
         it('should handle failed login', async () => {
@@ -475,7 +549,7 @@ describe('HomeComponent', () => {
             component.loginWithOidc();
             await fixture.whenStable();
 
-            expect(loginOidcSpy).toHaveBeenCalledWith(true);
+            expect(loginOidcSpy).toHaveBeenCalledWith(true, expect.any(AbortSignal));
             // OIDC redirect happens external, so handleLoginSuccess is NOT called immediately
             expect(handleLoginSuccessSpy).not.toHaveBeenCalled();
             expect(component.authenticationError()).toBe(false);
@@ -490,7 +564,7 @@ describe('HomeComponent', () => {
             component.loginWithOidc();
             await fixture.whenStable();
 
-            expect(loginOidcSpy).toHaveBeenCalledWith(false);
+            expect(loginOidcSpy).toHaveBeenCalledWith(false, expect.any(AbortSignal));
             expect(handleLoginSuccessSpy).not.toHaveBeenCalled();
             expect(component.authenticationError()).toBe(false);
         });

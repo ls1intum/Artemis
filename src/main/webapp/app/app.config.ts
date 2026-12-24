@@ -38,6 +38,7 @@ import { lastValueFrom } from 'rxjs';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { LoadingNotificationInterceptor } from 'app/core/loading-notification/loading-notification.interceptor';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
+import { SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 import { provideArtemisTumAetUiTranslator } from 'app/shared-ui/tum-aet-ui-integration/artemis-tumaet-ui-translator';
 import { RoleAwarePreloadingStrategy } from 'app/core/config/role-aware-preloading.strategy';
 
@@ -93,6 +94,8 @@ export const appConfig: ApplicationConfig = {
             const languageHelper = inject(JhiLanguageHelper);
             // Ensure the service is initialized before any routing happens
             inject(ArtemisNavigationUtilService);
+            // Takes up the open saves of suggested security policies before a session can end, which empties the session storage
+            inject(SandboxPendingSaveService);
             // If the IdP just redirected the user back to Artemis, complete the SAML2 second-step
             // exchange (turn the SAML2 HttpSession into an Artemis JWT cookie) before resolving the
             // user identity. This way the regular route guards see an authenticated user and route

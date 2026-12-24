@@ -73,6 +73,8 @@ export class AccountService implements IAccountService {
     userIdentity = signal<User | undefined>(undefined);
     private authenticationState = new BehaviorSubject<User | undefined>(undefined);
     private prefilledUsernameValue?: string;
+    /** Counts how often the identity was set or cleared, so that a read of the identity can tell whether its answer is outdated. */
+    private identityVersion = 0;
 
     readonly authenticated = computed(() => !!this.userIdentity());
     readonly isAdmin = computed(() => this.hasAnyAuthorityDirect(IS_AT_LEAST_ADMIN));
@@ -145,7 +147,12 @@ export class AccountService implements IAccountService {
         return this.http.post<PendingEmailChangeDTO>('api/account/pending-email-change/resend', undefined, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) });
     }
 
+    /**
+     * Sets the identity of the account, or clears it when the account signs out. A read of the identity that started before is then outdated: its answer
+     * may arrive after a sign-out and must not sign the account in again without an authentication.
+     */
     authenticate(identity?: User) {
+        this.identityVersion++;
         this.userIdentity.set(identity);
     }
 
@@ -170,8 +177,14 @@ export class AccountService implements IAccountService {
         });
     }
 
+    /**
+     * The identity of the account, read from the server if it is not known or if {@link force} asks for it. An answer that arrives after the identity
+     * was set or cleared meanwhile, e.g. by a sign-out, is not applied: it resolves to the identity the client has now. A forced read supersedes the reads
+     * that are under way, so that an older answer, e.g. the failure of a read from before a sign-in, cannot clear the identity the forced read sets.
+     */
     identity(force?: boolean): Promise<User | undefined> {
         if (force) {
+            this.identityVersion++;
             this.userIdentity.set(undefined);
         }
 
@@ -181,10 +194,14 @@ export class AccountService implements IAccountService {
             return Promise.resolve(this.userIdentity());
         }
 
+        const version = this.identityVersion;
         // retrieve the userIdentity data from the server, update the identity object, and then resolve.
         return lastValueFrom(
             this.fetch().pipe(
                 map((response: HttpResponse<User>) => {
+                    if (version !== this.identityVersion) {
+                        return this.userIdentity();
+                    }
                     const user = response.body!;
                     if (user) {
                         this.userIdentity.set(user);
@@ -201,6 +218,9 @@ export class AccountService implements IAccountService {
                     return this.userIdentity();
                 }),
                 catchError(() => {
+                    if (version !== this.identityVersion) {
+                        return of(this.userIdentity());
+                    }
                     this.userIdentity.set(undefined);
                     return of(undefined);
                 }),
