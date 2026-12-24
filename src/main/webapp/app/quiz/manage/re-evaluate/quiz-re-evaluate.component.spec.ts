@@ -23,6 +23,7 @@ import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
 import { DragAndDropMapping } from 'app/quiz/shared/entities/drag-and-drop-mapping.model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ReEvaluateDragAndDropQuestionComponent } from 'app/quiz/manage/re-evaluate/drag-and-drop-question/re-evaluate-drag-and-drop-question.component';
+import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'src/test/javascript/spec/helpers/mocks/service/mock-account.service';
 import { MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
@@ -205,6 +206,24 @@ describe('QuizExercise Re-evaluate Component', () => {
         vi.advanceTimersByTime(0);
         comp.quizExercise().quizQuestions![0].points = 5;
         expect(comp.pendingChanges()).toBe(true);
+    });
+
+    it('enables saving when marking a question invalid is the only change', () => {
+        comp.ngOnInit();
+        vi.advanceTimersByTime(0);
+        const question = comp.quizExercise().quizQuestions![0];
+        const editor = TestBed.createComponent(ReEvaluateMultipleChoiceQuestionComponent);
+        editor.componentRef.setInput('question', question);
+        editor.componentRef.setInput('questionIndex', 1);
+        editor.componentInstance.questionUpdated.subscribe(() => comp.onQuestionUpdated());
+        editor.detectChanges();
+        expect(comp.isSaveDisabled()).toBe(true);
+
+        editor.nativeElement.querySelector('button[jhiTranslate="artemisApp.quizExercise.re-evaluate.setQuestionInvalid"]').click();
+
+        expect(question.invalid).toBe(true);
+        expect(comp.pendingChanges()).toBe(true);
+        expect(comp.isSaveDisabled()).toBe(false);
     });
 
     it('should move down the quiz question', () => {
