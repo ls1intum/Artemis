@@ -87,25 +87,16 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @EntityGraph(type = LOAD, attributePaths = { "exercises", "exercises.exerciseGroup", "exercises.exerciseGroup.exam", "studentParticipations" })
     Optional<StudentExam> findWithExercisesAndStudentParticipationsById(Long studentExamId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            SELECT se
-            FROM StudentExam se
-            WHERE se.id = :studentExamId
-            """)
-    Optional<StudentExam> findForPracticeLinkUpdate(@Param("studentExamId") long studentExamId);
-
     /**
-     * Merge newly prepared exercises into the current attempt. Bulk preparation and conduction can both
-     * provision work, so lock only the owner of the ordered links and load those links after taking the lock.
+     * Merge newly prepared exercises into the current attempt, preserving work another request already linked.
      *
      * @param studentExamId the practice attempt
      * @param generated     successfully initialized participations, in exercise order
      * @return the links to use for conduction, including work another preparation already linked
      */
-    @Transactional // ok because both writers must read and update the links under the same student exam row lock
+    @Transactional // ok because the ordered collection must be loaded and updated in one persistence context
     default List<StudentParticipation> linkPreparedPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
-        var current = getValueElseThrow(findForPracticeLinkUpdate(studentExamId), studentExamId);
+        var current = findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
         var linked = current.getStudentParticipations();
         var initialized = new HashSet<Long>();
         for (var participation : linked) {

@@ -66,6 +66,17 @@ import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 public interface StudentParticipationRepository extends ArtemisJpaRepository<StudentParticipation, Long>, JpaSpecificationExecutor<StudentParticipation> {
 
     /**
+     * Publish a practice participation and its first submission together. A concurrent start that loses the unique
+     * insert can then reuse the complete participation without creating another submission.
+     */
+    @Transactional // ok because the participation and initial submission must commit together
+    default StudentParticipation savePracticeParticipationWithSubmission(StudentParticipation participation, SubmissionRepository submissions) {
+        var saved = saveAndFlush(participation);
+        submissions.initializeSubmission(saved, saved.getExercise(), null);
+        return saved;
+    }
+
+    /**
      * Converts List<[participationId, submissionCount]> into Map<participationId -> submissionCount>
      *
      * @param participationIdAndSubmissionCountPairs list of pairs (participationId, submissionCount)

@@ -47,7 +47,7 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
  */
 @Entity
 @Table(name = "participation", uniqueConstraints = { @UniqueConstraint(columnNames = { "student_id", "exercise_id", "attempt" }),
-        @UniqueConstraint(columnNames = { "team_id", "exercise_id" }) })
+        @UniqueConstraint(columnNames = { "team_id", "exercise_id" }), @UniqueConstraint(columnNames = { "practice_student_exam_id", "exercise_id" }) })
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "P")

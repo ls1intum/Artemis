@@ -75,8 +75,11 @@ class ParticipationAttemptMigrationTest(unittest.TestCase):
                     # At 255, reuse the first gap. At 254, fill 255 before wrapping to zero for the next collision.
                     expected += "\n10\t0\n11\t2\n12\t1\n13\t255\n14\t254\n15\t255\n16\t0"
                     self.assertEqual(self.sql(database, rows), expected)
-                    self.sql(database, "INSERT INTO participation VALUES (8, NULL, 20, 11, 'INITIALIZED', 1, FALSE);", reject=True)
-                    self.sql(database, "INSERT INTO participation VALUES (9, 10, NULL, 11, 'FINISHED', 0, FALSE);", reject=True)
+                    self.sql(database, "INSERT INTO participation VALUES (8, NULL, 20, 11, 'INITIALIZED', 1, FALSE, NULL);", reject=True)
+                    self.sql(database, "INSERT INTO participation VALUES (9, 10, NULL, 11, 'FINISHED', 0, FALSE, NULL);", reject=True)
+                    self.sql(database, "UPDATE participation SET practice_student_exam_id = 42 WHERE id = 1;")
+                    self.sql(database, "UPDATE participation SET practice_student_exam_id = 42 WHERE id = 2;", reject=True)
+                    self.sql(database, "UPDATE participation SET practice_student_exam_id = 43 WHERE id = 2;")
                     old_indexes = """
                         SELECT COUNT(*) FROM information_schema.statistics
                         WHERE table_schema = DATABASE() AND table_name = 'participation' AND column_name = 'initialization_state';
@@ -84,7 +87,7 @@ class ParticipationAttemptMigrationTest(unittest.TestCase):
                         SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'participation' AND indexdef LIKE '%initialization_state%';
                     """
                     self.assertEqual(self.sql(database, old_indexes), "0")
-                    rollback = liquibase.command(database, CHANGELOG, "rollback-count", command_args=("--count=5",))
+                    rollback = liquibase.command(database, CHANGELOG, "rollback-count", command_args=("--count=7",))
                     self.assertEqual(rollback.returncode, 0, rollback.stderr)
                     self.assertEqual(self.sql(database, old_indexes), "2")
                     self.assertEqual(self.sql(database, rows), expected)

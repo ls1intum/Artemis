@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_EXERCISE_START_S
 import static de.tum.cit.aet.artemis.core.util.TimeLogUtil.formatDurationFrom;
 import static de.tum.cit.aet.artemis.exam.web.ExamWebsocketTopics.EXERCISE_START_STATUS;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -44,9 +43,7 @@ import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
-import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.util.ExamExerciseStartPreparationStatus;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -144,8 +141,6 @@ public class StudentExamService {
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
 
-    private final DistributedDataProvider distributedDataProvider;
-
     public StudentExamService(StudentExamRepository studentExamRepository, UserRepository userRepository, ParticipationService participationService,
             QuizSubmissionRepository quizSubmissionRepository, SubmittedAnswerRepository submittedAnswerRepository, Optional<TextSubmissionApi> textSubmissionApi,
             Optional<ModelingSubmissionApi> modelingSubmissionApi, SubmissionVersionService submissionVersionService, SubmissionService submissionService,
@@ -153,7 +148,7 @@ public class StudentExamService {
             ProgrammingTriggerService programmingTriggerService, ExerciseRepository exerciseRepository, ExamRepository examRepository, ExamUserRepository examUserRepository,
             CacheManager cacheManager, WebsocketMessagingService websocketMessagingService, @Qualifier("taskScheduler") TaskScheduler scheduler, ExamService examService,
             StudentExamSubmitMapper studentExamSubmitMapper, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, DistributedDataProvider distributedDataProvider) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository) {
         this.participationService = participationService;
         this.studentExamRepository = studentExamRepository;
         this.userRepository = userRepository;
@@ -177,7 +172,6 @@ public class StudentExamService {
         this.examService = examService;
         this.studentExamSubmitMapper = studentExamSubmitMapper;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
-        this.distributedDataProvider = distributedDataProvider;
     }
 
     /**
@@ -630,32 +624,30 @@ public class StudentExamService {
         studentExam.setStudentParticipations(linked);
     }
 
-    // Conduction and bulk preparation must check the links after acquiring the same lock. Otherwise the loser
-    // can finish the retained participation and create a newer one that autosave will select instead.
     private List<StudentParticipation> preparePracticeParticipations(long studentExamId, User student, List<Exercise> exercises, Set<Long> alreadyStarted,
             List<StudentParticipation> generated) {
-        var lock = distributedDataProvider.getLock("practice-exam-preparation:" + studentExamId);
-        if (!lock.tryLock(Duration.ofSeconds(10))) {
-            throw new ServiceUnavailableException("This practice exam is already being prepared. Please retry.");
-        }
+        var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId).getStudentParticipations();
+        var started = linked.stream().filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
+        started.addAll(alreadyStarted);
         try {
-            var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId).getStudentParticipations();
-            var started = linked.stream().filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
-            started.addAll(alreadyStarted);
-            try {
-                setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, started, generated, true);
-            }
-            finally {
-                // A failed exercise must not undo the work that a retry can reuse.
-                if (!generated.isEmpty()) {
-                    linked = studentExamRepository.linkPreparedPracticeParticipations(studentExamId, generated);
-                }
-            }
-            return linked;
+            setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, started, generated, true);
         }
         finally {
-            lock.unlock();
+            // Keep each successful exercise even if a later one failed. Concurrent writers can race for the same order position.
+            if (!generated.isEmpty()) {
+                try {
+                    linked = studentExamRepository.linkPreparedPracticeParticipations(studentExamId, generated);
+                }
+                catch (DataIntegrityViolationException conflict) {
+                    var current = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId).getStudentParticipations();
+                    if (!current.containsAll(generated)) {
+                        throw conflict;
+                    }
+                    linked = current;
+                }
+            }
         }
+        return linked;
     }
 
     /**
@@ -664,7 +656,7 @@ public class StudentExamService {
      * Takes the few values it reads rather than the student exam entity, so that the bulk preparation in
      * {@link #startExercises(Long)} can feed it from a projection instead of loading the whole exam graph.
      *
-     * @param studentExamId           the id of the student exam the participations belong to, used for logging only
+     * @param studentExamId           the student exam that owns this preparation
      * @param student                 the student to create the participations for
      * @param exercises               the exercises of that student exam
      * @param testRun                 whether the student exam is a test run, whose participations are kept apart from the graded ones
@@ -686,7 +678,9 @@ public class StudentExamService {
                         programmingExercise.setTemplateParticipation(programmingExerciseReloaded.getTemplateParticipation());
                     }
                     // this will also create initial (empty) submissions for quiz, text, modeling and file upload
-                    StudentParticipation participation = participationService.startExercise(exercise, student, true, testRun);
+                    StudentParticipation participation = !testRun && exercise.isPracticeExamExercise()
+                            ? participationService.startPracticeExamExercise(exercise, student, studentExamId)
+                            : participationService.startExercise(exercise, student, true, testRun);
 
                     if (!participation.isAtLeastInitialized()) {
                         throw new IllegalStateException("Participation " + participation.getId() + " was not initialized after starting exercise " + exercise.getId()

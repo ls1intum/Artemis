@@ -419,7 +419,7 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         // Nothing but the insert has happened yet, which is the state a test run setup that fails during its repository copy leaves behind. A retry looks for the
         // participation of its own side, so the row has to be on that side already. Stored as a graded one, it would not be found again and the retry would insert a
         // second one, and the graded lookup of the instructor would return two rows.
-        StudentParticipation created = ReflectionTestUtils.invokeMethod(participationService, "createNewParticipation", programmingExercise, instructor, true, 1);
+        StudentParticipation created = ReflectionTestUtils.invokeMethod(participationService, "createNewParticipation", programmingExercise, instructor, true, 1, null);
 
         assertThat(studentParticipationRepository.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(programmingExercise.getId(), instructor.getId(), true))
                 .as("the new participation is found by the lookup of the test run side")

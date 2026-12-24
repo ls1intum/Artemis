@@ -340,21 +340,48 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         open.setExercises(List.of(exercise));
         studentExamRepository.save(open);
         var startTogether = new CyclicBarrier(2);
-        Callable<Long> prepare = () -> {
-            var attempt = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId());
-            attempt.setUser(student1);
-            startTogether.await(10, TimeUnit.SECONDS);
-            studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt);
-            return attempt.getStudentParticipations().getFirst().getId();
-        };
+        var prepare = preparePracticeAttempt(open.getId(), startTogether);
 
         try (ExecutorService executor = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(2))) {
             var results = executor.invokeAll(List.of(prepare, prepare), 30, TimeUnit.SECONDS);
             var retainedId = results.getFirst().get();
             assertThat(results.getLast().get()).isEqualTo(retainedId);
             assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).hasSize(1);
+            assertThat(studentParticipationRepository.findByIdWithSubmissionsElseThrow(retainedId).getSubmissions()).hasSize(1);
             assertThat(studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(exercise.getId(), student1.getId()).orElseThrow().id()).isEqualTo(retainedId);
         }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void simultaneousPracticeRetakesReserveDistinctAttempts() throws Exception {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var first = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        first.setExercises(List.of(exercise));
+        studentExamRepository.save(first);
+        var second = ExamFactory.generateStudentExamForPracticeExam(exam);
+        second.setUser(student1);
+        second.addExercise(exercise);
+        studentExamRepository.save(second);
+        var startTogether = new CyclicBarrier(2);
+        try (ExecutorService executor = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(2))) {
+            var results = executor.invokeAll(List.of(preparePracticeAttempt(first.getId(), startTogether), preparePracticeAttempt(second.getId(), startTogether)), 30,
+                    TimeUnit.SECONDS);
+            assertThat(results.getFirst().get()).isNotEqualTo(results.getLast().get());
+        }
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).extracting(row -> row.getAttempt()).containsExactlyInAnyOrder(0,
+                1);
+    }
+
+    private Callable<Long> preparePracticeAttempt(long studentExamId, CyclicBarrier startTogether) {
+        return () -> {
+            var attempt = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
+            attempt.setUser(student1);
+            startTogether.await(10, TimeUnit.SECONDS);
+            studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt);
+            return attempt.getStudentParticipations().getFirst().getId();
+        };
     }
 
     @Test
@@ -419,7 +446,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         open.setStudentParticipations(List.of(incomplete));
         studentExamRepository.save(open);
 
-        // Fail after the new attempt and the previous participation states have been saved, before a submission exists.
+        // A failed initial submission rolls back the new participation and preserves the old link.
         var participationService = ReflectionTestUtils.getField(studentExamService, "participationService");
         var submissions = (SubmissionRepository) ReflectionTestUtils.getField(participationService, "submissionRepository");
         var failing = mock(SubmissionRepository.class, delegatesTo(submissions));
@@ -427,12 +454,12 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         doThrow(failure).when(failing).initializeSubmission(any(), same(exercise), isNull());
         ReflectionTestUtils.setField(participationService, "submissionRepository", failing);
         try {
-            assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open)).isSameAs(failure);
+            assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open)).hasRootCause(failure);
         }
         finally {
             ReflectionTestUtils.setField(participationService, "submissionRepository", submissions);
         }
-        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).hasSize(2);
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).containsExactly(incomplete);
 
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
 

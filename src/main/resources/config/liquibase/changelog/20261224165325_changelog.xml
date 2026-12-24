@@ -126,4 +126,31 @@
             </createIndex>
         </rollback>
     </changeSet>
+
+    <!-- Existing rows keep their ordered links. Only newly prepared practice exercises need an idempotency key. -->
+    <changeSet id="20261224165325-06-practice-student-exam" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="participation" columnName="practice_student_exam_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="participation">
+            <column name="practice_student_exam_id" type="bigint"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="20261224165325-07-unique-practice-exercise" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <dbms type="mysql"/>
+                    <sqlCheck expectedResult="practice_student_exam_id,exercise_id">
+                        SELECT COALESCE(GROUP_CONCAT(column_name ORDER BY seq_in_index), '') FROM information_schema.statistics
+                        WHERE table_schema = DATABASE() AND table_name = 'participation' AND non_unique = 0
+                          AND index_name = 'uq_practice_student_exam_exercise'
+                    </sqlCheck>
+                </and>
+            </not>
+        </preConditions>
+        <addUniqueConstraint tableName="participation" columnNames="practice_student_exam_id, exercise_id" constraintName="uq_practice_student_exam_exercise"/>
+    </changeSet>
 </databaseChangeLog>
