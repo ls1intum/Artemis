@@ -101,10 +101,11 @@
     outline-offset: 2px;
 }
 
+/* Starts at the middle of the bell and grows to the right, so a number with several digits does not cover the bell. */
 .course-notification-overview-bubble {
     position: absolute;
     top: -0.2rem;
-    right: -0.2rem;
+    left: 50%;
 }
 
 .course-notification-overview-overlay {

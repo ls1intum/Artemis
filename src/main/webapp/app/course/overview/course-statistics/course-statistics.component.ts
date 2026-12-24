@@ -266,7 +266,8 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
         TEXT_EXERCISE_COLOR,
         FILE_UPLOAD_EXERCISE_COLOR,
         GraphColors.GREY,
-        GraphColors.RED,
+        // The missing points are the neutral rest of the ring. Red is too close to the colors of programming and text exercises.
+        GraphColors.LIGHT_GREY,
     ];
 
     /** Bumped on a language change, so label computeds re-run; the value itself is never read for content. */

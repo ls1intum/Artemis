@@ -1,4 +1,4 @@
-<div class="-mx-2 flex flex-wrap border-b border-(--border-color)">
+<div class="-mx-2 flex flex-wrap gap-y-2 border-b border-(--border-color)">
     <div class="w-1/2 px-2">
         <h4 class="ps-2">
             @if (isRepositoryView() && leftCommit()) {
@@ -20,7 +20,7 @@
             }
         </h4>
     </div>
-    <div class="w-1/4 px-2">
+    <div class="w-1/2 px-2 md:w-auto md:flex-auto">
         <h4 class="ps-2">
             @if (isRepositoryView() && rightCommit()) {
                 @if (diffForTemplateAndEmptyRepository()) {
@@ -39,8 +39,8 @@
             }
         </h4>
     </div>
-    <div class="w-1/4 px-2">
-        <div class="flex flex-row justify-end gap-2">
+    <div class="ms-auto px-2 pb-2">
+        <div class="flex flex-row flex-wrap justify-end gap-2">
             <jhi-button
                 [btnType]="ButtonType.PRIMARY"
                 [btnSize]="ButtonSize.SMALL"
