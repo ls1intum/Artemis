@@ -59,9 +59,6 @@ final class AresTestSources {
 
     private static final Pattern STATIC_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})static(?!\\p{javaJavaIdentifierPart})");
 
-    /** An annotation up to the end of its name, e.g. {@code @A} of {@code @A({1})}. */
-    private static final Pattern ANNOTATION_NAME = Pattern.compile(AresPolicyAnnotations.ANNOTATION_START + AresPolicyAnnotations.QUALIFIED_NAME);
-
     private static final String JUNIT_API_PACKAGE = "org.junit.jupiter.api";
 
     private static final String JUNIT_PARAMS_PACKAGE = "org.junit.jupiter.params";
