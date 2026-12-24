@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.assessment.domain.BonusStrategy;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
@@ -51,6 +53,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
 import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
@@ -973,6 +976,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
         // The metadata for the grades must not load a separate user for each student.
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.matches(".* from jhi_user \\w+ where \\w+\\.id=\\?"));
+        verifyExamScorePages("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/scores/page", examScores);
         // Compare generated results to data in ExamScoresDTO
         // Compare top-level DTO properties
         assertThat(examScores.maxPoints()).isEqualTo(exam.getExamMaxPoints());
@@ -1259,4 +1263,28 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
 
         return registeredStudents;
     }
+
+    private record ExamPage(List<ExamScoresDTO.StudentResultDTO> rows, int total, UUID snapshot, ExamScoreSummaryDTO summary) {
+    }
+
+    private void verifyExamScorePages(String url, ExamScoresDTO scores) throws Exception {
+        var page = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 1, "login", true, null, null, null, null, null), ExamPage.class, HttpStatus.OK, null);
+        assertThat(page.rows()).hasSize(1);
+        assertThat(page.total()).isEqualTo(scores.studentResults().size());
+        assertThat(page.summary().buckets().stream().mapToInt(ExamScoreSummaryDTO.ExamScoreBucketDTO::count).sum()).isEqualTo(page.total());
+        assertThat(page.summary().exerciseTotals().stream().mapToInt(ExamScoreSummaryDTO.ExamExerciseTotalsDTO::count).sum()).isEqualTo(
+                scores.studentResults().stream().mapToInt(row -> row.exerciseGroupIdToExerciseResult() == null ? 0 : row.exerciseGroupIdToExerciseResult().size()).sum());
+        var row = page.rows().getFirst();
+        assertThat(scores.studentResults()).contains(row);
+        String sort = "exerciseGroupIdToExerciseResult." + scores.exerciseGroups().getFirst().id() + ".achievedPoints";
+        var filtered = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK, null);
+        assertThat(filtered.rows()).contains(row);
+        assertThat(filtered.summary()).isNull();
+        assertThat(filtered.snapshot()).isEqualTo(page.snapshot());
+        var opposite = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, "name", true, row.login(), null, null, !row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK, null);
+        assertThat(opposite.rows()).isNullOrEmpty();
+    }
+
 }
