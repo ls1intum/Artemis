@@ -114,6 +114,24 @@ describe('Feedback', () => {
             expect(buildFeedbackTextForReview(feedback)).toBe('Poor<br>feedback1');
         });
 
+        it.each(['', 'Uses private fields'])('should not repeat a title alongside its grading instruction (description "%s")', (detailText) => {
+            const feedback = { text: 'Encapsulation', detailText, gradingInstruction } as Feedback;
+
+            expect(buildFeedbackTextForReview(feedback)).toBe(detailText ? `Poor<br>${detailText}` : 'Poor');
+        });
+
+        it('should not repeat a title with an empty description as its content without a grading instruction', () => {
+            const feedback = { text: 'Encapsulation', detailText: '' } as Feedback;
+
+            expect(buildFeedbackTextForReview(feedback)).toBe('');
+        });
+
+        it('should keep a legacy comment without a description as the content', () => {
+            const feedback = { text: 'feedback1' } as Feedback;
+
+            expect(buildFeedbackTextForReview(feedback)).toBe('feedback1');
+        });
+
         it('should drop even a non-suggestion text when addFeedbackText is false', () => {
             const feedback = { text: 'File Main.java at line 3', gradingInstruction } as Feedback;
 
