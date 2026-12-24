@@ -2,421 +2,361 @@
 id: server-development
 title: Server Development
 sidebar_label: Server Development
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-24
+toc_max_heading_level: 2
 ---
 
-import Callout from "../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
+Start in the module that owns the behavior. For a request, follow the route from the controller to
+the service and repository. Check the response and any messages sent to other users.
 
-## General Best Practices
+| Task | Start here |
+| --- | --- |
+| Find where a change belongs | [Example request](#general-best-practices) · [Packages](#folder-structure) |
+| Add or change an endpoint | [REST and DTOs](#rest-api--controllers) · [Feature usage](#assigning-endpoints-to-a-feature-for-the-usage-analysis) |
+| Call another module | [Module APIs](#avoid-service-dependencies) · [Dependency cycles](#circular-dependency-resolution) |
+| Read or update data | [Transactions](#database--persistence) · [Fetching](#database) · [Queries](#named-query-parameters) |
+| Move work off a request thread | [Sending email](#sending-emails) |
+| Add a library or verify a change | [Dependencies](#third-party-libraries) · [Local checks](#check-a-server-change) |
 
-* Always use the least possible access level; prefer `private` over `public` (package-private or protected can be used as well).
-* Do not declare transaction boundaries in services or controllers. `@Transactional`, `TransactionTemplate` and `PlatformTransactionManager` belong inside repositories, in practice only on a `@Modifying` query that needs one. Two ArchUnit rules enforce this over production code with no exception list: one requires every `@Transactional` method and class to be a repository, the other forbids production code from touching `org.springframework.transaction` outside the annotation package, which is what covers `TransactionTemplate` and `PlatformTransactionManager`. A boundary declared in a service stays open for the whole call, so it holds its locks across every repository call, remote request and file write inside it, blocks anyone who needs those rows for that entire span, and gives two concurrent calls enough overlapping rows to deadlock under load. The rollback scenario such a boundary is usually added for is generally one that does not occur in practice, while the locking cost is paid on every request. Note also that a self-invoked `@Transactional` method is silently inert, because Spring applies the annotation through a proxy. See [Avoid Transactions](/developer/guidelines/performance#avoid-transactions) for the reasoning, the self-invocation trap and the alternatives, and https://codete.com/blog/5-common-spring-transactional-pitfalls/ for further background.
-* Do not add Hibernate `@Cache` annotations on entities or associations. Hibernate second-level cache is disabled cluster-wide; an ArchUnit rule enforces this. For DTO caching, use Spring `@Cacheable` with explicit eviction. See [Caching Guidelines](/developer/guidelines/caching) for the full rationale and the canonical eviction pattern.
-* Do not inject `EntityManager` or `EntityManagerFactory` directly into services, controllers, or other Spring beans. All database operations must go through Spring Data repositories. Direct `EntityManager` usage bypasses the repository abstraction, makes code harder to test and maintain, and can introduce subtle persistence context bugs (e.g. stale proxies after JPQL bulk operations). The only acceptable location for `EntityManager` usage is inside custom repository implementations (e.g. `RepositoryImpl`).
-* Do not inject `JdbcClient`, `JdbcTemplate` or a `DataSource`. Raw JDBC skips JPA as well as the repository layer, and it addresses tables and columns by string: nothing checks those strings, so a renamed table or column compiles, passes review and only fails when the statement runs. Write the query as a `@Query` on a repository instead, naming entities and fields; where there is no entity to name, such as a join table, use `nativeQuery = true` on a repository method so the statement still has one owner and is covered by a test. An ArchUnit rule enforces this, and only the infrastructure that has to exist before any repository does - Liquibase, the schema migration and the data source metrics, all of it in `core.config` - is exempt.
-* Define a constant if the same value is used more than once. This makes future changes easier.
-* Facilitate code reuse. Move duplicated code to reusable methods. Use Generics where appropriate. IntelliJ can help find and extract duplicates.
-* Always qualify a static class member reference with its class name, not with a reference or expression of that class's type.
-* Prefer primitive types to classes (e.g. `long` instead of `Long`).
-* Use `./gradlew spotlessCheck` and `./gradlew spotlessApply` to check and fix Java code style.
-* Don't use `.collect(Collectors.toList())`. Use `.toList()` for an unmodifiable list or `.collect(Collectors.toCollection(ArrayList::new))` for a new ArrayList.
-* Never call `String.toLowerCase()` or `String.toUpperCase()` without a locale. Both fold case with the JVM default locale, so the same input gives a different answer depending on where the server runs: under a Turkish locale the ASCII letter `I` lowercases to the dotless `ı`, which is enough to make a check on `os.name`, a file extension, a MIME type, a header value or a login stop matching without any error. Pass `Locale.ROOT` for machine-facing values, which is almost all of them, and `Locale.ENGLISH` only where the surrounding code already does for the same kind of value, as `User.setLogin` does for logins. Where only the comparison matters, `equalsIgnoreCase`, `String.CASE_INSENSITIVE_ORDER` and `Pattern.CASE_INSENSITIVE` need no locale at all. An ArchUnit rule (`ArchitectureTest.testNoLocaleLessCaseConversion`) enforces this for production and test code.
+## Follow a request through the server {/* #general-best-practices */}
 
+Consider a tutor approving an Iris answer. What happens if two tutors click **Approve** at the same time?
 
-## Project structure & Naming
+1. [AnswerMessageResource](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/communication/web/AnswerMessageResource.java)
+   maps the `PATCH` request to `verifyAnswerMessage`, validates the optional edit and returns an `AnswerMessageDTO`.
+2. [AnswerMessageService](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/communication/service/AnswerMessageService.java)
+   checks the tutor's role, the conversation's course, channel access and whether the answer can be approved.
+   Both tutors could pass the initial check.
+3. [AnswerPostRepository](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/communication/repository/AnswerPostRepository.java)
+   includes `AND answerPost.verified = FALSE` in the update. `verifyIfUnverified` returns whether a row changed.
+   Only one request succeeds.
+4. The service rejects the second approval. On success it reads the updated answer again and removes other
+   unverified Iris replies before broadcasting the post.
+
+[AnswerMessageIntegrationTest](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/communication/AnswerMessageIntegrationTest.java)
+shows how to test a mismatched course, an oversized edit and what students receive.
+
+## Find the owning module {/* #project-structure--naming */}
 
 ### Folder structure
 
-The main application is stored under `/src/main`. The server features live in modules under `src/main/java/de/tum/cit/aet/artemis/<module>/`, each with the packages listed below plus an `api` package, through which other modules reach it (use `Optional<*Api>` for optional modules, never their repositories):
+Production Java lives under `src/main/java/de/tum/cit/aet/artemis/<module>/`.
+Tests use the same module under `src/test/java/de/tum/cit/aet/artemis/`.
+See [server architecture](/developer/system-design#server-architecture) for the module boundaries.
 
-* resources - scripts, config files and templates.
-    * config - different configurations (production, development, etc.) for application.
-        * liquibase - contains `master.xml` file where all the changelogs from the changelog folder are specified.
-                      When you want to do changes to the database, you will need to add a new changelog file here.
-                      To understand how to create a new changelog file you can check existing changelog files or read documentation: https://www.liquibase.org/documentation/databasechangelog.html.
-* java - Artemis Spring Boot application is located here. It contains the following folders:
-    * config - different classes for configuring database, Liquibase, etc.
-    * **domain** - all the entities and data classes are located here (the model of the server application).
-    * **dto** - contains Data Transfer Objects (DTOs) that are used to transfer data between the server and the client.
-    * exception - store custom types of exceptions here. We encourage it to create custom exceptions to help other developers understand what problem exactly happened.
-                  This can also be helpful when we want to provide specific exception handling logic.
-    * **repository** - used to access or change objects in the database. There are several techniques to query a database: named queries, queries with SpEL expressions and Entity Graphs.
-    * security - contains different POJOs (simple classes that don't implement/extend any interface/class and don't have annotations) and component classes related to security.
-    * **service** - represents the controller of the server application. Add the application logic here. Retrieve and change objects using repositories.
-    * **web** - contains REST and websocket controllers that act as the view of the server application. Validate input and security here but do not include complex application logic. For websockets, declare every topic together with who may subscribe and send through `WebsocketMessagingService` to push small data to the client or to notify the client about events; see the [WebSocket Topics](/developer/guidelines/websocket) guideline.
+| Package | Responsibility |
+| --- | --- |
+| `web` | REST resources and WebSocket handlers, input validation and access checks |
+| `dto` | Request, response and projection records |
+| `service` | Business decisions and coordination across repositories or module APIs |
+| `repository` | Spring Data queries, updates and simple lookup helpers |
+| `domain` | Entities, relationships and behavior local to the model |
+| `api` | Operations the module offers to other modules |
+| `config`, `security`, `exception` | Configuration, access rules and specific failures |
+
+Application settings live in `src/main/resources/config/`. Follow the
+[database migration guide](/developer/guidelines/database#structural-migration-with-liquibase) for schema
+changes under `src/main/resources/config/liquibase/`, including registration in `master.xml`.
 
 ### Naming convention
 
-All methods and classes should use camelCase style. The only difference: the first letter of any class should be capitalized. Most importantly, use intention-revealing, pronounceable names.
-Variable names should also use camelCase style, where the first letter should be lowercase. For constants, i.e. arguments with the `static final` keywords, use all uppercase letters with underscores to separate words: SCREAMING_SNAKE_CASE.
-The only exception to this rule is for the logger, which should be named `log`.
-Variable and constant names should also be intention-revealing and pronounceable.
+Use PascalCase for types, camelCase for methods and variables, and SCREAMING_SNAKE_CASE for constants.
+Name the logger `log`. Use the role in the type name, as in `AnswerMessageResource`, `AnswerMessageService`
+and `VerifyAnswerMessageDTO`. Qualify static members with the class name.
 
-Example:
+## REST endpoints and messages {/* #rest-api--controllers */}
 
-```java
-public class ExampleClass {
-    private static final Logger log = LoggerFactory.getLogger(ExampleClass.class);
+Keep controllers stateless. Put the module prefix on the class and the HTTP mapping on a public method.
+Use plural, kebab-case collections followed by the matching ID. For example, the approval route is
+`PATCH /api/communication/courses/{courseId}/answer-messages/{answerMessageId}/verify`.
 
-    private static final int MAXIMUM_NUMBER_OF_STUDENTS = 10;
+- **Access.** Choose the most specific [authorization annotation](/developer/guidelines/rest-api#authorization).
+  Check that every requested object belongs to the parent in the path. Enforce state, time and membership
+  rules on the server. Test allowed, refused and malformed requests with the
+  [endpoint checklist](/developer/guidelines/security#checklist-for-an-endpoint).
+- **Payload.** Use separate [DTO records](/developer/guidelines/rest-api#dto-design-guidelines) for input
+  and output. Validate input with `@Valid` and constraints. Return only the fields the caller may see.
+  Keep entities out of request and response bodies.
+- **JSON.** Use Jackson 3 (`tools.jackson`) and keep annotations in `com.fasterxml.jackson.annotation`.
+  Use `@JsonInclude(JsonInclude.Include.NON_EMPTY)` on DTOs. Inject the configured `JsonMapper` in
+  Spring beans and [map JSON to records](/developer/guidelines/rest-api#use-records-not-the-tree-model).
+  The Jackson tree model is banned in production.
+- **Generated clients.** Keep handler names unique within a controller. When a covered endpoint or DTO
+  changes, [regenerate the OpenAPI specification and client](/developer/openapi#generating-openapi-specs-and-client-files).
+  Do not hand-edit `src/main/webapp/app/openapi/`. For `@AllowedScopes`, also follow the
+  [agent access rules](/developer/agent-access#opt-an-endpoint-in).
 
-    private final ExampleService exampleService;
+For [WebSocket messages](/developer/guidelines/websocket), declare each destination in the module's
+`web/<Module>WebsocketTopics` class. Pair a `WebsocketTopic` with its `WebsocketTopicAccess` rule or use a
+`WebsocketUserTopic` for one recipient. Send small DTOs through `WebsocketMessagingService` with `TOPIC.at(...)`.
+Clients send to `/app/...`. Check the sender in the `@MessageMapping` handler. Do not use `@SubscribeMapping`.
 
-    public void exampleMethod() {
-        int numberOfStudents = 0;
-        [...]
-    }
-}
+### Assign an endpoint to a feature {/* #assigning-endpoints-to-a-feature-for-the-usage-analysis */}
+
+Spring's mapping table supplies the [usage inventory](/developer/feature-usage). Give every REST controller
+a `@FeatureUsage` label that describes the user-facing feature. An annotation on a handler overrides
+the class label. For example, `AnswerMessageResource` uses `@FeatureUsage(UserFeature.MESSAGING)`.
+
+By default, `@Internal` means `SYSTEM`. A mapping restricted to `GET`, `HEAD` or `OPTIONS` counts as
+`VIEW`. Other mappings count as `ACTION`. Add `@UsageInteraction` only to override the default.
+
+| What the endpoint does | Override |
+| --- | --- |
+| Polls for job status or refreshes a badge automatically | `AUTOMATIC` |
+| Uses a POST for a read-only search or preview | `VIEW` |
+| Uses a GET that changes state, such as a legacy exam start | `ACTION` |
+| Receives a callback from another system without `@Internal` | `SYSTEM` |
+
+For example, `HyperionExerciseVariantResource.getJobsOfCurrentUser` has
+`@UsageInteraction(FeatureInteraction.AUTOMATIC)`. Separate a status check from an action when their
+calls need different classifications. `@FeatureToggle` controls availability independently.
+
+Add a new `UserFeature` under its `ProductArea` with a name and a one-line description in both
+`src/main/webapp/i18n/en/featureUsage.json` and `src/main/webapp/i18n/de/featureUsage.json`.
+Regenerate the [feature catalogue](/developer/feature-usage-catalogue) after changing the mapping and review its diff.
+
+```bash
+./gradlew test --tests FeatureUsageAnnotationTest -DupdateFeatureUsageCatalogue=true -x webapp
 ```
 
+For background work, call `FeatureUsageCollector.recordUsage` with `FeatureKind.BACKGROUND`, the feature
+and the interaction. Use a fixed identifier. Usernames and entity IDs would create a new entry for every value.
 
-## Code Organization & Principles
+## Services and module boundaries {/* #service--dependency-best-practices */}
 
-### Single responsibility principle
+### Call another module {/* #avoid-service-dependencies */}
 
-One class and one method should be responsible for only one action, it should do it well and do nothing else. Reduce coupling, if the method does two or three different things at a time then we should consider splitting the functionality.
+Use the owning module's `api` package. For example, `ExerciseService` injects `Optional<ExamLiveEventsApi>`
+because the exam module can be disabled. Decide how the caller behaves when the API is absent and test
+that path. Reaching into an optional module's repository can prevent startup when the module is disabled.
 
-### Small methods
+Use [DistributedDataProvider](/developer/guidelines/distributed-data) for shared state across nodes.
+Request `getExpiringMap(name, ttl)` for entries with a lifetime. For chat and embeddings,
+[select a preset](/developer/ai-pipelines#connect-a-feature-to-a-language-model) and use `LlmClientService`.
 
-There is no standard pattern for method length among the developers. Someone can say 5, in some cases even 20 lines of code is okay. Just try to make methods as small as possible.
+### Resolve a dependency cycle {/* #circular-dependency-resolution */}
 
-### Duplication
+If two services need each other, identify the operation they share. Put a lookup in a repository
+`default` method, a decision based solely on one entity in its domain class, or shared business logic
+in a service both can call. Keep computed domain properties out of JSON where appropriate with `@JsonIgnore`.
 
-Avoid code duplication. If we cannot reuse a method elsewhere, then the method is probably bad and we should consider a better way to write this method. Use Abstraction to abstract common things in one place.
-
-### Variables and methods declaration
-
-* Encapsulate the code you feel might change in the future.
-* Make variables and methods private by default and increase access step by step by changing them from a private to package-private or protected first and not public right away.
-* Classes, methods or functions should be open for extension and closed for modification (open-closed design principle).
-* Program for the interface and not for implementation, you should use an interface type on variables, return types of a method or argument type of methods. Just like using SuperClass type to store an object rather using SubClass.
-* The use of interface is to facilitate polymorphism, a client should not implement an interface method if it's not needed.
-* Type inference of variables - var vs. actual type:
-    * Variables with primitive types like int, long, or also String should be defined with the actual type by default.
-    * Types which share similar functionality but require different handling should also be explicitly stated, e.g. Lists and Sets.
-    * Variable types which are untypically long and would decrease readability when writing can be shortened with `var` (e.g. custom DTOs).
-
-### Structure your code correctly
-
-* Default packages are not allowed. It can cause particular problems for Spring Boot applications that use the `@ComponentScan`, `@EntityScan` or `@SpringBootApplication` annotations since every class from every jar is read.
-* All variables in the class should be declared at the top of the class.
-* If a variable is used only in one method, then it would be better to declare it as a local variable of this method.
-* Methods should be declared in the same order as they are used (from top to bottom).
-* More important methods should be declared at the top of a class and minor methods at the end.
-
-### Comments
-
-* Add Javadoc and inline comments to clarify code and intent.
-* Use AI tools to assist but always review for accuracy.
-* Comments should be in English and add value.
-
-### Keep it simple and stupid
-
-* Don't write complex code.
-* Don't write code when you are tired or in a bad mood.
-* Optimization vs. Readability: always write code that is simple to read and which will be understandable for developers. Because the time and resources spent on hard-to-read code cost much more than what we gain through optimization.
-* Commit messages should describe both what the commit changes and how it does it.
-* ARCHITECTURE FIRST: writing code without thinking of the system's architecture is useless, in the same way as dreaming about your desires without a plan of achieving them.
-
-
-## Database & Persistence
-
-### Database
-
-* Write performant queries that can also deal with more than 1000 objects in a reasonable time.
-* Prefer one query that fetches additional data instead of many small queries, but don't overdo it. A good rule of thumb is to query not more than 3 associations at the same time.
-* Think about lazy vs. eager fetching when modeling the data types. Generally avoid `fetch = FetchType.EAGER`.
-* Do NOT use nested queries, because those have a bad performance, in particular for many objects.
-* Simple datatypes: immediately think about whether `null` should be supported as additional state or not. In most cases it is preferable to avoid `null`.
-* Use `Datetime` instead of `Timestamp`. `Datetime` occupies more storage space compared to `Timestamp`, however, it covers a greater date range that justifies its use in the long run. Always use `datetime(3)`
-
-For detailed database guidelines, please refer to the [Database Guidelines](/developer/guidelines/database) page.
-
-### File handling
-
-* Never use operating system (OS) specific file paths such as "test/test". Always use OS independent paths.
-* Do not deal with `File.separator` manually. Instead, use the Path.of(firstPart, secondPart, ...) method which deals with separators automatically.
-* Existing paths can easily be appended with a new folder using `existingPath.resolve(subfolder)`
-
-### Named query parameters
-
-Spring Data can bind a named parameter directly to a Java parameter with the same name.
-The Gradle build retains parameter names with `-parameters`. Prefer this form for new queries.
+For example, `CourseRepository` handles a missing course at the lookup site.
 
 ```java
-@Query("""
-        SELECT r
-        FROM Result r
-            LEFT JOIN FETCH r.feedbacks
-        WHERE r.id = :resultId
-        """)
-Optional<Result> findByIdWithEagerFeedbacks(Long resultId);
-```
-
-Use `@Param` on all bindable parameters if their names differ from the query or the query uses parameter expressions.
-Infrastructure parameters such as `Pageable` stay unannotated. The repository architecture tests check the names of implicit bindings.
-
-### SQL statement formatting
-
-We prefer to write SQL statements all in the upper case. Split queries onto multiple lines using the Java Text Blocks notation (triple quotation mark):
-
-```java
-@Query("""
-        SELECT r
-        FROM Result r
-            LEFT JOIN FETCH r.feedbacks
-        WHERE r.id = :resultId
-        """)
-Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") Long resultId);
-```
-
-Every `@Query` is a text block with this layout:
-
-* `SELECT`, `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `UNION` and `SET` start a line of their own at the left edge of the query.
-* Every `JOIN` starts a line of its own, indented by four spaces, and so does every `AND` or `OR` that begins a line.
-* A line that continues a clause, such as the rest of a select list, is indented by at least four spaces.
-
-What is inside parentheses, such as a subquery, is exempt from the layout rules, but format it the same way. The `QueryFormattingArchitectureTest` enforces the layout.
-
-### Do NOT use Sub-queries
-
-SQL statements which do not contain sub-queries are preferable as they are more readable and have a better performance.
-So instead of:
-
-```java
-@Query("""
-        SELECT COUNT (DISTINCT p)
-        FROM StudentParticipation p
-        WHERE p.exercise.id = :exerciseId
-            AND EXISTS (SELECT s
-                FROM Submission s
-                WHERE s.participation.id = p.id
-                    AND s.submitted = TRUE
-                )
-        """)
-long countByExerciseIdSubmitted(@Param("exerciseId") long exerciseId);
-```
-
-
-you should use:
-
-```java
-@Query("""
-        SELECT COUNT (DISTINCT p)
-        FROM StudentParticipation p
-            JOIN p.submissions s
-        WHERE p.exercise.id = :exerciseId
-            AND s.submitted = TRUE
-        """)
-long countByExerciseIdSubmitted(@Param("exerciseId") long exerciseId);
-```
-
-Functionally, both queries extract the same result set, but the first one is less efficient as the sub-query is calculated for each StudentParticipation.
-
-### Criteria Builder
-
-The Criteria Builder is a powerful feature in JPA/Hibernate that allows you to construct type-safe, dynamic queries in Java code, rather than using string-based JPQL or SQL.
-Use Criteria Builder when you need to build queries dynamically at runtime, require type safety, or want to avoid hardcoding query strings.
-It is especially useful for complex search/filtering scenarios where the query structure depends on user input or other runtime conditions.
-
-For more details, please visit the [Criteria Builder Guidelines](/developer/guidelines/criteria-builder) page.
-
-
-## Utility & Configuration
-
-### Utility
-
-Utility methods can and should be placed in a class named for specific functionality, not "miscellaneous stuff related to project". Most of the time, our static methods belong in a related class.
-
-### Auto configuration
-
-Spring Boot favors Java-based configuration.
-Although it is possible to use Spring Boot with XML sources, it is generally not recommended.
-You don't have to put all your `@Configuration` into a single class.
-The `@Import` annotation can be used to import additional configuration classes.
-One of the flagship features of Spring Boot is its use of Auto-configuration. This is the part of Spring Boot that makes your code simply work.
-It gets activated when a particular jar file is detected on the classpath. The simplest way to make use of it is to rely on the Spring Boot Starters.
-
-### Dependency injection
-
-* Some of you may argue with this, but by favoring constructor injection, you can keep your business logic free from Spring. Not only is the @Autowired annotation optional on constructors, you also get the benefit of being able to easily instantiate your bean without Spring.
-* Use setter-based DI only for optional dependencies.
-* Avoid circular dependencies, try constructor and setter-based DI for such cases.
-
-
-## REST API & Controllers
-
-For comprehensive REST API guidelines including controller best practices, route naming conventions, DTOs, and authorization, please see the [REST API Guidelines](/developer/guidelines/rest-api) page.
-
-Key points:
-* RestControllers should be stateless and delegate business logic to `@Service` classes
-* Always use DTOs for request and response bodies (never expose entities directly)
-* Use appropriate authorization annotations (`@EnforceAtLeastInstructorInCourse`, `@EnforceRoleInResource`, etc.)
-* Follow route naming conventions (kebab-case, proper structure)
-
-### Assigning endpoints to a feature for the usage analysis
-
-Every endpoint is already counted by the built-in [feature usage analysis](/admin/feature-usage) without anyone doing
-anything: the inventory is built at startup from Spring's own mapping table, so coverage never drifts. What an endpoint
-needs from you is meaning: which feature, as users know it, it serves, and whether its calls say that someone used that
-feature.
-
-**Which feature.** Every controller carries `@FeatureUsage` with an entry of the `UserFeature` catalogue:
-
-```java
-@FeatureUsage(UserFeature.PROGRAMMING_GRADING_CONFIGURATION)
-@RestController
-@RequestMapping("api/programming/")
-public class StaticCodeAnalysisResource {
-```
-
-* **Required on every controller**, enforced by `FeatureUsageAnnotationTest`. On a controller it assigns every endpoint
-  in it; on a method it assigns that endpoint and wins over the class. Split a controller per method as soon as it serves
-  more than one thing a user would name, such as the student view and the instructor view of the same data.
-* Pick the feature a user would recognise, not the one that matches the code. Endpoints of several modules can serve the
-  same feature, and the page shows the modules one level below it.
-* A feature that does not exist yet goes into `UserFeature`, under its `ProductArea`, with a name and a one-line
-  description in `src/main/webapp/i18n/{en,de}/featureUsage.json`. The test fails for a constant without translations
-  and for one that nothing records.
-* The whole mapping is rendered into [Feature Usage Catalogue](/developer/feature-usage-catalogue); regenerate it with
-  `./gradlew test --tests FeatureUsageAnnotationTest -DupdateFeatureUsageCatalogue=true` and read the diff.
-
-**How its calls count.** A `GET` or `HEAD` is a view and everything else an action, unless the endpoint is `@Internal`,
-which makes it a system call. Add `@UsageInteraction` where that is wrong:
-
-```java
-@UsageInteraction(FeatureInteraction.AUTOMATIC)
-@GetMapping("variant-jobs")
-public ResponseEntity<List<VariantJobDTO>> getJobsOfCurrentUser() {
-```
-
-* `AUTOMATIC` for an endpoint the client calls on its own: a status probe, a poll, a badge, a title lookup. This is the
-  one to think about for every new `GET` that a page calls when it loads. Without it, a feature nobody uses looks busy.
-* `VIEW` for a `POST` that only reads, such as a search or a preview.
-* `ACTION` for a `GET` whose purpose is a side effect, such as starting an exam or locking a submission.
-* `SYSTEM` for an endpoint another system calls, such as a build agent or an AI service reporting back.
-
-The interaction belongs to the endpoint, not to a call. An endpoint that both acts and reports status, for example
-through a `checkOnly` flag, cannot be counted correctly; give the status its own endpoint.
-
-Do not confuse either annotation with `@FeatureToggle`, which decides whether an endpoint may be called at all.
-`@FeatureUsage` and `@UsageInteraction` never affect behaviour, and changing them is safe at any time: the stored data
-stays per endpoint, and historic counts regroup at the next startup.
-
-Server-initiated work has no endpoint to annotate. Count it by calling `FeatureUsageCollector.recordUsage` with
-`FeatureKind.BACKGROUND`, the feature and the interaction, and keep the identifier bounded: a value derived from a user
-name or an entity id would turn every user into its own entry.
-
-See [Feature Usage Analysis](/developer/feature-usage) for how the tracking works and which invariants must hold when
-changing it.
-
-## Service & Dependency Best Practices
-
-### Avoid service dependencies
-
-In order to achieve low coupling and high cohesion, services should have as few dependencies on other services as possible:
-
-* Avoid cyclic and redirectional dependencies
-* Do not break the dependency cycle manually or by using `@Lazy`
-* Move simple service methods into the repository as `default` methods
-
-### Circular dependency resolution
-
-<Callout variant={CalloutVariant.Danger} title="Do NOT use @Lazy or ObjectProvider to resolve circular dependencies">
-
-Using `@Lazy` on constructor parameters or `ObjectProvider<T>` to work around circular dependencies is **strictly forbidden**. These patterns hide architectural problems and make the codebase harder to understand and maintain.
-
-**Forbidden patterns:**
-```java
-// BAD: Using @Lazy on parameter to break circular dependency
-public MyService(@Lazy OtherService otherService) { ... }
-
-// BAD: Using ObjectProvider to defer resolution
-public MyService(ObjectProvider<OtherService> otherServiceProvider) { ... }
-```
-
-**Why these patterns are problematic:**
-1. They hide the underlying architectural issue instead of fixing it
-2. They make dependency graphs harder to understand
-3. They can lead to runtime errors instead of startup-time errors
-4. They encourage poor design decisions
-
-**How to properly resolve circular dependencies:**
-1. **Refactor the architecture** - Extract shared logic into a new service that both services can depend on
-2. **Move logic to repositories** - Simple database operations can be `default` methods in repositories
-3. **Reconsider the design** - A circular dependency often indicates that responsibilities are not properly separated
-
-**Exception:** JPA entity listeners (classes using `@PostPersist`, `@PostUpdate`, `@PreRemove`) are instantiated by Hibernate during `EntityManagerFactory` construction, before the full Spring context is available. In this specific case, `@Lazy` on constructor parameters is the only viable solution. This exception is documented in the architecture tests.
-
-</Callout>
-
-An example for a simple method is finding a single entity by ID:
-
-```java
+@NonNull
 default Course findByIdWithLecturesElseThrow(long courseId) {
     return getValueElseThrow(findWithEagerLecturesById(courseId), courseId);
 }
 ```
 
+Do not break a cycle with setter injection, `ObjectProvider` or `@Lazy` on a parameter. The constructor
+exception for `ResultListener` covers Hibernate creating that listener during persistence startup.
+It does not extend to other listeners.
 
-This approach has several benefits:
+## Database access and transactions {/* #database--persistence */}
 
-* Repositories don't have further dependencies (they are facades for the database), therefore there are no cycles
-* We don't need to check for an `EntityNotFoundException` in the service since we throw in the repository already
-* The "ElseThrow" suffix at the end of the method name makes the behavior clear to outside callers
+Use Spring Data repository interfaces for persistence. Only these interfaces may declare `@Transactional`.
+Apply it to the method that needs it, typically a `@Modifying` query. An enclosing service transaction would hold locks across unrelated calls.
+For a conditional update, put the condition in the `WHERE` clause and check the affected row count,
+as in the [approval example](#general-best-practices).
 
-In general everything changing small database objects can go into the repository. More complex operations have to be done in the service.
+Production code cannot use `TransactionTemplate` or `PlatformTransactionManager`, even in repositories.
+Transaction synchronization callbacks are also prohibited. See [transaction boundaries](/developer/guidelines/performance#avoid-transactions).
 
-Another approach is moving objects into the domain classes, but be aware that you need to add `@JsonIgnore` where necessary:
+Do not add `EntityManager` or `EntityManagerFactory` fields. The two existing architecture test exceptions
+are limited to `RepositoryImpl` and `CustomPostRepositoryImpl`. Only `core.config` may use
+`JdbcClient`, `JdbcTemplate` or `DataSource`.
+Use a repository `@Query` with `nativeQuery = true` when a statement has no mapped entity.
+
+### Fetch only the data the caller needs {/* #database */}
+
+Use a projection for selected fields. For an entity with related data, use `@EntityGraph` on a derived
+method or `JOIN FETCH` inside an explicit query. Avoid a query per row and check the
+[round trips per request](/developer/guidelines/performance#round-trips-per-request) with a large course.
+For a paged result with a collection, [page the IDs first](/developer/guidelines/database#in-memory-paging)
+and fetch the associated rows for those IDs.
+
+- Keep `@OneToMany` and `@ManyToMany` lazy. Set `fetch = FetchType.LAZY` explicitly on `@OneToOne`.
+  Never expand `FIELDS_ALLOWED_TO_FETCH_EAGERLY`.
+- Read a [dependent configuration](/developer/guidelines/database#read-a-configuration-through-its-own-repository)
+  through its own repository using the parent's key. Omit the inverse relationship on the parent.
+  Do not fetch the configuration through a parent graph or join.
+- Decide whether absence is meaningful before allowing nulls. Use `datetime(3)` for timestamps in
+  Liquibase. Map long text as `String` without `@Lob`.
+- Do not use Hibernate `@Cache`. Measure the bottleneck before introducing
+  [Spring caching](/developer/guidelines/caching) and provide explicit eviction.
+
+### Named query parameters
+
+Match the Java parameter name to the placeholder. The build retains names with `-parameters`.
+For example, `StudentParticipationRepository` retrieves just the student fields needed for an export.
 
 ```java
-@JsonIgnore
-default boolean isLocked() {
-    if (this instanceof ProgrammingExerciseStudentParticipation) {
-        [...]
-    }
-    return false;
-}
+@Query("""
+        SELECT s.login, s.firstName, s.lastName
+        FROM StudentParticipation p
+            JOIN p.student s
+        WHERE p.exercise.id = :exerciseId
+        """)
+List<UserNameAndLoginDTO> findStudentNamesByExerciseId(long exerciseId);
 ```
+
+If a name differs or an expression requires `@Param`, annotate every bindable parameter on the method.
+Infrastructure parameters such as `Pageable` stay unannotated.
+
+### SQL statement formatting
+
+Write `@Query` as a Java text block with uppercase keywords. Start `SELECT`, `FROM`, `WHERE`, `GROUP BY`,
+`HAVING`, `ORDER BY`, `UNION` and `SET` on separate lines at the left edge. Indent each join and each
+line starting with `AND` or `OR` by four spaces. Indent continuations by at least four.
+`QueryFormattingArchitectureTest` checks the layout outside parentheses.
+
+### Joins and subqueries {/* #do-not-use-sub-queries */}
+
+Prefer a join when it expresses the same result clearly. Check the row count before rewriting a subquery.
+For example, joining participations to submissions can return several rows per participation. To count
+participations with a submission, count distinct participation IDs. Compare performance with representative data.
+
+### Criteria Builder
+
+For search filters that vary at runtime, combine Spring Data specifications in a repository that
+implements `JpaSpecificationExecutor`. See [Criteria Builder](/developer/guidelines/criteria-builder).
+
+### File handling
+
+Build paths with `Path.of(first, second)` and `existingPath.resolve(child)`. Use `FileUploadService` for
+[user uploads](/developer/guidelines/rest-api#uploading-files). The calling module checks access and
+maintains ownership. Keep storage paths independent of public URLs.
+
+## Spring configuration and injection {/* #utility--configuration */}
+
+### Auto configuration
+
+Use Spring Boot starters and Java configuration. Group related beans in a focused `@Configuration` class
+and use `@Import` to compose configurations. Match the module's profile and activation conditions so
+the beans exist only where the feature runs.
+
+### Dependency injection
+
+Use constructor injection for required dependencies and store them in `private final` fields.
+A single constructor needs no `@Autowired`. Reserve setter injection for genuinely optional dependencies.
+
+Place `@Lazy` on the Spring component itself, including services, controllers, repositories and configuration
+classes. `ArchitectureTest.ensureSpringComponentsAreLazyAnnotated` lists the startup exceptions.
+Keep it off constructor and method parameters. See [dependency cycles](#circular-dependency-resolution).
+
+### Utility
+
+Keep a helper on the class that owns the operation. For reusable stateless functions, name the utility
+after the task it performs so callers can find it.
+
+## Sending email {/* #sending-emails */}
+
+A login or registration request should finish without waiting for SMTP. Choose where the asynchronous
+work starts based on how much the caller has already prepared.
+
+### Move email preparation off the request thread {/* #make-the-enclosing-method-async-not-only-the-send */}
+
+If the recipient and content are ready, call `MailSendingService.sendEmail` or `buildAndSendAsync`.
+If a user lookup, notification preference check or template preparation is needed only for the email,
+move all of it into another bean. Annotate its public method with `@Async("mailTaskExecutor")`.
+
+For example, [ArtemisSuccessfulLoginService.sendLoginEmail](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/account/service/ArtemisSuccessfulLoginService.java)
+runs on the mail executor. Inside that task it calls `buildAndSendSync` so the send finishes in the
+same task without scheduling another one.
+
+### Check the asynchronous call {/* #three-spring-aop-rules-to-follow-when-adding-async */}
+
+1. Call through the injected bean. A call to another method on `this` bypasses the Spring proxy.
+2. Keep the `@Async` method public. An `@Async void` call gives the caller no completion signal.
+   Use `CompletableFuture<T>` when a caller needs the result.
+3. Use `mailTaskExecutor` for asynchronous work that reaches `MailSendingService`, including through
+   another service. The named executor delegates to the shared pool in production and runs synchronously
+   in tests so mail cannot race with resetting the shared test spy.
+
+### Keep synchronous mail out of request handlers {/* #avoid-synchronous-mail-in-request-handlers */}
+
+Trace the call from the controller to the send. A synchronous send on the request thread blocks the user.
+An unnamed `@Async` on the path to the mail service still uses the shared pool in tests.
+`AsyncMailArchitectureTest` checks that second case.
+
+## Java conventions {/* #code-organization--principles */}
+
+### Single responsibility principle
+
+Separate request handling, business decisions and persistence. Give each method one outcome that
+a caller can describe and a test can verify.
+
+### Small methods
+
+Extract a step when naming it makes the calling method easier to follow. In the approval example,
+`verifyIfUnverified` makes the decision visible without exposing the two update queries to the service.
+
+### Duplication
+
+Keep each business rule in one place. Share a constant when repeated values have the same meaning.
+Use an existing abstraction when its contract fits the callers.
+
+### Variables and methods {/* #variables-and-methods-declaration */}
+
+Default to `private` and expose only what callers need. Prefer interface types for collections and
+primitive types when absence has no meaning. Spell out primitives, `String` and collection types where
+the distinction matters. Use `var` when the initializer makes a long type clear.
+
+### Class layout {/* #structure-your-code-correctly */}
+
+Use a named package. Put fields first and keep method-local state inside the method.
+Place the main operations above their helpers, in the order a reader encounters the calls.
+
+### Comments
+
+Write Javadoc and inline comments in English. Explain constraints and decisions that would be easy to
+miss, such as why a second read follows a bulk update. Check generated comments against the implementation.
+
+### Keep Java code simple {/* #keep-it-simple-and-stupid */}
+
+Use `stream.toList()` for an unmodifiable list. When a caller needs to mutate it, use
+`stream.collect(Collectors.toCollection(ArrayList::new))`. Avoid `Collectors.toList()`.
+
+Always pass a locale to `String.toLowerCase` and `String.toUpperCase`, including in tests.
+Use `Locale.ROOT` for machine values. Keep `Locale.ENGLISH` only where an existing login convention requires it.
+For example, use `name -> name.toLowerCase(Locale.ROOT)` in a stream.
 
 ## Third-party libraries
 
-Every library on the runtime classpath ships in the WAR and the Docker image, is scanned for vulnerabilities and must be
-kept up to date. Before adding one:
+Check whether an existing library meets the need. Inspect transitive dependencies before adding a
+new runtime library. Explain any exclusions at the dependency that introduces them.
 
-* Check what it brings in with `./gradlew dependencies --configuration runtimeClasspath`, not only the artifact itself. A
-  library can declare dependencies it never uses (the Sharing Platform API declared a GitLab client together with a complete
-  Jersey stack), and exclude them at that dependency with a comment saying why.
-* Prefer a library that is already there. Jackson 3, Nimbus, Apache Commons and the HTTP clients listed in `build.gradle`
-  cover most needs.
-* Run `./gradlew verifyRuntimeClasspathHygiene -x webapp`. It fails when a removed artifact comes back or when two jars
-  contain the same class, which no compiler or version check reports. See the `Runtime classpath` section of the
-  [server architecture gates](https://github.com/ls1intum/Artemis/blob/develop/skills/server-arch-gates/reference/gates.md).
+```bash
+./gradlew dependencies --configuration runtimeClasspath
+./gradlew verifyDependencyFamilies verifyRuntimeClasspathHygiene -x webapp
+```
 
-## Sending emails
+The first command lists the runtime dependencies. The checks detect inconsistent dependency families, removed
+artifacts that reappear and duplicate classes across JARs. See [builds and dependencies](/developer/builds-and-dependencies).
 
-**Emails MUST always be sent asynchronously.** No user-facing request thread should be blocked waiting for SMTP. The Artemis SMTP server can be slow, unreachable, or under load — none of that should be visible to the user as a slow login, slow signup, or slow registration response.
+## Check a server change
 
-The infrastructure already supports this:
+Run commands from the repository root. Start with the affected [server tests](/developer/guidelines/server-tests)
+and the architecture rule closest to the change. This example checks the mail executor rule.
 
-* `MailSendingService.sendEmail(...)` and `MailSendingService.buildAndSendAsync(...)` are annotated with `@Async` and are the **default** way to send email.
-* `MailSendingService.sendEmailSync(...)` and `MailSendingService.buildAndSendSync(...)` exist only for the rare case where a caller genuinely needs the send to complete before continuing (for example, integration tests that assert on the sent mail). Production code should not use them.
+```bash
+./gradlew test --tests AsyncMailArchitectureTest -x webapp
+```
 
-### Make the *enclosing* method `@Async`, not only the send
+Before pushing server code, run the complete architecture suite and check Java formatting.
 
-Marking `MailSendingService.sendEmail` `@Async` only offloads the SMTP dispatch. If your service method does work that is only needed for the email — a user lookup, a notification-setting check, template-variable preparation — that work still runs on the calling request thread when the enclosing method is synchronous, and it holds the JPA persistence context open for the duration of the request. **Annotate the enclosing service method with `@Async`** so the entire "decide whether to send and dispatch" path runs off the request thread.
+```bash
+./gradlew test -DincludeTags='ArchitectureTest' -x webapp
+./gradlew spotlessCheck -x webapp
+```
 
-Canonical example: `ArtemisSuccessfulLoginService.sendLoginEmail` is annotated `@Async` so the post-login user lookup, the `GlobalNotificationSetting` check, the template-variable build, and the final `mailSendingService.buildAndSendAsync` call all execute on the async task executor — the login response returns to the client without waiting for any of them.
+`--tests ArchitectureTest` selects one class. The `ArchitectureTest` tag also includes module tests
+and specialized rules such as `QueryFormattingArchitectureTest`. Use `./gradlew spotlessApply` to fix
+formatting and review the diff. Run both [dead code checks](/developer/guidelines/dead-code) before review.
 
-### Three Spring-AOP rules to follow when adding `@Async`
-
-`@Async` is implemented by a Spring AOP proxy. The proxy is only consulted on calls that go *through* a bean reference, so these constraints apply:
-
-1. **Cross-bean call.** The caller of an `@Async` method must be in a *different* Spring bean than the method itself. Self-invocation inside the same class bypasses the proxy and silently runs synchronously — the annotation has no effect. If you need to offload work from within the same service, extract the work into a separate `@Service` and inject it.
-2. **`public` only.** Spring's default JDK proxies only advise `public` methods. Mark `@Async` methods `public`.
-3. **Fire-and-forget by default.** An `@Async void` method has no completion signal; callers must not rely on side effects (DB writes, mail dispatch) being visible immediately after the call returns. If you do need a result, return `CompletableFuture<T>` and treat it accordingly.
-
-### Avoid synchronous mail in request handlers
-
-The litmus test: if you can trace a path from a `@*Mapping` controller method to a synchronous `MailSendingService.send*Sync(...)` or to a synchronous mail-building method, that's a regression. The request thread will be blocked for the duration of the SMTP round-trip (and any retries inside the mail sender). Route the work through an `@Async` service method instead.
+When [working with an agent](/developer/work-with-ai#the-skills), give it the module, entry point and
+expected behavior, including a case the server must refuse. Use the checked-in
+[server architecture skill](https://github.com/ls1intum/Artemis/blob/develop/skills/server-arch-gates/SKILL.md)
+and [rule reference](https://github.com/ls1intum/Artemis/blob/develop/skills/server-arch-gates/reference/gates.md)
+to find the responsible test. Report the commands run and the behavior still unverified.
