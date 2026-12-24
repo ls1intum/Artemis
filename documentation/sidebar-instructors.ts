@@ -113,6 +113,7 @@ const sidebars: SidebarsConfig = {
                 id: 'assessment-grading/index',
             },
             items: [
+                'assessment-grading/first-assessment',
                 'assessment-grading/assessment',
                 'assessment-grading/grading',
                 'assessment-grading/ai-feedback',
