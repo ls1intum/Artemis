@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.notification.service.notifications;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
@@ -43,12 +45,15 @@ public class SingleUserNotificationService {
 
     private final CourseNotificationService courseNotificationService;
 
+    private final Optional<CompetencyProgressApi> competencyProgressApi;
+
     public SingleUserNotificationService(StudentParticipationRepository studentParticipationRepository, ConversationService conversationService,
-            AuthorizationCheckService authorizationCheckService, CourseNotificationService courseNotificationService) {
+            AuthorizationCheckService authorizationCheckService, CourseNotificationService courseNotificationService, Optional<CompetencyProgressApi> competencyProgressApi) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.conversationService = conversationService;
         this.authorizationCheckService = authorizationCheckService;
         this.courseNotificationService = courseNotificationService;
+        this.competencyProgressApi = competencyProgressApi;
     }
 
     /**
@@ -57,6 +62,8 @@ public class SingleUserNotificationService {
      * @param exercise which assessmentDueDate is the trigger for the notification process
      */
     public void notifyUsersAboutAssessedExerciseSubmission(Exercise exercise) {
+        // Publishing a manual assessment makes it count towards mastery without changing the result itself.
+        competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(exercise));
         var recipientsByUserId = studentParticipationRepository.findAssessmentPublicationRecipients(exercise.getId()).stream()
                 .collect(Collectors.toMap(AssessmentPublicationRecipientDTO::userId, recipient -> recipient, (first, duplicate) -> first));
         if (recipientsByUserId.isEmpty()) {

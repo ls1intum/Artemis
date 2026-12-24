@@ -37,11 +37,13 @@ import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketSubscriptionInterceptor;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketTopicRegistry;
+import de.tum.cit.aet.artemis.core.service.WebsocketConnectionService;
 import de.tum.cit.aet.artemis.exercise.web.ExerciseEditorSyncWebsocketController;
 
 class WebsocketReceiveOrderTest {
@@ -155,7 +157,8 @@ class WebsocketReceiveOrderTest {
             var beans = new StaticListableBeanFactory();
             beans.addBean("websocketTopicRegistry", topicRegistry);
             var config = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), mock(TokenProvider.class),
-                    beans.getBeanProvider(WebsocketTopicRegistry.class), "http://localhost", new ArtemisProperties());
+                    beans.getBeanProvider(WebsocketTopicRegistry.class), beans.getBeanProvider(UserSessionService.class), beans.getBeanProvider(WebsocketConnectionService.class),
+                    "http://localhost", new ArtemisProperties());
             userRegistry = ReflectionTestUtils.invokeMethod(config, "createLocalUserRegistry", Ordered.HIGHEST_PRECEDENCE);
             assertThat(userRegistry).isNotNull();
             var controller = new ExerciseEditorSyncWebsocketController(messagingService, userRegistry);

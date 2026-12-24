@@ -266,7 +266,7 @@ public class TextAssessmentResource extends AssessmentResource {
         final var latestResult = submission.getLatestResult();
         if (latestResult != null) {
             latestResult.getFeedbacks().clear();
-            resultService.deleteResult(latestResult, true);
+            resultService.deleteResult(latestResult);
             submission.setResults(Set.of());
             submissionRepository.save(submission);
         }

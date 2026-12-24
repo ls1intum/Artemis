@@ -69,6 +69,10 @@
                     "name": "Exam Mode",
                     "description": "Enables exam mode for conducting secure online assessments with proctoring features."
                 },
+                "examPdf": {
+                    "name": "Exam PDF Export",
+                    "description": "Students can download their exam summary as a PDF."
+                },
                 "plagiarism": {
                     "name": "Plagiarism Detection",
                     "description": "Enables plagiarism detection using JPlag for text, modeling, and programming exercises."

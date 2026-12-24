@@ -6,6 +6,7 @@ import static java.util.stream.Collectors.toMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
@@ -185,7 +186,7 @@ public class LectureUnitResource {
         User user = userRepository.getUserWithAuthorities();
 
         lectureUnitService.setLectureUnitCompletion(lectureUnit, user, completed);
-        competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectForParticipantAsync(lectureUnit, user));
+        competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectForUsersAsync(lectureUnit, Set.of(user)));
 
         return ResponseEntity.ok().build();
     }
