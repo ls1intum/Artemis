@@ -659,6 +659,26 @@ class ProgrammingExerciseDtoMappingTest {
     }
 
     @Test
+    void ofNestedIncludesTheStudentCommentWithoutTheTutorInstructions() {
+        GradingInstruction instruction = new GradingInstruction();
+        instruction.setId(7L);
+        instruction.setUsageCount(2);
+        instruction.setFeedback("The order is correct.");
+        instruction.setInstructionDescription("Check the loop invariant.");
+        Feedback feedback = new Feedback();
+        feedback.setType(FeedbackType.MANUAL);
+        feedback.setCredits(3.0);
+        feedback.setGradingInstruction(instruction);
+
+        var result = ResultResponseDTO.ofNested(new Result(), List.of(feedback));
+        var json = objectMapper.valueToTree(result).at("/feedbacks/0/gradingInstruction");
+        assertThat(json.path("feedback").asString()).isEqualTo("The order is correct.");
+        assertThat(json.path("id").asLong()).isEqualTo(7L);
+        assertThat(json.path("usageCount").asInt()).isEqualTo(2);
+        assertThat(json.has("instructionDescription")).isFalse();
+    }
+
+    @Test
     void ofNestedAcceptsANullFeedbackCollection() {
         Result result = new Result();
         result.setId(3L);

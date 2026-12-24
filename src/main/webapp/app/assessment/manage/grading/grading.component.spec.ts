@@ -141,7 +141,7 @@ describe('GradingComponent', () => {
                 examService = TestBed.inject(ExamManagementService);
                 translateService = TestBed.inject(TranslateService);
 
-                vi.spyOn(examService, 'find').mockReturnValue(of(new HttpResponse<Exam>({ body: exam })));
+                vi.spyOn(examService, 'find').mockReturnValue(of(exam));
 
                 if (isExam) {
                     vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(gradingScaleToUse)));
@@ -482,7 +482,7 @@ describe('GradingComponent', () => {
                     {
                         provide: ExamManagementService,
                         useValue: {
-                            find: vi.fn().mockReturnValue(of(new HttpResponse({ body: { id: 789 } as Exam }))),
+                            find: vi.fn().mockReturnValue(of({ id: 789 } as Exam)),
                         },
                     },
                 ],
@@ -545,7 +545,7 @@ describe('GradingComponent', () => {
 
         it('should handle find response for exam', () => {
             const findGradingScaleForExamStub = vi.spyOn(gradingScaleApi, 'getGradingScaleForExam').mockReturnValue(of(toGradingScaleResponse(comp.gradingScale)));
-            const findExamStub = vi.spyOn(examService, 'find').mockReturnValue(of(new HttpResponse<Exam>({ body: exam })));
+            const findExamStub = vi.spyOn(examService, 'find').mockReturnValue(of(exam));
 
             fixture.changeDetectorRef.detectChanges();
 
