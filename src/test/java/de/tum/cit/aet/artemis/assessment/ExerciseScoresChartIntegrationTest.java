@@ -1,14 +1,12 @@
 package de.tum.cit.aet.artemis.assessment;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,8 +17,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
@@ -62,12 +58,8 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
     @Autowired
     private TeamRepository teamRepository;
 
-    @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
-
     @BeforeEach
     void setupTestScenario() {
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 50;
         ZonedDateTime pastTimestamp = ZonedDateTime.now().minusDays(5);
         userUtilService.addUsers(TEST_PREFIX, 3, 2, 0, 0);
         Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
@@ -100,15 +92,6 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
         Team team2 = teamRepository.findById(idOfTeam2).orElseThrow();
         participationUtilService.createParticipationSubmissionAndResult(idOfTeamTextExercise, team2, 10.0, 10.0, 90, true);
 
-        participantScoreScheduleService.executeScheduledTasks();
-        await().until(participantScoreScheduleService::isIdle);
-        await().until(() -> participantScoreRepository.findAllByExercise(textExercise).size() == 3);
-        await().until(() -> participantScoreRepository.findAllByExercise(teamExercise).size() == 2);
-    }
-
-    @AfterEach
-    void tearDown() {
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 500;
     }
 
     @Test
@@ -142,7 +125,6 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void ownComparisonScoresFollowRatedResultsBeforeScoreMaintenance() throws Exception {
-        participantScoreScheduleService.shutdown();
         var student = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
         var participation = participationUtilService.createAndSaveParticipationForExercise(exerciseRepository.findById(idOfIndividualTextExercise).orElseThrow(),
                 student.getLogin());
@@ -302,7 +284,6 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
     @Test
     @WithMockUser(username = TEST_PREFIX + "cohortstudent1", roles = "USER")
     void similarComparisonKeepsTheReferenceGroupStableAcrossFiltersAndSkipsSingleExerciseGroups() throws Exception {
-        participantScoreScheduleService.shutdown();
         String prefix = TEST_PREFIX + "cohort";
         userUtilService.addUsers(prefix, 44, 0, 0, 0);
         Course course = courseUtilService.createEnrolledCourse(prefix);
@@ -323,11 +304,6 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
             // The older exercise cancels the first one's ordering if the server accidentally groups over the entire course.
             participationUtilService.createParticipationSubmissionAndResult(previous.getId(), student, 10D, 10D, i == 1 ? 0 : 51 - i, true);
         }
-        // A delayed scheduler startup can materialize scores while the cohort is being created.
-        // Establish the missing-score fixture explicitly for this exercise before recording the chart queries.
-        await().until(participantScoreScheduleService::isIdle);
-        participantScoreRepository.deleteAllInBatch(participantScoreRepository.findAllByExercise(first));
-        assertThat(participantScoreRepository.findAllByExercise(first)).isEmpty();
         queryInterceptor.startQueryCount();
         var response = request.get(endpoint, HttpStatus.OK, ExercisePeerComparisonDTO.class);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("participant_score")).filteredOn(sql -> sql.contains("join result ")).hasSize(3);
@@ -413,7 +389,6 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Test
     void groupAndPeerAveragesUseTheLatestRatedResultAndCountIndependentTeams() {
-        participantScoreScheduleService.shutdown();
         var first = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
         var second = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
         var third = userTestRepository.findOneByLogin(TEST_PREFIX + "student3").orElseThrow();

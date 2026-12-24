@@ -243,6 +243,8 @@ artemis:
   #       api: responses
   #       max-retries: 0                           # exercise generation retries on its own
   atlas:
+    # Delay between bounded background updates of result-based competency and learning path progress.
+    progress-refresh-interval: 60s
     # Apply the Atlas Agent toggle whenever a core node starts. Omit to keep the stored value (off in an empty store).
     # agent:
     #   enabled-on-startup: true

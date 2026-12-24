@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathInformationDTO;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRepositoryService;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -51,6 +52,23 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
             WHERE lp.course.id = :courseId AND lp.user.id IN :userIds
             """)
     void refreshProgress(@Param("courseId") long courseId, @Param("userIds") Set<Long> userIds);
+
+    /**
+     * Read the last published progress, including unattempted competencies and prerequisites.
+     *
+     * @param courseId course containing the learning path
+     * @param userId   owner of the learning path
+     * @return progress and confidence for each competency in the course
+     */
+    @Query("""
+            SELECT c.id, CAST(c.masteryThreshold AS double),
+                COALESCE(cp.progress, CASE WHEN c.exerciseLinks IS EMPTY AND c.lectureUnitLinks IS EMPTY THEN 100.0 ELSE 0.0 END),
+                COALESCE(cp.confidence, 1.0)
+            FROM CourseCompetency c
+                LEFT JOIN CompetencyProgress cp ON cp.competency = c AND cp.user.id = :userId
+            WHERE c.course.id = :courseId
+            """)
+    Set<CompetencyProgressForLearningPathDTO> findPublishedProgress(@Param("courseId") long courseId, @Param("userId") long userId);
 
     Optional<LearningPath> findByCourseIdAndUserId(long courseId, long userId);
 

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedByCourseSettings;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,10 +18,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.repository.StudentScoreRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
@@ -42,22 +38,12 @@ public class ExerciseScoresChartService {
 
     private final ResultRepository resultRepository;
 
-    private final StudentScoreRepository studentScoreRepository;
-
-    private final TeamScoreRepository teamScoreRepository;
-
-    private final ParticipantScoreRepository participantScoreRepository;
-
     private final ExerciseRepository exerciseRepository;
 
     private static final int PAGE_SIZE = 5;
 
-    public ExerciseScoresChartService(StudentScoreRepository studentScoreRepository, TeamScoreRepository teamScoreRepository, ParticipantScoreRepository participantScoreRepository,
-            ExerciseRepository exerciseRepository, ResultRepository resultRepository) {
+    public ExerciseScoresChartService(ExerciseRepository exerciseRepository, ResultRepository resultRepository) {
         this.resultRepository = resultRepository;
-        this.studentScoreRepository = studentScoreRepository;
-        this.teamScoreRepository = teamScoreRepository;
-        this.participantScoreRepository = participantScoreRepository;
         this.exerciseRepository = exerciseRepository;
     }
 
@@ -75,21 +61,12 @@ public class ExerciseScoresChartService {
         if (exercises.isEmpty()) {
             return List.of();
         }
-        // This chart uses the stored score even when the last rated result reference is missing.
-        var byTeamMode = exercises.stream().collect(Collectors.partitioningBy(Exercise::isTeamMode, Collectors.toSet()));
-        var individual = byTeamMode.get(false);
-        var teams = byTeamMode.get(true);
-        var scores = new ArrayList<OwnExerciseScoreDTO>(exercises.size());
-        if (!individual.isEmpty()) {
-            scores.addAll(studentScoreRepository.findChartScores(individual, user));
-        }
-        if (!teams.isEmpty()) {
-            scores.addAll(teamScoreRepository.findChartScores(teams, user));
-        }
+        var ids = exercises.stream().map(Exercise::getId).collect(Collectors.toSet());
+        var scores = resultRepository.findLatestScoresForStudent(ids, user.getId(), true);
         // Reject ambiguous team memberships instead of choosing a score by query order.
         var ownScores = scores.stream().collect(Collectors.toMap(OwnExerciseScoreDTO::exerciseId, OwnExerciseScoreDTO::score));
         // Getting the average and max scores in the exercise
-        Map<Long, ExerciseScoresAggregatedInformation> exerciseIdToAggregatedInformation = participantScoreRepository.getAggregatedExerciseScoresInformation(exercises).stream()
+        Map<Long, ExerciseScoresAggregatedInformation> exerciseIdToAggregatedInformation = resultRepository.findExerciseScoreSummaries(ids, true).stream()
                 .collect(Collectors.toMap(ExerciseScoresAggregatedInformation::exerciseId, exerciseScoresAggregatedInformation -> exerciseScoresAggregatedInformation));
 
         return exercises.stream()
