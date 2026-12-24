@@ -41,7 +41,8 @@ pnpm run test:one src/main/webapp/app/assessment/manage/secure-link.directive.sp
 pnpm exec vitest run src/main/webapp/app/assessment/manage/secure-link.directive.spec.ts -t 'should preserve the original href attribute'
 ```
 
-- Check the **Tests** count and the file path. Preserve `build/test-results/vitest/junit.xml` before another run.
+- Check the **Tests** count and the file path. Save the generated JUnit report before the next run overwrites it.
+  Find its path under `outputFile` in `vitest.config.ts`.
   `pnpm run vitest:run -- <path>` can run the entire suite. Use `pnpm exec vitest run <path>` after prebuild.
 - `pnpm run test-diff` targets `origin/develop` and accepts zero tests. Refresh the ref and verify the actual base.
   Run the relevant file explicitly when a behavior needs proof.
