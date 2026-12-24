@@ -188,7 +188,8 @@ After you confirm, Artemis creates one commit in the tests repository that:
 - restores the previous `SecurityPolicy.yaml` from the repository history, or generates one if the history has none.
   Other policy files were not deleted, so the annotations that name them use them again as they are. A
   generated policy lists the test classes of the repository and permits what the Java template permits: one thread
-  of `java.util.concurrent.ThreadLocalRandom` and imports from `org.apache.commons.lang3`.
+  of `java.util.concurrent.ThreadLocalRandom`, imports from `org.apache.commons.lang3`, and the classes of `java.util`
+  and `java.text` that the sorting exercise of the template uses.
 - adds test classes that are missing from the policy's `theFollowingClassesAreTestClasses`. It never removes an
   entry.
 - pins the selected framework version in the build file.
@@ -224,10 +225,11 @@ switch to a supported one while the sandbox is **Configured** or **Misconfigured
 
 A newer version can need changes to the policies. For example, Ares 2.2.2 permits only the packages `java.lang` and
 `java.io` without a permission, so a policy that worked with 2.2.1 has to list every other package the code imports,
-such as `java.util`, under `regardingPackageImports`. Before an exercise moves to such a version, the card lists what
-to check and asks you to confirm; **Cancel** keeps the pinned version. The activation confirmation lists the same notes
-for the version it pins. A version that Artemis only knows these notes of, but cannot check the policies against,
-is marked as not verified.
+such as `java.util`, under `regardingPackageImports`. The template policies list single classes there. Ares 2.2.2 does
+not refuse such an entry, but it has no effect: list whole packages for 2.2.2, or use a newer release. Before an
+exercise moves to such a version, the card lists what to check and asks you to confirm; **Cancel** keeps the pinned
+version. The activation confirmation lists the same notes for the version it pins. A version that Artemis only knows
+these notes of, but cannot check the policies against, is marked as not verified.
 
 Ares fails every test if the policy uses a field that the pinned version does not know. Artemis therefore checks
 each version against the policy files of the exercise, using a compatibility manifest that lists the fields and

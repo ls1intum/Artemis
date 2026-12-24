@@ -18,8 +18,10 @@ regardingTheSupervisedCode:
     regardingCommandExecutions: [ ]
     regardingThreadCreations: [ ]
     regardingPackageImports:
-      # Ares 2.2.2 and newer permit only java.lang and java.io implicitly; Kotlin collections compile to java.util
-      - importTheFollowingPackage: "java.util"
+      # Kotlin compiles to java.util classes: toTypedArray() on a list to Collection, forEach on a range to Iterator.
+      # Ares 2.2.1 permits all of java.* anyway, Ares 2.2.2 permits only whole packages, newer releases also single classes.
+      - importTheFollowingPackage: "java.util.Collection"
+      - importTheFollowingPackage: "java.util.Iterator"
       # Kotlin classes use the annotations of the JetBrains annotations library (@NotNull, @Nullable)
       - importTheFollowingPackage: "kotlin"
       - importTheFollowingPackage: "org.jetbrains.annotations"
