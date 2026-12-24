@@ -272,6 +272,26 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         assertThat(studentParticipationReceived.getInitializationState()).isEqualTo(InitializationState.INITIALIZED);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void coursePracticeSkipsAnAttemptAlreadyUsedByGradedWork() {
+        var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var graded = new StudentParticipation();
+        graded.setParticipant(student);
+        graded.setExercise(exercise);
+        graded.setAttempt(1);
+        graded.setInitializationState(InitializationState.FINISHED);
+        studentParticipationRepository.saveAndFlush(graded);
+
+        var practice = participationService.startPracticeMode(exercise, student, Optional.of(graded), false);
+
+        assertThat(practice.isPracticeMode()).isTrue();
+        assertThat(practice.getAttempt()).isNotEqualTo(graded.getAttempt());
+        assertThat(participationService.startPracticeMode(exercise, student, Optional.of(graded), false).getId()).isEqualTo(practice.getId());
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId())).hasSize(2);
+    }
+
     @ParameterizedTest
     @CsvSource({ "PRACTICE,1,2", "PRACTICE_WITH_SUPERVISED_SESSION,1,2", "PRACTICE,255,0", "PRACTICE_WITH_SUPERVISED_SESSION,255,0" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
@@ -311,7 +331,7 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
 
         // The second start must collide with the row of the first on the unique attempt and take that row over. Taking the next free attempt instead would let it
         // insert a second participation of the same side, and the lookup of that side returns exactly one.
-        ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true);
+        ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true, 0);
 
         assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), instructor.getId()))
                 .as("the overlapping start created no participation of its own").singleElement()
@@ -366,7 +386,7 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         ReflectionTestUtils.setField(participationService, "studentParticipationRepository", repositoryThatReadBeforeTheInsert);
         try {
             // Its insert collides with the row of the graded start, which is not a participation of its own side. It has to pick the attempt again instead of failing.
-            ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true);
+            ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true, 0);
         }
         finally {
             ReflectionTestUtils.setField(participationService, "studentParticipationRepository", repository);

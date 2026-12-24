@@ -238,7 +238,7 @@ public class ParticipationService {
             }
             // Check if participation already exists
             if (optionalStudentParticipation.isEmpty()) {
-                StartedParticipation started = createParticipationOrFetchConcurrentlyCreatedOne(exercise, participant, testRun);
+                StartedParticipation started = createParticipationOrFetchConcurrentlyCreatedOne(exercise, participant, testRun, 0);
                 participation = started.participation();
                 participationCreatedConcurrently = !started.createdHere();
             }
@@ -337,15 +337,17 @@ public class ParticipationService {
      * received a 500, while the winner's request succeeded. Handing the loser the team's participation is what it was
      * asking for anyway.
      *
-     * @param exercise    the exercise the participation belongs to
-     * @param participant the student or team starting it
+     * @param exercise         the exercise the participation belongs to
+     * @param participant      the student or team starting it
+     * @param testRun          whether the participation is for practice or an instructor test run
+     * @param preferredAttempt the number to reserve if free, normally zero or one for course practice
      * @return the newly created participation, or the one a concurrent request created, together with which of the two
      *         it is
      */
-    private StartedParticipation createParticipationOrFetchConcurrentlyCreatedOne(Exercise exercise, Participant participant, boolean testRun) {
+    private StartedParticipation createParticipationOrFetchConcurrentlyCreatedOne(Exercise exercise, Participant participant, boolean testRun, int preferredAttempt) {
         for (int attempt = 1;; attempt++) {
             try {
-                int number = firstFreeAttempt(exercise, participant, testRun);
+                int number = firstFreeAttempt(exercise, participant, testRun, preferredAttempt);
                 return new StartedParticipation(createNewParticipation(exercise, participant, testRun, number), true);
             }
             catch (DataIntegrityViolationException concurrentStart) {
@@ -560,7 +562,7 @@ public class ParticipationService {
      * connecting the corresponding participant and exercise. For programming exercises, it additionally configures a new repository and build plan (copied from template or
      * graded).
      * For quiz exercises, it performs simple initialization without VCS or build setup, allowing multiple submissions (no state lock to FINISHED).
-     * Note: This method finishes any provided graded participation and sets a fixed attempt=1 for practice.
+     * This method finishes any provided graded participation and prefers attempt 1 for practice when available.
      * <p>
      * Practice is always individual: the participation belongs to the student, also for a team exercise, where the team's graded participation is neither passed nor changed.
      *
@@ -582,7 +584,7 @@ public class ParticipationService {
         Optional<StudentParticipation> optionalStudentParticipation = findOnePracticeByExerciseAndParticipant(exercise, participant);
         StudentParticipation participation;
         if (optionalStudentParticipation.isEmpty()) {
-            participation = createNewParticipation(exercise, participant, true, 1);
+            participation = createParticipationOrFetchConcurrentlyCreatedOne(exercise, participant, true, 1).participation();
         }
         else {
             // make sure participation and exercise are connected
@@ -633,7 +635,7 @@ public class ParticipationService {
             else {
                 participation = new StudentParticipation();
             }
-            participation.setAttempt(firstFreeAttempt(exercise, participant, false));
+            participation.setAttempt(firstFreeAttempt(exercise, participant, false, 0));
             participation.setInitializationState(InitializationState.UNINITIALIZED);
             participation.setInitializationDate(ZonedDateTime.now());
             participation.setExercise(exercise);
@@ -933,18 +935,19 @@ public class ParticipationService {
      * second insert still violates the unique constraint, which hands it the row the first one created. Avoiding the
      * attempts of the same side as well would let the second start take the next free attempt and insert a duplicate.
      *
-     * @param exercise    the exercise the participation belongs to
-     * @param participant the participant it belongs to
-     * @param testRun     whether the new participation belongs to a test run
+     * @param exercise         the exercise the participation belongs to
+     * @param participant      the participant it belongs to
+     * @param testRun          whether the new participation belongs to a test run
+     * @param preferredAttempt the usual number for this kind of participation
      * @return the attempt to set on the new participation
      */
-    private int firstFreeAttempt(Exercise exercise, Participant participant, boolean testRun) {
+    private int firstFreeAttempt(Exercise exercise, Participant participant, boolean testRun, int preferredAttempt) {
         if (!(participant instanceof User user)) {
             // A team exercise has the one participation per team, and the constraint it is unique on names the team.
             return 0;
         }
         Set<Integer> attemptsInUse = studentParticipationRepository.findAttemptsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), user.getId(), !testRun);
-        return firstFreeAttempt(attemptsInUse);
+        return attemptsInUse.contains(preferredAttempt) ? firstFreeAttempt(attemptsInUse) : preferredAttempt;
     }
 
     private static int firstFreeAttempt(Set<Integer> attemptsInUse) {

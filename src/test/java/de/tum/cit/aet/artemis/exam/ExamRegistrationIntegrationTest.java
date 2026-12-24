@@ -296,9 +296,11 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void practiceExamSetupReportsExhaustedAttemptsBeforeConductionStarts() {
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
-        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var first = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var exercise = exam.getExerciseGroups().get(1).getExercises().iterator().next();
         var open = ExamFactory.generateStudentExamForPracticeExam(exam);
         open.setUser(student1);
+        open.addExercise(first);
         open.addExercise(exercise);
         studentExamRepository.save(open);
         for (int attempt = 0; attempt <= 255; attempt++) {
@@ -309,7 +311,38 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("No free participation attempt");
-        assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations()).isEmpty();
+        var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations();
+        assertThat(linked).singleElement().satisfies(participation -> assertThat(participation.getExercise().getId()).isEqualTo(first.getId()));
+
+        var retained = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId());
+        studentParticipationRepository.delete(retained.getFirst());
+        studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
+
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(first.getId(), student1.getId())).containsExactlyElementsOf(linked);
+        assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations())
+                .extracting(participation -> participation.getExercise().getId()).containsExactlyInAnyOrder(first.getId(), exercise.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void retryReplacesOnlyTheLinkToAnIncompletePracticeParticipation() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var incomplete = studentParticipationRepository.save(ParticipationFactory.generateStudentParticipation(InitializationState.UNINITIALIZED, exercise, student1));
+        var open = ExamFactory.generateStudentExamForPracticeExam(exam);
+        open.setUser(student1);
+        open.addExercise(exercise);
+        open.setStudentParticipations(List.of(incomplete));
+        studentExamRepository.save(open);
+
+        studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
+
+        var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations();
+        assertThat(linked).singleElement().satisfies(participation -> {
+            assertThat(participation.getId()).isNotEqualTo(incomplete.getId());
+            assertThat(participation.isAtLeastInitialized()).isTrue();
+        });
+        assertThat(studentParticipationRepository.existsById(incomplete.getId())).isTrue();
     }
 
     @Test

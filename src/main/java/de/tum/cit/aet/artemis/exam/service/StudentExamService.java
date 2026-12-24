@@ -601,59 +601,43 @@ public class StudentExamService {
         List<StudentParticipation> generatedParticipations = Collections.synchronizedList(new ArrayList<>());
         // The participations are created as test run participations right away. Flagging them afterwards would relabel
         // whatever the setup returned, and that is the graded participation whenever the instructor already has one.
-        setUpExerciseParticipationsAndSubmissions(testRun, generatedParticipations, false);
+        boolean createNew = testRun.getExam().isTestOrPractice(ZonedDateTime.now());
+        var states = InitializationState.statesThatCompleted(InitializationState.INITIALIZED);
+        Set<Long> started = createNew ? Set.of()
+                : testRun.getExercises().stream().map(Exercise::getId)
+                        .filter(id -> studentParticipationRepository.existsByExerciseIdAndStudentIdAndTestRunAndInitializationStateIn(id, testRun.getUser().getId(), true, states))
+                        .collect(Collectors.toSet());
+        setUpExerciseParticipationsAndSubmissions(testRun.getId(), testRun.getUser(), testRun.getExercises(), true, started, generatedParticipations, false);
     }
 
     /**
-     * Method to set up new participations for a StudentExam of a practice exam.
+     * Prepare only the exercises missing from this specific practice attempt. A previous hand-in belongs to a different student exam.
      *
-     * @param studentExam the studentExam for which the new participations should be set up
+     * @param studentExam the student exam about to start
      */
     public void setUpPracticeExamExerciseParticipationsAndSubmissions(StudentExam studentExam) {
-        List<StudentParticipation> generatedParticipations = Collections.synchronizedList(new ArrayList<>());
-        // Conduction marks the exam started as soon as this method returns. Propagate setup failures so the student can retry.
-        setUpExerciseParticipationsAndSubmissions(studentExam, generatedParticipations, true);
-        // TODO: Michael Allgaier: schedule a lock operation for all involved student repositories of this student exam (practice exam) at the end of the individual working time
-        // Since students can participate in the practice exam multiple times, we need to associate their exercise participations with a specific student exam
-        if (!generatedParticipations.isEmpty()) {
-            var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-            freshStudentExam.getStudentParticipations().addAll(generatedParticipations);
-            this.studentExamRepository.save(freshStudentExam);
-            studentExam.setStudentParticipations(freshStudentExam.getStudentParticipations());
+        var current = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
+        var linked = current.getStudentParticipations();
+        var started = linked.stream().filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
+        List<StudentParticipation> generated = new ArrayList<>();
+        try {
+            // Propagate setup failures before conduction records the start time.
+            setUpExerciseParticipationsAndSubmissions(studentExam.getId(), studentExam.getUser(), studentExam.getExercises(), false, started, generated, true);
         }
-        studentParticipationRepository.saveAll(generatedParticipations);
-    }
-
-    /**
-     * Sets up the participations and submissions for all the exercises of the student exam.
-     *
-     * @param studentExam             The studentExam for which the participations and submissions should be created
-     * @param generatedParticipations List of generated participations to track how many participations have been generated
-     */
-    private void setUpExerciseParticipationsAndSubmissions(StudentExam studentExam, List<StudentParticipation> generatedParticipations, boolean failFast) {
-        User student = studentExam.getUser();
-        List<Exercise> exercises = studentExam.getExercises();
-        boolean createNewParticipations = studentExam.getExam().isTestOrPractice(ZonedDateTime.now());
-        Set<Long> startedExerciseIds = Set.of();
-        if (!createNewParticipations) {
-            startedExerciseIds = initializedExerciseIds(studentExam);
+        finally {
+            // Preserve successful exercises even if a later one failed. A retry must reuse their original participation and submissions.
+            if (!generated.isEmpty()) {
+                // Older preparations could link an incomplete row. Replace only its link, and only after the new start succeeded.
+                if (!linked.isEmpty()) {
+                    var replaced = generated.stream().map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
+                    linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
+                }
+                linked.addAll(generated);
+                studentExamRepository.save(current);
+                studentParticipationRepository.saveAll(generated);
+            }
+            studentExam.setStudentParticipations(linked);
         }
-        setUpExerciseParticipationsAndSubmissions(studentExam.getId(), student, exercises, createNewParticipations, studentExam.isTestRun(), startedExerciseIds,
-                generatedParticipations, failFast);
-    }
-
-    private Set<Long> initializedExerciseIds(StudentExam studentExam) {
-        var userId = studentExam.getUser().getId();
-        // An earlier hand-in must not suppress setup of the same exercise for a new supervised attempt.
-        if (!studentExam.isTestRun() && !studentExam.getExamMode().isReal() && !studentExamRepository.findUserIdsWithRetakes(studentExam.getExam().getId(), userId).isEmpty()) {
-            return studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId()).getStudentParticipations().stream()
-                    .filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
-        }
-        // Keep instructor test runs separate from the user's graded participations.
-        var states = InitializationState.statesThatCompleted(InitializationState.INITIALIZED);
-        return studentExam.getExercises().stream().map(Exercise::getId)
-                .filter(id -> studentParticipationRepository.existsByExerciseIdAndStudentIdAndTestRunAndInitializationStateIn(id, userId, studentExam.isTestRun(), states))
-                .collect(Collectors.toSet());
     }
 
     /**
@@ -665,19 +649,18 @@ public class StudentExamService {
      * @param studentExamId           the id of the student exam the participations belong to, used for logging only
      * @param student                 the student to create the participations for
      * @param exercises               the exercises of that student exam
-     * @param practiceExam            whether the student exam belongs to a practice exam, in which case a new participation is always created
      * @param testRun                 whether the student exam is a test run, whose participations are kept apart from the graded ones
      * @param startedExerciseIds      the ids of those exercises the student already has a fully initialized participation for
      * @param generatedParticipations List of generated participations to track how many participations have been generated
      * @param failFast                whether to rethrow the first failure instead of continuing with the next exercise
      */
-    private void setUpExerciseParticipationsAndSubmissions(long studentExamId, User student, List<Exercise> exercises, boolean practiceExam, boolean testRun,
-            Set<Long> startedExerciseIds, List<StudentParticipation> generatedParticipations, boolean failFast) {
+    private void setUpExerciseParticipationsAndSubmissions(long studentExamId, User student, List<Exercise> exercises, boolean testRun, Set<Long> startedExerciseIds,
+            List<StudentParticipation> generatedParticipations, boolean failFast) {
         for (Exercise exercise : exercises) {
             // Stands in only if no caller context reached this thread; a real user's identity is kept.
             SecurityUtils.setAuthorizationObject();
             // we start the exercise if no participation was found that was already fully initialized
-            if (practiceExam || !startedExerciseIds.contains(exercise.getId())) {
+            if (!startedExerciseIds.contains(exercise.getId())) {
                 try {
                     // Load lazy property
                     if (exercise instanceof ProgrammingExercise programmingExercise && !Hibernate.isInitialized(programmingExercise.getTemplateParticipation())) {
@@ -687,13 +670,12 @@ public class StudentExamService {
                     // this will also create initial (empty) submissions for quiz, text, modeling and file upload
                     StudentParticipation participation = participationService.startExercise(exercise, student, true, testRun);
 
-                    generatedParticipations.add(participation);
-
                     if (!participation.isAtLeastInitialized()) {
                         throw new IllegalStateException("Participation " + participation.getId() + " was not initialized after starting exercise " + exercise.getId()
                                 + " for student exam " + studentExamId + " and student " + student.getParticipantIdentifier());
                     }
 
+                    generatedParticipations.add(participation);
                     log.info("SUCCESS: Start exercise for student exam {} and exercise {} and student {}", studentExamId, exercise.getId(), student.getParticipantIdentifier());
                 }
                 catch (Exception ex) {
@@ -757,7 +739,7 @@ public class StudentExamService {
                 return CompletableFuture.runAsync(() -> {
                     List<StudentParticipation> localParticipations = new ArrayList<>();
                     try {
-                        setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, createNewParticipations, false, startedExerciseIds, localParticipations, true);
+                        setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, startedExerciseIds, localParticipations, true);
                     }
                     finally {
                         // Also link the participations that were set up before a later exercise failed. A retry skips those already initialized
