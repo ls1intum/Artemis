@@ -173,7 +173,7 @@
 .badge-recommended {
     padding: 4px 12px;
     border-radius: 20px;
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--white);
     white-space: nowrap;

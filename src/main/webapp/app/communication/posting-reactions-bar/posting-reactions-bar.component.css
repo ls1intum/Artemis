@@ -50,11 +50,12 @@
 
 /*
  * The edit action is a kit button for its colour, but it sits among the pills above and must have their metrics. Without
- * this it kept the padding of a small kit button, was taller than the other actions and shifted the whole row.
+ * this it kept the size of a button, was taller than the other actions and shifted the whole row.
  */
 .reaction-edit-button {
     box-sizing: border-box;
     height: 1.2rem;
+    min-height: 0;
     padding-block: 0;
     padding-inline: 0.5rem;
     border-radius: 1rem;

@@ -273,15 +273,14 @@
                                     </h2>
                                     <jhi-help-icon class="shrink-0" [text]="practiceDescriptionKey" data-testid="pool-student-practice-info" />
                                 </div>
-                                <div class="w-60 max-w-full shrink-0">
-                                    <jhi-enabled-toggle
-                                        [enabled]="courseSettings.studentPracticeEnabled"
-                                        [disabled]="isSavingSettings() || isStartingBuild()"
-                                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate"
-                                        testId="pool-student-practice-toggle"
-                                        (enabledChange)="setStudentPractice($event)"
-                                    />
-                                </div>
+                                <jhi-enabled-toggle
+                                    class="shrink-0"
+                                    [enabled]="courseSettings.studentPracticeEnabled"
+                                    [disabled]="isSavingSettings() || isStartingBuild()"
+                                    [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate"
+                                    testId="pool-student-practice-toggle"
+                                    (enabledChange)="setStudentPractice($event)"
+                                />
                             </div>
                         </section>
                         <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
@@ -292,15 +291,14 @@
                                     </h2>
                                     <jhi-help-icon class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.access.overnightDescription" data-testid="pool-overnight-info" />
                                 </div>
-                                <div class="w-60 max-w-full shrink-0">
-                                    <jhi-enabled-toggle
-                                        [enabled]="courseSettings.poolGenerationEnabled"
-                                        [disabled]="isSavingSettings() || isStartingBuild()"
-                                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate"
-                                        testId="pool-overnight-toggle"
-                                        (enabledChange)="setOvernightGeneration($event)"
-                                    />
-                                </div>
+                                <jhi-enabled-toggle
+                                    class="shrink-0"
+                                    [enabled]="courseSettings.poolGenerationEnabled"
+                                    [disabled]="isSavingSettings() || isStartingBuild()"
+                                    [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate"
+                                    testId="pool-overnight-toggle"
+                                    (enabledChange)="setOvernightGeneration($event)"
+                                />
                             </div>
                         </section>
                     }

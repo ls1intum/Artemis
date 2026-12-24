@@ -15,7 +15,7 @@
 
 .frame .header h1 {
     font-size: var(--text-lg);
-    font-weight: 400;
+    font-weight: 600;
     line-height: 1;
     margin: 0;
 }
@@ -49,7 +49,7 @@
 .frame .detail-panels .detail-panel h3 {
     font-size: var(--text-lg);
     margin: 0;
-    font-weight: 500;
+    font-weight: 600;
     text-align: center;
 }
 
@@ -188,7 +188,7 @@
 
 .frame .list-controls-row h2 {
     font-size: var(--text-lg);
-    font-weight: 500;
+    font-weight: 600;
     margin: 0;
 }
 

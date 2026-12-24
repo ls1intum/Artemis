@@ -54,18 +54,4 @@
     .llm-modal {
         padding: 16px 8px 0;
     }
-
-    .llm-modal-header h1 {
-        font-size: var(--text-lg);
-    }
-
-    .subtitle {
-        font-size: var(--text-sm);
-    }
-}
-
-@media (max-width: 600px) {
-    .llm-modal-header h1 {
-        font-size: var(--text-lg);
-    }
 }

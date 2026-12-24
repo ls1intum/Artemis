@@ -1117,15 +1117,13 @@ describe('ExamResultSummaryComponent', () => {
             expect(actions().querySelector('#exportToPDFButton')).not.toBeNull();
         });
 
-        it('lays out the actions in the title row without floats: the AI feedback button first, the export button last, both small', () => {
+        it('lays out the actions in the title row without floats: the AI feedback button first, the export button last', () => {
             fixture.detectChanges();
 
             const children = [...actions().children];
             expect(children.map((child) => child.id || child.tagName.toLowerCase())).toEqual(['jhi-exam-request-ai-feedback-button', 'exportToPDFButton']);
             const exportButton = children[1];
-            // the small size is 34px, so the button fits the 40px row
-            expect(exportButton.classList).toContain('tumaet:text-sm');
-            expect(exportButton.classList).not.toContain('tumaet:text-base');
+            expect(exportButton.classList).toContain('tumaet-ui-btn');
             expect(exportButton.classList).not.toContain('float-right');
             // the host of a button that is not shown must not leave an empty flex item (and an extra gap) behind
             expect(children[0].classList).toContain('contents');

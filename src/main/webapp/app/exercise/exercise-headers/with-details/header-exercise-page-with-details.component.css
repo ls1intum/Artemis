@@ -30,9 +30,3 @@
     text-overflow: ellipsis;
     overflow: hidden;
 }
-
-@media (max-width: 575.98px) {
-    #exercise-header {
-        font-size: var(--text-lg);
-    }
-}

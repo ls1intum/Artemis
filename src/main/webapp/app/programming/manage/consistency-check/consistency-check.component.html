@@ -11,13 +11,13 @@
             <div class="mt-4 text-center">
                 @if (inconsistencies().length) {
                     <div>
-                        <span class="text-lg leading-tight font-medium text-state-danger"><fa-icon [icon]="faTimes" /></span>
+                        <fa-icon size="2x" class="text-state-danger" [icon]="faTimes" />
                         <br />
                         <span jhiTranslate="artemisApp.consistencyCheck.inconsistenciesFound"></span>
                     </div>
                 } @else {
                     <div>
-                        <span class="text-lg leading-tight font-medium text-state-success"><fa-icon [icon]="faCheck" /></span>
+                        <fa-icon size="2x" class="text-state-success" [icon]="faCheck" />
                         <br />
                         <span jhiTranslate="artemisApp.consistencyCheck.noInconsistencies"></span>
                     </div>

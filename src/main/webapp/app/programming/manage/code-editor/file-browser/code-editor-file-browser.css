@@ -17,6 +17,7 @@
     width: auto;
     min-width: 2.5rem;
     height: 1.5rem;
+    min-height: 0;
     padding-block: 0;
     padding-inline: 0.5rem;
 }
@@ -116,6 +117,7 @@
 .file-browser ::ng-deep .treeview-container .file-icons button {
     min-width: 1.5rem;
     height: 1.5rem;
+    min-height: 0;
     padding: 0.1rem;
     pointer-events: auto;
 }

@@ -46,6 +46,7 @@
 .monaco-review-comment-menu .monaco-review-comment-menu-trigger {
     width: 1.25rem;
     height: 1.25rem;
+    min-height: 0;
     padding: 0;
 }
 
@@ -246,6 +247,7 @@
     justify-content: center;
     width: 1.25rem;
     height: 1.25rem;
+    min-height: 0;
 }
 
 .monaco-review-comment-thread-toggle--collapsed {
@@ -346,6 +348,7 @@
 .monaco-review-comment-related-location-go-to {
     width: 1.25rem;
     height: 1.25rem;
+    min-height: 0;
     padding: 0 !important;
     line-height: 1;
     display: inline-flex;

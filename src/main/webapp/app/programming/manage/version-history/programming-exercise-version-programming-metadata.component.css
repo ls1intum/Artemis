@@ -72,6 +72,7 @@
 .metadata-commit__button {
     min-width: 1.75rem;
     height: 1.75rem;
+    min-height: 0;
     padding: 0.15rem;
 }
 

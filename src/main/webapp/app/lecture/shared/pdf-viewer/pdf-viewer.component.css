@@ -341,10 +341,11 @@
     background-color: var(--artemis-search-highlight-selected-bg-color);
 }
 
-/* Transparent clickable overlay sitting on top of a link annotation's rectangle in the page canvas. */
+/* Transparent clickable overlay sitting on top of a link annotation's rectangle in the page canvas, never higher than the link. */
 .pdf-page__link {
     position: absolute;
     display: block;
+    min-height: 0;
     margin: 0;
     padding: 0;
     border: none;

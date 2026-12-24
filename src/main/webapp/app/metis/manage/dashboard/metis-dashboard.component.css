@@ -24,7 +24,6 @@
 
 /* The first tile answers the instructor's first question, so it is the one that stands out. */
 .metis-tile-hero .metis-tile-value {
-    font-size: var(--text-lg);
     color: var(--primary);
 }
 

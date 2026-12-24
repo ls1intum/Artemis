@@ -90,7 +90,7 @@
             </div>
         }
         @if (bonus.bonusStrategy && bonus.sourceGradingScale && bonus.weight) {
-            <h5 class="mb-0" jhiTranslate="artemisApp.bonus.formula.title"></h5>
+            <h5 class="mb-0 text-lg" jhiTranslate="artemisApp.bonus.formula.title"></h5>
             @if (bonus.bonusStrategy && bonus.weight && bonusToGradeStepsDTO()) {
                 <div class="text-lg mb-6">
                     <div class="flex pb-2 items-center">
@@ -130,7 +130,7 @@
             }
             @if (examples().length) {
                 <div>
-                    <h5 jhiTranslate="artemisApp.bonus.examples.title"></h5>
+                    <h5 class="text-lg" jhiTranslate="artemisApp.bonus.examples.title"></h5>
                     <p class="mb-1" jhiTranslate="artemisApp.bonus.examples.helpText"></p>
                     <table class="w-full text-left" tumAetUiTable [striped]="true">
                         <thead>

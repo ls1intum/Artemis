@@ -190,15 +190,7 @@
 }
 
 .onboarding-footer button {
-    padding: 0.5rem 1.25rem;
-    font-weight: 500;
-    border-radius: 0.5rem;
-    transition:
-        background-color 0.2s ease,
-        border-color 0.2s ease,
-        color 0.2s ease,
-        box-shadow 0.2s ease,
-        opacity 0.2s ease;
+    padding-inline: 1.25rem;
 }
 
 /* ── Responsive ──────────────────────────────────────── */
@@ -219,12 +211,7 @@
     }
 
     .step-item {
-        min-width: 56px;
-    }
-
-    .step-item .step-label {
-        font-size: var(--text-xs);
-        max-width: 64px;
+        min-width: 5.75rem;
     }
 
     .step-item .step-circle {

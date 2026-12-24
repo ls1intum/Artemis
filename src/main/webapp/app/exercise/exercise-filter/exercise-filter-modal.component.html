@@ -1,6 +1,6 @@
 <form name="exerciseFilterForm" (ngSubmit)="applyFilter()">
     <div class="flex items-center justify-between gap-3 border-b border-border p-4">
-        <h4>
+        <h4 class="text-lg">
             <fa-icon [icon]="faFilter" />
             <span jhiTranslate="artemisApp.courseOverview.exerciseFilter.modalTitle"></span>
         </h4>
@@ -55,7 +55,6 @@
                                     [category]="categoryFilterOption.category"
                                     [displayRemoveButton]="true"
                                     [onClick]="removeItem(categoryFilterOption)"
-                                    [fontSize]="'small'"
                                 />
                             </div>
                         }

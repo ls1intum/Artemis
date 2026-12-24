@@ -64,6 +64,7 @@
     border-top: 1px solid var(--border-color);
     background: var(--update-footer-background);
     font-size: var(--text-sm);
+    line-height: 1.2; /* Two lines fit into the bar, for example on a phone. */
 }
 
 .exam-status-bar.disconnected {

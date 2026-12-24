@@ -431,10 +431,10 @@
 
 .unified-feedback--assessment .unified-feedback-title-input {
     width: 100%;
-    min-height: 2.625rem;
-    padding: 0.5rem;
+    min-height: var(--control-height);
+    padding: 5px 0.5rem;
     font-size: var(--text-sm);
-    line-height: 1.5;
+    line-height: 1.25rem;
     font-weight: 400;
 }
 

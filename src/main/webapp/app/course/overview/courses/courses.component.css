@@ -26,10 +26,10 @@
     .course-search {
         max-width: none;
     }
+}
 
-    .course-section-title {
-        font-size: var(--text-lg);
-    }
+.course-section-title {
+    font-size: var(--text-lg);
 }
 
 .exam-container {

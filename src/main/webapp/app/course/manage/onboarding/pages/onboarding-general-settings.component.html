@@ -135,7 +135,6 @@
                     <p class="text-(--text-body-secondary) text-xs mb-2!" jhiTranslate="artemisApp.course.onboarding.generalSettings.irisDisabledHint"></p>
                 }
                 <jhi-enabled-toggle
-                    class="max-w-fit"
                     [enabled]="isIrisEnabled()"
                     [ariaLabel]="'artemisApp.course.onboarding.generalSettings.irisTitle' | artemisTranslate"
                     testId="onboarding-iris"
@@ -169,7 +168,6 @@
                                 <p class="text-(--text-body-secondary) text-sm mb-2!" [jhiTranslate]="labelKey + '.disabledHint'"></p>
                             }
                             <jhi-enabled-toggle
-                                class="max-w-fit"
                                 [enabled]="feature.enabled()"
                                 [disabled]="!isAthenaLoaded()"
                                 [ariaLabel]="labelKey + '.label' | artemisTranslate"

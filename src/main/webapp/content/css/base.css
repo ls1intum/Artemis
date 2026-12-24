@@ -1,7 +1,7 @@
 /*
  * Base styles of the application: the element defaults that every page builds on.
  * They are in the cascade layer `base`, which comes before the layer of the Tailwind utilities. A utility on a
- * heading or a paragraph (`mb-0`, `text-xl`) therefore overrides a default from here without the important modifier.
+ * heading or a paragraph (`mb-0`, `text-lg`) therefore overrides a default from here without the important modifier.
  * Rules outside a layer, such as component stylesheets, still override both.
  * Colours are the tokens of the theme (`themes/light.css`, `themes/dark.css`). The order of the cascade layers is
  * declared in application.css.

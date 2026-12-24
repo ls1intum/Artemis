@@ -215,7 +215,7 @@ describe('ComplaintsFormComponent', () => {
             fixture.changeDetectorRef.detectChanges();
         });
 
-        it('should render the heading as a 16px semibold section heading', () => {
+        it('should render the heading as a semibold heading of the size of the text', () => {
             const heading = fixture.debugElement.query(By.css('h3')).nativeElement as HTMLElement;
 
             expect(heading.classList.contains('text-sm')).toBe(true);
@@ -249,15 +249,11 @@ describe('ComplaintsFormComponent', () => {
             expect(fixture.nativeElement.querySelector('.row, [class*="col-"]')).toBeNull();
         });
 
-        it('should render the submit button as a small TUM AET UI button', () => {
+        it('should render the submit button as a TUM AET UI button', () => {
             const button = fixture.debugElement.query(By.css('#submit-complaint')).nativeElement as HTMLButtonElement;
 
             expect(button.classList.contains('btn')).toBe(false);
             expect(button.classList.contains('tumaet-ui-btn')).toBe(true);
-            // The small size (text-sm, py-1.5) makes the button 34px high, like the page-level buttons.
-            expect(button.classList.contains('tumaet:text-sm')).toBe(true);
-            expect(button.classList.contains('tumaet:py-1.5')).toBe(true);
-            expect(button.classList.contains('tumaet:py-2')).toBe(false);
             expect(button.disabled).toBe(true);
         });
     });

@@ -32,8 +32,7 @@
 
 .step-hero .step-hero-text h4 {
     margin: 0 0 0.15rem;
-    font-weight: 600;
-    font-size: var(--text-sm);
+    font-size: var(--text-lg);
 }
 
 .step-hero .step-hero-text p {
@@ -95,7 +94,8 @@
 /* ── Feature toggle buttons (green/red with icons) ──── */
 .feature-toggle {
     display: inline-flex;
-    border-radius: 0.5rem;
+    height: var(--control-height);
+    border-radius: var(--tumaet-ui-radius-md);
     overflow: hidden;
     border: 1px solid var(--border-color);
 }
@@ -104,7 +104,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.45rem 1.1rem;
+    padding: 0 1.1rem;
     font-weight: 500;
     font-size: var(--text-sm);
     border: none;

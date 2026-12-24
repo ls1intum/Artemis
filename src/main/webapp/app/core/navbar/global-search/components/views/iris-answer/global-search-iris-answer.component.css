@@ -210,8 +210,8 @@
  * measuring or scrolling anything.
  */
 .iris-answer-window.is-streaming {
-    /* 6 lines × line-height 1.6 × font-size 0.8125rem */
-    max-height: 7.8rem;
+    /* 6 lines × line-height 1.6 × font-size 0.875rem */
+    max-height: 8.4rem;
     overflow: hidden;
     display: flex;
     flex-direction: column-reverse;
@@ -243,8 +243,8 @@
 }
 
 .iris-answer-text.is-clamped {
-    /* 4 lines × line-height 1.6 × font-size 0.8125rem — matches the JS measurement: lineHeight * CLAMP_LINE_COUNT */
-    max-height: 5.2rem;
+    /* 4 lines × line-height 1.6 × font-size 0.875rem — matches the JS measurement: lineHeight * CLAMP_LINE_COUNT */
+    max-height: 5.6rem;
     overflow: hidden;
     mask-image: linear-gradient(to bottom, black 55%, transparent 100%);
 }

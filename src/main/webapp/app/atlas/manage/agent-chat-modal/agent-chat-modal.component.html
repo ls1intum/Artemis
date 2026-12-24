@@ -244,7 +244,7 @@
                 cdkFocusInitial
                 [attr.aria-label]="'accessibility.message' | artemisTranslate"
                 #messageInput
-                class="max-h-[7.5rem] min-h-[2.375rem] flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                class="max-h-[7.5rem] min-h-8 flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 [ngModel]="currentMessage()"
                 (ngModelChange)="currentMessage.set($event)"
                 (keydown)="onKeyPress($event)"
@@ -258,7 +258,7 @@
                 rounded
                 type="button"
                 severity="primary"
-                class="ms-2 min-w-11"
+                class="ms-2 min-w-11 self-end"
                 (click)="sendMessage()"
                 [disabled]="!canSendMessage()"
                 aria-label="Send"

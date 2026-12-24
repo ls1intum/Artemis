@@ -21,8 +21,8 @@
     transform: translateY(-50%);
     cursor: pointer;
     border-radius: 50%;
-    width: 30px;
-    height: 30px;
+    width: var(--control-height);
+    height: var(--control-height);
     display: flex;
     justify-content: center;
     align-items: center;

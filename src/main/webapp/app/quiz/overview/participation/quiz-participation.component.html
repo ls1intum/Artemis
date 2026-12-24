@@ -8,7 +8,7 @@
             @if (mode() === 'preview' || mode() === 'solution') {
                 <div id="quiz-header" #quizHeader class="bg-(--module-bg) -mx-3">
                     <div class="bg-(--module-bg) flex items-center justify-between gap-2 px-3 pt-2">
-                        <h5 class="mb-0 flex items-center gap-2">
+                        <h5 class="mb-0 flex items-center gap-2 text-lg">
                             <!-- Show the title only in preview and solution modes. In live and practice modes it is rendered by a dedicated exercise header component above this view. -->
                             @if (mode() === 'preview' || mode() === 'solution') {
                                 {{ quizExercise().course?.title ? quizExercise().course?.title : quizExercise().exerciseGroup?.exam?.course?.title }}

@@ -98,11 +98,8 @@
 }
 
 .edit-quiz .question .question-action-btn {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--control-height);
     padding: 0;
-    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
-    font-size: 1.35rem;
     flex-shrink: 0;
 }
 
@@ -210,12 +207,6 @@
 /* In the form of a quiz the cards follow the rules for all forms in `layout.css`. The re-evaluation, which shows the same cards, is no such form. */
 .form-page .edit-quiz .question {
     border-radius: var(--tumaet-ui-radius-md);
-}
-
-.form-page .edit-quiz .question .question-action-btn {
-    width: 32px;
-    height: 32px;
-    font-size: var(--text-sm);
 }
 
 .form-page .edit-quiz .question-type-badge {

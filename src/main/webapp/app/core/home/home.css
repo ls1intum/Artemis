@@ -15,19 +15,11 @@
 }
 
 .home-subtitle {
-    font-size: var(--text-lg);
+    font-size: var(--text-sm);
     line-height: 1.5;
 }
 
 @media (max-width: 576px) {
-    h1 {
-        font-size: var(--text-lg);
-    }
-
-    .home-subtitle {
-        font-size: var(--text-sm);
-    }
-
     .login-col {
         width: 385px;
         min-width: 385px;

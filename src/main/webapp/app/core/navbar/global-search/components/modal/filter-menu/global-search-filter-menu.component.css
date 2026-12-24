@@ -117,17 +117,6 @@
     align-items: center;
 }
 
-/*
- * A dead end offers recovery actions rather than filter values, and one of them is a whole sentence
- * carrying the user's raw query. The shared row title size is meant for short labels like "Lectures", so
- * both rows drop to the secondary size together: sizing only one of them left two adjacent rows visibly
- * mismatched, which is worse than either size on its own.
- */
-.filter-menu--recovery .filter-menu-label {
-    font-size: var(--text-sm);
-    line-height: 1.4;
-}
-
 .filter-menu-item--literal .filter-menu-label {
     display: flex;
     gap: 0.3rem;

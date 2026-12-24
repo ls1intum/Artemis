@@ -195,7 +195,7 @@
 
                 @if (exercise().type === ExerciseType.PROGRAMMING) {
                     <div class="w-full">
-                        <h4 jhiTranslate="artemisApp.exerciseAssessmentDashboard.exampleSolution"></h4>
+                        <h4 class="text-lg" jhiTranslate="artemisApp.exerciseAssessmentDashboard.exampleSolution"></h4>
                         <!-- The exercise ID is needed for the staff git token, while the online IDE is intentionally disabled for the solution clone. -->
                         <jhi-code-button
                             size="small"
@@ -216,7 +216,7 @@
 
                 @if (exercise().gradingCriteria && exercise().gradingCriteria!.length > 0) {
                     <div class="w-full md:w-6/12 mt-6">
-                        <h4 jhiTranslate="artemisApp.exerciseAssessmentDashboard.structuredGradingInstructions"></h4>
+                        <h4 class="text-lg" jhiTranslate="artemisApp.exerciseAssessmentDashboard.structuredGradingInstructions"></h4>
                         <jhi-structured-grading-instructions-assessment-layout [readonly]="true" [criteria]="exercise().gradingCriteria || []" />
                     </div>
                 }
@@ -249,7 +249,7 @@
         ) {
             <div class="mb-4 flex w-full items-center justify-between gap-2" data-testid="correction-round-1">
                 <div class="flex items-center gap-1">
-                    <h4 class="m-0" jhiTranslate="artemisApp.exerciseAssessmentDashboard.studentsSubmissionsExam" [translateValues]="{ round: 2 }"></h4>
+                    <h4 class="m-0 text-lg" jhiTranslate="artemisApp.exerciseAssessmentDashboard.studentsSubmissionsExam" [translateValues]="{ round: 2 }"></h4>
                     <fa-icon
                         class="text-muted-color"
                         [icon]="faQuestionCircle"
@@ -413,7 +413,7 @@
                                 <div class="mb-4 flex w-full items-center justify-between gap-2" data-testid="correction-round-header">
                                     <div class="flex items-center gap-1">
                                         @if (exercise().teamMode && !isTestRun()) {
-                                            <h4 class="m-0" data-testid="assessment-queue-title">
+                                            <h4 class="m-0 text-lg" data-testid="assessment-queue-title">
                                                 {{
                                                     (exercise().isAtLeastInstructor
                                                         ? 'artemisApp.exerciseAssessmentDashboard.allTeams'
@@ -422,10 +422,10 @@
                                                 }}
                                             </h4>
                                         } @else if (!isExamMode()) {
-                                            <h4 class="m-0" jhiTranslate="artemisApp.exerciseAssessmentDashboard.studentsSubmissions"></h4>
+                                            <h4 class="m-0 text-lg" jhiTranslate="artemisApp.exerciseAssessmentDashboard.studentsSubmissions"></h4>
                                         } @else {
                                             <h4
-                                                class="m-0"
+                                                class="m-0 text-lg"
                                                 jhiTranslate="artemisApp.exerciseAssessmentDashboard.studentsSubmissionsExam"
                                                 [translateValues]="{ round: correctionRound + 1 }"
                                             ></h4>
@@ -456,7 +456,7 @@
                             }
                             @if (numberOfCorrectionRoundsEnabled() > correctionRound && numberOfAssessmentsOfCorrectionRounds().length > correctionRound) {
                                 @if (isTestRun()) {
-                                    <h4 jhiTranslate="artemisApp.exerciseAssessmentDashboard.testRunSubmissions"></h4>
+                                    <h4 class="text-lg" jhiTranslate="artemisApp.exerciseAssessmentDashboard.testRunSubmissions"></h4>
                                 }
                                 @if (tutorParticipationStatus() === TRAINED || exercise().isAtLeastInstructor || tutorParticipationStatus() === COMPLETED || isTestRun()) {
                                     <div class="overflow-x-auto">
@@ -657,7 +657,7 @@
                     }
                     <!-- Complaints -->
                     @if (tutorParticipationStatus() === TRAINED || exercise().isAtLeastInstructor || tutorParticipationStatus() === COMPLETED || isTestRun()) {
-                        <h4 class="inline-block" jhiTranslate="artemisApp.exerciseAssessmentDashboard.complaints"></h4>
+                        <h4 class="inline-block text-lg" jhiTranslate="artemisApp.exerciseAssessmentDashboard.complaints"></h4>
                         <fa-icon class="text-muted-color" [icon]="faQuestionCircle" [tumAetUiTooltip]="'artemisApp.exerciseAssessmentDashboard.complaintHint' | artemisTranslate" />
                         <div class="overflow-x-auto">
                             <tumaet-ui-table-layout
@@ -769,7 +769,7 @@
 
                     <!-- More Feedback Requests -->
                     @if ((tutorParticipationStatus() === TRAINED || exercise().isAtLeastInstructor || tutorParticipationStatus() === COMPLETED) && !isExamMode()) {
-                        <h4 class="inline-block" jhiTranslate="artemisApp.exerciseAssessmentDashboard.moreFeedback"></h4>
+                        <h4 class="inline-block text-lg" jhiTranslate="artemisApp.exerciseAssessmentDashboard.moreFeedback"></h4>
                         <fa-icon
                             class="text-muted-color"
                             [icon]="faQuestionCircle"

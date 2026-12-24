@@ -50,7 +50,7 @@
     height: 21px;
     text-align: center;
     padding: 0;
-    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.6rem;
     line-height: 1;
     border-radius: 15px;
@@ -81,7 +81,7 @@
 .stepwizard-step .stepwizard-button.not-done,
 .stepwizard-step .stepwizard-step--not-executed.stepwizard-button {
     color: var(--gray-600);
-    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.4rem;
 }
 

@@ -282,8 +282,10 @@ There are three text sizes and one size of buttons, following
 `h1` to `h3`, `text-sm` (14px) for text and `h4` to `h6`, `text-xs` (12px) for secondary details. In a stylesheet use
 `var(--text-lg)`, `var(--text-sm)` or `var(--text-xs)`. The other sizes of Tailwind are removed, so `text-base` or `text-xl` does nothing.
 Buttons, inputs and selects are 32px high everywhere: never set a height, a vertical padding or a text size on a button, and leave its
-`size` input out. Give an icon its size with the `size` input of `fa-icon`. `localRules/enforce-text-and-button-sizes` checks templates
-(exception: `data-button-size-reason`), stylelint checks the `font-size` of component stylesheets (exception: a disable comment with a reason).
+`size` input out. A button that is lower on purpose, such as a link inside a sentence, needs `min-height: 0`. Give an icon its size with
+the `size` input of `fa-icon`, and an element with a rendered document the class `markdown-preview`. `localRules/enforce-text-and-button-sizes`
+checks templates and the `styles` of components (exception for a button: `data-button-size-reason`), stylelint checks the `font-size` of
+component stylesheets (exception: a disable comment with a reason).
 
 Colours use semantic tokens. Use TUM AET UI component variants, or `text-state-danger`,
 `text-state-success`, `text-state-warning`, `text-state-info` for plain markup. Never `--p-<color>-N`
@@ -334,7 +336,7 @@ prereleases and `file:` or `workspace:` specifiers), and a translation for every
 A table that is the main content of a page or a large dialog sits in `tumaet-ui-table-layout`: a toolbar of at most
 40px that never wraps, a body that is the only part that scrolls under a sticky 30px column header, and a footer of at
 most 40px with `tumaet-ui-paginator`. Slot nodes (`tumAetUiTableToolbar`, `tumAetUiTableFooter`) must not sit directly
-in an `@if` (NG8011): use `[hidden]`. Use `tumAetUiInputSize="small"`, not `size`, on toolbar inputs. See
+in an `@if` (NG8011): use `[hidden]`. See
 [Data tables](../../documentation/docs/developer/guidelines/client-development.mdx#data-tables).
 
 ## Duplicate dependencies

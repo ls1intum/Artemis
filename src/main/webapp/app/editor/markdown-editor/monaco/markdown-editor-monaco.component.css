@@ -81,10 +81,6 @@
     padding: 0.25rem 0;
 }
 
-.md-action-popover--framed .md-dropdown-item {
-    font-size: var(--text-sm);
-}
-
 /* The editor as a field of a form. The frame replaces the borders of its parts, and lines divide the toolbar and the last row from the text. */
 .md-frame {
     overflow: hidden;

@@ -247,7 +247,7 @@ describe('ProgrammingExamSummaryComponent', () => {
             expect(problemStatementColumn.classList).toContain('@4xl:col-span-2');
         });
 
-        it('should render the section headings with the 16px semibold heading style', () => {
+        it('should render the section headings with the semibold heading style', () => {
             fixture.componentRef.setInput('isAfterResultsArePublished', true);
             fixture.detectChanges();
 

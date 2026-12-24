@@ -384,8 +384,8 @@ jhi-form-fold + jhi-form-fold {
     }
 }
 
-/* The title of the page in the title bar of a shell is a heading, whatever its level is. */
-.shell-title-bar :is(h1, h2, h3, h4, h5, h6) {
+/* The title of a page is a heading, whatever its level is: in the title bar of a shell, in a bar the page renders itself, and above the list in the sidebar. */
+:is(.shell-title-bar, .page-top-bar, jhi-course-title-bar-title) :is(h1, h2, h3, h4, h5, h6) {
     font-size: var(--text-lg);
 }
 

@@ -32,7 +32,7 @@
                                 <span [jhiTranslate]="headerActions()?.translationKey ?? ''"></span>
                             </button>
                             <tumaet-ui-popover #headerPopover padding="none" [ariaLabel]="headerActions()?.translationKey ?? '' | artemisTranslate">
-                                <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                <div class="md-action-popover">
                                     @for (action of toolbarActions().header; track action.id) {
                                         <button type="button" class="md-dropdown-item" (click)="runFromPopover(headerPopover, () => action.executeInCurrentEditor())">
                                             <span [jhiTranslate]="action.translationKey"></span>
@@ -72,7 +72,7 @@
                                 <span [jhiTranslate]="action.translationKey"></span>
                             </button>
                             <tumaet-ui-popover #domainPopover padding="none" [ariaLabel]="action.translationKey | artemisTranslate">
-                                <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                <div class="md-action-popover">
                                     @if (action.values.length) {
                                         @for (value of action.values; track value.id) {
                                             <button
@@ -107,7 +107,7 @@
                                     <fa-icon [icon]="facArtemisIntelligence" />
                                 </button>
                                 <tumaet-ui-popover #aiPopover padding="none" [ariaLabel]="'artemisApp.markdownEditor.artemisIntelligence.tooltip' | artemisTranslate">
-                                    <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
+                                    <div class="md-action-popover">
                                         @for (action of toolbarActions().artemisIntelligence; track action.id) {
                                             <button type="button" class="md-dropdown-item" (click)="runFromPopover(aiPopover, () => action.executeInCurrentEditor())">
                                                 <span [jhiTranslate]="action.translationKey"></span>

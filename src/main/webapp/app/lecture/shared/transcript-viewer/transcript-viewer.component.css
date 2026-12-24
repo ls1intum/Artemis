@@ -47,7 +47,7 @@
 
 .search-input {
     width: 100%;
-    padding: 0.5rem 2.5rem;
+    padding: 5px 2.5rem;
     border: 1px solid var(--border-color);
     border-radius: 0.25rem;
     background-color: transparent;

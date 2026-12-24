@@ -33,7 +33,7 @@
     margin-top: 0;
 
     /*
-     * Three lines (3 * 1.2 * 16px = 57.6px) fit into the 85px header. The clamp ends the title with an ellipsis,
+     * Three lines (3 * 1.2 * 14px = 50.4px) fit into the 85px header. The clamp ends the title with an ellipsis,
      * where a fixed max-height cut the fourth line in half. The full title is available as tooltip.
      */
     display: -webkit-box;
@@ -62,7 +62,6 @@
 }
 
 .course-card-header .course-circle .course-initial {
-    /* the responsive size of a fourth-level heading */
     font-size: var(--text-lg);
 }
 

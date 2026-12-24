@@ -13,9 +13,6 @@
 
 .hyperion-markdown-body[data-density='compact'] {
     --hyperion-markdown-body-block-gap: calc(var(--spacing) * 3);
-
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
 }
 
 /* Keep block spacing between siblings. */
@@ -50,8 +47,9 @@
 }
 
 .hyperion-markdown-body h1 {
-    font-size: var(--text-lg);
-    line-height: var(--text-lg--line-height);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content */
+    font-size: 1.25rem;
+    line-height: 1.75rem;
 }
 
 .hyperion-markdown-body h2 {
@@ -60,8 +58,9 @@
 }
 
 .hyperion-markdown-body h3 {
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content */
+    font-size: 1rem;
+    line-height: 1.5rem;
 }
 
 .hyperion-markdown-body h4,

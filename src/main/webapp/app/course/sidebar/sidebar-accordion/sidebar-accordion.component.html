@@ -28,7 +28,7 @@
                 </div>
                 <div class="icon-container">
                     @if (totalUnreadMessagesPerGroup()[groupKey] > 0 && collapseStateInternal()[groupKey]) {
-                        <span class="unread-count me-2">{{ totalUnreadMessagesPerGroup()[groupKey] }}</span>
+                        <span class="unread-count me-2">{{ totalUnreadMessagesPerGroup()[groupKey] > 99 ? '99+' : totalUnreadMessagesPerGroup()[groupKey] }}</span>
                     }
                     <fa-icon [icon]="faChevronRight" class="rotate-icon inline-block align-middle" [class.rotated]="!collapseStateInternal()[groupKey]" />
                 </div>
