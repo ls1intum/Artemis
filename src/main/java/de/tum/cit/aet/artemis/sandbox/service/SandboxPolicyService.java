@@ -28,6 +28,7 @@ import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.jspecify.annotations.Nullable;
@@ -355,7 +356,7 @@ public class SandboxPolicyService {
     }
 
     /**
-     * The commit since the one the editor loaded that is the commit of this very change, if there is one. That is the case when a retry follows a request
+     * The first commit since the one the editor loaded that is the commit of this very change, if there is one. That is the case when a retry follows a request
      * whose push succeeded but whose processing failed: the change must not be applied again, which would fail as a conflict with itself. The fingerprint
      * covers the whole request, including the commit the editor loaded, so a different change, even of the same base commit, has another fingerprint and still
      * fails as a conflict. Anyone who can push to the repository can write the trailer, so a commit counts only if it holds what the change requests, see
@@ -363,6 +364,9 @@ public class SandboxPolicyService {
      */
     private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash, SandboxPolicyChangeDTO change) {
         try (RevWalk revWalk = new RevWalk(repository)) {
+            // Oldest first: a commit with a copied trailer is newer than the commit of the change.
+            revWalk.sort(RevSort.TOPO);
+            revWalk.sort(RevSort.REVERSE, true);
             revWalk.markStart(revWalk.parseCommit(head));
             ObjectId base = repository.resolve(baseCommitHash);
             if (base != null && repository.getObjectDatabase().has(base)) {
