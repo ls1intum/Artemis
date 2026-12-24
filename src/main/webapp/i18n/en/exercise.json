@@ -212,8 +212,6 @@
             "yes": "Yes",
             "bonus": "Bonus",
             "no": "No",
-            "createAction": "Create",
-            "importAction": "Import",
             "difficulty": "Difficulty",
             "noLevel": "No Level",
             "noDifficulty": "None",

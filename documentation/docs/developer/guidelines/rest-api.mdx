@@ -210,6 +210,13 @@ Use a value from `ToolTokenType` when signing in, for example `POST /api/core/pu
 A successful response includes `access_token`. Without `tool`, only `returnToken=true` requests a token in the
 body. The web client uses the cookie. Tool tokens authenticate only under `/api/` and at `/websocket/websocket`.
 
+Both the bearer token and the optional replacement cookie returned by `POST /api/account/tool-token` inherit
+the source session when present. Logging out with a tool token also ends the original login.
+
+**Pre-upgrade cookies.** A login token issued before Artemis stored sessions has no `sid` and remains valid
+until it expires, even after logout. If the replacement tool cookie also lacks a `sid`, logging out with it
+only clears the cookie in the browser.
+
 **Agent tokens.** Endpoints are closed to personal access tokens by default. To [opt an endpoint in](/developer/agent-access#opt-an-endpoint-in),
 declare `@AllowedScopes`, an `@EnforceAtLeast…` annotation, DTOs and an `@Operation` describing the action,
 inputs and refusals. The token must have every required scope. Apply the
@@ -217,6 +224,14 @@ inputs and refusals. The token must have every required scope. Apply the
 cannot publish it.
 
 ### Check session freshness for credentials {/* #endpoints-that-create-a-credential */}
+
+Logging out ends the stored session identified by the signed `sid` claim, including all its renewals.
+The first renewal of a pre-upgrade cookie creates a stored session. If the user logs out before then, a copy
+of an eligible cookie can still be renewed until it expires. All renewals share the same session, so ending
+it prevents further renewals.
+
+A password reset, login change, deactivation or deletion ends all stored sessions. When users change their
+own password, the session they use for the change stays active.
 
 Call `sessionFreshnessService.requireCurrentSession()` before creating or returning a credential or exchanging
 a session for another token. See `SshPublicKeysResource.addSshPublicKey`.
