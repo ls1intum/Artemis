@@ -40,15 +40,31 @@ class ParticipationAttemptMigrationTest(unittest.TestCase):
                             (5, 10, NULL, 12, 'FINISHED', 0, FALSE),
                             (6, 10, NULL, 12, 'INITIALIZED', 1, TRUE),
                             (7, NULL, 20, 11, 'FINISHED', 0, FALSE),
-                            (8, NULL, 20, 11, 'INITIALIZED', 0, FALSE);
+                            (8, NULL, 20, 11, 'INITIALIZED', 0, FALSE),
+                            (10, 10, NULL, 13, 'FINISHED', 0, FALSE),
+                            (11, 10, NULL, 13, 'FINISHED', 2, FALSE),
+                            (12, 10, NULL, 13, 'FINISHED', 255, TRUE),
+                            (13, 10, NULL, 13, 'INITIALIZED', 255, FALSE),
+                            (14, 11, NULL, 13, 'FINISHED', 254, FALSE),
+                            (15, 11, NULL, 13, 'INITIALIZED', 254, TRUE),
+                            (16, 11, NULL, 13, 'INACTIVE', 254, TRUE);
                     """.replace('"', '`' if engine.name == 'mysql' else '"'))
                     blocked = liquibase.command(database, CHANGELOG, "update")
                     self.assertNotEqual(blocked.returncode, 0)
                     self.assertIn("Resolve duplicate team participations", blocked.stdout + blocked.stderr)
                     self.sql(database, "DELETE FROM participation WHERE id = 8;")
+                    # A student with 257 histories cannot be renumbered, even after reusing every gap.
+                    full = ",".join(f"({1000 + n}, 12, NULL, 13, 'INITIALIZED', {n}, FALSE)" for n in range(256))
+                    self.sql(database, f"INSERT INTO participation VALUES {full}, (1256, 12, NULL, 13, 'FINISHED', 255, TRUE);")
+                    exhausted = liquibase.command(database, CHANGELOG, "update")
+                    self.assertNotEqual(exhausted.returncode, 0)
+                    self.assertIn("participation_renumber", exhausted.stdout + exhausted.stderr)
+                    self.sql(database, "DELETE FROM participation WHERE student_id = 12;")
                     liquibase.apply(database, CHANGELOG)
                     rows = "SELECT id, attempt FROM participation ORDER BY id;"
                     expected = "1\t4\n2\t0\n3\t5\n4\t3\n5\t0\n6\t1\n7\t0"
+                    # At 255, reuse the first gap. At 254, fill 255 before wrapping to zero for the next collision.
+                    expected += "\n10\t0\n11\t2\n12\t1\n13\t255\n14\t254\n15\t255\n16\t0"
                     self.assertEqual(self.sql(database, rows), expected)
                     self.sql(database, "INSERT INTO participation VALUES (8, NULL, 20, 11, 'INITIALIZED', 1, FALSE);", reject=True)
                     self.sql(database, "INSERT INTO participation VALUES (9, 10, NULL, 11, 'FINISHED', 0, FALSE);", reject=True)

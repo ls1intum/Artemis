@@ -4,8 +4,8 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <!-- Keep every participation, including all references from submissions and repositories. Prefer the graded
-         row at its current number. Move only collisions above the largest existing attempt for that student and
-         exercise, even if the existing numbers have gaps. Do not guess which team history to discard. -->
+         row at its current number. Move collisions above the highest attempt, then reuse the lowest gaps if
+         the next number would exceed 255. Do not guess which team history to discard. -->
     <changeSet id="20261224165325-01-separate-participation-attempts" author="krusche" dbms="postgresql,mysql">
         <preConditions onFail="HALT" onFailMessage="Resolve duplicate team participations for the same exercise before upgrading.">
             <sqlCheck expectedResult="0">
@@ -22,16 +22,36 @@
                 new_attempt INTEGER NOT NULL CHECK (new_attempt BETWEEN 0 AND 255)
             );
             INSERT INTO participation_renumber (id, new_attempt)
-            SELECT id, highest + ROW_NUMBER() OVER (PARTITION BY student_id, exercise_id ORDER BY attempt, id)
-            FROM (
+            WITH RECURSIVE ranked AS (
                 SELECT id, student_id, exercise_id, attempt,
                        MAX(attempt) OVER (PARTITION BY student_id, exercise_id) AS highest,
                        ROW_NUMBER() OVER (PARTITION BY student_id, exercise_id, attempt
                                           ORDER BY CASE WHEN test_run THEN 1 ELSE 0 END, id) AS position_in_attempt
                 FROM participation
                 WHERE student_id IS NOT NULL AND exercise_id IS NOT NULL
-            ) ranked
-            WHERE position_in_attempt > 1;
+            ), collisions AS (
+                SELECT id, student_id, exercise_id, highest,
+                       highest + ROW_NUMBER() OVER (PARTITION BY student_id, exercise_id ORDER BY attempt, id) AS proposed
+                FROM ranked
+                WHERE position_in_attempt > 1
+            ), candidates (student_id, exercise_id, number) AS (
+                <!-- Enumerate the 256 slots only for histories that reach the ceiling. -->
+                SELECT DISTINCT student_id, exercise_id, 0 FROM collisions WHERE proposed > 255
+                UNION ALL
+                SELECT student_id, exercise_id, number + 1 FROM candidates WHERE number &lt; 255
+            ), gaps AS (
+                SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.student_id, c.exercise_id ORDER BY c.number) AS gap_position
+                FROM candidates c
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM participation p
+                    WHERE p.student_id = c.student_id AND p.exercise_id = c.exercise_id AND p.attempt = c.number
+                )
+            )
+            <!-- Proposal 256 takes the first gap. With no remaining slot, the original proposal trips the CHECK. -->
+            SELECT c.id, COALESCE(g.number, c.proposed)
+            FROM collisions c
+            LEFT JOIN gaps g ON g.student_id = c.student_id AND g.exercise_id = c.exercise_id
+                          AND g.number &lt; c.highest AND g.gap_position + 255 = c.proposed;
         </sql>
         <sql dbms="postgresql">
             UPDATE participation p SET attempt = r.new_attempt FROM participation_renumber r WHERE p.id = r.id
