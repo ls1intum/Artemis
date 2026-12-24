@@ -37,7 +37,6 @@ import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
-import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseOperationStatus;
 import de.tum.cit.aet.artemis.course.domain.CourseOperationType;
@@ -72,7 +71,7 @@ class CourseArchiveFailureTest {
         quiz.setTitle("Quiz");
         when(quizExport.exportExerciseWithSubmissions(eq(quiz), any(), any(), any())).thenReturn(directory.resolve("quiz.zip"));
         var exporter = new CourseExamExportService(null, zipService, mock(FileService.class), Optional.empty(), Optional.empty(), Optional.empty(), quizExport, messaging,
-                Optional.of(mock(ExamRepositoryApi.class)), Optional.empty(), mock(CourseStudentDataExportService.class), progress, JsonObjectMapper.get());
+                Optional.of(mock(ExamRepositoryApi.class)), Optional.empty(), mock(CourseStudentDataExportService.class), progress);
         ReflectionTestUtils.setField(exporter, "courseArchivesDirPath", directory.toString());
         var course = new Course();
         course.setId(42L);
@@ -91,8 +90,8 @@ class CourseArchiveFailureTest {
             assertThat(exporter.exportCourseForArchive(course, directory, new ArrayList<>(), Map.of())).isEmpty();
         }
 
-        verify(messaging).sendMessage(any(),
-                argThat((Object payload) -> payload instanceof String message && message.contains("COMPLETED_WITH_ERRORS") && message.contains("ZIP_NOT_CREATED")));
+        verify(messaging).sendMessage(any(), argThat((Object payload) -> payload instanceof Map<?, ?> message && "COMPLETED_WITH_ERRORS".equals(message.get("exportState"))
+                && "ZIP_NOT_CREATED".equals(message.get("subMessage"))));
         verify(zipService).createZipFile(any(Path.class), any());
         verify(repository, never()).saveAndFlush(any());
         assertThat(progress.getOperationProgress(course.getId())).get().extracting(CourseOperationProgressDTO::status).isEqualTo(CourseOperationStatus.FAILED);

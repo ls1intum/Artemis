@@ -10,8 +10,8 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
-import { of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { KnowledgeAreaTreeStubComponent } from 'test/helpers/stubs/atlas/knowledge-area-tree-stub.component';
 import { SortService } from 'app/foundation/service/sort.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -59,6 +59,14 @@ describe('CourseImportStandardizedCompetenciesComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('allows leaving without a warning after a catalog failure', () => {
+        const service = TestBed.inject(StandardizedCompetencyService);
+        vi.spyOn(service, 'getAllForTreeView').mockReturnValue(of(new HttpResponse({ body: [] })));
+        vi.spyOn(service, 'getSources').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+        componentFixture.detectChanges();
+        expect(component.canDeactivate()).toBe(true);
     });
 
     it('should load data', () => {

@@ -675,6 +675,21 @@ describe('GradingComponent', () => {
             });
         });
 
+        it('preserves the upper-inclusive boundary when saving a two-step scale again', () => {
+            comp.gradeStepsModel.update((model) => ({
+                ...model,
+                gradeSteps: [
+                    { ...gradeStep1, id: 1, lowerBoundPercentage: 0, upperBoundPercentage: 50, lowerBoundInclusive: true, upperBoundInclusive: true },
+                    { ...gradeStep2, id: 2, lowerBoundPercentage: 50, lowerBoundInclusive: false, upperBoundInclusive: true },
+                ],
+            }));
+            comp.setBoundInclusivity();
+            expect(comp.lowerBoundInclusivity).toBe(false);
+            comp.setInclusivity();
+            expect(comp.gradingScale.gradeSteps[0].upperBoundInclusive).toBe(true);
+            expect(comp.gradingScale.gradeSteps[1].lowerBoundInclusive).toBe(false);
+        });
+
         it('should determine lower bound inclusivity correctly', () => {
             comp.setBoundInclusivity();
 

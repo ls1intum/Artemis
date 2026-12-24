@@ -757,13 +757,8 @@ export class GradingComponent implements OnInit {
     // =========================================================================
 
     setBoundInclusivity(): void {
-        const lastStepId = this.gradingScale.gradeSteps.last()?.id;
-        this.lowerBoundInclusivity = this.gradingScale.gradeSteps.every((gradeStep) => {
-            if (gradeStep.id === lastStepId) {
-                return true;
-            }
-            return gradeStep.lowerBoundInclusive || gradeStep.lowerBoundPercentage === 0;
-        });
+        // The first lower bound is always inclusive. The last step still has a shared lower bound.
+        this.lowerBoundInclusivity = this.gradingScale.gradeSteps.every((step) => step.lowerBoundInclusive || step.lowerBoundPercentage === 0);
     }
 
     /**

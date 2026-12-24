@@ -5,8 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -60,6 +60,12 @@ describe('StandardizedCompetencyManagementComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('stops loading when the catalog request fails', () => {
+        getForTreeViewSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+        componentFixture.detectChanges();
+        expect(component['isLoading']()).toBe(false);
     });
 
     it('should initialize', () => {
