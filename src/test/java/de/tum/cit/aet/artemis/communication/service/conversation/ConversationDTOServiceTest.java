@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
 import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
@@ -32,12 +33,13 @@ class ConversationDTOServiceTest {
         var settings = new UserConversationInfo(2L, 3L, false, true, false, false, null, 4L);
         var counts = new GeneralConversationInfo(2L, 12L);
 
-        assertThat(service.convertChannelsForConversationList(viewer, List.of(channel), Map.of(2L, settings), Map.of(2L, counts))).singleElement().satisfies(dto -> {
-            assertThat(dto.getTutorialGroupId()).isNull();
-            assertThat(dto.getTutorialGroupTitle()).isNull();
-            assertThat(dto.getIsFavorite()).isTrue();
-            assertThat(dto.getUnreadMessagesCount()).isEqualTo(4L);
-            assertThat(dto.getNumberOfMembers()).isEqualTo(12);
-        });
+        assertThat(service.convertChannelsForConversationList(viewer, 1L, List.of(new ChannelDTO(channel)), Map.of(2L, settings), Map.of(2L, counts))).singleElement()
+                .satisfies(dto -> {
+                    assertThat(dto.getTutorialGroupId()).isNull();
+                    assertThat(dto.getTutorialGroupTitle()).isNull();
+                    assertThat(dto.getIsFavorite()).isTrue();
+                    assertThat(dto.getUnreadMessagesCount()).isEqualTo(4L);
+                    assertThat(dto.getNumberOfMembers()).isEqualTo(12);
+                });
     }
 }

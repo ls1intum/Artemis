@@ -208,20 +208,18 @@ public class ConversationService {
                     .collect(Collectors.groupingBy(ChatListEntry::chatId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
         }
 
-        var channelsOfUser = channelRepository.findChannelsOfUser(course.getId(), requestingUser.getId());
+        var filteredChannels = channelRepository
+                .findChannelList(course.getId(), requestingUser.getId(), true, authorizationCheckService.isOnlyStudentInCourse(course, requestingUser), ZonedDateTime.now())
+                .stream().map(ChannelDTO::new).toList();
 
-        // if the user is only a student in the course, we filter out all channels that are not yet open
-        var isOnlyStudent = authorizationCheckService.isOnlyStudentInCourse(course, requestingUser);
-        var filteredChannels = isOnlyStudent ? filterVisibleChannelsForStudents(channelsOfUser.stream()).toList() : channelsOfUser;
-
-        var conversationIds = Stream.concat(chatsById.keySet().stream(), filteredChannels.stream().map(Channel::getId)).toList();
+        var conversationIds = Stream.concat(chatsById.keySet().stream(), filteredChannels.stream().map(ChannelDTO::getId)).toList();
         if (conversationIds.isEmpty()) {
             return List.of();
         }
         var userConversationInfos = conversationRepository.getUserInformationForConversations(conversationIds, requestingUser.getId()).stream()
                 .collect(Collectors.toMap(UserConversationInfo::getConversationId, Function.identity()));
         // Every course member takes part in a course-wide channel, so its participants are not counted row by row but taken from the course member count below
-        var channelsWithParticipantCount = filteredChannels.stream().filter(channel -> !channel.getIsCourseWide()).map(Channel::getId);
+        var channelsWithParticipantCount = filteredChannels.stream().filter(channel -> !channel.getIsCourseWide()).map(ChannelDTO::getId);
         var conversationIdsWithParticipantCount = Stream.concat(chatsById.keySet().stream(), channelsWithParticipantCount).toList();
         Map<Long, GeneralConversationInfo> generalConversationInfos = new HashMap<>();
         if (!conversationIdsWithParticipantCount.isEmpty()) {
@@ -230,7 +228,7 @@ public class ConversationService {
         }
 
         Integer numberOfCourseMembers = null;
-        for (Channel channel : filteredChannels) {
+        for (ChannelDTO channel : filteredChannels) {
             if (channel.getIsCourseWide()) {
                 if (numberOfCourseMembers == null) {
                     numberOfCourseMembers = courseRepository.countCourseMembers(course.getId());
@@ -241,11 +239,10 @@ public class ConversationService {
 
         var chatDTOs = chatsById.entrySet().stream().map(entry -> conversationDTOService.convertChatToDto(entry.getValue(), requestingUser.getId(),
                 userConversationInfos.get(entry.getKey()), generalConversationInfos.get(entry.getKey())));
-        var channelDTOs = conversationDTOService.convertChannelsForConversationList(requestingUser, filteredChannels, userConversationInfos, generalConversationInfos);
+        var channelDTOs = conversationDTOService.convertChannelsForConversationList(requestingUser, course.getId(), filteredChannels, userConversationInfos,
+                generalConversationInfos);
 
-        List<ConversationDTO> conversationDTOs = Stream.concat(chatDTOs, channelDTOs).toList();
-        conversationDTOService.fillSubTypeReferenceDates(conversationDTOs);
-        return conversationDTOs;
+        return Stream.concat(chatDTOs, channelDTOs).toList();
     }
 
     /**
@@ -497,43 +494,41 @@ public class ConversationService {
                 : userRepository.findConversationMemberIdsWithRoles(searchTerm, conversation.getId(), courseId, roles, pageable);
     }
 
-    /**
-     * Switch the favorite status of a conversation for a user
-     *
-     * @param conversationId the id of the conversation
-     * @param requestingUser the user that wants to switch the favorite status
-     * @param favoriteStatus the new favorite status
-     */
-    public void setIsFavorite(Long conversationId, User requestingUser, Boolean favoriteStatus) {
-        ConversationParticipant conversationParticipant = getOrCreateConversationParticipant(conversationId, requestingUser);
-        conversationParticipant.setIsFavorite(favoriteStatus);
-        conversationParticipantRepository.save(conversationParticipant);
+    public enum Preference {
+        FAVORITE, HIDDEN, MUTED
     }
 
     /**
-     * Switch the hidden status of a conversation for a user
+     * Change only the selected preference. A member of a course-wide channel may not have opened it yet.
      *
-     * @param conversationId the id of the conversation
-     * @param requestingUser the user that wants to switch the hidden status
-     * @param hiddenStatus   the new hidden status
+     * @param conversation the conversation verified against the request course
+     * @param viewer       the authorized course viewer
+     * @param preference   the setting to change
+     * @param enabled      the new value
      */
-    public void setIsHidden(Long conversationId, User requestingUser, Boolean hiddenStatus) {
-        ConversationParticipant conversationParticipant = getOrCreateConversationParticipant(conversationId, requestingUser);
-        conversationParticipant.setIsHidden(hiddenStatus);
-        conversationParticipantRepository.save(conversationParticipant);
+    public void updatePreference(Conversation conversation, CourseViewerDTO viewer, Preference preference, boolean enabled) {
+        if (conversation instanceof Channel channel && !viewer.staff() && !channel.isVisibleToStudents()) {
+            throw new AccessForbiddenException("This channel is not visible to students yet");
+        }
+        long conversationId = conversation.getId();
+        if (writePreference(conversationId, viewer.userId(), preference, enabled) == 1) {
+            return;
+        }
+        if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
+            conversationParticipantRepository.createIfAbsent(conversationId, viewer.userId(), false, ZonedDateTime.now().minusYears(2), 0L);
+            if (writePreference(conversationId, viewer.userId(), preference, enabled) == 1) {
+                return;
+            }
+        }
+        throw new AccessForbiddenException("User not allowed to access this conversation!");
     }
 
-    /**
-     * Set the muted status of a conversation for a user
-     *
-     * @param conversationId the id of the conversation
-     * @param requestingUser the user that wants to switch the muted status
-     * @param isMuted        the new muted status
-     */
-    public void setIsMuted(Long conversationId, User requestingUser, boolean isMuted) {
-        var conversationParticipant = getOrCreateConversationParticipant(conversationId, requestingUser);
-        conversationParticipant.setIsMuted(isMuted);
-        conversationParticipantRepository.save(conversationParticipant);
+    private int writePreference(long conversationId, long userId, Preference preference, boolean enabled) {
+        return switch (preference) {
+            case FAVORITE -> conversationParticipantRepository.updateFavorite(conversationId, userId, enabled);
+            case HIDDEN -> conversationParticipantRepository.updateHidden(conversationId, userId, enabled);
+            case MUTED -> conversationParticipantRepository.updateMuted(conversationId, userId, enabled);
+        };
     }
 
     /**
@@ -650,16 +645,6 @@ public class ConversationService {
     }
 
     /**
-     * Filter all channels where the attached lecture/exercise has been released
-     *
-     * @param channels a stream of channels
-     * @return a stream of channels without channels belonging to unreleased lectures/exercises/exams
-     */
-    public Stream<Channel> filterVisibleChannelsForStudents(Stream<Channel> channels) {
-        return channels.filter(this::isChannelVisibleToStudents);
-    }
-
-    /**
      * Determines whether the provided channel is visible to students.
      * <p>
      * If the channel is not associated with an exam/exercise, then this method returns true (including lecture channels, which are always visible).
@@ -696,25 +681,5 @@ public class ConversationService {
     public boolean isConversationVisibleToUser(Conversation conversation, User user) {
         return !(conversation instanceof Channel channel) || channel.isVisibleToStudents()
                 || authorizationCheckService.isAtLeastTeachingAssistantInCourse(channel.getCourse(), user);
-    }
-
-    private ConversationParticipant getOrCreateConversationParticipant(Long conversationId, User requestingUser) {
-        var participation = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(conversationId, requestingUser.getId());
-        var conversation = participation.map(ConversationParticipant::getConversation).orElseGet(() -> getConversationById(conversationId));
-        checkConversationVisibilityElseThrow(conversation, requestingUser);
-
-        if (participation.isEmpty()) {
-            if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
-                // Like a new participant: nothing read yet, which is why the last read date lies in the past
-                conversationParticipantRepository.createIfAbsent(channel.getId(), requestingUser.getId(), false, ZonedDateTime.now().minusYears(2), 0L);
-                return conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(conversationId, requestingUser.getId()).orElseThrow();
-            }
-            else {
-                throw new AccessForbiddenException("User not allowed to access this conversation!");
-            }
-        }
-        else {
-            return participation.get();
-        }
     }
 }

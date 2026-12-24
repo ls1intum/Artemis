@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.communication.dto.CourseHomeCommunicationDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -28,12 +29,16 @@ import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeTargetKind;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeCase;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
+import de.tum.cit.aet.artemis.course.dto.home.CourseHomeLearningDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeQueryDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTargetDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeWelcomeDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseHomeRepository;
 import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
+import de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO;
 
 /** Assembles one authorized, bounded snapshot. Reading it does not acknowledge a visit or invoke AI. */
 @Service
@@ -104,6 +109,34 @@ public class CourseHomeService {
      * @return the authorized contextual Home snapshot
      */
     public CourseHomeDTO load(long courseId, User user, CourseHomeQueryDTO query, Instant asOf) {
+        var state = snapshot(courseId, user, query, asOf);
+        var welcome = state.welcome();
+        var snapshot = state.visit().snapshotAt();
+        var staff = team.load(courseId, 0, 3);
+        var capabilities = tabs.getAvailableTabs(courseId, user.getLogin(), state.iris().enabledForCourse());
+        var updates = new ArrayList<>(state.work().updates());
+        state.lectures().items().stream().filter(i -> "NEW_LECTURE".equals(i.reason())).forEach(updates::add);
+        var boundedUpdates = updates.stream().sorted(Comparator.comparing(CourseHomeDTO.ItemDTO::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(i -> i.target().kind()).thenComparingLong(i -> i.target().id())).limit(6).toList();
+        var nextRefreshAt = nextRefresh(snapshot, welcome.course(), state.candidates(), state.work().nextRefreshAt(), state.lectures().nextRefreshAt(),
+                state.exams().nextRefreshAt());
+        return new CourseHomeDTO(snapshot, state.visit(), welcome.course(), capabilities, state.work().progress(), welcome.welcome(), welcome.nextStep(), boundedUpdates,
+                state.discussions().announcement(), state.discussions().faqs(), staff, state.discussions().questions(), state.iris().sessions(), state.sections(), nextRefreshAt);
+    }
+
+    record WelcomeContext(CourseHomeDTO.CourseInfoDTO course, CourseHomeWelcomeDTO welcome, CourseHomeDTO.@Nullable ItemDTO nextStep) {
+    }
+
+    private record Snapshot(CourseHomeDTO.VisitDTO visit, WelcomeContext welcome, CourseHomeLearningDTO work, LectureCourseHomeDTO lectures, ExamCourseHomeDTO exams,
+            CourseHomeCommunicationDTO discussions, IrisCourseHomeDTO iris, List<CourseHomeContext.Candidate> candidates, Map<String, CourseHomeSectionStatus> sections) {
+    }
+
+    // Recompute the authoritative fingerprint, but avoid the teaching team, tabs and page-only presentation work.
+    WelcomeContext loadWelcome(long courseId, User user, Instant asOf) {
+        return snapshot(courseId, user, new CourseHomeQueryDTO(null), asOf).welcome();
+    }
+
+    private Snapshot snapshot(long courseId, User user, CourseHomeQueryDTO query, Instant asOf) {
         var header = header(courseId);
         Instant snapshot = asOf.truncatedTo(ChronoUnit.MILLIS);
         var visit = visits.read(courseId, user.getId());
@@ -116,13 +149,11 @@ public class CourseHomeService {
                 header.getLanguage() == null ? null : header.getLanguage().getShortName(), instant(header.getStartDate()), instant(header.getEndDate()),
                 configurations.findStudentWelcomeContextByCourseId(courseId).orElse(null));
         var work = learning.load(courseId, user, snapshot, since);
-        var staff = team.load(courseId, 0, 3);
         var lectures = optionalSections.lectures(courseId, user, snapshot, since);
         var exams = optionalSections.exams(courseId, user, snapshot, since);
         var discussions = optionalSections.discussions(courseId, user, snapshot, since);
         var iris = optionalSections.chats(courseId, user, snapshot, since);
         var chats = iris.sessions();
-        var capabilities = tabs.getAvailableTabs(courseId, user.getLogin(), iris.enabledForCourse());
         List<CourseHomeContext.Candidate> candidates = new ArrayList<>();
         work.candidates().forEach(c -> candidates.add(candidate(c.welcomeCase(), c.item(), c.actionable())));
         lectures.items().forEach(i -> candidates.add(candidate(CourseHomeWelcomeCase.NEW_LECTURE, i, "NEW_LECTURE".equals(i.reason()))));
@@ -141,13 +172,8 @@ public class CourseHomeService {
         String fingerprint = fingerprint(info, work.progress(), meaningful, sections, discussions.questions().status(), chats.status());
         var welcome = new CourseHomeWelcomeDTO(selection.welcomeCase(), Math.floorMod(visit.variantCursor(), 3), Map.of("courseTitle", info.title()), fingerprint,
                 aiPolicy.canGenerate(user.getId()));
-        List<CourseHomeDTO.ItemDTO> updates = new ArrayList<>(work.updates());
-        lectures.items().stream().filter(i -> "NEW_LECTURE".equals(i.reason())).forEach(updates::add);
-        var boundedUpdates = updates.stream().sorted(Comparator.comparing(CourseHomeDTO.ItemDTO::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(i -> i.target().kind()).thenComparingLong(i -> i.target().id())).limit(6).toList();
-        var nextRefreshAt = nextRefresh(snapshot, info, candidates, work.nextRefreshAt(), lectures.nextRefreshAt(), exams.nextRefreshAt());
-        return new CourseHomeDTO(snapshot, new CourseHomeDTO.VisitDTO(previous == null, previous, snapshot, visit.variantCursor(), since), info, capabilities, work.progress(),
-                welcome, selection.nextStep(), boundedUpdates, discussions.announcement(), discussions.faqs(), staff, discussions.questions(), chats, sections, nextRefreshAt);
+        var visitInfo = new CourseHomeDTO.VisitDTO(previous == null, previous, snapshot, visit.variantCursor(), since);
+        return new Snapshot(visitInfo, new WelcomeContext(info, welcome, selection.nextStep()), work, lectures, exams, discussions, iris, candidates, sections);
     }
 
     private CourseHomeContext.Candidate candidate(CourseHomeWelcomeCase reason, CourseHomeDTO.ItemDTO item, boolean actionable) {

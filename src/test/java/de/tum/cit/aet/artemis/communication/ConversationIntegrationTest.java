@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
+import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
@@ -332,8 +333,9 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         var courseWideChannel = createChannel(false, TEST_PREFIX + "2");
         conversationUtilService.createCourseWideChannel(exampleCourse, "course-wide");
         // then
-        // The channel dates and tutorial group titles each take one query regardless of the number of channels.
-        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledTimes(10);
+        // Channel dates are part of the list projection. Tutorial group titles take one batch query.
+        assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/conversations", HttpStatus.OK, ConversationDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
 
         // cleanup
         conversationMessageRepository.deleteById(post.id());
@@ -540,11 +542,15 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         // then
         var trueParams = new LinkedMultiValueMap<String, String>();
         trueParams.add("isFavorite", String.valueOf(true));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/favorite", HttpStatus.OK, trueParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(8);
         this.assertIsFavorite(channel.getId(), "student1", true);
         var falseParams = new LinkedMultiValueMap<String, String>();
         falseParams.add("isFavorite", String.valueOf(false));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/favorite", HttpStatus.OK, falseParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
         this.assertIsFavorite(channel.getId(), "student1", false);
 
         // cleanup
@@ -600,11 +606,15 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         // then
         var trueParams = new LinkedMultiValueMap<String, String>();
         trueParams.add("isMuted", String.valueOf(true));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/muted", HttpStatus.OK, trueParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(8);
         this.assertIsMuted(channel.getId(), "student1", true);
         var falseParams = new LinkedMultiValueMap<String, String>();
         falseParams.add("isMuted", String.valueOf(false));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/muted", HttpStatus.OK, falseParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
         this.assertIsMuted(channel.getId(), "student1", false);
 
         // cleanup
@@ -660,11 +670,15 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         // then
         var trueParams = new LinkedMultiValueMap<String, String>();
         trueParams.add("isHidden", String.valueOf(true));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/hidden", HttpStatus.OK, trueParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(8);
         this.assertIsHidden(channel.getId(), "student1", true);
         var falseParams = new LinkedMultiValueMap<String, String>();
         falseParams.add("isHidden", String.valueOf(false));
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/hidden", HttpStatus.OK, falseParams);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(4);
         this.assertIsHidden(channel.getId(), "student1", false);
 
         // cleanup
@@ -1059,5 +1073,30 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         else if (CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING == configuration) {
             request.put("/api/communication/courses/" + courseId + "/enable?withMessaging=true", null, HttpStatus.OK);
         }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void listsDoNotLoadLinkedEntitiesEvenForHiddenChannels() throws Exception {
+        var course = courseUtilService.createEnrolledCourseWithMessagingEnabled(TEST_PREFIX);
+        var visible = new java.util.HashSet<Long>();
+        for (int i = 0; i < 40; i++) {
+            boolean released = i % 2 == 0;
+            var ids = createExerciseAndExamAndLectureChannels(course, ZonedDateTime.now().plusDays(released ? -1 : 1), "student1");
+            if (released) {
+                visible.addAll(ids);
+            }
+            else {
+                visible.add(ids.get(2)); // Lecture channels are always visible.
+            }
+        }
+        var path = "/api/communication/courses/" + course.getId();
+        var conversations = assertThatDb(() -> request.getList(path + "/conversations", HttpStatus.OK, ConversationDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+        assertThat(conversations).extracting(ConversationDTO::getId).containsExactlyInAnyOrderElementsOf(visible);
+        var overview = assertThatDb(() -> request.getList(path + "/channels/overview", HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        assertThat(overview).extracting(ChannelDTO::getId).containsExactlyInAnyOrderElementsOf(visible);
+        var names = assertThatDb(() -> request.getList(path + "/channels/public-overview", HttpStatus.OK, ChannelIdAndNameDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
+        assertThat(names).extracting(ChannelIdAndNameDTO::id).containsExactlyInAnyOrderElementsOf(visible);
     }
 }

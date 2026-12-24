@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
+import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.Posting;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
+import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository.SavedKey;
 import de.tum.cit.aet.artemis.core.dto.UserRoleDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -104,11 +106,10 @@ public abstract class PostingService {
             long userId = requestingUser != null ? requestingUser.getId() : userRepository.getUserIdElseThrow();
             var postIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
             var answerIds = posts.stream().flatMap(post -> post.getAnswers().stream()).map(AnswerPost::getId).collect(Collectors.toSet());
-            var savedPosts = savedPostRepository.findSavedIdsOnPage(userId, PostingType.POST, postIds);
-            Set<Long> savedAnswers = answerIds.isEmpty() ? Set.of() : savedPostRepository.findSavedIdsOnPage(userId, PostingType.ANSWER, answerIds);
+            var saved = savedPostRepository.findSavedOnPage(userId, postIds, answerIds);
             for (var post : posts) {
-                post.setIsSaved(savedPosts.contains(post.getId()));
-                post.getAnswers().forEach(answer -> answer.setIsSaved(savedAnswers.contains(answer.getId())));
+                post.setIsSaved(saved.contains(new SavedKey(post.getId(), PostingType.POST)));
+                post.getAnswers().forEach(answer -> answer.setIsSaved(saved.contains(new SavedKey(answer.getId(), PostingType.ANSWER))));
             }
         }
         catch (Exception e) {
@@ -207,14 +208,10 @@ public abstract class PostingService {
      * tutor in the course. Callers must apply this before projecting posts to a REST/websocket response on any
      * lookup path that a student can reach (paginated messages, source posts, saved posts, forwarded messages, ...).
      *
-     * @param posts    the posts whose answers are filtered in place
-     * @param courseId the course used for the tutor role check
+     * @param posts                   the posts whose answers are filtered in place
+     * @param requesterIsAtLeastTutor whether the viewer has staff access to the course
      */
-    public void hidePendingIrisRepliesFromStudents(Collection<Post> posts, Long courseId) {
-        hidePendingIrisRepliesFromStudents(posts, authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId));
-    }
-
-    protected static void hidePendingIrisRepliesFromStudents(Collection<Post> posts, boolean requesterIsAtLeastTutor) {
+    public static void hidePendingIrisRepliesFromStudents(Collection<Post> posts, boolean requesterIsAtLeastTutor) {
         if (requesterIsAtLeastTutor) {
             return;
         }
@@ -264,18 +261,24 @@ public abstract class PostingService {
             return userRepository.findAllNotificationRecipientsInCourseForConversation(conversation.getId(), course.getId()).stream();
         }
 
-        return conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(conversation.getId()).stream()
-                .map(participant -> new ConversationNotificationRecipientSummary(participant.getUser(), participant.getIsMuted(), participant.getIsHidden(),
-                        authorizationCheckService.isAtLeastTeachingAssistantInCourse(conversation.getCourse(), participant.getUser())));
+        return notificationRecipients(conversation, conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(conversation.getId()));
+    }
+
+    protected Stream<ConversationNotificationRecipientSummary> getThreadRecipients(Conversation conversation, Set<Long> userIds) {
+        if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
+            return userRepository.findThreadNotificationRecipients(channel.getId(), channel.getCourse().getId(), userIds).stream();
+        }
+        return notificationRecipients(conversation, conversationParticipantRepository.findWithRolesByConversationIdAndUserIdIn(conversation.getId(), userIds));
+    }
+
+    private Stream<ConversationNotificationRecipientSummary> notificationRecipients(Conversation conversation, Set<ConversationParticipant> participants) {
+        return participants.stream().map(participant -> new ConversationNotificationRecipientSummary(participant.getUser(), participant.getIsMuted(), participant.getIsHidden(),
+                authorizationCheckService.isAtLeastTeachingAssistantInCourse(conversation.getCourse(), participant.getUser())));
     }
 
     protected Course preCheckUserAndCourseForMessaging(User user, Long courseId) {
         final Course course = courseRepository.findByIdElseThrow(courseId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
-
-        if (course.getCourseInformationSharingConfiguration() == CourseInformationSharingConfiguration.DISABLED) {
-            throw new BadRequestAlertException("Communication and messaging is disabled for this course", getEntityName(), "400", true);
-        }
+        preCheckUserAndCourseForCommunicationOrMessaging(user, course);
         return course;
     }
 

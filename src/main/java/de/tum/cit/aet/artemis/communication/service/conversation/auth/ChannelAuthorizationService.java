@@ -54,11 +54,8 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
      * @param user    the user that wants to create the message
      */
     public void isAllowedToCreateNewAnswerPostInChannel(@NonNull Channel channel, @NonNull User user) {
-        var isArchivedChannel = channel.getIsArchived();
+        checkRepliesAllowed(channel);
         var userToCheck = getUserIfNecessary(user);
-        if (isArchivedChannel) {
-            throw new AccessForbiddenException("You are not allowed to create a new answer post in an archived channel.");
-        }
         var isChannelMember = isMember(channel, userToCheck.getId());
         if (!isChannelMember) {
             throw new AccessForbiddenException("User is not a member of the channel");
@@ -141,12 +138,12 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
     /**
      * Checks if a user is a member of a channel
      *
-     * @param channel     the channel
+     * @param courseWide  whether every member of the course belongs to the channel
      * @param participant optional participant for the user
      * @return true if the user is a member of the channel, false otherwise
      */
-    public boolean isMember(Channel channel, Optional<ConversationParticipantSettingsView> participant) {
-        return channel.getIsCourseWide() || participant.isPresent();
+    public boolean isMember(boolean courseWide, Optional<ConversationParticipantSettingsView> participant) {
+        return courseWide || participant.isPresent();
     }
 
     /**
@@ -178,13 +175,13 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
      * <p>
      * Note: Either the user is a course instructor or a channel moderator to have moderation rights
      *
-     * @param channel     the channel
+     * @param courseId    the course
      * @param user        the user
      * @param participant optional participant for the user
      * @return true if the user has moderation rights, false otherwise
      */
-    public boolean hasChannelModerationRights(@NonNull Channel channel, @NonNull User user, Optional<ConversationParticipantSettingsView> participant) {
-        return participant.map(ConversationParticipantSettingsView::isModerator).orElse(false) || authorizationCheckService.isAtLeastInstructorInCourse(channel.getCourse(), user);
+    public boolean hasChannelModerationRights(long courseId, @NonNull User user, Optional<ConversationParticipantSettingsView> participant) {
+        return participant.map(ConversationParticipantSettingsView::isModerator).orElse(false) || authorizationCheckService.isAtLeastInstructorInCourse(courseId, user);
     }
 
     /**
@@ -293,6 +290,17 @@ public class ChannelAuthorizationService extends ConversationAuthorizationServic
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, channel.getCourse(), user);
         if (!channel.isVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(channel.getCourse(), user)) {
             throw new AccessForbiddenException("This channel is not visible to students yet");
+        }
+    }
+
+    /**
+     * Check whether a verified channel member may reply.
+     *
+     * @param channel the channel of the parent post
+     */
+    public void checkRepliesAllowed(Channel channel) {
+        if (channel.getIsArchived()) {
+            throw new AccessForbiddenException("You are not allowed to create a new answer post in an archived channel.");
         }
     }
 }
