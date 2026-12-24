@@ -172,7 +172,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
             assertThat(StreamSupport.stream(submissions.spliterator(), false).anyMatch(submission -> submission.path("results").size() > 0))
                     .as("a %s submission carries its visible results", exercise.getType()).isTrue();
         }
-        JsonNode textResponse = getJson("/api/exercise/exercises/" + textExercise.getId() + "/details");
+        JsonNode textResponse = assertThatDb(() -> getJson("/api/exercise/exercises/" + textExercise.getId() + "/details")).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
         assertThat(textResponse.at("/plagiarismCaseInfo/id").asLong()).isEqualTo(plagiarismCase.getId());
         assertThat(textResponse.at("/plagiarismCaseInfo/verdict").asString()).isEqualTo(PlagiarismVerdict.WARNING.name());
         assertThat(textResponse.at("/plagiarismCaseInfo/createdByContinuousPlagiarismControl").asBoolean()).isTrue();

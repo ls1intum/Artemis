@@ -81,7 +81,11 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
     void successfulRenderAcknowledgmentAdvancesOnceAndPreservesNewBaselineOnRefresh() throws Exception {
         var initial = get();
         var ack = new CourseHomeVisitAcknowledgmentDTO(initial.visit().snapshotAt(), initial.visit().variantCursor());
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody(url() + "/visits", ack, HttpStatus.NO_CONTENT);
+        // Count the viewer lookup separately from the permission checks.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ") && !sql.startsWith("select exists(")).singleElement().asString()
+                .doesNotContain("first_name", "last_name");
         request.postWithoutResponseBody(url() + "/visits", ack, HttpStatus.NO_CONTENT);
         var next = get();
         assertThat(next.visit().firstVisit()).isFalse();

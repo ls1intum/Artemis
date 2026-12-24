@@ -774,7 +774,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/channels/" + channel.getId() + "/register", HttpStatus.OK, params);
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThan(35);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThanOrEqualTo(21);
         var course = courseRepository.findByIdElseThrow(exampleCourseId);
         var allStudentLogins = userCourseRoleTestRepository.findByCourse_IdAndRole(course.getId(), CourseRole.STUDENT).stream().map(ucr -> ucr.getUser().getLogin())
                 .collect(Collectors.toSet());

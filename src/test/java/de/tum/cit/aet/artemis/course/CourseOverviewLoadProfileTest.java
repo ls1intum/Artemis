@@ -290,8 +290,8 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void courseEntryLoadsOnlyTheAuthorizedHeaderAndCapabilities() throws Exception {
         var url = "/api/course/courses/" + course.getId();
-        assertThatDb(() -> request.get(url + "/for-overview", HttpStatus.OK, CourseForOverviewDTO.class)).hasBeenCalledAtMostTimes(2);
-        assertThatDb(() -> request.get(url + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class)).hasBeenCalledAtMostTimes(3);
+        assertThatDb(() -> request.get(url + "/for-overview", HttpStatus.OK, CourseForOverviewDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(2);
+        assertThatDb(() -> request.get(url + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
     }
 
     @Test
