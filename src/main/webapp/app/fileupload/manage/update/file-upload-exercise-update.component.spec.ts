@@ -63,8 +63,16 @@ vi.mock('monaco-editor', () => ({
 }));
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
+import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { By } from '@angular/platform-browser';
-import { NgTemplateOutlet } from '@angular/common';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { NgForm } from '@angular/forms';
 import { provideHttpClient } from '@angular/common/http';
@@ -73,7 +81,7 @@ import { ActivatedRoute, Data, Params, UrlSegment, provideRouter } from '@angula
 import { BehaviorSubject, NEVER, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { provideTranslateService } from '@ngx-translate/core';
-import { MockComponent, MockDirective } from 'ng-mocks';
+import { MockComponent, MockDirective, MockInstance } from 'ng-mocks';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -83,7 +91,6 @@ import 'app/foundation/util/array.extension';
 
 import { FormsModule } from '@angular/forms';
 import { AccountService } from 'app/core/auth/account.service';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -92,6 +99,7 @@ import { FileUploadExerciseUpdateComponent } from './file-upload-exercise-update
 import { FileUploadExerciseService } from '../services/file-upload-exercise.service';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
+import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { ExerciseMode, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -111,7 +119,6 @@ import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
@@ -139,7 +146,6 @@ class StubTitleChannelNameComponent {
     isValid = signal(true);
     isChannelFieldDisplayed = signal(true);
     isTitleDisallowed = signal(false);
-    hasCustomChannelName = signal(false);
 }
 
 // Stub for ExerciseTitleChannelNameComponent - ng-mocks MockComponent doesn't handle viewChild.required properly.
@@ -260,7 +266,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
                 {
                     provide: ExerciseGroupService,
                     useValue: {
-                        find: vi.fn().mockReturnValue(of(new HttpResponse({ body: new ExerciseGroup() }))),
+                        find: vi.fn().mockReturnValue(of(new ExerciseGroup())),
                     },
                 },
                 {
@@ -276,9 +282,14 @@ describe('FileUploadExerciseUpdateComponent', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseTitleBarTitleDirective,
+                        CourseTitleBarActionsDirective,
+                        EditorModeSwitchComponent,
+                        FormFoldComponent,
+                        FormSectionComponent,
+                        FormSectionNavigationComponent,
+                        MockComponent(TeamConfigFormGroupComponent),
                         CourseExerciseGeneralSettingsComponent,
-                        ExerciseAdvancedSettingsSummaryComponent,
-                        NgTemplateOutlet,
                         TumAetUiButtonDirective,
                         PointsInputComponent,
                         MockDirective(TranslateDirective),
@@ -290,7 +301,6 @@ describe('FileUploadExerciseUpdateComponent', () => {
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
-                        MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
                         MockComponent(HelpIconComponent),
                         MockComponent(CompetencySelectionComponent),
@@ -304,11 +314,11 @@ describe('FileUploadExerciseUpdateComponent', () => {
             .overrideComponent(CourseExerciseGeneralSettingsComponent, {
                 set: {
                     imports: [
+                        FormSectionComponent,
                         MockDirective(TranslateDirective),
                         MockComponent(HelpIconComponent),
                         MockComponent(CategorySelectorComponent),
                         MockComponent(DifficultyPickerComponent),
-                        MockComponent(TeamConfigFormGroupComponent),
                     ],
                 },
             })
@@ -325,6 +335,206 @@ describe('FileUploadExerciseUpdateComponent', () => {
         if (fixture) {
             fixture.destroy();
         }
+    });
+
+    describe('form layout', () => {
+        MockInstance.scope();
+
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
+        const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
+        const headingIds = () =>
+            Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section:not([hidden]) h3') as NodeListOf<HTMLElement>).map((heading) => heading.id.split('.').at(-1));
+
+        const sections = () => component.formSections().map((section) => section.title.split('.').at(-1));
+
+        // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
+        const renderForm = async (path: string, exercise: FileUploadExercise) => {
+            routeData$.next({ fileUploadExercise: exercise });
+            routeUrl$.next(path.split('/').map((segment) => ({ path: segment }) as UrlSegment));
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            // The title bar took the place of the form in the document.
+            document.body.append(fixture.nativeElement);
+            titleBar.detectChanges();
+            fixture.detectChanges();
+            await update();
+        };
+        const update = async () => {
+            await fixture.whenStable();
+            await titleBar.whenStable();
+        };
+
+        it('keeps advanced settings out of the simple mode', async () => {
+            const exercise = createExercise(createCourse());
+            exercise.difficulty = DifficultyLevel.HARD;
+            exercise.startDate = dayjs();
+            await renderForm('new', exercise);
+            expect(fixture.nativeElement.querySelector('[data-testid="difficulty-picker"]')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('[data-testid="form-section-link"]').length).toBeGreaterThan(0);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('puts the title and the mode switch into the title bar, and every section into a panel', async () => {
+            await renderForm('new', createExercise(createCourse()));
+            expect(inTitleBar('h5#jhi-file-upload-exercise-heading-create')).not.toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('hr, h2')).toHaveLength(0);
+            expect(headingIds()).toEqual(['general', 'problem', 'schedule', 'grading']);
+
+            const [, advanced] = Array.from(titleBar.nativeElement.querySelectorAll('[data-testid="editor-mode-switch"] button')) as HTMLButtonElement[];
+            advanced.click();
+            await update();
+            expect(component.editorMode.simple()).toBe(false);
+            expect(headingIds()).toEqual(['general', 'problem', 'participation', 'solution', 'schedule', 'grading']);
+        });
+
+        it.each([
+            ['edit', '#jhi-file-upload-exercise-heading-edit'],
+            ['import', '#jhi-file-upload-exercise-heading-import'],
+        ])('shows the title and the mode switch for %s', async (path, heading) => {
+            await renderForm(path, createExistingExercise());
+            expect(inTitleBar(heading)).not.toBeNull();
+            expect(titleBar.nativeElement.querySelectorAll('h5')).toHaveLength(1);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('offers no mode switch in an exam', async () => {
+            await renderForm('exercise-groups', createExercise(undefined, new ExerciseGroup()));
+            expect(inTitleBar('h5')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
+        });
+
+        it('has no participation and no schedule in exams', async () => {
+            await renderForm('exercise-groups', createExercise(undefined, new ExerciseGroup()));
+            expect(sections()).toEqual(['general', 'problem', 'solution', 'grading']);
+            expect(fixture.nativeElement.querySelector('jhi-team-config-form-group, jhi-exercise-timeline')).toBeNull();
+        });
+
+        it('shows participation in the simple mode while the team size is invalid', async () => {
+            const exercise = createExercise(createCourse());
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.teamAssignmentConfig = new TeamAssignmentConfig();
+            exercise.teamAssignmentConfig.minTeamSize = 5;
+            exercise.teamAssignmentConfig.maxTeamSize = 2;
+            await renderForm('new', exercise);
+            expect(component.editorMode.simple()).toBe(true);
+            expect(sections()).toContain('participation');
+            expect(headingIds()).toEqual(sections());
+            expect(component.formSections().find((section) => section.title === formSectionKey('participation'))?.valid).toBe(false);
+        });
+
+        // The navigation finds a section by its heading, so a link without a heading would lead nowhere.
+        it.each([
+            { path: 'new', exam: false },
+            { path: 'edit', exam: false },
+            { path: 'import', exam: false },
+            { path: 'exercise-groups', exam: true },
+            { path: 'exercise-groups/import', exam: true },
+        ])('links every heading of the page in its order for $path', async ({ path, exam }) => {
+            const exercise = exam ? createExercise(undefined, new ExerciseGroup()) : createExercise(createCourse());
+            exercise.id = path === 'new' || path === 'exercise-groups' ? undefined : 42;
+            await renderForm(path, exercise);
+            for (const simple of [true, false]) {
+                component.editorMode.select(simple);
+                await update();
+                const texts = (selector: string) => Array.from(fixture.nativeElement.querySelectorAll(selector) as NodeListOf<HTMLElement>).map((element) => element.textContent);
+                expect(headingIds()).toEqual(sections());
+                expect(texts('.form-section-link-title')).toEqual(texts('jhi-form-section:not([hidden]) h3'));
+            }
+        });
+
+        it('names the first field to correct in the order of the page', async () => {
+            const exercise = createExercise(createCourse());
+            exercise.title = '';
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.maxPoints = undefined;
+            exercise.dueDate = dayjs();
+            exercise.releaseDate = exercise.dueDate.add(1, 'day');
+            exercise.filePattern = '';
+            await renderForm('new', exercise);
+            const fields = component.invalidReasons().map((reason) => reason.field?.labelKey);
+            expect([...new Set(fields)]).toEqual([
+                'artemisApp.lecture.title',
+                'artemisApp.fileUploadExercise.allowedFileFormats',
+                'artemisApp.exercise.teamAssignmentConfig.teamSize',
+                'artemisApp.exercise.dueDate',
+                'artemisApp.exercise.points',
+            ]);
+        });
+
+        it('groups rarely used settings in folds that are closed at first', async () => {
+            const exercise = createExercise(createCourse());
+            exercise.competencyLinks = [{ competency: { id: 7 }, weight: 1 }];
+            exercise.gradingCriteria = [{ title: 'Structure', structuredGradingInstructions: [] }];
+            await renderForm('new', exercise);
+            component.editorMode.select(false);
+            await update();
+            const fold = (selector: string) => (fixture.nativeElement.querySelector(selector) as HTMLElement).closest('jhi-form-fold') as HTMLElement;
+            const heading = (element: HTMLElement) => element.closest('jhi-form-section')?.querySelector('h3')?.id;
+            const competencies = fold('jhi-competency-selection');
+            const instructions = fold('jhi-grading-instructions-details');
+            expect(heading(competencies)).toBe(formSectionKey('problem'));
+            expect(heading(instructions)).toBe(formSectionKey('grading'));
+            for (const element of [competencies, instructions]) {
+                expect(element.hidden).toBe(false);
+                expect(element.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+                expect(element.querySelector('.form-fold-summary')).not.toBeNull();
+            }
+            // The course of the exercise does not use presentations.
+            expect(fold('jhi-presentation-score-checkbox').hidden).toBe(true);
+
+            fixture.debugElement.query(By.directive(CompetencySelectionComponent)).triggerEventHandler('availableCount', 0);
+            await update();
+            expect(competencies.hidden).toBe(true);
+        });
+
+        it('leads to the assessment instructions each time they cannot be saved, and marks them until they are corrected', async () => {
+            const accepted = signal(true);
+            MockInstance(GradingInstructionsDetailsComponent, 'isTextAccepted', () => accepted());
+            await renderForm('new', createExercise(createCourse()));
+            component.editorMode.select(false);
+            await update();
+            const trigger = () => fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('jhi-form-fold').querySelector('button') as HTMLElement;
+            expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            const instructions = component.gradingInstructionsDetails()!;
+            vi.spyOn(instructions, 'prepareForSave').mockImplementation(accepted);
+            const focusText = vi.spyOn(instructions, 'focusText');
+            const content = fixture.nativeElement.querySelector('.page-scroll-layout__content') as HTMLElement;
+            content.scrollTo = vi.fn();
+            const grading = () => component.formSections().find((section) => section.title === formSectionKey('grading'))?.valid;
+            component.exerciseState.patch('maxPoints', 10);
+            expect(grading()).toBe(true);
+
+            accepted.set(false);
+            // The user may close the fold without a correction. The next attempt must lead there again.
+            for (const attempt of [1, 2]) {
+                component.save();
+                await update();
+                await vi.waitFor(() => expect(focusText).toHaveBeenCalledTimes(attempt));
+                expect(content.scrollTo).toHaveBeenCalledTimes(attempt);
+                expect(trigger().getAttribute('aria-expanded')).toBe('true');
+                expect(trigger().querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
+                expect(grading()).toBe(false);
+                trigger().click();
+                await update();
+                expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            }
+
+            accepted.set(true);
+            await update();
+            expect(trigger().querySelector('.form-fold-summary')!.classList).not.toContain('text-state-danger');
+            expect(grading()).toBe(true);
+        });
+
+        // These hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
+        it('gives the hosts of the dialogs no box, and hands the sections to the footer', async () => {
+            await renderForm('new', createExercise(createCourse()));
+            for (const host of fixture.nativeElement.querySelectorAll('jhi-exercise-group-timeline-lock') as NodeListOf<HTMLElement>) {
+                expect(host.classList).toContain('hidden');
+            }
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.sections()).toEqual(component.formSections());
+        });
     });
 
     describe('course editor modes', () => {
@@ -363,13 +573,13 @@ describe('FileUploadExerciseUpdateComponent', () => {
             await fixture.whenStable();
             const prepare = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
             const create = vi.spyOn(fileUploadExerciseService, 'create');
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             expect(component.editorMode.simple()).toBe(false);
             await component.save();
             expect(create).not.toHaveBeenCalled();
 
             prepare.mockReturnValue(true);
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             expect(component.editorMode.simple()).toBe(true);
             prepare.mockReturnValue(false);
             await component.save();
@@ -398,19 +608,19 @@ describe('FileUploadExerciseUpdateComponent', () => {
             for (const selector of selectors) {
                 expect(element.querySelector(selector)).toBeNull();
             }
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             const advancedControls = selectors.map((selector) => element.querySelector<HTMLElement>(selector)!);
             expect(advancedControls.every(Boolean)).toBe(true);
             const solutionEditor = editors()[1];
             expect(solutionEditor).toBeDefined();
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             for (const [index, selector] of selectors.entries()) {
                 expect(element.querySelector(selector)).toBe(advancedControls[index]);
                 expect(advancedControls[index].closest('[hidden]')).not.toBeNull();
             }
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(editors()).toEqual([problemEditor, solutionEditor]);
             expect(selectors.map((selector) => element.querySelector(selector))).toEqual(advancedControls);
@@ -427,9 +637,8 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
             const element: HTMLElement = fixture.nativeElement;
             const preset = (extension: string) => element.querySelector<HTMLButtonElement>(`[data-testid="file-format-preset-${extension}"]`)!;
-            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
             const input = () => element.querySelector<HTMLInputElement>('#field_filePattern')!;
-            expect(footer.isSimpleMode()).toBe(true);
+            expect(component.editorMode.simple()).toBe(true);
             expect(preset('pdf').getAttribute('aria-pressed')).toBe('true');
             preset('zip').click();
             await fixture.whenStable();
@@ -438,13 +647,13 @@ describe('FileUploadExerciseUpdateComponent', () => {
             await fixture.whenStable();
             expect(exercise.filePattern).toBe('svg, zip');
 
-            footer.switchEditMode()!();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(preset('pdf')).toBeNull();
             expect(input().value).toBe('svg, zip');
             input().value = 'odt, png';
             input().dispatchEvent(new Event('input'));
-            footer.switchEditMode()!();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(input().value).toBe('odt, png');
             expect(preset('png').getAttribute('aria-pressed')).toBe('true');
@@ -478,13 +687,15 @@ describe('FileUploadExerciseUpdateComponent', () => {
             component = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
-            const valid = (name: string) => component.formStatusSections().find((section) => section.title.endsWith('.' + name))?.valid;
+            const valid = (name: string) => component.formSections().find((section) => section.title.endsWith('.' + name))?.valid;
             expect(valid('problem')).toBe(false);
             expect(valid('grading')).toBe(true);
             component.editorMode.select(false);
             fixture.detectChanges();
-            expect(valid('problem')).toBe(true);
-            expect(valid('grading')).toBe(false);
+            expect(valid('problem')).toBe(false);
+            expect(valid('grading')).toBe(true);
+            const input = fixture.nativeElement.querySelector('#field_filePattern') as HTMLElement;
+            expect(input.closest('jhi-form-section')?.querySelector('h3')?.id).toBe(formSectionKey('problem'));
         });
     });
 
@@ -532,7 +743,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBeUndefined();
         });
 
-        it('should render the group date notice first in the grading controls', async () => {
+        it('should render the group date notice above the timeline', async () => {
             const exercise = createExercise(createCourse());
             routeData$.next({ fileUploadExercise: exercise });
 
@@ -546,10 +757,10 @@ describe('FileUploadExerciseUpdateComponent', () => {
             const openModalSpy = vi.spyOn(variantLock, 'openModal');
             fixture.detectChanges();
 
-            const gradingOptions = fixture.debugElement.query(By.css('.grading-options'));
-            const notice = gradingOptions.query(By.directive(ExerciseGroupDateNoticeComponent));
+            const notice = fixture.debugElement.query(By.directive(ExerciseGroupDateNoticeComponent));
 
-            expect(gradingOptions.nativeElement.firstElementChild).toBe(notice.nativeElement);
+            expect((notice.nativeElement as HTMLElement).nextElementSibling?.localName).toBe('jhi-exercise-timeline');
+            expect((notice.nativeElement as HTMLElement).closest('jhi-form-section')?.querySelector('h3')?.id).toBe(formSectionKey('schedule'));
             expect((notice.nativeElement as HTMLElement).classList).toContain('mb-4!');
 
             (notice.componentInstance as ExerciseGroupDateNoticeComponent).editGroupDates.emit();
@@ -557,7 +768,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             expect(openModalSpy).toHaveBeenCalledOnce();
         });
 
-        it('should forward the timeline reasons and mark the grading section invalid', async () => {
+        it('should forward the timeline reasons and mark the schedule invalid', async () => {
             const exercise = createExercise(createCourse());
             exercise.maxPoints = 10;
             exercise.bonusPoints = 0;
@@ -572,11 +783,24 @@ describe('FileUploadExerciseUpdateComponent', () => {
             component.timelineStatus.set({
                 valid: false,
                 empty: false,
-                invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                invalidItems: [
+                    {
+                        labelStringKey: 'artemisApp.exercise.dueDate',
+                        reasonKey: 'artemisApp.exercise.form.timeline.order',
+                        dateName: 'Due Date',
+                        elementId: 'datepicker-2',
+                    },
+                ],
             });
 
-            expect(component.invalidReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.timeline.order', translateValues: { dateName: 'Due Date' } }]);
-            expect(component.formStatusSections().find((section) => section.title === 'artemisApp.exercise.sections.grading')?.valid).toBe(false);
+            expect(component.invalidReasons()).toEqual([
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.order',
+                    translateValues: { dateName: 'Due Date' },
+                    field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
+                },
+            ]);
+            expect(component.formSections().find((section) => section.title === formSectionKey('schedule'))?.valid).toBe(false);
         });
 
         it('should set isExamMode to true for exam exercises', async () => {
@@ -630,12 +854,12 @@ describe('FileUploadExerciseUpdateComponent', () => {
             await fixture.whenStable();
 
             expect(courseService.findAllCategoriesOfCourse).not.toHaveBeenCalled();
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledExactlyOnceWith(123);
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledOnce();
         });
@@ -1079,7 +1303,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
         const bonusInput = () => fixture.debugElement.query(By.css('#field_bonusPoints'));
         const formIsInvalid = () => fixture.debugElement.query(By.directive(NgForm)).injector.get(NgForm).form.invalid;
         const footerIsDisabled = () => fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance.isDisabled();
-        const gradingSectionIsValid = () => component.formStatusSections().find((section) => section.title === 'artemisApp.exercise.sections.grading')?.valid;
+        const gradingSectionIsValid = () => component.formSections().find((section) => section.title === formSectionKey('grading'))?.valid;
 
         /** Switches the score mode the way the picker does: it emits the new mode. */
         async function switchScoreMode(mode: IncludedInOverallScore): Promise<void> {
@@ -1184,7 +1408,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             return exercise;
         };
         const reasonKeys = () => component.invalidReasons().map((reason) => reason.translateKey);
-        const sectionOf = (title: string) => component.formStatusSections().find((section) => section.title === `artemisApp.exercise.sections.${title}`);
+        const sectionOf = (title: string) => component.formSections().find((section) => section.title === formSectionKey(title));
 
         async function render(exercise: FileUploadExercise) {
             routeData$.next({ fileUploadExercise: exercise });
@@ -1198,7 +1422,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             // Read once, so that every later read has to be invalidated by the change under test rather than computed fresh.
             fixture.detectChanges();
             component.invalidReasons();
-            component.formStatusSections();
+            component.formSections();
         }
 
         async function typeInto(selector: string, value: string) {
@@ -1225,6 +1449,21 @@ describe('FileUploadExerciseUpdateComponent', () => {
             await render(filledInExercise());
 
             expect(component.invalidReasons()).toEqual([]);
+        });
+
+        it.each([
+            { simple: true, labelKey: 'artemisApp.fileUploadExercise.allowedFileFormats' },
+            { simple: false, labelKey: 'artemisApp.fileUploadExercise.filePattern' },
+        ])('should name the file formats as they are labelled when simple is $simple', async ({ simple, labelKey }) => {
+            const exercise = filledInExercise();
+            exercise.filePattern = undefined;
+            await render(exercise);
+            component.editorMode.select(simple);
+            fixture.detectChanges();
+
+            const [reason] = component.invalidReasons();
+            expect(reason.field).toEqual({ labelKey, elementId: 'field_filePattern' });
+            expect(fixture.nativeElement.querySelector(`input#${reason.field!.elementId}`)).not.toBeNull();
         });
 
         it('should report a title shorter than the minimum length', async () => {
@@ -1285,7 +1524,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             expect(sectionOf('grading')?.valid).toBe(false);
         });
 
-        it('should follow the file pattern as it is typed, in the reasons and in the grading section it is entered in', async () => {
+        it('should follow the file pattern as it is typed, in the reasons and in the problem section it is entered in', async () => {
             await render(filledInExercise());
 
             const form = fixture.debugElement.query(By.directive(NgForm)).injector.get(NgForm);
@@ -1293,7 +1532,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
                 await typeInto('#field_filePattern', invalid);
                 expect(reasonKeys()).toEqual(['artemisApp.fileUploadExercise.form.filePattern.invalid']);
                 expect(form.controls.filePattern.invalid).toBe(true);
-                expect(sectionOf('grading')?.valid).toBe(false);
+                expect(sectionOf('problem')?.valid).toBe(false);
             }
 
             await typeInto('#field_filePattern', '');
@@ -1303,7 +1542,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
                 await typeInto('#field_filePattern', valid);
                 expect(component.invalidReasons()).toEqual([]);
                 expect(form.controls.filePattern.valid).toBe(true);
-                expect(sectionOf('grading')?.valid).toBe(true);
+                expect(sectionOf('problem')?.valid).toBe(true);
                 expect(component.fileUploadExercise().filePattern).toBe(valid);
             }
         });
@@ -1317,12 +1556,12 @@ describe('FileUploadExerciseUpdateComponent', () => {
             exercise.teamAssignmentConfig = undefined;
             teamConfig.exerciseChange.emit(exercise);
             expect(reasonKeys()).toEqual(['artemisApp.exercise.form.minTeamSize.required', 'artemisApp.exercise.form.maxTeamSize.required']);
-            expect(sectionOf('mode')?.valid).toBe(false);
+            expect(sectionOf('participation')?.valid).toBe(false);
 
             exercise.mode = ExerciseMode.INDIVIDUAL;
             teamConfig.exerciseChange.emit(exercise);
             expect(component.invalidReasons()).toEqual([]);
-            expect(sectionOf('mode')?.valid).toBe(true);
+            expect(sectionOf('participation')?.valid).toBe(true);
         });
 
         it('should follow the title component when it writes a new title', async () => {

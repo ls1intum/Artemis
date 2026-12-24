@@ -1224,7 +1224,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
     /**
      * This route is annotated {@code @AllowedTools(ToolTokenType.SCORPIO)} and read by the out-of-repo IntelliJ
-     * plugin, so its payload must stay a superset of the entity payload it replaced. Both variants of
+     * plugin, so it must preserve the student-visible fields of the entity payload it replaced. Both variants of
      * {@code withSubmission} are asserted against the raw JSON, because deserializing into the entity would hide a
      * dropped key, and the fixture populates every nested node so that no key can be absent by {@code NON_EMPTY}
      * instead of by being dropped.
@@ -1270,8 +1270,9 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         assertThat(manualFeedback.get("hasLongFeedbackText")).isEqualTo(false);
 
         Map<String, Object> gradingInstruction = mapOf(manualFeedback, "gradingInstruction");
-        assertThat(gradingInstruction).containsOnlyKeys("id", "credits", "gradingScale", "instructionDescription", "feedback", "usageCount");
-        assertThat(gradingInstruction.get("gradingScale")).isEqualTo("good test");
+        // The student sees the proposed feedback and scoring data. The grading scale and instructions are for tutors.
+        assertThat(gradingInstruction).containsOnlyKeys("id", "credits", "feedback", "usageCount");
+        assertThat(gradingInstruction.get("credits")).isEqualTo(1.0);
         assertThat(gradingInstruction.get("feedback")).isEqualTo("test feedback");
         assertThat(gradingInstruction.get("usageCount")).isEqualTo(0);
 

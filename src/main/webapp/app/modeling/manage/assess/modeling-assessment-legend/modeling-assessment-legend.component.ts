@@ -2,7 +2,7 @@ import { Component, input } from '@angular/core';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
-import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -29,6 +29,6 @@ export class ModelingAssessmentLegendComponent {
     readonly scoreTones = [
         { text: 'artemisApp.modelingAssessment.legend.positiveScore', icon: faCheck as IconProp, tone: 'positive' },
         { text: 'artemisApp.modelingAssessment.legend.negativeScore', icon: faTimes as IconProp, tone: 'negative' },
-        { text: 'artemisApp.modelingAssessment.legend.feedbackWithoutScore', icon: faExclamationTriangle as IconProp, tone: 'zero' },
+        { text: 'artemisApp.modelingAssessment.legend.feedbackWithoutScore', icon: faInfo as IconProp, tone: 'zero' },
     ];
 }

@@ -31,6 +31,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.context.annotation.Conditional;
@@ -59,8 +60,6 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
-import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
-import de.tum.cit.aet.artemis.assessment.repository.TutorParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
@@ -151,6 +150,9 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExamSearchableEn
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -207,8 +209,6 @@ public class ExamResource {
 
     private final AuthorizationCheckService authCheckService;
 
-    private final TutorParticipationRepository tutorParticipationRepository;
-
     private final AssessmentDashboardService assessmentDashboardService;
 
     private final ExamImportService examImportService;
@@ -231,12 +231,12 @@ public class ExamResource {
 
     public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamArchiveService examArchiveService,
             ExamDeletionService examDeletionService, ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository,
-            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService,
-            TutorParticipationRepository tutorParticipationRepository, AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService,
-            ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository,
-            ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            StudentParticipationRepository studentParticipationRepository, ExamDeletionSummaryService examDeletionSummaryService) {
+            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService, AssessmentDashboardService assessmentDashboardService,
+            ExamRegistrationService examRegistrationService, ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService,
+            ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
+            StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, StudentParticipationRepository studentParticipationRepository,
+            ExamDeletionSummaryService examDeletionSummaryService) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.examService = examService;
@@ -250,7 +250,6 @@ public class ExamResource {
         this.examAccessService = examAccessService;
         this.instanceMessageSendService = instanceMessageSendService;
         this.authCheckService = authCheckService;
-        this.tutorParticipationRepository = tutorParticipationRepository;
         this.assessmentDashboardService = assessmentDashboardService;
         this.examImportService = examImportService;
         this.auditEventRepository = auditEventRepository;
@@ -275,6 +274,7 @@ public class ExamResource {
      */
     @PostMapping("courses/{courseId}/exams")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The exam was created.")
     public ResponseEntity<ExamDTO> createExam(@PathVariable Long courseId, @Valid @RequestBody ExamUpdateDTO examDTO) throws URISyntaxException {
         log.debug("REST request to create an exam : {}", examDTO);
         if (examDTO.id() != null) {
@@ -554,6 +554,7 @@ public class ExamResource {
      */
     @PostMapping("courses/{courseId}/exam-import")
     @EnforceAtLeastInstructorInCourse
+    @ApiResponse(responseCode = "201", description = "The exam was imported.")
     public ResponseEntity<ExamImportResultDTO> importExamWithExercises(@PathVariable Long courseId, @Valid @RequestBody ExamImportDTO examImportDTO,
             @RequestParam(required = false) String importId) throws URISyntaxException, IOException {
         log.debug("REST request to import an exam : {}", examImportDTO);
@@ -847,10 +848,11 @@ public class ExamResource {
      * @return a {@link ResponseEntity} with status 200 (OK) and the list of visible active exams;
      *         the list may be empty if no active exams exist
      */
+    @ApiResponse(responseCode = "200", headers = { @Header(name = "X-Total-Count", schema = @Schema(type = "integer")) })
     @GetMapping("exams/active")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<List<ActiveExamDTO>> getAllActiveExams(Pageable pageable) {
+    public ResponseEntity<List<ActiveExamDTO>> getAllActiveExams(@ParameterObject Pageable pageable) {
         final var user = userRepository.getUserWithAuthorities();
         Page<ActiveExamDTO> page = examService.getAllActiveExams(pageable, user);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
@@ -870,15 +872,15 @@ public class ExamResource {
      * @param search        Pageable with all relevant information
      * @return the ResponseEntity with status 200 (OK) and a list of exams. The list can be empty
      */
+    // The generic sort column of the search object is not documented by springdoc on its own.
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, schema = @Schema(type = "string"))
     @GetMapping("exams")
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<SearchResultPageDTO<ExamForImportListDTO>> getAllExamsOnPage(@RequestParam(defaultValue = "false") boolean withExercises,
-            SearchTermPageableSearchDTO<String> search) {
+            @ParameterObject SearchTermPageableSearchDTO<String> search) {
         final var user = userRepository.getUserWithAuthorities();
-        SearchResultPageDTO<Exam> page = examService.getAllOnPageWithSize(search, user, withExercises);
-        List<ExamForImportListDTO> rows = page.getResultsOnPage().stream().map(ExamForImportListDTO::of).toList();
-        return ResponseEntity.ok(new SearchResultPageDTO<>(rows, page.getNumberOfPages()));
+        return ResponseEntity.ok(examService.getAllOnPageWithSize(search, user, withExercises));
     }
 
     /**
@@ -910,7 +912,7 @@ public class ExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}")
     @EnforceAtLeastStudent
     @ManualConfig
-    @ApiResponse(responseCode = "200", description = "The exam, either the scalar core (withExerciseGroups=false) or the variant with its exercise groups (withExerciseGroups=true)", content = @Content(schema = @Schema(oneOf = {
+    @ApiResponse(responseCode = "200", description = "The exam, either the scalar core (withExerciseGroups=false) or the variant with its exercise groups (withExerciseGroups=true)", content = @Content(schema = @Schema(anyOf = {
             ExamDTO.class, ExamWithExerciseGroupsDTO.class })))
     public ResponseEntity<ExamResponseDTO> getExam(@PathVariable Long courseId, @PathVariable Long examId, @RequestParam(defaultValue = "false") boolean withExerciseGroups) {
         log.debug("REST request to get exam : {}", examId);
@@ -938,7 +940,7 @@ public class ExamResource {
      * @return the title of the exam wrapped in an ResponseEntity or 404 Not Found if no exam with that id exists
      */
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
-    @GetMapping("exams/{examId}/title")
+    @GetMapping(value = "exams/{examId}/title", produces = MediaType.TEXT_PLAIN_VALUE)
     @EnforceAtLeastStudent
     public ResponseEntity<String> getExamTitle(@PathVariable Long examId) {
         long courseId = examRepository.findCourseIdById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
@@ -959,7 +961,7 @@ public class ExamResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatistics(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForTeachingAssistantElseThrow(courseId, examId);
-        return getExamStatistics(examId, false);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, false));
     }
 
     /**
@@ -974,7 +976,7 @@ public class ExamResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<ExamChecklistDTO> getExamStatisticsForInstructor(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        return getExamStatistics(examId, true);
+        return ResponseEntity.ok(examService.getStatsForChecklist(examId, true));
     }
 
     /**
@@ -991,11 +993,6 @@ public class ExamResource {
     public ResponseEntity<ExamConductionCountsDTO> getExamConductionCounts(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         return ResponseEntity.ok(examService.getConductionCounts(examId));
-    }
-
-    private ResponseEntity<ExamChecklistDTO> getExamStatistics(Long examId, boolean instructorAudience) {
-        Exam exam = examRepository.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
-        return ResponseEntity.ok(examService.getStatsForChecklist(exam, instructorAudience));
     }
 
     /**
@@ -1049,11 +1046,8 @@ public class ExamResource {
             exerciseGroup.setExercises(courseRepository.filterInterestingExercisesForAssessmentDashboards(exerciseGroup.getExercises()));
             exercises.addAll(exerciseGroup.getExercises());
         }
-        List<TutorParticipation> tutorParticipations = tutorParticipationRepository.findAllByAssessedExercise_ExerciseGroup_Exam_IdAndTutor_Id(examId, user.getId());
-
-        assessmentDashboardService.generateStatisticsForExercisesForAssessmentDashboard(exercises, tutorParticipations, true);
-
-        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam));
+        var tutors = assessmentDashboardService.prepareDashboard(exercises, user.getId(), exam.getNumberOfCorrectionRoundsInExam());
+        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, tutors));
     }
 
     /**
@@ -1080,7 +1074,7 @@ public class ExamResource {
             exerciseGroup.setExercises(courseRepository.filterInterestingExercisesForAssessmentDashboards(exerciseGroup.getExercises()));
         }
 
-        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam));
+        return ResponseEntity.ok(ExamForAssessmentDashboardDTO.of(exam, Map.of()));
     }
 
     /**
@@ -1130,17 +1124,13 @@ public class ExamResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<ExamForQuestionPoolDTO>> getExamsWithQuizExercisesForUser(@PathVariable Long courseId) {
-        User user = userRepository.getUserWithAuthorities();
-        final List<Exam> exams;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            exams = examRepository.findAllWithQuizExercisesWithEagerExerciseGroupsAndExercises();
+            return ResponseEntity.ok(examRepository.findAllQuestionPoolExams());
         }
-        else {
-            Course course = courseRepository.findByIdElseThrow(courseId);
-            authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
-            exams = examRepository.getExamsWithQuizExercisesForWhichUserHasInstructorAccess(user.getId());
-        }
-        return ResponseEntity.ok(exams.stream().map(ExamForQuestionPoolDTO::of).toList());
+        User user = userRepository.getUserWithAuthorities();
+        Course course = courseRepository.findByIdElseThrow(courseId);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
+        return ResponseEntity.ok(examRepository.findQuestionPoolExamsForInstructor(user.getId()));
     }
 
     /**
@@ -1155,7 +1145,7 @@ public class ExamResource {
     @DeleteMapping("courses/{courseId}/exams/{examId}/cleanup")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<Resource> cleanup(@PathVariable Long courseId, @PathVariable Long examId, Principal principal) {
+    public ResponseEntity<Void> cleanup(@PathVariable Long courseId, @PathVariable Long examId, Principal principal) {
         log.info("REST request to cleanup the exam : {}", examId);
         final Exam exam = examRepository.findByIdElseThrow(examId);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
@@ -1179,6 +1169,7 @@ public class ExamResource {
     @DeleteMapping("courses/{courseId}/exams/{examId}")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "202", description = "The exam is being deleted in the background.")
     public ResponseEntity<Void> deleteExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.info("REST request to delete exam : {}", examId);
 
@@ -1750,6 +1741,8 @@ public class ExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}/deletion-progress")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "200", description = "The latest progress of the running deletion.")
+    @ApiResponse(responseCode = "204", description = "Neither the exam nor one of its exercise groups is being deleted.", content = @Content)
     public ResponseEntity<EntityDeletionProgressDTO> getDeletionProgress(@PathVariable long courseId, @PathVariable long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
         log.debug("REST request to get the deletion progress of exam : {}", examId);

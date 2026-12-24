@@ -1,13 +1,13 @@
 package de.tum.cit.aet.artemis.atlas.api;
 
-import java.util.Set;
+import java.util.List;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
+import de.tum.cit.aet.artemis.atlas.dto.export.ScienceEventExportDTO;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceEventRepository;
 
 @Controller
@@ -21,8 +21,14 @@ public class ScienceEventApi extends AbstractAtlasApi {
         this.scienceEventRepository = scienceEventRepository;
     }
 
-    public Set<ScienceEvent> findAllByIdentity(String login) {
-        return scienceEventRepository.findAllByIdentity(login);
+    /**
+     * Returns the requesting user's recorded events for their personal data export.
+     *
+     * @param login login of the user requesting the export
+     * @return one export row per event recorded for this login
+     */
+    public List<ScienceEventExportDTO> findAllForExportByIdentity(String login) {
+        return scienceEventRepository.findAllForExportByIdentity(login);
     }
 
     public void renameIdentity(String oldIdentity, String newIdentity) {

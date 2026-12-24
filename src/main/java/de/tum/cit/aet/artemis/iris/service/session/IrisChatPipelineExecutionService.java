@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -53,8 +54,8 @@ import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseChatDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
@@ -167,22 +168,23 @@ public class IrisChatPipelineExecutionService {
             throw new ConflictException("Iris is not enabled", "Iris", "irisDisabled");
         }
 
-        // Validate exam exercises
-        if (chatSession.getMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT || chatSession.getMode() == IrisChatMode.TEXT_EXERCISE_CHAT) {
-            var exercise = exerciseRepository.findByIdElseThrow(chatSession.getEntityId());
-            if (exercise.isExamExercise()) {
-                throw new ConflictException("Iris is not supported for exam exercises", "Iris", "irisExamExercise");
-            }
+        // Use the same metadata for the exam guard and the pipeline. No solution or template participation is needed.
+        Optional<ProgrammingExerciseChatDTO> programmingMetadata = chatSession.getMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT ? Optional.of(programmingExerciseRepository
+                .findChatMetadataById(chatSession.getEntityId()).orElseThrow(() -> new EntityNotFoundException("ProgrammingExercise", chatSession.getEntityId())))
+                : Optional.empty();
+        if (programmingMetadata.map(metadata -> metadata.exerciseGroupId() != null).orElse(false)
+                || (chatSession.getMode() == IrisChatMode.TEXT_EXERCISE_CHAT && exerciseRepository.findByIdElseThrow(chatSession.getEntityId()).isExamExercise())) {
+            throw new ConflictException("Iris is not supported for exam exercises", "Iris", "irisExamExercise");
         }
 
         var history = reloaded.getMessages();
-        var input = new ChatInput(trigger == null ? history : trigger.historyThroughMessage(history), latestSubmission, uncommittedFiles, context);
+        var input = new ChatInput(trigger == null ? history : trigger.historyThroughMessage(history), programmingMetadata, latestSubmission, uncommittedFiles, context);
         pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, trigger,
                 (executionDto, user, pyrisUser) -> buildChatDTO(chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser, input));
     }
 
-    private record ChatInput(List<IrisMessage> transcript, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
-            List<IrisMessageContextDTO> context) {
+    private record ChatInput(List<IrisMessage> transcript, Optional<ProgrammingExerciseChatDTO> programmingMetadata, Optional<ProgrammingSubmission> latestSubmission,
+            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context) {
     }
 
     /**
@@ -195,14 +197,14 @@ public class IrisChatPipelineExecutionService {
 
         // Base data shared across all chat modes (course chat is the baseline)
         long courseLoadStart = System.nanoTime();
-        var fullCourse = pyrisPipelineService.loadCourseWithParticipationOfStudent(course.getId(), session.getUserId());
+        pyrisPipelineService.loadCourseWithParticipationOfStudent(course, session.getUserId());
         // Students are only told about what they can see: unreleased exercises, exams and lecture units stay out of the data sent to Pyris
-        boolean isStaff = authCheckService.isAtLeastTeachingAssistantInCourse(fullCourse, user);
+        boolean isStaff = authCheckService.isAtLeastTeachingAssistantInCourse(course, user);
         if (!isStaff) {
-            fullCourse.setExercises(fullCourse.getExercises().stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet()));
-            fullCourse.setExams(fullCourse.getExams().stream().filter(Exam::isVisibleToStudents).collect(Collectors.toSet()));
+            course.setExercises(course.getExercises().stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet()));
+            course.setExams(course.getExams().stream().filter(Exam::isVisibleToStudents).collect(Collectors.toSet()));
         }
-        PyrisCourseDTO courseDto = PyrisCourseDTO.of(fullCourse);
+        PyrisCourseDTO courseDto = PyrisCourseDTO.of(course);
         log.debug("Iris chat DTO base data loaded: course {} ms", (System.nanoTime() - courseLoadStart) / 1_000_000);
 
         // Mode-specific fields (additive on top of base data)
@@ -217,14 +219,17 @@ public class IrisChatPipelineExecutionService {
 
         switch (chatMode) {
             case PROGRAMMING_EXERCISE_CHAT -> {
-                var progExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(session.getEntityId());
-                // The chat pipelines work on the problem statement and on the submission of the student, so the template, solution and test repositories stay home
-                programmingExercise = pyrisDTOService.toPyrisProgrammingExerciseMetadataDTO(progExercise);
+                var metadata = input.programmingMetadata().orElseThrow();
+                programmingExercise = new PyrisProgrammingExerciseDTO(metadata.id(), metadata.title(), metadata.programmingLanguage(), Map.of(), Map.of(), Map.of(),
+                        metadata.problemStatement(), metadata.releaseDate() == null ? null : metadata.releaseDate().toInstant(),
+                        metadata.dueDate() == null ? null : metadata.dueDate().toInstant());
                 // Reload via the eager graph instead of trusting the caller-supplied entity: latestSubmission may be an event
                 // payload handed off across a thread boundary (e.g. CompletableFuture.runAsync) with no Hibernate session,
                 // so its lazy buildLogEntries/results associations would throw LazyInitializationException otherwise.
                 var actualSubmission = input.latestSubmission().flatMap(s -> programmingSubmissionRepository.findWithEagerResultsAndFeedbacksAndBuildLogsById(s.getId()))
-                        .or(() -> getLatestSubmissionIfExists(progExercise, user));
+                        .or(() -> programmingExerciseStudentParticipationRepository
+                                .findLatestSubmissionIdForStudent(metadata.id(), user.getId(), metadata.mode() == ExerciseMode.TEAM)
+                                .flatMap(programmingSubmissionRepository::findWithEagerResultsAndFeedbacksAndBuildLogsById));
                 progSubmission = actualSubmission.map(s -> pyrisDTOService.toPyrisSubmissionDTO(s, input.uncommittedFiles())).orElse(null);
             }
             case TEXT_EXERCISE_CHAT -> {
@@ -270,18 +275,6 @@ public class IrisChatPipelineExecutionService {
 
         return new PyrisChatPipelineExecutionDTO(chatMode, messages, executionDto.settings(), session.getTitle(), pyrisUser, customInstructions, courseDto, programmingExercise,
                 textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext);
-    }
-
-    private Optional<ProgrammingSubmission> getLatestSubmissionIfExists(ProgrammingExercise exercise, User user) {
-        var participations = exercise.isTeamMode()
-                ? programmingExerciseStudentParticipationRepository.findAllWithSubmissionByExerciseIdAndStudentIdInTeam(exercise.getId(), user.getId())
-                : programmingExerciseStudentParticipationRepository.findAllWithSubmissionsByExerciseIdAndStudentId(exercise.getId(), user.getId());
-
-        if (participations.isEmpty()) {
-            return Optional.empty();
-        }
-        return participations.getLast().getSubmissions().stream().max(Submission::compareTo)
-                .flatMap(sub -> programmingSubmissionRepository.findWithEagerResultsAndFeedbacksAndBuildLogsById(sub.getId()));
     }
 
     private boolean isValidCombinedViewContext(IrisCombinedViewContextDTO combinedViewContext, Set<Long> validUnitIds) {

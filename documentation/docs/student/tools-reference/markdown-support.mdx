@@ -2,11 +2,12 @@
 id: markdown-support
 title: Markdown Support
 sidebar_label: Markdown Support
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-22
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 
+import formulaExample from "../assets/markdown-support/problem-statement-math.png";
 import markdownLectureExample from "../assets/markdown-support/markdown-lecture-example.png";
 import markdownLecturePreview from "../assets/markdown-support/markdown-lecture-preview.png";
 import markdownPostExtensions from "../assets/markdown-support/markdown-post-extensions.png";
@@ -41,6 +42,23 @@ Here, the Markdown syntax is extended to allow users to reference other messages
 <Image src={markdownPostExtensions} alt={"Markdown Post Extensions"} size={ImageSize.medium} />
 
 <Image src={markdownPostPreview} alt={"Markdown Post Preview"} size={ImageSize.medium} />
+
+## Formulas in Problem Statements
+
+Write `$x^2$` inside a sentence. Put `$$` on separate lines around a longer equation. For example, use `aligned` to line up the equals signs in a calculation.
+
+```latex
+$$
+\begin{aligned}
+y_1 &= 1 + 2\cdot 2 = 5 \\
+y_2 &= 3 + 4\cdot 2 = 11
+\end{aligned}
+$$
+```
+
+<Image src={formulaExample} alt="A matrix and the two aligned coordinate calculations in a problem statement" size={ImageSize.medium} />
+
+Use `\$` for a literal dollar sign. Code spans and fenced code blocks keep their original text. On installations with server rendering, a formula that cannot be typeset stays visible with its delimiters. Check the preview for unsupported commands and missing characters. The same source can appear in the exam summary PDF.
 
 ## Supported Syntax
 

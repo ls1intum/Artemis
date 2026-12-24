@@ -144,7 +144,7 @@ public class ArtemisMetricsEndpoint {
 
     private ProcessMetrics processMetrics() {
         return new ProcessMetrics(gaugeValue("system.cpu.usage"), gaugeValue("system.cpu.count"), gaugeValue("system.load.average.1m"), gaugeValue("process.cpu.usage"),
-                gaugeValue("process.files.max"), gaugeValue("process.files.open"), gaugeValue("process.start.time"), gaugeValue("process.uptime"));
+                gaugeValue("process.files.max"), gaugeValue("process.files.open"), timeGaugeMilliseconds("process.start.time"), timeGaugeMilliseconds("process.uptime"));
     }
 
     private GarbageCollectorMetrics garbageCollectorMetrics() {
@@ -218,6 +218,12 @@ public class ArtemisMetricsEndpoint {
         long mergedCount = existing.count() + incoming.count();
         double weightedMean = mergedCount > 0 ? (existing.mean() * existing.count() + incoming.mean() * incoming.count()) / mergedCount : 0;
         return new RequestStats(mergedCount, weightedMean, Math.max(existing.max(), incoming.max()));
+    }
+
+    /** The registry decides the unit of a time gauge, for example seconds for Prometheus, but the client expects milliseconds. */
+    private double timeGaugeMilliseconds(String meterName) {
+        var timeGauge = meterRegistry.find(meterName).timeGauge();
+        return timeGauge != null ? timeGauge.value(TimeUnit.MILLISECONDS) : 0;
     }
 
     private double gaugeValue(String meterName) {

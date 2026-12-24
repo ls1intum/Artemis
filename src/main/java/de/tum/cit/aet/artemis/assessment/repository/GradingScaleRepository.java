@@ -47,6 +47,13 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
             """)
     Optional<GradingScale> findByCourseId(@Param("courseId") long courseId);
 
+    @Query("""
+            SELECT g.presentationsWeight
+            FROM GradingScale g
+            WHERE g.course.id = :courseId AND g.presentationsNumber IS NOT NULL AND g.presentationsWeight IS NOT NULL
+            """)
+    Optional<Double> findPresentationWeightForCourseStatistics(@Param("courseId") long courseId);
+
     /**
      * Projects only the graded-presentation settings needed by the course score calculator.
      *
