@@ -2,20 +2,18 @@
 id: intro
 title: Welcome to the Administrator Guide
 sidebar_label: Introduction
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
-Welcome to the Artemis **Administrator Guide**, designed for system administrators who deploy and manage Artemis instances.
+If something is already failing, [start with the symptom](./troubleshooting.mdx).
+For a new installation, work through the deployment and access checks before inviting users.
 
-This documentation covers:
-
-- Server and production environment setup
-- Security configurations and best practices
-- Hyperion AI-assisted exercise authoring setup
-- Managing SSH access and network routing
-- Monitoring, scaling, and integrating external services
-- [Agent Access](./agent-access.mdx), which lets instructors give coding agents limited access
-
-Begin with the **[Security Configuration](./production-setup/security.mdx)** section to ensure your deployment follows secure setup practices.
-
-If you are planning a deployment rather than operating one, start with **[Scaling Artemis](./scaling.mdx)**. It covers how many servers an installation needs and how much CPU and memory each one needs, and it explains which component to add capacity to when the platform is slow.
+| Task | Where to start |
+|------|----------------|
+| Plan a deployment | [Estimate capacity](./scaling.mdx) and [map the network connections](./production-setup/network-model.mdx). |
+| Prepare for production | [Configure security](./production-setup/security.mdx) and [check the deployment](./production-setup/hardening-checklist.mdx). |
+| Give people access | [Choose how users register](./user-registration.mdx) and [check permissions](./access-rights.mdx). |
+| Run programming exercises | [Configure repositories and builds](./production-setup/integrated-code-lifecycle-setup.mdx) and [choose a build runner](./production-setup/build-runners.mdx). |
+| Prepare for an exam | [Check peak capacity](./scaling.mdx#what-to-scale-when) and [review recent errors](./error-analysis.mdx). |
+| Enable optional features | [Check extension services](./extension-services.mdx), [configure Hyperion](./hyperion.mdx) or [enable agent access](./agent-access.mdx). |
+| Investigate an incident | [Trace a delayed build](/admin/troubleshooting#a-push-succeeds-but-no-build-result-arrives) or [a login failure](/admin/troubleshooting#people-cannot-sign-in). |

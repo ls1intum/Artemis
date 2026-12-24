@@ -47,6 +47,16 @@ test('article links resolve on direct visits, including raw HTML links and fragm
     expect(broken).toEqual([]);
 });
 
+test('opening an instructor task after a direct visit reaches the guide', async ({ page }) => {
+    // A relative URL can look correct in static HTML but resolve below /intro/ after hydration.
+    await page.goto('./instructor/intro/');
+    await expect(page.locator('html')).toHaveAttribute('data-has-hydrated', 'true');
+    await page.getByRole('article').getByRole('link', { name: 'Follow a worked example' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your First Exam' })).toBeVisible();
+    await page.getByRole('article').getByRole('link', { name: 'Create a test run' }).click();
+    await expect(page).toHaveURL(/\/instructor\/exams\/prepare-and-test\/?#conduct-a-test-run$/);
+});
+
 test('screenshots, paired figures and videos fit the article on a phone', async ({ page, baseURL }) => {
     await page.route('**/*', (route) => route.request().url().startsWith(baseURL!) ? route.continue() : route.abort());
     await page.setViewportSize({ width: 390, height: 844 });

@@ -2,7 +2,7 @@
 id: grade-and-publish
 title: Grade an Exam and Publish Results
 sidebar_label: Grade and Publish
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -30,13 +30,11 @@ Artemis shows the point equivalent of each step alongside the percentage.
 
 <Image src={gradeKeyEditor} alt="Grading key editor with the default grade steps" size={ImageSize.large} caption="The default grading key" />
 
-Two fields decide how the key behaves at the edges. **Inclusivity** settles which grade a score exactly on a
-boundary receives. **Grade Type** chooses between the two kinds of key:
+**Inclusivity** decides which grade owns a boundary. Check the
+[rounding and matching rules](/instructor/assessment-grading/grading) for scores close to a boundary.
 
-- **Grade** produces a final grade with names you choose. Set **First Passing Grade** so Artemis knows which steps
-  count as a pass.
-- **Bonus** produces bonus points instead, which contribute to the grade of another course or exam rather than
-  standing on their own.
+- **Grade** produces a final grade. Set **First Passing Grade** to define a pass.
+- **Bonus** lets another exam use this result as a [bonus source](/instructor/assessment-grading/grading#bonus).
 
 The import and export buttons save a key as CSV and load it into another course or exam, which is how a
 department's standard key gets reused rather than retyped.
@@ -60,14 +58,13 @@ their results in their summary. It is usually the end of assessment, but nothing
 result. Average, median and standard deviation are given for the exam as a whole, and students' own difficulty
 ratings per exercise are collected alongside them, which is the most useful input into next year's exam.
 
-Two filters change what the figures are computed from — **Include only submitted exams** and **Include only
-exercises with at least one non-empty submission**. Both exist because unsubmitted exams and undrawn exercises
-distort an average badly:
+Use **Include only submitted exams** and **Include only exercises with at least one non-empty submission**
+to choose which records contribute to the statistics.
 
-- An unsubmitted exam is never assessed, so it appears as no score at all. Where a grading key exists, its student
-  receives the no-participation grade described under [Grading](/instructor/assessment-grading/grading).
-- An exercise can be in no individual exam at all, if Artemis happened to draw a different exercise from its group
-  every time.
+- An unsubmitted exam has no overall score. The no-participation grade defaults to `X`.
+  [Assess unsubmitted exams](/instructor/exams/assess-an-exam#assessment) can still record zero points for individual exercises.
+- A submitted exam can contain an empty answer. That exercise can receive zero points while the other answers count.
+- An exercise can have no submissions because nobody drew it from its group.
 
 <Image src={examStatistics} alt="Exam scores page with distribution and per-exercise statistics" size={ImageSize.large} caption="The scores page of an exam" />
 

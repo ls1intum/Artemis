@@ -1,0 +1,74 @@
+---
+id: course-scores
+title: Understanding Course Scores
+sidebar_label: Understanding Course Scores
+description: Reconcile a course grade or bonus with the point breakdown, presentation weights, variant caps and grading key.
+last_reviewed: 2026-12-24
+---
+
+When a student asks why 16 points give them 20%, start with the **Point breakdown**
+in their course **Statistics**. Check the [grading key](/instructor/assessment-grading/grading#grade-types) and
+the figures for the same student at the same time. A course has one key type at a time.
+
+## Choose the right maximum
+
+Suppose a student earns 9 points on a quiz and 7 on a text exercise. The course has
+80 overall points, of which 30 are attainable so far. The course uses one decimal place.
+
+| If the course key is | Calculation in Statistics | Percentage used to look up the step |
+|----------------------|---------------------------|--------------------------------------|
+| **Grade** | 16 ÷ 80 overall points | 20% |
+| **Bonus** | 16 ÷ 30 attainable points | 53.3% |
+
+Read the grade or bonus **from the matching step**. For example, if the step from
+50% up to 60% awards 2 bonus points, 53.3% earns 2 points. If another 10 points
+become attainable and the student earns none of them, the percentage falls to
+16 ÷ 40 = 40%. The overall percentage stays at 20% while the maximum remains 80.
+
+A zero denominator gives 0%. The [student view](/student/assessment-grades/grading)
+shows the two totals. To see how a bonus affects an exam, check the
+[bonus source and strategy](/instructor/assessment-grading/grading#bonus) separately. For example, a student
+who needs 10 of 20 points to pass and earns 9 cannot use a 2-point course bonus
+to pass. A student who earns 12 can reach 14 if the exam adds those bonus points.
+
+## Check which points count
+
+- **Overall points** include the maximum for fully included exercises, even before
+  all those points are attainable. Bonus-only work can add earned points without
+  raising that maximum. Excluded work contributes neither.
+- **Attainable points** depend on course dates, even for students who skipped an exercise.
+  Check the submission and assessment deadlines for manually marked exercises.
+  An automatic programming exercise can count on release. If a final build is scheduled,
+  check its date. A quiz with a deadline must have ended.
+- **Variant groups** can limit the credited sum. Two results of 7 and 6 in a
+  [group](/instructor/exercises/exercise-variants) capped at 10 contribute 10 points.
+  The same cap limits the group's contribution to the maximum.
+
+## Account for presentations
+
+With **Basic** presentations, check the required count when applying a course bonus
+to an exam. Giving two required presentations satisfies that condition without adding
+two exercise points. If only one is recorded, Artemis uses zero course points as the
+bonus source even if the course statistics show earned points.
+
+With **Graded** presentations, the weight is a share of the total **including** presentations.
+Suppose all 80 exercise points are attainable and the combined weight is 20%.
+The exercises represent 80% of the total, so the course is worth 100 points and
+presentations are worth 20. With two presentations configured, scores of 80% and 60%
+earn (80 + 60) ÷ 2 = 70% of 20, or **14 points**. With only the 80% score recorded,
+the divisor is still two, giving **8 points**. Earlier in the course the available
+presentation points scale with the attainable exercise points.
+
+## Check a grade boundary
+
+Check **Decimal Places for Score Calculations** in the [course settings](/instructor/course-management/course-configuration).
+The default is one decimal place. Artemis rounds the percentage to the configured
+precision and applies a tolerance of 0.01 percentage points when matching grade steps.
+
+At two decimal places, **49.99%** can fall into the step starting at **50%** if
+that step includes 50%. If the lower step owns 50%, **50.01%** can fall into
+that lower step. Always check which step includes the boundary.
+
+Finally check [special grades](/instructor/assessment-grading/grading#special-grades). A student who never
+participated can receive `X` even if the lowest grade step also covers 0%.
+A confirmed plagiarism verdict can result in `U`. Both labels are configurable.

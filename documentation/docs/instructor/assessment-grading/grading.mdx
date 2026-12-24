@@ -2,7 +2,7 @@
 id: grading
 title: Grading
 sidebar_label: Grading
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -14,13 +14,15 @@ import bonusCreateOptions from "./assets/grading/bonus-create-options.png";
 import bonusFormula from "./assets/grading/bonus-formula.png";
 import bonusExamples from "./assets/grading/bonus-examples.png";
 
-A grading key turns the points a student has collected into a grade. Define one for a course or for an exam, and
-Artemis maps every total onto it automatically — including after the fact, so a key created once the course is over
-still produces grades for everyone.
+A grading key maps a percentage to a grade or a bonus. You can create one after marking.
+For a course, first check [which points count](/instructor/assessment-grading/course-scores). For an exam, check the maximum
+in the [exam configuration](/instructor/exams/create-an-exam).
 
-A key is a list of grade steps that together cover every percentage from 0 to 100. Adjacent steps meet at their
-boundary, and **Inclusivity** decides which of the two owns it: with **Lower Bound Inclusive**, a score of exactly 70%
-falls into the step that starts at 70 rather than the one that ends there.
+Grade steps cover 0 to 100%. **Inclusivity** decides which step owns a shared boundary.
+With **Lower Bound Inclusive**, 70% belongs to the step starting at 70%.
+Artemis uses the course precision for scores. When matching a percentage to a step, values
+within 0.01 percentage points of a boundary can count as equal to it.
+See the [boundary examples](/instructor/assessment-grading/course-scores#check-a-grade-boundary) before resolving a discrepancy.
 
 ## Grade Types
 
@@ -37,9 +39,9 @@ falls into the step that starts at 70 rather than the one that ends there.
 whose bands are absolute. The **Detailed** tab beside **Interval** is the same steps laid out one row per field, which
 is the easier of the two to correct a single boundary in.
 
-**Max. Points for Course** is the total the percentages are measured against, and it is what makes the **Points** mode
-meaningful. For an exam that total feeds the grade calculation itself; for a course it is used only for the example
-calculations.
+**Max. Points for Course** is used for examples in the grading key editor. Changing it does
+not change the maximum in course **Statistics**. There, **Grade** uses overall points and
+**Bonus** uses attainable points. For an exam, the configured exam maximum affects the actual grade.
 
 **Set Default Grading Key** fills the form with a complete German scale — 5.0 up to 1.0, with 4.0 as the first
 passing grade and lower bounds inclusive. It is the quickest way to start a key of type **Grade**, and every step
@@ -47,14 +49,12 @@ stays editable afterwards.
 
 ## Special Grades
 
-Two grade names are treated as failing whatever the points say, and both are configurable.
+The two special grades are configurable and count as failing. Check participation first.
 
-- **Plagiarism Grade**, `U` by default, is assigned when a student has a confirmed plagiarism verdict in any exercise.
-  See [Plagiarism Check](/instructor/assessment-grading/plagiarism-check).
-- **No-participation Grade**, `X` by default, is assigned when a student did not take part at all. In a course that
-  means they started no exercise; in an exam it means they either never started or never handed in.
-
-In a bonus calculation both count as a total score of zero from the course or exam that awarded them.
+- **No-participation Grade** defaults to `X`. It applies when a student has no course participation
+  or has not submitted the exam. A submitted exam worth zero points still counts as participation.
+- **Plagiarism Grade** defaults to `U`. It applies to a participating student with a confirmed
+  [plagiarism verdict](/instructor/assessment-grading/plagiarism-check) in the course or exam being graded.
 
 ## Presentations
 
@@ -86,8 +86,10 @@ For how to create a key step by step, see [Grading Key](/instructor/exams/grade-
 
 ## Bonus
 
-A bonus improves the grade of an exam whose key is of type **Grade**, using the result of some other course or exam as
-the source. **Bonus** on the exam detail page opens the configuration.
+An exam with a **Grade** key can use a course or another exam as its bonus source.
+The exam must already have a passing grade before a bonus can apply. A course
+bonus can also depend on a [presentation requirement](/instructor/assessment-grading/course-scores#account-for-presentations).
+Open **Bonus** on the exam details page to check the configuration.
 
 <Image src={bonusCreateOptions} alt="Bonus configuration with the strategy, the calculation and the bonus source" size={ImageSize.large} caption="Configuring a bonus" />
 

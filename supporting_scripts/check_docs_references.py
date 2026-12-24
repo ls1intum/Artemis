@@ -16,12 +16,12 @@ without false alarms, so this check detects exactly those:
     the source, and a named method has to occur in the file of its class. A renamed or deleted class
     leaves its old name behind in the prose.
   * Configuration. A property such as `artemis.continuous-integration.build-timeout-seconds.max` or an
-    environment variable such as `ARTEMIS_CONTINUOUSINTEGRATION_DOCKERCONNECTIONURI` in the admin and
-    developer pages has to be known: it occurs in a YAML or properties file, in a string literal of
-    the code, or it is bound by a @ConfigurationProperties class. The same holds for the keys under
-    `artemis:` in a fenced YAML example.
-  * Interface labels. A bold label after a verb such as "Click", for example `Click **Save**`, in the
-    instructor and student pages has to be a text of the English translation files. A path such as
+    inline assignment (`--artemis.example.enabled=true`) or environment variable such as
+    `ARTEMIS_CONTINUOUSINTEGRATION_DOCKERCONNECTIONURI` in the admin and developer pages has to be known: it occurs in a
+    YAML or properties file, in a string literal of the code, or it is bound by a @ConfigurationProperties
+    class. The same holds for the keys under `artemis:` in a fenced YAML example.
+  * Interface labels. A bold label after a verb such as "Click" or before "button" in the instructor
+    and student pages has to be a text of the English translation files. A path such as
     `**Course Management → Exercises**` is checked segment by segment.
 
 The prose of README.md, AGENTS.md, skills/ and .github/ is checked for paths, class names and
@@ -599,7 +599,7 @@ def unknown_configuration(page: Path, text: str, index: SourceIndex) -> list[str
     problems = []
     for number, line in prose_lines(text):
         for span in INLINE_CODE.findall(line):
-            candidate = span.strip().rstrip(".,:;")
+            candidate = span.partition("=")[0].strip().rstrip(".,:;").removeprefix("--").removeprefix("-D")
             if allowed_property(candidate) or candidate.endswith(HOST_SUFFIXES):
                 continue
             if PROPERTY.match(candidate) and not index.knows_property(candidate):
@@ -618,9 +618,14 @@ def unknown_labels(page: Path, text: str, index: SourceIndex) -> list[str]:
     if path.startswith(LABEL_EXEMPT_PREFIXES):
         return []
     problems = []
+    previous, last = "", 0
     for number, line in prose_lines(text):
+        # Only join a wrapped instruction. A new list item or sentence starts a fresh context.
+        prefix = previous + " " if last + 1 == number and line.lstrip().startswith("**") else ""
+        previous, last = (line[-40:] if line.rstrip()[-1:].isalpha() else ""), number
         for m in BOLD.finditer(line):
-            if not LABEL_CONTEXT.search(line[max(0, m.start() - 40):m.start()].lower()) or not m.group(1)[0].isalnum():
+            before = (prefix + line[:m.start()])[-40:].lower()
+            if not m.group(1)[0].isalnum() or not (LABEL_CONTEXT.search(before) or re.match(r"\s+button\b", line[m.end():])):
                 continue
             for segment in re.split(r"\s*(?:→|->|>)\s*", m.group(1)):
                 label = re.sub(r"\s+", " ", segment).strip()
@@ -677,6 +682,11 @@ def self_test() -> None:
 
     found = unknown_labels(REPO_ROOT / "documentation/docs/instructor/x.mdx", "Click **No Such Button** and then **Save**; the **Bold Word** is not a label. Open **Course Management → No Such Page**.\n", index)
     assert len(found) == 2 and "No Such Button" in found[0] and "No Such Page" in found[1], found
+    found = unknown_configuration(REPO_ROOT / page, "`--artemis.missing.key=true` `-Dartemis.missing.key=1` `ARTEMIS_NOSUCH_PROPERTY=x`", index)
+    assert len(found) == 3, found
+    found = unknown_labels(REPO_ROOT / "documentation/docs/student/x.mdx", "Click\n**Gone**. The **Old** button.\n\n**Heading**", index)
+    assert len(found) == 2 and "Gone" in found[0] and "Old" in found[1], found
+    assert not unknown_labels(REPO_ROOT / "documentation/docs/student/x.mdx", "Click\n\n**Section**\nThe button.\n**Heading**", index)
     # a name that survives only in a comment is not a class, and a name that is only called is not a method
     assert declared_classes("// the removed OldThingService\n/* OldThingService */\nclass Real {}\nimport a.b.Imported;\n", ".java") == {"Real", "Imported"}
     java = "class S {\n  private final CacheManager cacheManager;\n  public void evictEverywhere(String a) {\n    var c = cacheManager.getCache(a);\n  }\n}\n"

@@ -21,18 +21,25 @@ import plagiarismCaseOverview from './assets/plagiarism_case_overview.png';
 import plagiarism from './assets/plagiarism.png';
 import examTimelineExample from './assets/exam_timeline_example.png';
 
-Assessment opens once the last student's working time has expired — the **Assessment** dashboard is inaccessible
-before then. Programming exercises already carry their automatic results; everything else waits for your
-correction team.
+Check the last individual working time, including extensions, before you begin marking.
+If the exam includes programming exercises, verify that the final builds have finished.
 
 ## Assessment
 
-Two actions on the **Assessment** dashboard finish the automatic part of the grading, and neither happens on its
-own:
+On the **Assessment** dashboard, check these two actions.
 
-- **Evaluate quizzes** grades every quiz submission in the exam. Skip it and the quizzes stay ungraded.
-- **Assess unsubmitted exams** awards zero points for exams that were never submitted and for empty submissions.
-  Skip it and those submissions sit in the dashboard as apparently outstanding work.
+- **Evaluate quizzes** grades the quiz submissions. Quizzes are handled separately from the other exercises.
+- **Assess unsubmitted exams** is available after the grace period. **It deletes any remaining test runs.**
+  Check disputed hand-ins first. In each correction round it records zero points for eligible
+  non-quiz submissions in the two cases below.
+
+| What happened | What the correction team sees | Effect on the exam |
+|---------------|-------------------------------|--------------------|
+| The student did not submit the exam. | Available exercise submissions receive zero-point results, even if they contain work. | The exam remains unsubmitted and has no overall score. |
+| The student submitted the exam but left an answer empty. | The empty submission receives zero points. | The exam counts. Assess the other answers as usual. |
+
+An exercise score of zero does not tell you whether the student handed in the exam.
+Check [Student Results](/instructor/exams/grade-and-publish#exam-scores).
 
 <Image src={assessmentDashboard} alt="Assessment dashboard showing progress per exercise" size={ImageSize.large} caption="The assessment dashboard of an exam" />
 
