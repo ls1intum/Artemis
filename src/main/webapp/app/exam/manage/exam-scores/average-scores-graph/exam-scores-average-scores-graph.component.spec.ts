@@ -103,7 +103,7 @@ describe('ExamScoresAverageScoresGraphComponent', () => {
             { name: '3 BridgePattern', value: 40 },
             { name: '4 ProxyPattern', value: 20 },
         ];
-        const expectedColorDomain = [GraphColors.BLACK, GraphColors.DARK_BLUE, GraphColors.YELLOW, GraphColors.RED];
+        const expectedColorDomain = [GraphColors.GREY, GraphColors.DARK_BLUE, GraphColors.YELLOW, GraphColors.RED];
 
         executeExpectStatements(expectedData, expectedColorDomain);
 
