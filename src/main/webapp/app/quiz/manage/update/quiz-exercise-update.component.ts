@@ -205,7 +205,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         return !!quiz && (!!quiz.isEditable || !quiz.id);
     });
 
-    /** Follow child signals directly: existing titles can arrive after the quiz validity was cached. */
+    /** Existing titles can arrive after the quiz itself. */
     private readonly titleChannelInvalidReasons = computed<ValidationReason[]>(() => {
         const titleChannelName = this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent();
         const reasons: ValidationReason[] = [];
@@ -384,7 +384,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         const quizFromFile: QuizExercise | undefined = history.state?.[EXERCISE_FOR_IMPORT_FROM_FILE];
         if (!quizId && quizFromFile) {
             quizFromFile.quizQuestions ??= [];
-            this.quizExercise.set(quizFromFile);
+            this.quizState.set(quizFromFile);
             this.isImport.set(true);
         }
 
@@ -404,7 +404,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
                             this.savedEntity.exerciseGroup = this.exerciseGroup;
                             // Re-set the same reference so the in-place mutation renders: the signal is declared with
                             // `equal: () => false`. No copy, so the questions the child editors hold stay the same objects.
-                            this.quizExercise.set(this.quizExercise());
+                            this.quizState.set(this.quizExercise());
                         }
                     });
                 } else {
@@ -415,7 +415,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
                         this.quizExercise().course = this.course;
                         this.savedEntity.course = this.course;
                         // Re-set the same reference so the in-place mutation renders (see above).
-                        this.quizExercise.set(this.quizExercise());
+                        this.quizState.set(this.quizExercise());
                     }
                 }
             });
@@ -423,7 +423,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         if (quizId) {
             (isExamExerciseRoute(this.route.snapshot) ? this.quizExerciseService.findForExam(quizId) : this.quizExerciseService.find(quizId)).subscribe((quiz) => {
                 quiz.quizQuestions ??= [];
-                this.quizExercise.set(quiz);
+                this.quizState.set(quiz);
                 this.init();
                 if (this.testRunExistsAndShouldNotBeIgnored()) {
                     this.alertService.warning(this.translateService.instant('artemisApp.quizExercise.edit.testRunSubmissionsExist'));
@@ -457,7 +457,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      */
     init(): void {
         if (!this.quizExercise()) {
-            this.quizExercise.set(this.initializeNewQuizExercise());
+            this.quizState.set(this.initializeNewQuizExercise());
         } else {
             this.prepareEntity(this.quizExercise());
             this.quizExercise().isEditable = isQuizEditable(this.quizExercise());
@@ -488,7 +488,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             this.quizExercise().includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
         }
         // Re-set the same reference so what was changed in place reaches the title bar: a quiz read from a file is shown before this runs.
-        this.quizExercise.set(this.quizExercise());
+        this.quizState.set(this.quizExercise());
         this.scheduleQuizStart = (this.quizExercise().quizBatches?.length ?? 0) > 0;
         this.updateDuration();
         this.exerciseService.validateDate(this.quizExercise());
@@ -497,7 +497,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.savedEntity = this.quizExercise().id && !this.isImport() ? deepClone(this.quizExercise()) : new QuizExercise(undefined, undefined);
         this.watchSavedQuizStart();
 
-        this.cacheValidation();
+        this.updateSchedule();
 
         if (!this.quizExercise().id && !this.isImport()) {
             this.appendAiGeneratedQuestions(this.quizQuestionHandoffService.take(this.courseId()));
@@ -508,16 +508,14 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.aiGenerationModalVisible = true;
     }
 
-    canShowAiGenerationButton(): boolean {
-        return this.hyperionEnabled && !this.isImport() && !this.isExamMode() && !!this.courseId() && !!this.quizExercise()?.isEditable;
-    }
+    readonly canShowAiGenerationButton = computed(() => this.hyperionEnabled && !this.isImport() && !this.isExamMode() && !!this.courseId() && !!this.quizExercise()?.isEditable);
 
     /**
      * Returns true when the global refinement FAB should be shown:
      * Hyperion must be active, the quiz must be editable
      * and contain at least one multiple-choice question.
      */
-    get hasMcQuestionsForRefinement(): boolean {
+    readonly hasMcQuestionsForRefinement = computed(() => {
         return (
             this.hyperionEnabled &&
             !this.isImport() &&
@@ -525,7 +523,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             !!this.quizExercise()?.isEditable &&
             (this.quizExercise()?.quizQuestions?.some((q) => q.type === QuizQuestionType.MULTIPLE_CHOICE) ?? false)
         );
-    }
+    });
 
     /** Submits the global refinement on Enter, but allows Shift+Enter to insert a newline. */
     onGlobalRefinementEnterKey(event: Event): void {
@@ -550,7 +548,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      */
     submitGlobalRefinement(): void {
         const prompt = this.globalRefinementPrompt().trim();
-        this.quizQuestionListEditComponent().parseAllQuestions();
+        this.quizState.update(() => this.quizQuestionListEditComponent().parseAllQuestions());
         const mcQuestions = (this.quizExercise()?.quizQuestions ?? []).filter((q) => q.type === QuizQuestionType.MULTIPLE_CHOICE) as MultipleChoiceQuestion[];
         if (!prompt || this.isGlobalRefining() || !mcQuestions.length || !this.courseId()) {
             return;
@@ -589,8 +587,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             this.convertGeneratedQuestionToQuizQuestion(generatedQuestion, existingQuestionCount + index + 1),
         );
         // Reassign the array to ensure OnPush children receive a new input reference.
-        this.quizExercise().quizQuestions = [...existingQuestions, ...mappedQuestions];
-        this.handleQuestionChanged();
+        this.quizState.patch('quizQuestions', [...existingQuestions, ...mappedQuestions]);
     }
 
     /**
@@ -623,52 +620,50 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         });
     }
 
-    override cacheValidation() {
-        if (this.quizExercise().quizMode === QuizMode.SYNCHRONIZED) {
-            if (this.scheduleQuizStart) {
-                if ((this.quizExercise().quizBatches?.length ?? 0) !== 1) {
-                    this.quizExercise().quizBatches = [this.quizExercise().quizBatches?.[0] ?? new QuizBatch()];
-                }
-            } else {
-                if ((this.quizExercise().quizBatches?.length ?? 0) !== 0) {
-                    this.quizExercise().quizBatches = [];
+    /** Apply schedule rules in the same write as a date, duration or mode change. */
+    updateSchedule(change?: (quiz: QuizExercise) => void) {
+        this.quizState.update((quiz) => {
+            change?.(quiz);
+            if (quiz.quizMode === QuizMode.SYNCHRONIZED) {
+                if (this.scheduleQuizStart) {
+                    if ((quiz.quizBatches?.length ?? 0) !== 1) {
+                        quiz.quizBatches = [quiz.quizBatches?.[0] ?? new QuizBatch()];
+                    }
+                } else {
+                    if ((quiz.quizBatches?.length ?? 0) !== 0) {
+                        quiz.quizBatches = [];
+                    }
                 }
             }
-        }
 
-        this.validateDate();
-        return super.cacheValidation();
+            this.validateDate();
+        });
     }
 
     /** @param quizMode the mode the user picked */
     onQuizModeChange(quizMode: unknown) {
-        this.quizExercise().quizMode = quizMode as QuizMode;
-        this.cacheValidation();
+        this.updateSchedule((quiz) => (quiz.quizMode = quizMode as QuizMode));
     }
 
     onReleaseDateChange(date: dayjs.Dayjs | undefined) {
-        this.quizExercise().releaseDate = date;
-        this.cacheValidation();
+        this.updateSchedule((quiz) => (quiz.releaseDate = date));
     }
 
     onDueDateChange(date: dayjs.Dayjs | undefined) {
-        this.quizExercise().dueDate = date;
-        this.cacheValidation();
+        this.updateSchedule((quiz) => (quiz.dueDate = date));
     }
 
     onBatchStartTimeChange(batch: QuizBatch, date: dayjs.Dayjs | undefined) {
-        batch.startTime = date;
-        this.cacheValidation();
+        this.updateSchedule(() => (batch.startTime = date));
     }
 
     /**
-     * Update the categories and overwrite the cache, overwrites existing categories
+     * Replace the selected categories.
      * @param categories the new categories
      */
     updateCategories(categories: ExerciseCategory[]) {
-        this.quizExercise().categories = categories;
         this.exerciseCategories.set(categories);
-        this.cacheValidation();
+        this.quizState.patch('categories', categories);
     }
 
     /**
@@ -692,7 +687,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         if (!this.quizExercise()?.isEditable) {
             return true;
         }
-        return !this.pendingChangesCache();
+        return !this.pendingChanges();
     }
 
     /**
@@ -712,19 +707,21 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     /**
      * Iterates over the questions of the quizExercise and calculates the sum of all question scores
      */
-    calculateMaxExerciseScore(): number {
+    readonly calculateMaxExerciseScore = computed(() => {
         let scoreSum = 0;
         this.quizExercise().quizQuestions?.forEach((question) => (scoreSum += question.points!));
         return scoreSum;
-    }
+    });
 
     /**
      * Remove question from the quiz
      * @param questionToDelete {QuizQuestion} the question to remove
      */
     deleteQuestion(questionToDelete: QuizQuestion): void {
-        this.quizExercise().quizQuestions = this.quizExercise().quizQuestions?.filter((question) => question !== questionToDelete);
-        this.cacheValidation();
+        this.quizState.patch(
+            'quizQuestions',
+            this.quizExercise().quizQuestions?.filter((question) => question !== questionToDelete),
+        );
     }
 
     checkItemCountDragAndDrop(dragAndDropQuestions: DragAndDropQuestion[]): boolean {
@@ -790,11 +787,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      * Save the quiz to the server and invoke callback functions depending on result
      */
     save(): void {
-        if (this.hasSavedQuizStarted || !this.pendingChangesCache() || !this.quizIsValid() || this.titleChannelInvalidReasons().length > 0) {
+        if (this.hasSavedQuizStarted || !this.pendingChanges() || !this.quizIsValid() || this.titleChannelInvalidReasons().length > 0) {
             return;
         }
 
-        Exercise.sanitize(this.quizExercise());
+        this.quizState.update((quiz) => Exercise.sanitize(quiz));
         const filesMap = this.quizQuestionListEditComponent().fileMap;
         const files = new Map<string, Blob>();
         filesMap.forEach((value, key) => {
@@ -802,7 +799,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         });
 
         this.isSaving.set(true);
-        this.quizQuestionListEditComponent().parseAllQuestions();
+        this.quizState.update(() => this.quizQuestionListEditComponent().parseAllQuestions());
         if (this.quizExercise().id !== undefined) {
             this.quizExerciseService.update(this.quizExercise().id!, this.quizExercise(), files, this.notificationText || undefined).subscribe({
                 next: (updatedQuizExercise) => {
@@ -814,9 +811,9 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         } else {
             if (this.isImport()) {
                 if (this.exerciseGroup) {
-                    this.quizExercise().exerciseGroup = this.exerciseGroup;
+                    this.quizState.patch('exerciseGroup', this.exerciseGroup);
                 } else {
-                    this.quizExercise().course = this.course;
+                    this.quizState.patch('course', this.course);
                 }
             }
             this.quizExerciseService.create(this.quizExercise(), files).subscribe({
@@ -834,10 +831,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      */
     private onSaveSuccess(quizExercise: QuizExercise, isCreate: boolean): void {
         this.isSaving.set(false);
-        this.pendingChangesCache.set(false);
+
         this.quizQuestionListEditComponent().fileMap.clear();
 
         if (this.isImport()) {
+            this.savedEntity = deepClone(this.quizExercise());
             this.calendarService.reloadEvents();
             this.previousState();
             return;
@@ -849,7 +847,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.reconcileMappingReferences(quizExercise);
         this.prepareEntity(quizExercise);
         quizExercise.quizQuestions ??= [];
-        this.quizExercise.set(quizExercise);
+        this.quizState.set(quizExercise);
         // Prefer the server-provided editability flag (e.g. exam-date-aware) when present; otherwise fall back to the
         // local check. The create/update endpoints currently omit the field, which is why the unconditional overwrite
         // by the previous implementation flipped the banner on for fresh, not-yet-started quizzes.
@@ -937,13 +935,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
                 .duration(this.duration.hours ?? 0, 'hours')
                 .add(this.duration.minutes ?? 0, 'minutes')
                 .add(this.duration.seconds ?? 0, 'seconds');
-            this.quizExercise().duration = Math.max(round(duration.asSeconds()), 0);
-            this.cacheValidation();
+            this.updateSchedule((quiz) => (quiz.duration = Math.max(round(duration.asSeconds()), 0)));
         } else if (this.quizExercise().releaseDate && this.quizExercise().dueDate) {
             const duration = dayjs(this.quizExercise().dueDate).diff(this.quizExercise().releaseDate, 's');
-            this.quizExercise().duration = round(duration);
+            this.updateSchedule((quiz) => (quiz.duration = round(duration)));
             this.updateDuration();
-            this.cacheValidation();
         }
     }
 
@@ -975,7 +971,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.previousState();
     }
 
-    get reEvaluateUrl(): string[] {
+    readonly reEvaluateUrl = computed(() => {
         const groupId = Number(this.route.snapshot.paramMap.get('exerciseGroupId'));
         if (this.isExamMode()) {
             return [
@@ -991,7 +987,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             ];
         }
         return ['/course-management', String(this.courseId()), 'quiz-exercises', String(this.quizExercise()?.id), 're-evaluate'];
-    }
+    });
 
     /**
      * Check if the saved quiz has started
@@ -1007,7 +1003,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
 
     /**
      * Re-arms the tick that flips {@link savedQuizStarted} at the earliest saved batch start still ahead of us.
-     * Called wherever savedEntity is replaced, since a plain field cannot notify on its own.
+     * A saved start time can pass while the editor is idle.
      */
     private watchSavedQuizStart(): void {
         clearTimeout(this.savedQuizStartTimer);
@@ -1028,8 +1024,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     }
 
     includedInOverallScoreChange(includedInOverallScore: IncludedInOverallScore) {
-        this.quizExercise().includedInOverallScore = includedInOverallScore;
-        this.cacheValidation();
+        this.quizState.patch('includedInOverallScore', includedInOverallScore);
     }
 
     override computeInvalidReasons(): ValidationReason[] {
@@ -1062,12 +1057,13 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         return super.computeInvalidReasons().concat(invalidReasons);
     }
 
-    isSaveDisabled(): boolean {
+    readonly isSaveDisabled = computed(() => {
         return (
             this.isSaving() ||
-            !this.pendingChangesCache() ||
+            !this.pendingChanges() ||
             !this.quizIsValid() ||
             this.titleChannelInvalidReasons().length > 0 ||
+            this.savedQuizStarted() ||
             this.hasSavedQuizStarted ||
             !this.quizExercise().isEditable ||
             this.quizExercise().dueDateError ||
@@ -1075,7 +1071,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             this.isStartTimeMissing() ||
             this.hasInvalidDateText()
         );
-    }
+    });
 
     /**
      * Set while the quiz cannot be edited at all; takes precedence over the validation reasons.
@@ -1126,7 +1122,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     }
 
     handleQuestionChanged() {
-        this.cacheValidation();
+        this.quizState.set(this.quizExercise());
     }
 
     private convertGeneratedQuestionToQuizQuestion(generatedQuestion: GeneratedQuestion, questionNumber: number): MultipleChoiceQuestion {

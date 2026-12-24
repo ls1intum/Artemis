@@ -32,8 +32,8 @@
                             type="text"
                             tumAetUiInput
                             class="min-w-0 grow"
-                            [(ngModel)]="quizExercise().title"
-                            (ngModelChange)="cacheValidation()"
+                            [ngModel]="quizExercise().title"
+                            (ngModelChange)="quizState.patch('title', $event)"
                             placeholder="{{ 'artemisApp.quizExercise.placeholder.title' | artemisTranslate }}"
                         />
                         <button
@@ -90,7 +90,11 @@
                             </div>
                         </div>
                         <div class="mb-6 flex items-center gap-2">
-                            <tumaet-ui-checkbox inputId="cbRandomizeOrder" [(ngModel)]="quizExercise().randomizeQuestionOrder" (ngModelChange)="cacheValidation()" />
+                            <tumaet-ui-checkbox
+                                inputId="cbRandomizeOrder"
+                                [ngModel]="quizExercise().randomizeQuestionOrder"
+                                (ngModelChange)="quizState.patch('randomizeQuestionOrder', $event)"
+                            />
                             <label class="m-0" for="cbRandomizeOrder" jhiTranslate="artemisApp.quizExercise.randomizeQuestionOrder"></label>
                         </div>
                     </div>
@@ -150,7 +154,7 @@
                         @if (!pendingChanges() && !isSaving()) {
                             <tumaet-ui-tag severity="success"><span jhiTranslate="artemisApp.quizExercise.edit.saved"></span></tumaet-ui-tag>
                         }
-                        @if (pendingChanges() && isValidQuiz() && !isSaving()) {
+                        @if (pendingChanges() && quizIsValid() && !isSaving()) {
                             <tumaet-ui-tag severity="info"><span jhiTranslate="artemisApp.quizExercise.edit.pendingChanges"></span></tumaet-ui-tag>
                         }
                         @if (isSaving()) {
@@ -168,7 +172,7 @@
                                 </div>
                             }
                         </ng-template>
-                        @if (warningQuizCache()) {
+                        @if (hasWarnings()) {
                             <tumaet-ui-tag severity="warn" [tumAetUiTooltip]="warningTranslate" tumAetUiTooltipPlacement="top">
                                 <span jhiTranslate="artemisApp.quizExercise.edit.warning"></span>
                                 <span>({{ invalidWarnings().length }})</span>

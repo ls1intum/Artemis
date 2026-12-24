@@ -1,7 +1,7 @@
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
-import { Component, DoCheck, OnDestroy, inject, input, signal } from '@angular/core';
+import { Component, DoCheck, OnDestroy, inject, input, output, signal } from '@angular/core';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { IS_AT_LEAST_EDITOR } from 'app/foundation/constants/authority.constants';
@@ -26,7 +26,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
                             inputId="field_presentationScoreEnabled"
                             name="presentationScoreEnabled"
                             [ngModel]="exercise().presentationScoreEnabled"
-                            (ngModelChange)="exercise().presentationScoreEnabled = $event"
+                            (ngModelChange)="exercise().presentationScoreEnabled = $event; exerciseChange.emit(exercise())"
                         />
                         <label class="" for="field_presentationScoreEnabled" jhiTranslate="artemisApp.exercise.presentationScoreEnabled.title">Presentation Score Enabled</label>
                         <fa-icon
@@ -49,6 +49,7 @@ export class PresentationScoreComponent implements DoCheck, OnDestroy {
     protected readonly IS_AT_LEAST_EDITOR = IS_AT_LEAST_EDITOR;
 
     readonly exercise = input<Exercise>(undefined!);
+    readonly exerciseChange = output<Exercise>();
 
     private readonly gradeStepsDTO = signal<GradeStepsDTO | undefined>(undefined);
     private gradeStepsDTOSub?: Subscription;

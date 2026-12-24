@@ -1,3 +1,4 @@
+import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { Directive, computed, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { TITLE_FIELD, translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
@@ -27,14 +28,21 @@ export abstract class QuizExerciseValidationDirective {
     readonly QuizMode = QuizMode;
     readonly ButtonType = ButtonType;
 
-    readonly warningQuizCache = computed(() => this.invalidWarnings().length > 0);
+    readonly hasWarnings = computed(() => this.invalidWarnings().length > 0);
     readonly quizIsValid = computed(() => this.isValidQuiz());
-    // `equal: () => false` so the signal emits even when `set` receives the same reference: the editor mutates the
-    // exercise and its questions in place, and rebuilding the object to change its identity would detach the
-    // questions the child editors hold.
-    readonly quizExercise = signal<QuizExercise>(undefined!, { equal: () => false });
+    readonly quizState = new ExerciseFormState<QuizExercise>();
+    readonly quizExercise = this.quizState.exercise;
 
-    savedEntity!: QuizExercise; // assigned in the subclass init()/save flow before pending-change checks read it
+    private readonly baseline = signal<QuizExercise>(undefined!);
+
+    get savedEntity(): QuizExercise {
+        return this.baseline();
+    }
+
+    set savedEntity(value: QuizExercise) {
+        this.baseline.set(value);
+    }
+
     readonly isExamMode = signal<boolean>(false);
     readonly isImport = signal<boolean>(false);
 
@@ -48,14 +56,6 @@ export abstract class QuizExerciseValidationDirective {
         this.currentLocale();
         return translateValidationReasons(this.invalidReasons(), this.translateService);
     });
-
-    readonly pendingChangesCache = signal<boolean>(false);
-
-    /** Notify the derived validation signals after an in-place edit, including edits to a nested question. */
-    cacheValidation(): void {
-        this.quizExercise.set(this.quizExercise());
-        this.pendingChangesCache.set(this.pendingChanges());
-    }
 
     isValidQuiz(): boolean {
         if (!this.quizExercise()) {
@@ -191,12 +191,12 @@ export abstract class QuizExerciseValidationDirective {
      * @desc Determine if there are any changes waiting to be saved
      * @returns {boolean} true if there are any pending changes, false otherwise
      */
-    pendingChanges(): boolean {
+    readonly pendingChanges = computed(() => {
         if (!this.quizExercise() || !this.savedEntity) {
             return false;
         }
         return JSON.stringify(this.quizExercise()) !== JSON.stringify(this.savedEntity);
-    }
+    });
 
     /**
      * check if Dictionary is empty

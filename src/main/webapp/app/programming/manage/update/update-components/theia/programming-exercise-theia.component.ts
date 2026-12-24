@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Subscription, finalize } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
@@ -18,12 +18,12 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
     imports: [FormsModule, TranslateDirective, ArtemisTranslatePipe, HelpIconComponent, TumAetUiSelectComponent],
 })
 export class ProgrammingExerciseTheiaComponent {
-    private readonly changeDetector = inject(ChangeDetectorRef);
     private theiaService = inject(TheiaService);
     private readonly translateService = inject(TranslateService);
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
     readonly programmingExercise = input.required<ProgrammingExercise>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
     /** Passed separately, because the language section changes the exercise in place, which the input above does not signal. */
     readonly programmingLanguage = input.required<ProgrammingLanguage | undefined>();
 
@@ -60,12 +60,14 @@ export class ProgrammingExerciseTheiaComponent {
     onTheiaImageChange(theiaImage: string) {
         if (this.programmingExercise().buildConfig) {
             this.programmingExercise().buildConfig!.theiaImage = theiaImage;
+            this.programmingExerciseChange.emit(this.programmingExercise());
         }
     }
 
     onExperienceLevelChange(experienceLevel: OnlineIdeExperienceLevel | undefined) {
         if (this.programmingExercise().buildConfig) {
             this.programmingExercise().buildConfig!.onlineIdeExperienceLevel = experienceLevel;
+            this.programmingExerciseChange.emit(this.programmingExercise());
         }
     }
 
@@ -76,6 +78,7 @@ export class ProgrammingExerciseTheiaComponent {
     resetImageSelection() {
         if (this.programmingExercise().buildConfig) {
             this.programmingExercise().buildConfig!.theiaImage = undefined;
+            this.programmingExerciseChange.emit(this.programmingExercise());
         }
     }
 
@@ -92,8 +95,6 @@ export class ProgrammingExerciseTheiaComponent {
             .pipe(
                 finalize(() => {
                     this.loading.set(false);
-                    // The form validates the image, which is a plain property of the exercise.
-                    this.changeDetector.markForCheck();
                 }),
             )
             .subscribe({
@@ -111,6 +112,7 @@ export class ProgrammingExerciseTheiaComponent {
                     const buildConfig = this.programmingExercise().buildConfig;
                     if (buildConfig && !buildConfig.theiaImage && Object.values(images).length > 0) {
                         buildConfig.theiaImage = Object.values(images).first();
+                        this.programmingExerciseChange.emit(this.programmingExercise());
                     }
                 },
                 error: () => {

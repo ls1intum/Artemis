@@ -172,13 +172,11 @@ describe('QuizExercise Re-evaluate Component', () => {
         expect(comp.quizExercise()).toEqual(comp.savedEntity);
     });
 
-    // The save button reads the live isValidQuiz() while its tooltip reads the cached quizIsValid(),
-    // so any path that mutates the quiz has to refresh the cache or the button disables unexplained.
-    it('should refresh the cached validity when resetting the quiz title', () => {
+    it('updates validity when resetting the quiz title', () => {
         comp.ngOnInit();
         vi.advanceTimersByTime(0);
         comp.quizExercise().title = '';
-        comp.cacheValidation();
+        comp.quizState.set(comp.quizExercise());
         expect(comp.quizIsValid()).toBe(false);
 
         comp.resetQuizTitle();
@@ -336,7 +334,7 @@ describe('QuizExercise Re-evaluate Component', () => {
         question.answerOptions = [answerOption1, answerOption2, answerOption3];
         question.points = 100;
         quizExercise.quizQuestions = [question];
-        comp.quizExercise.set(quizExercise);
+        comp.quizState.set(quizExercise);
         expect(comp.isValidQuiz()).toBe(true);
     });
     it.each([false, true])('merges files into the warning dialog and commits only a confirmed change=%s', async (confirmed) => {
@@ -356,7 +354,7 @@ describe('QuizExercise Re-evaluate Component', () => {
         const dialog = Object.assign(new TumAetUiDialogRef(vi.fn(), vi.fn()), { onClose: close });
         const open = vi.spyOn(comp.popupService, 'open').mockResolvedValue(dialog);
         comp.quizExercise().title = 'Changed title';
-        comp.cacheValidation();
+        comp.quizState.set(comp.quizExercise());
         expect(comp.pendingChanges()).toBe(true);
         comp.save();
         await Promise.resolve();

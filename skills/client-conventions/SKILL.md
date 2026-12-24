@@ -205,7 +205,7 @@ child-input identity boundary, read the cloning section of `reference/migration-
 
 ## Exercise update forms
 
-The text, modeling and file upload exercise forms keep the exercise in an `ExerciseFormState`
+The text, modeling, file upload, programming and quiz forms keep the exercise in an `ExerciseFormState`
 (`src/main/webapp/app/exercise/util/exercise-form-state.ts`). It notifies on every write and keeps
 the object, so what the form derives (footer reasons, status bar sections) is a `computed()`.
 

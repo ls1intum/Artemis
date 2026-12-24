@@ -68,10 +68,10 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             exercise.exerciseVariantGroup = { id: 7 } as QuizExercise['exerciseVariantGroup'];
         }
         comp.course = course;
-        comp.quizExercise.set(exercise);
+        comp.quizState.set(exercise);
         comp.init();
         comp.scheduleQuizStart = scheduleQuizStart;
-        comp.cacheValidation();
+        comp.updateSchedule();
     };
     const open = async (quizMode: QuizMode, scheduleQuizStart = false, group = false) => {
         prepare(quizMode, scheduleQuizStart, group);
@@ -141,11 +141,11 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
 
     it('should write picked dates to the quiz and validate them', async () => {
         await open(QuizMode.INDIVIDUAL);
-        const cacheValidationSpy = vi.spyOn(comp, 'cacheValidation');
+        const updateScheduleSpy = vi.spyOn(comp, 'updateSchedule');
 
         picker('pick-releaseDate-input').value.set(dayjs('2030-06-02T12:00:00'));
         expect(comp.quizExercise().releaseDate!.isSame(dayjs('2030-06-02T12:00:00'))).toBe(true);
-        expect(cacheValidationSpy).toHaveBeenCalledOnce();
+        expect(updateScheduleSpy).toHaveBeenCalledOnce();
 
         picker('pick-dueDate-input').value.set(dayjs('2030-06-01T12:00:00'));
         fixture.detectChanges();
@@ -163,7 +163,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         batch.startTime = '2030-06-02T10:00:00.000Z' as unknown as dayjs.Dayjs;
         exercise.quizBatches = [batch];
         comp.course = course;
-        comp.quizExercise.set(exercise);
+        comp.quizState.set(exercise);
         comp.init();
         fixture.detectChanges();
         await fixture.whenStable();
@@ -209,7 +209,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
 
         it('offers the three modes and shows the one of the quiz without changing it', async () => {
             prepare(QuizMode.BATCHED);
-            const cacheValidation = vi.spyOn(comp, 'cacheValidation');
+            const updateSchedule = vi.spyOn(comp, 'updateSchedule');
             const onQuizModeChange = vi.spyOn(comp, 'onQuizModeChange');
             fixture.detectChanges();
             await fixture.whenStable();
@@ -222,21 +222,21 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             ]);
             expect(selected()).toEqual(['false', 'true', 'false']);
             expect(onQuizModeChange).not.toHaveBeenCalled();
-            expect(cacheValidation).not.toHaveBeenCalled();
-            expect(comp.pendingChangesCache()).toBe(false);
+            expect(updateSchedule).not.toHaveBeenCalled();
+            expect(comp.pendingChanges()).toBe(false);
         });
 
         it('changes the mode only when the user picks another one', async () => {
             await open(QuizMode.INDIVIDUAL);
-            const cacheValidation = vi.spyOn(comp, 'cacheValidation');
+            const updateSchedule = vi.spyOn(comp, 'updateSchedule');
             options()[2].click();
-            expect(cacheValidation).not.toHaveBeenCalled();
+            expect(updateSchedule).not.toHaveBeenCalled();
 
             options()[0].click();
             await fixture.whenStable();
 
             expect(comp.quizExercise().quizMode).toBe(QuizMode.SYNCHRONIZED);
-            expect(cacheValidation).toHaveBeenCalledOnce();
+            expect(updateSchedule).toHaveBeenCalledOnce();
             expect(selected()).toEqual(['true', 'false', 'false']);
             expect(pickers().map((candidate) => candidate.inputId())).toEqual(['pick-releaseDate-input']);
         });
@@ -293,7 +293,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
                 }
                 comp.isImport.set(kind === 'import');
                 comp.course = course;
-                comp.quizExercise.set(exercise);
+                comp.quizState.set(exercise);
                 comp.init();
                 fixture.detectChanges();
                 await fixture.whenStable();
@@ -354,7 +354,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
                 exercise.releaseDate = releaseDate;
                 exercise.dueDate = dueDate;
                 comp.course = course;
-                comp.quizExercise.set(exercise);
+                comp.quizState.set(exercise);
                 comp.init();
                 fixture.detectChanges();
                 await fixture.whenStable();
@@ -377,15 +377,15 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             it('brings a saved due date back without a change to save', async () => {
                 await openSaved(QuizMode.INDIVIDUAL);
                 await pick(together);
-                expect(comp.pendingChangesCache()).toBe(true);
+                expect(comp.pendingChanges()).toBe(true);
                 await pick(individually);
                 expect(picker('pick-dueDate-input').value()!.isSame(dueDate)).toBe(true);
-                expect(comp.pendingChangesCache()).toBe(false);
+                expect(comp.pendingChanges()).toBe(false);
             });
 
             it('does not offer the due date that the server calculated for a joint start', async () => {
                 await openSaved(QuizMode.SYNCHRONIZED);
-                expect(comp.pendingChangesCache()).toBe(false);
+                expect(comp.pendingChanges()).toBe(false);
                 await pick(individually);
                 expect(picker('pick-dueDate-input').value()).toBeUndefined();
                 expect(await sent('edit')).not.toHaveProperty('dueDate');
@@ -521,7 +521,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             expect(comp.isSaveDisabled()).toBe(false);
 
             comp.scheduleQuizStart = true;
-            comp.cacheValidation();
+            comp.updateSchedule();
             await fixture.whenStable();
             fixture.detectChanges();
             expect(comp.isSaveDisabled()).toBe(true);
@@ -545,11 +545,11 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         ])('does not ask for a start time when $otherwise', async ({ change }) => {
             await open(QuizMode.SYNCHRONIZED, true);
             comp.quizExercise().title = 'changed';
-            comp.cacheValidation();
+            comp.updateSchedule();
             expect(comp.isSaveDisabled()).toBe(true);
 
             change();
-            comp.cacheValidation();
+            comp.updateSchedule();
             expect(comp.isSaveDisabled()).toBe(false);
             expect(comp.saveBlockedReasons()).toEqual([]);
         });
@@ -558,7 +558,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             await open(QuizMode.BATCHED);
             const savedBatch = Object.assign(new QuizBatch(), { id: 7, startTime: dayjs('2020-06-01T12:00:00') });
             comp.quizExercise().quizBatches = [savedBatch];
-            comp.cacheValidation();
+            comp.updateSchedule();
             await fixture.whenStable();
             expect(invalidSections()).toEqual(['schedule']);
             expect(hintLabel()).toContain('artemisApp.exercise.form.sections.schedule');
@@ -580,8 +580,8 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
     describe('text that is not a date', () => {
         it('should block saving and explain why while a date field holds such text', async () => {
             await open(QuizMode.INDIVIDUAL);
-            comp.pendingChangesCache.set(true);
-            comp.cacheValidation();
+            comp.savedEntity = new QuizExercise(undefined, undefined);
+            comp.updateSchedule();
             expect(comp.hasInvalidDateText()).toBe(false);
             const releaseDate = comp.quizExercise().releaseDate;
 
@@ -616,7 +616,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             expect(comp.hasInvalidDateText()).toBe(true);
 
             comp.quizExercise().quizMode = QuizMode.SYNCHRONIZED;
-            comp.cacheValidation();
+            comp.updateSchedule();
             fixture.detectChanges();
 
             expect(comp.hasInvalidDateText()).toBe(false);
