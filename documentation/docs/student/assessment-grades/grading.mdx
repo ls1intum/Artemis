@@ -41,7 +41,7 @@ For your result, check **Current grade** or **Current bonus points** in **Statis
 Select **View Grading Key** or **View Bonus Rules** to see how the course defines
 the intervals. A square bracket includes the boundary and a round bracket excludes it.
 
-Artemis rounds the percentage to the number of decimal places set for the course.
+In course **Statistics**, Artemis rounds the percentage to the number of decimal places set for the course.
 If the relevant point total is zero, Artemis uses 0%. If the rounded percentage is
 within **0.01 percentage points** of a boundary, Artemis can treat it as exactly on
 that boundary. The interval that includes the boundary then applies.
@@ -49,7 +49,8 @@ that boundary. The interval that includes the boundary then applies.
 For example, with **[0, 50)** and **[50, 100]**, a displayed **49.99%** can fall in
 the second interval. With **[0, 50]** and **(50, 100]**, **50.01%** can fall in the
 first. This is why reading the percentage or point ranges alone can give a different
-answer near a boundary.
+answer near a boundary. [Exam grades](/student/exams/after-the-exam#grades) use the
+percentage before it is rounded for display.
 
 Your current grade or bonus can change as more exercises are released or assessed.
 The course may also use special grades for no participation (default `X`) or confirmed

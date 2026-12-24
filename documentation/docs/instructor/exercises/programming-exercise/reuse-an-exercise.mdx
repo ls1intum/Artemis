@@ -48,17 +48,33 @@ change the dates on the group instead.
 
 <Callout variant={CalloutVariant.warning}>
 
-  **A blank date clears the existing date.** Enter every date you want the selected
-  exercises to share. Edit exercises separately if their dates need to stay different.
+  **Blank release, start, due, assessment and solution publication dates clear the
+  corresponding dates on every selected exercise.** Edit exercises separately if those
+  dates need to stay different. Final test dates depend on the build system.
 
 </Callout>
 
 | Setting | What saving does |
 |---------|------------------|
-| Release, start, due and final test dates | Replaces the dates for each selected exercise. |
-| Assessment due date | Also replaces this date. Enable manual assessment to enter it. |
-| Example solution publication date | Replaces this date too. Enter a date to make the option to publish the tests available. |
+| Release, start and due dates | Replaces these dates for each selected exercise. |
+| Assessment due date | Set a due date and enable manual assessment to enter this date. |
+| Example solution publication date | Enter a date to make the option to publish the tests available. |
 | Manual assessment, showing test names and publishing tests with the solution | Only changes options you interact with. To turn an option off for everyone, select it and then clear it. |
+
+### Check the final test date
+
+With **Integrated Code Lifecycle (LocalCI)**, Artemis calculates the final test date
+for each exercise when you save. It needs both a due date and a [build phase](/instructor/exercises/programming-exercise/configure-the-build#adapt-build-phases-optional)
+set to **After due date**. If either is missing, Artemis clears the final test date.
+
+When you move the due date, Artemis keeps the previous interval between the deadline
+and the scheduled test run. For example, if the delay was 30 minutes,
+a new deadline of 17:00 schedules them for 17:30. Without a previous interval, the
+default is 15 minutes. Exercises with the same deadline can therefore have different
+final test dates.
+
+With **Jenkins**, enable **Rerun tests after due date** and enter the date to schedule
+a final run. Leaving the option off clears the previous final test date.
 
 Check the saved [schedule](/instructor/exercises/programming-exercise/create-an-exercise#schedule) on the exercises.
 If any updates failed, check which exercises still need a change before retrying.

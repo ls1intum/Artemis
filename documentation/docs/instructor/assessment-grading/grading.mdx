@@ -20,9 +20,11 @@ in the [exam configuration](/instructor/exams/create-an-exam).
 
 Grade steps cover 0 to 100%. **Inclusivity** decides which step owns a shared boundary.
 With **Lower Bound Inclusive**, 70% belongs to the step starting at 70%.
-Artemis uses the course precision for scores. When matching a percentage to a step, values
-within 0.01 percentage points of a boundary can count as equal to it.
-See the [boundary examples](/instructor/assessment-grading/course-scores#check-a-grade-boundary) before resolving a discrepancy.
+A value within 0.01 percentage points of a boundary can count as equal to it.
+When checking a grade, use the percentage that Artemis compares with the key.
+
+- [Course Statistics](/instructor/assessment-grading/course-scores#check-a-grade-boundary) rounds the percentage to the course precision before matching it to a step.
+- [Exam grading](/instructor/exams/grade-and-publish#check-an-exam-grade-near-a-boundary) matches the percentage calculated from the rounded points to a step. Only the displayed percentage is rounded.
 
 ## Grade Types
 
