@@ -552,7 +552,8 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void updateParticipationFiles_allowsSavingAnAlreadyOversizedFile(@TempDir Path directory) throws Exception {
         withAccessibleParticipation();
         String existingContent = "// existing\n".repeat(5_000);
-        Path savedFile = Files.writeString(directory.resolve("Main.java"), existingContent);
+        Path savedFile = directory.resolve("Main.java");
+        FileUtils.writeStringToFile(savedFile.toFile(), existingContent, StandardCharsets.UTF_8);
         when(gitService.getFileByName(repository, "Main.java")).thenReturn(Optional.of(new File(savedFile, repository)));
         String expandedContent = existingContent + "// edited\n";
 
@@ -568,7 +569,8 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     @Test
     void updateParticipationFiles_rejectsAnOversizedNewFileBeforeSavingOrCommitting(@TempDir Path directory) throws Exception {
         withAccessibleParticipation();
-        Path existingFile = Files.writeString(directory.resolve("Main.java"), "original");
+        Path existingFile = directory.resolve("Main.java");
+        FileUtils.writeStringToFile(existingFile.toFile(), "original", StandardCharsets.UTF_8);
         Path newFile = Files.createFile(directory.resolve("New.java"));
         when(gitService.getFileByName(repository, "New.java")).thenReturn(Optional.of(new File(newFile, repository)));
         var submissions = List.of(fileSubmission("Main.java", "edited"), fileSubmission("New.java", "// line\n".repeat(5_000)));
