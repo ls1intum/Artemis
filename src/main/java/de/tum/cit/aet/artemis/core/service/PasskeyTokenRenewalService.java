@@ -60,8 +60,9 @@ public class PasskeyTokenRenewalService {
      * <p>
      * Checks the two things that should end a session but cannot reach an already-issued token: the account has since been
      * deactivated or soft-deleted, and its credentials have changed since the session started. Both are evaluated only when
-     * a rotation is due, so the cost is one lookup per rotation interval per session rather than one per request. The
-     * consequence is that these events end a session within at most one rotation interval rather than immediately.
+     * a rotation is due, so the cost is one lookup per rotation interval per session rather than one per request. Both
+     * events also end the stored sessions immediately. For a token from before sessions were stored, which names no
+     * session, this check is what ends it, within at most one rotation interval.
      * <p>
      * This is also the predicate that {@link SessionFreshnessService} applies before an operation creates a credential,
      * so that a session which survived a credential change cannot be used to plant new access. The comparison is made in

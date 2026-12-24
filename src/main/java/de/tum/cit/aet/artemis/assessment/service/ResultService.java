@@ -48,12 +48,12 @@ import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingInstructionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.web.ResultWebsocketService;
+import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultBuildJob;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
@@ -113,8 +113,6 @@ public class ResultService {
 
     private final ComplaintRepository complaintRepository;
 
-    private final ParticipantScoreRepository participantScoreRepository;
-
     private final AuthorizationCheckService authCheckService;
 
     private final ExerciseDateService exerciseDateService;
@@ -145,18 +143,17 @@ public class ResultService {
 
     private final SubmissionFilterService submissionFilterService;
 
-    private final Optional<ParticipantScoreScheduleService> participantScoreScheduleService;
+    private final Optional<CompetencyProgressApi> competencyProgressApi;
 
     public ResultService(UserRepository userRepository, ResultRepository resultRepository, AssessmentNoteRepository assessmentNoteRepository, Optional<LtiApi> ltiApi,
             ResultWebsocketService resultWebsocketService, ComplaintResponseRepository complaintResponseRepository, RatingRepository ratingRepository,
             FeedbackRepository feedbackRepository, LongFeedbackTextRepository longFeedbackTextRepository, ComplaintRepository complaintRepository,
-            ParticipantScoreRepository participantScoreRepository, AuthorizationCheckService authCheckService, ExerciseDateService exerciseDateService,
-            Optional<StudentExamApi> studentExamApi, BuildJobRepository buildJobRepository, BuildLogEntryService buildLogEntryService,
-            StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            ProgrammingExerciseRepository programmingExerciseRepository, SubmissionFilterService submissionFilterService,
-            Optional<ParticipantScoreScheduleService> participantScoreScheduleService, TestCaseFeedbackRepository testCaseFeedbackRepository,
+            AuthorizationCheckService authCheckService, ExerciseDateService exerciseDateService, Optional<StudentExamApi> studentExamApi, BuildJobRepository buildJobRepository,
+            BuildLogEntryService buildLogEntryService, StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
+            ProgrammingExerciseRepository programmingExerciseRepository, SubmissionFilterService submissionFilterService, TestCaseFeedbackRepository testCaseFeedbackRepository,
             ScaFeedbackRepository scaFeedbackRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
-            GradingInstructionRepository gradingInstructionRepository) {
+            GradingInstructionRepository gradingInstructionRepository, Optional<CompetencyProgressApi> competencyProgressApi) {
+        this.competencyProgressApi = competencyProgressApi;
         this.userRepository = userRepository;
         this.resultRepository = resultRepository;
         this.assessmentNoteRepository = assessmentNoteRepository;
@@ -168,7 +165,6 @@ public class ResultService {
         this.gradingInstructionRepository = gradingInstructionRepository;
         this.longFeedbackTextRepository = longFeedbackTextRepository;
         this.complaintRepository = complaintRepository;
-        this.participantScoreRepository = participantScoreRepository;
         this.authCheckService = authCheckService;
         this.exerciseDateService = exerciseDateService;
         this.studentExamApi = studentExamApi;
@@ -178,7 +174,6 @@ public class ResultService {
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.submissionFilterService = submissionFilterService;
-        this.participantScoreScheduleService = participantScoreScheduleService;
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.scaFeedbackRepository = scaFeedbackRepository;
         this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
@@ -259,42 +254,31 @@ public class ResultService {
     /**
      * Deletes a result and all its dependent data (feedbacks, long feedback texts, complaints, ratings, assessment notes).
      * <p>
-     * <b>IMPORTANT — Two deletion paths exist due to Hibernate constraints:</b>
-     * <p>
-     * The {@link Result} entity has {@code @OneToMany(cascade = ALL, orphanRemoval = true)} relationships to
-     * {@link Feedback} and {@link de.tum.cit.aet.artemis.assessment.domain.AssessmentNote AssessmentNote}. The
-     * deletion strategy depends on whether the {@code feedbacks} collection was eagerly loaded (initialized)
-     * or is still a lazy proxy:
-     * <p>
-     * <b>Path 1 — Feedbacks initialized:</b>
-     * Only non-cascaded references (complaints, ratings, participant scores) are deleted via JPQL.
-     * Feedbacks and long feedback texts are left for Hibernate cascade during {@code em.remove()}.
-     * We use {@code deleteById} (not {@code delete(result)}) to load a fresh managed entity, avoiding
-     * {@code em.merge()} on a potentially detached entity. {@code deleteById} fires {@code @PreRemove} in
-     * {@link ResultListener}.
-     * <p>
-     * <b>Path 2 — Feedbacks NOT initialized (lazy proxy):</b>
-     * We MUST NOT touch the feedbacks collection or call JPA delete, as either would trigger lazy
-     * loading. Instead, all child entities (feedbacks, long feedback texts, assessment notes) and the
-     * result itself are bulk-deleted via JPQL, completely bypassing Hibernate's cascade logic.
-     * Since JPQL bypasses {@code @PreRemove}, this method compensates by explicitly calling
-     * {@link ParticipantScoreScheduleService#scheduleTask} when {@code shouldClearParticipantScore = true}.
-     * <p>
-     * <b>DO NOT CHANGE</b> the two-path structure or the deletion order without carefully considering:
-     * (1) Hibernate lazy-loading behavior for uninitialized collections,
-     * (2) FK constraints between {@code long_feedback_text -> feedback -> result} and {@code assessment_note -> result},
-     * (3) the {@code @PreRemove} lifecycle callback in {@link ResultListener} and which callers compensate for its absence.
+     * Use cascade removal for initialized feedback and bulk deletion for uninitialized feedback.
      *
-     * @param result                      the result to delete
-     * @param shouldClearParticipantScore true when deleting a single result (synchronously clears stale participant score
-     *                                        references via {@code clearAllByResultId}); false during bulk deletion when
-     *                                        participant scores are already handled by the caller
+     * @param result result to remove
      */
-    public void deleteResult(Result result, boolean shouldClearParticipantScore) {
+    public void deleteResult(Result result) {
+        deleteResultsOfParticipation(Set.of(result));
+    }
+
+    /**
+     * All attempts for one participation affect the same learners and competencies. Mark them once
+     * while the result is still visible and commit the marker with the deletions.
+     *
+     * @param results results belonging to a single participation
+     */
+    public void deleteResultsOfParticipation(Set<Result> results) {
+        if (!results.isEmpty()) {
+            removeResult(results.iterator().next().getId(), () -> results.forEach(this::deleteResultAndReferences));
+        }
+    }
+
+    private void deleteResultAndReferences(Result result) {
         log.debug("Delete result {}", result.getId());
         Long resultId = result.getId();
-        // Delete references that are NOT cascade-reachable from Result (complaints, ratings, participant scores).
-        deleteNonCascadedResultReferences(resultId, shouldClearParticipantScore);
+        // Delete references that are NOT cascade-reachable from Result (complaints, ratings).
+        deleteNonCascadedResultReferences(resultId);
 
         if (Hibernate.isInitialized(result.getFeedbacks())) {
             // Path 1: Feedbacks were eagerly loaded. Let Hibernate cascade handle feedbacks and long feedback texts.
@@ -311,74 +295,32 @@ public class ResultService {
             feedbackRepository.deleteByResult_Id(resultId);
             testCaseFeedbackRepository.deleteByResultId(resultId);
             scaFeedbackRepository.deleteByResultId(resultId);
-            // Since JPQL bypasses @PreRemove in ResultListener, we must explicitly schedule
-            // participant score recalculation here for single-result deletions. For bulk deletions
-            // (shouldClearParticipantScore=false), the caller handles scores separately.
-            if (shouldClearParticipantScore && participantScoreScheduleService.isPresent() && result.getSubmission() != null
-                    && result.getSubmission().getParticipation() instanceof StudentParticipation participation
-                    && ParticipantScoreScheduleService.hasParticipantScore(participation)) {
-                participantScoreScheduleService.get().scheduleTask(participation.getExercise().getId(), participation.getParticipant().getId(), resultId);
-            }
             assessmentNoteRepository.deleteByResultId(resultId);
             resultRepository.deleteResultById(resultId);
         }
     }
 
     /**
-     * Deletes a result from an already loaded participation graph using Hibernate's cascade lifecycle. Participant
-     * scores are removed by the caller. Bulk SQL deletion would leave managed children in the parent's orphan-removal
-     * collection and cause another deletion when the submission is removed in the same transaction.
-     *
-     * @param result the result belonging to the participation being deleted
-     */
-    public void deleteResultWithCascade(Result result) {
-        deleteNonCascadedResultReferences(result.getId(), false);
-        result.getSubmission().getResults().remove(result);
-        resultRepository.deleteById(result.getId());
-    }
-
-    /**
      * Deletes references to a result that are NOT cascade-deleted by Hibernate.
-     * Complaints, complaint responses, ratings, and participant scores have no cascade
+     * Complaints, complaint responses, and ratings have no cascade
      * relationship from Result and must be explicitly deleted.
      *
-     * @param resultId                    the id of the result
-     * @param shouldClearParticipantScore whether to clear participant scores
+     * @param resultId the id of the result
      */
-    private void deleteNonCascadedResultReferences(Long resultId, boolean shouldClearParticipantScore) {
+    private void deleteNonCascadedResultReferences(Long resultId) {
         complaintResponseRepository.deleteByComplaint_Result_Id(resultId);
         complaintRepository.deleteByResult_Id(resultId);
         ratingRepository.deleteByResult_Id(resultId);
-        if (shouldClearParticipantScore) {
-            participantScoreRepository.clearAllByResultId(resultId);
-        }
     }
 
-    /**
-     * Bulk-deletes all entities that reference the given result via foreign keys, using JPQL DELETE statements.
-     * <p>
-     * <b>NOTE:</b> This method does NOT delete the result itself. The result must be deleted separately by the caller,
-     * either via JPA {@code resultRepository.delete(result)} or via JPQL {@code resultRepository.deleteResultById(id)}.
-     * See {@link #deleteResult} for the full deletion flow.
-     * <p>
-     * <b>NOTE:</b> This method does NOT delete {@code assessment_note} rows. Assessment notes are handled in
-     * {@link #deleteResult} via {@code assessmentNoteRepository.deleteByResultId()} on the JPQL path,
-     * or via JPA cascade on the standard path.
-     * <p>
-     * The deletion order is important to respect FK constraints:
-     * {@code complaint_response -> complaint}, {@code long_feedback_text -> feedback -> result}.
-     * <p>
-     * Also used standalone by {@link AssessmentService#deleteAssessment} where the result is deleted implicitly
-     * via JPA orphan removal when it is removed from the submission's results list.
-     *
-     * @param resultId                    the id of the result for which all references should be deleted
-     * @param shouldClearParticipantScore true when deleting a single result (synchronously nullifies stale references
-     *                                        in the participant_score table); false during bulk deletion when participant
-     *                                        scores are already handled by the caller
-     */
-    public void deleteResultReferences(Long resultId, boolean shouldClearParticipantScore) {
+    void removeResult(long resultId, Runnable delete) {
+        competencyProgressApi.ifPresentOrElse(api -> api.withResultRemoval(resultId, delete), delete);
+    }
+
+    /** Bulk-delete references before orphan removal from a submission. */
+    void deleteResultReferences(Long resultId) {
         log.debug("Delete result references {}", resultId);
-        deleteNonCascadedResultReferences(resultId, shouldClearParticipantScore);
+        deleteNonCascadedResultReferences(resultId);
         // Order matters: long_feedback_text has a FK to feedback, so delete it first.
         longFeedbackTextRepository.deleteByFeedbackResultId(resultId);
         feedbackRepository.deleteByResult_Id(resultId);
@@ -456,12 +398,17 @@ public class ResultService {
      * @param participation the results belong to.
      * @param results       collection of results of this participation
      * @param user          the user for which the information should be filtered if it is an empty optional, the currently logged-in user is used
+     * @return whether the viewer may see staff content on the exercise
      */
-    public void filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
+    public boolean filterSensitiveInformationIfNecessary(final Participation participation, final Collection<Result> results, Optional<User> user) {
         results.forEach(Result::filterSensitiveInformation);
-        if (!authCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise(), user.orElse(null)) || isOwnExamTestRun(participation, user.orElse(null))) {
+        var exercise = participation.getExercise();
+        boolean teachesExercise = user.map(viewer -> authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer))
+                .orElseGet(() -> authCheckService.isAtLeastTeachingAssistantInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId()));
+        if (!results.isEmpty() && (!teachesExercise || isOwnExamTestRun(participation, user.orElse(null)))) {
             filterInformation(participation, results);
         }
+        return teachesExercise;
     }
 
     /**
@@ -480,10 +427,11 @@ public class ResultService {
      *
      * @param participation the results belong to
      * @param results       the results to complete and filter, in place
+     * @return whether the viewer may see staff content on the exercise, so the response mapper can reuse the same decision
      */
-    public void attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
+    public boolean attachAutomaticFeedbackAndFilterSensitiveInformation(final Participation participation, final Collection<Result> results) {
         programmingFeedbackSynthesizerService.attachSynthesizedFeedback(results);
-        filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
+        return filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
     }
 
     private void filterInformation(Participation participation, Collection<Result> results) {

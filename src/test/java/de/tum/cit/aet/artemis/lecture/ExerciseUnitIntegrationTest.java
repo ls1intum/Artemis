@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.dto.ExerciseUnitDTO;
+import de.tum.cit.aet.artemis.lecture.repository.ExerciseUnitRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -48,6 +49,9 @@ class ExerciseUnitIntegrationTest extends AbstractSpringIntegrationIndependentBa
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
+
+    @Autowired
+    private ExerciseUnitRepository exerciseUnitRepository;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -148,6 +152,8 @@ class ExerciseUnitIntegrationTest extends AbstractSpringIntegrationIndependentBa
         }
 
         List<ExerciseUnitDTO> exerciseUnitsOfLecture = request.getList("/api/lecture/lectures/" + lecture1.getId() + "/exercise-units", HttpStatus.OK, ExerciseUnitDTO.class);
+        var rows = assertThatDb(() -> exerciseUnitRepository.findListRowsByLectureId(lecture1.getId())).hasBeenCalledTimes(1);
+        assertThat(rows).extracting(ExerciseUnitDTO.ListRowDTO::exerciseId).containsExactlyInAnyOrderElementsOf(exerciseById.keySet());
         // Each exercise must yield exactly one unit; a superset check (containsAll) would not catch duplicate persistence.
         assertThat(exerciseUnitsOfLecture).containsExactlyInAnyOrderElementsOf(persistedExerciseUnits);
     }

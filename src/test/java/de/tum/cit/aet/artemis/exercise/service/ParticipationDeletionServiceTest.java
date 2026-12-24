@@ -99,15 +99,15 @@ class ParticipationDeletionServiceTest extends AbstractSpringIntegrationJenkinsL
 
         // Delete and assert removal. The logs live on disk now, so the service is what says whether they are still there.
         assertThat(buildLogEntryService.getLatestBuildLogs(templateSubmission)).isNotEmpty();
-        participationDeletionService.deleteResultsAndSubmissionsOfParticipation(templateParticipation.getId(), true);
+        participationDeletionService.deleteResultsAndSubmissionsOfParticipation(templateParticipation.getId());
         assertThat(buildLogEntryService.getLatestBuildLogs(templateSubmission)).isEmpty();
 
         assertThat(buildLogEntryService.getLatestBuildLogs(solutionSubmission)).isNotEmpty();
-        participationDeletionService.deleteResultsAndSubmissionsOfParticipation(solutionParticipation.getId(), true);
+        participationDeletionService.deleteResultsAndSubmissionsOfParticipation(solutionParticipation.getId());
         assertThat(buildLogEntryService.getLatestBuildLogs(solutionSubmission)).isEmpty();
 
         assertThat(buildLogEntryService.getLatestBuildLogs(studentSubmission)).isNotEmpty();
-        participationDeletionService.deleteResultsAndSubmissionsOfParticipation(studentParticipation.getId(), true);
+        participationDeletionService.deleteResultsAndSubmissionsOfParticipation(studentParticipation.getId());
         assertThat(buildLogEntryService.getLatestBuildLogs(studentSubmission)).isEmpty();
     }
 
@@ -129,7 +129,7 @@ class ParticipationDeletionServiceTest extends AbstractSpringIntegrationJenkinsL
         listAppender.start();
         logger.addAppender(listAppender);
         try {
-            participationDeletionService.delete(participation.getId(), true);
+            participationDeletionService.delete(participation.getId());
 
             // The deletion is best-effort: the participation must be deleted even though the repository deletion failed
             assertThat(studentParticipationRepository.findById(participation.getId())).isEmpty();

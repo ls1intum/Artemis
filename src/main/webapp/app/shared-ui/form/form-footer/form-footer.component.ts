@@ -6,6 +6,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
+import { SaveShortcutDirective } from 'app/shared-ui/form/form-footer/save-shortcut.directive';
 import { translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
@@ -21,6 +22,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     templateUrl: 'form-footer.component.html',
     imports: [
         FormFooterHintComponent,
+        SaveShortcutDirective,
         TumAetUiTagComponent,
         ExerciseUpdateNotificationComponent,
         TranslateDirective,
@@ -50,14 +52,20 @@ export class FormFooterComponent {
     /** The sections of the form. The hint names the first invalid one if the first reason does not name its field. */
     sections = input<FormSectionStatus[]>([]);
     notificationText = input<string | undefined>();
+    /** Whether an existing entity can be saved with a message to the students. Only exercises have one. */
+    hasNotification = input(true);
     isImport = input<boolean>();
     isCreation = input<boolean>();
+    /** The text of the save button while something new is created. */
+    createKey = input('artemisApp.exercise.form.create');
+    /** Whether Enter in a single-line field of the surrounding form saves as well. */
+    readonly submitsWithEnter = input(false);
 
     notificationTextChange = output<string>();
     save = output<void>();
     onCancel = output<void>();
 
-    saveTitle = computed<string>(() => (this.isImport() ? 'entity.action.import' : this.isCreation() ? 'artemisApp.exercise.form.create' : 'entity.action.save'));
+    saveTitle = computed<string>(() => (this.isImport() ? 'entity.action.import' : this.isCreation() ? this.createKey() : 'entity.action.save'));
 
     isSubmitDisabled = computed<boolean>(() => !!this.invalidReasons().length || this.isDisabled() || this.isSaving());
 

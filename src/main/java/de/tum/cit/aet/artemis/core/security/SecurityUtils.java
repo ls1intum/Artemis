@@ -8,6 +8,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MIN_LENGTH;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -27,6 +28,7 @@ import org.springframework.util.StringUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 
 /**
  * Utility class for Spring Security.
@@ -80,6 +82,20 @@ public final class SecurityUtils {
         else if (password.length() > PASSWORD_MAX_LENGTH) {
             throw new AccessForbiddenException("The password has to be less than " + PASSWORD_MAX_LENGTH + " characters long");
         }
+    }
+
+    /**
+     * Returns the stored session that the token of the current request belongs to.
+     *
+     * @return the id of the session, or {@code null} without a signed-in user or for a token issued before sessions were stored
+     */
+    @Nullable
+    public static String getCurrentSessionId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getDetails() instanceof Map<?, ?> details && details.get(TokenProvider.SESSION_ID) instanceof String sessionId) {
+            return sessionId;
+        }
+        return null;
     }
 
     /**

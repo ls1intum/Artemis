@@ -114,11 +114,11 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testCreateAnswerPost_asStudentNotAffectedByCase_forbidden() throws Exception {
+    void testCreateAnswerPost_asStudentNotAffectedByCase_notFound() throws Exception {
         Post parentPost = existingPostsWithAnswers.getFirst();
         PlagiarismAnswerPostCreateRequestDTO createRequest = new PlagiarismAnswerPostCreateRequestDTO(new ParentPostDTO(parentPost.getId()), "Content Answer Post", false);
 
-        request.postWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts", createRequest, AnswerPostResponseDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts", createRequest, AnswerPostResponseDTO.class, HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -229,14 +229,14 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testGetPlagiarismPostsForCourse_Forbidden() throws Exception {
+    void testGetPlagiarismPostsForCourse_NotFound() throws Exception {
         // authorIds containing own id && filterToUnresolved set true; will fetch all unresolved posts of current user
         var userId = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow().getId();
         var params = new LinkedMultiValueMap<String, String>();
         params.add("plagiarismCaseId", existingPostsWithAnswers.getFirst().getPlagiarismCase().getId().toString());
         params.add("authorIds", userId.toString());
 
-        List<PostResponseDTO> returnedPosts = request.getList("/api/plagiarism/courses/" + courseId + "/posts", HttpStatus.FORBIDDEN, PostResponseDTO.class, params);
+        List<PostResponseDTO> returnedPosts = request.getList("/api/plagiarism/courses/" + courseId + "/posts", HttpStatus.NOT_FOUND, PostResponseDTO.class, params);
         assertThat(returnedPosts).isNull();
     }
 
@@ -253,14 +253,14 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testEditAnswerPost_asStudent_Forbidden() throws Exception {
+    void testEditAnswerPost_asStudent_NotFound() throws Exception {
         // update post of student1 (index 0)--> FORBIDDEN
         AnswerPost answerPostToUpdate = existingAnswerPosts.getFirst();
         PlagiarismAnswerPostUpdateRequestDTO updateRequest = new PlagiarismAnswerPostUpdateRequestDTO("New Test Answer Post",
                 Boolean.TRUE.equals(answerPostToUpdate.doesResolvePost()));
 
         AnswerPostResponseDTO updatedAnswerPost = request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPostToUpdate.getId(), updateRequest,
-                AnswerPostResponseDTO.class, HttpStatus.FORBIDDEN);
+                AnswerPostResponseDTO.class, HttpStatus.NOT_FOUND);
         assertThat(updatedAnswerPost).isNull();
     }
 
@@ -330,14 +330,14 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testEditAnswerPost_asStudent2_forbidden() throws Exception {
+    void testEditAnswerPost_asStudent2_notFound() throws Exception {
         // update post from another student (index 1)--> forbidden
         AnswerPost answerPostNotToUpdate = existingAnswerPosts.getFirst();
         PlagiarismAnswerPostUpdateRequestDTO updateRequest = new PlagiarismAnswerPostUpdateRequestDTO("New Test Answer Post",
                 Boolean.TRUE.equals(answerPostNotToUpdate.doesResolvePost()));
 
         AnswerPostResponseDTO notUpdatedAnswerPost = request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPostNotToUpdate.getId(),
-                updateRequest, AnswerPostResponseDTO.class, HttpStatus.FORBIDDEN);
+                updateRequest, AnswerPostResponseDTO.class, HttpStatus.NOT_FOUND);
         assertThat(notUpdatedAnswerPost).isNull();
     }
 
@@ -406,18 +406,18 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testToggleResolvesPost_notAuthor_forbidden() throws Exception {
+    void testToggleResolvesPost_notAuthor_notFound() throws Exception {
         // author of the associated original post is student1, author of answer post is also student1
         AnswerPost answerPost = existingAnswerPosts.getFirst();
 
         // confirm that answer post resolves the original post
         AnswerPostResponseDTO resolvingAnswerPost = request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(),
-                new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent(), true), AnswerPostResponseDTO.class, HttpStatus.FORBIDDEN);
+                new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent(), true), AnswerPostResponseDTO.class, HttpStatus.NOT_FOUND);
         assertThat(resolvingAnswerPost).isNull();
 
         // revoke that answer post resolves the original post
         AnswerPostResponseDTO notResolvingAnswerPost = request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(),
-                new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent(), false), AnswerPostResponseDTO.class, HttpStatus.FORBIDDEN);
+                new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent(), false), AnswerPostResponseDTO.class, HttpStatus.NOT_FOUND);
         assertThat(notResolvingAnswerPost).isNull();
     }
 
@@ -437,12 +437,12 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testDeleteAnswerPosts_asStudent2_forbidden() throws Exception {
+    void testDeleteAnswerPosts_asStudent2_notFound() throws Exception {
         var answerPostCount = answerPostRepository.count();
         // delete post from another student (index 0) --> forbidden
         AnswerPost answerPostToNotDelete = existingAnswerPosts.getFirst();
 
-        request.delete("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPostToNotDelete.getId(), HttpStatus.FORBIDDEN);
+        request.delete("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPostToNotDelete.getId(), HttpStatus.NOT_FOUND);
         var newAnswerPostCount = answerPostRepository.count() - answerPostCount;
         assertThat(newAnswerPostCount).isZero();
     }

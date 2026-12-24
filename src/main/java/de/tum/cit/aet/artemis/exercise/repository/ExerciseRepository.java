@@ -183,14 +183,18 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Long> findStartedQuizExerciseIdsForCourseOverview(@Param("quizExerciseIds") Set<Long> quizExerciseIds, @Param("studentId") long studentId,
             @Param("calculationTime") ZonedDateTime calculationTime);
 
+    // The dashboard already has the courses. Keep their ids, without repeating a course row per exercise.
+    @EntityGraph(attributePaths = "exerciseVariantGroup")
+    Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
+
     @Query("""
-            SELECT e
+            SELECT CASE WHEN eg.id IS NOT NULL THEN exam.course.id ELSE e.course.id END
             FROM Exercise e
-                LEFT JOIN FETCH e.course
-                LEFT JOIN FETCH e.exerciseVariantGroup
-            WHERE e.course.id IN :courseIds
+                LEFT JOIN e.exerciseGroup eg
+                LEFT JOIN eg.exam exam
+            WHERE e.id = :exerciseId
             """)
-    Set<Exercise> findByCourseIds(@Param("courseIds") Set<Long> courseIds);
+    Optional<Long> findCourseIdByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT e
@@ -876,14 +880,20 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             """)
     Set<NonQuizExerciseCalendarEventDTO> getNonQuizExerciseCalendarEventsDTOsForCourseId(@Param("courseId") long courseId);
 
+    default Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(long courseId) {
+        return findCourseExerciseScoreInformationByCourseId(courseId, true, ZonedDateTime.now());
+    }
+
     @Query("""
             SELECT DISTINCT NEW de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO(e.id, TYPE(e), e.includedInOverallScore, e.assessmentType, e.dueDate, e.assessmentDueDate, p.buildAndTestStudentSubmissionsAfterDueDate, e.maxPoints, e.bonusPoints, e.course.id, evg.id, evg.maxPoints)
             FROM Exercise e
                 LEFT JOIN ProgrammingExercise p ON e.id = p.id
                 LEFT JOIN e.exerciseVariantGroup evg
             WHERE e.course.id = :courseId
+                AND (:includeUnreleased = TRUE OR e.releaseDate IS NULL OR e.releaseDate <= :now)
             """)
-    Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(@Param("courseId") long courseId);
+    Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(@Param("courseId") long courseId, @Param("includeUnreleased") boolean includeUnreleased,
+            @Param("now") ZonedDateTime now);
 
     /**
      * Fetches minimal exercise information needed for deletion/reset progress tracking.
