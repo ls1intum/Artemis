@@ -82,4 +82,8 @@
             }
         </div>
     </div>
+} @else if (unavailable()) {
+    <tumaet-ui-message severity="warn" class="m-4" data-testid="plagiarism-case-unavailable">
+        <span jhiTranslate="artemisApp.plagiarism.plagiarismCases.unavailable"></span>
+    </tumaet-ui-message>
 }

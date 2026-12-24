@@ -33,6 +33,8 @@ import { ExamConductionCounts } from '../model/exam-conduction-counts';
 import { ExamForAssessmentDashboard } from '../model/exam-for-assessment-dashboard';
 import { ExamWithExerciseGroups } from '../model/exam-with-exercise-groups';
 import { ExamScores } from '../model/exam-scores';
+import { ScorePageDTOStudentResultDTOExamScoreSummary } from '../model/score-page-dto-student-result-dto-exam-score-summary';
+import { ScorePageRequest } from '../model/score-page-request';
 import { ExamChecklist } from '../model/exam-checklist';
 import { ExamForOverview } from '../model/exam-for-overview';
 import { ExamForQuestionPool } from '../model/exam-for-question-pool';
@@ -361,6 +363,19 @@ export class ExamApi {
     getExamScore(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<ExamScores> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/scores`;
         return this.http.get<ExamScores>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param examId
+     * @param scorePageRequest
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getExamScorePage(courseId: number, examId: number, scorePageRequest: ScorePageRequest, options?: import('./request-options').RequestOptions): Observable<ScorePageDTOStudentResultDTOExamScoreSummary> {
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/scores/page`;
+        return this.http.post<ScorePageDTOStudentResultDTOExamScoreSummary>(url, scorePageRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

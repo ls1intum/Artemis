@@ -21,7 +21,6 @@ import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingInstructionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
@@ -51,11 +50,10 @@ class ResultServiceLongFeedbackTest {
         longFeedbackTextRepository = mock(LongFeedbackTextRepository.class);
         resultService = new ResultService(mock(UserTestRepository.class), mock(ResultTestRepository.class), mock(AssessmentNoteRepository.class), Optional.empty(),
                 mock(ResultWebsocketService.class), mock(ComplaintResponseRepository.class), mock(RatingRepository.class), mock(FeedbackRepository.class),
-                longFeedbackTextRepository, mock(ComplaintRepository.class), mock(ParticipantScoreRepository.class), mock(AuthorizationCheckService.class),
-                mock(ExerciseDateService.class), Optional.empty(), mock(BuildJobRepository.class), mock(BuildLogEntryService.class), mock(StudentParticipationTestRepository.class),
-                mock(ProgrammingExerciseTaskService.class), mock(ProgrammingExerciseTestRepository.class), mock(SubmissionFilterService.class), Optional.empty(),
-                mock(TestCaseFeedbackRepository.class), mock(ScaFeedbackRepository.class), mock(ProgrammingFeedbackSynthesizerService.class),
-                mock(GradingInstructionRepository.class));
+                longFeedbackTextRepository, mock(ComplaintRepository.class), mock(AuthorizationCheckService.class), mock(ExerciseDateService.class), Optional.empty(),
+                mock(BuildJobRepository.class), mock(BuildLogEntryService.class), mock(StudentParticipationTestRepository.class), mock(ProgrammingExerciseTaskService.class),
+                mock(ProgrammingExerciseTestRepository.class), mock(SubmissionFilterService.class), mock(TestCaseFeedbackRepository.class), mock(ScaFeedbackRepository.class),
+                mock(ProgrammingFeedbackSynthesizerService.class), mock(GradingInstructionRepository.class), Optional.empty());
     }
 
     private static Feedback feedbackFlaggedWithLongText(long id) {
