@@ -126,7 +126,8 @@ arrived too early to find it.
 Once a minute, each node checks the stored sessions of its open connections in a single query. It closes the
 connections of expired, ended or deleted sessions. This catches missed notifications and honours renewals on other
 nodes. The nightly cleanup only deletes expired rows. The client stops reconnecting when the server closes a
-connection with code `1008` and reason `Session ended`.
+connection with code `1008` and reason `Session ended`. It tries once more whenever the user returns to the tab,
+because the user may have signed in again in another one.
 
 A connection that was opened with a token from before Artemis stored sessions stays open until the client closes it.
 

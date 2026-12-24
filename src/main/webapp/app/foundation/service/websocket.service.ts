@@ -1,11 +1,12 @@
 import { OnDestroy, Service, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { IWatchParams, ReconnectionTimeMode, RxStomp, RxStompConfig, RxStompState, TickerStrategy } from '@stomp/rx-stomp';
 import { IMessage } from '@stomp/stompjs';
 import { parseJson } from 'app/foundation/util/json.util';
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
-import { BehaviorSubject, EMPTY, Observable, Subscription, defer, of, timer } from 'rxjs';
-import { distinctUntilChanged, map, mergeMap, share, switchMap } from 'rxjs/operators';
+import { BehaviorSubject, EMPTY, Observable, Subscription, defer, fromEvent, of, timer } from 'rxjs';
+import { distinctUntilChanged, filter, map, mergeMap, share, switchMap } from 'rxjs/operators';
 
 /**
  * Name of the STOMP header that indicates whether a message payload is compressed.
@@ -298,6 +299,13 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
      */
     constructor() {
         this.connectionStateInternal = new BehaviorSubject<ConnectionState>(new ConnectionState(false, false));
+        // The user may have signed in again in another tab, so try once to connect with the new session.
+        fromEvent(document, 'visibilitychange')
+            .pipe(
+                filter(() => document.visibilityState === 'visible' && this.sessionEnded()),
+                takeUntilDestroyed(),
+            )
+            .subscribe(() => this.rxStomp?.activate());
     }
 
     /**
@@ -349,8 +357,8 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
             webSocketFactory: () => {
                 const socket = new WebSocket(url, ['v12.stomp']);
                 socket.addEventListener('close', ({ code, reason }) => {
-                    // A previous connection can finish closing after a new sign-in.
-                    if (this.rxStomp === client && code === 1008 && reason === 'Session ended') {
+                    // A previous connection can finish closing after a new sign-in. Without a session, the server refuses every further attempt.
+                    if (this.rxStomp === client && (this.sessionEnded() || (code === 1008 && reason === 'Session ended'))) {
                         this.sessionEnded.set(true);
                         void client.deactivate();
                     }
@@ -411,6 +419,7 @@ export class WebsocketService implements IWebsocketService, OnDestroy {
                 // Track if we've ever had a successful connection (used to distinguish
                 // "never connected" from "was connected but lost connection")
                 if (state === RxStompState.OPEN) {
+                    this.sessionEnded.set(false);
                     this.wasConnectedOnce = true;
                 }
             });

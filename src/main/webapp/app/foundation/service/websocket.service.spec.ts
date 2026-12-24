@@ -118,6 +118,35 @@ describe('WebsocketService', () => {
         expect(constructedRxStompClients[1].deactivate).not.toHaveBeenCalled();
     });
 
+    it('connects again after a new sign-in in another tab', () => {
+        vi.stubGlobal('WebSocket', EventTarget);
+        websocketService.connect();
+        const client = constructedRxStompClients[0];
+        const closeSocket = (init: CloseEventInit) => client.configure.mock.calls[0][0].webSocketFactory().dispatchEvent(new CloseEvent('close', init));
+        const returnToTheTab = () => document.dispatchEvent(new Event('visibilitychange'));
+
+        returnToTheTab();
+        expect(client.activate).toHaveBeenCalledOnce();
+
+        closeSocket({ code: 1008, reason: 'Session ended' });
+        returnToTheTab();
+        expect(client.activate).toHaveBeenCalledTimes(2);
+
+        // Without a new sign-in, the server refuses the connection. The client does not keep trying.
+        closeSocket({ code: 1006 });
+        expect(client.deactivate).toHaveBeenCalledTimes(2);
+        expect(websocketService.sessionEnded()).toBe(true);
+
+        returnToTheTab();
+        client.connectionState$.next(RxStompState.OPEN);
+        expect(websocketService.sessionEnded()).toBe(false);
+
+        closeSocket({ code: 1006 });
+        returnToTheTab();
+        expect(client.deactivate).toHaveBeenCalledTimes(2);
+        expect(client.activate).toHaveBeenCalledTimes(3);
+    });
+
     it.each([
         ['https:', 'wss://artemis.example.org/websocket/websocket'],
         ['http:', 'ws://artemis.example.org/websocket/websocket'],
