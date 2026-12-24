@@ -2481,4 +2481,70 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             WHERE p.exercise.id IN :exerciseIds
             """)
     List<ExerciseAttemptIdDTO> findIdsForExamReset(List<Long> exerciseIds);
+
+    // Only plain participations with no dependent records can bypass the normal per-participation cleanup.
+    // Programming repositories, file callbacks, quiz answers and assessment/progress work stay on that path.
+    @Query("""
+            SELECT p.id
+            FROM StudentParticipation p
+            WHERE p.id IN :ids AND TYPE(p) = StudentParticipation
+                AND NOT EXISTS (
+                    SELECT s.id FROM Submission s
+                    WHERE s.participation = p AND (
+                        TYPE(s) NOT IN (TextSubmission, ModelingSubmission)
+                        OR s.results IS NOT EMPTY OR s.versions IS NOT EMPTY
+                        OR EXISTS (SELECT b.id FROM TextBlock b WHERE b.submission.id = s.id)
+                    )
+                )
+            """)
+    Set<Long> findSimpleExamParticipationIds(List<Long> ids);
+
+    @Modifying
+    @Query("""
+            DELETE FROM Submission s
+            WHERE s.participation.id IN :ids AND TYPE(s) IN (TextSubmission, ModelingSubmission)
+                AND s.results IS EMPTY AND s.versions IS EMPTY
+                AND NOT EXISTS (SELECT b.id FROM TextBlock b WHERE b.submission.id = s.id)
+            """)
+    void deleteSimpleExamSubmissions(Set<Long> ids);
+
+    /**
+     * Remove only the submission types without delete callbacks and their parents in one transaction.
+     * Recheck dependents at deletion so a concurrent assessment cannot be silently discarded.
+     *
+     * @param ids plain participation IDs selected during exam cleanup
+     */
+    @Transactional
+    default void deleteSimpleExamParticipations(Set<Long> ids) {
+        deleteSimpleExamSubmissions(ids);
+        deleteAllByIdInBatch(ids);
+    }
+
+    // Match each student's own assigned exercises. A single practice attempt can have work saved
+    // before preparation recorded the attempt link. Retakes must use that link instead.
+    @Query("""
+            SELECT DISTINCT p
+            FROM StudentExam se
+                JOIN se.exercises assigned
+                JOIN StudentParticipation p ON p.student = se.user AND p.exercise = assigned
+                JOIN FETCH p.student
+                JOIN FETCH p.exercise e
+                LEFT JOIN FETCH e.exerciseGroup eg
+                LEFT JOIN FETCH eg.exam exam
+                LEFT JOIN FETCH exam.course
+                LEFT JOIN FETCH p.submissions s
+                LEFT JOIN FETCH s.results
+            WHERE se.id IN :studentExamIds AND p.testRun = FALSE AND TYPE(assigned) <> QuizExercise
+                AND (s.id IS NULL OR s.id = (SELECT MAX(s2.id) FROM p.submissions s2))
+            """)
+    List<StudentParticipation> findSingleAttemptParticipationsForAssessment(List<Long> studentExamIds);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE StudentParticipation p
+            SET p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.FINISHED
+            WHERE p.id IN :ids AND p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
+            """)
+    void finishInitializedExamParticipations(List<Long> ids);
 }

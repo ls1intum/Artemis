@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -98,23 +99,6 @@ public class ProgrammingAssessmentService extends AssessmentService {
     }
 
     /**
-     * This function is used for saving a manual assessment/result. It sets the assessment type to SEMI_AUTOMATIC and sets the assessor attribute.
-     * Furthermore, it saves the result in the database.
-     *
-     * @param result   the new result of a programming exercise
-     * @param assessor the user who created the assessment
-     * @return result that was saved in the database
-     */
-    private Result saveManualAssessment(Result result, User assessor) {
-
-        result.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
-        result.setAssessor(assessor);
-        result.setCompletionDate(null);
-
-        return resultService.storeFeedbackInResult(result, result.getFeedbacks(), true);
-    }
-
-    /**
      * Saves a new manual assessment. Submits the result if the submit-parameter is set to true.
      * Also notifies the student about the assessment if it is visible (after the assessment due date).
      *
@@ -159,15 +143,15 @@ public class ProgrammingAssessmentService extends AssessmentService {
         }
 
         Long previousAssessorId = existingManualResult.getAssessor() != null ? existingManualResult.getAssessor().getId() : null;
-        newManualResult = saveManualAssessment(newManualResult, assessor);
-
-        Result savedResult = resultRepository.save(newManualResult);
-        savedResult.setSubmission(submission);
+        newManualResult.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+        newManualResult.setAssessor(assessor);
+        newManualResult.setCompletionDate(submit ? ZonedDateTime.now() : null);
+        Result savedResult = resultService.storeFeedbackInResult(newManualResult, newManualResult.getFeedbacks(), true);
         // saving over the draft of another assessor takes the lock over (an instructor may do that), and the editor of the previous assessor has to learn about it
         notifyAssessorWhoLostTheLock(previousAssessorId, assessor, submission.getId(), savedResult.getId());
 
         // Re-load result to fetch the test cases
-        newManualResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(newManualResult.getId());
+        newManualResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(savedResult.getId());
 
         if (submit) {
             Result submittedResult = submitManualAssessment(newManualResult, submission, participation, exercise);
@@ -214,8 +198,6 @@ public class ProgrammingAssessmentService extends AssessmentService {
     }
 
     private Result submitManualAssessment(Result newManualResult, ProgrammingSubmission submission, StudentParticipation participation, ProgrammingExercise exercise) {
-        newManualResult = resultRepository.submitManualAssessment(newManualResult);
-
         // The assessment as the tutor wrote it, taken before the broadcast below adds the synthesized views of the
         // typed automatic feedback to the same collection. What Athena is sent must not depend on whether the
         // assessment due date has passed.

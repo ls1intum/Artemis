@@ -686,8 +686,11 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var score = (points / programmingExercise.getMaxPoints()) * 100.0;
         manualResult.score(score);
         manualResult.rated(true);
+        queryInterceptor.startQueryCount();
         Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
                 manualResult, Result.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from long_feedback_text ")).hasSizeLessThanOrEqualTo(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update result ")).hasSizeLessThanOrEqualTo(1);
         assertThat(response.getScore()).isEqualTo(expectedScore, Offset.offset(offsetByTenThousandth));
     }
 

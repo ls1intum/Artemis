@@ -885,16 +885,36 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
-     * This function is used for submitting a manual assessment/result.
-     * It updates the completion date and saves the updated result in the database.
+     * Submit the stored assessment in the same persistence context that loads its feedback. Dirty checking
+     * only writes the changed result fields, without merging all the feedback and long texts again.
      *
-     * @param result the result that should be submitted
-     * @return the updated result
+     * @param resultId saved assessment
+     * @param exercise exercise used to calculate the score
+     * @return the completed result with its submission and participants
      */
-    default Result submitManualAssessment(Result result) {
-        result.setCompletionDate(ZonedDateTime.now());
-        save(result);
+    @Transactional
+    default Result submitStoredAssessment(long resultId, Exercise exercise) {
+        Result result = findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(resultId);
+        prepareForSubmission(result, exercise);
         return result;
+    }
+
+    @EntityGraph(attributePaths = { "feedbacks", "feedbacks.longFeedbackText" })
+    Optional<Result> findForAssessmentUpdateById(long id);
+
+    /**
+     * Prefetch the previous feedback and its optional long texts in one query so Hibernate can reconcile
+     * the submitted collection and remove missing entries without fetching each child separately.
+     *
+     * @param result the incoming assessment
+     * @return persisted result
+     */
+    @Transactional
+    default Result saveAssessmentWithFeedback(Result result) {
+        if (result.getId() != null) {
+            findForAssessmentUpdateById(result.getId());
+        }
+        return save(result);
     }
 
     /**
@@ -905,6 +925,14 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return the saved result
      */
     default Result submitResult(Result result, Exercise exercise) {
+        prepareForSubmission(result, exercise);
+        Result savedResult = save(result);
+        // Workaround to prevent the assessor or participant turning into a proxy object after saving
+        savedResult.setAssessor(result.getAssessor());
+        return savedResult;
+    }
+
+    private void prepareForSubmission(Result result, Exercise exercise) {
         // Exam results, manual programming results and example submissions are always rated.
         if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
             result.setRated(true);
@@ -915,11 +943,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
         result.setCompletionDate(ZonedDateTime.now());
         calculateScoreFromFeedback(result, exercise);
-
-        Result savedResult = save(result);
-        // Workaround to prevent the assessor or participant turning into a proxy object after saving
-        savedResult.setAssessor(result.getAssessor());
-        return savedResult;
     }
 
     /**

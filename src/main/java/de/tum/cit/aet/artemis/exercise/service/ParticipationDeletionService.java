@@ -278,8 +278,27 @@ public class ParticipationDeletionService {
 
     /** Delete one exercise's participations through the normal cleanup of repositories, build plans and assessment data. */
     void deleteExamParticipations(Exercise exercise, List<Long> participationIds) {
-        // A test run using this exercise may have been removed since the batch lookup.
-        participationIds.forEach(id -> studentParticipationRepository.findById(id).ifPresent(this::deleteParticipation));
+        deleteExamParticipationsById(participationIds);
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(exercise));
+    }
+
+    /**
+     * Most regenerated exam participations still have just their initial submissions. Delete those in
+     * bounded batches, retaining the full cleanup for any participation with dependent data.
+     *
+     * @param ids participation IDs of the exam attempts being removed
+     */
+    public void deleteExamParticipationsById(List<Long> ids) {
+        final int batchSize = 250;
+        for (int offset = 0; offset < ids.size(); offset += batchSize) {
+            var batch = ids.subList(offset, Math.min(offset + batchSize, ids.size()));
+            var simple = studentParticipationRepository.findSimpleExamParticipationIds(batch);
+            if (!simple.isEmpty()) {
+                localCISharedBuildJobQueueService.ifPresent(service -> simple.forEach(service::cancelAllJobsForParticipation));
+                studentParticipationRepository.deleteSimpleExamParticipations(simple);
+            }
+            // A test run using this exercise may have been removed since the batch lookup.
+            batch.stream().filter(id -> !simple.contains(id)).forEach(id -> studentParticipationRepository.findById(id).ifPresent(this::deleteParticipation));
+        }
     }
 }

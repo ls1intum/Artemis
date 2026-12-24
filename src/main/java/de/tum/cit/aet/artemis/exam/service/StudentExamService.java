@@ -402,20 +402,7 @@ public class StudentExamService {
      */
     public Set<StudentExam> assessUnsubmittedStudentExams(final Exam exam, final User assessor) {
         var unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam.getId());
-        var studentsWithRetakes = studentsWithRetakes(exam);
-        for (var studentExam : unsubmittedStudentExams) {
-            for (var studentParticipation : findParticipationsForAssessment(studentExam, studentsWithRetakes)) {
-                var latestSubmission = studentParticipation.findLatestSubmission();
-                latestSubmission = prepareProgrammingSubmission(latestSubmission, studentParticipation);
-                if (latestSubmission.isPresent()) {
-                    for (int correctionRound = 0; correctionRound < exam.getNumberOfCorrectionRoundsInExam(); correctionRound++) {
-                        // required so that the submission is counted in the assessment dashboard
-                        latestSubmission.get().submitted(true);
-                        submissionService.addResultWithFeedbackByCorrectionRound(studentParticipation, assessor, 0D, "You did not submit your exam", correctionRound);
-                    }
-                }
-            }
-        }
+        assessMissingWork(exam, unsubmittedStudentExams, assessor, true);
         return unsubmittedStudentExams;
     }
 
@@ -470,32 +457,38 @@ public class StudentExamService {
      */
     public Set<StudentExam> assessEmptySubmissionsOfStudentExams(final Exam exam, final User assessor, final Set<StudentExam> excludeStudentExams) {
         Set<StudentExam> studentExams = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(exam.getId());
-        var studentsWithRetakes = studentsWithRetakes(exam);
         studentExams = studentExams.stream().filter(studentExam -> !excludeStudentExams.contains(studentExam)).collect(Collectors.toSet());
-        for (var studentExam : studentExams) {
-            for (var studentParticipation : findParticipationsForAssessment(studentExam, studentsWithRetakes)) {
-                // even if the student did not submit anything for a specific exercise (the InitializationState is therefore only INITIALIZED)
-                // we want to set it to FINISHED as the exam was handed in.
-                if (studentParticipation.getInitializationState().equals(InitializationState.INITIALIZED)) {
-                    studentParticipation.setInitializationState(InitializationState.FINISHED);
-                    studentParticipationRepository.save(studentParticipation);
-                }
-                Optional<Submission> latestSubmission = studentParticipation.getSubmissions().stream().findFirst();
-                boolean wasEmptyProgrammingParticipation = false;
-                if (latestSubmission.isEmpty() && studentParticipation.getExercise() instanceof ProgrammingExercise) {
-                    wasEmptyProgrammingParticipation = true;
-                    latestSubmission = prepareProgrammingSubmission(latestSubmission, studentParticipation);
-                }
-                if (latestSubmission.isPresent() && (latestSubmission.get().isEmpty() || wasEmptyProgrammingParticipation)) {
-                    for (int correctionRound = 0; correctionRound < exam.getNumberOfCorrectionRoundsInExam(); correctionRound++) {
-                        // required so that the submission is counted in the assessment dashboard
-                        latestSubmission.get().submitted(true);
-                        submissionService.addResultWithFeedbackByCorrectionRound(studentParticipation, assessor, 0D, "Empty submission", correctionRound);
-                    }
+        assessMissingWork(exam, studentExams, assessor, false);
+        return studentExams;
+    }
+
+    private void assessMissingWork(Exam exam, Set<StudentExam> attempts, User assessor, boolean unsubmitted) {
+        if (attempts.isEmpty()) {
+            return;
+        }
+        var retakes = studentsWithRetakes(exam);
+        var ordered = List.copyOf(attempts);
+        final int batchSize = 50;
+        for (int offset = 0; offset < ordered.size(); offset += batchSize) {
+            var batch = ordered.subList(offset, Math.min(offset + batchSize, ordered.size()));
+            var participations = findParticipationsForAssessment(batch, retakes);
+            if (!unsubmitted) {
+                // A handed-in exam finishes every initialized participation, even for an empty answer.
+                var initialized = participations.stream().filter(p -> p.getInitializationState() == InitializationState.INITIALIZED).map(StudentParticipation::getId).toList();
+                if (!initialized.isEmpty()) {
+                    studentParticipationRepository.finishInitializedExamParticipations(initialized);
                 }
             }
+            var missing = new ArrayList<StudentParticipation>();
+            for (var participation : participations) {
+                var latest = participation.findLatestSubmission();
+                var prepared = prepareProgrammingSubmission(latest, participation);
+                if (prepared.isPresent() && (unsubmitted || latest.isEmpty() || prepared.get().isEmpty())) {
+                    missing.add(participation);
+                }
+            }
+            submissionService.assessMissingExamWork(missing, assessor, unsubmitted ? "You did not submit your exam" : "Empty submission", exam.getNumberOfCorrectionRoundsInExam());
         }
-        return studentExams;
     }
 
     private Set<Long> studentsWithRetakes(Exam exam) {
@@ -503,16 +496,25 @@ public class StudentExamService {
         return exam.getExamMode().isReal() ? Set.of() : studentExamRepository.findUserIdsWithRetakes(exam.getId(), null);
     }
 
-    private List<StudentParticipation> findParticipationsForAssessment(StudentExam studentExam, Set<Long> studentsWithRetakes) {
-        // Quizzes are assessed separately. A student can repeat the same exercise in different practice attempts.
-        var exercises = studentExam.getExercises().stream().filter(Objects::nonNull).filter(exercise -> !(exercise instanceof QuizExercise)).toList();
-        if (!studentsWithRetakes.contains(studentExam.getUser().getId())) {
-            // With a single attempt this also finds work saved before preparation could persist the participation link.
-            return studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getUser().getId(), exercises);
+    private List<StudentParticipation> findParticipationsForAssessment(List<StudentExam> attempts, Set<Long> studentsWithRetakes) {
+        var participations = new ArrayList<StudentParticipation>();
+        var singleAttempts = new ArrayList<Long>();
+        for (var attempt : attempts) {
+            if (studentsWithRetakes.contains(attempt.getUser().getId())) {
+                // A student can repeat the same exercise in different practice attempts.
+                var exerciseIds = attempt.getExercises().stream().filter(Objects::nonNull).filter(exercise -> !(exercise instanceof QuizExercise)).map(Exercise::getId)
+                        .collect(Collectors.toSet());
+                studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false).stream()
+                        .filter(participation -> exerciseIds.contains(participation.getExercise().getId())).forEach(participations::add);
+            }
+            else {
+                singleAttempts.add(attempt.getId());
+            }
         }
-        var exerciseIds = exercises.stream().map(Exercise::getId).collect(Collectors.toSet());
-        return studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false).stream()
-                .filter(participation -> exerciseIds.contains(participation.getExercise().getId())).toList();
+        if (!singleAttempts.isEmpty()) {
+            participations.addAll(studentParticipationRepository.findSingleAttemptParticipationsForAssessment(singleAttempts));
+        }
+        return participations;
     }
 
     /**

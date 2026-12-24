@@ -2075,12 +2075,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         long tutorResultId = resultRepository.save(tutorResult).getId();
 
         var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
-        submissionService.addResultWithFeedbackByCorrectionRound(participation, instructor, 0D, "Empty submission", 0);
+        submissionService.assessMissingExamWork(List.of(participation), instructor, "Empty submission", 1);
         var submissionAfterOccupiedRound = submissionRepository.findByIdWithResultsElseThrow(submission.getId());
         assertThat(submissionAfterOccupiedRound.isSubmitted()).isTrue();
         assertThat(submissionAfterOccupiedRound.getResults()).extracting(Result::getId).containsExactly(tutorResultId);
 
-        submissionService.addResultWithFeedbackByCorrectionRound(participation, instructor, 0D, "Empty submission", 1);
+        submissionService.assessMissingExamWork(List.of(participation), instructor, "Empty submission", 2);
 
         var storedSubmission = submissionRepository.findByIdWithResultsElseThrow(submission.getId());
         assertThat(storedSubmission.isSubmitted()).isTrue();
@@ -2101,8 +2101,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2.setWorkingTime(2 * 60);
         exam2 = examRepository.save(exam2);
 
+        queryInterceptor.startQueryCount();
         request.postWithoutLocation("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/assess-unsubmitted-and-empty-student-exams",
                 Optional.empty(), HttpStatus.OK, null);
+        assertBatchedExamAssessment();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         Set<StudentExam> unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam2.getId());
         for (var studentExam : unsubmittedStudentExams) {
@@ -2178,8 +2180,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2.setNumberOfCorrectionRoundsInExam(2);
         examRepository.save(exam2);
 
+        queryInterceptor.startQueryCount();
         request.postWithoutLocation("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/assess-unsubmitted-and-empty-student-exams",
                 Optional.empty(), HttpStatus.OK, null);
+        assertBatchedExamAssessment();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         for (var studentExam : studentExams) {
             for (var studentParticipation : findNonQuizParticipations(studentExam)) {
@@ -5863,5 +5867,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(reads).hasSizeLessThanOrEqualTo(14);
         assertThat(reads).noneMatch(sql -> sql.contains(" join exam_user ") && sql.contains("student_image_path"));
         assertThat(reads).filteredOn(sql -> sql.contains(" from exam_user ")).hasSizeLessThanOrEqualTo(1);
+    }
+
+    private void assertBatchedExamAssessment() {
+        var statements = queryInterceptor.getStatements();
+        assertThat(statements).noneMatch(sql -> (sql.contains(" from exercise_group ") || sql.contains(" from jhi_user ")) && sql.endsWith(".id=?"));
+        assertThat(statements).filteredOn(sql -> sql.contains(" from submission ") && (sql.contains(" for no key update") || sql.contains(" for update"))).hasSize(1);
+        assertThat(statements).filteredOn(sql -> sql.startsWith("update submission ") && sql.contains("submitted=")).hasSize(1);
+        assertThat(statements).filteredOn(sql -> sql.startsWith("update participation ") && sql.contains("initialization_state=")).hasSizeLessThanOrEqualTo(1);
+        assertThat(statements).filteredOn(sql -> sql.contains(" from result ") && sql.contains(".submission_id in (") && sql.contains(".correction_round")).hasSize(1);
+        assertThat(statements).filteredOn(sql -> sql.contains("select max(") && sql.contains(" from submission ")).hasSize(1);
     }
 }
