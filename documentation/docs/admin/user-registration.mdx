@@ -174,6 +174,9 @@ Artemis therefore compares the start of the session, the `iat` claim of its toke
 credentials, and refuses a session that started earlier with `401`. The client then asks the user to sign in again. The same check
 applies to turning a session into a tool token.
 
+Artemis does not learn of a change that is made only at the identity provider, such as a blocked account or a new password. To sign the person
+out, deactivate the account in Artemis.
+
 Renewals of the same pre-upgrade token share one session. Signing out ends every renewal and all tool tokens issued
 from the session. The original pre-upgrade token still works until it expires.
 
@@ -223,7 +226,7 @@ value. To the launch, `activated = false` used to mean "this account still has t
 administrator it means "this account is disabled". An account that an administrator had deactivated was
 therefore indistinguishable from one that had never been initialised, and `PUT api/account/users/initialize`
 activated it again and handed out a working password. Reaching that endpoint needs only an authenticated
-session, and one issued before the deactivation keeps working.
+session, and a token that was issued before Artemis stored sessions keeps working after the deactivation.
 
 With a separate marker, initialisation happens at most once per account: the marker is claimed in a single
 conditional statement, so a second — or concurrent — call finds nothing to claim, and a deactivated account
