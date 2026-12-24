@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.exam;
 
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.EXAM_ROOM_OVERVIEW_RESPONSE;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.assertValid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +22,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
+
+import tools.jackson.databind.JsonNode;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -311,6 +315,23 @@ class ExamRoomIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var roomOverview = request.get(overviewUrl(), HttpStatus.OK, ExamRoomOverviewDTO.class);
 
         validateExamRoomOverview(roomOverview);
+    }
+
+    /**
+     * The overview leaves out empty collections, so the specification must not require them: the overview without rooms and a room without layout strategies.
+     */
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void testExamRoomOverviewWithoutCollectionsMatchesSpecification() throws Exception {
+        JsonNode emptyOverview = request.get(overviewUrl(), HttpStatus.OK, JsonNode.class);
+        assertThat(emptyOverview.has("newestUniqueExamRooms")).as("the empty overview leaves out the rooms").isFalse();
+        assertValid(EXAM_ROOM_OVERVIEW_RESPONSE, emptyOverview);
+
+        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleRoomNoLayouts);
+        JsonNode overviewWithRoomWithoutLayouts = request.get(overviewUrl(), HttpStatus.OK, JsonNode.class);
+        assertThat(overviewWithRoomWithoutLayouts.path("newestUniqueExamRooms").valueStream()).as("a room without layout strategies leaves them out")
+                .anyMatch(room -> !room.has("layoutStrategies"));
+        assertValid(EXAM_ROOM_OVERVIEW_RESPONSE, overviewWithRoomWithoutLayouts);
     }
 
     @Test

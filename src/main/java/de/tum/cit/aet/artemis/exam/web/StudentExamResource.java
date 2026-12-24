@@ -71,6 +71,7 @@ import de.tum.cit.aet.artemis.exam.service.StudentExamAthenaFeedbackService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamLiveEventService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
@@ -658,15 +659,19 @@ public class StudentExamResource {
      *
      * @param courseId the course to which the exam belongs to
      * @param examId   the exam to which the student exams belongs to
-     * @return ResponseEntity containing the status
+     * @return the ResponseEntity with status 200 (OK) and the status, or 204 (No Content) if no status is available, e.g. because no preparation has been
+     *         started
      */
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/start-exercises/status")
     @EnforceAtLeastStudent
     @ManualConfig
+    @ApiResponse(responseCode = "200", description = "The status of the latest preparation of the exercises.")
+    @ApiResponse(responseCode = "204", description = "No status is available, e.g. because no preparation of the exercises has been started.", content = @Content)
     public ResponseEntity<ExamExerciseStartPreparationStatusDTO> getExerciseStartStatus(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        return ResponseEntity.ok(studentExamService.getExerciseStartStatusOfExam(examId).map(ExamExerciseStartPreparationStatusDTO::of).orElse(null));
+        return studentExamService.getExerciseStartStatusOfExam(examId).map(ExamExerciseStartPreparationStatusDTO::of).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /**

@@ -6100,10 +6100,12 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The status of the latest preparation of the exercises.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamExerciseStartPreparationStatus'}
+        '204': {description: 'No status is available, e.g. because no preparation
+            of the exercises has been started.'}
   /api/exam/courses/{courseId}/exams/{examId}/student-exams/live-events:
     get:
       tags: [student-exam]
@@ -13251,7 +13253,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamRoomLayoutStrategy'}
           uniqueItems: true
-      required: [building, layoutStrategies, name, numberOfSeats, roomNumber]
+      required: [building, name, numberOfSeats, roomNumber]
     ExamRoomLayoutStrategy:
       type: object
       properties:
@@ -13266,7 +13268,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ExamRoom'}
           uniqueItems: true
-      required: [newestUniqueExamRooms]
     ExamForImportList:
       type: object
       properties:

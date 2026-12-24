@@ -109,6 +109,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
@@ -791,6 +792,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testStartExercises_practiceExam() throws Exception {
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/start-exercises", null, HttpStatus.BAD_REQUEST,
                 null);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExerciseStartStatus_noPreparationStarted() throws Exception {
+        Exam exam = examUtilService.addExam(course1);
+        String statusUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/start-exercises/status";
+        assertThat(request.getNullable(statusUrl, HttpStatus.NO_CONTENT, ExamExerciseStartPreparationStatusDTO.class)).as("no preparation has been started").isNull();
     }
 
     @Test
