@@ -253,16 +253,6 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     long countOtherUnsubmittedTestRuns(@Param("examId") long examId, @Param("userId") long userId, @Param("studentExamId") long studentExamId);
 
     @Query("""
-            SELECT se
-            FROM StudentExam se
-                JOIN FETCH se.user
-                LEFT JOIN FETCH se.examSessions
-            WHERE se.exam.id = :examId
-                AND se.testRun IS NOT TRUE
-            """)
-    Set<StudentExam> findByExamIdWithSessions(@Param("examId") long examId);
-
-    @Query("""
             SELECT se.id, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate
             FROM StudentExam se
                 JOIN se.user u

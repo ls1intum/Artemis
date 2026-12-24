@@ -4327,8 +4327,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         params.add("sameStudentExamDifferentBrowserFingerprints", "true");
         params.add("ipOutsideOfRange", "true");
         params.add("ipSubnet", "192.168.1.0/28");
+        queryInterceptor.startQueryCount();
         var suspiciousSessions = request.getSet("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/suspicious-sessions", HttpStatus.OK,
                 SuspiciousExamSessionsDTO.class, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from exam_session ")).hasSize(1);
         assertThat(suspiciousSessions).hasSize(3);
         List<ExamSessionDTO> outsideOfRangeSessions = suspiciousSessions.stream().flatMap(suspiciousExamSessionsDTO -> suspiciousExamSessionsDTO.examSessions().stream())
                 .filter(suspiciousSessionDTO -> suspiciousSessionDTO.suspiciousReasons().contains(SuspiciousSessionReason.IP_ADDRESS_OUTSIDE_OF_RANGE)).toList();

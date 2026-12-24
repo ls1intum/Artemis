@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamUserAttendanceDTO;
 
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -94,6 +95,16 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
                 AND eu.user.id IS NOT NULL
             """)
     Set<Long> findUserIdsByExamId(@Param("examId") long examId);
+
+    @Query("""
+            SELECT eu.id, u.login, u.firstName, u.lastName, u.registrationNumber, eu.studentImagePath, eu.didCheckImage,
+                   eu.didCheckName, eu.didCheckRegistrationNumber, eu.didCheckLogin, eu.signingImagePath,
+                   eu.plannedRoom, eu.plannedSeat, eu.actualRoom, eu.actualSeat
+            FROM ExamUser eu
+                JOIN eu.user u
+            WHERE eu.exam.id = :examId
+            """)
+    List<ExamUserAttendanceDTO> findForAttendanceByExamId(long examId);
 
     List<ExamUser> findAllByUserId(long userId);
 

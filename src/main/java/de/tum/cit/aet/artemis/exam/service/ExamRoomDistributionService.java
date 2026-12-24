@@ -277,19 +277,15 @@ public class ExamRoomDistributionService {
      * @return the generated information
      */
     public AttendanceCheckerAppExamInformationDTO getAttendanceCheckerAppInformation(long examId) {
-        Exam exam = examRepository.findByIdWithExamUsersElseThrow(examId);
-        Set<ExamUser> examUsers = exam.getExamUsers();
-
-        if (examUsers.stream().noneMatch(examUser -> StringUtils.hasText(examUser.getPlannedRoom()) && StringUtils.hasText(examUser.getPlannedSeat()))) {
+        Exam exam = examRepository.findByIdElseThrow(examId);
+        var examUsers = examUserRepository.findForAttendanceByExamId(examId);
+        if (examUsers.stream().noneMatch(user -> StringUtils.hasText(user.plannedRoom()) && StringUtils.hasText(user.plannedSeat()))) {
             throw new BadRequestAlertException("No distribution has happened, yet", ENTITY_NAME, "noStudentDistributed");
         }
 
-        examUserService.setPlannedRoomAndSeatTransientForExamUsers(examUsers);
-        examUserService.setActualRoomAndSeatTransientForExamUsers(examUsers);
-
         Set<ExamRoom> examRooms = examRoomRepository.findAllByExamId(examId);
 
-        return AttendanceCheckerAppExamInformationDTO.from(exam, examRooms);
+        return AttendanceCheckerAppExamInformationDTO.from(exam, examRooms, examUsers);
     }
 
     /**

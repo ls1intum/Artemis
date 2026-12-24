@@ -920,7 +920,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         programmingExerciseTestService.setupRepositories(programmingExercise);
         mockConnectorRequestsForStartParticipation(programmingExercise, student1.getLogin(), Set.of(student1), true);
 
+        queryInterceptor.startQueryCount();
         StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK, StudentExam.class);
+
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" join exam_user ") && sql.contains("student_image_path"));
 
         final HttpHeaders headers = getHttpHeadersForExamSession();
         queryInterceptor.startQueryCount();
