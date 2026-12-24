@@ -251,22 +251,42 @@ class CompetencyProgressServiceTest {
 
     @Test
     void reportsAnotherUndoDuringTheFinalCorrectionWithoutPublishingItToThePath() {
-        var users = Set.of(USER_ID);
+        simulateRepeatedUndo();
+        when(courseCompetencyRepository.findCourseIdById(anyLong())).thenReturn(Optional.of(COURSE_ID));
+        var users = LongStream.rangeClosed(1, 257).mapToObj(User::new).toList();
+        var unaffected = LongStream.rangeClosed(1, 257).filter(id -> id != USER_ID).boxed().collect(Collectors.toSet());
+
+        assertThatThrownBy(() -> competencyProgressService.refreshForUsers(Set.of(COMPETENCY_ID, COMPETENCY_ID + 1), users, null)).isInstanceOf(ConcurrencyFailureException.class);
+
+        // A conflict must not block a peer in the same batch, the final batch or another competency.
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of()), argThat(values -> values.keySet().equals(Set.of(257L))));
+        verify(competencyProgressRepository, times(2)).saveProgressBatch(eq(COMPETENCY_ID + 1), any(), any());
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, unaffected);
+        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), argThat(ids -> ids.contains(USER_ID)));
+    }
+
+    @Test
+    void returnsTheLastCalculatedProgressWithoutPublishingAnUnstableRow() {
+        simulateRepeatedUndo();
+
+        var progress = competencyProgressService.updateProgressForLearningPath(Set.of(competency), user);
+
+        assertThat(progress.get(COMPETENCY_ID).getProgress()).isZero();
+        verify(competencyProgressRepository, times(3)).saveProgressBatch(eq(COMPETENCY_ID), any(), any());
+        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), any());
+    }
+
+    private void simulateRepeatedUndo() {
         var original = new MasteryProgressDTO(USER_ID, 0.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.EPOCH);
         var published = new MasteryProgressDTO(USER_ID, 100.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.now());
         var undone = new MasteryProgressDTO(USER_ID, 0.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.now());
-        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
-        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, users)).thenReturn(List.of(original)).thenReturn(List.of(published)).thenReturn(List.of(undone));
+        when(competencyProgressRepository.findProgressForRefresh(eq(COMPETENCY_ID), argThat(ids -> ids != null && ids.contains(USER_ID)))).thenReturn(List.of(original))
+                .thenReturn(List.of(published)).thenReturn(List.of(undone));
         var complete = List.of(new MasteryLectureUnitDTO(USER_ID, 9L, 1.0, true, false));
         var incomplete = List.of(new MasteryLectureUnitDTO(USER_ID, 9L, 1.0, false, false));
         // Each read agrees with the last post-commit check, but the input changes again before the write commits.
-        when(courseCompetencyRepository.findMasteryLectureUnits(COMPETENCY_ID, users)).thenReturn(complete).thenReturn(incomplete).thenReturn(incomplete).thenReturn(complete)
-                .thenReturn(complete).thenReturn(incomplete);
-
-        assertThatThrownBy(() -> competencyProgressService.refreshForUsers(Set.of(COMPETENCY_ID), List.of(user), null)).isInstanceOf(ConcurrencyFailureException.class);
-
-        verify(competencyProgressRepository, times(3)).saveProgressBatch(eq(COMPETENCY_ID), any(), any());
-        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), any());
+        when(courseCompetencyRepository.findMasteryLectureUnits(eq(COMPETENCY_ID), argThat(ids -> ids != null && ids.contains(USER_ID)))).thenReturn(complete)
+                .thenReturn(incomplete).thenReturn(incomplete).thenReturn(complete).thenReturn(complete).thenReturn(incomplete);
     }
 
     @Test

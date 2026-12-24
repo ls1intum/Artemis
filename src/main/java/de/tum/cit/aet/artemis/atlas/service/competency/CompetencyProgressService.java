@@ -227,7 +227,7 @@ public class CompetencyProgressService {
     }
 
     private void refreshCompetencies(Map<Long, Set<Long>> targets, @Nullable Long excludedResultId, boolean includeExisting) {
-        withPathUpdates(paths -> targets.forEach((competencyId, userIds) -> {
+        int conflicts = withPathUpdates(paths -> targets.forEach((competencyId, userIds) -> {
             // Link changes also affect students who have lost their last eligible result.
             Set<Long> existing = includeExisting ? competencyProgressRepository.findUserIdsWithProgressByCompetencyId(competencyId) : Set.of();
             if (userIds.isEmpty() && existing.isEmpty()) {
@@ -238,18 +238,28 @@ public class CompetencyProgressService {
                 Set<Long> targetsForCompetency = new HashSet<>(existing);
                 targetsForCompetency.addAll(userIds);
                 List<Long> users = targetsForCompetency.stream().sorted().toList();
-                var affected = paths.computeIfAbsent(courseId, ignored -> new HashSet<>());
+                var affected = paths.computeIfAbsent(courseId, ignored -> new PathUpdates());
                 for (int i = 0; i < users.size(); i += REFRESH_BATCH_SIZE) {
                     var batch = new HashSet<>(users.subList(i, Math.min(i + REFRESH_BATCH_SIZE, users.size())));
                     refreshBatch(competencyId, batch, existing, affected, excludedResultId, null);
                 }
             });
         }));
+        if (conflicts > 0) {
+            throw new ConcurrencyFailureException("Progress inputs kept changing for " + conflicts + " learner-course pairs");
+        }
+    }
+
+    private static final class PathUpdates {
+
+        private final Set<Long> committed = new HashSet<>();
+
+        private final Set<Long> unresolved = new HashSet<>();
     }
 
     // Only completed transactions contribute learners. Flush them even when a subsequent batch fails.
-    private void withPathUpdates(Consumer<Map<Long, Set<Long>>> refresh) {
-        Map<Long, Set<Long>> paths = new HashMap<>();
+    private int withPathUpdates(Consumer<Map<Long, PathUpdates>> refresh) {
+        Map<Long, PathUpdates> paths = new HashMap<>();
         RuntimeException failure = null;
         try {
             refresh.accept(paths);
@@ -257,12 +267,17 @@ public class CompetencyProgressService {
         catch (RuntimeException ex) {
             failure = ex;
         }
+        int conflicts = 0;
         for (var entry : paths.entrySet()) {
-            if (entry.getValue().isEmpty()) {
+            var updates = entry.getValue();
+            // The path includes every competency in the course. A later success must not re-add a learner with an unresolved row.
+            updates.committed.removeAll(updates.unresolved);
+            conflicts += updates.unresolved.size();
+            if (updates.committed.isEmpty()) {
                 continue;
             }
             try {
-                learningPathService.updateLearningPathProgress(entry.getKey(), entry.getValue());
+                learningPathService.updateLearningPathProgress(entry.getKey(), updates.committed);
             }
             catch (RuntimeException ex) {
                 if (failure == null) {
@@ -276,6 +291,7 @@ public class CompetencyProgressService {
         if (failure != null) {
             throw failure;
         }
+        return conflicts;
     }
 
     /**
@@ -290,7 +306,7 @@ public class CompetencyProgressService {
         var cutoff = Instant.now().minusSeconds(1);
         withPathUpdates(paths -> {
             for (var competency : competencies) {
-                var affected = paths.computeIfAbsent(competency.getCourse().getId(), ignored -> new HashSet<>());
+                var affected = paths.computeIfAbsent(competency.getCourse().getId(), ignored -> new PathUpdates());
                 var progress = refreshBatch(competency.getId(), Set.of(user.getId()), Set.of(), affected, null, cutoff).get(user.getId());
                 progress.setUser(user);
                 progress.setCompetency(competency);
@@ -331,7 +347,7 @@ public class CompetencyProgressService {
         }
     }
 
-    private Map<Long, CompetencyProgress> refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, Set<Long> affected, @Nullable Long excludedResultId,
+    private Map<Long, CompetencyProgress> refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, PathUpdates affected, @Nullable Long excludedResultId,
             @Nullable Instant cutoff) {
         var batch = competencyProgressRepository.withProgressSnapshot(competencyId, userIds, rows -> {
             // Only a repeated single-learner read can reuse a recent result. Mutation events must always recalculate.
@@ -348,7 +364,7 @@ public class CompetencyProgressService {
             }
             return saveExisting(competencyId, previous, calculateBatch(competencyId, learners, excludedResultId));
         });
-        affected.addAll(batch.committed());
+        affected.committed.addAll(batch.committed());
         if (!batch.changed().isEmpty()) {
             calculateBatch(competencyId, batch.changed(), excludedResultId).forEach(batch::checkPublishedValue);
         }
@@ -371,17 +387,17 @@ public class CompetencyProgressService {
         return new ProgressBatch(calculated, inserts, new HashSet<>(conflicts), committed, changed);
     }
 
-    private void finishBatch(long competencyId, ProgressBatch batch, Set<Long> affected, @Nullable Long excludedResultId) {
+    private void finishBatch(long competencyId, ProgressBatch batch, PathUpdates affected, @Nullable Long excludedResultId) {
         var conflicts = new HashSet<>(batch.conflicts());
         if (!batch.inserts().isEmpty()) {
             // Keep duplicate insert recovery outside the existing rows' transaction.
-            insertBatch(competencyId, batch.inserts(), affected, conflicts);
+            insertBatch(competencyId, batch.inserts(), affected.committed, conflicts);
         }
         // A retry can itself race with an undo that did not have to change the stored row.
         // Allow one correction of a successful but stale retry. Never loop on a lost conditional write.
         for (int pass = 0; pass < 2 && !conflicts.isEmpty(); pass++) {
             var retry = retryExisting(competencyId, conflicts, excludedResultId);
-            affected.addAll(retry.committed());
+            affected.committed.addAll(retry.committed());
             batch.values().putAll(retry.values());
             if (!retry.conflicts().isEmpty()) {
                 // Another writer won. Use its values without trying to overwrite them.
@@ -390,13 +406,15 @@ public class CompetencyProgressService {
             if (retry.changed().isEmpty()) {
                 return;
             }
-            calculateBatch(competencyId, retry.changed(), excludedResultId).forEach(retry::checkPublishedValue);
+            var current = calculateBatch(competencyId, retry.changed(), excludedResultId);
+            current.forEach(retry::checkPublishedValue);
             conflicts = new HashSet<>(retry.conflicts());
             conflicts.retainAll(retry.changed());
-        }
-        if (!conflicts.isEmpty()) {
-            affected.removeAll(conflicts);
-            throw new ConcurrencyFailureException("Progress inputs kept changing for competency " + competencyId);
+            if (pass == 1 && !conflicts.isEmpty()) {
+                // Reads can still return the latest calculation. Bulk refreshes report conflicts after all independent work finishes.
+                affected.unresolved.addAll(conflicts);
+                conflicts.forEach(id -> batch.values().put(id, current.get(id)));
+            }
         }
     }
 
