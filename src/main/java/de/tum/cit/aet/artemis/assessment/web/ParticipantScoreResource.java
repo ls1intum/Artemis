@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.ResultListener;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScoreDTO;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeInformationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.CourseGradeOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -71,15 +71,7 @@ public class ParticipantScoreResource {
     }
 
     /**
-     * GET /courses/:courseId/course-scores gets the course scores of the course
-     * <p>
-     * This method represents a server based way to calculate a students achieved points / score in a course.
-     * <p>
-     * Currently both this server based calculation method and the traditional client side calculation method is used
-     * side-by-side in course-scores.component.ts.
-     * <p>
-     * The goal is to switch completely to this much faster server based calculation if the {@link ResultListener}
-     * has been battle tested enough.
+     * Returns course totals from stored participant scores. The course scores page computes grades from submissions and results.
      *
      * @param courseId the id of the course for which to calculate the course scores
      * @return list of scores for every member of the course
@@ -96,15 +88,7 @@ public class ParticipantScoreResource {
     }
 
     /**
-     * GET /exams/:examId/exam-scores gets the exam scores of the exam
-     * <p>
-     * This method represents a server based way to calculate a students achieved points / score in an exam.
-     * <p>
-     * Currently both this server based calculation method and the traditional client side calculation method is used
-     * side-by-side in exam-scores.component.ts.
-     * <p>
-     * The goal is to switch completely to this much faster server based calculation if the {@link ResultListener}
-     * has been battle tested enough.
+     * Returns exam totals from stored participant scores. The exam scores page computes grades from submissions and results.
      *
      * @param examId the id of the exam for which to calculate the exam scores
      * @return list of scores for every registered user in the exam or 404 not found if scores are empty
@@ -137,6 +121,22 @@ public class ParticipantScoreResource {
     @GetMapping("courses/{courseId}/grade-scores")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<CourseGradeInformationDTO> getGradeScoresForCourse(@PathVariable long courseId) {
+        return ResponseEntity.ok(loadCourseGrades(courseId));
+    }
+
+    /**
+     * Returns the compact grade rows used by the course scores page with the same roster as the detailed endpoint.
+     *
+     * @param courseId course to calculate grades for
+     * @return grade overview excluding current teaching staff
+     */
+    @GetMapping("courses/{courseId}/grade-scores/overview")
+    @EnforceAtLeastInstructorInCourse
+    public ResponseEntity<CourseGradeOverviewDTO> getGradeOverviewForCourse(@PathVariable long courseId) {
+        return ResponseEntity.ok(CourseGradeOverviewDTO.of(loadCourseGrades(courseId)));
+    }
+
+    private CourseGradeInformationDTO loadCourseGrades(long courseId) {
         log.info("REST request to get grade scores for Course {}", courseId);
         long start = System.nanoTime();
         Set<Long> teachingStaffIds = userRepository.findIdsOfTeachingStaffByCourseId(courseId);
@@ -146,6 +146,6 @@ public class ParticipantScoreResource {
         List<StudentDTO> students = userIds.isEmpty() ? List.of() : userRepository.findAllStudentsByIdIn(userIds);
         log.info("Found {} grade scores, {} students, in {}", gradeScores.size(), students.size(), TimeLogUtil.formatDurationFrom(start));
 
-        return ResponseEntity.ok().body(new CourseGradeInformationDTO(gradeScores, students));
+        return new CourseGradeInformationDTO(gradeScores, students);
     }
 }
