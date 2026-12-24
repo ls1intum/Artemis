@@ -137,8 +137,12 @@ button.nav-link-sidebar {
 .nav-link-sidebar:hover,
 .nav-link-sidebar.active {
     width: 100%;
+    background-color: var(--raised-bg);
+    color: color-mix(in srgb, var(--primary) 75%, var(--body-color));
+}
+
+.nav-link-sidebar.active {
     background-color: var(--primary-bg);
-    color: var(--primary);
 }
 
 /*

@@ -1,8 +1,3 @@
-/*
- * Theme-bound custom colors for the editor surface. These map to per-theme CSS variables
- * (--md-wrapper-color / --md-editor-background, light + dark) that have no semantic-token
- * equivalent, so they stay as a scoped class rather than a Tailwind color utility.
- */
 .markdown-editor-wrapper {
     color: var(--body-color);
     background-color: var(--module-bg);
@@ -14,12 +9,10 @@
     height: 100%;
 }
 
-/* Theme-bound resize handle color (--md-resize-icon-color, light + dark); no semantic-token equivalent. */
 .md-resize-icon {
     color: var(--text-body-secondary);
 }
 
-/* Theme-bound toolbar background (--md-tab-list-bg, light + dark); no semantic-token equivalent. */
 .md-action-palette {
     background: var(--module-bg);
 }

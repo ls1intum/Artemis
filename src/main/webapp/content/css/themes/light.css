@@ -41,7 +41,7 @@
     /*
      * === CATEGORY COLORS ===
      * They only say "different from the others": charts, calendar, sidebar icons, numbers of quiz mappings. White text can be read on
-     * each of them, and they are the same in both themes. Never use them for a state.
+     * each of them. In the dark theme, six of them are slightly lighter, so that icons can be seen there. Never use them for a state.
      */
     --category-indigo: #6366f1;
     --category-sky: #0284c7;
@@ -178,13 +178,13 @@ html,
     --apollon-collaboration-color-7: var(--category-indigo);
     --apollon-collaboration-color-8: var(--category-slate);
 
-    /* The colours that authors can give to an element of a diagram */
+    /* The colours that authors can give to an element of a diagram. The dark ones are lighter here, because the element keeps its dark text. */
     --apollon-swatch-slate: var(--category-slate);
-    --apollon-swatch-red: var(--danger);
-    --apollon-swatch-orange: var(--category-amber);
+    --apollon-swatch-red: color-mix(in srgb, var(--danger) 70%, var(--module-bg));
+    --apollon-swatch-orange: color-mix(in srgb, var(--category-amber) 70%, var(--module-bg));
     --apollon-swatch-amber: var(--warning);
-    --apollon-swatch-green: var(--category-green);
-    --apollon-swatch-teal: var(--category-teal);
+    --apollon-swatch-green: color-mix(in srgb, var(--category-green) 70%, var(--module-bg));
+    --apollon-swatch-teal: color-mix(in srgb, var(--category-teal) 70%, var(--module-bg));
     --apollon-swatch-blue: var(--category-sky);
     --apollon-swatch-violet: var(--category-violet);
     --apollon-swatch-pink: var(--category-pink);

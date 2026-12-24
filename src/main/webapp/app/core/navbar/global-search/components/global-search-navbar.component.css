@@ -46,7 +46,7 @@
 }
 
 .search-trigger:hover::before {
-    background: color-mix(in srgb, var(--module-bg) 10%, transparent);
+    background: color-mix(in srgb, var(--text-on-dark) 10%, transparent);
 }
 
 .search-trigger:focus-visible {

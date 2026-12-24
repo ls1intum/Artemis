@@ -63,6 +63,10 @@
     --step-hero-bg-start: color-mix(in srgb, var(--step-hero-color) 6%, transparent);
 }
 
+.step-hero--assessment .step-hero-icon {
+    color: var(--navbar-bg);
+}
+
 .step-hero--explore {
     --step-hero-color: var(--category-teal);
     --step-hero-bg-start: color-mix(in srgb, var(--step-hero-color) 6%, transparent);

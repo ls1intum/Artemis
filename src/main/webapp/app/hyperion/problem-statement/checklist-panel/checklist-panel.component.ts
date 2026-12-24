@@ -319,7 +319,7 @@ export class ChecklistPanelComponent {
     /** The category chips use the colours of the matching radar axis. */
     private static readonly CATEGORY_COLOR_MAP: Record<string, string> = {
         CLARITY: 'bg-(--primary) text-white',
-        COHERENCE: 'bg-state-info text-white',
+        COHERENCE: 'bg-(--category-teal) text-white',
         COMPLETENESS: 'bg-state-success text-(--module-bg)',
     };
     private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--category-slate) text-white';
@@ -374,7 +374,7 @@ export class ChecklistPanelComponent {
     private readonly QUALITY_CATEGORIES = ['CLARITY', 'COHERENCE', 'COMPLETENESS'] as const;
     private readonly QUALITY_COLORS: Record<string, string> = {
         CLARITY: 'var(--primary)',
-        COHERENCE: 'var(--primary)',
+        COHERENCE: 'var(--category-teal)',
         COMPLETENESS: 'var(--success)',
     };
 

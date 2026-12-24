@@ -35,7 +35,7 @@
     height: 100%;
     min-height: 300px;
     padding: 2rem;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 2%, transparent) 0%, color-mix(in srgb, var(--primary) 2%, transparent) 100%);
+    background: color-mix(in srgb, var(--primary) 2%, transparent);
     border-radius: 8px;
     margin: 1rem;
 }

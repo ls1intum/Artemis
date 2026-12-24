@@ -29,7 +29,7 @@
     width: 300px;
     padding: 10px 0;
 
-    /* Solid dark red + bold white text keeps contrast ≥ 4.5:1 (WCAG AA) on any page background. */
+    /* The fill is solid, so the contrast of the label does not depend on the page behind it. */
     background-color: var(--danger);
     box-shadow: 0 5px 10px color-mix(in srgb, var(--shadow-color) 25%, transparent);
     color: var(--module-bg);

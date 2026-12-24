@@ -42,9 +42,7 @@
 
 .text-editor-textarea:focus {
     outline: none;
-    border: 1px solid var(--border-color);
-    background-color: var(--module-bg);
-    box-shadow: 0 0 20px color-mix(in srgb, var(--border-color) 4%, transparent);
+    border-color: var(--primary);
 }
 
 /* The locked submission: the text as it was written, line breaks kept */

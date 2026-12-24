@@ -108,12 +108,11 @@ import { RESEARCH_STEPS } from 'app/core/landing/landing-data';
             gap: 8px;
             font-size: 14px;
             font-weight: 600;
-            color: var(--primary);
+            color: color-mix(in srgb, var(--primary) 70%, var(--body-color));
             text-decoration: none;
         }
 
         .research-cta:hover {
-            color: var(--primary);
             text-decoration: underline;
         }
 

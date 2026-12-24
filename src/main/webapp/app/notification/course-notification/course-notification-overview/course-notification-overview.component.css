@@ -92,7 +92,7 @@
 
 .course-notification-overview-toggle:hover,
 .course-notification-overview-toggle:focus {
-    color: var(--primary);
+    color: var(--text-on-dark);
     outline: none;
 }
 

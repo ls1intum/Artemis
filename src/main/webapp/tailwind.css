@@ -74,9 +74,13 @@
     --tumaet-ui-line-height-xl: var(--text-lg--line-height);
     --tumaet-ui-primary-color: var(--primary);
     --tumaet-ui-primary-contrast-color: var(--text-on-dark);
-    --tumaet-ui-button-primary-background: var(--primary);
-    --tumaet-ui-button-primary-contrast: var(--text-on-dark);
-    --tumaet-ui-accent-color: var(--primary);
+
+    /* A colour used as text on a tint is mixed with the text colour, so that it can be read in both themes. */
+    --tumaet-ui-accent-color: color-mix(in srgb, var(--primary) 75%, var(--body-color));
+
+    /* The kit fills primary buttons with a darker blue in the dark theme, so that the white label can be read. Info buttons look the same. */
+    --tumaet-ui-button-info-background: var(--tumaet-ui-button-primary-background);
+    --tumaet-ui-button-info-contrast: var(--tumaet-ui-button-primary-contrast);
     --tumaet-ui-focus-color: var(--primary);
     --tumaet-ui-content-background: var(--module-bg);
     --tumaet-ui-overlay-background: var(--module-bg);
@@ -84,7 +88,7 @@
     --tumaet-ui-contrast-color: var(--module-bg);
     --tumaet-ui-hover-background: var(--raised-bg);
     --tumaet-ui-highlight-background: var(--primary-bg);
-    --tumaet-ui-highlight-focus-background: var(--primary-bg);
+    --tumaet-ui-highlight-focus-background: color-mix(in srgb, var(--primary) 30%, var(--module-bg));
     --tumaet-ui-highlight-color: var(--body-color);
     --tumaet-ui-table-header-background: var(--raised-bg);
     --tumaet-ui-table-header-hover-background: var(--border-color);
@@ -100,16 +104,16 @@
     --tumaet-ui-disabled-color: var(--text-body-secondary);
     --tumaet-ui-state-danger: var(--danger);
     --tumaet-ui-state-danger-contrast: var(--module-bg);
-    --tumaet-ui-state-danger-foreground: var(--danger);
+    --tumaet-ui-state-danger-foreground: color-mix(in srgb, var(--danger) 75%, var(--body-color));
     --tumaet-ui-state-success: var(--success);
     --tumaet-ui-state-success-contrast: var(--module-bg);
-    --tumaet-ui-state-success-foreground: var(--success);
+    --tumaet-ui-state-success-foreground: color-mix(in srgb, var(--success) 75%, var(--body-color));
     --tumaet-ui-state-warning: var(--warning);
     --tumaet-ui-state-warning-contrast: var(--navbar-bg);
     --tumaet-ui-state-warning-foreground: var(--warning-text);
     --tumaet-ui-state-info: var(--primary);
-    --tumaet-ui-state-info-contrast: var(--text-on-dark);
-    --tumaet-ui-state-info-foreground: var(--primary);
+    --tumaet-ui-state-info-contrast: var(--module-bg);
+    --tumaet-ui-state-info-foreground: color-mix(in srgb, var(--primary) 75%, var(--body-color));
     --tumaet-ui-tooltip-background: var(--navbar-bg);
     --tumaet-ui-tooltip-color: var(--text-on-dark);
 }
@@ -183,6 +187,11 @@
     .colon-suffix::after {
         content: ':';
     }
+}
+
+/* The primary colour as text on an area, such as a selected entry or a badge. It is mixed with the text colour, so that it can be read in both themes. */
+@utility text-accent {
+    color: var(--tumaet-ui-accent-color);
 }
 
 @utility text-muted-color {

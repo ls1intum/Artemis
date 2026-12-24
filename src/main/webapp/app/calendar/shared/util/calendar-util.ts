@@ -46,7 +46,7 @@ export enum CalendarEventFilterOption {
 const eventTypeToColorClassMap: Record<CalendarEventType, string> = {
     ['EXAM']: 'var(--category-amber)',
     ['LECTURE']: 'var(--category-sky)',
-    ['TUTORIAL']: 'var(--category-violet)',
+    ['TUTORIAL']: 'var(--category-teal)',
     ['TEXT_EXERCISE']: 'var(--category-indigo)',
     ['MODELING_EXERCISE']: 'var(--category-indigo)',
     ['PROGRAMMING_EXERCISE']: 'var(--category-indigo)',
@@ -54,6 +54,7 @@ const eventTypeToColorClassMap: Record<CalendarEventType, string> = {
     ['QUIZ_EXERCISE']: 'var(--category-indigo)',
 };
 
+/** The fill of an event. It is a bit darker than the category color, so that the small white label can be read in both themes. */
 export function getColorForEventType(type: CalendarEventType): string {
-    return eventTypeToColorClassMap[type];
+    return `color-mix(in srgb, ${eventTypeToColorClassMap[type]} 90%, var(--shadow-color))`;
 }

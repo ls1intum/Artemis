@@ -144,7 +144,7 @@
 
 /* ── Content area ────────────────────────────────────── */
 .onboarding-content {
-    background: var(--raised-bg);
+    background: var(--module-bg);
     border: 1px solid var(--border-color);
     border-radius: 0.5rem;
     padding: 0;

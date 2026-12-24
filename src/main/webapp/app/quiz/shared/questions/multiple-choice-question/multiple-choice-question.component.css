@@ -158,6 +158,7 @@
 
 .visual-answer-delete-container {
     background: var(--danger);
+    color: var(--module-bg);
     align-items: center;
     display: flex;
     justify-content: center;
@@ -202,14 +203,11 @@
     border-radius: 2px;
 }
 
-.visual-answer-delete-container:hover {
-    color: var(--module-bg);
-}
-
 .visual-answer-correct-container:hover {
     background: color-mix(in srgb, var(--success) 85%, var(--body-color));
 }
 
+.visual-answer-delete-container:hover,
 .visual-answer-wrong-container:hover {
     background: color-mix(in srgb, var(--danger) 85%, var(--body-color));
 }

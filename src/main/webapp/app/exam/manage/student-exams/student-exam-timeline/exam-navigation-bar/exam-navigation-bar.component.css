@@ -1,5 +1,5 @@
 .exam-navigation {
-    background: var(--raised-bg);
+    background: var(--module-bg);
     margin: -1rem -1rem 1rem;
     z-index: 50;
 }
@@ -23,6 +23,7 @@
 
 .active {
     background-color: var(--navbar-bg);
+    box-shadow: inset 0 0 0 2px var(--primary);
 }
 
 .exerciseIndex {

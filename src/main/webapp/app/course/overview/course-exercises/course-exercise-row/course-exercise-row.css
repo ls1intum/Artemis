@@ -4,7 +4,7 @@
 
 :host > div {
     padding: 5px 0;
-    background-color: var(--raised-bg);
+    background-color: var(--module-bg);
     border-radius: 0.25rem;
 }
 

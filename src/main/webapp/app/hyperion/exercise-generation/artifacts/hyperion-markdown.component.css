@@ -109,10 +109,6 @@
     text-underline-offset: 2px;
 }
 
-.hyperion-markdown-body a:hover {
-    color: var(--primary);
-}
-
 .hyperion-markdown-body a:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
@@ -128,7 +124,7 @@
 .hyperion-markdown-body code {
     padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1.5);
     border-radius: var(--radius-sm, 0.25rem);
-    background: var(--module-bg);
+    background: var(--raised-bg);
     color: var(--body-color);
     font-family: monospace;
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
@@ -140,7 +136,7 @@
     overflow-x: auto;
     padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
     border-radius: var(--radius-md);
-    background: var(--module-bg);
+    background: var(--raised-bg);
     color: var(--body-color);
     font-family: monospace;
     font-size: var(--text-sm);

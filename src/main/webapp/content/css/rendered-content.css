@@ -282,9 +282,14 @@ jhi-iris-base-chatbot .interim-message .bubble-left p:last-child {
     padding: 6px 10px;
 }
 
-.bubble-left .table th,
-.bubble-right .table th {
+.bubble-left .table th {
     background-color: var(--raised-bg);
+}
+
+/* The message of the user has the colour that inline code and table headers have elsewhere. */
+.bubble-right :not(pre) > code,
+.bubble-right .table th {
+    background-color: var(--module-bg);
 }
 
 .bubble-left > span,

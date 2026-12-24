@@ -139,7 +139,7 @@ interface ExploreArea {
                 display: inline-flex;
                 align-items: center;
                 gap: 0.35rem;
-                color: var(--card-accent, var(--primary));
+                color: color-mix(in srgb, var(--card-accent, var(--primary)) 60%, var(--body-color));
                 transition: gap 0.2s ease;
             }
 

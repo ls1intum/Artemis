@@ -42,7 +42,6 @@ import { UNIVERSITY_LOGOS } from 'app/core/landing/landing-data';
         }
 
         .social-proof-link:hover {
-            color: var(--primary);
             text-decoration: underline;
         }
 

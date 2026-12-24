@@ -6,7 +6,7 @@
                 (click)="selectLearningObject(learningObject)"
                 class="flex flex-wrap items-center p-4"
                 [ngClass]="{
-                    'bg-(--raised-bg) text-(--primary)': currentLearningObject()?.id === learningObject.id && currentLearningObject()?.type === learningObject.type,
+                    'bg-(--primary-bg) text-accent': currentLearningObject()?.id === learningObject.id && currentLearningObject()?.type === learningObject.type,
                     'cursor-pointer': !learningObject.unreleased,
                 }"
                 #keyboardAction4

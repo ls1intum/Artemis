@@ -2,7 +2,7 @@ jhi-iris-citation-text {
     /* Base z-index for citation layering */
     --iris-citation-bg: var(--raised-bg);
     --iris-citation-summary-bg: var(--raised-bg);
-    --iris-citation-agg-bg: color-mix(in srgb, var(--border-color) 60%, var(--border-color));
+    --iris-citation-agg-bg: var(--text-body-secondary);
     --iris-citation-agg-text: var(--module-bg);
     --iris-citation-icon-bg: var(--text-body-secondary);
     --iris-citation-source-color: var(--text-body-secondary);

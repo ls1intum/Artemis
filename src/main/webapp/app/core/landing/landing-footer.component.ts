@@ -70,14 +70,11 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
             cursor: pointer;
             line-height: 1.6;
             white-space: nowrap;
-            transition:
-                background-color 0.2s,
-                opacity 0.2s;
+            transition: background-color 0.2s;
         }
 
         .cta-btn:hover {
-            background-color: var(--primary);
-            opacity: 0.95;
+            background-color: color-mix(in srgb, var(--primary) 85%, var(--shadow-color));
         }
 
         .cta-btn:focus-visible {
@@ -151,7 +148,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         }
 
         .social-link:hover {
-            color: var(--primary);
+            color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
         }
 
         .link-columns {
@@ -193,7 +190,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         }
 
         .link-item:hover {
-            color: var(--primary);
+            color: var(--text-on-dark);
         }
 
         .footer-bottom {
@@ -222,7 +219,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         }
 
         .bottom-link:hover {
-            color: var(--primary);
+            color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
         }
 
         .copyright {

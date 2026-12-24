@@ -265,7 +265,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
         MODELING_EXERCISE_COLOR,
         TEXT_EXERCISE_COLOR,
         FILE_UPLOAD_EXERCISE_COLOR,
-        GraphColors.LIGHT_BLUE,
+        GraphColors.GREY,
         GraphColors.RED,
     ];
 

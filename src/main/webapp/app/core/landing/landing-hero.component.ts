@@ -40,9 +40,9 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             justify-content: center;
             padding: 8px 16px;
             border-radius: 24px;
-            /* Increase background opacity + use --primary-dark for text so contrast stays ≥ 4.5:1 on light bg (fixes Lighthouse contrast audit). */
+            /* The text is mixed with the text color, so its contrast stays ≥ 4.5:1 on the tint in both themes (Lighthouse contrast audit). */
             background: color-mix(in srgb, var(--primary) 18%, transparent);
-            color: var(--primary);
+            color: color-mix(in srgb, var(--primary) 70%, var(--body-color));
             font-size: 14px;
             font-weight: 500;
             line-height: 1.5;
@@ -99,8 +99,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
         }
 
         .hero-action-primary:hover {
-            background-color: var(--primary);
-            color: var(--text-on-dark);
+            background-color: color-mix(in srgb, var(--primary) 85%, var(--shadow-color));
         }
 
         .hero-action-secondary {

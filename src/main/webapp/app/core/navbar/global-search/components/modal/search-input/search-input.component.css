@@ -34,7 +34,7 @@
 }
 
 .tok--course {
-    --tok-accent: var(--primary);
+    --tok-accent: var(--category-teal);
 }
 
 .tok--exclude {
@@ -207,7 +207,7 @@
 }
 
 .op-course {
-    color: var(--primary);
+    color: var(--category-teal);
 }
 
 .op-exclude {

@@ -11,17 +11,17 @@
     height: 10px;
     border-radius: 50%;
     box-shadow:
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark),
-        0 0 var(--text-on-dark);
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white,
+        0 0 white;
     z-index: 1000;
     animation:
         1s bang ease-out infinite backwards,

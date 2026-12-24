@@ -211,8 +211,8 @@ describe('@tumaet/ui-angular integration contract', () => {
                 '--tumaet-ui-border-color',
                 '--tumaet-ui-button-contrast-foreground',
                 '--tumaet-ui-button-focus-color',
-                '--tumaet-ui-button-primary-background',
-                '--tumaet-ui-button-primary-contrast',
+                '--tumaet-ui-button-info-background',
+                '--tumaet-ui-button-info-contrast',
                 '--tumaet-ui-content-background',
                 '--tumaet-ui-contrast-background',
                 '--tumaet-ui-contrast-color',
@@ -264,15 +264,17 @@ describe('@tumaet/ui-angular integration contract', () => {
         expect(hostTailwind).toMatch(/\[data-theme='dark']\s*{[^}]*color-scheme:\s*dark;/s);
         // The central colours change with the theme, so the dark theme needs no mapping of its own.
         expect(hostTailwind.match(/\[data-theme='dark']\s*{([^}]*)}/)[1]).not.toContain('--tumaet-ui-');
+        // The label of a tag or message stands on a tint of its own colour, so it is mixed with the text colour.
+        const mixed = (color) => `color-mix(in srgb, var(--${color}) 75%, var(--body-color))`;
         for (const [state, color, contrast, foreground] of [
-            ['danger', 'danger', 'module-bg', 'danger'],
-            ['success', 'success', 'module-bg', 'success'],
-            ['warning', 'warning', 'navbar-bg', 'warning-text'],
-            ['info', 'primary', 'text-on-dark', 'primary'],
+            ['danger', 'danger', 'module-bg', mixed('danger')],
+            ['success', 'success', 'module-bg', mixed('success')],
+            ['warning', 'warning', 'navbar-bg', 'var(--warning-text)'],
+            ['info', 'primary', 'module-bg', mixed('primary')],
         ]) {
             expect(hostTailwind).toContain(`--tumaet-ui-state-${state}: var(--${color});`);
             expect(hostTailwind).toContain(`--tumaet-ui-state-${state}-contrast: var(--${contrast});`);
-            expect(hostTailwind).toContain(`--tumaet-ui-state-${state}-foreground: var(--${foreground});`);
+            expect(hostTailwind).toContain(`--tumaet-ui-state-${state}-foreground: ${foreground};`);
         }
     });
 

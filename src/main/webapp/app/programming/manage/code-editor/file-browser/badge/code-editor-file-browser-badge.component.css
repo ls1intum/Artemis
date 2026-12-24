@@ -19,9 +19,3 @@
     background-color: var(--raised-bg);
     color: var(--body-color);
 }
-
-.file-badge.on-colored-background {
-    /* Only slightly darken the background and always use white text */
-    background-color: color-mix(in srgb, var(--shadow-color) 15%, transparent);
-    color: var(--text-on-dark);
-}

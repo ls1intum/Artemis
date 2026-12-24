@@ -8,5 +8,5 @@
     border-radius: 3px;
     font-size: 100%;
     line-height: 1.2;
-    color: var(--primary);
+    color: color-mix(in srgb, var(--primary) 75%, var(--body-color));
 }

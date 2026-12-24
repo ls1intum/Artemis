@@ -21,8 +21,8 @@
 }
 
 .day-badge.today-minimal.selected-day {
-    background-color: var(--border-color);
-    color: var(--primary);
+    background-color: var(--primary);
+    color: var(--text-on-dark);
 }
 
 .day-badge.not-today {
@@ -31,5 +31,5 @@
 
 .day-badge.selected-day {
     background-color: var(--border-color);
-    color: var(--text-on-dark);
+    color: var(--body-color);
 }

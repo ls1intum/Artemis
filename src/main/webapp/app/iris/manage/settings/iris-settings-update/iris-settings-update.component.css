@@ -445,7 +445,7 @@
     padding: 1rem;
     font-size: var(--text-sm);
     font-weight: 500;
-    color: var(--primary);
+    color: var(--body-color);
     display: flex;
     align-items: flex-start;
     gap: 0.5rem;

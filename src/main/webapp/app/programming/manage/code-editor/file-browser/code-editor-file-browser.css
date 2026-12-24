@@ -100,7 +100,7 @@
 }
 
 .file-browser ::ng-deep .treeview-container .node-selected {
-    background-color: var(--primary) !important;
+    background-color: var(--primary-bg) !important;
 }
 
 .file-browser ::ng-deep .treeview-container .file-icons {

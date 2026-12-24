@@ -14,7 +14,10 @@ const AA_TEXT = 4.5;
 const MAX_HIGHLIGHT_STEP = 1.1;
 
 /** Smallest contrast ratio at which the highlight can still be told apart from the message background. */
-const MIN_HIGHLIGHT_STEP = 1.03;
+const MIN_HIGHLIGHT_STEP = 1.05;
+
+/** Smallest contrast ratio of a link on the highlight. The light primary colour is just above AA on white, so it cannot reach AA on any highlight. */
+const MIN_LINK_CONTRAST = { light: 4.2, dark: AA_TEXT };
 
 const MESSAGE_STYLESHEETS = ['src/main/webapp/app/communication/post/post.component.css', 'src/main/webapp/app/communication/answer-post/answer-post.component.css'];
 
@@ -57,11 +60,11 @@ function contrastRatio(first: Rgba, second: Rgba): number {
     return (lighter + 0.05) / (darker + 0.05);
 }
 
-/** The share of `--raised-bg` in the highlight of a hovered message. */
+/** The share of `--body-bg` in the highlight of a hovered message. */
 function highlightShare(stylesheet: string): number {
-    const rule = /\.hover-container:hover\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--raised-bg\) (\d+)%, transparent\)/.exec(readFileSync(stylesheet, 'utf8'));
+    const rule = /\.hover-container:hover\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--body-bg\) (\d+)%, transparent\)/.exec(readFileSync(stylesheet, 'utf8'));
     if (!rule) {
-        throw new Error(`${stylesheet} does not mix the highlight from --raised-bg`);
+        throw new Error(`${stylesheet} does not mix the highlight from --body-bg`);
     }
     return parseInt(rule[1], 10) / 100;
 }
@@ -71,7 +74,7 @@ describe.each(['light', 'dark'] as const)('Communication message highlight in th
     const messageBackground = tokenColor(tokens, 'module-bg');
 
     it.each(MESSAGE_STYLESHEETS)('should be a subtle step on which the texts stay readable in %s', (stylesheet) => {
-        const [red, green, blue] = tokenColor(tokens, 'raised-bg');
+        const [red, green, blue] = tokenColor(tokens, 'body-bg');
         const highlight = over([red, green, blue, highlightShare(stylesheet)], messageBackground);
         const step = contrastRatio(highlight, messageBackground);
 
@@ -80,5 +83,6 @@ describe.each(['light', 'dark'] as const)('Communication message highlight in th
         for (const name of ['body-color', 'text-body-secondary']) {
             expect(contrastRatio(tokenColor(tokens, name), highlight), `--${name} on the highlight`).toBeGreaterThanOrEqual(AA_TEXT);
         }
+        expect(contrastRatio(tokenColor(tokens, 'primary'), highlight), '--primary (links) on the highlight').toBeGreaterThanOrEqual(MIN_LINK_CONTRAST[theme]);
     });
 });

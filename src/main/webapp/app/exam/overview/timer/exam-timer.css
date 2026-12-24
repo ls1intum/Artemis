@@ -11,5 +11,6 @@
 }
 
 .critical {
-    background: var(--warning-bg);
+    background: var(--warning);
+    color: var(--navbar-bg);
 }

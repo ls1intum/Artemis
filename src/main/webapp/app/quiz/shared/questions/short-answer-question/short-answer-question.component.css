@@ -42,13 +42,16 @@
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input.wrong {
+    border-color: var(--danger);
     background: var(--danger-bg);
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input.correct {
+    border-color: var(--warning);
     background: var(--warning-bg);
 }
 
 .sa-question .short-answer-question-display .short-answer-question-container__input.completely-correct {
+    border-color: var(--success);
     background: var(--success-bg);
 }

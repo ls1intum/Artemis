@@ -120,7 +120,7 @@
     font-size: 1.1rem;
 }
 
-/* Uses the accessible brand foreground (light: --primary-dark); plain --primary would miss WCAG AA at this size. */
+/* The accent colour can be read on the grey card at this size, the plain primary colour cannot. */
 .exercise-card-cta {
     font-weight: 600;
     font-size: var(--text-xs);

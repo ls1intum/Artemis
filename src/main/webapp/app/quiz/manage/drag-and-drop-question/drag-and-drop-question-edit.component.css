@@ -126,12 +126,12 @@
     flex-direction: row;
     justify-content: center;
     position: absolute;
-    background: var(--module-bg);
-    color: var(--body-color);
+    background: var(--paper-bg);
+    color: var(--navbar-bg);
 }
 
 .edit-dnd-question .background-area .click-layer .drop-location:hover {
-    background: color-mix(in srgb, var(--module-bg) 80%, transparent);
+    background: color-mix(in srgb, var(--paper-bg) 80%, transparent);
 }
 
 .edit-dnd-question .background-area .click-layer.disabled {

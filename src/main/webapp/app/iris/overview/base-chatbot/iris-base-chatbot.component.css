@@ -217,8 +217,6 @@ jhi-iris-mcq-question {
 }
 
 .bubble-left {
-    --_d: 0%;
-
     margin-bottom: 8px;
     place-self: center;
     max-width: 100%;
@@ -259,8 +257,6 @@ jhi-iris-mcq-question {
 }
 
 .bubble-right {
-    --_d: 100%;
-
     place-self: end;
     float: right;
     background-color: var(--raised-bg);
@@ -675,7 +671,7 @@ pre {
 }
 
 .chat-history.chat-history-open {
-    background-color: var(--raised-bg);
+    background-color: var(--module-bg);
     width: 17rem;
 }
 

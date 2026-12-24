@@ -7,7 +7,7 @@
     background-color: var(--raised-bg);
 }
 
-.chat-history-item--selected {
+.chat-history-item.chat-history-item--selected {
     background-color: var(--primary-bg);
 }
 

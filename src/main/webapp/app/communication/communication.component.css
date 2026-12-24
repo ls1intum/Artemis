@@ -5,12 +5,12 @@
 
 .post-separation-line {
     height: 1px;
-    background: var(--text-body-secondary);
+    background: var(--border-color);
 }
 
 .bold-line {
     height: 2px;
-    background: var(--text-body-secondary);
+    background: var(--border-color);
 }
 
 .icon {

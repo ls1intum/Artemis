@@ -88,6 +88,7 @@ Artemis has 17 central colors and one set of eight category colors. They are the
 | An area inside a panel: table header, card, hovered row                | `--raised-bg`           | `bg-surface-hover`, `bg-surface-sunken`  |
 | Borders and lines                                                      | `--border-color`        | `border-border`                          |
 | Links, main actions and neutral information                            | `--primary`             | `text-primary`, `bg-primary`             |
+| Text in the primary color on an area: a selected entry, a badge        | mixed with the text     | `text-accent`                            |
 | The selected entry, neutral messages                                   | `--primary-bg`          |                                          |
 | Navigation bar, tooltips, text on a warning fill                       | `--navbar-bg`           |                                          |
 | Success                                                                | `--success`             | `text-state-success`, `bg-state-success` |
@@ -99,10 +100,11 @@ Artemis has 17 central colors and one set of eight category colors. They are the
 | Area of an error message                                               | `--danger-bg`           |                                          |
 
 - **Text on a filled area:** `--module-bg` on success and danger, `--navbar-bg` on warning, `--text-on-dark` on primary and the category
-  colors. In a template, use `text-(--tumaet-ui-state-success-contrast)` and the matching names for the other states.
+  colors. In a template, use `text-(--module-bg)`, `text-(--navbar-bg)` and `text-white`.
 - **Selected and hovered entries:** a selected entry has `--primary-bg`, a hovered one `--raised-bg`.
 - **Category colors** (`--category-indigo`, `-sky`, `-green`, `-amber`, `-violet`, `-pink`, `-teal`, `-slate`) only say "different from the
-  others", for example in the calendar, in charts and for the icons of the sidebar. Never use them for a state.
+  others", for example in the calendar, in charts and for the icons of the sidebar. Never use them for a state. They are made for fills and
+  icons: mix a small label with the text color, for example `color-mix(in srgb, var(--category-teal) 60%, var(--body-color))`.
 - **Lighter variants and shadows** are mixed: `color-mix(in srgb, var(--success) 20%, transparent)`. Shadows and dark overlays use
   `--shadow-color`.
 
@@ -289,7 +291,7 @@ the package's `tumAetUiButtonClasses()` helper on their existing native host ins
 
 The story **Actions / Button / Palette** of the [component reference](/developer/tum-aet-ui-reference) compares all
 families and variants; the kit repository tests its text contrast in both themes. For the Artemis overrides,
-`config/eslint/rules/central-colors.spec.mjs` checks the readability of the state colors of both themes. Check the real affected pages, including hover/focus, disabled/loading, colored selected rows,
+`config/eslint/rules/central-colors.spec.mjs` checks the readability of the state colors in both themes, also on the tints of tags and messages. Check the real affected pages, including hover/focus, disabled/loading, colored selected rows,
 and narrow layouts, before merging.
 
 ### Automated button checks

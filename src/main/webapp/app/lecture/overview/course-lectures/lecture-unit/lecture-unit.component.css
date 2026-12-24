@@ -4,7 +4,7 @@
 }
 
 .lecture-unit-card .lecture-unit-header {
-    background: var(--raised-bg);
+    background: var(--module-bg);
     min-height: 50px;
 }
 

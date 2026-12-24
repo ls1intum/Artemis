@@ -50,7 +50,7 @@ export class CommitsInfoRowComponent {
             return '';
         }
         const isLastOfGroup = this.groupCommitIndex() === this.groupCommitCount() - 1;
-        return isLastOfGroup ? 'bg-(--raised-bg) border-b! border-(--border-color)!' : 'bg-(--raised-bg)';
+        return isLastOfGroup ? 'bg-(--raised-bg)/50 border-b! border-(--border-color)!' : 'bg-(--raised-bg)/50';
     });
 
     onToggleExpand() {

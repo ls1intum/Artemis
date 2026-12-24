@@ -82,11 +82,11 @@
 }
 
 .wrapper .toggle-popover-wrapper .theme-toggle:hover .sun-and-moon > :is(.moon, .sun) {
-    fill: var(--primary);
+    fill: var(--text-on-dark);
 }
 
 .wrapper .toggle-popover-wrapper .theme-toggle:hover .sun-and-moon > .sun-beams {
-    stroke: var(--primary);
+    stroke: var(--text-on-dark);
 }
 
 .theme-popover {

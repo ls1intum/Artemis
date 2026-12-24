@@ -10,7 +10,7 @@ import { hydrate } from 'app/foundation/util/deep-clone.util';
 export enum FeedbackHighlightColor {
     RED = 'color-mix(in srgb, var(--danger) 60%, transparent)',
     // Apollon paints this behind an element's own white body, so a low alpha washed out to nothing on the canvas.
-    CYAN = 'color-mix(in srgb, var(--category-teal) 60%, transparent)',
+    CYAN = 'color-mix(in srgb, var(--category-sky) 80%, transparent)',
     BLUE = 'color-mix(in srgb, var(--primary) 60%, transparent)',
     YELLOW = 'color-mix(in srgb, var(--warning) 60%, transparent)',
     GREEN = 'color-mix(in srgb, var(--success) 60%, transparent)',

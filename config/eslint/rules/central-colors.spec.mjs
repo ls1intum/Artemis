@@ -59,6 +59,7 @@ const FILES_WITH_OWN_COLORS = new Map([
     ['app/logos/ai-mode-selector.component.html', 'logos of other companies'],
     ['app/core/theme/theme-switch.component.html', 'white and black of an SVG mask, which mean visible and hidden'],
     ['app/quiz/manage/drag-and-drop-question/drag-and-drop-question-edit.component.ts', 'a canvas does not read CSS variables'],
+    ['app/atlas/overview/fireworks/fireworks.component.css', 'an animation with a hue of its own for every particle'],
     ['content/css/print.css', 'paper is white, independent of the theme'],
 ]);
 
@@ -74,9 +75,9 @@ const NAMED_COLORS = [
     'plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategray',
     'slategrey|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen',
 ].join('|');
-const COLOR_VALUE = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgb|hsl)a?\(/i;
+const COLOR_VALUE = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:(?:rgb|hsl)a?|hwb|(?:ok)?lab|(?:ok)?lch|color)\(/i;
 const COLOR_PROPERTY =
-    /^(?:color|fill|stroke|background|background-color|background-image|border|border-.*|outline|outline-color|box-shadow|text-shadow|caret-color|accent-color|--.+)$/;
+    /^(?:color|fill|stroke|background|background-color|background-image|border|border-.*|outline|outline-color|box-shadow|text-shadow|caret-color|accent-color|filter|text-decoration|text-decoration-color|scrollbar-color|column-rule|column-rule-color|stop-color|flood-color|--.+)$/;
 const NAMED_COLOR = new RegExp(`(?<![\\w-])(?:${NAMED_COLORS})(?![\\w-])`, 'i');
 
 const files = (pattern) =>
@@ -89,6 +90,10 @@ function themeDeclarations(file) {
     postcss.parse(read(`content/css/themes/${file}`)).walkDecls(/^--/, ({ prop, value }) => declared.set(prop.slice(2), value));
     return declared;
 }
+
+/** The roles of TUM AET UI that Artemis maps to its colours. */
+const kitRoles = new Map();
+postcss.parse(read('tailwind.css')).walkRules(':root', (rule) => rule.walkDecls(/^--tumaet-ui-/, ({ prop, value }) => kitRoles.set(prop, value)));
 
 const light = themeDeclarations('light.css');
 const dark = new Map([...light, ...themeDeclarations('dark.css')]);
@@ -110,8 +115,12 @@ function ownColorsOfStylesheet(file, css) {
 function ownColorsOfCode(file, source) {
     const withoutComments = source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, '$1');
     return withoutComments.split('\n').flatMap((line, index) => {
-        const direct = /(?:['"`:\s(,])#(?:[0-9a-f]{6}|[0-9a-f]{3})(?=['"`;\s,)])/i.test(line) || /\b(?:rgb|hsl)a?\(\s*[\d$]/i.test(line);
-        const named = new RegExp(`(?:color|background|fill|stroke)[\\w-]*['"\\]]*\\s*[:=]\\s*["'\`]*(?:${NAMED_COLORS})['"\`;]`, 'i').test(line);
+        const direct =
+            /(?:['"`:\s(,_[])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?=['"`;\s,)\]])/i.test(line) || /\b(?:(?:rgb|hsl)a?|hwb|(?:ok)?lab|(?:ok)?lch)\(\s*[\d$]/i.test(line);
+        const named =
+            // `background: white`, and `[style.color]="active ? 'white' : 'black'"`
+            new RegExp(`(?:color|background|fill|stroke)[\\w-]*['"\\]]*\\s*[:=]\\s*["'\`]*(?:[^;]*['\`])?(?:${NAMED_COLORS})['"\`;]`, 'i').test(line) ||
+            new RegExp(`\\bstyle="[^"]*(?<![\\w-])(?:${NAMED_COLORS})(?![\\w-])`, 'i').test(line);
         return direct || named ? [`${file}:${index + 1}: ${line.trim()}`] : [];
     });
 }
@@ -149,32 +158,47 @@ describe('central colours', () => {
             2,
         );
         expect(ownColorsOfCode('a.ts', "color = '#5bc0de';")).toHaveLength(1);
-        expect(ownColorsOfCode('a.html', `<div style="background: white"></div>`)).toHaveLength(1);
+        expect(
+            ownColorsOfStylesheet(
+                'a.css',
+                '.a { color: oklch(70% 0.1 200); } .b { filter: drop-shadow(0 0 2px black); } .c { color: color-mix(in srgb, var(--primary) 20%, transparent); }',
+            ),
+        ).toHaveLength(2);
+        expect(
+            ownColorsOfCode('a.html', `<div style="background: white"></div>\n<div style="border: 1px solid red"></div>\n<div class="shadow-[0_0_2px_#000]"></div>`),
+        ).toHaveLength(3);
+        expect(ownColorsOfCode('a.html', `<div [style.color]="active ? 'white' : 'black'"></div>`)).toHaveLength(1);
+        expect(ownColorsOfCode('a.ts', "border = '#5bc0de80';")).toHaveLength(1);
         expect(ownColorsOfCode('a.ts', "color = 'var(--primary)'; // was #5bc0de, see #123456")).toEqual([]);
     });
 });
 
 describe('variables of the pages', () => {
     /** Set by Angular or third-party code at runtime, or only with a fallback in the third-party stylesheet that is loaded later. */
-    const DEFINED_ELSEWHERE = /^(?:apollon-|vscode-|modeling-explanation-surface-label-min-width$|spacing$|radius-|font-weight-|default-transition-|text-|color-)/;
+    const DEFINED_ELSEWHERE =
+        /^(?:apollon-|vscode-|modeling-explanation-surface-label-min-width$|spacing$|radius-|font-weight-|default-transition-|text-(?:xs|sm|lg)(?:--line-height)?$)/;
+
+    /** `--name: value`, `[style.--name]="value"` and `setProperty('--name', value)` */
+    const definitions = (text) => [...text.matchAll(/--([a-z][\w-]*)['"\]]*\s*[:=;]|setProperty\(\s*['"`]--([a-z][\w-]*)/gi)].map(([, first, second]) => first ?? second);
+
+    /** `var(--name)` without a fallback, and the short forms of Tailwind: `text-(--name)`, `text-(color:--name)` and `bg-[--name]` */
+    const uses = (text) => [...text.matchAll(/(?:\bvar\(\s*|-[([](?:[a-z]+:)?)--([a-z][\w-]*)\s*[)\]]/gi)].map(([, name]) => name);
 
     it('exist', () => {
         const sources = [...stylesheets, ...templatesAndCode].map((file) => [file, read(file).replace(/\/\*[\s\S]*?\*\//g, '')]);
-        const defined = new Set([...light.keys(), ...dark.keys()]);
         const kit = readFileSync(resolve(repoRoot, 'node_modules/@tumaet/ui-angular/styles.css'), 'utf8');
-        for (const source of [kit, ...sources.map(([, text]) => text)]) {
-            for (const [, name] of source.matchAll(/--([a-z][\w-]*)['"\]]*\s*[:=,;]/gi)) {
-                defined.add(name);
-            }
-        }
-        const central = new Set([...CENTRAL_COLORS, ...CATEGORY_COLORS]);
+        const defined = new Set([...light.keys(), ...dark.keys(), ...definitions(kit), ...sources.flatMap(([, text]) => definitions(text))]);
         const unknown = sources.flatMap(([file, text]) =>
-            [...text.matchAll(/(?:var\(|-\()--([a-z][\w-]*)\s*\)/gi)]
-                .map(([, name]) => name)
-                .filter((name) => !defined.has(name) && !central.has(name) && !DEFINED_ELSEWHERE.test(name))
+            uses(text)
+                .filter((name) => !defined.has(name) && !DEFINED_ELSEWHERE.test(name))
                 .map((name) => `${file}: --${name}`),
         );
         expect([...new Set(unknown)]).toEqual([]);
+    });
+
+    it('are recognized in every notation', () => {
+        expect(definitions(`.a { --one: red; } <a [style.--two]="x"></a> style.setProperty('--three', y)`)).toEqual(['one', 'two', 'three']);
+        expect(uses('color: var(--one); width: var(--optional, 1rem); <a class="text-(--two) text-(color:--three) bg-[--four]"></a>')).toEqual(['one', 'two', 'three', 'four']);
     });
 });
 
@@ -182,21 +206,32 @@ describe.each([
     ['light', light],
     ['dark', dark],
 ])('contrast in the %s theme', (_theme, tokens) => {
-    const rgb = (name) => {
-        const hex = tokens.get(name).slice(1);
+    const mix = (first, share, second) => first.map((channel, index) => channel * share + second[index] * (1 - share));
+    /** Red, green and blue of a hex value, a variable or a mix of two variables. */
+    const rgb = (value) => {
+        const [, first, share, second] = /^color-mix\(in srgb, (var\(--[\w-]+\)) (\d+)%, (var\(--[\w-]+\))\)$/.exec(value) ?? [];
+        if (first) {
+            return mix(rgb(first), Number(share) / 100, rgb(second));
+        }
+        const variable = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
+        if (variable) {
+            return rgb(tokens.get(variable));
+        }
+        const hex = value.slice(1);
         return (hex.length === 3 ? [...hex].map((digit) => digit + digit) : hex.match(/../g)).map((digits) => parseInt(digits, 16));
     };
-    const luminance = (name) => {
-        const [red, green, blue] = rgb(name).map((channel) => (channel / 255 <= 0.04045 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4));
+    const luminance = (color) => {
+        const [red, green, blue] = color.map((channel) => (channel / 255 <= 0.04045 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4));
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
     };
     const contrast = (first, second) => {
         const [darker, lighter] = [luminance(first), luminance(second)].sort((a, b) => a - b);
         return (lighter + 0.05) / (darker + 0.05);
     };
+    const token = (name) => rgb(tokens.get(name));
 
     it.each([
-        ...['body-bg', 'module-bg', 'raised-bg', 'primary-bg', 'success-bg', 'warning-bg', 'danger-bg'].map((area) => ['body-color', area]),
+        ...['body-bg', 'module-bg', 'raised-bg', 'border-color', 'primary-bg', 'success-bg', 'warning-bg', 'danger-bg'].map((area) => ['body-color', area]),
         ...['body-bg', 'module-bg', 'raised-bg'].map((area) => ['text-body-secondary', area]),
         ...['primary', 'success', 'warning-text', 'danger'].map((text) => [text, 'module-bg']),
         ['success', 'success-bg'],
@@ -204,17 +239,33 @@ describe.each([
         ['danger', 'danger-bg'],
         ['module-bg', 'success'],
         ['module-bg', 'danger'],
+        ['module-bg', 'primary'],
         ['navbar-bg', 'warning'],
         ['text-on-dark', 'navbar-bg'],
     ])('--%s can be read on --%s', (text, area) => {
-        expect(contrast(text, area)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token(text), token(area))).toBeGreaterThanOrEqual(4.5);
     });
 
     // Bold or large labels, icons and lines need 3:1.
-    it.each([['text-on-dark', 'primary'], ['primary', 'primary-bg'], ['primary', 'body-bg'], ...CATEGORY_COLORS.map((name) => ['text-on-dark', name])])(
-        '--%s can be recognized on --%s',
-        (text, area) => {
-            expect(contrast(text, area)).toBeGreaterThanOrEqual(3);
-        },
-    );
+    it.each([
+        ['text-on-dark', 'primary'],
+        ...['body-bg', 'raised-bg', 'primary-bg'].map((area) => ['primary', area]),
+        ...CATEGORY_COLORS.map((name) => ['text-on-dark', name]),
+        ...CATEGORY_COLORS.flatMap((name) => ['module-bg', 'raised-bg', 'primary-bg'].map((area) => [name, area])),
+    ])('--%s can be recognized on --%s', (text, area) => {
+        expect(contrast(token(text), token(area))).toBeGreaterThanOrEqual(3);
+    });
+
+    it.each(['danger', 'success', 'warning', 'info'])('the label of a tag or message of TUM AET UI with the severity %s can be read on its tint', (state) => {
+        const label = rgb(kitRoles.get(`--tumaet-ui-state-${state}-foreground`));
+        const color = rgb(kitRoles.get(`--tumaet-ui-state-${state}`));
+        // The kit paints a tag on 20% and a message on 10% of the state colour.
+        for (const share of [0.2, 0.1]) {
+            expect(contrast(label, mix(color, share, token('module-bg')))).toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
+    it.each(['body-bg', 'module-bg', 'raised-bg', 'primary-bg'])('the accent colour of TUM AET UI can be read on --%s', (area) => {
+        expect(contrast(rgb(kitRoles.get('--tumaet-ui-accent-color')), token(area))).toBeGreaterThanOrEqual(4.5);
+    });
 });

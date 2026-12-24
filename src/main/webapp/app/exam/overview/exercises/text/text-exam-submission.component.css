@@ -11,7 +11,6 @@
 
 .text-editor-textarea:focus {
     outline: none;
-    border: 1px solid var(--border-color);
-    background-color: var(--module-bg);
+    border-color: var(--primary);
     box-shadow: var(--tumaet-ui-shadow-sm);
 }

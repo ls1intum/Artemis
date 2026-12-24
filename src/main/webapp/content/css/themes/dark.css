@@ -21,6 +21,14 @@
     --danger: #f0796c;
     --danger-bg: #3a100c;
 
+    /* Category colors: slightly lighter, so that icons can be seen on the dark areas */
+    --category-indigo: #686bf1;
+    --category-green: #0f8d61;
+    --category-amber: #c75c0a;
+    --category-pink: #de3781;
+    --category-teal: #128a81;
+    --category-slate: #6c7d95;
+
     /* Leagues of the quiz training */
     --league-badge-diamond-color: hsl(195deg, 60%, 60%);
     --league-badge-master-color: hsl(270deg, 60%, 60%);
@@ -38,4 +46,7 @@
 html:where([data-theme='dark']),
 [data-theme='dark'] .artemis-apollon-theme {
     --apollon-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 55%, transparent);
+    --apollon-swatch-orange: var(--category-amber);
+    --apollon-swatch-green: var(--category-green);
+    --apollon-swatch-teal: var(--category-teal);
 }

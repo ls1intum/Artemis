@@ -77,7 +77,7 @@
 }
 
 .clear-button:hover {
-    color: var(--text-body-secondary);
+    color: var(--body-color);
 }
 
 .clear-button:focus {
@@ -169,8 +169,8 @@
 }
 
 .transcript-line.search-result {
-    background-color: color-mix(in srgb, var(--primary) 15%, transparent);
-    border-left: 3px solid var(--primary);
+    background-color: var(--warning-bg);
+    border-left: 3px solid var(--warning);
     padding-left: calc(0.5rem - 3px);
 }
 

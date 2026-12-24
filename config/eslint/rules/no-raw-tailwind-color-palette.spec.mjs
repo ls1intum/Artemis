@@ -24,9 +24,10 @@ describe('no-raw-tailwind-color-palette', () => {
                 // Dynamic state colour via [style.*] referencing the raw var is the sanctioned escape hatch.
                 { code: `<div [style.color]="ok ? 'var(--danger)' : undefined"></div>` },
                 // Component-local arbitrary vars (not one of the four brand-state vars) stay allowed.
-                { code: '<div class="text-(--artemis-alert-danger-color)"></div>' },
+                { code: '<div class="text-(--warning-text)"></div>' },
             ],
             invalid: [
+                { code: '<div class="bg-surface-0"></div>', errors: [{ messageId: 'rawPalette', data: { cls: 'bg-surface-0' } }] },
                 { code: '<div class="bg-surface-100"></div>', errors: [{ messageId: 'rawPalette', data: { cls: 'bg-surface-100' } }] },
                 { code: '<div class="text-green-500"></div>', errors: [{ messageId: 'rawPalette', data: { cls: 'text-green-500' } }] },
                 // PrimeNG styleClass passes colour utilities through to the host — scan it too.

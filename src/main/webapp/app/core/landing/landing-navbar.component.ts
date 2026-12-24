@@ -100,7 +100,6 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
             color: var(--text-on-dark);
         }
 
-        /* Darker primary + bold text pushes contrast past WCAG AA (≥ 4.5:1) on the navy navbar. */
         .login-btn {
             background-color: var(--primary);
             color: var(--text-on-dark);
@@ -111,14 +110,11 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
             font-weight: 600;
             cursor: pointer;
             line-height: 1.6;
-            transition:
-                background-color 0.2s,
-                opacity 0.2s;
+            transition: background-color 0.2s;
         }
 
         .login-btn:hover {
-            background-color: var(--primary);
-            opacity: 0.95;
+            background-color: color-mix(in srgb, var(--primary) 85%, var(--shadow-color));
         }
 
         .login-btn:focus-visible {

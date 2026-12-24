@@ -27,7 +27,7 @@
 
 .iris-tutor-suggestion-chat-container {
     max-height: 300px;
-    background: var(--raised-bg);
+    background: var(--module-bg);
     display: flex;
 }
 

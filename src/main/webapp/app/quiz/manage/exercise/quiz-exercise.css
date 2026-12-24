@@ -206,12 +206,12 @@
 
 /* highlight drop location in light blue when selecting a drag item */
 .cdk-drop-list-receiving {
-    background: var(--primary-bg) !important;
+    background: color-mix(in srgb, var(--primary) 25%, var(--paper-bg)) !important;
 }
 
 /* change highlight color to light green when dragging the item above a drop location */
 .cdk-drop-list-dragging {
-    background: var(--success-bg) !important;
+    background: color-mix(in srgb, var(--success) 40%, var(--paper-bg)) !important;
     cursor: pointer !important;
 }
 

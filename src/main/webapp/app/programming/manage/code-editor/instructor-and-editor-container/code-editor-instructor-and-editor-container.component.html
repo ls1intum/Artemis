@@ -67,7 +67,7 @@
                                 [disabled]="!exercise || !exercise.templateParticipation || !exercise.templateParticipation.id || !exercise.templateParticipation.repositoryUri"
                                 (triggered)="selectTemplateParticipation()"
                                 tumAetUiMenuItem
-                                [style.background-color]="selectedRepository === RepositoryType.TEMPLATE ? 'var(--primary)' : 'transparent'"
+                                [style.background-color]="selectedRepository === RepositoryType.TEMPLATE ? 'var(--primary-bg)' : 'transparent'"
                             >
                                 <span jhiTranslate="artemisApp.editor.repoSelect.templateRepo"></span>
                             </button>
@@ -76,7 +76,7 @@
                                 [disabled]="!exercise || !exercise.solutionParticipation || !exercise.solutionParticipation.id || !exercise.solutionParticipation.repositoryUri"
                                 (triggered)="selectSolutionParticipation()"
                                 tumAetUiMenuItem
-                                [style.background-color]="selectedRepository === RepositoryType.SOLUTION ? 'var(--primary)' : 'transparent'"
+                                [style.background-color]="selectedRepository === RepositoryType.SOLUTION ? 'var(--primary-bg)' : 'transparent'"
                             >
                                 <span jhiTranslate="artemisApp.editor.repoSelect.solutionRepo"></span>
                             </button>
@@ -93,7 +93,7 @@
                                         (exercise.studentParticipations!.length > 0 && !repositoryUri(exercise.studentParticipations![0]))
                                     "
                                     (triggered)="selectAssignmentParticipation()"
-                                    [style.background-color]="selectedRepository === RepositoryType.ASSIGNMENT ? 'var(--primary)' : 'transparent'"
+                                    [style.background-color]="selectedRepository === RepositoryType.ASSIGNMENT ? 'var(--primary-bg)' : 'transparent'"
                                 >
                                     <span jhiTranslate="artemisApp.editor.repoSelect.assignmentRepo"></span>
                                 </button>
@@ -143,7 +143,7 @@
                                 [disabled]="!exercise"
                                 (triggered)="selectTestRepository()"
                                 tumAetUiMenuItem
-                                [style.background-color]="selectedRepository === RepositoryType.TESTS ? 'var(--primary)' : 'transparent'"
+                                [style.background-color]="selectedRepository === RepositoryType.TESTS ? 'var(--primary-bg)' : 'transparent'"
                                 jhiTranslate="artemisApp.editor.repoSelect.testRepo"
                             ></button>
                             @for (auxiliaryRepository of exercise.auxiliaryRepositories; track auxiliaryRepository.id ?? i; let i = $index) {
@@ -154,7 +154,7 @@
                                         (triggered)="selectAuxiliaryRepository(auxiliaryRepository.id)"
                                         tumAetUiMenuItem
                                         [style.background-color]="
-                                            selectedRepository === RepositoryType.AUXILIARY && selectedRepositoryId === auxiliaryRepository.id ? 'var(--primary)' : 'transparent'
+                                            selectedRepository === RepositoryType.AUXILIARY && selectedRepositoryId === auxiliaryRepository.id ? 'var(--primary-bg)' : 'transparent'
                                         "
                                     >
                                         {{ auxiliaryRepository.name }}

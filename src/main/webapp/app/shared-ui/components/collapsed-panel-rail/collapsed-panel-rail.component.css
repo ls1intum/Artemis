@@ -39,7 +39,7 @@
 .collapsed-panel-rail__button:hover,
 .collapsed-panel-rail__button:focus-visible {
     color: var(--primary);
-    background: var(--raised-bg);
+    background: var(--border-color);
 }
 
 /* A strip under the panel above it: the icons sit in a row at the start, each in a cell */

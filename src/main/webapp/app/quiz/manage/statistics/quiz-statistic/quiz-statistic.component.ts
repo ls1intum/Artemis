@@ -132,7 +132,7 @@ export class QuizStatisticComponent extends AbstractQuizStatisticComponent imple
         }
 
         // add data for the last bar (Average)
-        this.backgroundColor.push('var(--primary)');
+        this.backgroundColor.push('var(--body-color)');
         /*
          * we do not use roundScoreSpecifiedByCourseSettings() here as it is not necessary to make the rounding of the average correct solutions
          * in a quiz dependent of the individual course settings

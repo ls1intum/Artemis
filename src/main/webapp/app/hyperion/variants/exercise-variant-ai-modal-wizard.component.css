@@ -2,7 +2,7 @@
 
 /*
  * Colour rule for this dialog: anything clickable carries `--primary`, anything that only reports state
- * (step indicator, generation progress, section labels, the source → variant flow) carries `--secondary`.
+ * (step indicator, generation progress, section labels, the source → variant flow) carries `--text-body-secondary`.
  */
 .wizard-step-indicator {
     display: flex;
@@ -202,7 +202,6 @@
 .option-card:hover:not(.option-card--selected) {
     box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     transform: translateY(-2px);
-    border-color: transparent;
 }
 
 .option-card:hover:not(.option-card--selected)::before {

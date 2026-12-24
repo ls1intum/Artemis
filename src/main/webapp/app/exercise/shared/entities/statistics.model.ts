@@ -39,8 +39,7 @@ export enum StatisticsView {
 /**
  * Graph colors using CSS variables.
  * See the theme files (content/css/themes) for exact colors.
- * Color names refer to the default theme; might not return what you expect in other themes
- * to account for background colors etc.
+ * The names describe the role in a chart and not the exact color, which depends on the theme.
  */
 export enum GraphColors {
     LIGHT_GREY = 'var(--border-color)',

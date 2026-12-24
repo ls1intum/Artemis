@@ -146,17 +146,13 @@
 }
 
 .hover-container:hover {
-    background: color-mix(in srgb, var(--raised-bg) 34%, transparent);
+    background: color-mix(in srgb, var(--body-bg) 40%, transparent);
     transition: background-color 0.2s ease-in-out;
 }
 
 .hover-container:hover .hover-actions {
     visibility: visible;
     opacity: 1;
-}
-
-.message-content:hover {
-    background: color-mix(in srgb, var(--raised-bg) 34%, transparent);
 }
 
 .message-container:hover .hover-actions {

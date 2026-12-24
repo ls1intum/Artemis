@@ -6,8 +6,8 @@
     <div class="sidebar-content scrollable-column flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" [class.collapsed]="isCollapsed()">
         <div
             data-testid="exam-overview-card"
-            class="sidebar-card w-full cursor-pointer rounded-lg px-2 py-1.5 hover:bg-(--primary-bg)"
-            [class]="exerciseIndex() === -1 ? 'bg-(--primary-bg)' : 'bg-(--module-bg)'"
+            class="sidebar-card w-full cursor-pointer rounded-lg px-2 py-1.5"
+            [class]="exerciseIndex() === -1 ? 'bg-(--primary-bg)' : 'bg-(--module-bg) hover:bg-(--raised-bg)'"
             (click)="changePage(true, -1)"
             [attr.aria-current]="exerciseIndex() === -1 ? true : null"
             #keyboardAction10
@@ -31,8 +31,8 @@
         </div>
         @for (sidebarItem of sidebarData()?.ungroupedData; track sidebarItem.id; let i = $index) {
             <div
-                class="sidebar-card w-full cursor-pointer rounded-lg px-2 py-1.5 hover:bg-(--primary-bg)"
-                [class]="i === exerciseIndex() ? 'bg-(--primary-bg)' : 'bg-(--module-bg)'"
+                class="sidebar-card w-full cursor-pointer rounded-lg px-2 py-1.5"
+                [class]="i === exerciseIndex() ? 'bg-(--primary-bg)' : 'bg-(--module-bg) hover:bg-(--raised-bg)'"
                 (click)="changePage(false, i, false)"
                 [attr.aria-current]="i === exerciseIndex() ? true : null"
                 #keyboardAction29

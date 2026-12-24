@@ -40,7 +40,7 @@
 }
 
 .hover-container:hover {
-    background: color-mix(in srgb, var(--raised-bg) 34%, transparent);
+    background: color-mix(in srgb, var(--body-bg) 40%, transparent);
     transition: background-color 0.2s ease-in-out;
 }
 

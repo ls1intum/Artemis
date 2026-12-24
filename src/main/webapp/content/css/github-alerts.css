@@ -45,7 +45,7 @@
 }
 
 .markdown-alert.markdown-alert-important .markdown-alert-title {
-    color: var(--category-violet);
+    color: color-mix(in srgb, var(--category-violet) 80%, var(--body-color));
 }
 
 .markdown-alert.markdown-alert-warning {

@@ -63,7 +63,7 @@
     font-weight: bold;
 }
 
-.plagiarism-sidebar .plagiarism-info-tab:hover {
+.plagiarism-sidebar .plagiarism-info-tab:hover:not(.selected) {
     background-color: var(--raised-bg);
 }
 
@@ -105,7 +105,7 @@
     font-weight: bold;
 }
 
-.plagiarism-sidebar .plagiarism-list-item:hover {
+.plagiarism-sidebar .plagiarism-list-item:hover:not(.selected) {
     background-color: var(--raised-bg);
 }
 

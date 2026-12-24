@@ -46,7 +46,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 #navbar-icon-menu .perspective-switch a {
-    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
+    color: color-mix(in srgb, var(--text-on-dark) 60%, transparent);
 }
 
 #navbar-icon-menu .perspective-switch a.accented {
@@ -90,7 +90,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-menu-toggle:hover {
-    color: var(--primary);
+    color: var(--text-on-dark);
 }
 
 .jh-menu-toggle::after {
@@ -123,8 +123,8 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 
 .jh-menu-item.active,
 .jh-menu-item.active:hover {
-    color: var(--text-on-dark);
-    background-color: var(--navbar-bg);
+    color: var(--body-color);
+    background-color: var(--primary-bg);
 }
 
 .jh-menu-item:focus-visible {
@@ -201,7 +201,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-navbar .jh-logo-container .jh-brand:hover {
-    color: var(--text-on-dark);
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
 }
 
 .jh-navbar .jh-logo-container .jh-course-link {
@@ -211,7 +211,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-navbar .jh-logo-container .jh-course-link:hover {
-    color: var(--text-on-dark) !important;
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent) !important;
 }
 
 .jh-navbar .jh-logo-container .jh-course-link .jh-course-title {
@@ -261,10 +261,6 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.5em;
     padding: 10px;
-}
-
-.jh-navbar .jh-logo-container .toggler-wrapper .toggler:hover {
-    color: var(--text-on-dark);
 }
 
 .jh-navbar.expanded {

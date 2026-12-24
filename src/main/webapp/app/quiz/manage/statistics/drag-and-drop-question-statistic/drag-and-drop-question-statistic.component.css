@@ -23,7 +23,7 @@
 
 .drag-and-drop-quizStatistic-picture .drag-items .drag-item {
     border: 1px solid var(--border-color);
-    background: var(--module-bg);
+    background: var(--paper-bg);
 }
 
 .drag-and-drop-quizStatistic-picture .drag-items .drag-item .drag-item-picture {
@@ -50,7 +50,7 @@
     align-items: flex-start;
     justify-content: flex-end;
     background: var(--paper-bg);
-    border: 1px dashed var(--border-color);
+    border: 1px dashed var(--navbar-bg);
 }
 
 /* drag-item on in click-layer */

@@ -68,7 +68,7 @@
 }
 
 .exam-status-bar.disconnected {
-    background-color: var(--warning-bg);
+    background-color: color-mix(in srgb, var(--warning) 40%, var(--module-bg));
 }
 
 @media (max-width: 767.98px) {

@@ -261,8 +261,8 @@ is secondary, and persisted grading resets are danger. Conditional Create/Edit u
 ordinary Save stays primary. Selected-state colors are separate; use a solid semantic variant on a
 colored selected row when text/outlined contrast would be insufficient. Remove local color
 hover/foreground overrides when migrating. Run `pnpm run test:rules` after changing an Artemis token
-override (`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks which tokens Artemis overrides and the
-contrast of its state colours) and retain
+override (`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks which tokens Artemis overrides,
+`central-colors.spec.mjs` the contrast of its state colours) and retain
 permission/feature/disabled/loading/submit behavior.
 
 The client lint gate enforces `localRules/enforce-button-intent` in external and inline application

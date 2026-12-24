@@ -69,7 +69,7 @@
 }
 
 .shortanswercolor-question {
-    background-color: var(--category-violet);
+    background-color: var(--category-pink);
 }
 
 /* Declared last, so that it wins over the color of the question type. */
