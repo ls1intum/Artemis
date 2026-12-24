@@ -1,6 +1,5 @@
 import { GradeScoreDTO, StudentGradeDTO } from 'app/course/manage/services/course-management.service';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
 
 export class CourseScoresStudentStatistics {
@@ -26,7 +25,7 @@ export class CourseScoresStudentStatistics {
     scorePerExerciseType = new Map<ExerciseType, number>();
     // the points for all exercises of a specific type
     pointsPerExerciseType = new ExerciseTypeStatisticsMap();
-    gradeStep?: GradeStep;
+    gradeName?: string;
 
     constructor(student: StudentGradeDTO) {
         this.student = student;

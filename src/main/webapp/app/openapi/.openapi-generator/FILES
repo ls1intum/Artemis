@@ -181,6 +181,8 @@ model/course-notification-setting-info.ts
 model/course-notification-setting-specification-request-notification-type-channels-value.ts
 model/course-notification-setting-specification-request.ts
 model/course-notification.ts
+model/course-score-row.ts
+model/course-score-summary.ts
 model/course-with-id.ts
 model/course.ts
 model/create-exercise-variant-group.ts
@@ -237,6 +239,7 @@ model/exam-exercise-deletion-counts.ts
 model/exam-exercise-for-conduction.ts
 model/exam-exercise-group-assignment.ts
 model/exam-exercise-start-preparation-status.ts
+model/exam-exercise-totals.ts
 model/exam-exercise.ts
 model/exam-for-assessment-dashboard.ts
 model/exam-for-bonus.ts
@@ -266,6 +269,8 @@ model/exam-room-layout-strategy.ts
 model/exam-room-overview.ts
 model/exam-room-upload-information.ts
 model/exam-room.ts
+model/exam-score-bucket.ts
+model/exam-score-summary.ts
 model/exam-scores-exercise-group.ts
 model/exam-scores.ts
 model/exam-seat.ts
@@ -493,11 +498,11 @@ model/plagiarism-case-exercise.ts
 model/plagiarism-case-info.ts
 model/plagiarism-case-overview.ts
 model/plagiarism-case-post-summary.ts
+model/plagiarism-case-score.ts
 model/plagiarism-case-user.ts
 model/plagiarism-case-verdict-course-notification.ts
 model/plagiarism-case-verdict-payload.ts
 model/plagiarism-case-verdict-response.ts
-model/plagiarism-case.ts
 model/plagiarism-comparison-side.ts
 model/plagiarism-comparison-status.ts
 model/plagiarism-comparison-summary.ts
@@ -650,6 +655,9 @@ model/sandbox-policy-file.ts
 model/sandbox-status.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
+model/score-page-dto-course-score-row-dto-course-score-summary.ts
+model/score-page-dto-student-result-dto-exam-score-summary.ts
+model/score-page-request.ts
 model/score.ts
 model/scoring-type.ts
 model/search-result-page-dto-exam-for-import-list.ts
@@ -695,6 +703,7 @@ model/sorting-order.ts
 model/stats-for-dashboard.ts
 model/status.ts
 model/step-output.ts
+model/student-course-points.ts
 model/student-exam-for-conduction.ts
 model/student-exam-for-detail.ts
 model/student-exam-for-summary.ts

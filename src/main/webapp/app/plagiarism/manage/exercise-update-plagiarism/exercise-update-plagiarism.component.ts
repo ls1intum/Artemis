@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, Signal, effect, inject, input, output, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, Signal, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { DEFAULT_PLAGIARISM_DETECTION_CONFIG, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Subscription, map, tap } from 'rxjs';
@@ -26,6 +26,11 @@ export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
     private formStatus: Signal<string>;
     private formSubscription: Subscription;
 
+    /**
+     * Whether the exercise is worked on in teams. Continuous plagiarism control skips team exercises, because its cases
+     * belong to single students, so the form explains that instead of offering the settings, and switches the control off.
+     */
+    readonly teamMode = input(false);
     isFormValid = signal(false);
     /** Names of the controls that fail validation, as a signal so that a host's computed() follows them. */
     readonly invalidControlNames: Signal<string[]>;
@@ -63,6 +68,18 @@ export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
         this.formStatus = toSignal(this.form.statusChanges, { initialValue: this.form.status });
 
         effect(() => this.isFormValid.set(this.formStatus() === 'VALID'));
+
+        effect(() => {
+            if (this.teamMode()) {
+                untracked(() => {
+                    const enabledControl = this.form.get('continuousPlagiarismControlEnabled');
+                    if (enabledControl?.value) {
+                        // emits, so that the dependent controls are disabled and the exercise carries the change
+                        enabledControl.setValue(false);
+                    }
+                });
+            }
+        });
 
         // The group reports its status after its controls have taken theirs, so their validity is current here.
         this.invalidControlNames = toSignal(this.form.statusChanges.pipe(map(() => this.collectInvalidControlNames())), {

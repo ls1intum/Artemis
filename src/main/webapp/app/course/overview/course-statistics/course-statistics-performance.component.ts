@@ -1,103 +1,109 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
-import { TumAetUiChartSelectEvent, TumAetUiChartSeries, TumAetUiLineChartComponent, TumAetUiLineChartConfig } from '@tumaet/ui-angular/chart';
-import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { Router } from '@angular/router';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { of, switchMap, timer } from 'rxjs';
+import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { CourseStatisticsService, ExercisePeerComparison } from './course-statistics.service';
+import { CourseStatisticsService, ExercisePeerComparison, ExercisePeerCursor } from './course-statistics.service';
 
 @Component({
     selector: 'jhi-course-statistics-performance',
     templateUrl: './course-statistics-performance.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [TranslateDirective, ArtemisTranslatePipe, TumAetUiButtonComponent, TumAetUiCheckboxComponent, TumAetUiLineChartComponent, TumAetUiMessageComponent],
+    imports: [
+        FormsModule,
+        RouterLink,
+        TranslateDirective,
+        ArtemisDatePipe,
+        ArtemisTranslatePipe,
+        TumAetUiButtonDirective,
+        TumAetUiInputDirective,
+        TumAetUiMessageComponent,
+        TumAetUiSelectComponent,
+    ],
 })
 export class CourseStatisticsPerformanceComponent {
     private readonly statistics = inject(CourseStatisticsService);
     private readonly translateService = inject(TranslateService);
-    private readonly router = inject(Router);
     private readonly language = toSignal(this.translateService.onLangChange);
 
     readonly courseId = input.required<number>();
     readonly refresh = input(0);
     readonly excludedExerciseIds = input<number[]>([]);
-    readonly showComparison = signal(true);
+    readonly search = linkedSignal({ source: this.courseId, computation: () => '' });
+    readonly type = linkedSignal<number, ExerciseType | ''>({ source: this.courseId, computation: () => '' });
     readonly loading = signal(true);
     readonly failed = signal(false);
     readonly response = signal<ExercisePeerComparison | undefined>(undefined);
     private readonly retry = signal(0);
-
-    readonly exercises = computed(() =>
-        (this.response()?.exercises ?? [])
-            .filter((exercise) => !this.excludedExerciseIds().includes(exercise.exerciseId))
-            .sort((a, b) => (a.releaseDate ?? '').localeCompare(b.releaseDate ?? '') || a.exerciseId - b.exerciseId),
-    );
-    readonly hasComparison = computed(() => this.exercises().some((exercise) => exercise.peerAverage !== undefined));
-    readonly chartLabels = computed(() => this.exercises().map((exercise) => exercise.exerciseTitle ?? `${exercise.exerciseId}`));
-    readonly chartWidth = computed(() => Math.max(550, this.exercises().length * 72));
-    readonly chartSeries = computed<TumAetUiChartSeries[]>(() => {
-        this.language();
-        const exercises = this.exercises();
-        const series: TumAetUiChartSeries[] = [
-            {
-                label: this.translateService.instant('artemisApp.exercise-scores-chart.yourScoreLabel'),
-                data: exercises.map((entry) => entry.ownScore),
-                color: 'var(--tumaet-ui-primary-color)',
-                meta: exercises,
-            },
-        ];
-        if (this.showComparison() && this.hasComparison()) {
-            series.push({
-                label: this.translateService.instant('artemisApp.courseOverview.statistics.redesign.similarStudents'),
-                data: exercises.map((entry) => entry.peerAverage),
-                color: 'var(--tumaet-ui-muted-color)',
-                meta: exercises,
-            });
-        }
-        return series;
-    });
-    readonly chartConfig = computed<TumAetUiLineChartConfig>(() => ({
-        legend: { position: 'bottom' },
-        spanGaps: false,
-        yAxis: { min: 0, max: Math.max(100, ...this.exercises().flatMap((entry) => [entry.ownScore ?? 0, entry.peerAverage ?? 0])), tickFormatter: (value) => `${value}%` },
-        xAxis: { tickFormatter: (value) => (`${value}`.length > 18 ? `${`${value}`.slice(0, 18)}…` : `${value}`) },
-        tooltip: { label: (entry) => `${entry.seriesLabel}: ${entry.value}%` },
+    private readonly excludedIds = computed(() => this.excludedExerciseIds().join(','));
+    private readonly filters = computed(() => ({
+        courseId: this.courseId(),
+        refresh: this.refresh(),
+        search: this.search().trim(),
+        type: this.type(),
+        excludedIds: this.excludedIds(),
     }));
+    // A partial first week and tied deadlines make page numbers unsuitable for locating the next slice.
+    readonly history = linkedSignal({ source: this.filters, computation: (): ExercisePeerCursor[] => [] });
+    readonly exercises = computed(() => this.response()?.exercises ?? []);
+    readonly hasComparison = computed(() => this.exercises().some((exercise) => exercise.peerAverage !== undefined));
+    readonly hasScores = computed(() => this.exercises().some((exercise) => exercise.ownScore !== undefined));
+    readonly maximum = computed(() => Math.max(100, ...this.exercises().flatMap((exercise) => [exercise.ownScore ?? 0, exercise.peerAverage ?? 0])));
+    readonly types = computed(() => {
+        this.language();
+        const prefix = 'artemisApp.courseOverview.statistics.redesign.';
+        return [
+            { value: '', label: this.translateService.instant(prefix + 'all') },
+            ...Object.values(ExerciseType).map((value) => ({ value, label: this.translateService.instant(prefix + 'types.' + value) })),
+        ];
+    });
 
     constructor() {
         effect((cleanup) => {
-            const courseId = this.courseId();
-            this.refresh();
+            const { courseId, search, type, excludedIds } = this.filters();
+            const cursor = this.history().at(-1);
             this.retry();
             this.loading.set(true);
             this.failed.set(false);
             this.response.set(undefined);
-            const subscription = this.statistics.getPeerComparison(courseId).subscribe({
-                next: (response) => {
-                    this.response.set(response);
-                    this.loading.set(false);
-                },
-                error: () => {
-                    this.failed.set(true);
-                    this.loading.set(false);
-                },
-            });
+            // Cancel both the pending search and the old HTTP request on a filter, page or course change.
+            const subscription = (search && !cursor ? timer(250) : of(0))
+                .pipe(switchMap(() => this.statistics.getPeerComparison(courseId, { search, type, excludedIds, cursor })))
+                .subscribe({
+                    next: (response) => {
+                        this.response.set(response);
+                        this.loading.set(false);
+                    },
+                    error: () => {
+                        this.failed.set(true);
+                        this.loading.set(false);
+                    },
+                });
             cleanup(() => subscription.unsubscribe());
         });
     }
 
-    reload(): void {
-        this.retry.update((value) => value + 1);
+    older(): void {
+        const last = this.exercises().at(-1);
+        if (this.response()?.hasMore && last) {
+            this.history.update((pages) => [...pages, { before: last.deadline, beforeId: last.exerciseId }]);
+        }
     }
 
-    onSelect(event: TumAetUiChartSelectEvent): void {
-        const exercise = this.exercises()[event.index];
-        if (exercise) {
-            void this.router.navigate(['/courses', this.courseId(), 'exercises', exercise.exerciseId]);
-        }
+    newer(): void {
+        this.history.update((pages) => pages.slice(0, -1));
+    }
+
+    reload(): void {
+        this.retry.update((value) => value + 1);
     }
 }
