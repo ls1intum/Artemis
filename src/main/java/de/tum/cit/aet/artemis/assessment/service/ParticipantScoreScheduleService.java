@@ -373,21 +373,18 @@ public class ParticipantScoreScheduleService {
 
                 if (participantScore.isPresent()) {
                     var lastModified = participantScore.get().getLastModifiedDate();
-                    if (!forceRecompute && lastModified != null && lastModified.isAfter(resultLastModified)) {
+                    if (resultIdToBeDeleted == null && !forceRecompute && lastModified != null && lastModified.isAfter(resultLastModified)) {
                         // The participant score was already updated after the last modified date of the result that initiated this task
                         // We assume we already processed the result with the last task that ran and therefore skip the processing
                         log.debug("Participant score {} is already up-to-date, skipping.", participantScore.get().getId());
                         return;
                     }
                 }
-                else {
-                    if (resultIdToBeDeleted != null) {
-                        // A participant score for this exercise/participant combination does not exist and this task was triggered because a result will be deleted
-                        // It is very likely that the whole participation or exercise is about to be deleted and their participant scores were already removed
-                        // We do not need to do anything in that case
-                        log.debug("Result {} will be deleted and participant score for its participation is already gone, skipping.", resultIdToBeDeleted);
-                        return;
-                    }
+                else if (resultIdToBeDeleted != null) {
+                    // Atlas reads results directly, so it may already have counted this result before a score was stored.
+                    // The team lookup above includes all current members. Do not recreate a removed participant score.
+                    competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectSync(exercise, participant.getParticipants(), resultIdToBeDeleted));
+                    return;
                 }
 
                 // Either use the existing participant score or create a new one
@@ -424,7 +421,7 @@ public class ParticipantScoreScheduleService {
                     scoreParticipant = teamRepository.findWithStudentsByIdElseThrow(team.getId());
                 }
                 Participant finalScoreParticipant = scoreParticipant;
-                competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectSync(score.getExercise(), finalScoreParticipant.getParticipants()));
+                competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectSync(score.getExercise(), finalScoreParticipant.getParticipants(), resultIdToBeDeleted));
             }
             catch (Exception e) {
                 log.error("Exception while processing participant score for exercise {} and participant {} for participant scores:", exerciseId, participantId, e);
