@@ -208,9 +208,9 @@ public final class CourseScoreCalculator {
 
     private static Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent(StudentCourseScoreInputDTO studentInput) {
         return studentInput.plagiarismCases().stream().filter(plagiarismCase -> plagiarismCase.studentId() == studentInput.studentId())
-                // Match PlagiarismMapping's legacy semantics if inconsistent data contains more than one case for the
-                // same student and exercise: the later projection row replaces the earlier one.
-                .collect(Collectors.toMap(PlagiarismCaseScoreDTO::exerciseId, plagiarismCase -> plagiarismCase, (previous, replacement) -> replacement));
+                // Like PlagiarismMapping, if inconsistent data contains more than one case for the same student and exercise,
+                // the more severe case counts, independent of the order of the projection rows.
+                .collect(Collectors.toMap(PlagiarismCaseScoreDTO::exerciseId, plagiarismCase -> plagiarismCase, PlagiarismCaseScoreDTO::moreSevere));
     }
 
     private static boolean studentHasVerdict(Collection<PlagiarismCaseScoreDTO> plagiarismCases, PlagiarismVerdict verdict) {
