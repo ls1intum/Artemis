@@ -368,8 +368,9 @@ The sizes are defined once: the text sizes as `--text-*` and the height of the c
 Both checks run in CI for every pull request that changes the client:
 
 - `localRules/enforce-text-and-button-sizes` (`pnpm run lint`) reports other text sizes in the classes and styles of templates and in the
-  `styles` of a component, and buttons with their own height, padding or text size. A control that is not a usual button, such as a drop
-  zone for files, explains itself with `data-button-size-reason="…"`.
+  `styles` of a component, and buttons with their own height, vertical padding or text size, also when a class in the stylesheet beside the
+  template sets it. A control that is not a usual button, such as a drop zone for files, explains itself with
+  `data-button-size-reason="…"`. A rule with `min-height: 0` in the stylesheet needs no reason, because it makes a button lower on purpose.
 - stylelint (`pnpm run stylelint`) reports every `font-size` in the stylesheet of a component that is not one of the three sizes. An
   exception from the list above needs a comment with its reason, here and in `styles`:
 

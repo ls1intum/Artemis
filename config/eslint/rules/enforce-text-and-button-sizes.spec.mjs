@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'vitest';
 import rule from './enforce-text-and-button-sizes.mjs';
 import { createTemplateRuleTester, createTypeScriptRuleTester } from './rule-tester.mjs';
@@ -101,5 +104,40 @@ describe('enforce-text-and-button-sizes', () => {
                 { code: '<button tumAetUiButton [style.min-height.px]="20" [style]="{ lineHeight: 1 }"></button>', errors: [buttonSize('min-height'), buttonSize('lineHeight')] },
             ],
         });
+    });
+
+    it('finds buttons with their own size in the stylesheet beside the template', () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'button-sizes-'));
+        const template = (code, name = 'example') => ({ code, filename: path.join(directory, `${name}.component.html`) });
+        fs.writeFileSync(path.join(directory, 'short-name.css'), '.tall { height: 48px }');
+        fs.writeFileSync(
+            path.join(directory, 'example.component.css'),
+            `.same { height: var(--control-height); padding: 0 4px; font-size: var(--text-sm) }
+            .link { min-height: 0; height: 20px; padding: 0 }
+            .icon { /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */ font-size: 20px }
+            .around .inner, .before::before, .row:not(.other) { height: 48px }
+            .bar > .tall:hover { height: 48px }
+            @media (max-width: 768px) { .padded, .second { padding: 4px } }
+            .small { font-size: var(--text-xs) }`,
+        );
+        ruleTester.run('enforce-text-and-button-sizes', rule, {
+            valid: [
+                template('<button tumAetUiButton class="same link icon around before other unknown"></button>'),
+                template('<div class="tall"></div>'),
+                template('<button tumAetUiButton class="tall" data-button-size-reason="A round button that floats above the page"></button>'),
+                template('<button tumAetUiButton class="tall"></button>', 'without-stylesheet'),
+            ],
+            invalid: [
+                { ...template('<button tumAetUiButton class="ms-2 tall"></button>'), errors: [buttonSize('.tall { height: 48px }')] },
+                { ...template('<button tumAetUiButton class="tall"></button>', 'short-name'), errors: [buttonSize('.tall { height: 48px }')] },
+                {
+                    ...template('<button tumAetUiButton class="row" [class.inner]="true"></button>'),
+                    errors: [buttonSize('.row { height: 48px }'), buttonSize('.inner { height: 48px }')],
+                },
+                { ...template('<tumaet-ui-button styleClass="padded second" />'), errors: [buttonSize('.padded { padding: 4px }'), buttonSize('.second { padding: 4px }')] },
+                { ...template('<a tumAetUiButton class="small"></a>'), errors: [buttonSize('.small { font-size: var(--text-xs) }')] },
+            ],
+        });
+        fs.rmSync(directory, { recursive: true });
     });
 });

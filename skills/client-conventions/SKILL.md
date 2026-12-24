@@ -284,8 +284,8 @@ There are three text sizes and one size of buttons, following
 Buttons, inputs and selects are 32px high everywhere: never set a height, a vertical padding or a text size on a button, and leave its
 `size` input out. A button that is lower on purpose, such as a link inside a sentence, needs `min-height: 0`. Give an icon its size with
 the `size` input of `fa-icon`, and an element with a rendered document the class `markdown-preview`. `localRules/enforce-text-and-button-sizes`
-checks templates and the `styles` of components (exception for a button: `data-button-size-reason`), stylelint checks the `font-size` of
-component stylesheets (exception: a disable comment with a reason).
+checks templates, the `styles` of components and the classes of a button in the stylesheet beside its template (exception for a button:
+`data-button-size-reason`), stylelint checks the `font-size` of component stylesheets (exception: a disable comment with a reason).
 
 Colours are defined only in `content/css/themes/light.css` and `dark.css`: 17 central colours and eight `--category-*` colours, listed in
 [client theming](../../documentation/docs/developer/guidelines/client-theming.mdx#colors). Never write a colour value in a stylesheet, a
