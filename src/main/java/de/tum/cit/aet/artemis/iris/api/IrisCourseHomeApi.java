@@ -53,6 +53,23 @@ public class IrisCourseHomeApi extends AbstractIrisApi {
      * @return bounded metadata for the student's existing course conversations
      */
     public IrisCourseHomeDTO load(long courseId, User user, Instant asOf, Instant since) {
+        return load(courseId, user, asOf, since, true);
+    }
+
+    /**
+     * Read only the current inputs to the welcome fingerprint.
+     *
+     * @param courseId course to check
+     * @param user authenticated viewer
+     * @param asOf snapshot time
+     * @param since publication baseline
+     * @return the authorized section without page-only data
+     */
+    public IrisCourseHomeDTO loadForWelcome(long courseId, User user, Instant asOf, Instant since) {
+        return load(courseId, user, asOf, since, false);
+    }
+
+    private IrisCourseHomeDTO load(long courseId, User user, Instant asOf, Instant since, boolean includePageData) {
         if (!authorization.isAtLeastStudentInCourse(courseId)) {
             throw new AccessForbiddenException("course", courseId);
         }
@@ -61,7 +78,7 @@ public class IrisCourseHomeApi extends AbstractIrisApi {
             return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         }
         try {
-            return new IrisCourseHomeDTO(true, loadSessions(courseId, user, asOf));
+            return new IrisCourseHomeDTO(true, loadSessions(courseId, user, asOf, includePageData));
         }
         catch (DataAccessException ex) {
             // The course still offers the tab if just the personal history is unavailable.
@@ -69,9 +86,12 @@ public class IrisCourseHomeApi extends AbstractIrisApi {
         }
     }
 
-    private IrisCourseHomeSessionsDTO loadSessions(long courseId, User user, Instant asOf) {
+    private IrisCourseHomeSessionsDTO loadSessions(long courseId, User user, Instant asOf, boolean includePageData) {
         if (!preferences.hasOptedIntoLlmUsage(user.getId())) {
             return new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of());
+        }
+        if (!includePageData) {
+            return new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of());
         }
         var items = sessions.findForCourseHome(courseId, user.getId(), ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC), PageRequest.of(0, 3)).stream()
                 .map(row -> new IrisCourseHomeSessionsDTO.ItemDTO(row.getId(), row.getTitle(), row.getMode().name(), row.getEntityId(), row.getEntityName(),

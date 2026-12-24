@@ -46,6 +46,23 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
      * @return published lecture candidates for this student
      */
     public LectureCourseHomeDTO load(long courseId, User user, Instant asOf, Instant since) {
+        return load(courseId, user, asOf, since, true);
+    }
+
+    /**
+     * Read only the current inputs to the welcome fingerprint.
+     *
+     * @param courseId course to check
+     * @param user authenticated viewer
+     * @param asOf snapshot time
+     * @param since publication baseline
+     * @return the authorized section without page-only data
+     */
+    public LectureCourseHomeDTO loadForWelcome(long courseId, User user, Instant asOf, Instant since) {
+        return load(courseId, user, asOf, since, false);
+    }
+
+    private LectureCourseHomeDTO load(long courseId, User user, Instant asOf, Instant since, boolean includePageData) {
         if (!authorization.isAtLeastStudentInCourse(courseId)) {
             throw new AccessForbiddenException("course", courseId);
         }
@@ -55,9 +72,12 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
         if (!isNew) {
             rows = lectures.findReview(courseId, user.getId(), now, PageRequest.of(0, 1));
         }
+        Instant nextRefresh = null;
+        if (includePageData) {
         var changes = lectures.findChanges(courseId, user.getId(), now);
-        var nextRefresh = Stream.of(changes.getUnitRelease(), changes.getAttachmentRelease(), changes.getExerciseRelease()).filter(Objects::nonNull).map(ZonedDateTime::toInstant)
+        nextRefresh = Stream.of(changes.getUnitRelease(), changes.getAttachmentRelease(), changes.getExerciseRelease()).filter(Objects::nonNull).map(ZonedDateTime::toInstant)
                 .filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
+        }
         return new LectureCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE,
                 rows.stream().map(row -> new CourseHomeDTO.ItemDTO(row.getTitle(), new CourseHomeTargetDTO(CourseHomeTargetKind.LECTURE, row.getId(), null, null),
                         row.getPublicationDate() == null ? null : row.getPublicationDate().toInstant(), null, isNew ? "NEW_LECTURE" : "REVIEW")).toList(),

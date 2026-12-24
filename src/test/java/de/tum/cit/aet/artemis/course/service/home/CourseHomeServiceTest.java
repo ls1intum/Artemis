@@ -124,14 +124,14 @@ class CourseHomeServiceTest {
     @Test
     void unrelatedChatHistoryIsNotPromotedToThePrimaryLearningStep() {
         var sections = mock(CourseHomeSectionsService.class);
-        when(sections.lectures(anyLong(), any(), any(), any()))
+        when(sections.lectures(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true)))
                 .thenReturn(new de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
-        when(sections.exams(anyLong(), any(), any(), any())).thenReturn(new de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
+        when(sections.exams(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true))).thenReturn(new de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         when(sections.discussions(anyLong(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
         var history = new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE,
                 List.of(new IrisCourseHomeSessionsDTO.ItemDTO(10L, "Weather question", "COURSE", COURSE, "Course", NOW.minusSeconds(3600))));
-        when(sections.chats(anyLong(), any(), any(), any())).thenReturn(new IrisCourseHomeDTO(true, history));
+        when(sections.chats(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true))).thenReturn(new IrisCourseHomeDTO(true, history));
         when(tabs.getAvailableTabs(COURSE, user.getLogin(), true)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false));
         var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization, sections,
                 mock(CourseHomeAiPolicyService.class));
