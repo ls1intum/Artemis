@@ -43,8 +43,8 @@ Only an administrator can switch the account back on. Since the credentials were
 has to set up their passkeys, SSH keys and Git tokens again afterwards.
 
 :::note
-Someone who is signed in at the moment you deactivate their account stays signed in until their session token expires,
-because the token is checked on its own contents. It cannot be renewed, so their access ends when it runs out.
+Someone who is signed in at the moment you deactivate their account is signed out, because all sessions of the account
+end. Only a token that was issued before Artemis stored sessions stays valid until it expires.
 :::
 
 ## Deleting an account permanently

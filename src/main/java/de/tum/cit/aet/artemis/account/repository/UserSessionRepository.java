@@ -27,12 +27,12 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
 
     /**
      * The same legacy cookie can be renewed on several nodes. Only the first renewal may create a row.
-     * A later one must leave the original expiry and any recorded logout intact.
+     * A later one must leave any recorded logout intact.
      *
      * @param id         the digest of the original token
      * @param userId     the account that owns the session
      * @param createdAt  the original login time
-     * @param expiresAt  the absolute expiry of this login
+     * @param expiresAt  when the renewed token expires
      * @param clientName the browser or app, or {@code null} if it was not recognised
      */
     @Modifying
@@ -46,6 +46,22 @@ public interface UserSessionRepository extends ArtemisJpaRepository<UserSession,
             @Nullable @Param("clientName") String clientName);
 
     List<UserSession> findAllByUserIdAndEndedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(long userId, Instant now);
+
+    /**
+     * Keeps a session until a renewed token expires. Several requests can renew the same token, so this never shortens the session.
+     *
+     * @param id        the session
+     * @param expiresAt when the renewed token expires
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE UserSession session
+            SET session.expiresAt = :expiresAt
+            WHERE session.id = :id
+                AND session.expiresAt < :expiresAt
+            """)
+    void extendById(@Param("id") String id, @Param("expiresAt") Instant expiresAt);
 
     /**
      * Ends a session. A session that has already ended keeps its original end.

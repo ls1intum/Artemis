@@ -95,11 +95,14 @@ repositories and shows in their clone dialogs.
 These sign-outs occur if your current session began before your password was changed or reset. After you sign in, you
 can proceed normally with the action that you attempted.
 
-When you change your password, Artemis signs you out everywhere except in the browser that you are using. When you reset
-a forgotten password, it signs you out everywhere.
+When you change your password in Artemis, it signs you out everywhere except in the browser that you are using. When you
+reset a forgotten password, it signs you out everywhere.
 
 This protects your account: someone using an old, still-signed-in browser session cannot create a credential or reveal a
 Git token that would continue to grant access after your password change.
+
+If your institution's login system manages your password, Artemis does not notice that you changed it there, and you stay
+signed in everywhere.
 
 See [Integrated Code Lifecycle](/student/tools-reference/integrated-code-lifecycle) for how to use SSH keys and Git
 tokens.

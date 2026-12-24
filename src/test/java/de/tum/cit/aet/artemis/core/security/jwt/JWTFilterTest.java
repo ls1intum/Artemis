@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.core.security.jwt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -284,11 +286,16 @@ class JWTFilterTest {
     }
 
     @Test
-    void aRotatedTokenKeepsItsSession() throws Exception {
+    void aRotatedTokenKeepsAndExtendsItsSession() throws Exception {
+        ArgumentCaptor<Instant> extendedUntil = ArgumentCaptor.forClass(Instant.class);
+
         filterWithToken(createRotationDueRememberMeToken(SESSION_ID));
 
-        assertThat(tokenProvider.getSessionId(rotatedToken())).isEqualTo(SESSION_ID);
+        String rotatedToken = rotatedToken();
+        assertThat(tokenProvider.getSessionId(rotatedToken)).isEqualTo(SESSION_ID);
         verify(userSessionService, never()).startSession(any(), any(), any());
+        verify(userSessionService).extendSession(eq(SESSION_ID), extendedUntil.capture());
+        assertThat(extendedUntil.getValue()).isCloseTo(tokenProvider.getExpirationDate(rotatedToken).toInstant(), within(1, ChronoUnit.SECONDS));
     }
 
     @Test
@@ -297,9 +304,11 @@ class JWTFilterTest {
 
         filterWithToken(token);
 
-        assertThat(tokenProvider.getSessionId(rotatedToken())).isEqualTo(SESSION_ID);
-        Instant issuedAt = tokenProvider.getIssuedAtDate(token).toInstant();
-        verify(userSessionService).sessionForLegacyToken(any(), eq("test-user"), eq(issuedAt), eq(issuedAt.plusSeconds(MAX_SESSION_LIFETIME_IN_SECONDS)));
+        ArgumentCaptor<Instant> activeUntil = ArgumentCaptor.forClass(Instant.class);
+        String rotatedToken = rotatedToken();
+        assertThat(tokenProvider.getSessionId(rotatedToken)).isEqualTo(SESSION_ID);
+        verify(userSessionService).sessionForLegacyToken(any(), eq("test-user"), eq(tokenProvider.getIssuedAtDate(token).toInstant()), activeUntil.capture());
+        assertThat(activeUntil.getValue()).isCloseTo(tokenProvider.getExpirationDate(rotatedToken).toInstant(), within(1, ChronoUnit.SECONDS));
     }
 
     private String rotatedToken() {

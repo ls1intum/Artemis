@@ -127,7 +127,7 @@ class OIDCAuthorizationRequestIntegrationTest extends AbstractSpringIntegrationL
         properties.getSecurity().getAuthentication().getJwt().setCookieSecure(false);
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("prod");
-        JWTCookieService insecureCookieService = new JWTCookieService(tokenProvider, userSessionService, environment, properties, 2592000, 15552000);
+        JWTCookieService insecureCookieService = new JWTCookieService(tokenProvider, userSessionService, environment, properties, 2592000);
         var repository = new DistributedOIDCAuthorizationRequestRepository(distributedDataProvider, insecureCookieService);
         repository.init();
 
