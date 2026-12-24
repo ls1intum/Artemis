@@ -16,6 +16,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -48,6 +50,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
@@ -58,6 +61,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
     @Autowired
     private StudentScoreTestRepository studentScoreDates;
+
+    @Autowired
+    private SingleUserNotificationService singleUserNotificationService;
 
     private static final String TEST_PREFIX = "coursecompetency";
 
@@ -121,6 +127,33 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("update competency_user ") || sql.startsWith("insert into competency_user "));
         var second = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
         assertThat(second.getLastModifiedDate()).isEqualTo(first.getLastModifiedDate());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AssessmentType.class, names = { "MANUAL", "SEMI_AUTOMATIC" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void refreshesStoredMasteryOnPublicationWithoutAnotherSubmission(AssessmentType type) {
+        participantScoreScheduleService.shutdown();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, null, null, ZonedDateTime.now().plusDays(1));
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        var suggestion = participationUtilService.createSubmissionAndResult(participation, 30, true);
+        suggestion.setAssessmentType(AssessmentType.AUTOMATIC_ATHENA);
+        suggestion.setSuccessful(true);
+        var assessment = participationUtilService.createSubmissionAndResult(participation, 80, true);
+        assessment.setAssessmentType(type);
+        resultRepository.saveAllAndFlush(List.of(suggestion, assessment));
+        var competency = competencyUtilService.createCompetencyWithExercise(course, exercise);
+
+        competencyProgressService.updateProgressByLearningObjectSync(exercise, Set.of(student), null);
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId()).getProgress()).isEqualTo(30);
+
+        exercise.setAssessmentDueDate(ZonedDateTime.now().minusMinutes(1));
+        exerciseRepository.saveAndFlush(exercise);
+        singleUserNotificationService.notifyUsersAboutAssessedExerciseSubmission(exercise);
+        await().untilAsserted(() -> {
+            assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId()).getProgress()).isEqualTo(80);
+        });
     }
 
     @Test

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -246,6 +247,26 @@ class CompetencyProgressServiceTest {
         verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, original)), argThat(batch -> batch.get(USER_ID).getProgress() == 100.0));
         verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, published)), argThat(batch -> batch.get(USER_ID).getProgress() == 0.0));
         verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, undone)), argThat(batch -> batch.get(USER_ID).getProgress() == 100.0));
+    }
+
+    @Test
+    void reportsAnotherUndoDuringTheFinalCorrectionWithoutPublishingItToThePath() {
+        var users = Set.of(USER_ID);
+        var original = new MasteryProgressDTO(USER_ID, 0.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.EPOCH);
+        var published = new MasteryProgressDTO(USER_ID, 100.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.now());
+        var undone = new MasteryProgressDTO(USER_ID, 0.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.now());
+        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
+        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, users)).thenReturn(List.of(original)).thenReturn(List.of(published)).thenReturn(List.of(undone));
+        var complete = List.of(new MasteryLectureUnitDTO(USER_ID, 9L, 1.0, true, false));
+        var incomplete = List.of(new MasteryLectureUnitDTO(USER_ID, 9L, 1.0, false, false));
+        // Each read agrees with the last post-commit check, but the input changes again before the write commits.
+        when(courseCompetencyRepository.findMasteryLectureUnits(COMPETENCY_ID, users)).thenReturn(complete).thenReturn(incomplete).thenReturn(incomplete).thenReturn(complete)
+                .thenReturn(complete).thenReturn(incomplete);
+
+        assertThatThrownBy(() -> competencyProgressService.refreshForUsers(Set.of(COMPETENCY_ID), List.of(user), null)).isInstanceOf(ConcurrencyFailureException.class);
+
+        verify(competencyProgressRepository, times(3)).saveProgressBatch(eq(COMPETENCY_ID), any(), any());
+        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), any());
     }
 
     @Test

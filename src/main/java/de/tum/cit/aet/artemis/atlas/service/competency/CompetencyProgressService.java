@@ -23,6 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -376,27 +377,26 @@ public class CompetencyProgressService {
             // Keep duplicate insert recovery outside the existing rows' transaction.
             insertBatch(competencyId, batch.inserts(), affected, conflicts);
         }
-        if (conflicts.isEmpty()) {
-            return;
-        }
-        var retry = retryExisting(competencyId, conflicts, excludedResultId);
-        affected.addAll(retry.committed());
-        batch.values().putAll(retry.values());
-        var lost = new HashSet<>(retry.conflicts());
-        if (!retry.changed().isEmpty()) {
-            // An unchanged refresh can also race the retry. Reconcile only stale publications,
-            // leaving concurrent winners and the repetition timestamps of unchanged rows alone.
-            calculateBatch(competencyId, retry.changed(), excludedResultId).forEach(retry::checkPublishedValue);
-            retry.conflicts().removeAll(lost);
+        // A retry can itself race with an undo that did not have to change the stored row.
+        // Allow one correction of a successful but stale retry. Never loop on a lost conditional write.
+        for (int pass = 0; pass < 2 && !conflicts.isEmpty(); pass++) {
+            var retry = retryExisting(competencyId, conflicts, excludedResultId);
+            affected.addAll(retry.committed());
+            batch.values().putAll(retry.values());
             if (!retry.conflicts().isEmpty()) {
-                var repaired = retryExisting(competencyId, retry.conflicts(), excludedResultId);
-                affected.addAll(repaired.committed());
-                batch.values().putAll(repaired.values());
-                lost.addAll(repaired.conflicts());
+                // Another writer won. Use its values without trying to overwrite them.
+                competencyProgressRepository.findProgressForRefresh(competencyId, retry.conflicts()).forEach(row -> batch.values().put(row.userId(), fromSnapshot(row)));
             }
+            if (retry.changed().isEmpty()) {
+                return;
+            }
+            calculateBatch(competencyId, retry.changed(), excludedResultId).forEach(retry::checkPublishedValue);
+            conflicts = new HashSet<>(retry.conflicts());
+            conflicts.retainAll(retry.changed());
         }
-        if (!lost.isEmpty()) {
-            competencyProgressRepository.findProgressForRefresh(competencyId, lost).forEach(row -> batch.values().put(row.userId(), fromSnapshot(row)));
+        if (!conflicts.isEmpty()) {
+            affected.removeAll(conflicts);
+            throw new ConcurrencyFailureException("Progress inputs kept changing for competency " + competencyId);
         }
     }
 
