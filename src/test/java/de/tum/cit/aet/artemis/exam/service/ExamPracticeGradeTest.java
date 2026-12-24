@@ -435,7 +435,7 @@ class ExamPracticeGradeTest {
         scale.addBonusFrom(bonus);
         when(gradingScaleRepository.findByExamIdWithBonusFrom(1L)).thenReturn(Optional.of(scale));
         when(gradingScaleRepository.matchPercentageToGradeStep(anyDouble(), eq(scale))).thenReturn(passing);
-        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(sourceCourse, sourceScale, List.of(1L)))
+        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(eq(sourceCourse), eq(sourceScale), eq(List.of(1L)), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(Map.of(1L, new BonusSourceResultDTO(100.0, null, null, null, true)));
         when(courseScoreCalculationService.calculateReachablePoints(eq(sourceScale), org.mockito.ArgumentMatchers.any())).thenReturn(100.0);
         // The bonus calculator operates on the configured 100-point scale, while this attempt has 10 automatic points.
@@ -474,7 +474,7 @@ class ExamPracticeGradeTest {
         when(gradingScaleRepository.findByExamIdWithBonusFrom(1L)).thenReturn(Optional.of(scale));
         when(gradingScaleRepository.matchPercentageToGradeStep(anyDouble(), eq(scale))).thenReturn(passing);
         // This is the nullable source-result contract produced by an exam whose submitted programming build is pending.
-        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(sourceCourse, sourceScale, List.of(1L)))
+        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(eq(sourceCourse), eq(sourceScale), eq(List.of(1L)), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(Map.of(1L, new BonusSourceResultDTO(null, null, null, null, true)));
         when(courseScoreCalculationService.calculateReachablePoints(eq(sourceScale), org.mockito.ArgumentMatchers.any())).thenReturn(100.0);
         // Exercise the real arithmetic if the pending source is incorrectly forwarded to the bonus strategy.
@@ -630,7 +630,7 @@ class ExamPracticeGradeTest {
         var sourceScale = new GradingScale();
         sourceScale.setCourse(course);
         var bonus = bonusFrom(sourceScale);
-        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, sourceScale, List.of(1L)))
+        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(eq(course), eq(sourceScale), eq(List.of(1L)), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(Map.of(1L, new BonusSourceResultDTO(manualSource.studentResult().overallPointsAchieved(), null, null, null, true)));
         when(courseScoreCalculationService.calculateReachablePoints(eq(sourceScale), org.mockito.ArgumentMatchers.any())).thenReturn(100.0);
         when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), eq(0.0), eq(100.0))).thenReturn(new BonusExampleDTO(90.0, 0.0, "1.0", 0.0, 90.0, "1.0", false));

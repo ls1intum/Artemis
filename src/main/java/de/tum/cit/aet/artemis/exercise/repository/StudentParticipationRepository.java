@@ -331,6 +331,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN p.submissions s
                 JOIN s.results r
             WHERE ex.course.id = :courseId
+                AND (:allStudents = TRUE OR u.id IN :studentIds)
                 AND TYPE(ex) = QuizExercise
                 AND p.testRun = FALSE
                 AND r.rated = TRUE
@@ -340,7 +341,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND s.submissionDate = (SELECT MIN(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
                 AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s)
             """)
-    Set<CourseGradeScoreDTO> findIndividualQuizGradesByCourseId(@Param("courseId") long courseId);
+    Set<CourseGradeScoreDTO> findIndividualQuizGradesByCourseId(long courseId, boolean allStudents, Collection<Long> studentIds);
+
+    default Set<CourseGradeScoreDTO> findIndividualQuizGradesByCourseId(long courseId) {
+        return findIndividualQuizGradesByCourseId(courseId, true, Set.of());
+    }
 
     /**
      * Rank only on-time submissions, including the processing grace period. A later practice submission must
@@ -372,6 +377,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                         OR (TYPE(ex) <> ProgrammingExercise AND r.successful = TRUE)
                 WHERE ex.course.id = :courseId
+                    AND (:allStudents = TRUE OR p.student.id IN :studentIds)
                     AND TYPE(ex) <> QuizExercise
                     AND p.testRun = FALSE
                     AND p.student IS NOT NULL
@@ -384,7 +390,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND g.rated = TRUE
                 AND g.score IS NOT NULL
             """)
-    Set<CourseGradeScoreDTO> findIndividualGradesByCourseId(@Param("courseId") long courseId);
+    Set<CourseGradeScoreDTO> findIndividualGradesByCourseId(long courseId, boolean allStudents, Collection<Long> studentIds);
+
+    default Set<CourseGradeScoreDTO> findIndividualGradesByCourseId(long courseId) {
+        return findIndividualGradesByCourseId(courseId, true, Set.of());
+    }
 
     // Quizzes do not support team exercises, so we can safely ignore them here
     @Query("""
@@ -403,6 +413,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN p.submissions s
                 JOIN s.results r
             WHERE ex.course.id = :courseId
+                AND (:allStudents = TRUE OR u.id IN :studentIds)
                 AND p.testRun = FALSE
                 AND p.team IS NOT NULL
                 AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
@@ -419,7 +430,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
                     AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r2.submission.participation.exercise) <> ProgrammingExercise AND r2.successful = TRUE)))
             """)
-    Set<CourseGradeScoreDTO> findTeamGradesByCourseId(@Param("courseId") long courseId);
+    Set<CourseGradeScoreDTO> findTeamGradesByCourseId(long courseId, boolean allStudents, Collection<Long> studentIds);
+
+    default Set<CourseGradeScoreDTO> findTeamGradesByCourseId(long courseId) {
+        return findTeamGradesByCourseId(courseId, true, Set.of());
+    }
 
     @Query("""
             SELECT COUNT(p.id) > 0
@@ -2273,6 +2288,12 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         Set<CourseGradeScoreDTO> individualQuizGradeScores = findIndividualQuizGradesByCourseId(courseId);
         Set<CourseGradeScoreDTO> teamGradeScores = findTeamGradesByCourseId(courseId);
         return Stream.of(individualGradeScores, individualQuizGradeScores, teamGradeScores).flatMap(Collection::stream).collect(Collectors.toSet());
+    }
+
+    /** Restrict the three course score queries to students whose bonus is being calculated. */
+    default Set<CourseGradeScoreDTO> findCourseGradeScoresForStudents(long courseId, Collection<Long> studentIds) {
+        return Stream.of(findIndividualGradesByCourseId(courseId, false, studentIds), findIndividualQuizGradesByCourseId(courseId, false, studentIds),
+                findTeamGradesByCourseId(courseId, false, studentIds)).flatMap(Collection::stream).collect(Collectors.toSet());
     }
 
     /**

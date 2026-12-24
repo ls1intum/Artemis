@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.exam.service;
 
+import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedByCourseSettings;
 import static java.time.ZonedDateTime.now;
@@ -673,18 +674,14 @@ public class ExamService {
         GradingScale bonusToGradingScale = gradingScale.get();
         var bonus = bonusToGradingScale.getBonusFrom().stream().findAny().orElseThrow();
         GradingScale sourceGradingScale = bonus.getSourceGradingScale();
-        Map<Long, BonusSourceScore> scoresMap = calculateBonusSourceStudentPoints(sourceGradingScale, studentIds);
+        var courseExercises = sourceGradingScale.getCourse() == null ? Set.<ExerciseCourseScoreDTO>of()
+                : exerciseRepository.findCourseExerciseScoreInformationByCourseId(sourceGradingScale.getCourse().getId());
+        Map<Long, BonusSourceScore> scoresMap = calculateBonusSourceStudentPoints(sourceGradingScale, studentIds, courseExercises);
         String bonusFromTitle = bonus.getSourceGradingScale().getTitle();
         BonusStrategy bonusStrategy = bonus.getBonusToGradingScale().getBonusStrategy();
 
-        double tempSourceReachablePoints = sourceGradingScale.getMaxPoints();
-        if (sourceGradingScale.getExam() == null && sourceGradingScale.getCourse() != null) {
-            var courseId = sourceGradingScale.getCourse().getId();
-            // fetch course with exercises to calculate reachable points
-            var exercises = exerciseRepository.findCourseExerciseScoreInformationByCourseId(courseId);
-            tempSourceReachablePoints = courseScoreCalculationService.calculateReachablePoints(sourceGradingScale, exercises);
-        }
-        final double sourceReachablePoints = tempSourceReachablePoints;
+        double sourceReachablePoints = sourceGradingScale.getExam() == null && sourceGradingScale.getCourse() != null
+                ? courseScoreCalculationService.calculateReachablePoints(sourceGradingScale, courseExercises) : sourceGradingScale.getMaxPoints();
 
         return (studentId, bonusToAchievedPoints) -> calculateStudentBonus(bonus, scoresMap != null ? scoresMap.get(studentId) : null, sourceReachablePoints, bonusToAchievedPoints,
                 bonusFromTitle, bonusStrategy);
@@ -724,10 +721,10 @@ public class ExamService {
     }
 
     @Nullable
-    private Map<Long, BonusSourceScore> calculateBonusSourceStudentPoints(GradingScale sourceGradingScale, Collection<Long> studentIds) {
+    private Map<Long, BonusSourceScore> calculateBonusSourceStudentPoints(GradingScale sourceGradingScale, Collection<Long> studentIds, Set<ExerciseCourseScoreDTO> courseExercises) {
         try {
             if (sourceGradingScale.getCourse() != null) {
-                var scores = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(sourceGradingScale.getCourse(), sourceGradingScale, studentIds);
+                var scores = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(sourceGradingScale.getCourse(), sourceGradingScale, studentIds, courseExercises);
                 return scores == null ? null : scores.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> new BonusSourceScore(entry.getValue(), null)));
             }
             else {

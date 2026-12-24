@@ -416,7 +416,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
 
         // Capture the old-course case + its notification post to prove both are deleted (the post FK is RESTRICT, so a
         // wrong deletion order would throw instead of silently orphaning the post).
-        List<PlagiarismCase> oldCasesBefore = plagiarismCaseRepository.findByCourseId(oldCourseId);
+        List<PlagiarismCase> oldCasesBefore = plagiarismCaseRepository.findByCourseIdAndStudentId(oldCourseId, student.getId());
         assertThat(oldCasesBefore).hasSize(1);
         long oldCaseId = oldCasesBefore.getFirst().getId();
         long oldPostId = plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPostAndAnswerPost(student.getId(), oldExercise.getId()).orElseThrow().getPost().getId();
@@ -443,14 +443,14 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
 
         // Old course's plagiarism case AND its notification post are gone, but the course itself is untouched.
         assertThat(plagiarismCaseRepository.findById(oldCaseId)).isEmpty();
-        assertThat(plagiarismCaseRepository.findByCourseId(oldCourseId)).isEmpty();
+        assertThat(plagiarismCaseRepository.findByCourseIdAndStudentId(oldCourseId, student.getId())).isEmpty();
         assertThat(postRepository.findById(oldPostId)).isEmpty();
         assertThat(courseRepository.findById(oldCourseId)).isPresent();
         // The submission row survives, but its RESTRICT reference to the deleted case was cleared first.
         assertThat(plagiarismSubmissionRepository.findById(oldSubmissionId)).get().extracting(PlagiarismSubmission::getPlagiarismCase).isNull();
 
         // Recent course's plagiarism case survives untouched.
-        assertThat(plagiarismCaseRepository.findByCourseId(recentCourseId)).hasSize(1);
+        assertThat(plagiarismCaseRepository.findByCourseIdAndStudentId(recentCourseId, student.getId())).hasSize(1);
     }
 
     @Test

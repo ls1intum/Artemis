@@ -227,18 +227,6 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
             """)
     List<PlagiarismCase> findByExamIdAndStudentId(@Param("examId") Long examId, @Param("studentId") Long studentId);
 
-    // The left join fetches are done on ManyToOne relationships to avoid that Hibernate fetches
-    @Query("""
-            SELECT DISTINCT p
-            FROM PlagiarismCase p
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.exercise
-                LEFT JOIN FETCH p.team
-                LEFT JOIN FETCH p.post
-            WHERE p.exercise.course.id = :courseId
-            """)
-    List<PlagiarismCase> findByCourseId(@Param("courseId") Long courseId);
-
     /**
      * Projects the plagiarism fields that affect the course scores of all students in a course, like {@link #findScoreInformationByStudentIdAndExerciseIds} for one student.
      * Team cases are resolved to one entry per team member; a team case without members has no affected student and is left out.
@@ -255,9 +243,14 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
             FROM PlagiarismCase plagiarismCase
                 LEFT JOIN plagiarismCase.team.students teamStudent
             WHERE plagiarismCase.exercise.course.id = :courseId
+                AND (:allStudents = TRUE OR COALESCE(plagiarismCase.student.id, teamStudent.id) IN :studentIds)
                 AND (plagiarismCase.student IS NOT NULL OR teamStudent.id IS NOT NULL)
             """)
-    List<PlagiarismCaseScoreDTO> findScoreInformationByCourseId(@Param("courseId") long courseId);
+    List<PlagiarismCaseScoreDTO> findCourseScoreInformation(long courseId, boolean allStudents, Set<Long> studentIds);
+
+    default List<PlagiarismCaseScoreDTO> findScoreInformationByCourseId(long courseId) {
+        return findCourseScoreInformation(courseId, true, Set.of());
+    }
 
     /**
      * The plagiarism cases affecting one student in a course, including those attached to their team.
