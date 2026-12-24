@@ -66,7 +66,6 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
     @ValueSource(ints = { 0, 1, 12, 60 })
     @WithMockUser(username = TEST_PREFIX + "student1")
     void batchProgressRoundsEachExerciseAndKeepsQueryCountBounded(int count) {
-        participantScoreScheduleService.shutdown();
         var competency = new Competency();
         competency.setCourse(course);
         course.setAccuracyOfScores(1);

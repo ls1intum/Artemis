@@ -6,5 +6,5 @@ import java.time.ZonedDateTime;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record MasteryResultDTO(long userId, long exerciseId, double score, Instant scoreModified, Instant resultModified, ZonedDateTime completed) {
+public record MasteryResultDTO(long userId, long exerciseId, double score, Instant resultModified, ZonedDateTime completed) {
 }

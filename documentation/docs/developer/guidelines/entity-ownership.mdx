@@ -117,7 +117,6 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `GradingInstruction` | GradingCriterion `grading_criterion_id` | Required | No |  |
 | `GradingScale` | Course `course_id` or Exam `exam_id` | Required (check constraint) | No | `CHECK_GRADING_SCALE_COURSE_OR_EXAM`. |
 | `LongFeedbackText` | Feedback `feedback_id` | Required | No | Cascades on feedback deletion. |
-| `ParticipantScore` and 2 subclasses | Exercise `exercise_id` | Required | No | Participant is a user or a team; both columns are nullable. |
 | `Rating` | Result `result_id` | Required | No |  |
 | `Result` | Submission `submission_id` | Required | No |  |
 | `ScaFeedback` | Result `result_id` | Required | No |  |

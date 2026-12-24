@@ -29,9 +29,9 @@ import de.tum.cit.aet.artemis.assessment.dto.score.ScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
+import de.tum.cit.aet.artemis.assessment.service.AssessmentScoreService;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreTable;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -63,7 +63,7 @@ public class ParticipantScoreResource {
 
     private static final Logger log = LoggerFactory.getLogger(ParticipantScoreResource.class);
 
-    private final ParticipantScoreService participantScoreService;
+    private final AssessmentScoreService assessmentScoreService;
 
     private final AuthorizationCheckService authorizationCheckService;
 
@@ -82,13 +82,13 @@ public class ParticipantScoreResource {
     private final CourseScoreCalculationService courseScoreCalculationService;
 
     public ParticipantScoreResource(AuthorizationCheckService authorizationCheckService, CourseRepository courseRepository, Optional<ExamRepositoryApi> examRepositoryApi,
-            ParticipantScoreService participantScoreService, StudentParticipationRepository studentParticipationRepository, UserRepository userRepository,
+            AssessmentScoreService assessmentScoreService, StudentParticipationRepository studentParticipationRepository, UserRepository userRepository,
             GradingScaleRepository gradingScaleRepository, CourseScoreCalculationService courseScoreCalculationService, ScorePageService scorePageService) {
         this.scorePageService = scorePageService;
         this.authorizationCheckService = authorizationCheckService;
         this.courseRepository = courseRepository;
         this.examRepositoryApi = examRepositoryApi;
-        this.participantScoreService = participantScoreService;
+        this.assessmentScoreService = assessmentScoreService;
         this.studentParticipationRepository = studentParticipationRepository;
         this.userRepository = userRepository;
         this.gradingScaleRepository = gradingScaleRepository;
@@ -96,7 +96,7 @@ public class ParticipantScoreResource {
     }
 
     /**
-     * Returns course totals from stored participant scores. The course scores page computes grades from submissions and results.
+     * Returns course totals from the latest eligible rated results. The course scores page computes grades from submissions and results.
      *
      * @param courseId the id of the course for which to calculate the course scores
      * @return list of scores for every member of the course
@@ -107,13 +107,13 @@ public class ParticipantScoreResource {
         long start = System.currentTimeMillis();
         log.debug("REST request to get course scores for course : {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
-        List<ScoreDTO> scoreDTOS = participantScoreService.calculateCourseScores(course);
+        List<ScoreDTO> scoreDTOS = assessmentScoreService.calculateCourseScores(course);
         log.info("getScoresOfCourse took {}ms", System.currentTimeMillis() - start);
         return ResponseEntity.ok().body(scoreDTOS);
     }
 
     /**
-     * Returns exam totals from stored participant scores. The exam scores page computes grades from submissions and results.
+     * Returns exam totals from the latest eligible rated results. The exam scores page computes grades from submissions and results.
      *
      * @param examId the id of the exam for which to calculate the exam scores
      * @return list of scores for every registered user in the exam or 404 not found if scores are empty
@@ -129,7 +129,7 @@ public class ParticipantScoreResource {
 
         Exam exam = api.findByIdElseThrow(examId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, exam.getCourse(), null);
-        List<ScoreDTO> scoreDTOS = participantScoreService.calculateExamScores(exam, api.findExamScoreParticipants(examId));
+        List<ScoreDTO> scoreDTOS = assessmentScoreService.calculateExamScores(exam, api.findExamScoreParticipants(examId));
         log.info("getScoresOfExam took {}ms", System.currentTimeMillis() - start);
         return scoreDTOS.isEmpty() ? ResponseEntity.notFound().build() : ResponseEntity.ok().body(scoreDTOS);
     }

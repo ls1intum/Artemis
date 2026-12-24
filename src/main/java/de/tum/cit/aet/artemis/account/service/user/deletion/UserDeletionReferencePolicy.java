@@ -38,7 +38,6 @@ public enum UserDeletionReferencePolicy {
     LECTURE_PROGRESS("lecture_unit_user", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DELETE, true),
     LLM_USAGE_ACTOR("llm_token_usage_trace", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DETACH_ACTOR, true),
     LTI_LAUNCH("lti_resource_launch", "user_id", UserDeletionDataCategory.LTI, UserDeletionAction.DELETE, true),
-    PARTICIPANT_SCORE("participant_score", "user_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DELETE, true),
     STUDENT_GIT_TOKEN("student_git_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     PARTICIPATION("participation", "student_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DELETE, true),
     PASSKEY("passkey_credential", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
