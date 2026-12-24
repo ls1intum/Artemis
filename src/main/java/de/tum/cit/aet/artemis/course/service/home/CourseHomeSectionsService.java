@@ -49,10 +49,10 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded lectures metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
      * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
@@ -72,10 +72,10 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded exams metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
      * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
@@ -113,10 +113,10 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded chats metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
      * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */

@@ -21,8 +21,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -53,7 +51,6 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
-import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismMapping;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 
@@ -97,14 +94,15 @@ public class CourseScoreCalculationService {
      * Prepares all entities required for calculateCourseScoresForStudent and calls it to retrieve the total scores for each specified student in the specified course.
      * If there is a single student id in studentIds, the student id will be filtered in the database as an optimization wherever possible.
      *
-     * @param course       the course to calculate the total scores for.
-     * @param gradingScale the grading scale with the presentation configuration to use for calculating the scores.
-     * @param studentIds   the id of the students whose scores in the course will be calculated.
+     * @param course          the course to calculate the total scores for.
+     * @param gradingScale    the grading scale with the presentation configuration to use for calculating the scores.
+     * @param studentIds      the id of the students whose scores in the course will be calculated.
      * @param courseExercises the same course projection used to calculate reachable points
      * @return the student scores and associated verdicts
      */
     @Nullable
-    public Map<Long, BonusSourceResultDTO> calculateCourseScoresForExamBonusSource(Course course, GradingScale gradingScale, Collection<Long> studentIds, Set<ExerciseCourseScoreDTO> courseExercises) {
+    public Map<Long, BonusSourceResultDTO> calculateCourseScoresForExamBonusSource(Course course, GradingScale gradingScale, Collection<Long> studentIds,
+            Set<ExerciseCourseScoreDTO> courseExercises) {
         if (course == null) {
             return null;
         }
@@ -119,17 +117,17 @@ public class CourseScoreCalculationService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        Collection<CourseGradeScoreDTO> grades = ids.size() == 1
-                ? studentParticipationRepository.findGradeScoresForAllExercisesForCourseAndStudent(courseId, ids.iterator().next())
+        Collection<CourseGradeScoreDTO> grades = ids.size() == 1 ? studentParticipationRepository.findGradeScoresForAllExercisesForCourseAndStudent(courseId, ids.iterator().next())
                 : studentParticipationRepository.findCourseGradeScoresForStudents(courseId, ids);
         var gradesByStudent = grades.stream().collect(Collectors.groupingBy(CourseGradeScoreDTO::userId));
         var casesByStudent = plagiarismCaseApi.map(api -> api.findScoreInformationByCourseAndStudents(courseId, ids)).orElse(List.of()).stream()
                 .collect(Collectors.groupingBy(PlagiarismCaseScoreDTO::studentId));
         Map<Long, Double> presentations = context.usesGradedPresentations()
-                ? studentParticipationRepository.mapStudentIdToPresentationScoreSumByCourseIdAndStudentIds(courseId, gradesByStudent.keySet()) : Map.of();
+                ? studentParticipationRepository.mapStudentIdToPresentationScoreSumByCourseIdAndStudentIds(courseId, gradesByStudent.keySet())
+                : Map.of();
 
-        return gradesByStudent.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> constructBonusSourceResultDTO(course, entry.getKey(),
-                entry.getValue(), context, casesByStudent.getOrDefault(entry.getKey(), List.of()), presentations.getOrDefault(entry.getKey(), 0.0))));
+        return gradesByStudent.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> constructBonusSourceResultDTO(course, entry.getKey(), entry.getValue(),
+                context, casesByStudent.getOrDefault(entry.getKey(), List.of()), presentations.getOrDefault(entry.getKey(), 0.0))));
     }
 
     /**
@@ -380,8 +378,8 @@ public class CourseScoreCalculationService {
     }
 
     private static long countBasicPresentations(Collection<CourseGradeScoreDTO> gradeScores) {
-        return gradeScores.stream().filter(score -> score.presentationScore() != null && score.presentationScore() > 0.0)
-                .mapToLong(CourseGradeScoreDTO::participationId).distinct().count();
+        return gradeScores.stream().filter(score -> score.presentationScore() != null && score.presentationScore() > 0.0).mapToLong(CourseGradeScoreDTO::participationId).distinct()
+                .count();
     }
 
     private static List<PlagiarismCaseScoreDTO> plagiarismScoreDTOs(Collection<PlagiarismCase> plagiarismCases) {

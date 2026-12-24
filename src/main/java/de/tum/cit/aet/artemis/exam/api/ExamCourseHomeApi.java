@@ -53,9 +53,9 @@ public class ExamCourseHomeApi extends AbstractExamApi {
      * Read only the current inputs to the welcome fingerprint.
      *
      * @param courseId course to check
-     * @param user authenticated viewer
-     * @param asOf snapshot time
-     * @param since publication baseline
+     * @param user     authenticated viewer
+     * @param asOf     snapshot time
+     * @param since    publication baseline
      * @return the authorized section without page-only data
      */
     public ExamCourseHomeDTO loadForWelcome(long courseId, User user, Instant asOf, Instant since) {
@@ -69,9 +69,9 @@ public class ExamCourseHomeApi extends AbstractExamApi {
         var now = ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC);
         Instant nextRefresh = null;
         if (includePageData) {
-        var changes = exams.findChanges(courseId, user.getId(), now, now.plusHours(24));
-        nextRefresh = Stream.of(changes.getVisibleAt(), changes.getFutureStart() == null ? null : changes.getFutureStart().minusHours(24)).filter(Objects::nonNull)
-                .map(ZonedDateTime::toInstant).filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
+            var changes = exams.findChanges(courseId, user.getId(), now, now.plusHours(24));
+            nextRefresh = Stream.of(changes.getVisibleAt(), changes.getFutureStart() == null ? null : changes.getFutureStart().minusHours(24)).filter(Objects::nonNull)
+                    .map(ZonedDateTime::toInstant).filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
         }
         return new ExamCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE,
                 exams.findUpcoming(courseId, user.getId(), now, now.plusHours(24), PageRequest.of(0, 1)).stream().map(row -> new CourseHomeDTO.ItemDTO(row.getTitle(),

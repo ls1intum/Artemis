@@ -53,9 +53,9 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
      * Read only the current inputs to the welcome fingerprint.
      *
      * @param courseId course to check
-     * @param user authenticated viewer
-     * @param asOf snapshot time
-     * @param since publication baseline
+     * @param user     authenticated viewer
+     * @param asOf     snapshot time
+     * @param since    publication baseline
      * @return the authorized section without page-only data
      */
     public LectureCourseHomeDTO loadForWelcome(long courseId, User user, Instant asOf, Instant since) {
@@ -74,9 +74,9 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
         }
         Instant nextRefresh = null;
         if (includePageData) {
-        var changes = lectures.findChanges(courseId, user.getId(), now);
-        nextRefresh = Stream.of(changes.getUnitRelease(), changes.getAttachmentRelease(), changes.getExerciseRelease()).filter(Objects::nonNull).map(ZonedDateTime::toInstant)
-                .filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
+            var changes = lectures.findChanges(courseId, user.getId(), now);
+            nextRefresh = Stream.of(changes.getUnitRelease(), changes.getAttachmentRelease(), changes.getExerciseRelease()).filter(Objects::nonNull).map(ZonedDateTime::toInstant)
+                    .filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
         }
         return new LectureCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE,
                 rows.stream().map(row -> new CourseHomeDTO.ItemDTO(row.getTitle(), new CourseHomeTargetDTO(CourseHomeTargetKind.LECTURE, row.getId(), null, null),

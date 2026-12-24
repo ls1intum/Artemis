@@ -1,7 +1,5 @@
 package de.tum.cit.aet.artemis.exam.service;
 
-import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
-import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedByCourseSettings;
 import static java.time.ZonedDateTime.now;
 
@@ -47,6 +45,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.BonusExampleDTO;
 import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.BonusSourceResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
@@ -96,6 +95,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -544,9 +544,10 @@ public class ExamService {
         for (var row : rows) {
             var exercise = exercises.get(row.exerciseId());
             if (exercise != null && row.submissionId() != null) {
-                var metadata = new ExamSubmissionScoreDTO(attempt.getUser().getId(), row.exerciseId(), row.participationId(), row.submissionId(), row.score(), row.type(), row.text(),
-                        row.filePath(), row.model(), row.explanationText());
-                submissions.putIfAbsent(row.exerciseId(), new ScoredSubmission(row.submissionId(), Objects.requireNonNullElse(row.score(), 0.0), hasNonEmptyAnswer(metadata, exercise, answeredQuizzes)));
+                var metadata = new ExamSubmissionScoreDTO(attempt.getUser().getId(), row.exerciseId(), row.participationId(), row.submissionId(), row.score(), row.type(),
+                        row.text(), row.filePath(), row.model(), row.explanationText());
+                submissions.putIfAbsent(row.exerciseId(),
+                        new ScoredSubmission(row.submissionId(), Objects.requireNonNullElse(row.score(), 0.0), hasNonEmptyAnswer(metadata, exercise, answeredQuizzes)));
             }
         }
         return submissions;
@@ -681,7 +682,8 @@ public class ExamService {
         BonusStrategy bonusStrategy = bonus.getBonusToGradingScale().getBonusStrategy();
 
         double sourceReachablePoints = sourceGradingScale.getExam() == null && sourceGradingScale.getCourse() != null
-                ? courseScoreCalculationService.calculateReachablePoints(sourceGradingScale, courseExercises) : sourceGradingScale.getMaxPoints();
+                ? courseScoreCalculationService.calculateReachablePoints(sourceGradingScale, courseExercises)
+                : sourceGradingScale.getMaxPoints();
 
         return (studentId, bonusToAchievedPoints) -> calculateStudentBonus(bonus, scoresMap != null ? scoresMap.get(studentId) : null, sourceReachablePoints, bonusToAchievedPoints,
                 bonusFromTitle, bonusStrategy);
@@ -721,7 +723,8 @@ public class ExamService {
     }
 
     @Nullable
-    private Map<Long, BonusSourceScore> calculateBonusSourceStudentPoints(GradingScale sourceGradingScale, Collection<Long> studentIds, Set<ExerciseCourseScoreDTO> courseExercises) {
+    private Map<Long, BonusSourceScore> calculateBonusSourceStudentPoints(GradingScale sourceGradingScale, Collection<Long> studentIds,
+            Set<ExerciseCourseScoreDTO> courseExercises) {
         try {
             if (sourceGradingScale.getCourse() != null) {
                 var scores = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(sourceGradingScale.getCourse(), sourceGradingScale, studentIds, courseExercises);

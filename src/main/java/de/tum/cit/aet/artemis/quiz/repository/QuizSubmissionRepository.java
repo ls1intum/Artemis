@@ -1,12 +1,9 @@
 package de.tum.cit.aet.artemis.quiz.repository;
 
-import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import java.time.ZonedDateTime;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +26,10 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.StoredSubmittedAnswerIdDTO;
@@ -48,7 +48,7 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
      * highest id submitted by the deadline is eligible. A rated result on any submission excludes the participation.
      *
      * @param exerciseId quiz being evaluated
-     * @param dueDate optional quiz deadline
+     * @param dueDate    optional quiz deadline
      * @return submission ids in a stable order for bounded evaluation transactions
      */
     @Query("""
@@ -80,7 +80,7 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
      * finished since candidate selection. Managed answer scores and new results are flushed together.
      *
      * @param quiz quiz with questions
-     * @param ids bounded batch of candidate submission ids
+     * @param ids  bounded batch of candidate submission ids
      * @return number of new results
      */
     @Transactional

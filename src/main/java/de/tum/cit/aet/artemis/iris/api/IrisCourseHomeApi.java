@@ -60,9 +60,9 @@ public class IrisCourseHomeApi extends AbstractIrisApi {
      * Read only the current inputs to the welcome fingerprint.
      *
      * @param courseId course to check
-     * @param user authenticated viewer
-     * @param asOf snapshot time
-     * @param since publication baseline
+     * @param user     authenticated viewer
+     * @param asOf     snapshot time
+     * @param since    publication baseline
      * @return the authorized section without page-only data
      */
     public IrisCourseHomeDTO loadForWelcome(long courseId, User user, Instant asOf, Instant since) {

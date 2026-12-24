@@ -107,7 +107,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
-        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()), exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
+        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
         assertThat(bonusSourceResultDTOMap).hasSize(1);
         BonusSourceResultDTO bonusSourceResultDTO = bonusSourceResultDTOMap.get(student.getId());
         assertThat(bonusSourceResultDTO.achievedPoints()).isZero();
@@ -115,7 +116,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
         // Batch exam grading must apply the same deadline and inclusion rules as the individual bonus preview.
         User otherStudent = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
-        var batchResults = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId(), otherStudent.getId()), exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
+        var batchResults = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId(), otherStudent.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
         assertThat(batchResults).isEqualTo(bonusSourceResultDTOMap);
     }
 
@@ -126,7 +128,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
-        var courseResult = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()), exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
+        var courseResult = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
         assertThat(courseResult).isNull();
     }
 
@@ -191,7 +194,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
             assertThat(studentScoresDTO.currentRelativeScore()).isEqualTo(120.0);
         }
 
-        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()), exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
+        Map<Long, BonusSourceResultDTO> bonusSourceResultDTOMap = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, null, List.of(student.getId()),
+                exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId()));
 
         assertThat(bonusSourceResultDTOMap).hasSize(1);
         BonusSourceResultDTO bonusSourceResultDTO = bonusSourceResultDTOMap.get(student.getId());
@@ -315,8 +319,7 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         queryInterceptor.startQueryCount();
         var bonuses = courseScoreCalculationService.calculateCourseScoresForExamBonusSource(pastCourse, gradingScale, List.of(student.getId(), other.getId()), exercises);
         assertThat(bonuses).containsEntry(student.getId(), expected.get(student.getId()));
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("sum(") && sql.contains("presentation_score")).singleElement()
-                .asString().contains("group by");
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("sum(") && sql.contains("presentation_score")).singleElement().asString().contains("group by");
 
         CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(pastCourse, gradingScale, student.getId(), 0L);
         assertThat(courseForDashboard.course()).isEqualTo(CourseDashboardDTO.of(pastCourse));
