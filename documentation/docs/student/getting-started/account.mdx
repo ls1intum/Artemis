@@ -11,8 +11,9 @@ import Image, {ImageSize} from "../../../src/components/Image/Image";
 
 import emailChangePending from './assets/account/email-change-pending.png';
 import emailChangeConfirmed from './assets/account/email-change-confirmed.png';
+import sessions from './assets/account/sessions.png';
 
-This page explains two things about your account that can surprise you: how you change your email address, and why
+This page explains how you change your email address, how you see where you are signed in and sign out remotely, and why
 Artemis sometimes asks you to sign in before you create or reveal a credential.
 
 ## Changing your email address
@@ -61,6 +62,33 @@ valid for 24 hours.
 
 </Callout>
 
+## Seeing where you are signed in
+
+Open your user menu in the navigation bar, choose **User Settings** and open **Sessions**. The page lists every browser and
+app in which you are signed in, with the time of the sign-in. The browser that you are using is marked as **This session**.
+
+<Image src={sessions} alt="Sessions page with the current session and two sessions in other clients" size={ImageSize.large} caption="The browsers and apps in which you are signed in" />
+
+- **End** signs out one browser or app, for example a computer in a lab room on which you forgot to sign out.
+- **End all sessions** signs you out everywhere, including in the browser that you are using.
+
+An ended session loses access immediately. If you see a message that your session ended, copy any unsaved work
+before you continue. The next request to Artemis can take you to the sign-in page.
+A phone on which you ended the session can still receive push notifications for a while.
+If you do not recognise a session, end it and change your password.
+
+One browser can appear several times, for example when you opened Artemis from Moodle more than once. An app in which you
+signed in through your browser shares the session of that browser and appears under its name.
+
+A session that is no longer used disappears from the list when it expires. Until then, the list also contains a private
+window that you closed and a browser whose cookies you deleted.
+
+Artemis recognises common browsers and its own apps. Other programs appear as **Unknown browser or app**. Artemis does not
+store your IP address or location for this list.
+
+A sign-in from before Artemis introduced this page may be missing from the list. It cannot be ended here and stops working
+when it expires. If you suspect that someone else is using your account, change your password as well.
+
 ## Signing in again before you create or reveal a credential
 
 Artemis may sign you out when you create a credential or reveal a Git token. Credentials include SSH keys and passkeys
@@ -77,7 +105,7 @@ This protects your account: someone using an old, still-signed-in browser sessio
 Git token that would continue to grant access after your password change.
 
 If your institution's login system manages your password, Artemis does not notice that you changed it there, and you stay
-signed in everywhere.
+signed in everywhere. Use **End all sessions** as well, see [Seeing where you are signed in](#seeing-where-you-are-signed-in).
 
 See [Integrated Code Lifecycle](/student/tools-reference/integrated-code-lifecycle) for how to use SSH keys and Git
 tokens.

@@ -114,7 +114,7 @@ class WebsocketHandshakeOriginTest {
         ObjectProvider<UserSessionService> userSessionService = mock(ObjectProvider.class);
         when(userSessionService.getObject()).thenReturn(sessions);
         var configuration = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), tokenProvider, mock(ObjectProvider.class), userSessionService,
-                SERVER_ORIGIN + "/", properties);
+                mock(ObjectProvider.class), SERVER_ORIGIN + "/", properties);
 
         var request = new MockHttpServletRequest("GET", "/websocket/websocket");
         request.setScheme(scheme);

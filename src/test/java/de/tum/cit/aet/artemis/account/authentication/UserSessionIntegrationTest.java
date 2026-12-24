@@ -2,9 +2,17 @@ package de.tum.cit.aet.artemis.account.authentication;
 
 import static de.tum.cit.aet.artemis.account.util.UserFactory.USER_PASSWORD;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
@@ -13,6 +21,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +46,7 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.socket.WebSocketSession;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -60,6 +71,7 @@ import de.tum.cit.aet.artemis.core.dto.vm.ManagedUserVM;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTFilter;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
+import de.tum.cit.aet.artemis.core.service.WebsocketConnectionService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 /**
@@ -70,6 +82,10 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     private static final String LOGIN = "usersessionstudent1";
 
     private static final String PROTECTED_ENDPOINT = "/api/account/agent-tokens";
+
+    private static final String SESSIONS = "/api/account/sessions";
+
+    private static final String USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0";
 
     /** Unlike {@link #PROTECTED_ENDPOINT}, it accepts tool tokens. */
     private static final String TOOL_ENDPOINT = "/api/course/courses/for-archive";
@@ -94,6 +110,9 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
     @Autowired
     private UserSessionService userSessionService;
+
+    @Autowired
+    private WebsocketConnectionService websocketConnectionService;
 
     @Autowired
     private UserService userService;
@@ -141,7 +160,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     @Test
     @WithAnonymousUser
     void aTokenOfAnExpiredSessionIsRefused() throws Exception {
-        UserSession expired = userSessionRepository.save(new UserSession(user.getId(), Instant.now().minus(Duration.ofDays(2)), Instant.now().minus(Duration.ofDays(1))));
+        UserSession expired = userSessionRepository.save(new UserSession(user.getId(), Instant.now().minus(Duration.ofDays(2)), Instant.now().minus(Duration.ofDays(1)), null));
 
         mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOf(expired.getId()), true)).andExpect(status().isUnauthorized());
     }
@@ -207,7 +226,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         String token = login();
         String tokenOfOtherLogin = login();
         User otherUser = userUtilService.getUserByLogin("usersessionstudent2");
-        String sessionOfOtherUser = userSessionRepository.save(new UserSession(otherUser.getId(), Instant.now(), Instant.now().plus(Duration.ofDays(1)))).getId();
+        String sessionOfOtherUser = userSessionRepository.save(new UserSession(otherUser.getId(), Instant.now(), Instant.now().plus(Duration.ofDays(1)), null)).getId();
 
         switch (event) {
             case PASSWORD_RESET -> {
@@ -288,6 +307,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         String first = renew(legacy);
         String second = renew(legacy);
         assertThat(tokenProvider.getSessionId(first)).isNotNull().isEqualTo(tokenProvider.getSessionId(second));
+        assertThat(userSessionService.findActiveSessions(user.getId())).extracting(UserSession::getClientName).contains("Mozilla Firefox, Linux");
 
         mvc.perform(authenticated(post("/api/core/public/logout"), first, false)).andExpect(status().isOk());
         mvc.perform(authenticated(get(PROTECTED_ENDPOINT), second, false)).andExpect(status().isUnauthorized());
@@ -317,8 +337,33 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     }
 
     private String renew(String token) throws Exception {
-        return mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, false)).andExpect(status().isOk()).andExpect(cookie().exists(Constants.JWT_COOKIE_NAME)).andReturn()
-                .getResponse().getCookie(Constants.JWT_COOKIE_NAME).getValue();
+        return mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, false).header(HttpHeaders.USER_AGENT, USER_AGENT)).andExpect(status().isOk())
+                .andExpect(cookie().exists(Constants.JWT_COOKIE_NAME)).andReturn().getResponse().getCookie(Constants.JWT_COOKIE_NAME).getValue();
+    }
+
+    @Test
+    @WithAnonymousUser
+    void aUserSeesAndEndsOnlyTheirOwnActiveSessions() throws Exception {
+        String token = login();
+        String tokenOfOtherLogin = login();
+        String otherSessionId = tokenProvider.getSessionId(tokenOfOtherLogin);
+        Instant now = Instant.now();
+        userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)), null));
+        User otherUser = userUtilService.getUserByLogin("usersessionstudent2");
+        String sessionOfOtherUser = userSessionRepository.save(new UserSession(otherUser.getId(), now, now.plus(Duration.ofDays(1)), null)).getId();
+
+        mvc.perform(authenticated(get(SESSIONS), token, false)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(otherSessionId)).andExpect(jsonPath("$[0].current").value(false)).andExpect(jsonPath("$[0].createdAt").isNotEmpty())
+                .andExpect(jsonPath("$[0].clientName").value("Mozilla Firefox, Linux")).andExpect(jsonPath("$[1].id").value(tokenProvider.getSessionId(token)))
+                .andExpect(jsonPath("$[1].current").value(true));
+
+        mvc.perform(authenticated(delete(SESSIONS + "/" + sessionOfOtherUser), token, false)).andExpect(status().isNotFound());
+        assertThat(userSessionService.isActive(sessionOfOtherUser)).isTrue();
+
+        mvc.perform(authenticated(delete(SESSIONS + "/" + otherSessionId), token, false)).andExpect(status().isNoContent());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOfOtherLogin, false)).andExpect(status().isUnauthorized());
+        mvc.perform(authenticated(get(SESSIONS), token, false)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].current").value(true));
     }
 
     @Test
@@ -333,6 +378,82 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         mvc.perform(authenticated(get(PROTECTED_ENDPOINT), login, false)).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    @WithAnonymousUser
+    void aUserEndsAllTheirSessions() throws Exception {
+        String token = login();
+        String tokenOfOtherLogin = login();
+
+        mvc.perform(authenticated(delete(SESSIONS), token, false)).andExpect(status().isNoContent());
+
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, false)).andExpect(status().isUnauthorized());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOfOtherLogin, false)).andExpect(status().isUnauthorized());
+    }
+
+    /** A tool token can only do what its tool needs, which does not include signing the user out elsewhere. */
+    @Test
+    @WithAnonymousUser
+    void aToolTokenCannotSeeOrEndSessions() throws Exception {
+        String toolToken = mvc.perform(authenticated(post("/api/account/tool-token").param("tool", "SCORPIO"), login(), false)).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString();
+
+        mvc.perform(authenticated(get(SESSIONS), toolToken, true)).andExpect(status().isForbidden());
+        mvc.perform(authenticated(delete(SESSIONS), toolToken, true)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void endingSessionsClosesTheirWebsocketConnections() throws Exception {
+        String sessionId = tokenProvider.getSessionId(login());
+        String otherSessionId = tokenProvider.getSessionId(login());
+        WebSocketSession connection = mock(WebSocketSession.class);
+        WebSocketSession connectionOfOtherSession = mock(WebSocketSession.class);
+        websocketConnectionService.add(sessionId, connection);
+        websocketConnectionService.add(otherSessionId, connectionOfOtherSession);
+
+        userSessionService.endSessions(user.getId(), otherSessionId);
+        verify(connection, timeout(5000)).close(WebsocketConnectionService.SESSION_ENDED);
+        verify(connectionOfOtherSession, never()).close(any());
+
+        userSessionService.endSession(otherSessionId);
+        verify(connectionOfOtherSession, timeout(5000)).close(WebsocketConnectionService.SESSION_ENDED);
+    }
+
+    /** Telling the other nodes takes long if the shared data store does not answer. A logout must not wait for that. */
+    @Test
+    void endingASessionDoesNotWaitUntilItsConnectionsAreClosed() throws Exception {
+        String sessionId = userSessionService.startSession(LOGIN, Instant.now(), Instant.now().plus(Duration.ofHours(1)));
+        var sessionHasEnded = new CountDownLatch(1);
+        var closedAfterwards = new CompletableFuture<Boolean>();
+        WebSocketSession connection = mock(WebSocketSession.class);
+        doAnswer(_ -> closedAfterwards.complete(sessionHasEnded.await(5, TimeUnit.SECONDS))).when(connection).close(any());
+        websocketConnectionService.add(sessionId, connection);
+
+        userSessionService.endSession(sessionId);
+        sessionHasEnded.countDown();
+
+        assertThat(closedAfterwards.get(30, TimeUnit.SECONDS)).isTrue();
+    }
+
+    /** A connection can outlive its session until the next check on this node. */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void endingAllSessionsClosesTheConnectionOfAnExpiredSession(boolean isAccountDeleted) throws Exception {
+        Instant now = Instant.now();
+        String expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofHours(1)), null)).getId();
+        WebSocketSession connection = mock(WebSocketSession.class);
+        websocketConnectionService.add(expired, connection);
+
+        if (isAccountDeleted) {
+            userSessionService.deleteSessions(user.getId());
+        }
+        else {
+            userSessionService.endSessions(user.getId(), null);
+        }
+
+        verify(connection, timeout(5000)).close(WebsocketConnectionService.SESSION_ENDED);
+    }
+
     /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */
     @Test
     void aRequestPassesTheTokenFilterOnce() {
@@ -340,11 +461,27 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     }
 
     @Test
-    void theCleanupKeepsAnEndedSessionUntilItExpires() {
+    void theMinuteCheckClosesInactiveSessionsAndKeepsRenewedSessionsOpen() throws Exception {
         Instant now = Instant.now();
-        String expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)))).getId();
-        String ended = userSessionRepository.save(new UserSession(user.getId(), now, now.plus(Duration.ofDays(1)))).getId();
+        String expired = userSessionRepository.save(new UserSession(user.getId(), now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)), null)).getId();
+        String ended = userSessionRepository.save(new UserSession(user.getId(), now, now.plus(Duration.ofDays(1)), null)).getId();
         userSessionRepository.endById(ended, now);
+        String renewed = userSessionService.startSession(LOGIN, now, now.plusSeconds(60));
+        WebSocketSession connectionOfExpiredSession = mock(WebSocketSession.class);
+        websocketConnectionService.add(expired, connectionOfExpiredSession);
+        WebSocketSession connectionOfEndedSession = mock(WebSocketSession.class);
+        websocketConnectionService.add(ended, connectionOfEndedSession);
+        WebSocketSession connectionOfRenewedSession = mock(WebSocketSession.class);
+        websocketConnectionService.add(renewed, connectionOfRenewedSession);
+        userSessionService.extendSession(renewed, now.plus(Duration.ofDays(1)));
+
+        websocketConnectionService.closeInactiveSessions();
+
+        verify(connectionOfExpiredSession).close(WebsocketConnectionService.SESSION_ENDED);
+        verify(connectionOfEndedSession).close(WebsocketConnectionService.SESSION_ENDED);
+        verify(connectionOfRenewedSession, never()).close(any());
+        websocketConnectionService.remove(renewed, connectionOfRenewedSession);
+        assertThat(userSessionRepository.existsById(expired)).isTrue();
 
         userSessionScheduleService.deleteExpiredSessions();
 
@@ -358,7 +495,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         loginVM.setPassword(USER_PASSWORD);
         loginVM.setRememberMe(true);
         HttpHeaders headers = new HttpHeaders();
-        headers.add(HttpHeaders.USER_AGENT, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/73.0.3683.103 Safari/537.36");
+        headers.add(HttpHeaders.USER_AGENT, USER_AGENT);
         return request.postWithoutResponseBody("/api/core/public/authenticate", loginVM, HttpStatus.OK, headers).getCookie(Constants.JWT_COOKIE_NAME).getValue();
     }
 

@@ -3,16 +3,23 @@ package de.tum.cit.aet.artemis.account.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import de.tum.cit.aet.artemis.account.domain.UserSession;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.repository.UserSessionRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.service.UserSessionsEndedEvent;
+import de.tum.cit.aet.artemis.core.util.HttpRequestUtils;
 
 /**
  * Keeps one row for every login, so that a session can be ended before its signed token expires.
@@ -26,13 +33,16 @@ public class UserSessionService {
 
     private final UserRepository userRepository;
 
-    public UserSessionService(UserSessionRepository userSessionRepository, UserRepository userRepository) {
+    private final ApplicationEventPublisher eventPublisher;
+
+    public UserSessionService(UserSessionRepository userSessionRepository, UserRepository userRepository, ApplicationEventPublisher eventPublisher) {
         this.userSessionRepository = userSessionRepository;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
-     * Starts a session.
+     * Starts a session in the client that sent the current request.
      *
      * @param login     the login of the user
      * @param startedAt when the user logged in
@@ -40,7 +50,7 @@ public class UserSessionService {
      * @return the id of the session, which its tokens have to carry
      */
     public String startSession(String login, Instant startedAt, Instant expiresAt) {
-        return userSessionRepository.save(new UserSession(userId(login), startedAt, expiresAt)).getId();
+        return userSessionRepository.save(new UserSession(userId(login), startedAt, expiresAt, clientName())).getId();
     }
 
     /**
@@ -54,7 +64,7 @@ public class UserSessionService {
      */
     @Nullable
     public String sessionForLegacyToken(String digest, String login, Instant startedAt, Instant expiresAt) {
-        userSessionRepository.insertLegacySessionIfAbsent(digest, userId(login), startedAt, expiresAt);
+        userSessionRepository.insertLegacySessionIfAbsent(digest, userId(login), startedAt, expiresAt, clientName());
         return isActive(digest) ? digest : null;
     }
 
@@ -72,6 +82,11 @@ public class UserSessionService {
         return userRepository.findIdByLogin(login).orElseThrow(() -> new EntityNotFoundException("User", login));
     }
 
+    @Nullable
+    private static String clientName() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes ? HttpRequestUtils.getClientName(attributes.getRequest()) : null;
+    }
+
     /**
      * Whether a token may still be used, as far as its session is concerned.
      *
@@ -82,12 +97,28 @@ public class UserSessionService {
         return sessionId == null || userSessionRepository.existsByIdAndEndedAtIsNullAndExpiresAtAfter(sessionId, Instant.now());
     }
 
-    public void endSession(String sessionId) {
-        userSessionRepository.endById(sessionId, Instant.now());
+    /**
+     * Returns the active sessions of a user, the latest login first.
+     *
+     * @param userId the user
+     * @return the sessions that neither ended nor expired
+     */
+    public List<UserSession> findActiveSessions(long userId) {
+        return userSessionRepository.findAllByUserIdAndEndedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(userId, Instant.now());
     }
 
     /**
-     * Ends the sessions of a user, so that none of their tokens is accepted any more.
+     * Ends a session and closes its websocket connections.
+     *
+     * @param sessionId the session
+     */
+    public void endSession(String sessionId) {
+        userSessionRepository.endById(sessionId, Instant.now());
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(Set.of(sessionId)));
+    }
+
+    /**
+     * Ends the sessions of a user, so that none of their tokens is accepted any more, and closes their websocket connections.
      *
      * @param userId        the user
      * @param keptSessionId the session that stays active, or {@code null} to end all of them
@@ -99,6 +130,8 @@ public class UserSessionService {
         else {
             userSessionRepository.endOthersByUserId(userId, keptSessionId, Instant.now());
         }
+        // Read afterwards and including the sessions that ended earlier, so that no ended session is missed. An expired one can still have an open connection.
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(userSessionRepository.findIdsOfEndedByUserId(userId)));
     }
 
     /**
@@ -107,6 +140,7 @@ public class UserSessionService {
      * @param userId the user
      */
     public void deleteSessions(long userId) {
+        endSessions(userId, null);
         userSessionRepository.deleteAllByUserId(userId);
     }
 }

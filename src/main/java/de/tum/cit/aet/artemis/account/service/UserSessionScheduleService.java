@@ -27,7 +27,7 @@ public class UserSessionScheduleService {
     }
 
     /**
-     * Deletes the sessions that have expired. An ended session is kept until then, as its tokens are refused because of it.
+     * Keeps ended sessions until their tokens expire so that a renewal cannot recreate them.
      */
     @Scheduled(cron = "0 10 0 * * *")
     public void deleteExpiredSessions() {
