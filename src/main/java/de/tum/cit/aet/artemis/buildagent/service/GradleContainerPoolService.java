@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -64,6 +65,9 @@ public class GradleContainerPoolService {
     private final String buildPrefix;
 
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("gradle-container-prewarm").factory());
+
+    // A stalled Docker stop must not occupy the preparation worker after the agent resumes.
+    private final ExecutorService disposal = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("gradle-container-disposal").factory());
 
     private final LinkedHashMap<String, Instant> ready = new LinkedHashMap<>();
 
@@ -141,7 +145,7 @@ public class GradleContainerPoolService {
     private void prepare(String name) {
         String id = null;
         try {
-            id = containers.prepareGradleContainer(name, image);
+            id = containers.prepareGradleContainer(name, image, this::discardIdle);
             synchronized (this) {
                 if (!discardPreparation && !closed && !queue.getObject().isPaused() && ready.size() < agent.getThreadPoolSize() - jobs.getObject().getRunningBuildJobIds().size()) {
                     ready.put(id, Instant.now().plus(MAX_IDLE));
@@ -155,7 +159,7 @@ public class GradleContainerPoolService {
                 preparingName = null;
             }
             if (id != null) {
-                discard(id);
+                discardIdle(id);
             }
         }
     }
@@ -190,7 +194,7 @@ public class GradleContainerPoolService {
             int capacity = agent.getThreadPoolSize();
             while (!ready.isEmpty() && ready.size() > capacity - jobsPastClaim.size()) {
                 String id = ready.pollLastEntry().getKey();
-                worker.execute(() -> discard(id));
+                discardIdle(id);
             }
             if (ready.size() >= capacity - running.size()) {
                 interruptPreparation();
@@ -222,7 +226,7 @@ public class GradleContainerPoolService {
         boolean expired = false;
         while (!ready.isEmpty() && !ready.firstEntry().getValue().isAfter(now)) {
             String id = ready.pollFirstEntry().getKey();
-            worker.execute(() -> discard(id));
+            discardIdle(id);
             expired = true;
         }
         return expired;
@@ -278,6 +282,10 @@ public class GradleContainerPoolService {
         }
     }
 
+    private void discardIdle(String id) {
+        disposal.execute(() -> discard(id));
+    }
+
     private void discard(String id) {
         try {
             containers.stopUnresponsiveContainer(id);
@@ -293,7 +301,7 @@ public class GradleContainerPoolService {
     }
 
     void drain(Duration timeout) {
-        CompletableFuture<Boolean> drained;
+        CompletableFuture<Boolean> drained = new CompletableFuture<>();
         synchronized (this) {
             if (size == 0 || worker.isShutdown()) {
                 return;
@@ -301,9 +309,10 @@ public class GradleContainerPoolService {
             interruptPreparation();
             while (!ready.isEmpty()) {
                 String id = ready.pollFirstEntry().getKey();
-                worker.execute(() -> discard(id));
+                discardIdle(id);
             }
-            drained = CompletableFuture.supplyAsync(() -> true, worker);
+            // A preparation interrupted above may still return a container. Queue the completion marker after its disposal.
+            worker.execute(() -> disposal.execute(() -> drained.complete(true)));
         }
         if (!drained.completeOnTimeout(false, timeout.toMillis(), TimeUnit.MILLISECONDS).join()) {
             log.warn("Timed out draining idle Gradle containers. Pending disposals may finish later and remaining containers are eligible for orphan cleanup.");
@@ -313,9 +322,16 @@ public class GradleContainerPoolService {
     @PreDestroy
     void shutdown() {
         synchronized (this) {
+            if (closed) {
+                return;
+            }
             closed = true;
         }
         drain();
-        worker.shutdown();
+        synchronized (this) {
+            // Even after a drain timeout, let the last preparation submit cleanup before closing the disposal queue.
+            worker.execute(disposal::shutdown);
+            worker.shutdown();
+        }
     }
 }

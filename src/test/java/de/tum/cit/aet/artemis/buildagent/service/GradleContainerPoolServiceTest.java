@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.buildagent.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -57,7 +58,7 @@ class GradleContainerPoolServiceTest {
         when(agent.isDockerAvailable()).thenReturn(true);
         when(agent.getThreadPoolSize()).thenReturn(2);
         when(jobs.getRunningBuildJobIds()).thenReturn(Set.of());
-        when(containers.prepareGradleContainer(startsWith("ci-gradle-prewarm-"), eq(IMAGE))).thenReturn("first", "second");
+        when(containers.prepareGradleContainer(startsWith("ci-gradle-prewarm-"), eq(IMAGE), any())).thenReturn("first", "second");
         when(containers.matchesGradleContainerConfig(any())).thenReturn(true);
         when(containers.matchesGradleWrapper(TEST_REPOSITORY)).thenReturn(true);
         pool = new GradleContainerPoolService(agent, containers, () -> jobs, () -> queue, 10, IMAGE, "ci-");
@@ -84,7 +85,7 @@ class GradleContainerPoolServiceTest {
         pool.maintain(Instant.now());
         pool.maintain(Instant.now());
         pool.maintain(Instant.now());
-        verify(containers, times(2)).prepareGradleContainer(anyString(), eq(IMAGE));
+        verify(containers, times(2)).prepareGradleContainer(anyString(), eq(IMAGE), any());
         when(jobs.getRunningBuildJobIds()).thenReturn(Set.of("one", "two"));
         pool.maintain(Instant.now());
 
@@ -144,7 +145,7 @@ class GradleContainerPoolServiceTest {
         when(agent.isDockerAvailable()).thenReturn(true);
         when(queue.isPaused()).thenReturn(true);
         pool.maintain(Instant.now());
-        verify(containers, never()).prepareGradleContainer(anyString(), anyString());
+        verify(containers, never()).prepareGradleContainer(anyString(), anyString(), any());
 
         when(queue.isPaused()).thenReturn(false);
         pool.maintain(Instant.now());
@@ -155,11 +156,11 @@ class GradleContainerPoolServiceTest {
 
     @Test
     void retriesAfterPreparationFailureAndDiscardsAnUnusableClaim() {
-        when(containers.prepareGradleContainer(anyString(), eq(IMAGE))).thenThrow(new IllegalStateException("Docker unavailable")).thenReturn("recovered");
+        when(containers.prepareGradleContainer(anyString(), eq(IMAGE), any())).thenThrow(new IllegalStateException("Docker unavailable")).thenReturn("recovered");
         pool.maintain(Instant.now());
         assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
         pool.maintain(Instant.now());
-        verify(containers).prepareGradleContainer(anyString(), eq(IMAGE));
+        verify(containers).prepareGradleContainer(anyString(), eq(IMAGE), any());
         pool.maintain(Instant.now().plusSeconds(61));
         doThrow(new IllegalStateException("image changed")).when(containers).adoptGradleContainer("recovered", "ci-job");
         assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
@@ -221,7 +222,7 @@ class GradleContainerPoolServiceTest {
     }
 
     @Test
-    void pauseCanFinishWhileDockerIsStillDisposingOfAnIdleContainer() throws InterruptedException {
+    void pauseAndResumeCanPrewarmWhileDockerIsStillDisposingOfAnIdleContainer() throws InterruptedException {
         var stopping = new CountDownLatch(1);
         var allowStop = new CountDownLatch(1);
         doAnswer(invocation -> {
@@ -230,12 +231,18 @@ class GradleContainerPoolServiceTest {
             return null;
         }).when(containers).stopUnresponsiveContainer("first");
         pool.maintain(Instant.now());
+        when(queue.isPaused()).thenReturn(true);
         var drained = CompletableFuture.runAsync(() -> pool.drain(Duration.ofMillis(100)));
         try {
             assertThat(stopping.await(5, TimeUnit.SECONDS)).isTrue();
             drained.orTimeout(5, TimeUnit.SECONDS).join();
             assertThat(pool.protectsFromCleanup("first", "/ci-gradle-prewarm-first", Instant.EPOCH)).isFalse();
             assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
+
+            when(queue.isPaused()).thenReturn(false);
+            pool.start();
+            await().atMost(Duration.ofSeconds(5)).until(() -> pool.protectsFromCleanup("second", "/ci-gradle-prewarm-second", Instant.EPOCH));
+            assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isEqualTo("second");
         }
         finally {
             allowStop.countDown();
@@ -266,7 +273,7 @@ class GradleContainerPoolServiceTest {
 
     private AtomicReference<String> blockPreparation(CountDownLatch started, CountDownLatch interrupted, CountDownLatch allowReturn) {
         var name = new AtomicReference<String>();
-        when(containers.prepareGradleContainer(anyString(), eq(IMAGE))).thenAnswer(invocation -> {
+        when(containers.prepareGradleContainer(anyString(), eq(IMAGE), any())).thenAnswer(invocation -> {
             name.set(invocation.getArgument(0));
             started.countDown();
             try {

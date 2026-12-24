@@ -190,7 +190,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         var inspected = dockerClient.inspectExecCmd("exec-1234").exec();
         when(inspected.getExitCodeLong()).thenReturn(0L, 1L);
 
-        assertThat(buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME)).isEqualTo(DUMMY_CONTAINER_ID);
+        assertThat(buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME, buildJobContainerService::stopUnresponsiveContainer)).isEqualTo(DUMMY_CONTAINER_ID);
         verify(execCreateCmd, never()).withUser(anyString());
         var args = ArgumentCaptor.forClass(String[].class);
         verify(execCreateCmd).withCmd(args.capture());
@@ -198,7 +198,8 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         assertThat(args.getValue()[4]).matches("gradle-[0-9.]+-bin");
         assertThat(captureHostConfig()).isEqualTo(buildAgentConfiguration.hostConfig());
 
-        assertThatThrownBy(() -> buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME)).isInstanceOf(LocalCIException.class);
+        assertThatThrownBy(() -> buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME, buildJobContainerService::stopUnresponsiveContainer))
+                .isInstanceOf(LocalCIException.class);
         verify(stop).exec();
     }
 

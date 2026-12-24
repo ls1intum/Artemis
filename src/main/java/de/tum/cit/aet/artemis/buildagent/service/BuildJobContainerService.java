@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -330,11 +331,12 @@ public class BuildJobContainerService implements EnvironmentAware {
      * Starts one generic Gradle daemon with the same user, JVM options and local distribution as the standard grading phases.
      * Images without the template's wrapper distribution cannot be prepared. No wrapper or dependency is downloaded.
      *
-     * @param name  the unique name of the spare container
-     * @param image the trusted image selected for preparation on this agent
+     * @param name        the unique name of the spare container
+     * @param image       the trusted image selected for preparation on this agent
+     * @param discardIdle schedules disposal of the container if preparation fails
      * @return the ID of the running container
      */
-    public String prepareGradleContainer(String name, String image) {
+    public String prepareGradleContainer(String name, String image, Consumer<String> discardIdle) {
         String distribution = GradleGradingWrapper.distribution();
         String id = configureContainer(name, image, "", new DockerRunConfig(List.of(), null, 0, 0, 0)).getId();
         try {
@@ -345,7 +347,7 @@ public class BuildJobContainerService implements EnvironmentAware {
             return id;
         }
         catch (RuntimeException e) {
-            stopUnresponsiveContainer(id);
+            discardIdle.accept(id);
             throw e;
         }
     }
