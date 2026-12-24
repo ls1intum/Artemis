@@ -2413,6 +2413,27 @@
             "source": ["src/main/webapp/app/course/overview/course-statistics"]
         },
         {
+            "id": "student-point-breakdown",
+            "image": "student/assets/grading/point-breakdown.png",
+            "pages": ["student/assessment-grades/grading.mdx"],
+            "user": "student",
+            "route": "/courses/{courseId}/statistics",
+            "viewport": {
+                "width": 1180,
+                "height": 940
+            },
+            "steps": [
+                {
+                    "click": "jhi-course-statistics summary:has-text('Point breakdown')"
+                },
+                {
+                    "waitFor": "#reachable-course-score"
+                }
+            ],
+            "selector": "jhi-course-statistics details:has(#reachable-course-score)",
+            "source": ["src/main/webapp/app/course/overview/course-statistics", "src/main/webapp/i18n/en/student-dashboard.json"]
+        },
+        {
             "id": "student-statistics-results",
             "image": "student/assets/learning-analytics/student-statistics-results.png",
             "pages": ["student/progress-analytics/learning-analytics.mdx"],

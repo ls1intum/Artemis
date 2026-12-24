@@ -110,7 +110,7 @@ Classical testing frameworks like JUnit allow writing whitebox tests, which enfo
 
 For advanced courses, this is a downside: students cannot make their own structural decisions and gain experience in this important programming aspect.
 
-[DejaGnu](https://www.gnu.org/software/dejagnu/) enables blackbox tests for command line interfaces. Tests are written in Expect Script (extension of Tcl). Expect is a Unix utility for automatic interaction with programs exposing text terminal interfaces in a robust way.
+[DejaGnu](https://savannah.gnu.org/projects/dejagnu/) enables blackbox tests for command line interfaces. Tests are written in Expect Script (extension of Tcl). Expect is a Unix utility for automatic interaction with programs exposing text terminal interfaces in a robust way.
 
 Test scripts:
 - Start the program as a separate process (possibly several times)
@@ -126,7 +126,7 @@ Source code structure is up to students as far as you want.
 
 Source code structure quality assessment can be done manually after submission deadline. The template uses Maven to compile student code, so it can be extended with regular unit tests (e.g., [architecture tests](https://www.archunit.org/) for cyclic package dependencies) and report the results for both to the student.
 
-**Usage:** Consult the [official documentation](https://www.gnu.org/software/dejagnu/manual/index.html) alongside the content the test repository ships with. Everything DejaGnu-related lives under `testsuite`, laid out like this:
+**Usage:** Consult the [DejaGnu `runtest` manual](https://manpages.debian.org/stable/dejagnu/runtest.1.en.html) alongside the content the test repository ships with. Everything DejaGnu-related lives under `testsuite`, laid out like this:
 
 ```text
 testsuite/

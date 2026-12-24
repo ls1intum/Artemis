@@ -46,8 +46,9 @@ artemis:
 ```
 
 Artemis then declares this mirror as the first repository for both dependencies and plugins in the test repository of every
-Java and Kotlin exercise it creates. Leave the property unset to keep resolving from Maven Central directly. Exercises that
-already exist are not modified - use the instructions below for those.
+Java and Kotlin exercise it creates. For Java Gradle exercises, the exercise and solution repositories also use this
+mirror for dependencies when students or instructors build them separately. Leave the property unset to resolve from
+Maven Central directly. For existing exercises, update the repositories manually as described below.
 
 ### Recommended: Add the Mirror to the Test Repository
 
