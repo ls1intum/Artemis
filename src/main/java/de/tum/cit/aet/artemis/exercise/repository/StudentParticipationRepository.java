@@ -1300,15 +1300,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         return new PageImpl<>(orderedResult, pageable, countByExerciseIdAndStudentName(exerciseId, partialStudentName));
     }
 
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results sr
-            WHERE p.exercise.id = :exerciseId
-            """)
-    List<StudentParticipation> findAllWithEagerSubmissionsAndEagerResultsByExerciseId(@Param("exerciseId") long exerciseId);
-
     /**
      * Retrieves all distinct `StudentParticipation` entities for a specific exercise,
      * filtered by their latest submission and an optional minimum official score.

@@ -189,10 +189,15 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
             studentExamRepository.save(studentExam);
         }
 
+        queryInterceptor.startQueryCount();
         Integer numberOfEvaluatedExercises = request.postWithResponseBody(
                 "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
 
         assertThat(numberOfEvaluatedExercises).isEqualTo(1);
+
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") && sql.endsWith(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && sql.contains(" from submission ") && sql.contains("submitted_answer"))
+                .hasSizeLessThanOrEqualTo(1);
 
         checkEvaluationResults(quizExercise);
 
