@@ -630,13 +630,7 @@ public class StudentExamService {
         finally {
             // Preserve successful exercises even if a later one failed. A retry must reuse their original participation and submissions.
             if (!generated.isEmpty()) {
-                // Older preparations could link an incomplete row. Replace only its link, and only after the new start succeeded.
-                if (!linked.isEmpty()) {
-                    var replaced = generated.stream().map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
-                    linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
-                }
-                linked.addAll(generated);
-                studentExamRepository.save(current);
+                linked = studentExamRepository.linkPreparedPracticeParticipations(studentExam.getId(), generated);
                 studentParticipationRepository.saveAll(generated);
             }
             studentExam.setStudentParticipations(linked);
@@ -748,9 +742,7 @@ public class StudentExamService {
                         // Also link the participations that were set up before a later exercise failed. A retry skips those already initialized
                         // exercises, so they would otherwise never be linked to the student exam and be missing during the conduction.
                         if (practiceExam && !localParticipations.isEmpty()) {
-                            var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
-                            freshStudentExam.getStudentParticipations().addAll(localParticipations);
-                            studentExamRepository.save(freshStudentExam);
+                            studentExamRepository.linkPreparedPracticeParticipations(studentExamId, localParticipations);
                         }
                         generatedParticipations.addAll(localParticipations);
                     }

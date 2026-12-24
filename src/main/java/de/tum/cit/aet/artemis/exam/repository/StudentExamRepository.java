@@ -87,6 +87,42 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @EntityGraph(type = LOAD, attributePaths = { "exercises", "exercises.exerciseGroup", "exercises.exerciseGroup.exam", "studentParticipations" })
     Optional<StudentExam> findWithExercisesAndStudentParticipationsById(Long studentExamId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT se
+            FROM StudentExam se
+            WHERE se.id = :studentExamId
+            """)
+    Optional<StudentExam> findForPracticeLinkUpdate(@Param("studentExamId") long studentExamId);
+
+    /**
+     * Merge newly prepared exercises into the current attempt. Bulk preparation and conduction can both
+     * provision work, so lock only the owner of the ordered links and load those links after taking the lock.
+     *
+     * @param studentExamId the practice attempt
+     * @param generated     successfully initialized participations, in exercise order
+     * @return the links to use for conduction, including work another preparation already linked
+     */
+    @Transactional // ok because both writers must read and update the links under the same student exam row lock
+    default List<StudentParticipation> linkPreparedPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+        var current = getValueElseThrow(findForPracticeLinkUpdate(studentExamId), studentExamId);
+        var linked = current.getStudentParticipations();
+        var initialized = new HashSet<Long>();
+        for (var participation : linked) {
+            if (participation.isAtLeastInitialized()) {
+                initialized.add(participation.getExercise().getId());
+            }
+        }
+        var additions = generated.stream().filter(participation -> !initialized.contains(participation.getExercise().getId())).toList();
+        if (!additions.isEmpty()) {
+            var replaced = new HashSet<Long>();
+            additions.forEach(participation -> replaced.add(participation.getExercise().getId()));
+            linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
+            linked.addAll(additions);
+        }
+        return new ArrayList<>(linked);
+    }
+
     @Query("""
             SELECT se
             FROM StudentExam se

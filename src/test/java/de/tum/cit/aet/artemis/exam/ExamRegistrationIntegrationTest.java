@@ -333,6 +333,39 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceSetupPreservesWorkLinkedDuringProvisioning() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var open = ExamFactory.generateStudentExamForPracticeExam(exam);
+        open.setUser(student1);
+        open.addExercise(exercise);
+        studentExamRepository.save(open);
+        var concurrent = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId());
+
+        // Commit a second preparation after the first has inserted attempt zero but before it writes its links.
+        var participationService = ReflectionTestUtils.getField(studentExamService, "participationService");
+        var submissions = (SubmissionRepository) ReflectionTestUtils.getField(participationService, "submissionRepository");
+        var interleaved = mock(SubmissionRepository.class, delegatesTo(submissions));
+        doAnswer(call -> {
+            savePracticeAnswer(concurrent, exercise, 1, "Already saved", false);
+            return submissions.initializeSubmission(call.getArgument(0), exercise, null);
+        }).when(interleaved).initializeSubmission(any(), same(exercise), isNull());
+        ReflectionTestUtils.setField(participationService, "submissionRepository", interleaved);
+        try {
+            studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
+        }
+        finally {
+            ReflectionTestUtils.setField(participationService, "submissionRepository", submissions);
+        }
+
+        var savedId = concurrent.getStudentParticipations().getFirst().getId();
+        assertThat(open.getStudentParticipations()).extracting(participation -> participation.getId()).containsExactly(savedId);
+        var stored = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId());
+        assertThat(stored.getStudentParticipations()).extracting(participation -> participation.getId()).containsExactly(savedId);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void retryReplacesOnlyTheLinkToAnIncompletePracticeParticipation() {
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
         var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
