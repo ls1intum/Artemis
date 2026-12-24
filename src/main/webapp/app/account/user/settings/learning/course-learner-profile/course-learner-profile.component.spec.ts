@@ -105,6 +105,9 @@ describe('CourseLearnerProfileComponent', () => {
     it('should initialize', () => {
         expect(component).toBeTruthy();
         expect(component.courseLearnerProfiles()).toEqual(profiles);
+        expect(component.activeCourseId()).toBe(profiles[0].courseId);
+        expect(component.disabled()).toBe(false);
+        expect(component.aimForGradeOrBonus()).toBe(profiles[0].aimForGradeOrBonus);
     });
 
     it('should select active course', () => {
@@ -483,17 +486,17 @@ describe('CourseLearnerProfileComponent', () => {
             expect(component.repetitionIntensity()).toBe(clp1.repetitionIntensity);
         });
 
-        it('should return undefined for non-existent course ID through course selection', () => {
+        it('should keep the current values for a non-existent course ID', () => {
             // Arrange
             component.courseLearnerProfiles.set(profiles);
 
             // Act - Test through course selection with non-existent course
             component.courseChanged(999);
 
-            // Assert - Should remain at default values since no profile was found
-            expect(component.aimForGradeOrBonus()).toBe(CourseLearnerProfileDTO.MIN_VALUE);
-            expect(component.timeInvestment()).toBe(CourseLearnerProfileDTO.MIN_VALUE);
-            expect(component.repetitionIntensity()).toBe(CourseLearnerProfileDTO.MIN_VALUE);
+            // No profile was found, so the existing values stay in place.
+            expect(component.aimForGradeOrBonus()).toBe(clp1.aimForGradeOrBonus);
+            expect(component.timeInvestment()).toBe(clp1.timeInvestment);
+            expect(component.repetitionIntensity()).toBe(clp1.repetitionIntensity);
         });
     });
 });

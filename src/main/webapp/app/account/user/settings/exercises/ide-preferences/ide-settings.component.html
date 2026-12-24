@@ -1,71 +1,158 @@
-<h2 class="text-xl font-bold" jhiTranslate="artemisApp.userSettings.categories.IDE_PREFERENCES"></h2>
-@if (isLoading()) {
-    <div class="flex">
-        <fa-icon [icon]="faSpinner" animation="spin" />
-    </div>
-} @else {
-    <tumaet-ui-list [ariaLabel]="'artemisApp.userSettings.categories.IDE_PREFERENCES' | artemisTranslate">
-        <li tumAetUiListItem>
-            <p class="ide-preferences-description">
-                <span jhiTranslate="artemisApp.userSettings.idePreferencesPage.description"></span>
-                <jhi-help-icon placement="right auto" text="artemisApp.userSettings.idePreferencesPage.jetbrainsHelp" />
-            </p>
-            <h5 id="ide-preference-label-default" class="py-2" jhiTranslate="artemisApp.userSettings.idePreferencesPage.default"></h5>
-            <ng-container *ngTemplateOutlet="ideButtonRow; context: { language: ProgrammingLanguage.EMPTY, labelId: 'ide-preference-label-default' }" />
-        </li>
-        <!-- Display each customized Programming Language -->
-        @for (programmingLanguage of assignedProgrammingLanguages(); track programmingLanguage) {
-            <li tumAetUiListItem>
-                <div class="item-container flex flex-row items-center justify-between pb-2">
-                    <h5 [id]="'ide-preference-label-' + programmingLanguage">
-                        {{ programmingLanguage }}
-                    </h5>
-                    <tumaet-ui-button
-                        severity="danger"
-                        variant="outlined"
-                        size="small"
-                        [icon]="faTrash"
-                        [ariaLabel]="'entity.action.delete' | artemisTranslate"
-                        (clicked)="removeProgrammingLanguage(programmingLanguage)"
-                    />
+<div class="flex flex-col gap-4">
+    <h2 class="m-0 text-xl leading-none font-bold" jhiTranslate="artemisApp.userSettings.categories.IDE_PREFERENCES"></h2>
+    <p class="m-0 text-[var(--artemis-control-muted)]">
+        <span jhiTranslate="artemisApp.userSettings.idePreferencesPage.description"></span>
+    </p>
+    @if (!isLoading() && showJetBrainsHelp()) {
+        <tumaet-ui-message class="[font-size:inherit] [font-weight:inherit]" severity="info" [icon]="faCircleInfo">
+            {{ 'artemisApp.userSettings.idePreferencesPage.jetbrainsHelpTitle' | artemisTranslate }}
+            {{ 'artemisApp.userSettings.idePreferencesPage.jetbrainsHelp' | artemisTranslate }}
+        </tumaet-ui-message>
+    }
+    @if (isLoading()) {
+        <div class="flex"><fa-icon [icon]="faSpinner" animation="spin" /></div>
+    } @else {
+        <div class="grid gap-6 lg:grid-cols-2">
+            <section class="flex min-w-0 flex-col gap-4">
+                <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
+                    {{ 'artemisApp.userSettings.idePreferencesPage.default' | artemisTranslate }}:
+                </h3>
+                <div
+                    class="grid grid-cols-3 gap-3 max-[460px]:grid-cols-2"
+                    role="group"
+                    [attr.aria-label]="'artemisApp.userSettings.idePreferencesPage.default' | artemisTranslate"
+                >
+                    @for (ide of defaultIdeOptions(); track ide.deepLink) {
+                        <button
+                            type="button"
+                            class="relative flex min-h-24 cursor-pointer items-center justify-center rounded-xl border border-[var(--tumaet-ui-border-color)] bg-[var(--tumaet-ui-overlay-background)] font-semibold text-[var(--tumaet-ui-text-color)] transition-[border-color,background-color,box-shadow] duration-150 hover:border-[var(--tumaet-ui-primary-color)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tumaet-ui-focus-color)] aria-pressed:border-[var(--tumaet-ui-primary-color)] aria-pressed:bg-[color-mix(in_srgb,var(--tumaet-ui-primary-color)_9%,var(--tumaet-ui-overlay-background))] aria-pressed:shadow-[inset_0_0_0_1px_var(--tumaet-ui-primary-color)]"
+                            [attr.aria-pressed]="programmingLanguageToIde().get(ProgrammingLanguage.EMPTY)?.deepLink === ide.deepLink"
+                            (click)="changeIde(ProgrammingLanguage.EMPTY, ide)"
+                        >
+                            @if (programmingLanguageToIde().get(ProgrammingLanguage.EMPTY)?.deepLink === ide.deepLink) {
+                                <span class="absolute right-[0.6rem] top-2 text-[var(--tumaet-ui-primary-color)]"><fa-icon [icon]="faCheck" /></span>
+                            }
+                            <span>{{ ide.name }}</span>
+                        </button>
+                    }
                 </div>
-                <ng-container *ngTemplateOutlet="ideButtonRow; context: { language: programmingLanguage, labelId: 'ide-preference-label-' + programmingLanguage }" />
-            </li>
-        }
-        <!-- Display plus button to add Programming Language with drop down menu -->
-        @if (remainingProgrammingLanguages().length) {
-            <li tumAetUiListItem>
-                <!-- self-start: a stacked list row stretches its children, which would blow this up into a
-                     full-width primary bar. -->
-                <button type="button" tumAetUiButton size="small" class="self-start" id="dropdown" [tumAetUiMenuTrigger]="languageMenu">
-                    <fa-icon [icon]="faPlus" />
-                    <span jhiTranslate="artemisApp.userSettings.idePreferencesPage.addNewLanguage"></span>
-                </button>
-                <ng-template #languageMenu>
-                    <tumaet-ui-menu aria-labelledby="dropdown">
-                        @for (programmingLanguage of remainingProgrammingLanguages(); track programmingLanguage) {
-                            <button type="button" tumAetUiMenuItem (triggered)="addProgrammingLanguage(programmingLanguage)">
-                                {{ programmingLanguage }}
-                            </button>
-                        }
-                    </tumaet-ui-menu>
-                </ng-template>
-            </li>
-        }
-    </tumaet-ui-list>
-}
-
-<!-- The row heading names the group: without it a screen reader reaches six IDE buttons with no idea which
-     language they belong to, and the rows are otherwise indistinguishable from one another. -->
-<ng-template #ideButtonRow let-programmingLanguage="language" let-labelId="labelId">
-    <tumaet-ui-select-button
-        [attr.aria-labelledby]="labelId"
-        [options]="PREDEFINED_IDE()"
-        optionLabel="name"
-        optionValue="deepLink"
-        [allowEmpty]="false"
-        [ngModel]="programmingLanguageToIde().get(programmingLanguage)?.deepLink"
-        [ngModelOptions]="{ standalone: true }"
-        (changed)="changeIdeByDeepLink(programmingLanguage, $event)"
-    />
-</ng-template>
+            </section>
+            <section class="flex min-w-0 flex-col gap-4">
+                <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
+                    {{ 'artemisApp.userSettings.idePreferencesPage.languageSpecific' | artemisTranslate }}:
+                </h3>
+                <div class="flex min-h-[12.75rem] flex-col gap-4">
+                    <div class="overflow-x-auto">
+                        <table tumAetUiTable class="w-full table-fixed max-sm:min-w-[36rem]">
+                            <colgroup>
+                                <col class="w-[36.25%]" />
+                                <col class="w-[36.25%]" />
+                                <col class="w-[27.5%]" />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ 'artemisApp.userSettings.idePreferencesPage.language' | artemisTranslate }}</th>
+                                    <th scope="col">{{ 'artemisApp.userSettings.idePreferencesPage.ide' | artemisTranslate }}</th>
+                                    <th scope="col">
+                                        <span class="sr-only">{{ 'entity.action.edit' | artemisTranslate }}</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (language of tableRows(); track language) {
+                                    <tr class="relative h-[4.5rem] [&>td]:h-[4.5rem]">
+                                        <td>
+                                            @if (language === ProgrammingLanguage.EMPTY && isCreating()) {
+                                                <tumaet-ui-select
+                                                    class="w-full"
+                                                    [ariaLabel]="'artemisApp.userSettings.idePreferencesPage.language' | artemisTranslate"
+                                                    [placeholder]="'artemisApp.userSettings.idePreferencesPage.chooseLanguage' | artemisTranslate"
+                                                    [options]="remainingProgrammingLanguages()"
+                                                    [ngModel]="draftLanguage()"
+                                                    [disabled]="draftSavePending()"
+                                                    (ngModelChange)="draftLanguage.set($event)"
+                                                />
+                                            } @else if (language !== ProgrammingLanguage.EMPTY) {
+                                                <strong>{{ language }}</strong>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if ((language === ProgrammingLanguage.EMPTY && isCreating()) || editingLanguage() === language) {
+                                                <tumaet-ui-select
+                                                    class="w-full"
+                                                    [ariaLabel]="'artemisApp.userSettings.idePreferencesPage.ide' | artemisTranslate"
+                                                    [placeholder]="'artemisApp.userSettings.idePreferencesPage.chooseIde' | artemisTranslate"
+                                                    [options]="PREDEFINED_IDE()"
+                                                    optionLabel="name"
+                                                    optionValue="deepLink"
+                                                    [ngModel]="draftIdeDeepLink()"
+                                                    [disabled]="draftSavePending()"
+                                                    (ngModelChange)="draftIdeDeepLink.set($event)"
+                                                />
+                                            } @else if (language !== ProgrammingLanguage.EMPTY) {
+                                                {{ programmingLanguageToIde().get(language)?.name }}
+                                            }
+                                        </td>
+                                        <td>
+                                            <div class="flex items-center justify-end gap-[0.4rem] whitespace-nowrap">
+                                                @if (language === ProgrammingLanguage.EMPTY && !isCreating()) {
+                                                    <button
+                                                        type="button"
+                                                        class="absolute inset-0 flex w-full items-center justify-center gap-2 border-0 bg-transparent font-medium text-[var(--artemis-control-muted)] enabled:cursor-pointer enabled:hover:bg-[color-mix(in_srgb,var(--tumaet-ui-primary-color)_8%,transparent)] enabled:hover:text-[var(--tumaet-ui-primary-color)] focus-visible:outline-2 focus-visible:[outline-offset:-2px] focus-visible:outline-[var(--tumaet-ui-focus-color)]"
+                                                        data-testid="add-language-preference-button"
+                                                        [disabled]="editingLanguage() !== undefined"
+                                                        (click)="startCreating()"
+                                                    >
+                                                        <fa-icon [icon]="faPlus" aria-hidden="true" />
+                                                        <span>{{ 'artemisApp.userSettings.idePreferencesPage.addNewLanguage' | artemisTranslate }}</span>
+                                                    </button>
+                                                } @else if ((language === ProgrammingLanguage.EMPTY && isCreating()) || editingLanguage() === language) {
+                                                    <button
+                                                        type="button"
+                                                        tumAetUiButton
+                                                        size="small"
+                                                        data-testid="save-language-preference-button"
+                                                        (click)="saveDraft()"
+                                                        [disabled]="draftSavePending() || !draftIdeDeepLink() || (language === ProgrammingLanguage.EMPTY && !draftLanguage())"
+                                                    >
+                                                        {{ 'entity.action.save' | artemisTranslate }}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        tumAetUiButton
+                                                        size="small"
+                                                        severity="secondary"
+                                                        data-testid="cancel-language-preference-button"
+                                                        [disabled]="draftSavePending()"
+                                                        (click)="cancelEditing()"
+                                                    >
+                                                        {{ 'entity.action.cancel' | artemisTranslate }}
+                                                    </button>
+                                                } @else if (language !== ProgrammingLanguage.EMPTY) {
+                                                    <button
+                                                        type="button"
+                                                        tumAetUiButton
+                                                        size="small"
+                                                        severity="warn"
+                                                        data-testid="edit-language-preference-button"
+                                                        [disabled]="isCreating() || editingLanguage() !== undefined"
+                                                        (click)="startEditing(language)"
+                                                    >
+                                                        {{ 'entity.action.edit' | artemisTranslate }}
+                                                    </button>
+                                                    <button type="button" tumAetUiButton severity="danger" size="small" (click)="removeProgrammingLanguage(language)">
+                                                        {{ 'entity.action.delete' | artemisTranslate }}
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+    }
+</div>

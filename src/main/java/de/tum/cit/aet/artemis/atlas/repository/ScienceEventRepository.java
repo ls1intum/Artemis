@@ -61,6 +61,24 @@ public interface ScienceEventRepository extends ArtemisJpaRepository<ScienceEven
      */
     List<ScienceEventExportDTO> findAllForExportByIdentity(String identity);
 
+    /**
+     * Finds courses where the identity has interaction events that the per-course deletion removes.
+     *
+     * @param identity      the login the events are recorded under
+     * @param courseIds     the courses to check
+     * @param retainedTypes event types kept by per-course deletion
+     * @return the subset of course ids with deletable interaction events
+     */
+    @Query("""
+            SELECT DISTINCT se.courseId
+            FROM ScienceEvent se
+            WHERE se.identity = :identity
+                AND se.courseId IN :courseIds
+                AND se.type NOT IN :retainedTypes
+            """)
+    Set<Long> findCourseIdsWithDeletableInteractionEvents(@Param("identity") String identity, @Param("courseIds") Set<Long> courseIds,
+            @Param("retainedTypes") Set<ScienceEventType> retainedTypes);
+
     @Transactional // ok because of modifying query
     @Modifying
     @Query("""

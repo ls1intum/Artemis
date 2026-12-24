@@ -98,23 +98,32 @@
             "notificationSettingsFilterInfo": "Diese Einstellungen filtern auch die Seitenleiste für Mitteilungen",
             "scienceSettings": "Forschung",
             "scienceSettingsPage": {
-                "title": "Kursinteraktionsdaten für die Forschung",
-                "description": "Die Erhebung von Kursinteraktionsdaten ist freiwillig und wird pro Kurs konfiguriert. Du kannst deine Entscheidung jederzeit ändern oder Kursinteraktionsdaten für einen Kurs löschen.",
-                "disabled": " | Erhebung von Kursinteraktionsdaten derzeit deaktiviert",
-                "contribute": "Beitragen",
+                "title": "Science-Datenerhebung",
+                "description": "Artemis kann Daten erfassen, um Forschenden dabei zu helfen, Lernverhalten zu untersuchen und die Plattform zu verbessern. Die Teilnahme ist vollkommen freiwillig. Du kannst die Datenerhebung für jeden Kurs einzeln aktivieren und erhobene Daten löschen, falls du deine Meinung ändern solltest.",
+                "disabled": "Datenerhebung derzeit durch Administrator deaktiviert",
+                "enableDataCollection": "Datenerhebung aktivieren",
+                "disableDataCollection": "Datenerhebung deaktivieren",
+                "deleteDataLabel": "Daten löschen",
+                "noDataCollected": "Keine Daten erhoben",
                 "deleteData": "Kursinteraktionsdaten für {{ courseTitle }} löschen",
                 "deleteDataQuestion": "Möchtest du deine Kursinteraktionsdaten für {{ courseTitle }} löschen? Zustimmungs-Audit-Ereignisse bleiben erhalten.",
                 "deleteDataSuccess": "Deine Kursinteraktionsdaten für {{ courseTitle }} wurden gelöscht.",
                 "thisCourse": "diesen Kurs",
                 "loadFailed": "Deine Entscheidungen zur Erhebung von Kursinteraktionsdaten konnten nicht geladen werden. Versuche es erneut, um den aktuellen Stand zu sehen.",
                 "empty": "Es sind keine Kurse für die Erhebung von Kursinteraktionsdaten konfiguriert.",
-                "featureDisabled": "Die Erhebung von Kursinteraktionsdaten ist derzeit plattformweit deaktiviert. Deine bisherigen Entscheidungen bleiben erhalten und gelten wieder, sobald sie reaktiviert wird."
+                "featureDisabled": "Die Erhebung von Kursinteraktionsdaten ist derzeit deaktiviert. Deine bisherigen Entscheidungen gelten wieder, falls sie reaktiviert wird. Für jeden Kurs, für den du der Datenerhebung nicht zugestimmt hast, bleibt diese standardmäßig deaktiviert."
             },
             "idePreferencesPage": {
-                "description": "Wähle die IDEs, die du für das Öffnen von Programmieraufgaben verwenden möchtest.",
+                "description": "Wenn du das Repository einer Programmieraufgabe klonst, kannst du es im Klon-Dialog direkt in einer IDE öffnen. Wähle unten deine bevorzugte IDE als Standard für alle Programmieraufgaben. Wenn du für verschiedene Programmiersprachen unterschiedliche IDEs verwendest, kannst du sprachspezifische Einstellungen hinzufügen, die Vorrang vor dem Standard haben.",
                 "default": "Standard",
-                "jetbrainsHelp": "Um JetBrains IDEs zu verwenden, installiere bitte die JetBrains Toolbox.",
-                "addNewLanguage": "Neue sprachspezifische Einstellungen hinzufügen"
+                "jetbrainsHelp": "Wenn das Öffnen eines Repositorys in deiner IDE fehlschlägt, prüfe, ob dein System jetbrains://-Links unterstützt. Die Installation von JetBrains Toolbox kann dies ermöglichen.",
+                "addNewLanguage": "Einstellung hinzufügen",
+                "languageSpecific": "Sprachspezifisch",
+                "language": "Sprache",
+                "ide": "IDE",
+                "chooseLanguage": "Sprache wählen",
+                "chooseIde": "IDE wählen",
+                "jetbrainsHelpTitle": "JetBrains-IDEs:"
             },
             "LLMUsageSettingsPage": {
                 "cloudAccepted": "Du hast Cloud-KI am {{acceptedDate}} ausgewählt.",
@@ -387,7 +396,6 @@
                 "conversationScope": "Kursübergreifend. Das Löschen ist endgültig.",
                 "chatCountLabel": "Chats",
                 "messageCountLabel": "Nachrichten",
-                "noData": "Du hast keine gespeicherten Iris-Chats.",
                 "deleteQuestion": "Bist du sicher, dass du alle deine KI-Interaktionen löschen möchtest? Diese Aktion kann nicht rückgängig gemacht werden.",
                 "deleteSuccess": "Alle KI-Interaktionen wurden erfolgreich gelöscht.",
                 "deleteFailure": "KI-Daten konnten nicht gelöscht werden. Bitte versuche es erneut.",
@@ -396,11 +404,10 @@
             },
             "quizTrainingSettings": {
                 "quizTraining": "Quiz Training",
-                "leaderboardSettings": "Bestenliste Einstellungen",
+                "description": "Lege fest, ob dein Name und deine Quiz-Training-Ergebnisse kursübergreifend in der Bestenliste angezeigt werden.",
                 "leaderboardVisibilityTooltip": "Bestimmt, ob dein Name und deine Ergebnisse in der Quiz-Training Bestenliste angezeigt werden",
                 "leaderboardVisibilityInfo": "Wenn aktiviert, wird dein Name kursübergreifend in der Quiz-Training Bestenliste angezeigt. Deaktiviere diese Option, wenn du nicht in der Bestenliste erscheinen möchtest.",
-                "visitQuizTrainingFirst": "Bitte besuche zuerst den Quiz-Training Modus, um die Bestenliste-Einstellungen zu aktivieren.",
-                "updateSuccess": "Bestenliste-Einstellungen wurden erfolgreich aktualisiert."
+                "visitQuizTrainingFirst": "Die Bestenlisten-Einstellungen sind noch nicht verfügbar. Öffne den Tab „Quiz Training“ in einem Kurs, um deine Bestenlisten-Einstellung einzurichten. Danach kannst du sie hier ändern."
             },
             "credentialRevocation": {
                 "title": "Zugangsdaten widerrufen",
