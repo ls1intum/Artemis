@@ -1,0 +1,28 @@
+@let prefix = 'artemisApp.sandbox.editor.' + (scanning() ? 'scanOn' : 'scanOff') + '.';
+<tumaet-ui-dialog [header]="prefix + 'title' | artemisTranslate" [(visible)]="visible" (visibleChange)="onVisibleChange($event)" size="medium" data-testid="sandbox-scan-dialog">
+    <div class="sp-stack-3">
+        <p class="sp-mut m-0 text-sm" [jhiTranslate]="prefix + 'description'"></p>
+        <div class="sp-consequence">
+            <fa-icon [icon]="faMagnifyingGlass" />
+            <span><strong [jhiTranslate]="prefix + 'beforeTitle'"></strong> {{ prefix + 'before' | artemisTranslate }}</span>
+        </div>
+        <div class="sp-consequence">
+            <fa-icon [icon]="faShieldHalved" />
+            <span><strong [jhiTranslate]="prefix + 'whileTitle'"></strong> {{ prefix + 'while' | artemisTranslate }}</span>
+        </div>
+        <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-scan-warning">
+            <span class="text-sm"><strong [jhiTranslate]="prefix + 'warningTitle'"></strong> {{ prefix + 'warning' | artemisTranslate }}</span>
+        </tumaet-ui-message>
+    </div>
+    <ng-template #footer>
+        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="cancel()" jhiTranslate="entity.action.cancel"></button>
+        <button
+            type="button"
+            tumAetUiButton
+            [severity]="scanning() ? 'primary' : 'danger'"
+            (click)="confirm()"
+            data-testid="sandbox-scan-confirm"
+            [jhiTranslate]="prefix + 'confirm'"
+        ></button>
+    </ng-template>
+</tumaet-ui-dialog>

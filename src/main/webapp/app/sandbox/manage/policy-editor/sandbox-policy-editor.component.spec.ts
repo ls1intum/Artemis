@@ -1645,4 +1645,358 @@ describe('SandboxPolicyEditorComponent', () => {
         // The new file lists them, so each counts as a change of the new policy.
         expect(comp.summaries().get(added.id)?.restrictions).toBeGreaterThan(0);
     });
+
+    describe('library scanning', () => {
+        const SCANNING = 'JAVA_USING_GRADLE_WALA_AND_INSTRUMENTATION';
+        const scanned = (hash = HASH): SandboxPolicies => {
+            const policies = loaded(hash);
+            policies.policies![0].document = { ...DOCUMENT, languageConfiguration: SCANNING };
+            return policies;
+        };
+
+        it('offers to scan the libraries only if the build attaches the Ares agent', () => {
+            create();
+            comp.sectionCollapsed.set(false);
+            fixture.detectChanges();
+
+            expect(comp.scanning()).toBe(false);
+            expect(comp.scanDisabled()).toBe(true);
+            expect(element('sandbox-scan-unavailable')).not.toBeNull();
+
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            handlers.retryLoad();
+            fixture.detectChanges();
+            expect(comp.scanDisabled()).toBe(false);
+            expect(element('sandbox-scan-unavailable')).toBeNull();
+        });
+
+        it('saves only the switched language configuration of the committed policies and keeps the unsaved changes', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            editFirstPolicy();
+            const saved = scanned('e'.repeat(40));
+            api.savePolicies.mockReturnValue(of({ policies: saved, configuration: configured() }));
+
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            expect(comp.scanDialogOpen()).toBe(true);
+            expect(comp.shownScanning()).toBe(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            const change = sent();
+            expect(change.commitMessage).toBe('artemisApp.sandbox.editor.scanOn.commitMessage');
+            expect(change.policies).toEqual([
+                { previousPolicyPath: 'test/SecurityPolicy.yaml', document: { ...DOCUMENT, languageConfiguration: SCANNING }, assignedTests: ['de.example.SortingTest'] },
+            ]);
+            // The unsaved changes are rebased onto the commit of the switch.
+            expect(comp.loaded()?.baseCommitHash).toBe('e'.repeat(40));
+            expect(comp.scanning()).toBe(true);
+            expect(comp.pendingScan()).toBeUndefined();
+            expect(comp.totalChanges()).toBe(2);
+            expect(comp.policies()[0].working?.languageConfiguration).toBe(SCANNING);
+            expect(comp.banner()).toEqual({ kind: 'saved', hash: 'eeeeeee', scan: 'scanOn' });
+        });
+
+        it('keeps the unsaved changes when the Retry of a pushed switch of library scanning is refused, and new policies follow the switch', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            handlers.addPolicy();
+            const added = comp.policies()[1].id;
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            // Someone pushed meanwhile, so the Retry is refused; the switch saved none of the unsaved changes, so they are rebased, not replaced.
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
+            handlers.retrySave();
+
+            const kept = comp.policies().find((policy) => policy.id === added);
+            expect(kept).toBeDefined();
+            expect(kept?.working?.languageConfiguration).toBe(SCANNING);
+        });
+
+        it('pauses editing while the policies of a refused switch Retry cannot be read, and lets new policies follow the switch only without the agent', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            handlers.addPolicy();
+            const added = comp.policies()[1].id;
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
+            handlers.retrySave();
+            expect(comp.editingDisabled()).toBe(true);
+
+            // Meanwhile someone removed the agent; the committed policies still scan.
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: false }));
+            handlers.reload();
+
+            expect(comp.editingDisabled()).toBe(false);
+            expect(comp.policies().find((policy) => policy.id === added)?.working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
+        });
+
+        it('lets a new policy take the template without scanning when a switch is read and no committed policy is left', () => {
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
+            create();
+            handlers.addPolicy();
+            const added = comp.policies()[1].id;
+            expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            // Someone deleted the last committed policy before the switch was read.
+            api.getPolicies.mockReturnValue(
+                of({
+                    ...loaded('d'.repeat(40)),
+                    policies: [],
+                    scanAvailable: true,
+                    newPolicyTemplate: { policyPath: '', languageConfiguration: SCANNING },
+                }),
+            );
+            handlers.reload();
+
+            expect(comp.policies().find((policy) => policy.id === added)?.working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
+        });
+
+        it('keeps the language configuration of a new policy when the policies are only read again', () => {
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
+            create();
+            handlers.addPolicy();
+            expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
+
+            // A newer commit whose policy does not scan, read without a switch of library scanning.
+            api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+            handlers.reload();
+
+            expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
+        });
+
+        it('lets a policy that scans stop scanning without the agent, and a new policy follows the committed policies', () => {
+            api.getPolicies.mockReturnValue(of(scanned()));
+            create();
+            handlers.addPolicy();
+            // Without the agent a new policy cannot start scanning, so it starts with the same checks without scanning, which it can save.
+            expect(comp.policies()[1].working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
+            expect(comp.scanDisabled()).toBe(false);
+            api.savePolicies.mockReturnValue(of({ policies: loaded('f'.repeat(40)), configuration: configured() }));
+
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            expect(sent().policies![0].document?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
+            expect(comp.scanning()).toBe(false);
+            expect(comp.policies()[1].working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
+            expect(comp.banner()).toEqual({ kind: 'saved', hash: 'fffffff', scan: 'scanOff' });
+        });
+
+        it('waits for a read-only policy to be fixed and returns the switch when the instructor cancels', () => {
+            api.getPolicies.mockReturnValue(
+                of({ ...loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: PolicyReadOnlyReason.YamlError }]), scanAvailable: true }),
+            );
+            create();
+            expect(comp.scanBlockedByReadOnly()).toBe(true);
+            expect(comp.scanDisabled()).toBe(true);
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            expect(comp.scanDialogOpen()).toBe(false);
+
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            handlers.retryLoad();
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            (comp as unknown as { cancelScan(): void }).cancelScan();
+            expect(comp.shownScanning()).toBe(false);
+            // Without a pending request, confirming does nothing.
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            expect(api.savePolicies).not.toHaveBeenCalled();
+        });
+
+        it('repeats a failed switch as it was and keeps the unsaved changes when its processing failed', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            editFirstPolicy();
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'error.sandboxPolicyAgentMissing' } })));
+
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyAgentMissing' });
+            expect(comp.pendingScan()).toBeUndefined();
+            const first = sent();
+
+            // The pushed switch could not be processed: the editor reads it and rebases the unsaved changes onto it.
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+            api.getPolicies.mockReturnValue(of({ ...scanned('c'.repeat(40)), scanAvailable: true }));
+            handlers.retrySave();
+            expect(sent()).toBe(first);
+            expect(comp.banner()).toEqual({ kind: 'processingFailed' });
+            expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+            expect(comp.totalChanges()).toBe(2);
+
+            // Its Retry resumes the processing and keeps the unsaved changes as well.
+            api.savePolicies.mockReturnValue(of({ policies: scanned('d'.repeat(40)), configuration: configured() }));
+            handlers.retrySave();
+            expect(sent()).toBe(first);
+            expect(comp.totalChanges()).toBe(2);
+            expect(comp.banner()).toEqual({ kind: 'saved', hash: 'ddddddd', scan: 'scanOn' });
+        });
+
+        it('reads the policies again after a switch that was pushed but not read back', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            editFirstPolicy();
+            api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+            api.getPolicies.mockReturnValue(of(scanned('c'.repeat(40))));
+
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            expect(comp.scanning()).toBe(true);
+            expect(comp.totalChanges()).toBe(2);
+            expect(comp.editingDisabled()).toBe(false);
+        });
+
+        it('keeps editing paused and offers Reload while a pushed switch cannot be read, keeping the unsaved changes', () => {
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
+            create();
+            comp.sectionCollapsed.set(false);
+            fixture.detectChanges();
+            editFirstPolicy();
+            api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            // Stopping the scanning is pushed, but the editor still shows the policies before it, so it neither edits nor switches until it has read them.
+            expect(comp.banner()).toEqual({ kind: 'readFailed' });
+            expect(comp.scanning()).toBe(true);
+            expect(comp.editingDisabled()).toBe(true);
+            expect(comp.scanDisabled()).toBe(true);
+            expect(comp.totalChanges()).toBe(2);
+            fixture.detectChanges();
+            const reread = element('sandbox-banner-reread') as HTMLButtonElement;
+            expect(reread.disabled).toBe(false);
+
+            // Reload reads the saved policies and rebases the unsaved changes onto them.
+            api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+            reread.click();
+
+            expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+            expect(comp.scanning()).toBe(false);
+            expect(comp.totalChanges()).toBe(2);
+            expect(comp.editingDisabled()).toBe(false);
+            expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.savedRead' });
+        });
+
+        it('counts every configuration that checks library calls as scanning, and stops a partial scan without the agent', () => {
+            const second = {
+                policyPath: 'test/Second.yaml',
+                document: { ...DOCUMENT, policyPath: 'test/Second.yaml', languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION' },
+                assignedTests: ['de.example.OtherTest'],
+            };
+            api.getPolicies.mockReturnValue(of(loaded(HASH, [second])));
+            create();
+            comp.sectionCollapsed.set(false);
+            fixture.detectChanges();
+
+            expect(comp.scanning()).toBe(true);
+            expect(comp.partiallyScanning()).toBe(true);
+            // Stopping needs no agent; scanning with every policy does.
+            expect(comp.scanDisabled()).toBe(false);
+            expect(element('sandbox-scan-partial')).not.toBeNull();
+            expect((element('sandbox-scan-all') as HTMLButtonElement).disabled).toBe(true);
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            expect(comp.scanDialogOpen()).toBe(false);
+
+            api.savePolicies.mockReturnValue(of({ policies: loaded('e'.repeat(40)), configuration: configured() }));
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            // Only the policy that scans changes.
+            expect(sent().policies).toEqual([
+                {
+                    previousPolicyPath: 'test/Second.yaml',
+                    document: { ...second.document, languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ' },
+                    assignedTests: ['de.example.OtherTest'],
+                },
+            ]);
+            expect(comp.scanning()).toBe(false);
+        });
+
+        it('keeps the analysis of a policy whose scanning a switch does not change', () => {
+            const instrumented = {
+                policyPath: 'test/Second.yaml',
+                document: { ...DOCUMENT, policyPath: 'test/Second.yaml', languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION' },
+                assignedTests: ['de.example.OtherTest'],
+            };
+            const analysed = {
+                policyPath: 'test/Third.yaml',
+                document: { ...DOCUMENT, policyPath: 'test/Third.yaml', languageConfiguration: 'JAVA_USING_GRADLE_WALA_AND_ASPECTJ' },
+                assignedTests: ['de.example.ThirdTest'],
+            };
+            api.getPolicies.mockReturnValue(of({ ...loaded(HASH, [instrumented, analysed]), scanAvailable: true }));
+            create();
+            api.savePolicies.mockReturnValue(of({ policies: loaded('e'.repeat(40)), configuration: configured() }));
+
+            // Scanning with every policy leaves the one that scans already, but switches the one that only analyses.
+            comp.pendingScan.set(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            expect(sent().policies!.map((entry) => [entry.previousPolicyPath, entry.document?.languageConfiguration])).toEqual([
+                ['test/SecurityPolicy.yaml', 'JAVA_USING_GRADLE_WALA_AND_INSTRUMENTATION'],
+                ['test/Third.yaml', 'JAVA_USING_GRADLE_WALA_AND_INSTRUMENTATION'],
+            ]);
+
+            // Stopping changes only the policy that scans, not the one that analyses without scanning.
+            api.getPolicies.mockReturnValue(of(loaded(HASH, [instrumented, analysed])));
+            api.savePolicies.mockClear();
+            create();
+            api.savePolicies.mockReturnValue(of({ policies: loaded('f'.repeat(40)), configuration: configured() }));
+            comp.pendingScan.set(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            expect(sent().policies!.map((entry) => [entry.previousPolicyPath, entry.document?.languageConfiguration])).toEqual([
+                ['test/Second.yaml', 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ'],
+            ]);
+        });
+
+        it('scans with every policy when only some scan, saving only those that do not scan yet', () => {
+            const second = { policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] };
+            const policies = { ...scanned(), policies: [...scanned().policies!, second], scanAvailable: true };
+            api.getPolicies.mockReturnValue(of(policies));
+            create();
+            comp.sectionCollapsed.set(false);
+            fixture.detectChanges();
+            api.savePolicies.mockReturnValue(of({ policies: scanned('e'.repeat(40)), configuration: configured() }));
+
+            element('sandbox-scan-all')!.click();
+            expect(comp.scanDialogOpen()).toBe(true);
+            expect(comp.pendingScan()).toBe(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            expect(sent().policies).toEqual([
+                { previousPolicyPath: 'test/Second.yaml', document: { ...second.document, languageConfiguration: SCANNING }, assignedTests: ['de.example.OtherTest'] },
+            ]);
+            expect(comp.partiallyScanning()).toBe(false);
+
+            // A switch that changes no policy saves nothing.
+            api.savePolicies.mockClear();
+            comp.pendingScan.set(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            expect(api.savePolicies).not.toHaveBeenCalled();
+            expect(comp.pendingScan()).toBeUndefined();
+        });
+
+        it('leaves the switch as it was when the switch cannot be saved now', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            comp.loading.set(true);
+
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            expect(api.savePolicies).not.toHaveBeenCalled();
+            expect(comp.pendingScan()).toBeUndefined();
+        });
+    });
 });

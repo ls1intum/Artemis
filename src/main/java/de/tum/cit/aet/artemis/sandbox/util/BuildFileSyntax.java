@@ -133,14 +133,6 @@ final class BuildFileSyntax {
     /** The start of a tag of a POM up to the end of its name, with a slash as its group for a closing tag; see {@link #mavenTagEnd} for the rest. */
     private static final Pattern MAVEN_TAG_START = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+");
 
-    private static final String MAVEN_COMMENT_START = "<!--";
-
-    private static final String MAVEN_COMMENT_END = "-->";
-
-    private static final String MAVEN_CDATA_START = "<![CDATA[";
-
-    private static final String MAVEN_CDATA_END = "]]>";
-
     /** The element whose children are the properties of a POM. */
     private static final String MAVEN_PROPERTIES = "properties";
 
@@ -197,6 +189,9 @@ final class BuildFileSyntax {
 
     private static final Pattern MAVEN_PROFILES_END = Pattern.compile("</profiles\\s*+>");
 
+    /** A character written as a reference in the XML of a POM, e.g. {@code &quot;}, {@code &#32;} or {@code &#00032;}, which Maven reads as the character itself. */
+    private static final Pattern XML_REFERENCE = Pattern.compile("&(?:#0*+(\\d{1,7})|#[xX]0*+([0-9A-Fa-f]{1,6})|(quot|apos|lt|gt|amp));");
+
     /**
      * Which build files of a tests repository declare a dependency on the Ares 1 library.
      *
@@ -246,12 +241,100 @@ final class BuildFileSyntax {
     }
 
     /**
+     * The arguments Surefire passes to the test JVM for an {@code argLine}: it splits the text at whitespace outside double or single quotes and removes the
+     * quotes, so {@code "-Dexample=some value"} is one argument. The text is the value Maven read, with its references already decoded once, see
+     * {@link #decodeXmlReferences}; a reference that remains, e.g. {@code &#32;} written as {@code &amp;#32;}, is text and no space.
+     *
+     * @param argLine the value of the {@code argLine}, as Maven read it
+     * @return its arguments, in order
+     */
+    static List<String> argLineArguments(String argLine) {
+        List<String> arguments = new ArrayList<>();
+        StringBuilder argument = new StringBuilder();
+        char quote = 0;
+        boolean started = false;
+        for (char character : argLine.toCharArray()) {
+            if (quote != 0) {
+                quote = appendQuoted(argument, character, quote);
+            }
+            else if (character == '"' || character == '\'') {
+                quote = character;
+                started = true;
+            }
+            else if (isSurefireSpace(character)) {
+                if (started) {
+                    arguments.add(argument.toString());
+                    argument.setLength(0);
+                    started = false;
+                }
+            }
+            else {
+                argument.append(character);
+                started = true;
+            }
+        }
+        // Surefire refuses an argLine with a quote it does not close, so it passes no argument at all.
+        if (quote != 0) {
+            return List.of();
+        }
+        if (started) {
+            arguments.add(argument.toString());
+        }
+        return arguments;
+    }
+
+    /**
+     * Like Surefire, which turns ASCII whitespace into spaces and then splits at spaces only: another space character, e.g. U+2003, stays in the argument.
+     */
+    private static boolean isSurefireSpace(char character) {
+        return character == ' ' || character == '\t' || character == '\n' || character == '\r' || character == '\f' || character == '\u000B';
+    }
+
+    /**
+     * Reads a character of a quoted part of an argument.
+     *
+     * @return the quote that is still open: none once the character closes it, otherwise the same
+     */
+    private static char appendQuoted(StringBuilder argument, char character, char quote) {
+        if (character == quote) {
+            return 0;
+        }
+        argument.append(character);
+        return quote;
+    }
+
+    /**
+     * @param xmlText text of a POM as written in its XML
+     * @return the text as Maven reads it, with each character reference and predefined entity replaced by its character; a reference to no valid character
+     *         stays as written
+     */
+    static String decodeXmlReferences(String xmlText) {
+        return XML_REFERENCE.matcher(xmlText).replaceAll(reference -> {
+            String character;
+            if (reference.group(3) != null) {
+                character = switch (reference.group(3)) {
+                    case "quot" -> "\"";
+                    case "apos" -> "'";
+                    case "lt" -> "<";
+                    case "gt" -> ">";
+                    default -> "&";
+                };
+            }
+            else {
+                int codePoint = reference.group(1) != null ? Integer.parseInt(reference.group(1)) : Integer.parseInt(reference.group(2), 16);
+                character = Character.isValidCodePoint(codePoint) ? Character.toString(codePoint) : reference.group();
+            }
+            return Matcher.quoteReplacement(character);
+        });
+    }
+
+    /**
      * @return whether a POM declares a dependency on the Ares 1 library: within the {@code dependencies} of the project or of a profile, and not in an
      *         {@code exclusions} element, which keeps the library out of another dependency, and not in a {@code dependencyManagement}, which only pins the
      *         version of a dependency that is declared elsewhere
      */
     private static boolean mavenDeclaresAres1Dependency(String mavenPom) {
-        boolean[] masked = mavenCommentsAndCdata(mavenPom);
+        boolean[] masked = MavenMarkup.commentsAndCdata(mavenPom);
         String code = withoutMarked(mavenPom, masked);
         boolean[] declared = mavenElementContent(mavenPom, masked, MAVEN_DEPENDENCIES, MAVEN_BUILD_ELEMENTS);
         boolean[] excluded = new boolean[mavenPom.length()];
@@ -303,7 +386,7 @@ final class BuildFileSyntax {
     private static int mavenTextEnd(String pom, int from, int[] unclosed) {
         int index = from;
         int open = pom.indexOf('<', index);
-        while (open >= 0 && (pom.startsWith(MAVEN_CDATA_START, open) || pom.startsWith(MAVEN_COMMENT_START, open))) {
+        while (open >= 0 && (pom.startsWith(MavenMarkup.CDATA_START, open) || pom.startsWith(MavenMarkup.COMMENT_START, open))) {
             int close = endOfSection(pom, open, unclosed);
             if (close < 0) {
                 return -1;
@@ -320,10 +403,10 @@ final class BuildFileSyntax {
      * @return the offset after its end; -1 if it is not closed
      */
     private static int endOfSection(String pom, int open, int[] unclosed) {
-        boolean cdata = pom.startsWith(MAVEN_CDATA_START, open);
+        boolean cdata = pom.startsWith(MavenMarkup.CDATA_START, open);
         int kind = cdata ? 0 : 1;
-        String start = cdata ? MAVEN_CDATA_START : MAVEN_COMMENT_START;
-        String end = cdata ? "]]>" : MAVEN_COMMENT_END;
+        String start = cdata ? MavenMarkup.CDATA_START : MavenMarkup.COMMENT_START;
+        String end = cdata ? "]]>" : MavenMarkup.COMMENT_END;
         int contentStart = open + start.length();
         int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(end, contentStart);
         if (close < 0) {
@@ -676,7 +759,7 @@ final class BuildFileSyntax {
      * @param comments for each character of the POM whether it belongs to a comment
      * @return for each character of a Maven POM whether it lies in its {@code <profiles>} section, whose properties apply only while their profile is active
      */
-    private static boolean[] mavenProfiles(String content, boolean[] comments) {
+    static boolean[] mavenProfiles(String content, boolean[] comments) {
         // Both tags are searched outside comments, e.g. not in <!-- Example: <profiles> -->; the masked text keeps the offsets of the content.
         String code = withoutMarked(content, comments);
         boolean[] profiles = new boolean[content.length()];
@@ -751,7 +834,7 @@ final class BuildFileSyntax {
      *         as a local variable of a Gradle method or closure
      */
     private static IntPredicate readByTheBuild(String content, boolean gradle) {
-        boolean[] noCode = gradle ? GradleStringSyntax.commentsAndStrings(content) : mavenCommentsAndCdata(content);
+        boolean[] noCode = gradle ? GradleStringSyntax.commentsAndStrings(content) : MavenMarkup.commentsAndCdata(content);
         if (!gradle) {
             boolean[] profiles = mavenProfiles(content, noCode);
             boolean[] properties = mavenElementContent(content, noCode, MAVEN_PROPERTIES, MAVEN_BUILD_ELEMENTS);
@@ -768,7 +851,7 @@ final class BuildFileSyntax {
      *         instead of the one of the POM itself
      */
     static boolean pinsInMavenProfile(String pom) {
-        boolean[] comments = mavenCommentsAndCdata(pom);
+        boolean[] comments = MavenMarkup.commentsAndCdata(pom);
         boolean[] profiles = mavenProfiles(pom, comments);
         // Whatever its value, also a reference to another property, the definition of the profile replaces the one of the POM itself.
         return mavenElements(pom, MAVEN_ARES_VERSION_START, MAVEN_ARES_VERSION_END).stream().anyMatch(definition -> !comments[definition.start()] && profiles[definition.start()]);
@@ -893,40 +976,6 @@ final class BuildFileSyntax {
             }
         }
         return new String(characters);
-    }
-
-    /**
-     * @return for each character of a Maven POM whether it belongs to an XML comment
-     */
-    static boolean[] mavenCommentsAndCdata(String content) {
-        boolean[] masked = new boolean[content.length()];
-        // The next opening of each kind, searched again only once it lies behind, so that the content is read once however many sections it holds.
-        int comment = content.indexOf(MAVEN_COMMENT_START);
-        int cdata = content.indexOf(MAVEN_CDATA_START);
-        int index = 0;
-        while (comment >= 0 || cdata >= 0) {
-            // Whichever starts first: the delimiter of the other kind within a section is part of its text, e.g. the <![CDATA[ of a comment.
-            boolean isComment = cdata < 0 || (comment >= 0 && comment < cdata);
-            String opening = isComment ? MAVEN_COMMENT_START : MAVEN_CDATA_START;
-            String closing = isComment ? MAVEN_COMMENT_END : MAVEN_CDATA_END;
-            int start = isComment ? comment : cdata;
-            int close = content.indexOf(closing, start + opening.length());
-            index = close < 0 ? content.length() : close + closing.length();
-            Arrays.fill(masked, start, index, true);
-            comment = nextOpening(content, MAVEN_COMMENT_START, comment, index);
-            cdata = nextOpening(content, MAVEN_CDATA_START, cdata, index);
-        }
-        return masked;
-    }
-
-    /**
-     * @param opening the delimiter that opens a section, e.g. {@code <!--}
-     * @param current the offset of the next opening found so far, or -1 if there is none
-     * @param from    the offset after the last section read
-     * @return the offset of the next opening at or after {@code from}, searched again only if the one found so far lies behind it, or -1 if there is none
-     */
-    private static int nextOpening(String content, String opening, int current, int from) {
-        return current >= 0 && current < from ? content.indexOf(opening, from) : current;
     }
 
 }
