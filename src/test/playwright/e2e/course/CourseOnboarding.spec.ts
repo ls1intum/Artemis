@@ -38,7 +38,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         }) => {
             await page.goto(`/course-management/${course.id}`);
             await page.getByTestId('preparation-create-exercise').click();
-            await page.locator(`#create-${type}-exercise`).click();
+            await page.getByTestId(`create-${type}-exercise`).click();
 
             await expect(exerciseForm.modeSwitch.getByRole('button', { name: 'Simple mode', exact: true })).toHaveAttribute('aria-pressed', 'true');
             const editor = type === 'text' ? textExerciseCreation : fileUploadExerciseCreation;
@@ -76,7 +76,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         const savedTitle = page.getByTestId('preparation-content').getByRole('link');
         for (const title of titles) {
             await page.getByTestId('preparation-create-exercise').click();
-            await page.locator('#create-text-exercise').click();
+            await page.getByTestId('create-text-exercise').click();
             await textExerciseCreation.setTitle(title);
             await textExerciseCreation.typeProblemStatement('Write a short answer.');
             await textExerciseCreation.typeMaxPoints(10);

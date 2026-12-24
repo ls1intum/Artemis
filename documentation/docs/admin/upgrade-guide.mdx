@@ -228,6 +228,8 @@ The migration drops the table `spring_ai_chat_memory` and the columns `iris_mess
 
 Release 10.10 cannot read Iris chats without `iris_message_order`. To return to 10.10, stop all Artemis processes and restore the backup. If you cannot lose everything written since the upgrade, roll back the changesets down to and including `20261221100538-01-quiz-question-order` with Liquibase instead. Use the changelogs of 10.11 for this, because 10.10 does not contain these changesets. **This also undoes the other database changes of 10.11 and deletes the data they store**, for example the questions, answers and ratings of Metis comprehension checks. Back up the upgraded database first and export what you still need. For a release before 10.10, restore the backup.
 
+In every case, also replace the JWT signing key before you start the older release. It does not know the sessions that 10.11 stores, so it would accept the tokens of people who have signed out. See [Session Recovery](/admin/production-setup/security#session-recovery).
+
 ### 10.10: Check for Duplicate Student Exams Before Upgrading
 
 Artemis now allows only one regular attempt per student in a real exam. Practice exams, including those with a supervised session, and instructor test runs still allow multiple attempts.
