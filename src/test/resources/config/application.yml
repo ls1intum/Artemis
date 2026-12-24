@@ -46,6 +46,10 @@ artemis:
     health:
         sampling-enabled: false
 
+    atlas:
+        # Integration tests explicitly advance derived progress at deterministic points.
+        progress-refresh-interval: 1h
+
     # Off in tests ("-" disables the cron): a run at the scheduled time would replace the plagiarism results and cases of
     # whichever tests own them at that moment. The tests of continuous plagiarism control call the service directly.
     scheduling:
@@ -244,7 +248,7 @@ spring:
             thread-name-prefix: artemis-scheduling-
             pool:
                 # Same reasoning as task.execution.pool.core-size above, which was raised from 1 for the same reason
-                # in #13341. About a dozen production services share this one taskScheduler (ParticipantScoreScheduleService,
+                # in #13341. About a dozen production services share this one taskScheduler (CompetencyProgressScheduler,
                 # ExerciseLifecycleService, QuizScheduleService, ProgrammingExerciseScheduleService, ...), and hundreds of
                 # test classes run in parallel against it. At size 1 a single long scheduled task blocked every other
                 # test's scheduled work, and Awaitility's 10s default could not survive it: one run produced seven

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.exam.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -182,7 +181,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, i + 1, true, ZonedDateTime.now());
             request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
         }
-        waitForParticipantScores();
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         // All exams should be over before evaluation
@@ -193,8 +191,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
 
         Integer numberOfEvaluatedExercises = request.postWithResponseBody(
                 "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
-
-        waitForParticipantScores();
 
         assertThat(numberOfEvaluatedExercises).isEqualTo(1);
 
@@ -245,8 +241,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
         Integer numberOfEvaluatedExercises = request.postWithResponseBody(
                 "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
 
-        waitForParticipantScores();
-
         assertThat(numberOfEvaluatedExercises).isEqualTo(1);
 
         studentExamRepository.deleteAllInBatch(studentExamRepository.findByExamId(exam.getId()));
@@ -256,11 +250,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
         asyncDeletionTestUtilService.awaitExamDeletion(exam.getId());
         assertThat(examRepository.findById(exam.getId())).isEmpty();
         assertThat(quizExerciseTestRepository.findById(quizExercise.getId())).isEmpty();
-    }
-
-    private void waitForParticipantScores() {
-        participantScoreScheduleService.executeScheduledTasks();
-        await().until(() -> participantScoreScheduleService.isIdle());
     }
 
     @Test
@@ -292,7 +281,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
             quizSubmission2.setParticipation(studentParticipation);
             quizSubmissionRepository.save(quizSubmission2);
         }
-        waitForParticipantScores();
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         // All exams should be over before evaluation
@@ -303,7 +291,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
 
         Integer numberOfEvaluatedExercises = request.postWithResponseBody(
                 "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
-        waitForParticipantScores();
 
         assertThat(numberOfEvaluatedExercises).isEqualTo(1);
 
@@ -339,7 +326,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
             QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, i + 1, true, ZonedDateTime.now());
             request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
         }
-        waitForParticipantScores();
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         // All exams should be over before evaluation
@@ -350,14 +336,12 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
 
         Integer numberOfEvaluatedExercises = request.postWithResponseBody(
                 "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
-        waitForParticipantScores();
 
         assertThat(numberOfEvaluatedExercises).isEqualTo(1);
 
         // Evaluate quiz twice
         numberOfEvaluatedExercises = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises",
                 Optional.empty(), Integer.class, HttpStatus.OK);
-        waitForParticipantScores();
 
         assertThat(numberOfEvaluatedExercises).isEqualTo(1);
 

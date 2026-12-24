@@ -7,6 +7,12 @@ last_reviewed: 2026-11-03
 
 This guide covers administrative operations for course management, including course reset and course archiving functionality. These operations are only available to system administrators.
 
+## Competency and learning path updates
+
+Grades are available as soon as the result is saved. The scheduling node updates competency and learning path progress in the background. Set
+`artemis.atlas.progress-refresh-interval` to change the delay between runs. The default is 60 seconds. A large grading run can take several
+cycles to process. The scheduler resumes from its last completed batch after a restart.
+
 ## Course Reset
 
 The **Course Reset** operation allows administrators to clear all student data from a course while preserving the course structure. This is useful for:
@@ -54,7 +60,6 @@ The following tables show exactly what data is affected by a course reset:
 | | Exam grades | All exam grading data |
 | **Learning Analytics** | Competency progress | Student progress on competencies |
 | | Learner profiles | Course-specific learner profile data |
-| | Participant scores | Cached scores for exercises |
 | **Communication** | Posts | All posts in channels and conversations |
 | | Answer posts | All replies to posts |
 | | Reactions | All reactions to posts and answers |

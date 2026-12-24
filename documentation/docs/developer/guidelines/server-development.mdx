@@ -153,9 +153,7 @@ default Course findByIdWithLecturesElseThrow(long courseId) {
 }
 ```
 
-Do not break a cycle with setter injection, `ObjectProvider` or `@Lazy` on a parameter. The constructor
-exception for `ResultListener` covers Hibernate creating that listener during persistence startup.
-It does not extend to other listeners.
+Do not break a cycle with setter injection, `ObjectProvider` or `@Lazy` on a parameter.
 
 ## Database access and transactions {/* #database--persistence */}
 
