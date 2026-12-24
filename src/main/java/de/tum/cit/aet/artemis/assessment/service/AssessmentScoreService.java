@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedB
 
 import java.time.ZonedDateTime;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,18 +15,13 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
-import de.tum.cit.aet.artemis.assessment.dto.ExerciseAverageScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScoreDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
-import de.tum.cit.aet.artemis.assessment.repository.StudentScoreRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoringDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
@@ -35,13 +29,9 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
 @Profile(PROFILE_CORE)
 @Lazy
 @Service
-public class ParticipantScoreService {
+public class AssessmentScoreService {
 
     private final UserRepository userRepository;
-
-    private final StudentScoreRepository studentScoreRepository;
-
-    private final TeamScoreRepository teamScoreRepository;
 
     private final GradingScaleService gradingScaleService;
 
@@ -49,18 +39,15 @@ public class ParticipantScoreService {
 
     private final ExerciseScoringRepository exerciseScoringRepository;
 
-    private final ParticipantScoreRepository participantScoreRepository;
+    private final ResultRepository resultRepository;
 
-    public ParticipantScoreService(UserRepository userRepository, StudentScoreRepository studentScoreRepository, TeamScoreRepository teamScoreRepository,
-            GradingScaleService gradingScaleService, PresentationPointsCalculationService presentationPointsCalculationService, ExerciseScoringRepository exerciseScoringRepository,
-            ParticipantScoreRepository participantScoreRepository) {
+    public AssessmentScoreService(UserRepository userRepository, GradingScaleService gradingScaleService, PresentationPointsCalculationService presentationPointsCalculationService,
+            ExerciseScoringRepository exerciseScoringRepository, ResultRepository resultRepository) {
         this.userRepository = userRepository;
-        this.studentScoreRepository = studentScoreRepository;
-        this.teamScoreRepository = teamScoreRepository;
         this.gradingScaleService = gradingScaleService;
         this.presentationPointsCalculationService = presentationPointsCalculationService;
         this.exerciseScoringRepository = exerciseScoringRepository;
-        this.participantScoreRepository = participantScoreRepository;
+        this.resultRepository = resultRepository;
     }
 
     /**
@@ -99,17 +86,12 @@ public class ParticipantScoreService {
         if (exercises.isEmpty()) {
             throw new EntityNotFoundException("The result you are referring to does not exist");
         }
-        Set<Long> individual = new HashSet<>();
-        Set<Long> team = new HashSet<>();
-        for (var exercise : exercises) {
-            (exercise.mode() == ExerciseMode.TEAM ? team : individual).add(exercise.id());
-        }
+        Map<Long, Double> maximum = new HashMap<>();
+        exercises.forEach(exercise -> maximum.put(exercise.id(), exercise.maxPoints()));
         Map<Long, Double> points = new HashMap<>();
-        if (!individual.isEmpty()) {
-            studentScoreRepository.getAchievedPointsOfStudents(individual).forEach(row -> points.put(row.userId(), row.sumPointsAchieved()));
-        }
-        if (!team.isEmpty()) {
-            teamScoreRepository.getAchievedPointsByStudent(team).forEach(row -> points.merge(row.userId(), row.sumPointsAchieved(), Double::sum));
+        for (var row : resultRepository.findEarnedScores(maximum.keySet())) {
+            double earned = roundScoreSpecifiedByCourseSettings(row.score() * 0.01 * maximum.get(row.exerciseId()), course);
+            points.merge(row.userId(), earned, Double::sum);
         }
         presentationPointsCalculationService.addPresentationPointsToPointsAchieved(gradingScale, points, presentationPoints);
         return participants.stream().map(user -> {
@@ -117,10 +99,6 @@ public class ParticipantScoreService {
             double percentage = roundScoreSpecifiedByCourseSettings(achieved / denominator * 100.0, course);
             return new ScoreDTO(user.id(), user.login(), achieved, percentage, denominator);
         }).toList();
-    }
-
-    public double getAverageOfAverageScores(Set<Exercise> exercises) {
-        return participantScoreRepository.findAverageScoreForExercises(exercises).stream().mapToDouble(ExerciseAverageScoreDTO::averageScore).average().orElse(0.0);
     }
 
 }

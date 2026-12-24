@@ -187,18 +187,6 @@ public class LearningPathService {
     }
 
     /**
-     * Refresh each affected path once after all competency changes for the course have been persisted.
-     *
-     * @param courseId course containing the affected competencies
-     * @param userIds  learners whose paths need updating
-     */
-    public void updateLearningPathProgress(long courseId, Set<Long> userIds) {
-        if (!userIds.isEmpty()) {
-            learningPathRepository.refreshProgress(courseId, userIds);
-        }
-    }
-
-    /**
      * Updates progress of the given learning path. Competencies of the learning path must be loaded eagerly.
      *
      * @param learningPath learning path that is updated

@@ -841,6 +841,9 @@ def check_seed(engine: Engine, liquibase: Liquibase, port: int) -> list[str]:
         liquibase.apply(database, MASTER, contexts=SEED_CONTEXTS)
 
         failures = []
+        # The scheduler needs this singleton even after the table definition is folded into a baseline.
+        if database.row_count("competency_refresh_cursor") != 1:
+            failures.append("competency_refresh_cursor: expected exactly one initial checkpoint")
         for table, expected in seed_expectations():
             actual = database.row_count(table)
             if actual < expected:
