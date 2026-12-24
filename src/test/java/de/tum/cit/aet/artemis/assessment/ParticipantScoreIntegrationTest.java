@@ -1,9 +1,7 @@
 package de.tum.cit.aet.artemis.assessment;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
-import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -12,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,16 +22,14 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.domain.TeamScore;
 import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.CourseScoreSummaryDTO;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
+import de.tum.cit.aet.artemis.assessment.service.AssessmentScoreService;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleFactory;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
@@ -97,6 +92,8 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     private TextExercise textExercise;
 
+    private TextExercise examTextExercise;
+
     private ProgrammingExercise programmingExercise;
 
     private Exam exam;
@@ -119,10 +116,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
     private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
-
-    @Autowired
-    private ParticipantScoreService participantScoreService;
+    private AssessmentScoreService assessmentScoreService;
 
     @Autowired
     private ResultGradeRepository resultGradeRepository;
@@ -164,7 +158,6 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @BeforeEach
     void setupTestScenario() throws Exception {
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
         ZonedDateTime pastTimestamp = ZonedDateTime.now().minusDays(5);
         // creating the users student1, tutor1 and instructors1
         userUtilService.addUsers(TEST_PREFIX, 2, 1, 0, 1);
@@ -202,25 +195,14 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         exam = examUtilService.addExamWithUser(course, student1, true, pastTimestamp, pastTimestamp, pastTimestamp);
 
         idOfExam = exam.getId();
-        var examTextExercise = textExerciseUtilService.createTextExerciseForExam(exam.getExerciseGroups().getFirst());
-        long getIdOfIndividualTextExerciseOfExam = examTextExercise.getId();
+        examTextExercise = textExerciseUtilService.createTextExerciseForExam(exam.getExerciseGroups().getFirst());
 
         programmingExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(1), course);
         programmingExercise = exerciseRepository.save(programmingExercise);
         course.addExercises(programmingExercise);
         courseRepository.save(course);
-        participationUtilService.createParticipationSubmissionAndResult(getIdOfIndividualTextExerciseOfExam, student1, 10.0, 10.0, 50, true);
+        participationUtilService.createParticipationSubmissionAndResult(examTextExercise.getId(), student1, 10.0, 10.0, 50, true);
 
-        participantScoreScheduleService.executeScheduledTasks();
-        await().until(participantScoreScheduleService::isIdle);
-        await().until(() -> participantScoreRepository.findAllByExercise(textExercise).size() == 1);
-        await().until(() -> participantScoreRepository.findAllByExercise(teamExercise).size() == 1);
-        await().until(() -> participantScoreRepository.findAllByExercise(examTextExercise).size() == 1);
-    }
-
-    @AfterEach
-    void tearDown() {
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 500;
     }
 
     @ParameterizedTest
@@ -254,27 +236,13 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         assertThat(resultGradeRepository.findLatestGradeRelevantResultWithCompletionDate(participation.getId())).get().extracting(Result::getId).isEqualTo(official.getId());
         var exerciseId = participation.getExercise().getId();
-        if (team) {
-            assertThat(resultRepository.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exerciseId, participation.getTeam().orElseThrow().getId()))
-                    .extracting(Result::getId).contains(official.getId()).doesNotContain(preliminary.getId());
-            assertThat(resultRepository.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exerciseId, participation.getTeam().orElseThrow().getId()))
-                    .extracting(Result::getId).contains(official.getId()).doesNotContain(preliminary.getId());
-        }
-        else {
-            assertThat(resultRepository.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exerciseId, student1.getId())).extracting(Result::getId)
-                    .contains(official.getId()).doesNotContain(preliminary.getId());
-            assertThat(resultRepository.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exerciseId, student1.getId())).extracting(Result::getId)
-                    .contains(official.getId()).doesNotContain(preliminary.getId());
-        }
-
-        participantScoreScheduleService.executeScheduledTasks();
-        await().until(participantScoreScheduleService::isIdle);
-        var participantScore = participantScoreRepository.findAllByExercise(participation.getExercise()).getFirst();
-        assertThat(participantScore.getLastScore()).isEqualTo(official.getScore());
-        assertThat(participantScore.getLastRatedScore()).isEqualTo(official.getScore());
+        assertThat(resultRepository.findLatestScoresForStudent(Set.of(exerciseId), student1.getId(), true))
+                .containsExactly(new OwnExerciseScoreDTO(exerciseId, official.getScore()));
 
         official.setAssessmentType(AssessmentType.AUTOMATIC_ATHENA);
         resultRepository.save(official);
+        assertThat(resultRepository.findLatestScoresForStudent(Set.of(exerciseId), student1.getId(), false)).isEmpty();
+        assertThat(resultRepository.findStudentIdsWithEligibleResults(exerciseId)).isEmpty();
         assertThat(resultGradeRepository.findLatestGradeRelevantResultWithCompletionDate(participation.getId())).isEmpty();
     }
 
@@ -289,19 +257,8 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         assertThat(resultGradeRepository.findLatestGradeRelevantResultWithCompletionDate(participation.getId())).get().extracting(Result::getId).isEqualTo(official.getId());
         var exerciseId = participation.getExercise().getId();
-        if (team) {
-            var teamId = participation.getTeam().orElseThrow().getId();
-            assertThat(resultRepository.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exerciseId, teamId)).extracting(Result::getId)
-                    .contains(official.getId());
-            assertThat(resultRepository.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exerciseId, teamId)).extracting(Result::getId)
-                    .contains(official.getId());
-        }
-        else {
-            assertThat(resultRepository.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exerciseId, student1.getId())).extracting(Result::getId)
-                    .contains(official.getId());
-            assertThat(resultRepository.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exerciseId, student1.getId())).extracting(Result::getId)
-                    .contains(official.getId());
-        }
+        assertThat(resultRepository.findLatestScoresForStudent(Set.of(exerciseId), student1.getId(), true))
+                .containsExactly(new OwnExerciseScoreDTO(exerciseId, official.getScore()));
     }
 
     private void testAllPreAuthorize() throws Exception {
@@ -336,8 +293,6 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         }
         participations = studentParticipationRepository.findByExerciseIdAndStudentId(idOfIndividualTextExercise, student1.getId());
         assertThat(participations).isNotEmpty();
-
-        await().until(() -> participantScoreScheduleService.isIdle());
 
         for (StudentParticipation studentParticipation : participations) {
             request.delete("/api/exercise/participations/" + studentParticipation.getId(), HttpStatus.OK);
@@ -395,7 +350,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         textExercise.setReleaseDate(future ? ZonedDateTime.now().plusDays(1) : null);
         exerciseRepository.save(textExercise);
 
-        var scores = participantScoreService.calculateCourseScores(course);
+        var scores = assessmentScoreService.calculateCourseScores(course);
         var studentScore = scores.stream().filter(score -> score.studentId() == student1.getId()).findFirst().orElseThrow();
         assertThat(studentScore.pointsAchieved()).isEqualTo(expectedPoints);
         assertThat(studentScore.regularPointsAchievable()).isEqualTo(20);
@@ -438,20 +393,54 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void examScoresKeepTheLatestRatedParticipationEvenWhenItScoresLess() throws Exception {
+        var second = new StudentParticipation();
+        second.setParticipant(student1);
+        second.setExercise(examTextExercise);
+        second.setInitializationDate(ZonedDateTime.now().minusWeeks(2));
+        second.setInitializationState(InitializationState.FINISHED);
+        participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(second), 30, true);
+
+        var scores = request.getList("/api/assessment/exams/" + idOfExam + "/exam-scores", HttpStatus.OK, ScoreDTO.class);
+        assertThat(scores).extracting(ScoreDTO::pointsAchieved).containsExactly(3.0);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "student1")
-    void learningPathReadsUseBothScoreTypesAndRespectMembership() {
-        var exercises = Set.<Exercise>of(textExercise, teamTextParticipation.getExercise());
+    void latestScoresRespectMembershipAndFilterBeforeSelectingTheLatestAttempt() {
+        var exerciseIds = Set.of(idOfIndividualTextExercise, idOfTeamTextExercise);
         var other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        participationUtilService.createSubmissionAndResult(studentTextParticipation, 35, false);
+        participationUtilService.createSubmissionAndResult(teamTextParticipation, 80, true);
+        var unfinished = participationUtilService.createSubmissionAndResult(teamTextParticipation, 95, true);
+        unfinished.setCompletionDate(null);
+        resultRepository.save(unfinished);
+
         queryInterceptor.startQueryCount();
-        assertThat(participantScoreService.getStudentAndTeamParticipationPoints(student1, Set.of())).isZero();
-        assertThat(queryInterceptor.getQueryCount()).isZero();
-        assertThat(participantScoreService.getStudentAndTeamParticipationPoints(student1, exercises)).isEqualTo(10);
-        assertThat(queryInterceptor.getQueryCount()).isOne();
-        assertThat(participantScoreService.getStudentAndTeamParticipationPoints(other, exercises)).isZero();
-        assertThat(participantScoreService.hasScoreAtLeast(student1.getId(), idOfTeamTextExercise, 50)).isTrue();
-        assertThat(participantScoreService.hasScoreAtLeast(student1.getId(), idOfTeamTextExercise, 51)).isFalse();
-        assertThat(participantScoreService.hasScoreAtLeast(other.getId(), idOfTeamTextExercise, 50)).isFalse();
-        assertThat(queryInterceptor.getQueryCount()).isEqualTo(5);
+        assertThat(resultRepository.findLatestScoresForStudent(exerciseIds, student1.getId(), false))
+                .containsExactlyInAnyOrder(new OwnExerciseScoreDTO(idOfIndividualTextExercise, 35), new OwnExerciseScoreDTO(idOfTeamTextExercise, 80));
+        assertThat(resultRepository.findLatestScoresForStudent(exerciseIds, student1.getId(), true))
+                .containsExactlyInAnyOrder(new OwnExerciseScoreDTO(idOfIndividualTextExercise, 50), new OwnExerciseScoreDTO(idOfTeamTextExercise, 80));
+        assertThat(resultRepository.findLatestScoresForStudent(exerciseIds, other.getId(), false)).isEmpty();
+        assertThat(queryInterceptor.getQueryCount()).isEqualTo(3);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("participant_score"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1")
+    void competencyRosterIncludesUnratedParticipantsAndCurrentTeamMembers() {
+        var other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        var participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, other.getLogin());
+        var result = participationUtilService.createSubmissionAndResult(participation, 0, false);
+        assertThat(resultRepository.findStudentIdsWithEligibleResults(idOfIndividualTextExercise)).containsExactlyInAnyOrder(student1.getId(), other.getId());
+        result.setCompletionDate(null);
+        resultRepository.save(result);
+        queryInterceptor.startQueryCount();
+        assertThat(resultRepository.findStudentIdsWithEligibleResults(idOfIndividualTextExercise)).containsExactly(student1.getId());
+        assertThat(resultRepository.findStudentIdsWithEligibleResults(idOfTeamTextExercise)).containsExactly(student1.getId());
+        assertThat(queryInterceptor.getQueryCount()).isEqualTo(2);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("participant_score") || sql.contains("first_name"));
     }
 
     @Test
@@ -534,91 +523,36 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
     private record IdsMapValue(long exerciseId, long studentId, double score) {
     }
 
-    /**
-     * A student practices a team exercise on their own. The participant of that participation is the student, but the participant scores of a team exercise are keyed by team,
-     * so reading the student's id as a team id would update, replace or delete the scores of an unrelated team. Therefore, no participant score update may be scheduled for it,
-     * neither when the result is created, nor by the cron job, nor when it is deleted.
-     */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void practiceResultOfStudentOnTeamExercise_isNotScheduledForParticipantScores() {
+    void individualPracticeDoesNotChangeTeamScores() {
         Exercise teamExercise = exerciseRepository.findById(idOfTeamTextExercise).orElseThrow();
-        var teamScoresBefore = participantScoreRepository.findAllByExercise(teamExercise);
-        assertThat(teamScoresBefore).hasSize(1);
 
         StudentParticipation practiceParticipation = participationUtilService.createAndSaveParticipationForExercise(teamExercise, TEST_PREFIX + "student2");
         practiceParticipation.setTestRun(true);
         practiceParticipation = studentParticipationRepository.save(practiceParticipation);
 
+        var before = resultRepository.findEarnedScores(Set.of(idOfTeamTextExercise));
         Result practiceResult = participationUtilService.createSubmissionAndResult(practiceParticipation, 100, true);
-        assertThat(participantScoreScheduleService.isIdle()).as("creating the result of an individual practice participation of a team exercise schedules no score update")
-                .isTrue();
-
-        participantScoreScheduleService.executeScheduledTasks();
-        assertThat(participantScoreScheduleService.isIdle()).as("the cron job schedules no score update for it either").isTrue();
-
-        resultRepository.deleteById(practiceResult.getId());
-        assertThat(participantScoreScheduleService.isIdle()).as("deleting the result schedules no score update").isTrue();
-
-        // a task would stay scheduled for the waiting time of the scheduler, so a window longer than that shows that none was queued and finished unnoticed
-        await().during(Duration.ofMillis(3 * ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS)).atMost(Duration.ofSeconds(10))
-                .until(participantScoreScheduleService::isIdle);
-
-        var teamScoresAfter = participantScoreRepository.findAllByExercise(teamExercise);
-        assertThat(teamScoresAfter).hasSize(1);
-        var scoreBefore = teamScoresBefore.getFirst();
-        var scoreAfter = teamScoresAfter.getFirst();
-        assertThat(scoreAfter.getId()).isEqualTo(scoreBefore.getId());
-        assertThat(scoreAfter.getParticipant().getId()).as("the score still belongs to the team").isEqualTo(scoreBefore.getParticipant().getId());
-        assertThat(scoreAfter.getLastRatedScore()).isEqualTo(scoreBefore.getLastRatedScore()).isNotEqualTo(100.0);
-        assertThat(scoreAfter.getLastScore()).isEqualTo(scoreBefore.getLastScore()).isNotEqualTo(100.0);
-        assertThat(scoreAfter.getLastModifiedDate()).as("the score of the team was not recalculated").isEqualTo(scoreBefore.getLastModifiedDate());
-        // The kind of score tells a team's score from a student's. Their participant ids must not be compared: users and teams have separate id sequences, so the id of the
-        // student can equal the id of the team by chance, and the team's own score would then look like one created for the student.
-        assertThat(participantScoreRepository.findAllByExercise(teamExercise)).as("no score was created for the student, the only score is the team's")
-                .allSatisfy(score -> assertThat(score).isInstanceOf(TeamScore.class));
-    }
-
-    /**
-     * Deleting a result through the service takes a second route when its feedbacks are not loaded: the result is removed with JPQL, which bypasses the listener, so the service
-     * schedules the score update itself and has to apply the same rule.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void deletePracticeResultOfStudentOnTeamExerciseThroughTheService_isNotScheduledForParticipantScores() {
-        Exercise teamExercise = exerciseRepository.findById(idOfTeamTextExercise).orElseThrow();
-        var teamScoresBefore = participantScoreRepository.findAllByExercise(teamExercise);
-        assertThat(teamScoresBefore).hasSize(1);
-
-        StudentParticipation practiceParticipation = participationUtilService.createAndSaveParticipationForExercise(teamExercise, TEST_PREFIX + "student2");
-        practiceParticipation.setTestRun(true);
-        practiceParticipation = studentParticipationRepository.save(practiceParticipation);
-        Result practiceResult = participationUtilService.createSubmissionAndResult(practiceParticipation, 100, true);
-        assertThat(participantScoreScheduleService.isIdle()).isTrue();
-
-        // read it again so that its feedbacks are an uninitialized lazy collection
-        Result resultWithoutFeedbacks = resultRepository.findById(practiceResult.getId()).orElseThrow();
-        resultService.deleteResult(resultWithoutFeedbacks, true);
-
-        assertThat(resultRepository.findById(practiceResult.getId())).isEmpty();
-        assertThat(participantScoreScheduleService.isIdle()).as("deleting the result schedules no score update").isTrue();
-        var teamScoresAfter = participantScoreRepository.findAllByExercise(teamExercise);
-        assertThat(teamScoresAfter).hasSize(1);
-        assertThat(teamScoresAfter.getFirst().getId()).isEqualTo(teamScoresBefore.getFirst().getId());
+        var practiceUser = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        assertThat(resultRepository.findLatestScoresForStudent(Set.of(idOfTeamTextExercise), practiceUser.getId(), false)).isEmpty();
+        assertThat(resultRepository.findStudentIdsWithEligibleResults(idOfTeamTextExercise)).containsExactly(student1.getId());
+        assertThat(resultRepository.findEarnedScores(Set.of(idOfTeamTextExercise))).containsExactlyElementsOf(before);
+        resultService.deleteResult(practiceResult);
+        assertThat(resultRepository.findEarnedScores(Set.of(idOfTeamTextExercise))).containsExactlyElementsOf(before);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void practiceResultOfStudentOnIndividualExercise_isStillScheduledForParticipantScores() {
+    void individualPracticeCountsOnAnIndividualExercise() {
         Exercise individualExercise = exerciseRepository.findById(idOfIndividualTextExercise).orElseThrow();
         StudentParticipation practiceParticipation = participationUtilService.createAndSaveParticipationForExercise(individualExercise, TEST_PREFIX + "student2");
         practiceParticipation.setTestRun(true);
         practiceParticipation = studentParticipationRepository.save(practiceParticipation);
 
         participationUtilService.createSubmissionAndResult(practiceParticipation, 100, true);
-
-        assertThat(participantScoreScheduleService.isIdle()).as("an individual exercise keeps scheduling the score update for practice results").isFalse();
-        await().until(participantScoreScheduleService::isIdle);
+        assertThat(resultRepository.findLatestScoresForStudent(Set.of(idOfIndividualTextExercise), practiceParticipation.getParticipant().getId(), true))
+                .containsExactly(new OwnExerciseScoreDTO(idOfIndividualTextExercise, 100.0));
     }
 
     @Test
@@ -759,26 +693,67 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(student2OverviewPoints()).isZero();
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({ "false,false", "true,false", "false,true", "true,true" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void twoRatedParticipationsCreditOneExerciseConsistently() throws Exception {
+    void latePracticeSubmissionDoesNotHideAnEarlierGrade(boolean teamExercise, boolean extension) throws Exception {
+        var student = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
+        var exercise = exerciseRepository.findByIdElseThrow(teamExercise ? idOfTeamTextExercise : idOfIndividualTextExercise);
+        var due = exercise.getDueDate();
+        StudentParticipation participation;
+        if (teamExercise) {
+            var tutor = userTestRepository.findOneByLogin(TEST_PREFIX + "tutor1").orElseThrow();
+            var team = teamUtilService.createTeam(Set.of(student), tutor, exercise, TEST_PREFIX + "team2");
+            participation = participationUtilService.addTeamParticipationForExercise(exercise, team.getId());
+        }
+        else {
+            participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        }
+        if (extension) {
+            due = due.plusHours(1);
+            participation.setIndividualDueDate(due);
+        }
+
+        // Accept the last second of grace. A later practice submission must not displace it.
+        var graded = participationUtilService.addSubmission(participation, new TextSubmission().submitted(true).submissionDate(due.plusSeconds(1)));
+        // A regrade of this submission replaces its original score, even if the new score is lower.
+        participationUtilService.addResultToSubmission(graded, AssessmentType.MANUAL, null, 100.0, true, due.plusMinutes(2));
+        participationUtilService.addResultToSubmission(graded, AssessmentType.MANUAL, null, 80.0, true, due.plusMinutes(5));
+        var practice = participationUtilService.addSubmission(participation, new TextSubmission().submitted(true).submissionDate(due.plusMinutes(10)));
+        participationUtilService.addResultToSubmission(practice, AssessmentType.MANUAL, null, 95.0, false, due.plusMinutes(15));
+
+        assertConsistentCourseScore(student.getId(), exercise.getMaxPoints() * 0.8, 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "60,50", "50,60" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void twoRatedParticipationsCreditOneExerciseConsistently(int firstScore, int secondScore) throws Exception {
         var student = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
         var exercise = exerciseRepository.findByIdElseThrow(idOfIndividualTextExercise);
         var first = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
         first.setInitializationState(InitializationState.FINISHED);
-        participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(first), 60, true);
+        participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(first), firstScore, true);
 
         var second = new StudentParticipation();
         second.setParticipant(student);
         second.setExercise(exercise);
         second.setInitializationDate(ZonedDateTime.now().minusWeeks(2));
         second.setInitializationState(InitializationState.INITIALIZED);
-        participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(second), 50, true);
+        participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(second), secondScore, true);
 
-        double credited = exercise.getMaxPoints() * 0.6;
+        assertConsistentCourseScore(student.getId(), exercise.getMaxPoints() * 0.6, 2);
+    }
+
+    private void assertConsistentCourseScore(long studentId, double credited, int gradedParticipations) throws Exception {
+        var scores = request.getList("/api/assessment/courses/" + courseId + "/course-scores", HttpStatus.OK, ScoreDTO.class);
+        assertThat(scores).filteredOn(score -> score.studentId() == studentId).extracting(ScoreDTO::pointsAchieved).containsExactly(credited);
+        var export = request.get("/api/assessment/courses/" + courseId + "/grade-scores", HttpStatus.OK, CourseGradeInformationDTO.class);
+        assertThat(export.studentPoints().get(studentId).overallPoints()).isEqualTo(credited);
         var overview = request.get("/api/assessment/courses/" + courseId + "/grade-scores/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
-        assertThat(overview.gradeScores()).filteredOn(grade -> grade.userId() == student.getId().longValue()).hasSize(2);
-        assertThat(overview.studentPoints().get(student.getId()).overallPoints()).isEqualTo(credited);
+        assertThat(overview.gradeScores()).filteredOn(grade -> grade.userId() == studentId).hasSize(gradedParticipations);
+        assertThat(overview.studentPoints().get(studentId).overallPoints()).isEqualTo(credited);
+        assertThat(studentParticipationRepository.findGradeScoresForAllExercisesForCourseAndStudent(courseId, studentId)).hasSize(gradedParticipations);
         assertThat(courseScorePageForStudent2().rows()).singleElement().satisfies(row -> {
             assertThat(row.participated()).isOne();
             assertThat(row.points().overallPoints()).isEqualTo(credited);
