@@ -2,16 +2,45 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../src/components/Callout/Callout";
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
 
-This page documents the required upgrade path for Artemis, what the database migration does on startup, and how to verify that it worked.
+Start with the version running on your installation and the version you want to deploy.
+For a [fresh installation](#fresh-installation) with an empty database, skip the upgrade path.
 
-**Upgrading to 10.9?** Choose the distributed data provider for your deployment before starting the new version.
-See [10.9 provider migration](#select-the-distributed-data-provider).
+## Before every upgrade
+
+1. **Check the path.** For a major version change, find the required intermediate
+   releases in the [upgrade path table](#upgrade-path-table). For every upgrade,
+   read the [version-specific steps](#version-specific-migration-steps) for **each
+   release you cross**, including the target. Complete the applicable pre-upgrade
+   checks before scheduling downtime.
+2. **Plan recovery.** Check [what the backup must cover](/admin/production-setup/hardening-checklist#data)
+   and the rollback notes for the target release. If you use Redis or Valkey, include
+   the [distributed data upgrade steps](/admin/production-setup/distributed-data#prepare-an-upgrade).
+3. **Stop the writers and back up the installation.** Follow the
+   [deployment order](/admin/production-setup/multiple-artemis-instances#deploying-a-new-version).
+   Keep matching backups of the database and shared storage, including repositories
+   and uploads, before the new version migrates any data. Repeat any checks that
+   require a stopped installation.
+4. **Start one core first.** [Verify the migration](#verifying-a-migration) and wait
+   for startup to complete before starting the remaining instances. If startup fails,
+   keep the others stopped and follow [migration recovery](#if-a-migration-fails).
+
+For example, upgrading from **10.9 to 10.11** crosses both of these releases.
+
+| Release | What to check |
+|---------|---------------|
+| 10.10 | [Check for duplicate student exams](#1010-check-for-duplicate-student-exams-before-upgrading) before scheduling the upgrade and again after stopping all instances. Review [Git authentication](#1010-git-passwords-are-not-accepted-any-more) and [LDAP sign-in changes](#1010-ldap-does-not-check-passwords-any-more). |
+| 10.11 | Check the [exam PDF service](#1011-the-pdf-export-of-exam-summaries-needs-a-service) if you use PDF exports. Read the [rollback requirements for dropped columns](#1011-unused-columns-and-tables-are-dropped) before migrating. |
+
+## Check companion services
+
+For upgrades crossing 10.9, [choose the distributed data provider](#select-the-distributed-data-provider)
+before starting the new version.
 
 When upgrading from a release that rendered diagrams inside Artemis, stage the companion service before switching cores and Hyperion workers. An installation with cores on several VMs must also set `ARTEMIS_PLANTUML_URL` on every core, because the default `http://localhost:8079` points at the VM itself and no renderer runs there. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer#switch-an-existing-installation).
 
@@ -126,14 +155,17 @@ A fresh installation (empty database) can always use the latest version directly
 
 ### Upgrading Within a Major Version (e.g., 8.5.0 → 8.8.6)
 
-Minor and patch version upgrades within the same major version require **no special steps**. Simply deploy the new version. All incremental Liquibase changelogs will be applied automatically.
+A minor or patch upgrade within a major version does not require the intermediate
+releases in the table above. Liquibase applies pending schema changes at startup.
+Follow the [upgrade checklist](#before-every-upgrade) even for a single minor release.
+A data check, change to authentication or new service may require action before startup.
 
 ### Upgrading Across One Major Version (e.g., 9.9.3 → 10.0.0)
 
 1. Deploy and start the **required intermediate version** (e.g., 9.9.3) to ensure all incremental migrations are applied.
 2. Wait for Artemis to fully start (check logs for "Started ArtemisApp").
 3. Stop Artemis.
-4. Take a backup of the database. This is the point to take one: it is the last state the previous release can read.
+4. Follow the [backup and pre-upgrade checks](#before-every-upgrade) for this step of the upgrade path.
 5. Deploy and start the new major version (e.g., 10.0.0).
 6. Artemis then:
    - Reads the previous version from the `artemis_version` table and compares it against the required version.
@@ -207,7 +239,12 @@ The steps below are for a migration failing on an existing database. A **fresh i
   On MySQL, every DDL statement commits by itself. A changeset that fails partway through therefore leaves the statements it already ran in place while staying unrecorded, so the automatic retry on the next start can fail again on an object that now already exists. Inspect the schema against the failing changeset before restarting, and restore the backup if it is not obvious what has already been applied. PostgreSQL rolls the whole changeset back and does not have this problem.
 </Callout>
 
-Restore the backup taken in step 4 of the upgrade procedure if the cause cannot be resolved. Reverting to the previous release on its own is not enough: the schema does not revert with it, and the older release may not be able to read the migrated schema.
+If the cause cannot be resolved, consult the rollback instructions for every release
+you crossed before restoring the [pre-upgrade backups](#before-every-upgrade).
+Starting the old application alone leaves the migrated schema in place.
+Check [session recovery](/admin/production-setup/security#session-recovery) before
+returning the installation to service. Also check [distributed data rollback](/admin/production-setup/distributed-data#rollback)
+if you use Redis or Valkey.
 
 ## Version-Specific Migration Steps
 

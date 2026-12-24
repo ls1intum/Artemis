@@ -88,6 +88,7 @@ const sidebars: SidebarsConfig = {
                 'exams/add-exercises',
                 'exams/prepare-and-test',
                 'exams/conduct-an-exam',
+                'exams/exam-incidents',
                 'exams/assess-an-exam',
                 'exams/grade-and-publish',
                 'exams/review-and-complaints',

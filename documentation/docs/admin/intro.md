@@ -12,6 +12,7 @@ For a new installation, work through the deployment and access checks before inv
 |------|----------------|
 | Plan a deployment | [Estimate capacity](./scaling.mdx) and [map the network connections](./production-setup/network-model.mdx). |
 | Prepare for production | [Configure security](./production-setup/security.mdx) and [check the deployment](./production-setup/hardening-checklist.mdx). |
+| Upgrade an installation | [Check the upgrade path, prerequisites and recovery plan](/admin/upgrade-guide#before-every-upgrade). |
 | Give people access | [Choose how users register](./user-registration.mdx) and [check permissions](./access-rights.mdx). |
 | Run programming exercises | [Configure repositories and builds](./production-setup/integrated-code-lifecycle-setup.mdx) and [choose a build runner](./production-setup/build-runners.mdx). |
 | Prepare for an exam | [Check peak capacity](./scaling.mdx#what-to-scale-when) and [review recent errors](./error-analysis.mdx). |
