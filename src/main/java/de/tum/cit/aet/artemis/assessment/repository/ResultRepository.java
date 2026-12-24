@@ -491,6 +491,23 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     boolean existsBySubmissionId(long submissionId);
 
     /**
+     * Checks whether a result was replaced by the answer to a complaint about it: the complaint is answered and its submission has a newer result. That newer result
+     * holds the outcome of the complaint, so the old one must not be assessed again.
+     *
+     * @param resultId the id of the result to check
+     * @return true if the complaint about the result is answered and a newer result of the same submission exists
+     */
+    @Query("""
+            SELECT COUNT(newerResult) > 0
+            FROM Complaint complaint, Result newerResult
+            WHERE complaint.result.id = :resultId
+                AND complaint.accepted IS NOT NULL
+                AND newerResult.submission.id = complaint.result.submission.id
+                AND newerResult.id > :resultId
+            """)
+    boolean isReplacedAfterAnsweredComplaint(@Param("resultId") long resultId);
+
+    /**
      * Checks if the given submission has a manual result (manual or semi-automatic) for the given correction round.
      *
      * @param submissionId    the ID of the submission to check.
