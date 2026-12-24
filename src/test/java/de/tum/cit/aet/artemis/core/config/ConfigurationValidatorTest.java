@@ -121,6 +121,30 @@ class ConfigurationValidatorTest {
         }
 
         @ParameterizedTest
+        @ValueSource(ints = { 1, 2, 5 })
+        void analysisAttemptsWithinTheRangeShouldPass(int attempts) {
+            ConfigurationValidator validator = createDeimosValidator(true, Map.of(DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY, attempts));
+
+            assertThatCode(validator::validateConfigurations).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = { 0, -1, 6 })
+        void analysisAttemptsOutsideTheRangeShouldFailValidation(int attempts) {
+            ConfigurationValidator validator = createDeimosValidator(true, Map.of(DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY, attempts));
+
+            var exception = catchThrowableOfType(DeimosConfigurationException.class, validator::validateConfigurations);
+            assertThat(exception.getMissingOrInvalidProperties()).anySatisfy(entry -> assertThat(entry).startsWith(DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY));
+        }
+
+        @Test
+        void analysisAttemptsAreNotValidatedWhenDeimosIsDisabled() {
+            ConfigurationValidator validator = createDeimosValidator(false, Map.of(DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY, 99));
+
+            assertThatCode(validator::validateConfigurations).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
         @ValueSource(ints = { 4096, 8192 })
         void testFinalStateReservationNotSmallerThanThePayloadShouldFailValidation(int reservedBytes) {
             ConfigurationValidator validator = createDeimosValidator(true, Map.of(DeimosLimits.MAX_PAYLOAD_BYTES_PROPERTY, 4096, DeimosLimits.FINAL_STATE_RESERVED_BYTES_PROPERTY,

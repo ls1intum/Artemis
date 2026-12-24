@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.net.SocketTimeoutException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 
@@ -18,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
@@ -26,7 +28,12 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
+import de.tum.cit.aet.artemis.deimos.config.DeimosLimits;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosFailureType;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosLlmRequest;
 import de.tum.cit.aet.artemis.deimos.exception.DeimosLlmException;
@@ -514,13 +521,153 @@ class DefaultDeimosLlmClientTest {
         assertThat(DefaultDeimosLlmClient.parseVerdict(content)).hasValueSatisfying(response -> assertThat(response.rationale()).isEqualTo("fine"));
     }
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Re-asking an unparseable response
+    // ---------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void shouldReAskANoVerdictResponseAndRecover() {
+        // The first response carries no verdict, so the returned verdict can only come from the second call.
+        var chatClient = chatClientReturning(response("I cannot decide.", "STOP"), response("{\"malicious\": true, \"rationale\": \"opens a socket\"}", "STOP"));
+
+        var verdict = clientOver(chatClient).analyze(new DeimosLlmRequest(7L, "system", "user"));
+
+        assertThat(verdict.malicious()).isTrue();
+        assertThat(verdict.rationale()).isEqualTo("opens a socket");
+    }
+
+    @Test
+    void shouldReAskAnEmptyResponseAndRecover() {
+        var chatClient = chatClientReturning(response("   ", "STOP"), response("{\"malicious\": false, \"rationale\": \"ordinary\"}", "STOP"));
+
+        var verdict = clientOver(chatClient).analyze(new DeimosLlmRequest(7L, "system", "user"));
+
+        assertThat(verdict.malicious()).isFalse();
+    }
+
+    @Test
+    void shouldReAskATruncatedResponseAndRecover() {
+        var chatClient = chatClientReturning(response("{\"malicious\": false, \"rationale\": \"ordinary\"} Wait, looking again", "length"),
+                response("{\"malicious\": true, \"rationale\": \"opens a socket\"}", "STOP"));
+
+        var verdict = clientOver(chatClient).analyze(new DeimosLlmRequest(7L, "system", "user"));
+
+        assertThat(verdict.malicious()).isTrue();
+    }
+
+    @Test
+    void shouldReAskThenFailWhenTheSecondResponseIsAlsoUnparseable() {
+        // Two unparseable responses, then a valid one the two allowed attempts must never reach: failing with the second
+        // response's message proves the re-ask happened and that no third attempt was made.
+        var chatClient = chatClientReturning(response("I cannot decide.", "STOP"), response("   ", "STOP"),
+                response("{\"malicious\": true, \"rationale\": \"opens a socket\"}", "STOP"));
+
+        Throwable thrown = catchThrowable(() -> clientOver(chatClient).analyze(new DeimosLlmRequest(7L, "system", "user")));
+
+        assertThat(thrown).isInstanceOf(DeimosLlmException.class).hasMessage("LLM returned an empty response for participation 7");
+        assertThat(((DeimosLlmException) thrown).getFailureType()).isEqualTo(DeimosFailureType.LLM_UNPARSEABLE);
+    }
+
+    @Test
+    void shouldNotReAskWhenOnlyOneAttemptIsAllowed() {
+        // A re-ask would consume the valid second response and return a verdict; failing with the first response's
+        // message proves that only a single call was made.
+        var chatClient = chatClientReturning(response("I cannot decide.", "STOP"), response("{\"malicious\": true, \"rationale\": \"opens a socket\"}", "STOP"));
+
+        Throwable thrown = catchThrowable(() -> clientOver(chatClient, 1).analyze(new DeimosLlmRequest(7L, "system", "user")));
+
+        assertThat(thrown).isInstanceOf(DeimosLlmException.class).hasMessage("LLM response for participation 7 contained no valid verdict object");
+    }
+
+    @Test
+    void shouldNotReAskATransportFailure() {
+        // A re-ask would consume the valid second response; failing with the rate-limit type proves no re-ask happened.
+        ChatClient chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
+        when(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse())
+                .thenThrow(new RuntimeException("Provider failed", new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS)))
+                .thenReturn(response("{\"malicious\": true, \"rationale\": \"opens a socket\"}", "STOP"));
+
+        Throwable thrown = catchThrowable(() -> clientOver(chatClient).analyze(new DeimosLlmRequest(7L, "system", "user")));
+
+        assertThat(((DeimosLlmException) thrown).getFailureType()).isEqualTo(DeimosFailureType.LLM_RATE_LIMITED);
+    }
+
+    @Test
+    void shouldPropagateATransportFailureThatFollowsAnUnparseableResponse() {
+        // After the first unparseable response the transport failure must propagate at once: the valid third response,
+        // which a wrongful re-ask of that failure would return, is never reached even though five attempts are allowed.
+        ChatClient chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
+        when(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse()).thenReturn(response("I cannot decide.", "STOP"))
+                .thenThrow(new RuntimeException("Provider failed", new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS)))
+                .thenReturn(response("{\"malicious\": true, \"rationale\": \"opens a socket\"}", "STOP"));
+
+        Throwable thrown = catchThrowable(() -> clientOver(chatClient, 5).analyze(new DeimosLlmRequest(7L, "system", "user")));
+
+        assertThat(((DeimosLlmException) thrown).getFailureType()).isEqualTo(DeimosFailureType.LLM_RATE_LIMITED);
+    }
+
+    @Test
+    void shouldReAskWithTheIdenticalPrompt() {
+        List<String> systemPrompts = new ArrayList<>();
+        List<String> userPrompts = new ArrayList<>();
+        ChatClient chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
+        var requestSpec = chatClient.prompt();
+        when(requestSpec.system(anyString())).thenAnswer(invocation -> {
+            systemPrompts.add(invocation.getArgument(0));
+            return requestSpec;
+        });
+        when(requestSpec.user(anyString())).thenAnswer(invocation -> {
+            userPrompts.add(invocation.getArgument(0));
+            return requestSpec;
+        });
+        when(requestSpec.call().chatResponse()).thenReturn(response("I cannot decide.", "STOP"), response("{\"malicious\": true, \"rationale\": \"opens a socket\"}", "STOP"));
+
+        clientOver(chatClient).analyze(new DeimosLlmRequest(7L, "the-system-prompt", "the-user-prompt"));
+
+        assertThat(systemPrompts).containsExactly("the-system-prompt", "the-system-prompt");
+        assertThat(userPrompts).containsExactly("the-user-prompt", "the-user-prompt");
+    }
+
+    @Test
+    void shouldNeverLogResponseContentWhenAVerdictCannotBeParsed() {
+        String secret = "SECRET-STUDENT-CODE-MARKER";
+        // The marker sits where a Jackson coercion error would echo it, so this also guards the parse-exception log line.
+        var chatClient = chatClientReturning(response("{\"malicious\": \"" + secret + "\", \"rationale\": \"" + secret + "\"}", "STOP"));
+        var client = clientOver(chatClient, 1);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(DefaultDeimosLlmClient.class);
+        Level previousLevel = logger.getLevel();
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.setLevel(Level.DEBUG);
+        logger.addAppender(appender);
+        try {
+            assertThat(catchThrowable(() -> client.analyze(new DeimosLlmRequest(7L, "system", "user")))).isInstanceOf(DeimosLlmException.class);
+        }
+        finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+        }
+
+        assertThat(appender.list).isNotEmpty();
+        assertThat(appender.list).anySatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+        assertThat(appender.list).allSatisfy(event -> {
+            assertThat(event.getFormattedMessage()).doesNotContain(secret);
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
     /**
      * The client over the given chat client, which the mocked {@link LlmClientService} hands out for the Deimos preset.
      */
     private static DefaultDeimosLlmClient clientOver(ChatClient chatClient) {
+        return clientOver(chatClient, DeimosLimits.DEFAULT_MAX_ANALYSIS_ATTEMPTS);
+    }
+
+    private static DefaultDeimosLlmClient clientOver(ChatClient chatClient, int maxAnalysisAttempts) {
         LlmClientService llmClientService = mock(LlmClientService.class);
         when(llmClientService.chatClient(PRESET)).thenReturn(chatClient);
-        return new DefaultDeimosLlmClient(llmClientService, PRESET);
+        return new DefaultDeimosLlmClient(llmClientService, PRESET, maxAnalysisAttempts);
     }
 
     private static ChatClient chatClientAnswering(String content) {
@@ -528,9 +675,21 @@ class DefaultDeimosLlmClientTest {
     }
 
     private static ChatClient chatClientAnswering(String content, String finishReason) {
-        var generation = new Generation(new AssistantMessage(content), ChatGenerationMetadata.builder().finishReason(finishReason).build());
         ChatClient chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
-        when(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse()).thenReturn(new ChatResponse(List.of(generation)));
+        when(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse()).thenReturn(response(content, finishReason));
+        return chatClient;
+    }
+
+    private static ChatResponse response(String content, String finishReason) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(content), ChatGenerationMetadata.builder().finishReason(finishReason).build())));
+    }
+
+    private static ChatClient chatClientReturning(ChatResponse... responses) {
+        ChatClient chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
+        var stubbing = when(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse());
+        for (ChatResponse response : responses) {
+            stubbing = stubbing.thenReturn(response);
+        }
         return chatClient;
     }
 

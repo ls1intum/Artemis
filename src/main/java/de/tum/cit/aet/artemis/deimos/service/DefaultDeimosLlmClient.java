@@ -5,10 +5,12 @@ import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -44,6 +46,7 @@ import tools.jackson.databind.type.LogicalType;
 
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.deimos.config.DeimosEnabled;
+import de.tum.cit.aet.artemis.deimos.config.DeimosLimits;
 import de.tum.cit.aet.artemis.deimos.config.DeimosLlmConfiguration;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosFailureType;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosLlmRequest;
@@ -58,9 +61,14 @@ import de.tum.cit.aet.artemis.deimos.exception.DeimosLlmException;
  * is not bare JSON, which turns a cosmetic formatting difference into a failed participation. Parsing the text directly
  * lets those responses be recovered while still rejecting genuinely unusable ones.
  * <p>
- * No retry is implemented here. Transport retries are configured once via {@code max-retries} of the preset or its
- * endpoint and performed by the shared LLM client; layering a second retry on top would multiply attempts and stall a large
- * batch.
+ * Transport retries are configured once via {@code max-retries} of the preset or its endpoint and performed by the
+ * shared LLM client. On top of those, an unparseable but otherwise successful response, a failure class the transport
+ * retries never cover, is attempted up to {@link DeimosLimits#MAX_ANALYSIS_ATTEMPTS_PROPERTY} times (default
+ * {@link DeimosLimits#DEFAULT_MAX_ANALYSIS_ATTEMPTS}, so one re-ask; {@code 1} disables it). The re-ask is confined to
+ * {@link DeimosFailureType#LLM_UNPARSEABLE}: authentication, rate-limit and timeout failures propagate at once, so the
+ * batch is not multiplied by retrying errors a fresh call cannot fix. In the worst case, every first response being
+ * unusable, the model calls are multiplied by the attempt count, and the HTTP requests per participation are bounded by
+ * {@code attempts * (transport retries + 1)}.
  */
 @Conditional(DeimosEnabled.class)
 @Lazy
@@ -112,12 +120,41 @@ public class DefaultDeimosLlmClient implements DeimosLlmClient {
 
     private final ChatClient chatClient;
 
-    public DefaultDeimosLlmClient(LlmClientService llmClientService, @Value("${" + DeimosLlmConfiguration.KEY + "}") String preset) {
+    private final int maxAnalysisAttempts;
+
+    public DefaultDeimosLlmClient(LlmClientService llmClientService, @Value("${" + DeimosLlmConfiguration.KEY + "}") String preset,
+            @Value("${" + DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY + ":" + DeimosLimits.DEFAULT_MAX_ANALYSIS_ATTEMPTS + "}") int maxAnalysisAttempts) {
         this.chatClient = llmClientService.chatClient(preset.strip());
+        this.maxAnalysisAttempts = maxAnalysisAttempts;
     }
 
     @Override
     public DeimosLlmResponse analyze(DeimosLlmRequest request) {
+        int attempt = 1;
+        while (true) {
+            try {
+                return attemptAnalysis(request);
+            }
+            catch (DeimosLlmException ex) {
+                if (ex.getFailureType() != DeimosFailureType.LLM_UNPARSEABLE || attempt >= maxAnalysisAttempts) {
+                    throw ex;
+                }
+                log.warn("Re-asking the LLM for participation {} after an unparseable response (attempt {} of {})", request.participationId(), attempt, maxAnalysisAttempts);
+                attempt++;
+            }
+        }
+    }
+
+    /**
+     * One attempt to classify a participation: calls the preset's chat client and turns its answer into a verdict. A
+     * successful call whose answer is empty, truncated or carries no valid verdict object is reported as
+     * {@link DeimosFailureType#LLM_UNPARSEABLE}, which {@link #analyze} may re-ask.
+     *
+     * @param request the system and user prompt and the participation id
+     * @return the parsed verdict
+     * @throws DeimosLlmException if the call fails or its answer yields no valid verdict
+     */
+    private DeimosLlmResponse attemptAnalysis(DeimosLlmRequest request) {
         ChatResponse chatResponse;
         try {
             chatResponse = chatClient.prompt().system(request.systemPrompt()).user(request.userPrompt()).call().chatResponse();
@@ -173,11 +210,19 @@ public class DefaultDeimosLlmClient implements DeimosLlmClient {
             log.warn("LLM response contained more than {} unmatched opening braces, rejecting it as unparseable", MAX_UNMATCHED_BRACE_RECOVERIES);
             return Optional.empty();
         }
+        List<List<String>> tiers = candidateTiers(content, balancedObjects);
         List<Set<DeimosLlmResponse>> verdictsPerTier = new ArrayList<>();
-        for (List<String> tier : candidateTiers(content, balancedObjects)) {
+        Map<VerdictRejection, Long> rejectionCounts = new EnumMap<>(VerdictRejection.class);
+        for (List<String> tier : tiers) {
             var distinctVerdicts = new LinkedHashSet<DeimosLlmResponse>();
             for (String candidate : tier) {
-                tryParse(candidate).ifPresent(distinctVerdicts::add);
+                ParseOutcome outcome = tryParse(candidate);
+                if (outcome.verdict() != null) {
+                    distinctVerdicts.add(outcome.verdict());
+                }
+                else {
+                    rejectionCounts.merge(outcome.rejection(), 1L, Long::sum);
+                }
             }
             verdictsPerTier.add(distinctVerdicts);
         }
@@ -196,6 +241,9 @@ public class DefaultDeimosLlmClient implements DeimosLlmClient {
                 return Optional.empty();
             }
         }
+        long statedClassificationCount = CLASSIFICATION_PATTERN.matcher(content).results().count();
+        log.warn("LLM response yielded no usable verdict: {} balanced objects, {} fenced blocks, {} stated classifications, candidate rejections {}", balancedObjects.size(),
+                tiers.get(1).size(), statedClassificationCount, rejectionCounts);
         return Optional.empty();
     }
 
@@ -302,22 +350,33 @@ public class DefaultDeimosLlmClient implements DeimosLlmClient {
      * binding would keep only one occurrence, so such an object is not an unambiguous answer.
      *
      * @param candidate the candidate text
-     * @return the verdict, or empty if the candidate is not a valid verdict object
+     * @return the parsed verdict, or the reason the candidate is not a valid verdict object
      */
-    private static Optional<DeimosLlmResponse> tryParse(String candidate) {
+    private static ParseOutcome tryParse(String candidate) {
         if (candidate.isBlank()) {
-            return Optional.empty();
+            return ParseOutcome.rejected(VerdictRejection.NOT_JSON);
         }
         try {
             VerdictCandidate verdict = OBJECT_MAPPER.readValue(candidate, VerdictCandidate.class);
-            if (verdict == null || verdict.malicious() == null || verdict.rationale() == null || verdict.rationale().isBlank()) {
-                return Optional.empty();
+            if (verdict == null) {
+                return ParseOutcome.rejected(VerdictRejection.NOT_JSON);
             }
-            return Optional.of(new DeimosLlmResponse(verdict.malicious(), verdict.rationale()));
+            if (verdict.malicious() == null) {
+                return ParseOutcome.rejected(VerdictRejection.MALICIOUS_ABSENT);
+            }
+            if (verdict.rationale() == null) {
+                return ParseOutcome.rejected(VerdictRejection.RATIONALE_ABSENT);
+            }
+            if (verdict.rationale().isBlank()) {
+                return ParseOutcome.rejected(VerdictRejection.RATIONALE_BLANK);
+            }
+            return ParseOutcome.parsed(new DeimosLlmResponse(verdict.malicious(), verdict.rationale()));
         }
         catch (Exception ex) {
-            log.debug("Deimos verdict candidate could not be parsed as JSON", ex);
-            return Optional.empty();
+            // Fixed text and no exception: a Jackson parse message can echo rejected tokens, i.e. student code, and
+            // DEBUG is not a redaction boundary.
+            log.debug("Deimos verdict candidate could not be parsed as JSON");
+            return ParseOutcome.rejected(VerdictRejection.NOT_JSON);
         }
     }
 
@@ -330,6 +389,31 @@ public class DefaultDeimosLlmClient implements DeimosLlmClient {
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record VerdictCandidate(@Nullable Boolean malicious, @Nullable String rationale) {
+    }
+
+    /**
+     * Why a candidate was not accepted as a verdict. Logged only in aggregate as a diagnostic, and never together with
+     * any response content.
+     */
+    private enum VerdictRejection {
+        NOT_JSON, MALICIOUS_ABSENT, RATIONALE_ABSENT, RATIONALE_BLANK
+    }
+
+    /**
+     * The result of parsing one candidate: either the verdict, or the reason it was rejected. Exactly one is set.
+     *
+     * @param verdict   the parsed verdict, or {@code null} if the candidate was rejected
+     * @param rejection the rejection reason, or {@code null} if a verdict was parsed
+     */
+    private record ParseOutcome(@Nullable DeimosLlmResponse verdict, @Nullable VerdictRejection rejection) {
+
+        private static ParseOutcome parsed(DeimosLlmResponse verdict) {
+            return new ParseOutcome(verdict, null);
+        }
+
+        private static ParseOutcome rejected(VerdictRejection rejection) {
+            return new ParseOutcome(null, rejection);
+        }
     }
 
     /**

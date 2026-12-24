@@ -74,7 +74,7 @@ class DeimosLlmConfigurationTest {
             var endpoint = new Endpoint(EndpointType.OPENAI, baseUrl, apiKey, Duration.ofSeconds(10), 0, null, null, Map.of(), List.of());
             var preset = new Preset(PRESET, "test-model", Api.RESPONSES, null, 0.0, null, null, null, null, null, null);
             var llmClientService = new LlmClientService(new LlmProperties(Map.of(PRESET, endpoint), Map.of(PRESET, preset), null), new JsonMapper(), ObservationRegistry.NOOP);
-            var client = new DefaultDeimosLlmClient(llmClientService, PRESET);
+            var client = new DefaultDeimosLlmClient(llmClientService, PRESET, DeimosLimits.DEFAULT_MAX_ANALYSIS_ATTEMPTS);
 
             assertThatExceptionOfType(DeimosLlmException.class).isThrownBy(() -> client.analyze(new DeimosLlmRequest(1L, "system", "user")))
                     .satisfies(exception -> assertThat(exception.getFailureType()).isEqualTo(DeimosFailureType.LLM_AUTHENTICATION_FAILED)).withMessageContaining("HTTP 401")
