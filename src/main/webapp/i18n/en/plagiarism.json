@@ -6,7 +6,7 @@
             "viewCases": "View Case(s)",
             "deny": "Deny",
             "denyAfterConfirmModalTitle": "Change from confirm to deny",
-            "denyAfterConfirmModalText": "Are you sure that you want to change the decision from confirming the plagiarism to denying it? This will delete the corresponding plagiarism case incl. the communication with the student and the verdict and cannot be undone.",
+            "denyAfterConfirmModalText": "Are you sure that you want to change the decision from confirming the plagiarism to denying it? The comparison is removed from the plagiarism cases of both students. A case without any other comparison is deleted together with the communication with the student, and this cannot be undone. If one of the cases already has a verdict, the comparison can no longer be denied.",
             "warning": "Confirmation/Denial of plagiarism will be lost when refreshing the page.",
             "inspection": "Plagiarism Inspection",
             "plagiarism": "Plagiarism",

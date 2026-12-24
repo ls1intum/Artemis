@@ -6,7 +6,7 @@
             "viewCases": "Fälle ansehen",
             "deny": "Ablehnen",
             "denyAfterConfirmModalTitle": "Wechsel von Bestätigen zu Ablehnen",
-            "denyAfterConfirmModalText": "Bist du dir sicher, dass du die Entscheidung von \"Bestätigung des Plagiats\" in \"Ablehnung\" ändern möchtest? Dadurch wird der entsprechende Plagiatsfall einschließlich der Kommunikation mit dem/der Studierenden und des Urteils gelöscht und kann nicht rückgängig gemacht werden.",
+            "denyAfterConfirmModalText": "Bist du dir sicher, dass du die Entscheidung von \"Bestätigung des Plagiats\" in \"Ablehnung\" ändern möchtest? Der Vergleich wird aus den Plagiatsfällen beider Studierenden entfernt. Ein Fall ohne weiteren Vergleich wird einschließlich der Kommunikation mit dem/der Studierenden gelöscht, und das kann nicht rückgängig gemacht werden. Hat einer der Fälle bereits ein Urteil, kann der Vergleich nicht mehr abgelehnt werden.",
             "warning": "Die Bestätigung/Ablehnung eines Plagiats geht beim Neuladen der Seite verloren.",
             "inspection": "Plagiatskontrolle",
             "plagiarism": "Plagiat",

@@ -61,7 +61,7 @@ class CourseScoreCalculationServiceUnitTest {
     }
 
     @Test
-    void participationBasedScoreCreditsBothDistinctRatedParticipations() {
+    void participationBasedScoreCreditsOnlyTheHighestRatedScorePerExercise() {
         var course = new Course();
         course.setId(1L);
         var exercise = new TextExercise();
@@ -74,8 +74,22 @@ class CourseScoreCalculationServiceUnitTest {
         var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(course, null, 1L,
                 List.of(ratedParticipation(exercise, 1L, 50.0), ratedParticipation(exercise, 2L, 60.0)), new MaxAndReachablePointsDTO(10.0, 10.0, 0.0), List.of());
 
-        assertThat(scores.absoluteScore()).isEqualTo(11.0);
-        assertThat(scores.currentRelativeScore()).isEqualTo(110.0);
+        assertThat(scores.absoluteScore()).isEqualTo(6.0);
+        assertThat(scores.currentRelativeScore()).isEqualTo(60.0);
+    }
+
+    @Test
+    void laterUnratedOrIncompleteResultsCannotDisplaceTheLatestRatedGrade() {
+        var participation = ratedParticipation(new TextExercise(), 1L, 80.0);
+        var date = ZonedDateTime.parse("2026-01-02T12:00:00Z");
+        var submission = new TextSubmission();
+        submission.addResult(new Result().rated(true).score(60.0).completionDate(date));
+        submission.addResult(new Result().rated(false).score(95.0).completionDate(date.plusMinutes(5)));
+        submission.addResult(new Result().rated(true).score(100.0));
+        participation.addSubmission(submission);
+
+        assertThat(courseScoreCalculationService.getResultForParticipation(participation, null).getScore()).isEqualTo(60.0);
+        assertThat(courseScoreCalculationService.getResultForParticipation(participation, date.plusHours(1)).getScore()).isEqualTo(60.0);
     }
 
     @Test

@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundToNDecimalPlace
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -131,17 +130,17 @@ public final class CourseScoreCalculator {
         }
 
         CourseScoreSettingsDTO settings = context.settings();
-        Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
+        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = bestRatedScoreByExercise(studentInput.gradeScores());
 
         // Non-variant exercises are summed individually.
         double pointsAchievedByStudentInCourse = context.exercises().stream().filter(exercise -> !isExerciseVariant(exercise))
                 .filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
-                .flatMapToDouble(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of()).stream()
+                .flatMapToDouble(exercise -> Optional.ofNullable(gradeScorePerExercise.get(exercise.id())).stream()
                         .mapToDouble(gradeScore -> calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), settings)))
                 .sum();
 
         // Exercise variants: the points a student earns across a group's variants are capped at the group's configured maxPoints.
-        VariantGroupCappedSum variantGroupAchievedPoints = calculateVariantGroupAchievedPoints(context, gradeScoresPerExercise, plagiarismCasesForStudent);
+        VariantGroupCappedSum variantGroupAchievedPoints = calculateVariantGroupAchievedPoints(context, gradeScorePerExercise, plagiarismCasesForStudent);
         pointsAchievedByStudentInCourse += variantGroupAchievedPoints.total();
         double pointsCappedAwayFromVariantGroups = variantGroupAchievedPoints.uncappedTotal() - variantGroupAchievedPoints.total();
 
@@ -167,12 +166,12 @@ public final class CourseScoreCalculator {
      * @return the per-group accumulator of the points the student earns from the variant groups (see
      *         {@link VariantGroupCappedSum#total()} for the capped and {@link VariantGroupCappedSum#uncappedTotal()} for the uncapped sum)
      */
-    private static VariantGroupCappedSum calculateVariantGroupAchievedPoints(CourseScoreContextDTO context, Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise,
+    private static VariantGroupCappedSum calculateVariantGroupAchievedPoints(CourseScoreContextDTO context, Map<Long, CourseGradeScoreDTO> gradeScorePerExercise,
             Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent) {
         var achievedPointsPerGroup = new VariantGroupCappedSum();
         context.exercises().stream().filter(CourseScoreCalculator::isExerciseVariant).filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
-                .forEach(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of())
-                        .forEach(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
+                .forEach(exercise -> Optional.ofNullable(gradeScorePerExercise.get(exercise.id()))
+                        .ifPresent(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
                                 calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), context.settings()))));
         return achievedPointsPerGroup;
     }
@@ -192,21 +191,25 @@ public final class CourseScoreCalculator {
         if (studentHasVerdict(plagiarismCasesForStudent.values(), PlagiarismVerdict.PLAGIARISM)) {
             return Map.of();
         }
-        Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
+        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = bestRatedScoreByExercise(studentInput.gradeScores());
 
         var achievedPointsPerGroup = new VariantGroupCappedSum();
         context.exercises().stream().filter(exercise -> exercise.variantGroupId() != null).filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
-                .forEach(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of())
-                        .forEach(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
+                .forEach(exercise -> Optional.ofNullable(gradeScorePerExercise.get(exercise.id()))
+                        .ifPresent(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
                                 calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), context.settings()))));
         return achievedPointsPerGroup.cappedPointsPerGroup();
     }
 
-    private static Map<Long, List<CourseGradeScoreDTO>> ratedGradeScoresPerExercise(Collection<CourseGradeScoreDTO> gradeScores) {
-        // Tied result timestamps can produce multiple rated projections for a single participation.
-        var bestRatedScorePerParticipation = gradeScores.stream().filter(gradeScore -> Boolean.TRUE.equals(gradeScore.rated()))
-                .collect(Collectors.toMap(CourseGradeScoreDTO::participationId, score -> score, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
-        return bestRatedScorePerParticipation.values().stream().collect(Collectors.groupingBy(CourseGradeScoreDTO::exerciseId));
+    /**
+     * Credit an exercise once even if the student has several participations or results with the same completion time.
+     *
+     * @param gradeScores the student's grade projections
+     * @return the highest rated score for each exercise
+     */
+    static Map<Long, CourseGradeScoreDTO> bestRatedScoreByExercise(Collection<CourseGradeScoreDTO> gradeScores) {
+        return gradeScores.stream().filter(grade -> Boolean.TRUE.equals(grade.rated()))
+                .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, grade -> grade, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
     }
 
     private static Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent(StudentCourseScoreInputDTO studentInput) {

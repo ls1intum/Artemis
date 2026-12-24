@@ -585,6 +585,15 @@ describe('TextExercise Management Update Component', () => {
             expect(plagiarism.querySelector('.form-fold-title')!.textContent).toContain('artemisApp.plagiarism.plagiarismControl');
             const summary = () => plagiarism.querySelector('.form-fold-summary')!.textContent;
             expect(summary()).toContain('artemisApp.exercise.form.folds.on');
+            // Continuous plagiarism control skips team exercises.
+            component.textExercise.mode = ExerciseMode.TEAM;
+            fixture.changeDetectorRef.markForCheck();
+            await update();
+            expect(summary()).toContain('artemisApp.exercise.form.folds.off');
+            component.textExercise.mode = ExerciseMode.INDIVIDUAL;
+            fixture.changeDetectorRef.markForCheck();
+            await update();
+            expect(summary()).toContain('artemisApp.exercise.form.folds.on');
             // Without the module the settings have no effect.
             component.isPlagiarismEnabled.set(false);
             await update();

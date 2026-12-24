@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
@@ -151,7 +150,7 @@ public class CourseScoreCalculationService {
      *
      * @param course       the course whose scores are displayed
      * @param gradingScale the grading scale, if the course has one
-     * @param gradeScores  the qualifying grades, including manual grades for late submissions
+     * @param gradeScores  the grade-relevant results for the course
      * @param students     the filtered grade roster
      * @return the credited points and participation counts per student
      */
@@ -172,8 +171,7 @@ public class CourseScoreCalculationService {
         for (var student : students) {
             long studentId = student.id();
             var grades = gradesByStudent.get(studentId);
-            var bestRatedScoreByExercise = grades.stream().filter(grade -> Boolean.TRUE.equals(grade.rated()))
-                    .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, grade -> grade, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
+            var bestRatedScoreByExercise = CourseScoreCalculator.bestRatedScoreByExercise(grades);
             var presentationScores = grades.stream().filter(grade -> grade.presentationScore() != null)
                     .collect(Collectors.toMap(CourseGradeScoreDTO::participationId, CourseGradeScoreDTO::presentationScore, Math::max));
             var input = new StudentCourseScoreInputDTO(studentId, bestRatedScoreByExercise.values(), plagiarismCases.getOrDefault(studentId, List.of()),
@@ -369,11 +367,7 @@ public class CourseScoreCalculationService {
     private StudentScoresDTO calculateProjectedCourseScore(Course course, long studentId, Collection<CourseGradeScoreDTO> gradeScores, Collection<PlagiarismCase> plagiarismCases,
             CourseScoreContextDTO context) {
         var studentInput = studentScoreInput(course, studentId, gradeScores, plagiarismCases, context);
-        // Exam bonus credits each exercise once, even when both individual and team participations exist.
-        var bestRatedScorePerExercise = gradeScores.stream().filter(score -> Boolean.TRUE.equals(score.rated()))
-                .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, score -> score, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
-        return CourseScoreCalculator.calculateCourseScoreForStudent(context, new StudentCourseScoreInputDTO(studentId, bestRatedScorePerExercise.values(),
-                studentInput.plagiarismCases(), studentInput.gradedPresentationScoreSum(), studentInput.basicPresentationScoreCount()));
+        return CourseScoreCalculator.calculateCourseScoreForStudent(context, studentInput);
     }
 
     /**
@@ -455,41 +449,15 @@ public class CourseScoreCalculationService {
         if (participation == null) {
             return null;
         }
-        Set<Result> resultsSet = participation.getSubmissions().stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull))
-                .collect(Collectors.toSet());
-
-        Result emptyResult = new Result();
-        // TODO: Check if you can just instantiate Result.score with 0.0.
-        emptyResult.setScore(0.0);
-
-        if (resultsSet.isEmpty()) {
-            return emptyResult;
+        var ratedResults = participation.getSubmissions().stream().flatMap(submission -> submission.getResults().stream()).filter(Objects::nonNull)
+                .filter(result -> result.isRated() && result.getCompletionDate() != null).toList();
+        if (ratedResults.size() == 1) {
+            return ratedResults.getFirst();
         }
 
-        var resultsList = new ArrayList<>(resultsSet);
-
-        List<Result> ratedResultsWithCompletionDate = resultsList.stream().filter(result -> result.isRated() && result.getCompletionDate() != null).toList();
-
-        if (ratedResultsWithCompletionDate.isEmpty()) {
-            return emptyResult;
-        }
-
-        if (ratedResultsWithCompletionDate.size() == 1) {
-            return ratedResultsWithCompletionDate.getFirst();
-        }
-
-        // Sort the list in descending order to have the latest result at the beginning.
-        resultsList.sort(Comparator.comparing(Result::getCompletionDate).reversed());
-
-        if (dueDate == null) {
-            // If the due date is null, you can always submit something, and it will always ge graded. Just take the latest graded result.
-            return resultsList.getFirst();
-        }
-
-        // The due date is set and we need to find the latest result that was completed before the due date.
-        Optional<Result> latestResultBeforeDueDate = resultsList.stream().filter(result -> result.getCompletionDate().isBefore(dueDate)).findFirst();
-
-        return latestResultBeforeDueDate.orElse(emptyResult);
+        // A later unrated assessment or an unfinished result must not displace a rated result.
+        return ratedResults.stream().filter(result -> dueDate == null || result.getCompletionDate().isBefore(dueDate)).max(Comparator.comparing(Result::getCompletionDate))
+                .orElseGet(() -> new Result().score(0.0));
     }
 
     /**
