@@ -2,43 +2,32 @@
 id: intro
 title: Exercises
 sidebar_label: Overview
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-24
 ---
 
-import Callout from "../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 
 import resultHistory from './assets/exercise-view/result-history.png';
 
 ## Overview
 
-Artemis offers different exercise types to help you practice and demonstrate your knowledge. Each exercise type has its own characteristics and ways of submission.
+Open **Exercises** in your course, select the exercise and check your deadline.
+For an exam, follow [Exercises in an Exam](/student/exams/exercises-in-an-exam) and
+[hand in the whole exam](/student/exams/take-an-exam#hand-in).
 
 ### Exercise Types
 
-Artemis supports the following exercise types:
-
-- **Quiz Exercises**: Test your knowledge with multiple-choice, drag-and-drop, and short-answer questions
-- **Modeling Exercises**: Create UML diagrams and other models using the integrated Apollon editor
-- **Programming Exercises**: Write and submit code solutions with automated testing and feedback
-- **Text Exercises**: Write free-text answers to open-ended questions
-- **File Upload Exercises**: Submit files such as documents, images, or other content
-
-<Callout variant={CalloutVariant.info}>
-
-  All exercises share common properties such as release dates, due dates, and assessment due dates. Learn more about exercise organization in the <a href="/student/getting-started/general">General Information</a> section.
-
-</Callout>
+- **[Programming](./programming-exercise)** – Select **Submit** in the online editor, or commit and push from your local editor. Check that the push succeeded. Look for a build or a [build window notice](./programming-exercise#exercises-with-a-build-window).
+- **[Quiz](./quiz-exercise)** – Check for unsaved changes before time runs out. To finish early, select **Submit** and wait for confirmation. Otherwise Artemis tries to save your answers when time expires.
+- **[Modeling](./modeling-exercise)** – The editor saves changes periodically. To send your diagram immediately, select **Submit** and wait for confirmation.
+- **[Text](./text-exercise)** – Select **Submit** and check the success message. Submit again if you revise your answer before the deadline.
+- **[File upload](./file-upload-exercise)** – Choose a supported file and select **Submit**. Check the file name and submission time. Use **Download file** to verify its contents.
 
 ### Common Exercise Features
 
-All exercises share these common features:
-
-- **Release Date**: The date when the exercise becomes visible to you
-- **Due Date**: The deadline for submitting your solution
-- **Assessment Due Date**: The date when you can view feedback from instructors
-- **Points**: Points you can earn, which may count toward your course score or serve as bonus points
+The release date controls when you can see an exercise. The start date controls when
+you can begin. Submit by your **Due Date** for the work to count. The **Assessment Due Date**
+can be later. See [when results appear](/student/assessment-grades/assessment#receiving-your-result).
 
 Two further features are available depending on the exercise:
 
@@ -61,12 +50,8 @@ The status tile shows your latest result. Click the arrow next to it to open the
 
 Results earned in practice mode are labeled **Practice**, and AI-generated feedback is marked with its own icon, so you can always tell what counted toward your grade.
 
-### Getting Started
+### If you cannot find your submission {/* #getting-started */}
 
-Select an exercise type from the sidebar to learn more about how to participate and submit your solutions.
-
-<Callout variant={CalloutVariant.warning}>
-
-  Make sure to submit your solutions before the due date. Late submissions may not be accepted depending on your instructor's settings.
-
-</Callout>
+Check the [steps for your exercise type](#exercise-types) and make sure you are viewing the graded attempt. If you still need help, tell the teaching
+team the exercise name, when you tried to submit and what message you saw.
+Avoid posting your solution in a public channel.

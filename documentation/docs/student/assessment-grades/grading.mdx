@@ -2,30 +2,56 @@
 id: grading
 title: Grading
 sidebar_label: Grading
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
-import courseStatisticsAttainableImg from "../assets/grading/course_statistics_attainable.png";
+import pointBreakdown from "../assets/grading/point-breakdown.png";
 
-Artemis allows instructors to define grading keys for courses and exams.
-When the grading key is defined, the total points obtained by a student from all exercises are calculated and mapped to a grade.
+Open **Statistics** in your course. Under **Your overall points**, you can see your
+credited points and the overall maximum. If the course has a grading key, you also see
+**Current grade** or **Current bonus points**.
 
-Grading Keys can be:
+## Check your course score {/* #students */}
 
-- `Grade`
-- `Bonus`
+Expand **Point breakdown** below the exercise results. The same points can produce two
+different percentages because Artemis compares them with two different totals.
 
-There are two special failing grades:
+<Image src={pointBreakdown} alt="Point breakdown with 9 quiz points and 7 text points, 30 attainable points and 80 overall points" size={ImageSize.large} />
 
-- **Plagiarism Grade** (default `U`)
-- `No-participation Grade` (default `X`)
+In this example, the student has earned 16 points.
 
-## Students
+- For a **grade**, Artemis divides 16 by the 80 overall points. Look up **20%** under **View Grading Key**.
+- For a **bonus**, Artemis divides 16 by the 30 attainable points. Look up **53.3%** under **View Bonus Rules**.
 
-During a semester, students can see their grade based on attainable points for a course.
-Attainable points are the sum of the maximum points for all exercises whose assessment due date has passed, independent of a student's participation.
+**Overall points** include released exercises that count towards the course maximum,
+even if you can still work on them. **Attainable points** are the part of that maximum
+available for scoring so far, whether or not you participated. In the example, modeling
+exercises account for 20 overall points but none of those points are attainable yet.
 
-> **Note:** The [grading key](/instructor/exams/grade-and-publish#grading-key) page explains reading grade boundaries.
+An automatically graded programming exercise can contribute attainable points as soon
+as it is released. If the instructor scheduled a final test run, its date matters too.
+Quizzes with a deadline contribute after that deadline. For manual work, check the
+submission and assessment deadlines.
 
-<Image src={courseStatisticsAttainableImg} alt={"Bonus Grade in Course Statistics"} size={ImageSize.large} />
+## Read the grading key
+
+Find the interval that contains your percentage. A square bracket includes the boundary
+and a round bracket excludes it. For example, with **[50, 55)** and **[55, 60)**,
+exactly 55% belongs to the second interval. Your course sets its own boundaries.
+
+Your current grade or bonus can change as more exercises are released or assessed.
+The course may also use special grades for no participation (default `X`) or confirmed
+[plagiarism](./plagiarism-check) (default `U`).
+
+## If the numbers look different from what you expected
+
+- **You submitted more exercises than you have scores.** A recorded submission can still
+  be [waiting for assessment](./assessment#receiving-your-result).
+- **Your results add up to more than the credited points.** Check whether a
+  [variant group](/student/exercises/exercise-variants#how-points-are-counted) limits
+  the points from several exercises. Practice results do not count.
+- **An exercise is missing from the comparison chart.** Check which
+  [finished exercises the chart includes](/student/progress-analytics/learning-analytics#performance-in-exercises).
+- **You are looking for an exam grade.** Open your [exam summary](/student/exams/after-the-exam#results-and-complaints)
+  after the results are released.

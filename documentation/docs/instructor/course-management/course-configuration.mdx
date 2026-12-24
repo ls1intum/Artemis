@@ -2,7 +2,7 @@
 id: course-configuration
 title: Course Configuration
 sidebar_label: Course Configuration
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -129,22 +129,36 @@ and can be changed per exercise.
 |---------|---------|--------|
 | **Max. Number of Complaints per Student** | 3 | How many complaints a student may have open or rejected at once |
 | **Max. Number of Complaints per Team** | 3 | The same limit for a team |
-| **Complaint Due Date in Days After Result Date** | 7 | How long after their result a student may complain |
+| **Complaint Due Date in Days After Result Date** | 7 | How long the complaint period lasts |
 | **Max. Number of Characters per Complaint** | 2000 | How much a student may write |
 | **Max. Number of Characters per Response** | 2000 | How much the reviewer may write back |
 
-An accepted complaint stops counting against the limit, so the cap only restrains students whose complaints are not
-upheld. See [Assessment and Grading](/instructor/assessment-grading/assessment#complaints) for how a reviewer answers
-one.
+Open and rejected complaints count towards the relevant limit. An accepted complaint
+frees a place. See [who can respond](/instructor/assessment-grading/assessment#who-can-respond)
+for the difference between individual and team work.
 
 ### More Feedback Requests
 
-**Enable More Feedback Requests** lets a student ask for their marks to be explained rather than changed, with
-**More feedback request due date in days after result date** setting the window, again seven days by default.
+**Enable More Feedback Requests** lets students ask for an explanation of their score.
+Set a separate time limit with **More feedback request due date in days after result date**.
+The default is seven days. Requests leave the score and complaint allowance unchanged.
+Once a student submits a request, they cannot complain about the same result.
 
-These requests do not count against the complaint limit and cannot change a score, which makes them the cheaper
-option for a student who is confused rather than aggrieved. They are also exclusive with complaints — Artemis keeps
-one or the other per result — so it is worth telling students which one they want before they choose.
+### When the deadlines fall
+
+For both actions, Artemis counts the configured days from the **latest** of the following
+dates that apply to the student.
+
+- The submission deadline, including an individual extension
+- The assessment due date
+- The date the result was completed
+
+For example, if the submission was due on 3 May, the assessment was due on 8 May and
+the reviewer submitted the result on 10 May, a seven-day complaint period ends on 17 May
+at the time the result was completed. If the result was ready on 6 May, the same period
+ends on 15 May at the time of the assessment deadline.
+
+[Exam complaints](/instructor/exams/review-and-complaints) use the exam's student review period.
 
 ## Additional Course Features
 
