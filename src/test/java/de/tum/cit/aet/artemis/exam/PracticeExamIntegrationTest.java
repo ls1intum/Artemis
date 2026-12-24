@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.exam;
 
+import java.util.List;
+import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import static java.time.ZonedDateTime.now;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +47,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     private ExamTestRepository examRepository;
 
     @Autowired
+    private StudentExamRepository studentExamRepository;
+
+    @Autowired
     private ExamUserRepository examUserRepository;
 
     @Autowired
@@ -76,6 +81,32 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     private static final int NUMBER_OF_TUTORS = 1;
 
     private User student1;
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void practiceScoresLoadRepeatedAttemptsTogether() {
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var attempts = new java.util.ArrayList<Long>();
+        var participations = new java.util.ArrayList<Long>();
+        for (int i = 0; i < 4; i++) {
+            var participation = participationService.startExercise(exercise, student1, true, false);
+            var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
+            attempt.setExercises(List.of(exercise));
+            attempt.setStudentParticipations(List.of(participation));
+            studentExamRepository.save(attempt);
+            attempts.add(attempt.getId());
+            participations.add(participation.getId());
+        }
+        var rows = participationRepository.findPracticeExamSubmissionScores(attempts);
+        assertThat(rows).hasSize(4).allSatisfy(row -> {
+            assertThat(row.participationId()).isEqualTo(participations.get(attempts.indexOf(row.attemptId())));
+            assertThat(row.submissionId()).isNotNull();
+        });
+        queryInterceptor.startQueryCount();
+        assertThat(examService.calculateExamScores(exam.getId()).studentResults()).hasSizeGreaterThanOrEqualTo(4);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("student_exam_participation") && sql.contains("submission_date")).hasSize(1);
+    }
 
     @BeforeEach
     void initTestCase() {

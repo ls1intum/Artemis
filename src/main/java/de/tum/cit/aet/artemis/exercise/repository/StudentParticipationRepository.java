@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.exercise.repository;
 
+import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static java.util.stream.Collectors.toMap;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
@@ -2339,6 +2340,29 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND r.rated = TRUE
             """)
     List<ExamSubmissionScoreDTO> findLatestExamSubmissionScores(@Param("studentIds") Collection<Long> studentIds, @Param("exerciseIds") Collection<Long> exerciseIds);
+
+    /**
+     * Keep attempts separate even when the student practises the same exercise repeatedly.
+     * Match Submission.getLatestCompletedResult, including ties and failed or pending Athena requests.
+     *
+     * @param attemptIds practice exam attempts included in this score calculation
+     * @return one row per participation, including those still missing a submission
+     */
+    @Query("""
+            SELECT se.id, p.id, p.exercise.id, s.id, s.type, s.text, s.filePath, s.model, s.explanationText,
+                   s.submissionDate IS NOT NULL, s.submitted IS TRUE, s.buildFailed IS TRUE,
+                   r.id IS NOT NULL, r.rated IS TRUE, r.score
+            FROM StudentExam se JOIN se.studentParticipations p
+                LEFT JOIN p.submissions s ON s.id = (SELECT MAX(s2.id) FROM p.submissions s2)
+                LEFT JOIN s.results r ON r.id = (
+                    SELECT r2.id FROM s.results r2
+                    WHERE r2.completionDate IS NOT NULL
+                        AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                            OR (TYPE(s) <> ProgrammingSubmission AND r2.successful = TRUE))
+                    ORDER BY r2.completionDate DESC, r2.id DESC LIMIT 1)
+            WHERE se.id IN :attemptIds AND p.testRun = FALSE
+            """)
+    List<PracticeExamSubmissionDTO> findPracticeExamSubmissionScores(Collection<Long> attemptIds);
 
     /**
      * Load participations by their IDs with the latest submission (individual mode).
