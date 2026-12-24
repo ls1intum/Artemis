@@ -2,1682 +2,710 @@
 id: client-development
 title: Client Development
 sidebar_label: Client Development
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-24
+toc_max_heading_level: 2
 ---
 
-import Callout from '../../../src/components/Callout/Callout';
-import { CalloutVariant } from '../../../src/components/Callout/Callout.types';
+Start with the component under `src/main/webapp/app/`, its template and its `.spec.ts` file.
+Trace one user action from the template to the state it changes and back to the visible result.
 
-## Introduction & General Principles
+| If you need to… | Start here |
+| --- | --- |
+| Fix a view that stays stale | [Signals and inputs](#zoneless-change-detection--signal-based-state) · [Object identity](#when-you-only-need-a-signal-to-emit) |
+| Add a control or edit an exercise | [UI components](#ui-components) · [Points](#points-inputs) · [Exercise forms](#exercise-update-forms) |
+| Show translated or formatted text | [Translations](#localization) · [Markdown](#rendering-markdown-and-user-provided-text) |
+| Lay out a page | [Tables](#data-tables) · [Charts](#chart-instantiation) · [Styles](#styling) |
+| Load data or change routes | [Access checks](#checking-access-before-a-request) · [Redirects](#redirecting-from-guards-and-resolvers) |
+| Reduce the initial download | [Sign-in](#first-load-of-the-sign-in-page) · [Diagram editor](#loading-the-diagram-editor) |
+| Check a change | [Run a focused test and lint the files](#formatting-linting-and-type-checks) |
 
-### General
+## Components and state {/* #introduction--general-principles */}
 
-The Artemis client is an Angular project. Follow the official Angular style guide: https://angular.dev/style-guide
+### Find the owner of the change {/* #general */}
 
-Key principles:
+Follow the [Angular style guide](https://angular.dev/style-guide) and the Artemis rules below.
+Keep feature code in its module, reuse existing controls, and lazy-load features outside the application shell.
+For a generated API change, update the [REST contract](/developer/guidelines/rest-api) and
+[regenerate the client](/developer/openapi#generate-the-client-files). Do not edit `app/openapi/` by hand.
 
-- Use lazy loading to keep the initial bundle size small. CI reports when a pull request makes a route load more up front,
-  see the [eager-loading report](../eager-loading-report.mdx).
-- Prioritize code quality and test coverage. Reuse code and avoid duplication. Write meaningful tests.
+For an agent, point to the component and the relevant section of this page. The
+[client-conventions skill](https://github.com/ls1intum/Artemis/blob/develop/skills/client-conventions/SKILL.md)
+and [migration examples](https://github.com/ls1intum/Artemis/blob/develop/skills/client-conventions/reference/migration-recipes.md)
+are also available in the checkout under `skills/client-conventions/`.
 
-**Angular best practices**
+### Components
 
-<Callout variant={CalloutVariant.danger}>
-    **Legacy Angular decorators (`@Input`, `@Output`, `@ViewChild`, `@ViewChildren`, `@ContentChild`, `@ContentChildren`) must not be used in client code.** Use Angular's
-    signal-based APIs instead. The `localRules/enforce-signal-apis` lint rule rejects these decorators throughout `src/main/webapp/app/` and `src/test/javascript/`, including
-    tests. Use signal APIs when changing an existing component; there is no unmigrated-module exception.
-</Callout>
+Use standalone components and prefer `OnPush` change detection. Migrate existing components incrementally and test each change.
+Import each dependency once in the component metadata. Declare all `inject()` fields before any other member.
+An initializer can call a method that reads a service before a later field has been initialized.
 
-- Use **standalone components** instead of Angular modules: https://angular.dev/reference/migrations/standalone
-- Use **signals** for reactive state management. Signals allow Angular to granularly track how and where state is used, enabling optimized rendering updates: https://angular.dev/guide/signals
-- Find out more in the following guide: https://blog.angular-university.io/angular-signal-components
+Use `@Service()` from `@angular/core` for application-wide services. Keep `@Injectable` for other provider metadata.
+A pipe that also serves as an injectable needs `@Injectable` and a justified line-level exception to
+`@angular-eslint/prefer-service-decorator`. Applying the autofix to a `@Pipe` breaks the Angular build with NG1006.
 
-- Use `input()` / `input.required()` instead of `@Input()`, and `output()` instead of `@Output()`:
+### Signals and inputs {/* #zoneless-change-detection--signal-based-state */}
 
-    ```ts
-    // Don't - legacy decorators are forbidden
-    @Input() myInput: string;
-    @Output() myOutput = new EventEmitter<string>();
+Artemis runs [zoneless](https://angular.dev/guide/zoneless). A plain field assigned in an HTTP callback,
+timer or WebSocket handler can leave the old value on screen until the next click. Back mutable template
+state with [signals](https://angular.dev/guide/signals) and read the value with `()`. Do not import `NgZone`.
 
-    // Do - use signal-based APIs
-    myInput = input<string>();
-    myRequiredInput = input.required<string>();
-    myOutput = output<string>();
-    ```
+| What changes | Use |
+| --- | --- |
+| Local state | `signal()` with `set` or `update` |
+| A value derived from other signals | `computed()` |
+| A derived value the user can edit | `linkedSignal()` |
+| A value from a parent | `input()` or `input.required()` |
+| A two-way input or an event | `model()` for two-way binding, `output()` for an event |
+| A child in the view or projected content | `viewChild()`, `viewChildren()`, `contentChild()` or `contentChildren()` |
+| A stream displayed in the template | `toSignal()` with an appropriate initial value |
 
-- Use `viewChild()` / `viewChild.required()` instead of `@ViewChild()`, and `viewChildren()` instead of `@ViewChildren()`:
-
-    ```ts
-    // Don't - legacy decorators are forbidden
-    @ViewChild('myRef') myRef?: MyComponent;
-    @ViewChildren(MyComponent) myRefs?: QueryList<MyComponent>;
-
-    // Do - use signal-based query APIs
-    myRef = viewChild<MyComponent>('myRef');
-    myRequiredRef = viewChild.required<MyComponent>('myRef');
-    myRefs = viewChildren<MyComponent>(MyComponent);
-    ```
-
-- Use `signal()`, `computed()`, and `effect()` for component state instead of plain class fields:
-
-    ```ts
-    // Don't - plain fields don't integrate with Angular's change detection
-    count = 0;
-    doubled = this.count * 2;
-
-    // Do - signals enable fine-grained reactivity
-    count = signal(0);
-    doubled = computed(() => this.count() * 2);
-    ```
-
-- A `computed()`, `linkedSignal()`, `effect()` or `afterRenderEffect()` must read at least one signal, otherwise it runs once and never again. Either a signal read is
-  missing (`count` instead of `count()`), or the value is a constant and belongs in a plain `readonly` field. The `@angular-eslint/reactive-context-must-read-signal` rule
-  reports this during the type check, and `@angular-eslint/computed-must-return` reports a `computed()` that returns nothing.
-- Use the `inject()` function for dependency injection instead of constructor injection: https://angular.dev/reference/migrations/inject-function
-- Declare every `inject()` field before any other class member. Fields initialize in the order they are declared, so a getter or method that an earlier field initializer
-  calls would read `undefined` from a service declared further down, and TypeScript does not catch that indirection. The `@angular-eslint/inject-at-top` rule enforces this.
-- Declare an application-wide service with `@Service()` instead of `@Injectable({ providedIn: 'root' })`. It is the same provider, it is what `ng generate service` emits,
-  and it rejects constructor injection at compile time. The autofixable `@angular-eslint/prefer-service-decorator` rule enforces this, and `@Injectable` stays only
-  for a service with other provider metadata. A pipe that is also injected as a service is the exception the rule does not know about: it still reports the pipe, but
-  `@Service()` cannot share a class with `@Pipe`, so its autofix breaks the build with NG1006. Only the AOT compiler (`ng build`) catches that, not Vitest. Keep
-  `@Injectable` on such a pipe with a justified line-level disable, and do not run the autofix on it.
-
-    ```ts
-    // Don't - @Injectable for a root service, and the injected field after another member
-    @Injectable({ providedIn: 'root' })
-    export class CourseService {
-        private readonly resourceUrl = 'api/core/courses';
-        private readonly http = inject(HttpClient);
-    }
-
-    // Do
-    @Service()
-    export class CourseService {
-        private readonly http = inject(HttpClient);
-        private readonly resourceUrl = 'api/core/courses';
-    }
-    ```
-
-- Prefer `OnPush` change detection for components: https://blog.angular-university.io/onpush-change-detection-how-it-works
-- See the migration example: https://github.com/ls1intum/Artemis/pull/9299
-
-### UI components
-
-<Callout variant={CalloutVariant.danger}>
-    **TUM AET UI is the Artemis component system. Bootstrap, ng-bootstrap, and PrimeNG are removed from the client; do not add them again.** Use a component from
-    [`@tumaet/ui-angular`](/developer/tum-aet-ui-reference) whenever one exists, and import it from its entry point (`@tumaet/ui-angular/<component>`), not from the package root. The [TUM AET UI component kit](/developer/guidelines/tum-aet-ui-kit) is built on Angular Aria,
-    Angular CDK, and Tailwind tokens. When it lacks a capability, add the capability to the kit in [its repository](https://github.com/ls1intum/tum-aet-ui-angular).
-</Callout>
-
-Choose the smallest stable abstraction that meets the requirement:
-
-1. Use semantic native HTML when the platform already supplies the required behavior.
-2. Use an existing TUM AET UI component for a reusable control or visual pattern.
-3. If a reusable pattern is missing, add or evolve a TUM AET UI component around native HTML, Angular
-   Aria, and stable Angular CDK primitives in the [kit repository](https://github.com/ls1intum/tum-aet-ui-angular).
-   The change needs a concrete Artemis consumer, which adopts it with a version update; a second application is
-   not required.
-4. Keep domain-specific composition, routing, requests, and application translations in Artemis.
-   Compose those features from TUM AET UI primitives instead of exporting application policy as a
-   package API.
-
-Do not reimplement keyboard navigation, focus management, overlays, selection, or virtual scrolling
-when native HTML, Angular Aria, or Angular CDK already provides the behavior. Follow the
-[TUM AET UI package guide](/developer/guidelines/tum-aet-ui-kit) for ownership, requesting and contributing a
-change, and updating the version.
-
-#### Points inputs
-
-Every field in which a user enters points, bonus points or credits uses `jhi-points-input` (`PointsInputComponent` in
-`app/shared-ui/tum-aet-ui-integration/points-input`), never a native `<input type="number">`. It wraps
-`tumaet-ui-input-number` with one fixed setup, so that all of them accept and show a number in the same way: up to three fraction
-digits (a longer fraction is cut off while typing), `.` and `,` as decimal separator whatever the browser language, and no digit
-grouping. It works with `ngModel`, `formControlName` and `formControl`.
-
-Bind `[min]` and `[max]` on the component: a native `min` or `max` attribute does not validate a custom control. The bounds are
-applied when the field is left and reported as `min` and `max` errors of the control as long as the typed value violates them.
-Pass `inputId` for a `<label for>` and for end-to-end locators, because the id belongs to the inner `<input>`.
-
-Inputs for numbers that are not points, such as percentages, durations, counts and sizes, are not points inputs. They use
-`tumaet-ui-input-number` directly, with the integer or fraction setup that fits their meaning.
-
-<Callout variant={CalloutVariant.danger}>
-**Never invoke methods from the html template. The automatic change tracking in Angular will kill the application performance!**
-
-This also includes getter functions. The only exception is the use of [signals](https://angular.dev/guide/signals).
-
-If you need more information/examples or methods to avoid function calls, have a look at this [article](https://dev.to/sandrocagara/angular-avoid-function-calls-in-templates-1mfa).
-
-</Callout>
-
-### Zoneless change detection & signal-based state
-
-The Artemis client runs **zoneless** ([`provideZonelessChangeDetection()`](https://angular.dev/guide/zoneless)). `zone.js` has been removed from the build, and `NgZone` is **banned** (a `no-restricted-imports` lint rule fails the build on any `import { NgZone } from '@angular/core'`). This changes the single most important rule about how you write components.
-
-<Callout variant={CalloutVariant.danger}>
-**Core rule: a component/directive member must be a signal (`signal` / `computed` / `input` / `model` / `viewChild` / `contentChild`). The _only_ exceptions are:**
-
-1. a **constant** — a field that is never reassigned (icons, enum references, configuration literals);
-2. an **injected service** (`inject(...)`);
-3. a value a framework API forces to stay plain — most notably a `[(ngModel)]` / `[(x)]` two-way target a signal cannot back. Even then, prefer a **getter/setter-over-signal facade**; reach for a raw plain field only for the rare directive two-way (e.g. `jhiSort`'s `[(predicate)]` / `[(ascending)]`).
-
-Everything else — any member you reassign that the template reads — must be signal-backed, so the view re-renders automatically when it changes. **Prefer too many signals over too few:** a signal whose value never changes is harmless, a missing one is a silent render bug. A field that the template never reads (a `Subscription`, a timer handle, an internal cache) may stay plain — it cannot cause a render bug.
-
-This is enforced by the `localRules/prefer-signal-template-state` lint rule (a mutable, template-read field that is not a signal is an error). Suppress it on a line only for a genuine case (3), with a justification:
-
-```ts
-// eslint-disable-next-line localRules/prefer-signal-template-state -- [(ascending)] two-way to jhiSort; a signal cannot back [(x)]
-reverse = true;
-```
-
-</Callout>
-
-**Why.** With zone.js, Angular re-ran change detection after _every_ async event (any `setTimeout`, XHR, event, promise) and re-checked the whole component tree. Without it, Angular only schedules a re-render when something it can actually observe changes: a **signal read in a template updates**, an `async` pipe emits, a template event handler `(click)` runs, or code explicitly calls `markForCheck()`. A plain field that you reassign inside an async callback changes _nothing Angular is watching_, so the template keeps showing the old value. Background: [Angular zoneless guide](https://angular.dev/guide/zoneless), [Angular signals guide](https://angular.dev/guide/signals).
-
-**The bug class to avoid.** A plain, template-bound field mutated inside an async callback (HTTP `subscribe`, WebSocket, `setTimeout`/`setInterval`, promise `then`, an observer) will silently **not** re-render under zoneless:
-
-```ts
-// Don't - plain field set in an async callback never triggers a re-render under zoneless
-@Component({ template: `<span>{{ title }}</span>` })
-export class ExampleComponent implements OnInit {
-    title = '';
-    ngOnInit() {
-        this.service.getTitle().subscribe((t) => (this.title = t)); // view stays empty
-    }
-}
-
-// Do - a signal write schedules change detection automatically
-@Component({ template: `<span>{{ title() }}</span>` })
-export class ExampleComponent implements OnInit {
-    readonly title = signal('');
-    ngOnInit() {
-        this.service.getTitle().subscribe((t) => this.title.set(t)); // view updates
-    }
-}
-```
-
-This bug is invisible to unit tests — they call `fixture.detectChanges()` manually — so **passing Vitest does not prove zoneless-correctness**. The AOT build (`pnpm run webapp:build`) type-checks templates and catches most signal-vs-value slips (e.g. binding the signal `title` where a `string` input is expected), but it cannot catch every missing `()`; the **E2E (Playwright) suite is the real arbiter** for "does it actually re-render in the running app".
-
-**Prefer `toSignal()` for Observable-backed state.** When a value comes straight from an `Observable` (an HTTP call, a store selector, a service stream) and the template only reads it, convert the stream to a signal with [`toSignal()`](https://angular.dev/api/core/rxjs-interop/toSignal) instead of subscribing and calling `.set()` by hand — it wires up change detection and unsubscribes automatically:
-
-```ts
-// instead of: subscribe + this.title.set(...) in ngOnInit
-readonly title = toSignal(this.service.getTitle(), { initialValue: '' });
-```
-
-**Derive, don't recompute — use `computed`.** Any value that is a pure function of other signals must be a `computed`, never a field you keep in sync by hand. It is lazy, memoised, and can never go stale:
+The signal API rule applies to existing code, co-located specs and `src/test/javascript/`.
+`localRules/enforce-signal-apis` rejects `@Input`, `@Output`, `@ViewChild`, `@ViewChildren`,
+`@ContentChild` and `@ContentChildren`.
 
 ```ts
 readonly exercise = input.required<Exercise>();
-readonly isProgramming = computed(() => this.exercise().type === ExerciseType.PROGRAMMING);
 readonly maxPoints = computed(() => this.exercise().maxPoints ?? 0);
+readonly expanded = signal(false);
 ```
 
-**Update collections and objects immutably.** A signal only notifies when its reference changes. Mutating an array/`Map`/object held in a signal **in place** changes nothing Angular observes — always write a fresh reference:
+Constants, injected services and internal handles that the template never reads can stay plain.
+If a two-way API requires a property, prefer a getter and setter backed by a signal. A directive that
+really needs a plain target requires a reason on the line that disables `localRules/prefer-signal-template-state`.
+Writing a nested property bypasses the setter. See [exercise forms](#exercise-update-forms).
+
+### Reacting to input changes and lifecycle hooks {/* #reacting-to-input-changes--lifecycle-hooks */}
+
+Derive values with `computed()`. Each reactive computation must read a signal and each `computed()` must
+return a value. A constant belongs in a `readonly` field. Keep hooks synchronous and delegate asynchronous
+work to a separate method. Use `afterNextRender()` for a one-time DOM measurement.
+
+Artemis bans `ngOnChanges`, including in specs and undecorated base classes. Angular still calls it for
+signal inputs. If access to `SimpleChanges.previousValue`, `isFirstChange()` or ordering before child
+initialization is essential, document why signals cannot express it and limit the exception to that line
+(`localRules/prefer-signal-reactivity-over-ngonchanges`). `ngOnInit` and `ngOnDestroy` remain available.
+
+Reserve `effect()` for synchronizing with an external API. Writing to a signal that the effect reads can
+cause a loop. Keep triggers explicit and isolate incidental reads with `untracked()`. Prefer a user action
+or a [route redirect](#redirecting-from-guards-and-resolvers) for navigation. If reactive navigation is
+unavoidable, depend on a stable computed ID and wrap the navigation in `untracked()`. A replacement object
+with the same ID must not reopen the route (`localRules/no-navigation-in-effect`).
+
+### Setting inputs of a component created in code
+
+For a known set of components, declare them in the template with `@switch`. The compiler checks the bindings.
+For a widget created in code, import `setInputs` from `app/foundation/util/set-inputs.util`.
 
 ```ts
-// Don't - in-place mutation; the signal reference is unchanged, no re-render
-this.items().push(newItem);
-this.lookup().set(key, value);
+const widgetRef = this.viewContainerRef.createComponent(ReviewCommentThreadWidgetComponent);
+setInputs(widgetRef, { thread, showLocationWarning });
+```
 
-// Do - replace with a new reference
+Pass a plain object keyed by class member name. The helper handles aliases and checks types, including
+whether `undefined` is allowed. Narrow a union to one component first. For data-dependent components,
+pair the component and data in one generic method as in `ExerciseDetailDirective.render`.
+
+`localRules/no-component-ref-set-input` bans `ComponentRef.setInput` in production, including aliases.
+A string name can silently leave a default value in place. `inputBinding`, `ngComponentOutlet` inputs and
+dialog `inputValues` have the same limitation. Specs can set fixture inputs directly.
+
+### Preventing memory leaks
+
+Use `toSignal()` for read-only streams or `takeUntilDestroyed()` for subscriptions. Outside an injection
+context, pass an injected `DestroyRef` explicitly. Clear timers, disconnect observers and remove listeners
+when their owner is destroyed. Check the same lifetimes in tests.
+
+## Forms and object identity {/* #forms */}
+
+### Labels
+
+Match the label's `for` to the native input's `id` or wrap the input in the label. For a custom control,
+target the input inside it. Give a group a `fieldset` and `legend` or a group name via `aria-labelledby`.
+Use a heading or `span` for explanatory text.
+
+### Points inputs
+
+Use `jhi-points-input` for points, bonus points and credits. It supports `ngModel`, `formControlName`
+and `formControl`. Use `tumaet-ui-input-number` directly for percentages, durations, sizes and counts.
+
+The points control accepts `.` and `,` without grouping. By default it accepts up to three decimal places.
+Choose the binding according to what the form must enforce.
+
+- **Course precision.** Bind `[scoreAccuracy]` to `course()?.accuracyOfScores`. Extra digits stay visible for
+  correction and the control reports `scorePrecision`. For example, with two decimal places, `1.234`
+  triggers a validation error.
+- **Unchanged stored points.** If the form allows an existing value to keep its precision after a course
+  setting changes, pass the original value as `[previousValue]`. A changed value must meet the current precision.
+- **Typing limit.** Set `[maxFractionDigits]` to limit input. This adds no course validator.
+
+Bind `[min]` and `[max]` on the component. It reports bound errors while typing and applies the bounds
+on blur. Give the inner input an `inputId` for the label and test locators.
+
+### Exercise update forms
+
+The text, modeling and file upload forms use `ExerciseFormState` in `app/exercise/util/exercise-form-state.ts`.
+For example, the points field in `TextExerciseUpdateComponent` changes the model and tells the form to
+recompute the footer and section status in the same step.
+
+```html
+<label for="field_points" jhiTranslate="artemisApp.exercise.points"></label>
+<jhi-points-input
+    inputId="field_points"
+    name="points"
+    required
+    [min]="1"
+    [max]="9999"
+    [ngModel]="textExercise.maxPoints"
+    (ngModelChange)="exerciseState.patch('maxPoints', $event)"
+/>
+```
+
+A direct `[(ngModel)]` write to `textExercise.maxPoints` bypasses the state. Use `patch` for one field,
+`update` for a mutation in code (including HTTP callbacks), and `set` for a replacement or a child's
+`(exerciseChange)="exerciseState.set($event)"`. A child can emit the same object. The state notifies on
+each write and preserves nested references, so editing a field keeps the other rows and child controls intact.
+
+Derive validation reasons from the model with `computed()` and `app/exercise/util/exercise-validation.util.ts`.
+A section is valid when its reasons are empty. `NgModel.valid` and `control.errors` are not signals.
+Avoid maintaining a second copy of validity through `valueChanges`. Expose facts only a child knows,
+such as `isTitleDisallowed` or `invalidControlNames`, as signals.
+
+### Dates and times
+
+Use `tumaet-ui-date-picker` with `[(value)]` bound to a Day.js value or `[formField]` in a signal form.
+Use `[dateOnly]` or `[timeOnly]` for a single part, `[startAt]` for the initial month and two pickers for a range.
+
+- Validate required fields and typed ranges in the form. `[min]` and `[max]` constrain calendar choices.
+  Invalid text leaves the last valid value in place. Block submission while `(inputValidityChange)` reports
+  `false`, bind `[invalid]` and connect the error with `[ariaDescribedBy]`. Reactive forms using `formControlName`
+  can use `DatePickerControlDirective`, which reports `invalidDate`. Bind `[disabled]` directly on the picker.
+- Give the picker a `labelName` and project help with `tumAetUiDatePickerLabelAddon`. With an external label
+  and `[hideLabelName]`, also set `[shouldDisplayTimeZoneWarning]="false"`.
+- Let the parent wrap. Reserve 15rem for date and time, 11.5rem for date only and 8rem for time only.
+  The inline variant has no minimum. A responsive grid can use `grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]`.
+
+### Cloning objects
+
+Use the helpers in `app/foundation/util/deep-clone.util` for production client code.
+
+| Intent | Example |
+| --- | --- |
+| Edit an independent copy | `deepClone(lecture)` detaches nested state and preserves supported prototypes such as Day.js. |
+| Copy with changes | `cloneWith(lecture, { title })` clones the source and keeps overrides by reference. |
+| Restore a DTO's prototype | `hydrate(new Course(), dto)` mutates and returns its target. |
+
+`localRules/prefer-deep-clone` rejects object spread, `Object.assign` and `structuredClone` in production
+application code. Shallow copies share nested state and `structuredClone` loses custom prototypes.
+Direct lodash clone imports are restricted. Specs are exempt from the object-copy rule. Object rest,
+array spread and constructing a payload from named fields are allowed.
+
+Keep live streams such as `Subject` out of clones. Nested files, DOM nodes and functions can retain their
+references. Do not clone a `File` or `Blob` as the root object.
+
+### When you only need a signal to emit
+
+With default equality, return a fresh reference when changing a collection.
+
+```ts
 this.items.update((items) => [...items, newItem]);
 this.lookup.update((map) => new Map(map).set(key, value));
 ```
 
-**Two-way binding to deep entity objects (`[(ngModel)]`).** A signal cannot back a `[(ngModel)]` on a nested object property directly. Use a **getter/setter facade over a backing signal** — the setter publishes through the signal (scheduling change detection) while the getter keeps the plain API the template and `ngModel` expect:
+When a form deliberately keeps shared child objects, cloning on every edit can detach them. A signal
+declared with `{ equal: () => false }` notifies its readers when you call `set` with the same object.
+This does **not** make a child `input()` see a change. Angular compares the bound reference first.
+If the child must receive a new object while nested values keep their identity, construct the top level
+field by field, as in `Exam.withSameValues`.
 
-```ts
-private readonly _course = signal<Course>(new Course());
-get course(): Course {
-    return this._course();
-}
-set course(course: Course) {
-    this._course.set(course); // async assignment routes through the setter → re-render
-}
-```
+## Templates and content {/* #components--template-guidelines */}
 
-**Inputs, model, two-way state, and view queries are signals too.** Use `input()` / `input.required()`, [`model()`](https://angular.dev/api/core/model) for two-way bindings, [`viewChild()` / `viewChildren()` / `contentChild()`](https://angular.dev/guide/components/queries), and [`linkedSignal()`](https://angular.dev/guide/signals/linked-signal) for a derived value that can also be set locally (see the decorator rules above).
+### UI components
 
-**Reach for `effect()` last.** [Effects](https://angular.dev/guide/signals/effect) are for syncing signal state _out_ to non-reactive APIs (imperative third-party libraries, the DOM, logging) — not for deriving state (use `computed`) and not for general reactivity. An `effect` that reads a signal and also writes another signal it reads will re-trigger itself forever; if an effect must both read and write, read its triggers explicitly and wrap the writes in [`untracked()`](https://angular.dev/api/core/untracked). To run code once **after** the view has rendered (e.g. measuring the DOM), use [`afterNextRender()`](https://angular.dev/api/core/afterNextRender) rather than `setTimeout` — it self-schedules a change-detection tick under zoneless.
+Follow the [AET UI/UX Guidelines](https://ls1intum.github.io/ui-ux-guidelines/docs/intro).
+Start with native HTML when it supplies the behavior. For reusable controls, check the
+[TUM AET UI reference](/developer/tum-aet-ui-reference) and import each control from its own entry
+point, such as `@tumaet/ui-angular/input-number`. Root imports pull unrelated components into the download.
+Bootstrap, ng-bootstrap and PrimeNG are banned.
 
-**Never navigate, and avoid writing template-bound signals, from an `effect()` — it can crash the client.** Both are imperative side effects that feed back into change detection and can form an infinite loop:
-
-- **`Router.navigate()` / `navigateByUrl()` inside an effect is the most dangerous.** Navigation destroys and re-creates components and rewrites their signals, which re-triggers the effect, which navigates again. This crashed the online code editor: an incoming result replaced a participation object (same id, new reference), re-running a navigation `effect`, which re-navigated and re-created the whole subtree — flooding the server with thousands of requests until the tab ran out of memory. Drive navigation from explicit user actions, or from a route guard or resolver that returns a redirect (see [Redirecting from guards and resolvers](#redirecting-from-guards-and-resolvers)). If reactive navigation is genuinely unavoidable, depend on a **stable `computed()` key** (so a replaced object with an unchanged id does not re-run the effect) and wrap the `navigate(...)` call in `untracked()`. The `localRules/no-navigation-in-effect` lint rule enforces this — navigation in an effect that is not wrapped in `untracked()` is an error.
-- **Writing a signal in an effect** carries the same loop risk (an effect that writes a signal it also reads re-triggers itself forever). Prefer `computed()` for derived state; if a write is truly necessary, never write a signal the effect reads and wrap the write in `untracked()`. This case cannot be linted reliably (`.set()` / `.update()` are indistinguishable from `Map`/`Set` mutations at the syntax level), so it is on the author and reviewer to avoid it.
-
-```ts
-// Don't - navigate directly in an effect: object-reference churn re-runs it → infinite re-navigation
-effect(() => {
-    const participation = this.studentParticipation();
-    this.router.navigate(['code-editor', participation.id]);
-});
-
-// Do - depend on a stable identity key; navigate untracked so only the key re-runs the effect
-private readonly targetKey = computed(() => `${this.exercise().id}:${this.studentParticipation()?.id}`);
-constructor() {
-    effect(() => {
-        if (!this.targetKey()) return;
-        untracked(() => this.router.navigate(['code-editor', this.studentParticipation()!.id]));
-    });
-}
-```
-
-**The handful of legitimate non-signal cases** (an impure self-updating pipe such as a time-ago pipe; CD on dynamically injected components living outside the template tree) require an explicit, commented justification. If you ever think you need `NgZone`, you don't — it is a no-op under zoneless and is banned.
-
-| Member                                           | Signal API                                          |
-| ------------------------------------------------ | --------------------------------------------------- |
-| Local mutable state read by the template         | `signal()` + `.set()` / `.update()`                 |
-| Value derived from other signals/inputs          | `computed()`                                        |
-| Component input                                  | `input()` / `input.required()`                      |
-| Two-way bound input                              | `model()`                                           |
-| Derived value that is also locally settable      | `linkedSignal()`                                    |
-| `@ViewChild` / `@ViewChildren` / `@ContentChild` | `viewChild()` / `viewChildren()` / `contentChild()` |
-| Sync state to a non-reactive API (rare)          | `effect()`                                          |
-| Constant (icon, enum, injected service)          | plain `readonly` field — no signal needed           |
-
-Reference migration: [PR #12872 (zoneless migration)](https://github.com/ls1intum/Artemis/pull/12872). Further reading: [Angular signals](https://angular.dev/guide/signals), [zoneless](https://angular.dev/guide/zoneless), [signal queries](https://angular.dev/guide/components/queries), [linkedSignal](https://angular.dev/guide/signals/linked-signal), [signal-input migration](https://angular.dev/reference/migrations/signal-inputs).
-
-### Reacting to input changes & lifecycle hooks
-
-Prefer reactive primitives over the `ngOnChanges` lifecycle hook in signal-based components.
-
-<Callout variant={CalloutVariant.info}>
-**`ngOnChanges` is not dead code for signal inputs, but `computed()` and `effect()` are usually the clearer choice.**
-
-In the Angular version supported by Artemis, `ngOnChanges` receives a `SimpleChanges` record for
-signal inputs and its first call still precedes `ngOnInit`. See
-[`OnChanges`](https://angular.dev/api/core/OnChanges).
-
-So `ngOnChanges` is functional and not a correctness bug — but the Angular docs still recommend `computed`/`effect`, and a signal-first code base avoids a whole class of "I forgot to keep the derived field in sync" bugs.
-
-</Callout>
-
-**Pick the right reactive primitive.** Angular's guidance is `computed` first, `effect` last — [effects are for syncing signals to non-reactive APIs](https://angular.dev/guide/signals/effect), not for general reactivity:
-
-| Old `ngOnChanges` shape                                          | Idiomatic signal replacement                                                                                                           |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Recompute a value derived from inputs/state                      | `computed()` — lazy, memoised, cannot go stale                                                                                         |
-| Derived value that can also be set locally                       | `linkedSignal()`                                                                                                                       |
-| Genuine side effect (subscribe, imperative / 3rd-party API, DOM) | `effect()` — use sparingly; it is the _last_ API to reach for                                                                          |
-| Need `SimpleChanges.previousValue` or `isFirstChange()`          | exceptional `ngOnChanges` use with a justified line-level lint disable; signals do not expose these directly                           |
-| Logic that must run **before** child components initialise       | exceptional `ngOnChanges` use with a justified line-level lint disable; it runs before `ngOnInit`, while an `effect()` runs afterwards |
-
-```ts
-// Don't - derive state imperatively in ngOnChanges (has to be kept in sync by hand)
-@Component({/* ... */})
-export class ExampleComponent implements OnChanges {
-    value = input.required<number>();
-    doubled = 0;
-    ngOnChanges() {
-        this.doubled = this.value() * 2;
-    }
-}
-
-// Do - derive declaratively; it can never go stale
-@Component({/* ... */})
-export class ExampleComponent {
-    value = input.required<number>();
-    doubled = computed(() => this.value() * 2);
-}
-```
-
-A lint rule (`localRules/prefer-signal-reactivity-over-ngonchanges`) **errors** on `ngOnChanges` across `src/main/webapp/app` and `src/test/javascript`, including specs. The checked paths are free of the hook, and error severity prevents an accidental reintroduction from passing CI.
-
-The rule deliberately does **not** require an `@Component` / `@Directive` decorator. Angular invokes `ngOnChanges` on the component _instance_, so a hook inherited from an undecorated base class runs exactly like one declared on the component — requiring the decorator would leave that route open. Type-only declarations (`interface X { ngOnChanges(...) }`), object-literal properties, and `static ngOnChanges` helpers are not flagged, because Angular never calls those.
-
-Use `computed()` for derived state and `effect()` for genuine side effects. For a rare case that genuinely needs `ngOnChanges` (the bottom two rows above), add a **detailed comment** explaining why a signal-based replacement is not possible and use a narrowly scoped `eslint-disable-next-line localRules/prefer-signal-reactivity-over-ngonchanges`; do not blanket-disable the rule for a file.
-
-`ngOnInit` and `ngOnDestroy` are **not** affected by signals — they fire regardless of the input mechanism and remain valid. For teardown, prefer `DestroyRef` + `takeUntilDestroyed()` or an `effect()` (which cleans itself up) over manual `ngOnDestroy` bookkeeping where practical; the `localRules/enforce-cleanup-on-destroy` rule already guards subscription cleanup.
-
-### Naming Conventions
-
-- Use PascalCase for type and enum names.
-- Do not prefix interfaces with "I".
-- Use camelCase for functions, properties, and local variables.
-- Use SCREAMING_SNAKE_CASE for constants (readonly properties).
-- Do not prefix private properties with "\_".
-- Use descriptive, whole words for names.
-
-### Type Usage
-
-- Do not export types/functions unless you need to share it across multiple components.
-- Do not introduce new types/values to the global namespace.
-- Shared types/interfaces should be defined in 'types.ts'.
-- Within a file, type definitions should come first.
-- Interfaces and types offer almost the same functionality. To ensure consistency, choose `interface` over `type` whenever possible.
-
-    ```ts
-    // Dont do
-    type AngularLink = {
-        text: string;
-        routerLink: (string | number)[];
-    };
-
-    // Do
-    interface AngularLink {
-        text: string;
-        routerLink: (string | number)[];
-    }
-
-    // And this is also allowed (because interface is not possible here)
-    type RouterLinkPart = string | number;
-    ```
-
-- Use strict typing to avoid type errors: **Never** use `any`.
-
-- Do not use anonymous data structures.
-
-    ```ts
-    interface AngularLink {
-        text: string;
-        routerLink: (string | number)[];
-    }
-
-    // Do not do this because the type error will not be recognized during compile time.
-    const link = { text: 'I am a Link', routerLink: 4 } as AngularLink;
-
-    // Instead do this (it will throw a type error during compilation because '4' is not an array of strings)
-    const link: AngularLink = { text: 'I am a Link', routerLink: '4' };
-    ```
-
-### `null` and `undefined`
-
-Use **undefined**. **Never** use `null`.
-
-### TypeScript strict mode
-
-The client compiles with TypeScript [`"strict": true`](https://www.typescriptlang.org/tsconfig#strict) (plus `noImplicitReturns`, `noImplicitOverride`, `noUnusedLocals`, and `noFallthroughCasesInSwitch`). Among other things, `strict` enables `strictPropertyInitialization`, so every class field must be definitely assigned. When you add a field, resolve the initialization requirement **deliberately** — do not reflexively silence it with a definite-assignment assertion (`!`), which hides rather than answers the question of whether the field can be `undefined`.
-
-Pick the first option that fits:
-
-1. **Give it a real default** when one exists (preferred — it also removes latent `undefined` access):
-
-    ```ts
-    items: Foo[] = [];        // not: items!: Foo[];
-    isLoading = false;        // not: isLoading!: boolean;
-    counts = new Map<string, number>();
-    ```
-
-    Exception: if code relies on `if (this.items)` / `this.items?.` to mean "not loaded yet", defaulting to an empty array (which is truthy) changes that behavior — make it optional instead.
-
-2. **Make it optional (`?`)** when the field may legitimately be absent and its reads already tolerate `undefined`:
-
-    ```ts
-    private sub?: Subscription; // assigned in ngOnInit(), torn down with this.sub?.unsubscribe()
-    ```
-
-3. **Use a definite-assignment assertion (`!`) only when the value is guaranteed to be assigned before it is read** — by an Angular lifecycle hook, dependency injection, a required input, a `viewChild`, or a route resolver. Always add a short inline comment stating why:
-
-    ```ts
-    course!: Course; // set in ngOnInit() from the route data
-    @ViewChild(Editor) editor!: EditorComponent; // available after view init
-    ```
-
-    A bare `!` without a justifying comment is not acceptable.
-
-**DTO / model types.** A data-transfer object that is only ever populated by deserialization of a server response (never `new`-ed, no methods, no `instanceof` checks) should be declared as an `interface`, not a `class`. Interfaces carry no initialization requirement and model a server payload honestly:
-
-    ```ts
-    // Do
-    export interface GradeStepsDTO {
-        title: string;
-        gradeType: GradeType;
-        gradeSteps: GradeStepDTO[];
-        maxPoints?: number; // optional stays optional
-    }
-    ```
-
-    Model classes that are actually instantiated or carry behavior (methods, static factories) stay classes; their externally-populated fields use `!` together with a class-level comment noting the fields are assigned after construction.
-
-### General Assumptions
-
-- Consider objects like Nodes, Symbols, etc. as immutable outside the component that created them. Do not change them.
-- Consider arrays as immutable by default after creation.
-
-## Components & Template Guidelines
-
-### Components
-
-In our project, we promote the creation of standalone components instead of using Angular modules.
-A standalone component is a self-contained unit that encapsulates its own logic, view, and styles.
-It doesn't directly depend on its parent or child components and can be reused in different parts of the application.
-For existing components that are not standalone, we should aim to migrate them step by step.
-This migration process should be done gradually and carefully, to avoid introducing bugs.
-It's recommended to thoroughly test the component after each change to ensure it still works as expected.
-Standalone components can be generated with the Angular CLI using `ng g c <component-name> --standalone`.
-
-More info about standalone components: https://angular.dev/guide/components/importing#standalone-components
+If a reusable capability is missing, [extend the kit](/developer/guidelines/tum-aet-ui-kit) with a concrete
+Artemis consumer and adopt the published version. Use native HTML, Angular Aria or stable CDK primitives
+for focus, keyboard interaction, selection, overlays and virtual scrolling. Keep feature state, requests,
+routing and application translations in Artemis.
 
 ### Templates
 
-Use the built-in control flow blocks `@if`, `@for` and `@switch`, not the structural directives `*ngIf`, `*ngFor` and `*ngSwitch`.
+Read signals in bindings. Move calculations and getters into `computed()` so Angular can reuse the result.
+Call methods in event handlers. Prefer a typed template reference for native input values and a typed
+handler for library events. Keep keyboard focus in DOM order and avoid positive `tabindex`.
 
-Every `@switch` has a `@default`, which the `@angular-eslint/template/require-switch-default` rule enforces. When the cases cover every member of a union or an enum, write
-`@default never;`. It renders nothing, and the strict template check fails as soon as a member is added without a matching case. Otherwise, for example when the value can
-also be `undefined`, write an empty `@default {}` to show that rendering nothing is intended.
+Use `@if`, `@for` with a stable `track` key, and `@switch`. Structural directives such as `*ngIf` are banned.
+Every switch needs a default. For a complete union such as `'import' | 'preview'`, `@default never;`
+makes a new unhandled case fail the template check. Use `@default {}` when other values intentionally render nothing.
 
-```ts
-type ImportStep = 'upload' | 'review' | 'done';
-
-readonly step = signal<ImportStep>('upload');
-```
-
-{/* prettier-ignore */}
 ```html
 @switch (step()) {
-    @case ('upload') {
-        <p>Choose a file</p>
+    @case ('import') {
+        <span jhiTranslate="entity.action.import"></span>
     }
-    @case ('review') {
-        <p>Check the rows</p>
-    }
-    @case ('done') {
-        <p>Import finished</p>
+    @case ('preview') {
+        <span jhiTranslate="entity.action.preview"></span>
     }
     @default never;
 }
 ```
 
-Bind styles with `[style.prop]`, `[style.prop.unit]` or `[style]`, not with `NgStyle`, and write a constant style as a static `style` attribute. The
-`@angular-eslint/template/prefer-style-binding` rule enforces this. A `[style]` object is compared by reference, so replace the object instead of mutating it. It also does
-not accept the unit suffixes `NgStyle` understands: write `{ 'top.px': y }` as `[style.top.px]="y"`.
+Use static `style` for a constant and `[style.top.px]` or `[style]` for dynamic styles. Replace a style
+object when it changes. Unit suffixes belong on property bindings. Do not use `[ngStyle]` or bind `outerHTML`.
 
-```html
-<!-- Don't -->
-<div [ngStyle]="{ position: 'fixed', 'top.px': position.y, color: disabled ? 'grey' : undefined }"></div>
+For known image dimensions use `NgOptimizedImage` and `ngSrc` with width and height, or `fill` in a sized,
+positioned container. Reserve `priority` for the likely largest image on the first screen. For user images
+with unknown dimensions and intrinsic layout, use `src` with suitable loading and decoding hints. Localize
+the text alternative, or give decorative or already described images `alt=""`.
 
-<!-- Do -->
-<div style="position: fixed" [style.top.px]="position.y" [style.color]="disabled ? 'grey' : undefined"></div>
-```
+### Rendering Markdown and user-provided text
 
-Never bind `outerHTML`: replacing the element Angular is bound to breaks the next update. Use `[innerHTML]` to render markup inside an element. The
-`@angular-eslint/template/no-outerhtml` rule enforces this.
+Interpolate plain text with `{{ text }}`, including plain text from a language model. For Markdown in a template,
+use `<div [jhiMarkdown]="text"></div>`. The directive loads the renderer on demand.
+For conversion in code use `ArtemisMarkdownService` or `htmlForMarkdown`. Never pass raw user markup
+to a hand-built `[innerHTML]` binding.
 
-Avoid `$any()` in templates. The `@angular-eslint/template/no-any` rule enforces this. Read native input values through a template reference and handle library events in
-typed component methods. Call signals when checking their value; `@angular-eslint/no-uncalled-signals` catches checks of the signal function itself during the type check.
-
-Use `NgOptimizedImage` and `ngSrc` for images whose intrinsic dimensions are known. Supply `width` and `height`, or use `fill` inside a positioned container with a defined
-size. Mark an image `priority` when it is expected to be the largest visible image on initial load. For user supplied images with unknown dimensions that must keep their
-intrinsic layout, use native `src` with appropriate `loading` and `decoding` attributes.
-
-Give every image a text alternative that conveys its purpose. Localize descriptions that users hear through a screen reader. Use `alt=""` for a decorative image or one
-whose information is already stated next to it; do not omit the attribute. The `@angular-eslint/template/alt-text` rule enforces its presence.
-
-Keep keyboard focus in the same order as the page content. Use native controls and arrange the markup in the intended focus order instead of assigning positive `tabindex`
-values. The `@angular-eslint/template/no-positive-tabindex` rule enforces this.
-
-Associate a form label with its native control: match the label's `for` to the input's `id`, or place the input inside the label. When a custom component renders the
-input, connect the label to that inner input rather than to the component host. Use a heading or `span` for text that only names a section or explains a legend. Name a
-group of related controls with a `fieldset` and `legend` or with `aria-labelledby` on a group. The
-`@angular-eslint/template/label-has-associated-control` rule checks the label association, not the element choice or group names, in TUM AET UI and selected client
-template areas as they are migrated.
-
-### Comments & Documentation
-
-- Use JSDoc style comments for functions, interfaces, enums, and classes.
-- Provide extensive documentation inline and using JSDoc to make sure other developers can understand the code and the rationale behind the implementation without having to read the code.
-
-### Rendering markdown and user-provided text
-
-Render markdown through `ArtemisMarkdownService`, the `markdown` directive or `htmlForMarkdown`, never through a hand-built `innerHTML` binding.
-`htmlForMarkdown` validates its input:
-
-- Style sheets, form controls and document level elements (`style`, `form`, `input`, `button`, `select`, `textarea`, `link`, `meta`, `base`, `object`, `embed`) are removed.
-- The inline `style` attribute is removed everywhere except inside formulas, which KaTeX needs. A caller that must keep it lists `style` in `allowedHtmlAttributes`.
-- Images keep rendering, including remote ones, but are requested with `referrerpolicy="no-referrer"` so that the address of the page is not passed on to the image host.
-  Blocking remote images altogether would break posts that legitimately embed them; restrict them with an `img-src` rule if a deployment needs that.
-
-Render text that is not markdown, such as text produced by a language model, with interpolation (`{{ text }}`), not with `[innerHTML]`.
+`htmlForMarkdown` removes form controls, stylesheets and document-level elements. It strips inline styles
+outside formulas unless explicitly allowed through `allowedHtmlAttributes`. Remote images still load with
+`referrerpolicy="no-referrer"`. A deployment that restricts image sources can use `img-src`.
 
 ### Strings
 
-- Use single quotes for strings.
-- All strings visible to the user need to be localized (see next section).
+Use single quotes in TypeScript. Translate every user-facing string, including accessible names and errors.
 
 ### Localization
 
-- Make an entry in the corresponding `i18n/{language}/{area}.json` files for all languages Artemis supports (currently English and German).
-- To display the string in HTML files, use the `jhiTranslate` directive or the `artemisTranslate` pipe.
-- To ensure consistency, always choose the directive over the pipe whenever possible.
-
-Do:
+Add matching keys to `src/main/webapp/i18n/en/` and `src/main/webapp/i18n/de/` in the file for the feature.
+Use `jhiTranslate` on an empty element. Use `artemisTranslate` for an attribute or when a translation shares
+the element with other content.
 
 ```html
 <span jhiTranslate="global.title"></span>
-
-<!-- ok, because there is other content in the span as well -->
-<span>
-    {{ 'global.title' | artemisTranslate }}
-    <fa-icon [icon]="faDelete" />
-</span>
+<input tumAetUiInput type="search" [attr.aria-label]="'entity.action.search' | artemisTranslate" />
 ```
 
-Don't do:
+For text visible before sign-in, also check the [initial translation files](#first-load-of-the-sign-in-page).
+
+### Strict template check
+
+Use `artemisTranslate` and `artemisTimeAgo` in typed bindings. Resolve a type mismatch at the input or
+handler and avoid `$any()`. Run the [Angular build](#formatting-linting-and-type-checks) to check template types.
+
+### Buttons and links
+
+Use a button for an action and an anchor with `routerLink` for navigation so users can open a destination
+in a new tab. Pick the [button intent](/developer/guidelines/client-theming#button-intent-and-hierarchy)
+from the action's effect. Give icon-only buttons a localized name on the native button, using `ariaLabel`
+on `tumaet-ui-button`.
+
+### Icons with text
+
+Import each Font Awesome icon separately, for example
+`import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash'`. This keeps other routes' icons
+out of the initial download. Put the icon and the translated label on separate lines, without extra
+spaces inside the label.
 
 ```html
-<!-- use the directive instead -->
-<span>{{ 'global.title' | artemisTranslate }}</span>
-
-<!-- Do not add the translated text between the HTML tags -->
-<span jhiTranslate="global.title">Artemis</span>
+<button tumAetUiButton type="button" severity="danger" (click)="remove()">
+    <fa-icon [icon]="faTrash" />
+    <span jhiTranslate="entity.action.delete"></span>
+</button>
 ```
 
-### Buttons and Links
+## Layout and styling {/* #uiux--layout */}
 
-- Be aware that Buttons navigate only in the same tab while Links provide the option to use the context menu or a middle-click to open the page in a new tab. Therefore:
-- Buttons are best used to trigger certain functionalities (e.g. `<button (click)='deleteExercise(exercise)'>...</button`)
-- Links are best for navigating on Artemis (e.g. `<a [routerLink]='getLinkForExerciseEditor(exercise)' [queryParams]='getQueryParamsForEditor(exercise)'>...</a>`)
+### Responsive layout
 
-### Icons with Text
-
-If you use icons next to text (for example for a button or link), make sure that they are separated by a newline. HTML renders one or multiple newlines as a space.
-
-Do this:
-
-{/* prettier-ignore */}
-```html
-<fa-icon [icon]="'times'"></fa-icon> <span>Text</span>
-```
-
-Don't do one of these or any other combination of whitespaces:
-
-```html
-<fa-icon [icon]="'times'"></fa-icon><span>Text</span>
-
-<fa-icon [icon]="'times'"></fa-icon><span> Text</span> <fa-icon [icon]="'times'"></fa-icon> <span>Text</span>
-
-<fa-icon [icon]="'times'"></fa-icon>
-<span> Text</span>
-```
-
-Ignoring this will lead to inconsistent spacing between icons and text.
-
-### Labels
-
-- Use labels to caption inputs like text fields and checkboxes.
-- Associated labels help screen readers to read out the text of the label when the input is focused.
-- Additionally they allow the label to act as an input itself (e.g. the label also activates the checkbox).
-- Make sure to associate them by putting the input inside the label component or by adding the for attribute in the label referencing the id of the input.
-
-Do one of these:
-
-```html
-<!-- always prefer this solution -->
-<input id="inputId" class="form-check-input" type="checkbox" (click)="foo()" />
-<label class="form-check-label" for="inputId" jhiTranslate="artemisApp.labelText"> </label>
-
-<!-- only do this if the first solution does not work -->
-<label class="form-check-label">
-    <input class="form-check-input" type="checkbox" (click)="foo()" />
-    {{ 'artemisApp.labelText' | artemisTranslate }}
-</label>
-```
-
-## Code Style & Quality
-
-### Code Style
-
-- Use arrow functions over anonymous function expressions.
-- Always surround arrow function parameters.
-  For example, `x => x + x` is wrong but the following are correct:
-
-    1. `(x) => x + x`
-    2. `(x,y) => x + y`
-    3. `<T>(x: T, y: T) => x === y`
-
-- Always surround loop and conditional bodies with curly braces. Statements on the same line are allowed to omit braces.
-- Open curly braces always go on the same line as whatever necessitates them.
-- Parenthesized constructs should have no surrounding whitespace.
-  A single space follows commas, colons, and semicolons in those constructs. For example:
-
-    1. `for (var i = 0, n = str.length; i < 10; i++) { }`
-    2. `if (x < 10) { }`
-    3. `function f(x: number, y: string): void { }`
-
-- Use a single declaration per variable statement (i.e. use `var x = 1; var y = 2;` over `var x = 1, y = 2;`).
-- `else` goes on the same line from the closing curly brace.
-- Use 4 spaces per indentation.
-
-### Cloning objects
-
-Copy objects with the helpers in `app/foundation/util/deep-clone.util` (thin wrappers over lodash `cloneDeep`). **Never** use `structuredClone()`, object spread (`{ ...obj }`), or `Object.assign` on an object — enforced in production client code by `localRules/prefer-deep-clone`.
-
-| Helper                       | Replaces                                           | Use for                                                    |
-| ---------------------------- | -------------------------------------------------- | ---------------------------------------------------------- |
-| `deepClone(x)`               | `{ ...x }`, `Object.assign({}, x)`                 | A plain copy                                               |
-| `cloneWith(x, { a, b })`     | `{ ...x, a, b }`, `Object.assign({}, x, { a, b })` | A copy with some fields changed, as one expression         |
-| `hydrate(new Course(), dto)` | `Object.assign(new Course(), dto)`                 | Giving a parsed server DTO a prototype so its methods work |
-
-`cloneWith` deep-clones its **source** and applies the **overrides by reference**, exactly as object spread does — so
-`cloneWith(option, { selected: signal(false) })` keeps the live signal instead of cloning it into a dead copy. Its
-result is typed `T & U`, so a call may add fields the source type does not declare.
-
-`hydrate` mutates and returns its target. Reach for it only when populating an object you just created, or when
-mutating in place is the deliberate intent; to derive a modified copy of an existing object use `cloneWith`, which
-leaves the original untouched.
-
-Importing lodash `cloneDeep` directly is blocked by `no-restricted-imports`: everything goes through these wrappers so
-there is a single place to change the implementation.
-
-```ts
-import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
-
-// Don't - structuredClone() does not preserve prototypes, so `startDate` loses every dayjs
-// method and `copy.startDate.format(...)` throws at runtime. Worse, `dayjs.isDayjs(copy.startDate)`
-// still returns true (an internal data flag survives the clone), so a guard does not catch it.
-const copy = structuredClone(lecture);
-
-// Don't - shallow: `copy.course` is the SAME object as `lecture.course`, so editing the copy
-// silently edits the original too.
-const copy = { ...lecture };
-const copy = Object.assign({}, lecture);
-
-// Do
-const copy = deepClone(lecture);
-copy.title = 'New title';
-
-// Do - or in a single expression, which keeps signal updates on one line
-const renamed = cloneWith(lecture, { title: 'New title' });
-```
-
-Why each alternative fails:
-
-| Approach                 | Problem                                                                                                            |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `structuredClone()`      | Drops prototypes — `dayjs` dates (and other class instances) lose their methods, while `isDayjs()` still says true |
-| `{ ...obj }`             | One level deep only — nested objects/arrays stay shared with the original                                          |
-| `Object.assign({}, obj)` | Same shallow-copy problem, and it reads as if the result were independent when it is not                           |
-| `Object.assign(obj, …)`  | Also mutates `obj` in place, which emits no signal notification because a signal compares with `Object.is`         |
-
-This matters most for **signals**, which only notify when the reference changes (see [Zoneless change detection & signal-based state](#zoneless-change-detection--signal-based-state)). Replace the object instead of mutating it:
-
-```ts
-// Do - a new reference, with the nested state safely detached
-this.userIdentity.update((current) => {
-    if (!current) {
-        return current;
-    }
-    const updated = deepClone(current);
-    updated.imageUrl = url;
-    return updated;
-});
-```
-
-`AccountService.setImageUrl` and `AccountService.setUserLLMSelectionDecision` are the canonical examples.
-
-Two things this rule does **not** cover:
-
-- **Arrays.** Array spread is the documented way to append immutably: `this.items.update((items) => [...items, newItem])`. Reach for `deepClone` only when you need the array's _elements_ detached as well.
-- **Object rest in destructuring.** `const { id, ...rest } = post` reads properties rather than copying an object into a new one, and stays allowed.
-
-Writing out a fresh object literal is of course still fine — the rule only fires when you spread or assign an existing
-object into one. Prefer the literal when you are constructing a payload from individual fields rather than copying.
-
-#### When you only need a signal to emit
-
-Sometimes the goal is not a copy at all: an object was mutated in place — because the template two-way binds
-`[(ngModel)]="entity.field"`, or a websocket event changed one value — and a signal has to emit so the view updates.
-Copying the object to change its identity is the wrong tool: it detaches the nested associations, so template
-`track`-by-identity re-creates every row, child inputs re-notify on each change-detection pass (which ends in
-`NG0103`), and any child still holding the old nested objects writes into a detached copy.
-
-Declare the signal with `equal: () => false` instead. Re-setting the same reference then emits, and no copy happens:
-
-```ts
-// `equal: () => false` so the signal emits even when `set` receives the same reference: the getter/setter facade
-// below is mutated in place, and rebuilding the object would detach what child components hold.
-private readonly _course = signal<Course>(undefined!, { equal: () => false });
-
-private commitCourse(): void {
-    this._course.set(this._course());
-}
-```
-
-`CourseUpdateComponent`, `GradingComponent`, `ExamParticipationComponent` and the `quizExercise` signal in
-`QuizExerciseValidationDirective` all use this. Where the state is not signal-backed, build the replacement object
-explicitly, field by field — `Post.withSameValues` is the example — rather than reaching for a shallow copy.
-
-Two things worth knowing when you do clone:
-
-- **Nested** values whose tag lodash does not recognise (`File`, `Blob`, `Error`, DOM nodes, functions and therefore
-  signals) are carried over by reference, so they survive a `deepClone` untouched. That does **not** hold at the top
-  level: `deepClone(someFile)` returns `{}`, not the file. Clone the object that holds it, never the value itself.
-- A class instance lodash rebuilds from its prototype plus a shallow property copy is not so lucky — an RxJS `Subject`
-  cloned that way looks alive yet is disconnected from the original's subscribers.
-
-`equal: () => false` also only reaches consumers that read the signal in the **declaring component's own** template. If
-the object is passed to a child `input()`, the child is _not_ notified: Angular compares a property binding with
-`Object.is` before it reaches the input, so the same reference never arrives, and an input signal does not inherit the
-producer's `equal`. When a child binds the whole object, hand it a new top-level reference built field by field —
-`Exam.withSameValues` and `StudentExam.withSameValues` do exactly that.
-
-Assembling a view object from parts that must stay reference-identical also reads better as explicit field
-assignments than as a copy — see the `GradingComponent.gradingScale` getter.
-
-#### Exercise update forms
-
-The text, modeling and file upload exercise forms hold the exercise in an `ExerciseFormState`
-(`app/exercise/util/exercise-form-state.ts`): a signal declared with `equal: () => false` and three ways to write to
-it — `set(exercise)`, `update(mutator)` and `patch(field, value)`. Every write notifies, while the object stays the same,
-so the children that receive it keep their nested associations. What the form derives from the exercise — the reasons
-the footer lists, the state of each section in the section list — is therefore a `computed()`, never a method the
-template calls or a value a `valueChanges` subscription keeps up to date.
-
-A computed only follows writes that go through the state, so a form never writes to the exercise directly:
-
-```html
-<!-- Don't - writes onto the object the signal returned; the derived state keeps the old value -->
-<input [(ngModel)]="textExercise.maxPoints" name="points" />
-
-<!-- Do - the write goes through the state, which notifies -->
-<input [ngModel]="textExercise.maxPoints" (ngModelChange)="exerciseState.patch('maxPoints', $event)" name="points" />
-```
-
-The same goes for writes in code (`exerciseState.update(resetForImport)`, an HTTP callback that sets the course) and for
-child components. A child that writes a field the form derives state from announces it with an `exerciseChange` output
-that emits the same object, and the form binds it two-way, either `[(exercise)]="textExercise"` to a setter that calls
-`set` or `(exerciseChange)="exerciseState.set($event)"`; `TeamConfigFormGroupComponent` and
-`ExerciseTitleChannelNameComponent` do that.
-
-Derive validity from the model, not from the state of a form control: `NgModel.valid` and `control.errors` are not
-signals, so a computed that reads them goes stale. The checks in `app/exercise/util/exercise-validation.util.ts` take the
-exercise and return the reasons, grouped by the section of the form that shows them
-(`getGeneralSectionInvalidReasons`, `getModeSectionInvalidReasons`, `getGradingSectionInvalidReasons`). A section is
-valid when its reasons are empty, so the section list and the footer always agree. What a child component knows and the
-model does not — whether the title is already used, which plagiarism control is invalid — it exposes as a signal
-(`isTitleDisallowed`, `invalidControlNames`).
-
-### Formatting, linting and type checks
-
-Four tools check the client, and `package.json` has a command for each:
-
-- Prettier formats the code (`pnpm run prettier:write`).
-- [Oxlint](https://oxc.rs/docs/guide/usage/linter) lints the TypeScript and JavaScript, configured in `oxlint.config.mts`. Type-aware rules
-  such as `typescript/no-floating-promises` get their type information from tsrs, a port of the TypeScript compiler. tsrs checks each
-  file in the nearest `tsconfig.json` that contains it: the root one for the application, `src/tsconfig.json` (the test settings) for
-  the specs. The angular-eslint rules and the rules in `config/eslint/rules/` run as JavaScript plugins through Oxlint's
-  ESLint-compatible plugin API.
-- ESLint lints the Angular templates, the `.html` files and the inline `template:` strings of components, configured in
-  `eslint.config.mjs`. Oxlint cannot parse Angular templates.
-- The type check (`pnpm run type-check:client`, also part of `pnpm run compile:tests`) checks the application, its tests, the sources
-  of TUM AET UI and the app of its consumer test. On the same TypeScript program it runs `@angular-eslint/no-uncalled-signals` and
-  `@angular-eslint/reactive-context-must-read-signal`, ported to `supporting_scripts/client/type-check/signal-checks.mjs`: a JavaScript
-  plugin of Oxlint gets no type information, and building the program a second time in a linter would cost more than the rest of the
-  lint together. To suppress one of their findings, put
-  `// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- <reason>` on the line above; Oxlint would report an
-  `eslint-disable` comment for these rules as unused.
-
-`pnpm run lint` runs Oxlint and ESLint; `pnpm run lint:fix` applies their fixes. Oxlint honours `eslint-disable` comments, and it fails
-on a disable comment that suppresses nothing. A new rule for TypeScript goes into `oxlint.config.mts`; a local one is tested with
-`createTypeScriptRuleTester()` from `config/eslint/rules/rule-tester.mjs`, which runs Oxlint's RuleTester. A rule for templates goes into
-`eslint.config.mjs`. Lists that both configurations use, such as the migrated modules and the import restrictions, are in
-`config/eslint/client-lint-settings.mjs`.
-
-To see Oxlint's findings in the editor, install the Oxc extension ([editor setup](https://oxc.rs/docs/guide/usage/linter/editors)): in
-VS Code from the Visual Studio Marketplace (`oxc.oxc-vscode`), in IntelliJ IDEA and WebStorm from the JetBrains Marketplace. It reads
-`oxlint.config.mts`, including the type-aware rules. The editor's ESLint integration now shows only the findings in templates.
-
-- Keep Angular lifecycle hooks synchronous and start async work in a separate method (`@angular-eslint/no-async-lifecycle-method`). Avoid repeating entries in component
-  metadata arrays (`@angular-eslint/no-duplicates-in-metadata-arrays`).
-
-### Duplicate dependencies
-
-The production client must resolve every package to one version. A second copy ships twice in the bundle, doubles
-the advisories to follow and breaks libraries that keep module-level state. It usually appears silently when one
-dependency is bumped and another still asks for the old range.
-
-`pnpm run check:duplicate-dependencies` reads `pnpm-lock.yaml`, follows the `dependencies` of every workspace project
-and fails when a package resolves to more than one version. It runs in the **Client Code Style** job of CI.
-When it fails:
-
-1. Run `pnpm why <package>` to see which two dependencies disagree.
-2. Align them: bump the dependency that asks for the old version, or add a scoped override to `pnpm-workspace.yaml`
-   (for example `'@xyflow/react>zustand': '5.1.0'`) with a comment that says why it is safe and when to drop it.
-3. Only if neither works yet, add the package to `supporting_scripts/client/duplicate-dependencies-allowlist.json`
-   with the exact versions and the reason. The check fails again once an allowlisted package is no longer
-   duplicated or resolves to other versions, so the list only shrinks.
-
-Before adding a direct dependency, check that no package of the same kind is already there (one markdown parser,
-one HTML parser, one diff library, one icon set) and that it does not pull in a second copy of something we ship.
-To check what users actually download, build with `ng build --configuration production --stats-json` and pass the
-metafile: `node supporting_scripts/client/check_duplicate_dependencies.mjs --stats <output>/browser-stats.json`.
-
-### Tools fetched on demand
-
-Tools that only a few commands need are not dependencies of the project. They are fetched with `pnpm dlx` at an exact
-version, which keeps their packages out of every `pnpm install` and out of every advisory scan of the lockfile.
-Each version is declared once, in the script that runs the tool:
-
-| Tool       | Command                     | Version declared in                                |
-| ---------- | --------------------------- | -------------------------------------------------- |
-| knip       | `pnpm run dead-code:client` | `supporting_scripts/client/knip.mjs`               |
-| Lighthouse | `pnpm run lighthouse`       | `supporting_scripts/lighthouse/run-lighthouse.mjs` |
-
-Run the command to use the tool; there is nothing to install first. To use a newer release, change the version constant
-and run the command once. A `// renovate:` comment above the constant lets Renovate propose the update. Do not add such a
-tool back as a dependency to run it faster: a package that only a script uses belongs in this table.
-
-### Importing Apollon
-
-`@tumaet/apollon` is the whole modeling editor: React, Base UI, xyflow and the editor code, about 1.3 MB of raw JavaScript in the production
-bundle. A lazy route that imports one value from the package root loads all of it with its own chunk, even when it never shows a diagram.
-The helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB): `importDiagram`, `UMLDiagramType`,
-`getAssessmentNameForArtemis`, the Y.Doc helpers (`readModelFromYDoc`, `writeModelToYDoc`, `hasModelInYDoc`, `clearModelFromYDoc`,
-`MODEL_DOC_ORIGIN`) and the `UMLModel` type.
-
-- **Import those helpers from `@tumaet/apollon/model`.** `no-restricted-imports` fails the lint run on `importDiagram` and the other values
-  above from the root. Types are erased at build time and may come from the root.
-- **Only code that creates or renders an editor imports from the root.** `DEFAULT_LABELS`, `collabColorFromName` and `APOLLON_SHORTCUTS`
-  are not in the light entry, so a file that needs one of them as a value still pulls the editor into its chunk. Move such an import to
-  `/model` once Apollon exports the symbol, and add its name to the rule.
-- **A component that uses the editor outside a `@defer` block has the same effect.** When a component lists `ModelingEditorComponent` in its
-  `imports` and uses it in its template outside a `@defer` block, the import is static and the editor loads with every route that imports the
-  component. Angular loads a standalone component that a template uses only inside `@defer` blocks lazily with the block (the detail
-  overview list does this), so put the editor in a `@defer` block when the component is also used outside modeling. This only works while
-  the editor component is standalone and the file references it nowhere else: a `viewChild` query or any other use in the class body makes
-  the import static again.
-
-### Preventing Memory Leaks
-
-It is crucial that you try to prevent memory leaks in both your components and your tests.
-
-**What are memory leaks?**
-
-A very good explanation that you should definitely read to understand the problem: https://auth0.com/blog/four-types-of-leaks-in-your-javascript-code-and-how-to-get-rid-of-them/
-
-In essence:
-
-- JS is a garbage-collected language
-- Modern garbage collectors improve on this algorithm in different ways, but the essence is the same: **reachable pieces of memory are marked as such and the rest is considered garbage.**
-- Unwanted references are references to pieces of memory that the developer knows they won't be needing
-  anymore but that for some reason are kept inside the tree of an active root. **In the context of JavaScript, unwanted references are variables kept somewhere in the code that will not be used anymore and point to a piece of memory that could otherwise be freed.**
-
-**What are common reasons for memory leaks?**
-
-https://auth0.com/blog/four-types-of-leaks-in-your-javascript-code-and-how-to-get-rid-of-them/:
-
-- Accidental global variables
-- Forgotten timers or callbacks
-- Out of DOM references
-- Closures
-
-RXJS subscriptions not being unsubscribed: https://www.twilio.com/blog/prevent-memory-leaks-angular-observable-ngondestroy
-
-### Reporting unexpected errors
-
-A bare `console` call is invisible in production, and the linter rejects it in application code. Report a state that should never happen, and that the
-application recovers from, with `captureException` from `app/core/error-reporting/capture-exception`. It sends the report to the server, which
-writes it to its log, see [Client Error Reports](/admin/client-error-reports).
-
-Pass an `Error` where you can, and wrap the cause of a failure with `new Error('What failed', { cause: error })`, so that the stack of both reaches the log. A failed
-request can be the cause, too: a cause that is no `Error` is described like a reported value, so an `HttpErrorResponse` appears by its status and its path in the stack, and
-its query and the body of its response do not.
-Use the context for what helps to find the problem: `extra` for the identifiers of the affected entities and `tags` for a short label of the feature. Do not put
-whole entities or personal data into it, as every value is shortened to 500 characters and the log is read by operators. Set `severity` to `WARN` or `INFO` for a
-problem that needs no action right away; the default is `ERROR`.
-
-The `ClientErrorHandler` reports an error that reaches Angular's error handler, which is an unhandled error, a failed request with a status of 500 or higher that nobody
-caught, and a promise that is rejected without a handler. So a `catch` that only rethrows needs no report of its own. An error that somebody catches never reaches it:
-if a component catches an unexpected failure, for example a response with a status of 500, and shows a fallback instead of rethrowing it, the failure is not reported
-unless the `catch` calls `captureException`. The same holds when an intermediate `catch` rethrows to a caller that handles the error. Do not report an error that the
-user is told about and that is expected, such as a rejected input, and do not call `captureException` in a loop: the client sends the same error only once per minute,
-and at most ten reports per minute from one page.
-
-A failed request is reported by its status and its path, so it is safe to pass an `HttpErrorResponse` to `captureException`. Do not put names, student identifiers or
-other personal data into a message or into `extra`: the server only removes email addresses, `user=` assignments, `User{...}` dumps, the value of a field named like a
-login in serialized data, and the participants of repository urls.
-
-## UI/UX & Layout
-
-<Callout variant={CalloutVariant.info}>
-    For design principles and standards, refer to the **[AET UI/UX Guidelines](https://ls1intum.github.io/ui-ux-guidelines/docs/intro)**. The guidelines below cover
-    Artemis-specific implementation details.
-</Callout>
-
-### Responsive Layout
-
-Ensure that the layout of your page or component shrinks accordingly and adapts to all display sizes (responsive design).
-
-Use explicit Tailwind width, maximum-width, and logical-spacing utilities. Do not use the bare
-`container` class: `no-bootstrap-classes` rejects it, and an explicit maximum width states the intent.
-
-```html
-<div class="mx-auto w-full max-w-7xl px-4 sm:px-6">
-    <main>…</main>
-</div>
-```
+Use explicit Tailwind widths and logical spacing, for example `mx-auto w-full max-w-7xl px-4 sm:px-6`.
+The bare `container` class is banned. Check narrow screens and make hover actions available on touch devices.
 
 ### Dividers between panels
 
-Every divider between two panels is 6px wide, the `--spacing-divider` token from `tailwind.css`. Never size
-one in percentages or with its own pixel value.
-
-- A resizable side panel (`jhiResizable`) gives its handle the global `panel-divider-x` class, for example
-  `<div class="draggable-left panel-divider-x"></div>`. The class sets the width, the small grip and a grab area that reaches
-  4px into the following panel.
-- A `tumaet-ui-splitter` sets `[gutterSize]="6"` and draws the grip from two 2px bars with a 1px gap, as
-  `resizable-panels.component.css` does.
+Use the 6px `--spacing-divider` token. Give a `jhiResizable` handle the `panel-divider-x` class for
+the grip and grab area. With `tumaet-ui-splitter`, set `[gutterSize]="6"` and follow the grip in
+`resizable-panels.component.css`.
 
 ### Pages with a bar at the bottom
 
-A page with a bar that must always be visible, such as the save bar of an exercise, owns its scrolling instead of sticking the bar to the bottom of a region that scrolls as a whole. A sticky bar lets the text scroll beneath it and runs the scrollbar behind it.
-
-The page is a column of two elements, defined in `layout.css`:
+Keep the save bar visible by letting only the content scroll. In a `scrollable-content` card the page
+fills the card. The bar can be a `jhi-form-footer` or another element with `page-bottom-bar`.
 
 ```html
 <form class="page-scroll-layout">
     <div class="page-scroll-layout__content" cdkScrollable>…</div>
     <jhi-form-footer />
-    <!-- or any element with the class `page-bottom-bar` -->
 </form>
 ```
 
-- `page-scroll-layout__content` scrolls and keeps the padding of the card, so a sticky headline bar inside it behaves as before. Give it `cdkScrollable`, so overlays and drag and drop follow its scrolling.
-- Inside a `scrollable-content` card (the course shell, the content of an exam) the layout fills the card and the card stops scrolling itself. The bar then sits at the bottom edge of the card and the dividers around the card stay visible. The card is the reference of the layout, so it does not matter how many elements are between the two.
-- Scroll code must target the scroll area of the page, not `#course-body-container`: `element.closest('.page-scroll-layout__content')`.
-- `page-bottom-bar` is `--title-bar-height` high and always stays on one line. Its container queries collapse labels (`page-bottom-bar-label`) below 48rem and hide information that is only nice to have (`page-bottom-bar-optional`) below 40rem. Mark a control with `page-bottom-bar-optional` only if the user does not need it: a hidden control that is part of a form still takes part in its validation.
+`cdkScrollable` keeps overlays and drag and drop aligned. Target `element.closest('.page-scroll-layout__content')`
+in scroll code. The bar stays on one line. Labels with `page-bottom-bar-label` collapse below 48rem,
+and `page-bottom-bar-optional` hides secondary information below 40rem. Hidden form controls still validate.
 
 ### Data tables
 
-Every table that is the main content of a page or of a large dialog uses the same frame, so tables look and behave
-alike and the controls never leave the screen. The [design template](/developer/guidelines/tum-aet-ui-kit#data-table-design-template)
-describes the anatomy, sizes and responsive behaviour; the story **Data Display / Table Layout** of the [component reference](/developer/tum-aet-ui-reference) shows it live:
+For the main table of a page or large dialog, use `tumaet-ui-table-layout` around
+`<table tumAetUiTable size="small">`. Both `jhi-table-view` and `tumaet-ui-table` already include the frame.
+Small embedded tables need only `<table tumAetUiTable>`. See the [table design template](/developer/guidelines/tum-aet-ui-kit#data-table-design-template)
+for dimensions, states and responsive behavior.
 
-```html
-<tumaet-ui-table-layout [loading]="isLoading()">
-    <div tumAetUiTableToolbar class="flex min-w-0 flex-1 items-center gap-2">
-        <input tumAetUiInput tumAetUiInputSize="small" type="search" class="max-w-72 min-w-16 flex-1" [placeholder]="'…' | artemisTranslate" />
-        <span class="flex-1"></span>
-        <button tumAetUiButton size="small"><fa-icon [icon]="faPlus" /><span class="hidden md:inline" jhiTranslate="…"></span></button>
-    </div>
-    <table tumAetUiTable size="small" [sortField]="predicate()" [sortOrder]="ascending() ? 1 : -1" (sortChange)="onSort($event)">
-        …
-    </table>
-    <tumaet-ui-paginator tumAetUiTableFooter [page]="page()" [pageSize]="size()" [totalRecords]="total()" (pageChange)="…" (pageSizeChange)="…" />
-</tumaet-ui-table-layout>
-```
+| Part | Implementation |
+| --- | --- |
+| Toolbar | Put table actions and filters in `tumAetUiTableToolbar`. Keep one row, use `tumAetUiInputSize="small"` on inputs and hide button labels below `md` while retaining accessible names. |
+| Body | Only the body scrolls. Use `tumAetUiSortableColumn` for meaningful sorts. Sort paged data on the server and complete lists locally. |
+| Empty state | Bind `[empty]` when there are no rows and loading has finished. Supply `emptyTitle` and optionally `emptyDescription` or `tumAetUiTableEmptyActions`. |
+| Footer | Put `tumaet-ui-paginator` in `tumAetUiTableFooter` for paged results. Omit the pager for complete lists. |
 
-- The toolbar is at most 40px high and never wraps. It holds only the table's own controls: search, filter, bulk and
-  create actions. Hide button labels below `md` and keep an icon. A filter that needs more than one control (for example a
-  date range) is a compact control in the toolbar too: use `size="small"` fields, or put the groups in a popover as the
-  participation page does. Explanations stay above the table.
-- The column header is always 30px high and sticks to the top of the scrolling body. Keep header text on one line.
-- Only the body scrolls, in both directions. The footer is at most 40px high, shows the range ("1–50 of 1,284") and a
-  slim pager on one line, and adapts to the width of the table, so it also works inside dialogs. Skip it for lists that
-  are shown completely.
-- The table has no frame of its own and sits flat on the panel of its page. It is as tall as its rows, up to the space left below it in its scroll container. It measures its own position,
-  so content above the table needs no manual offset. Where that cannot work, for example several frames stacked on one
-  page, set `--table-layout-offset` (the height of everything around the table) to switch to a viewport based cap, or pass
-  `fill` inside a parent that provides a height.
-- Show an empty state, not a blank body: bind `[empty]` of the frame to "no rows and not loading" and set `emptyTitle`
-  (and optionally `emptyDescription` and an action with `[tumAetUiTableEmptyActions]`) to the wording of the page. Do not
-  write a "no results" row into the table.
-- Make columns sortable with `tumAetUiSortableColumn` wherever the sort is meaningful, server-side for paged data and in
-  memory for complete lists.
-- Do not wrap a slotted node (`tumAetUiTableToolbar`, `tumAetUiTableFooter`) directly in `@if`. The application keeps
-  whitespace, so Angular then no longer projects it (NG8011). Set `[hidden]` on the node, or put the `@if` inside it.
-- Small embedded tables (key/value tables, a few fixed rows) stay a plain `<table tumAetUiTable>` without the frame. They
-  still get the 30px header.
-- `jhi-table-view` and `tumaet-ui-table` already use the frame; do not wrap them again.
+Keep projected toolbar and footer nodes outside `@if` to avoid NG8011. Put the condition inside the node
+or use `[hidden]`. Let the frame measure the available height. Use `fill` in a sized parent or set
+`--table-layout-offset` if several frames share a page.
+
+### Charts {/* #chart-instantiation */}
+
+Use the TUM AET UI bar, line or doughnut chart. Each renders an SVG and a hidden data table.
+Adapt series with `app/shared-ui/chart/tum-aet-ui-chart-adapters.ts`.
+
+Use `singleSeriesChart` for one value per category or slice, `stackedBarChart` or
+`normalizedStackedBarChart` for stacked bars and `multiSeriesLineChart` for one line per series.
+Add a dashed marker with `referenceLineSeries` to keep it out of the legend.
+
+Give the parent an explicit height. For horizontal bars, compute it from the row count. Pass
+`GraphColors` tokens as CSS variables so theme changes repaint the chart. Recompute translated
+ticks, labels and tooltips when `onLangChange` emits, for example by reading a `toSignal` conversion in
+the configuration's `computed()`. Use the kit inputs and adapters. Avoid `::ng-deep` overrides.
+
+Give each chart a distinct translated `[ariaLabel]` or a visible heading via `[ariaLabelledBy]`.
+Use `aria-hidden="true"` only for a decorative chart whose figures are already available alongside it.
+`localRules/require-chart-accessible-name` checks both inline and external templates.
 
 ### Styling
 
-Use Tailwind for application layout and TUM AET UI for reusable component styling. Add a component
-stylesheet only when semantic utilities and component contracts cannot express a genuinely
-component-specific rule. Keep global styles in `src/main/webapp/content/css` limited to what a
-component stylesheet cannot hold. `application.css` is the entry of the global styles: it declares the
-order of the cascade layers and imports the stylesheets of libraries (KaTeX, highlight.js, the emoji
-picker) and the files below, in the order in which they are loaded:
+Use Tailwind for layout and TUM AET UI for reusable controls. Follow [client theming](/developer/guidelines/client-theming)
+for semantic tokens. On a component use its `severity`. On plain markup use utilities such as
+`text-state-danger` or `bg-state-success`. Pair color with text or an icon. Avoid raw palette classes,
+hex values, component internals and overrides of button foregrounds.
 
-| File                     | Content                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------- |
-| `themes/light.css`       | The colour and size tokens of the application with their values in the light theme              |
-| `themes/dark.css`        | The values of the tokens that differ in the dark theme                                          |
-| `apollon.css`            | Rules for the controls of the Apollon editor inside `.artemis-apollon-theme`                    |
-| `base.css`               | Element defaults (body, headings, links, tables, form controls) in the cascade layer `base`     |
-| `third-party.css`        | Rules that adapt libraries (Angular CDK, Apollon) and TUM AET UI to Artemis                     |
-| `github-alerts.css`      | Markdown alerts and callouts                                                                    |
-| `rendered-content.css`   | Content inserted with `innerHTML`: rendered markdown, answers of Iris, search results           |
-| `layout.css`             | Layout shared by the shells and their pages: dividers, title bars, scroll region, page sidebar  |
-| `shared-classes.css`     | Small classes that several features share and that have no Tailwind utility                     |
-| `print.css`              | Print styles                                                                                    |
-| `themes/dark-rules.css`  | The few rules of the dark theme that a token cannot express                                     |
+For a new module, update `migratedModules` in `config/eslint/client-lint-settings.mjs`, the Stylelint
+overrides and the explicit `@source` list in `src/main/webapp/tailwind.css`. Restart the development
+server after changing the list. `pnpm run test:rules` checks that the lists agree.
 
-Do not add a rule to these files for a single feature; put it in the stylesheet of the component.
+### Stylesheets are plain CSS
 
-#### Stylesheets are plain CSS
+Add a component stylesheet only for rules the utilities and component inputs cannot express. Write
+flat selectors with full [BEM names](https://en.bem.info/methodology/quick-start/) such as
+`.panel__title--compact`. Angular scopes nested selectors differently and Stylelint rejects them.
+Rules inside `@media` or `@container` are fine. Use theme variables such as `var(--primary)` and
+`color-mix()` for shades. The build supplies vendor prefixes.
 
-The client has no Sass. Every stylesheet is a `.css` file that the browser could read as it is; the build
-only resolves `@import`, runs Tailwind and adds the vendor prefixes that the supported browsers need.
+List shared files before local ones in `styleUrls`. Remove unused selectors and delete an empty sheet
+with its `styleUrl`. Do not import CSS from TypeScript. For global changes,
+[compare both clients](/developer/client-style-comparison) before and after the change.
 
-- **Do not nest style rules.** Write the full selector of every rule. The view encapsulation of Angular
-  scopes a nested selector differently from the flat one: `:host { &.open { … } }` matches nothing, and
-  `.a { &:hover { … } }` gets a higher specificity than `.a:hover`. Stylelint rejects nested rules
-  (`max-nesting-depth`). A rule inside `@media`, `@container`, `@supports` or `@layer` is not nesting.
-- **Use the tokens of the theme for values.** A colour is `var(--primary)`, not a copy of its value; derive a
-  shade with `color-mix(in srgb, var(--primary) 20%, transparent)`. A value that a stylesheet uses several
-  times is a custom property on `:host`, or on the outermost element of a component without view encapsulation.
-- **Share rules with `styleUrls`, not with `@import`.** Components that share rules list the shared stylesheet
-  before their own: `styleUrls: ['../build-jobs-table.css', './finished-jobs-table.component.css']`.
-  Rules that several features need and that no component owns belong in `layout.css` or `shared-classes.css`,
-  behind a class, as the controls of a title bar are (`title-bar-controls`).
-- **Do not import a stylesheet from TypeScript.** The build leaves CSS that a JavaScript module imports out of the
-  bundles (`loader` in `angular.json`): the modules of the Monaco editor import their CSS, and the build used to write
-  an unused copy of it next to every lazy chunk. A library that needs its stylesheet gets an `@import` in
-  `application.css` or an entry in `styles` of `angular.json`, as Monaco and Apollon have. Apollon's `editor.css` contains no embedded
-  fonts. The editor loads the font faces each diagram uses. A stylesheet that embeds its fonts as base64 data URIs
-  (Monaco) is not listed as it is: every visitor would download the fonts with every page.
-  Add it to `VENDOR_STYLESHEETS` in `supporting_scripts/client/prebuild.mjs` and list the copy in `vendor-styles/`, in which
-  the fonts are files that the browser fetches only when a glyph needs them (see
-  [First load of the sign-in page](#first-load-of-the-sign-in-page)).
-- **Do not write vendor prefixes** next to the standard property. The build adds `-webkit-user-select` and the
-  like from the list of supported browsers in `.browserslistrc`. A property that exists only with a prefix
-  (`-webkit-line-clamp`) stays as it is.
-- **Remove a rule together with the last element that uses its class.** A stylesheet without rules is deleted
-  with its `styleUrl`.
+<details>
+<summary>Where shared and library styles belong</summary>
 
-When an application component needs owned class selectors, use [BEM](https://en.bem.info/methodology/quick-start/)
-names and write each of them in full:
+`src/main/webapp/content/css/application.css` defines layer order and imports global styles.
+Keep feature-specific rules in their components.
 
-```css
-.my-container {
-    /* container styles */
-}
+| Files | Responsibility |
+| --- | --- |
+| `themes/light.css`, `themes/dark.css`, `themes/dark-rules.css` | Base tokens, dark overrides and the few dark rules a token cannot express |
+| `base.css`, `layout.css`, `shared-classes.css` | Element defaults, shared page structure and utilities missing from Tailwind |
+| `rendered-content.css`, `github-alerts.css`, `print.css` | Rendered markup, Markdown alerts and printing |
+| `apollon.css`, `third-party.css` | Library integration |
 
-.my-container__content {
-    /* content styles */
-}
+Register library styles in `application.css` or `angular.json`. For embedded fonts, register the sheet in
+`VENDOR_STYLESHEETS` in `supporting_scripts/client/prebuild.mjs` and use the generated `vendor-styles/`
+copy. The browser then requests font files only when needed.
 
-.my-container__content--modifier {
-    /* modifier styles */
-}
-```
+</details>
 
-A change to a global stylesheet, to the tokens or to many component stylesheets can alter pages that the
-author does not look at. Compare the client before and after such a change with the scripts in
-[Compare the styles of two clients](/developer/client-style-comparison).
+### Spacing utilities
 
-**Bootstrap, ng-bootstrap and PrimeNG are removed.** Their class names, components and tokens no
-longer do anything, and lint rejects them. When one turns up in a review or in an old branch, this is
-what replaces it:
+The `utilities` layer follows `base` and `tumaet-ui`. Keep the layer declarations in `application.css`
+and `index.html` aligned. Check the computed style before adding an important modifier. An unlayered
+component rule or an inline style can win over a utility. Use `mb-6!` when that override is intentional.
 
-| Removed                                                         | Use instead                                                                                                                                                                               |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `btn btn-primary` / `btn-sm` / `btn-outline-*` / `btn-group`    | `tumaet-ui-button` or `[tumAetUiButton]` with `severity`, `size`, and `variant`; `tumaet-ui-button-group`                                                                                 |
-| `badge`                                                         | `tumaet-ui-tag` with a semantic `severity`                                                                                                                                                |
-| `alert alert-*`                                                 | `tumaet-ui-message` with a semantic `severity`                                                                                                                                            |
-| `card` / collapsible panel                                      | `tumaet-ui-card` / `tumaet-ui-panel`; a semantic element with Tailwind utilities for a presentation-only box                                                                              |
-| `accordion` / several collapsible sections                      | `tumaet-ui-accordion` with `tumaet-ui-accordion-panel`                                                                                                                                    |
-| `table table-striped table-responsive`                          | `tumaet-ui-table`, native `<table tumAetUiTable>` inside `tumaet-ui-table-layout` (see [Data tables](#data-tables)), or `tumaet-ui-table-virtual-scroll` when virtualization is justified |
-| `form-control` / `form-group` / `form-check`                    | `[tumAetUiInput]`, `tumaet-ui-select` (`tumaet-ui-multi-select` for several values), `tumaet-ui-checkbox`, or `tumaet-ui-radio-button`, composed with Tailwind layout                     |
-| a filter or search input                                        | `tumaet-ui-search-field`, which brings its own magnifier and clear control; `jhi-search-filter` wraps it for Artemis                                                                      |
-| tabs / pagination / progress / tooltip / date picker            | `tumaet-ui-tabs`, `tumaet-ui-paginator`, TUM AET UI progress components, `[tumAetUiTooltip]`, or `tumaet-ui-date-picker`                                                                  |
-| modal, `NgbModal`, the PrimeNG dialog service                   | `tumaet-ui-dialog` in the template, or `TumAetUiDialogService`; keep feature state and result handling in the Artemis host                                                                |
-| dropdown, `ngbDropdown`                                         | `tumaet-ui-menu` with `(triggered)` on its items, or `tumaet-ui-popover` for free content                                                                                                 |
-| `row` + `col-md-*`                                              | `grid grid-cols-1 md:grid-cols-12` + `md:col-span-*`, or flexbox                                                                                                                          |
-| `d-flex` / `d-none`                                             | `flex` / `hidden`                                                                                                                                                                         |
-| `justify-content-center` / `align-items-center` / `flex-column` | `justify-center` / `items-center` / `flex-col`                                                                                                                                            |
-| `text-muted`                                                    | `text-muted-color`                                                                                                                                                                        |
-| `text-danger` / `text-success` / `text-warning` / `text-info`   | `text-state-danger` / `text-state-success` / `text-state-warning` / `text-state-info`                                                                                                     |
-| `mb-3` / `p-4` / `gap-5` (Bootstrap's scale)                    | the Tailwind step with the same size: `mb-4`, `p-6`, `gap-12` (see [Spacing utilities](#spacing-utilities))                                                                               |
-| PrimeIcons (`pi pi-*`)                                          | a Font Awesome icon with `fa-icon`                                                                                                                                                        |
+When migrating older Bootstrap layouts, preserve the actual distance. The 16px, 24px and 48px steps
+`mb-3`, `mb-4` and `mb-5` become `mb-4`, `mb-6` and `mb-12` in Tailwind. The same scale applies to padding
+and gaps. Check `tailwind.css` for Artemis border, radius and shadow defaults.
 
-**Date and time fields use `tumaet-ui-date-picker`.** It is a signal-forms control: bind `[(value)]` to a `dayjs` signal or property, or `[formField]` on a signal form. `[min]` and `[max]` grey out the days outside a range in the calendar, but text typed into the field is not limited by them. The picker has no required flag and no message for an external error, so the consumer checks the range or the required state, marks the field with `[invalid]`, and explains the error next to it (`[ariaDescribedBy]` ties the text to the field). Typed text that is not a date leaves the last valid value in `value` and is reported through `(inputValidityChange)`, so a consumer must not submit while that is `false`. Use `[dateOnly]` for a date, `[timeOnly]` for a time and `[startAt]` for the month a calendar opens on while the field is empty. A reactive form that has not moved to signal forms adds `DatePickerControlDirective` (`app/shared-ui/date-picker-control`) to keep `formControlName`; it reports unparseable text as an `invalidDate` control error and goes away with the last such form. The field never gets narrower than its text needs: 15rem for a date and time, 11.5rem with `[dateOnly]` and 8rem with `[timeOnly]`; the `[inline]` variant has no minimum. A flex or grid parent therefore has to wrap or grow instead of squeezing it, so use `grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]` (or the matching minimum) rather than a fixed column count. To keep at most two columns, use `grid-cols-[repeat(auto-fill,minmax(max(15rem,calc((100%_-_1rem)/2)),1fr))]` with `gap-4`. Do not stack indents in front of a picker on a phone, because a clipping parent hides its buttons. Give the picker its `labelName` and project a help icon next to it with the `tumAetUiDatePickerLabelAddon` attribute, so label, icon and time-zone indicator stay on one line; combine `[hideLabelName]` with an external label only together with `[shouldDisplayTimeZoneWarning]="false"`. For a range, use two pickers rather than a range component.
+## Routing and requests {/* #advanced-topics */}
 
-**Colors — use semantic tokens, never primitives.** Color follows the three-tier design-token model (primitive → semantic → component): a _primitive_ token names a value (`red-500`); a _semantic_ token names intent (`danger`). Always apply a **semantic** token; never apply a primitive directly — naming the value to express a role drifts and reads inconsistently (the documented design-token anti-pattern). Pick by what you are styling:
+### Defining routes and breadcrumbs
 
-| Need                                    | Use                                                                                                           | Never                                                                        |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| brand / neutral / surface               | an Artemis semantic property, or an app-owned semantic utility when one is defined                            | `text-blue-500`, `bg-surface-200`, `bg-[#…]`, or a framework-owned primitive |
-| state on a **TUM AET UI component**     | the component's semantic `severity`, such as `tumaet-ui-message`, `tumaet-ui-tag`, or `tumaet-ui-button`      | a color class that overrides the component                                   |
-| state on **plain markup** (static)      | `text-state-danger`, `bg-state-success`, `border-state-warning`, or `text-state-info`                         | `text-danger`, `text-(--danger)`, or a primitive such as `text-red-500`      |
-| state that is **dynamic / conditional** | a semantic component input, or `[style.color]="cond ? 'var(--danger)' : undefined"` for irreducible inline UI | `[class.text-danger]`, or a raw color value                                  |
+Precede each ID with its resource, as in `/courses/:courseId/exercises/:exerciseId`.
+Put a subpage after the ID, as in `/lectures/:lectureId/statistics`.
 
-The Artemis state tokens are `--danger`, `--success`, `--warning`, and `--info`. They are generated
-for light and dark mode and feed the TUM AET UI host-token adapter. Semantic markup and TUM AET UI
-therefore share one source of truth without component-level `dark:` color branches.
-
-The `state-*` names are Artemis's semantic namespace. `@theme inline` maps them directly to Artemis
-theme properties in `src/main/webapp/tailwind.css`. The same file defines the brand and neutral
-utilities `text-primary`, `text-color`, `text-muted-color`, `border-surface`, `bg-highlight` and the
-`surface` ramp (`bg-surface-100`) from the `$ui-*` variables of the theme files.
-
-**Pick the tool by meaning, not by syntax.** Render a labelled status with `tumaet-ui-tag` or
-`tumaet-ui-message` and its semantic `severity`; the component owns the theme-aware visual treatment.
-Use `text-state-*` only for irreducible inline color with no suitable component host, such as a
-translated validation hint or a state-colored status glyph. Do not add a component wrapper solely
-to avoid an otherwise appropriate semantic utility.
-
-Accessibility: color is never the only signal (WCAG 1.4.1) — pair `--danger` / `--warning` with an icon or text cue.
-
-`localRules/no-raw-tailwind-color-palette` rejects raw palette and hexadecimal classes, primitive
-color properties used for meaning, and superseded arbitrary state forms. The following rules keep the
-removed libraries from coming back:
-
-- `no-bootstrap-classes` rejects Bootstrap component, layout, typography, colour and utility classes in external
-  templates and, through the `.lock-template` block of `eslint.config.mjs`, in `template:` strings of components;
-- `no-bootstrap-classes-in-code` rejects Bootstrap class names that TypeScript builds, keeps in a map or looks up in
-  the DOM (`'text-' + color`, `'btn btn-sm'`, `querySelector('.modal-dialog')`), which the template rules cannot see.
-  Bare words such as `table` or `card` are ordinary identifiers in code and are not reported;
-- `no-primeng-component-classes` rejects PrimeNG root classes (`p-button`, `p-inputtext`) on plain elements;
-- `no-restricted-imports` rejects `primeng`, `@ng-bootstrap/**` and `bootstrap`, in specs too;
-- Stylelint rejects hexadecimal, `rgb()`, `--bs-*` and `--p-*` values, PrimeNG selectors (`.p-*`, `p-*` tags, also
-  behind `::ng-deep`) and Bootstrap component selectors (`.btn`, `.form-check`, `.modal`, ...).
-
-The rules apply to the modules in `migratedModules` of `config/eslint/client-lint-settings.mjs`, which lists every module. A new module
-is added to that list, to the Stylelint overrides and to the `@source` list of `tailwind.css`; the
-`migration-source-coverage` test keeps the three consistent.
-
-```html
-<div class="flex items-center justify-between gap-2">
-    <h5 class="mb-0" jhiTranslate="..."></h5>
-    <tumaet-ui-button size="small" (clicked)="save()"> {{ 'entity.action.save' | artemisTranslate }} </tumaet-ui-button>
-</div>
-```
-
-**Tailwind setup.** `tailwind.css` does not import Tailwind's Preflight; `content/css/base.css` holds the element
-defaults instead. Tailwind is imported with `source(none)` and an explicit `@source` list, one line per module, so it
-emits utilities only for the listed folders. After a change to that list, restart the dev server: `ng serve` does not
-reliably pick up changes of `tailwind.css`.
-
-| Symptom                              | Cause                                                                          | Fix                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------- |
-| A utility has no effect in the build | the folder is missing from `@source`                                           | add it to the `@source` list of `tailwind.css`    |
-| A utility has no effect on one tag   | an unlayered rule (component stylesheet, global layout rule) or an inline style wins | write the important modifier, for example `mt-6!` |
-| Spacing is about a third too small   | a Bootstrap step was copied instead of converted by size                       | see [Spacing utilities](#spacing-utilities)       |
-
-#### Spacing utilities
-
-Tailwind emits its utilities into the cascade layer `utilities`. The element defaults of `base.css` are in the layer
-`base`, which comes first, so a utility overrides them: `<p class="mt-6">` has a top margin and `<h2 class="text-xl">`
-the size of the utility. The styles of TUM AET UI are in the layer `tumaet-ui`, between `base` and `utilities`, so a
-utility on a TUM AET UI component overrides the component as well: `<button tumAetUiButton class="p-0">` has no
-padding. A declaration outside a layer still wins over every utility. That is the stylesheets of the application components
-and the global rules of `layout.css` and the other files listed above, for example the compact controls of a title
-bar. Where a utility has to override such a rule, write Tailwind's important modifier: `mb-6!`. The same holds for a
-style that a component sets inline: `tumaet-ui-table-layout` sets its maximum height this way, so `max-h-72!` needs the
-modifier. The order of the layers is declared in `application.css` and, for the time before the stylesheet has loaded, in the
-boot styles of `index.html`; keep the two lists equal. The end of `base.css` keeps a few element rules outside the layers on purpose,
-for example: links are not underlined except on hover, and the text colour of a `textarea`.
-
-`rounded` and the shadows `shadow-sm`, `shadow` and `shadow-lg` have the values Artemis has always rendered, not
-Tailwind's defaults; `tailwind.css` sets them in its `@theme` block. A bare `border` draws a 1px line in the default
-border colour of Tailwind's base layer (`--ui-border-color`); add `border-(--border-color)` or another colour utility
-where a different colour is meant.
-
-Bootstrap, which is removed, used the spacing class names of Tailwind with another scale for the steps 3 to 5. Keep
-that in mind when you bring over markup from an old branch:
-
-| Class suffix | Bootstrap (removed) | Tailwind         | Write for the Bootstrap size |
-| ------------ | ------------------- | ---------------- | ---------------------------- |
-| `-3`         | `1rem` (16px)       | `0.75rem` (12px) | `-4`                         |
-| `-4`         | `1.5rem` (24px)     | `1rem` (16px)    | `-6`                         |
-| `-5`         | `3rem` (48px)       | `1.25rem` (20px) | `-12`                        |
-
-### Chart Instantiation
-
-Charts come from the TUM AET UI kit: `tumaet-ui-bar-chart`, `tumaet-ui-line-chart` and `tumaet-ui-doughnut-chart` in
-`@tumaet/ui-angular`. They render inline SVG, so every axis tick, category label and data label is a real
-`<text>` node that can be selected, copied and searched, and each chart renders a visually hidden data table
-beside it for assistive technology.
-
-Do not build the SVG yourself. `app/shared-ui/chart/tum-aet-ui-chart-adapters.ts` maps Artemis' series models onto
-the shape the components consume, so a chart stays a matter of data plus a small config object:
-
-| Helper                                         | Purpose                                                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `singleSeriesChart`                            | One value per category: the bars of a simple bar chart, or the slices of a doughnut  |
-| `stackedBarChart`, `normalizedStackedBarChart` | `ChartMultiSeriesEntry[]` into stacked bars, optionally normalised so each bar fills |
-| `multiSeriesLineChart`                         | `ChartMultiSeriesEntry[]` into one line per entry                                    |
-| `referenceLineSeries`                          | A flat dashed marker, e.g. an average, excluded from legend and select events        |
-
-A typical component looks like this — a signal for the data, a `computed` config, and an explicit height on the
-chart's container:
-
-```html
-<h4 id="score-distribution-heading" jhiTranslate="statistics.score_distribution"></h4>
-<div style="height: 250px">
-    <tumaet-ui-bar-chart
-        [labels]="chartData().labels"
-        [series]="chartData().series"
-        [config]="chartConfig()"
-        interactive
-        (dataSelect)="onSelect($event)"
-        [ariaLabel]="'statistics.score_distribution' | artemisTranslate"
-    />
-</div>
-```
-
-```ts
-readonly chartData = computed(() => singleSeriesChart(this.chartEntries(), [GraphColors.DARK_BLUE]));
-readonly chartConfig = computed<TumAetUiBarChartConfig>(() => ({
-    percentScale: true,
-    xAxis: { label: this.xAxisLabel() },
-    yAxis: { max: this.yScaleMax() },
-    tooltip: { label: (item) => `${this.translateService.instant('statistics.amountOfStudents')}: ${item.value}` },
-    dataLabels: { formatter: (value) => `${value}%` },
-}));
-```
-
-Here are the rules to follow when adding a chart:
-
-1. **Give the chart's container an explicit height.** A chart fills its container in both dimensions, so a parent
-   without a definite height collapses it to nothing. If the parent is a flex item, `flex: 1; min-height: 0` works
-   too; a plain block needs `style="height: …"` or a `[style.height.px]` binding. For a horizontal bar chart,
-   derive the height from the number of bars so each one stays readable:
-
-    ```ts
-    readonly chartHeight = computed(() => AXIS_AND_PADDING_HEIGHT_PX + this.chartEntries().length * BAR_HEIGHT_PX);
-    ```
-
-2. **Every chart needs an accessible name.** The chart renders an `<svg role="img">`, and the same name becomes the
-   caption of its data table. Without one, a screen reader announces an unlabelled image over an uncaptioned table.
-   Supply one of:
-
-    ```html
-    <!-- Preferred: reuse the translation key of the chart's own visible heading -->
-    <tumaet-ui-line-chart [labels]="…" [series]="…" [ariaLabel]="'artemisApp.courseStatistics.activeStudents' | artemisTranslate" />
-
-    <!-- Or name it from the visible heading, when that heading has a stable unique id -->
-    <tumaet-ui-bar-chart [labels]="…" [series]="…" [ariaLabelledBy]="'active-students-heading'" />
-
-    <!-- Or, ONLY if the chart is decorative because every figure it shows is also rendered as text next to it -->
-    <tumaet-ui-doughnut-chart [labels]="…" [series]="…" aria-hidden="true" />
-    ```
-
-    The `localRules/require-chart-accessible-name` lint rule enforces this for external templates and inline
-    `template:` strings alike. When one page renders several instances of the same chart component, pass the name
-    in per instance (see `ParticipantScoresDistributionComponent`'s `ariaLabel` input) so they can be told apart.
-
-    Note that `aria-label` is a _name_, not a _description_: it says what the chart is, not what it shows. The
-    figures themselves are exposed through the data table the chart renders for you.
-
-3. **Pass colors as `var(--token)` references, never resolved hex values.** SVG consumes CSS custom properties
-   directly, so hand the components the `GraphColors` tokens as they are. A theme switch then repaints the chart
-   without re-rendering it, and there is no color resolution step to keep in sync.
-
-4. **Keep axis labels, ticks and tooltips translation-sensitive.** The config is built in TypeScript, so it does not
-   re-render on a language change by itself. Either build the config in a `computed` that reads a signal fed by
-   `onLangChange`, or subscribe and recompute:
-
-    ```ts
-    private readonly languageChange = toSignal(this.translateService.onLangChange, { initialValue: undefined });
-
-    protected readonly chartData = computed(() => {
-        this.languageChange();
-        return this.buildTranslatedChartData();
-    });
-    ```
-
-5. **Do not override chart internals with `::ng-deep`.** Use the documented component inputs, the adapters, or the
-   semantic tokens. If a chart cannot express what you need, extend the components in the kit rather than coupling
-   Artemis to their private markup.
-
-Some parts of these guidelines are adapted from https://github.com/microsoft/TypeScript-wiki/blob/main/Coding-guidelines.md
-
-### Defining Routes and Breadcrumbs
-
-The ideal schema for routes is that every variable in a path is preceded by a unique path segment: `/entityA/:entityIDA/entityB/:entityIDB`
-
-For example, `/courses/:courseId/:exerciseId` is not a good path and should be written as `/courses/:courseId/exercises/:exerciseId`.
-Doubling textual segments like `/lectures/statistics/:lectureId` should be avoided and instead formulated as `/lectures/:lectureId/statistics`.
-
-When creating a completely new route you will have to register the new paths in `navbar.ts`. A static/textual url segment gets a translation string assigned in the `mapping` table. Due to our code-style guidelines any `-` in the segment has to be replaced by a `_`. If your path includes a variable, you will have to add the preceding path segment to the `switch` statement inside the `addBreadcrumbForNumberSegment` method.
-
-```ts
-const mapping = {
-    courses: 'artemisApp.course.home.title',
-    lectures: 'artemisApp.lecture.home.title',
-    // put your new directly translated url segments here
-    // the index is the path segment in which '-' have to be replaced by '_'
-    // the value is the translation string
-    your_case: 'artemisApp.cases.title',
-};
-
-addBreadcrumbForNumberSegment(currentPath: string, segment: string): void {
-    switch (this.lastRouteUrlSegment) {
-        case 'course-management':
-            // handles :courseId
-            break;
-        case 'lectures':
-            // handles :lectureId
-            break;
-        case 'your-case':
-            // add a case here for your :variable which is preceded in the path by 'your-case'
-            break;
-    }
-}
-```
+In `app/core/navbar/navbar.component.ts`, add a static segment's translation key to
+`breadcrumbTranslation`. Replace hyphens with underscores in the key. For a numeric segment,
+handle the preceding segment in `addBreadcrumbForNumberSegment`. Check the trail on a direct visit
+to the new URL and after navigation inside the application.
 
 ### Redirecting from guards and resolvers
 
-A route guard or resolver runs while the router is in the middle of a navigation. To send the user somewhere else, it
-hands the router a redirect and never navigates itself:
+Let the router handle the current navigation. Calling `navigate` or `navigateByUrl` in a guard or
+resolver starts a competing navigation. It can bypass a preceding guard's decision and trap the user
+in a loop when they press **Back**. Returning `false` or `EMPTY` afterwards cannot undo the second navigation.
 
-- **A guard** — a `CanActivateFn`, `CanActivateChildFn`, `CanMatchFn` or `CanDeactivateFn`, or a class implementing
-  `CanActivate`, `CanActivateChild`, `CanMatch` or `CanDeactivate` — returns or emits `router.createUrlTree(...)`. When the
-  redirect needs navigation options such as `replaceUrl`, `skipLocationChange` or `state`, it returns
-  `new RedirectCommand(router.createUrlTree(...), options)` instead.
-- **A resolver** — a `ResolveFn` or a class implementing `Resolve` — returns or emits a `RedirectCommand`. A `UrlTree`
-  returned from a resolver becomes the resolved route data; it does not redirect.
-- **Inside a resolver's observable or promise chain**, such as an RxJS `map` callback or a helper the resolver calls,
-  it can throw the `RedirectCommand`, which extends `Error`. The router handles it as a redirect.
-  **Guards must return or emit their redirect, including inside callbacks.** Throwing a `RedirectCommand` bypasses
-  guard-result ordering and can redirect before an earlier guard rejects the route.
+| Decision in | How to redirect |
+| --- | --- |
+| Guard | Return or emit a `UrlTree`, or a `RedirectCommand` for navigation options. Never throw a redirect, including in callbacks. |
+| Resolver | Return or emit a `RedirectCommand`. A returned `UrlTree` becomes route data. Inside an observable or promise chain, a resolver can also throw the command. |
 
-The router then cancels the running navigation with a `NavigationCancel` event whose code is
-`NavigationCancellationCode.Redirect`, not with a `NavigationError`, and navigates to the target. The redirect keeps
-the `replaceUrl` and `skipLocationChange` of the navigation it replaces, unless the `RedirectCommand` sets them. It
-does not keep the `state`; pass it in the `RedirectCommand` options when the target needs it. The first navigation
-after the page loads and every back or forward navigation run with `replaceUrl`, so a redirect from a bookmark, a
-reload or the **Back** button replaces the guarded URL in the browser history instead of adding an entry after it. A
-caller awaiting `router.navigate(...)` for the original navigation receives the redirect's result.
-
-Calling `router.navigate(...)` or `router.navigateByUrl(...)` from a guard or resolver cancels the running navigation
-on the spot, with the code `NavigationCancellationCode.SupersededByNewNavigation`, and starts a new one. That has
-three costs:
-
-- **The options of the original navigation are lost.** The new navigation has neither its `replaceUrl` nor its
-  `skipLocationChange`. For a bookmark, a reload or the **Back** button, the target is therefore added after the
-  guarded URL, so **Back** leads to the guarded URL, which redirects forward again and traps the user.
-- **The caller is told the navigation failed.** A caller awaiting `router.navigate(...)` for the original navigation
-  receives `false`, although the user ends up on the target.
-- **The navigation happens even when another guard rejects the route.** Once one guard rejects, the router stops
-  waiting for the others, but an asynchronous guard keeps running and still navigates when it finishes. A
-  synchronous guard navigates before the guards listed ahead of it have decided.
-
-A `return false` after the call, or a resolver completing with `EMPTY`, changes none of this: the navigation is
-already cancelled when the guard or resolver returns, so those values only satisfy the return type.
+For example, `LocalCIGuard` sends users to the course overview when the profile is inactive.
 
 ```ts
-// Don't - navigate from the guard; the returned false has no effect any more
-canActivate(): boolean {
-    if (!this.profileService.isModuleFeatureActive(MODULE_FEATURE_LECTURE)) {
-        void this.router.navigate(['/']);
-        return false;
-    }
-    return true;
-}
-
-// Do - return the redirect
 canActivate(): true | UrlTree {
-    if (!this.profileService.isModuleFeatureActive(MODULE_FEATURE_LECTURE)) {
-        return this.router.createUrlTree(['/']);
+    if (!this.profileService.isProfileActive(PROFILE_LOCALCI)) {
+        return this.router.createUrlTree(['/courses']);
     }
     return true;
 }
 ```
 
-In a resolver that decides inside its RxJS pipeline, throwing the redirect keeps the resolver's type
-`Observable<Course>`, because a redirect is never emitted as data:
+Guards in a `canActivate` array can run together. The router considers results in array order and
+takes the first result other than `true`. Put the authority check first. A thrown redirect bypasses
+this ordering. For a resolver that throws, let unhandled errors pass through `catchError` so the redirect
+reaches the router. A redirect retains `replaceUrl` and `skipLocationChange` by default. Pass any required
+`state` explicitly in the command.
 
-```ts
-// Don't - navigate from the resolver; completing with EMPTY has no effect any more
-switchMap((course: Course) => {
-    if (!course.isAtLeastTutor) {
-        this.alertService.error('artemisApp.pages.tutorialGroupsManagement.notAuthorized');
-        void this.router.navigate(['/courses']);
-        return EMPTY;
-    }
-    return of(course);
-}),
-
-// Do - throw the redirect; the alert is shown before the router redirects
-map((course: Course) => {
-    if (!course.isAtLeastTutor) {
-        this.alertService.error('artemisApp.pages.tutorialGroupsManagement.notAuthorized');
-        throw new RedirectCommand(this.router.createUrlTree(['/courses']));
-    }
-    return course;
-}),
-```
-
-A thrown `RedirectCommand` travels through the rest of the pipeline like any other error, so a `catchError` after it
-must pass on what it does not handle (`return throwError(() => error)`) rather than swallow it.
-
-**Several guards on one route.** The guards in one `canActivate` array run together, and the router applies the first
-emitted result that is not `true`, in array order, waiting for the guards ahead of it. A returned or emitted redirect
-therefore takes effect only when every guard before it returns `true`. A thrown redirect bypasses this ordering.
-On a route guarded by `[UserRouteAccessService, LocalCIGuard]`, a user who lacks the route's authority is rejected and
-stays where they were, and only a user who passes the authority check is redirected. List the guard whose outcome takes precedence first.
-
-To test a guard or resolver, inject the real `Router` with `TestBed.inject(Router)` and assert the redirect itself,
-not a spy on `navigate`:
-
-```ts
-const result = guard.canActivate();
-expect(result).toBeInstanceOf(UrlTree);
-expect(router.serializeUrl(result as UrlTree)).toBe('/');
-```
-
-For a thrown redirect, subscribe with an `error` callback and check that it receives a `RedirectCommand` whose
-`redirectTo` serializes to the expected URL. To test how guards combine, or what ends up in the browser history,
-configure the routes with `provideRouter(...)` and `provideLocationMocks()`, navigate, and assert `router.url` and the
-`urlChanges` of the `SpyLocation`; `localci-guard.spec.ts` shows both.
-
-The `localRules/no-navigation-in-guard-or-resolver` lint rule enforces this under `src/main/webapp` at error level.
-It checks:
-
-- functional guards and resolvers declared with one of the types above, whether as a variable annotation, an `as` or
-  `satisfies` assertion, or the return type of a function that creates them;
-- the `canActivate`, `canActivateChild`, `canMatch`, `canDeactivate` and `resolve` methods of classes implementing the
-  matching interface;
-- guards and resolvers declared in a route, inline or by the name of a function or class in the same file.
-
-The check follows the guard or resolver into nested callbacks, into the methods of its own class that it reaches
-through `this`, and into functions of the same file that it references. It reports calls on a `Router` obtained with
-`inject(Router)` or through constructor injection. Navigation from components is unaffected, and so is a component's
-own `canDeactivate()` method, which is not one of Angular's guard interfaces. A navigation sequence that a single
-redirect cannot express needs a line-level `eslint-disable-next-line` with the reason.
-
-The check reads one file at a time and does not resolve types, so it does not report:
-
-- navigation inside an injected service that the guard or resolver calls;
-- a `Router` held in a field of a base class, copied into a local (`const router = this.router`), or obtained through
-  `injector.get(Router)`;
-- guard types and the `Router` imported through a namespace import (`import * as router from '@angular/router'`);
-- static methods called through the class name;
-- route objects that have none of `path`, `matcher`, `component`, `loadComponent`, `children`, `loadChildren` and
-  `redirectTo`.
-
-Moving the call into a service therefore silences the rule without solving the problem. Return the redirect from the
-guard or resolver itself.
-
-### Setting inputs of a component created in code
-
-`ComponentRef.setInput(name, value)` identifies the input by a plain string and accepts any value. A misspelled or removed
-input still compiles. At runtime Angular only logs NG0303 with `console.error`, it does not throw, and in production it logs
-nothing, so the component silently keeps its default and the bug shows up far from its cause.
-
-Production code therefore does not call `setInput`. Choose in this order:
-
-1. **Declare the component in a template.** When the set of components is closed and known, put them in a `@switch`. The
-   template compiler then checks every input name and value type. `SidebarCardComponent` renders the small, medium and large
-   sidebar card this way, and passes `activeItemId` only to the medium card, which is the only one that declares it.
-2. **Use `setInputs` when the component has to be created in code**, for example a widget inside an editor, a component
-   rendered into markdown HTML or the content of an overlay. Import it from `app/foundation/util/set-inputs.util`:
-
-    ```ts
-    const widgetRef = this.viewContainerRef.createComponent(ReviewCommentThreadWidgetComponent);
-    setInputs(widgetRef, { thread, showLocationWarning, showFeedbackAction });
-    ```
-
-    The input names and the value types are checked against the component class at compile time. A misspelled name, a value
-    of the wrong type and a member that is not an input are all compile errors. Every input that is passed needs a value of
-    its declared type, so `undefined` is only accepted by an input whose type includes it. Pass a plain object, not a class
-    instance, and a ref to one component type: a union of components is rejected, because its members can declare the same
-    input differently.
-
-Inputs are named by the class member, and an input that is declared with an `alias` is set under its alias. When the
-component is chosen from data, narrow the data first and tie the two together with one type parameter, so that a component
-is only accepted with the kind of data it declares. `ExerciseDetailDirective` does this with a `switch` on the detail type
-and a `render<D extends ShownDetail>(component: Type<{ readonly detail: InputSignal<D> }>, detail: D)` method. A lookup table from the type to
-the component cannot express that link, and `InputSignal` is invariant, so a map of components to one common input type does
-not compile either.
-
-`inputBinding(...)`, the `inputs` of `ngComponentOutlet` and the `inputValues` of `TumAetUiDialogService` take the name
-as a string as well and are not type checked, so they are no substitute. The rule does not cover them, because they are not
-calls to `setInput`.
-
-`@tumaet/ui-angular` owns the shared implementation and exports it from its `@tumaet/ui-angular/set-inputs` entry point.
-The application utility re-exports it, so existing callers keep their import path without a second implementation.
-
-`localRules/no-component-ref-set-input` (`config/eslint/rules/no-component-ref-set-input.mjs`) bans any use of the `setInput`
-member in production code under `src/main/webapp` at error level, so aliasing, destructuring and
-`call`, `apply` or `bind` do not get around it. Specs are exempt, because they set inputs on fixtures. The helper of the
-package is the only code that calls `setInput`, and it lives in the repository of the kit, so no Artemis file disables the rule.
-
-### First load of the sign-in page
-
-A visitor of `/sign-in` is often on a slow connection and has downloaded nothing yet. On a slow 3G connection (400 kbit/s) every 100 KB is
-about two seconds. The page is meant to load with less than 500 KB of compressed data (the sum of the transfer sizes of one cold visit, not
-the size of the files), and what goes into the `main` bundle decides most of it. Measure with a production build (`pnpm run webapp:prod`), not
-with a development build: only the production build minifies the scripts and merges the chunks.
-
-- **Keep what only a signed-in user sees out of the application shell.** `AppComponent` and `NavbarComponent` are in `main`, and everything they
-  import statically is too. A part of them that only an authenticated user sees, such as the AI activity tray, the global search or the
-  notification overview, goes into a `@defer` block inside the `@if` that shows it. Imported statically, the tray brings the markdown renderer,
-  highlight.js, KaTeX and the exercise wizard into every visit. A deferred block is not loaded for an anonymous visitor.
-  In a spec, set `deferBlockBehavior: DeferBlockBehavior.Manual` and render the blocks with `fixture.getDeferBlocks()`.
-- **Import a large library when you need it.** The browser fingerprint library is loaded with `import()` in `BrowserFingerprintService`, and only
-  when the fingerprint is needed. The server reads it when a student exam session is created, not when a user signs in. `AppComponent` therefore calls
-  `startWhenIdle()` for a signed-in user, which loads the library when the browser is idle, and a visitor of the sign-in page never loads it. The
-  request that loads an exam for the conduction waits for `ensureFingerprint()` if the fingerprint is still pending; the wait is limited to three
-  seconds, so a fingerprint that is not available never keeps a student from starting the exam.
-- **Create a popup that only a signed-in user asks for when it is asked for.** The popup for the AI usage choice (`LLMSelectionModalComponent`) is in
-  an `@defer (when ...; prefetch on idle)` block inside an `@if` for signed-in users, so its code is loaded when the browser is idle after sign-in and
-  not for a visitor of the sign-in page. A popup that does not exist yet cannot hear an event, so `LLMSelectionModalService` keeps the request as
-  state (`pendingRequest`) until the user answers, and the popup reads it when it is created. Use the same shape for another popup that is opened
-  from a service: a `Subject` alone loses a request that comes before the popup exists, and the caller that awaits the answer waits for ever.
-  The block has an `@error` branch for a download that fails, for example when a deployment has replaced the file of the popup while a tab is open:
-  `LLMSelectionLoadErrorComponent` answers every request as dismissed, so that no caller waits, and offers a reload, which is the only way to get the
-  code again.
-- **Import each icon from its own module.** `import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash'`, and likewise for
-  `@fortawesome/free-regular-svg-icons`; never from the package root. The root is one file with all icons, and the build puts everything that any
-  lazy route takes from one file into the chunk that `main` loads, so the icons of the whole application would be part of the first download.
-  `prebuild.mjs` writes one ES module per icon to `build/fontawesome` (`supporting_scripts/client/fontawesome-icons.mjs`), and the `paths` of the
-  tsconfig files map the import to it; where it has not been written, and in the tests, the import resolves to the file that the package itself has
-  for the icon. The linter rejects the package root. `node supporting_scripts/client/migrate-fontawesome-imports.mjs` rewrites imports after a merge
-  (`--check` only lists them), and moves `IconDefinition` and the other types that the packages re-export to `@fortawesome/fontawesome-svg-core`.
-  A name that is not an icon file of the package, such as a deprecated alias that only the root exports, stays as it is and is reported.
-  The generated modules record the version of each package in `build/fontawesome/packages.json`, because their paths in the source maps do not name the
-  package: `supporting_scripts/sbom-filter-by-bundle.mjs` reads it, so that the SBOM of a release still lists the packages whose icon data ships.
-- **Let the server compress the scripts.** `server.compression.mime-types` of `application-prod.yml` lists `text/javascript`, which is what the
-  client scripts are served as. A proxy in front of Artemis then caches the compressed response once; a response that the proxy compresses
-  on its way out is recompressed for every request.
-- **Translations start from a slice on `/` and `/sign-in`.** `prebuild.mjs` writes `i18n/{language}-landing.json` with the entries of
-  `LANDING_NAMESPACES` (a namespace, or a path into one such as `error.http`), and `SplitTranslateLoader` fetches it instead of the whole catalog.
-  The full catalog follows when the router leaves these routes, on the landing page when the browser is idle, and on the sign-in page with the first
-  pointer or key press of the visitor. When the sign-in page, its alerts or its footer show a key that is not in the slice, add the key
-  to `LANDING_NAMESPACES`; until the full catalog has loaded, the page shows `translation-not-found[...]` for it.
-- **Preload only what the route uses.** `index.html` preloads the poster of the landing page on `/` only.
-- **Keep the loading screen independent of script downloads.** The poster preload, theme selection and startup error handler run
-  directly in `index.html`. A blocking external script in the head can prevent the browser from reaching the loading screen.
-  At startup, `SecurityConfiguration` allows these scripts and Angular's stylesheet loader by the SHA-256 hashes of their exact
-  contents in the packaged `index.html`. Keep application logic in Angular. Avoid event handler attributes, `'unsafe-inline'` and
-  `'unsafe-eval'`. For server-rendered scripts use a per-response nonce, as in the VS Code callback page.
-  The WAR build checks each inline script against `REVIEWED_SCRIPTS` in `.github/scripts/verify-war-client.mjs`.
-  If a startup script or the Angular stylesheet loader changes, review the script in the built `index.html` before updating its digest.
-  Run `node .github/scripts/verify-war-client.mjs <path-to-war>` to verify the result.
-- **Keep offline recovery independent of Angular.** After a successful visit the service worker tries the network first for the root
-  page and serves the prefetched `content/offline.html` if the network is unavailable. The page needs no scripts, translations or API
-  data. Only `/` has a navigation fallback, so the server still handles login callbacks and other routes.
-  Keep streamed videos out of the service worker asset groups. A browser may request only part of a video, and Angular rejects
-  the cached application version when that response fails the whole-file hash check. Angular's build rewrites the
-  fallback to `index.html`, so the production Gradle task restores the configured path before packaging the WAR.
-- **The size of the initial files has a limit.** The `initial` entry of `budgets` in the `production` configuration of `angular.json` is
-  the sum of the uncompressed files that the first page loads (`main` and the styles). The production build warns above the first value and
-  fails above the second, so a change that adds code to the shell shows up in the pull request that adds it. The values sit a little above
-  the size of the client that is built from `develop`: they are a guard against growth, not a target. When the build exceeds the limit, find
-  out which import grew `main` (the eager-chunk report of the pull request names the files that a route imports with a normal `import`), and
-  defer it with `@defer` or `import()`. Raise the limit only for growth that you have decided to accept, in the same pull request and with the
-  reason in its description; lower it when a pull request makes the bundle smaller, so that the gain stays. The build that only produces
-  the metafile for the eager-chunk report uses the `stats` configuration, which is unoptimized and has no limit for the initial files.
-
-### Loading the diagram editor
-
-The modeling editor (Apollon, with React and its UI libraries) is one of the largest chunks of the client: about 1.3 MB, around 330 KB
-compressed. A page that does not show or edit a diagram must not download it. The root entry `@tumaet/apollon` is one module, so a
-single static import of a value from it, or of a component that creates the editor, makes the whole chunk part of that page.
-
-- **Show the editor in a `@defer` block.** A component that sometimes shows a diagram (the sample solution in the assessment instructions,
-  the example solution, the exercise dashboard, an exam summary or timeline) puts `<jhi-modeling-editor>` and the components that create it
-  inside `@defer (on idle)`, or `@defer (on immediate)` where the user needs it at once. The compiler then moves the component into a
-  separate chunk, as long as nothing else in the file refers to it.
-- **Load code that needs the editor with `import()`.** A resolver, a service or an event handler that only sometimes needs `ApollonEditor`
-  loads the package where it needs it (see `TeamSubmissionSyncComponent`). `UMLDiagramType` comes from `@tumaet/apollon/model` and needs no
-  `import()`. A dialog that hosts the editor is opened after `await import(...)`. Use `import type` for types: they are erased and cost nothing.
-- **Keep constants out of files that import the editor.** `MAX_SIZE_UNIT` lives in `drop-location.model.ts` and not next to the quiz generator,
-  so that the question editor can read it without the generator and Apollon.
-- **An exam should not depend on the network when a student opens an exercise.** The exam page defers the modeling submission, and
-  `ExamParticipationComponent` requests the chunk when the exam starts (`prefetchModelingEditor`), while the connection is known to work.
-  The prefetch is best effort: it does not wait for the request and ignores a failure. When the chunk is still missing at the moment the
-  exercise opens, the deferred block loads it itself, shows a loading indicator and, if that fails, an `@error` message
-  (`artemisApp.modelingEditor.loadFailed`). A deferred block that holds a component with live listeners (the update highlighter of an exam
-  exercise) also needs a fallback for the time before the component exists, see `ExamParticipationComponent.updateProblemStatement`.
-  Do the same for any deferred part of the exam that a student needs during the exam.
-- **Give every deferred block of an exam page an `@error` block**, and make an action that depends on its content (the PDF export of the
-  summary) wait for the code of the block (`ExamResultSummaryComponent.printPDF`). Async work that continues after an `import()` checks that
-  the component still exists (`TeamSubmissionSyncComponent`, `QuizQuestionListEditComponent`).
-- **In a spec**, set `deferBlockBehavior: DeferBlockBehavior.Manual` and render the blocks with `fixture.getDeferBlocks()`, as in the
-  [first load of the sign-in page](#first-load-of-the-sign-in-page). A spec of code that loads Apollon with `import()` awaits
-  `vi.dynamicImportSettled()` before it asserts on what the code did afterwards.
-- **Check with the eager-chunk report.** The pull request comment of the _Client Eager-Chunk Loading Report_ lists every route whose
-  eager chunks grew. A route that loads the editor chunk without showing a diagram appears there as a regression.
-
-## Advanced Topics
+`localRules/no-navigation-in-guard-or-resolver` checks callbacks and helpers in the same file.
+Moving navigation into an injected service leaves the problem in place. In a spec, inject the real
+`Router` and assert the serialized target. For a thrown command, check `redirectTo` in the error callback.
+For guard order and history, follow `app/localci/shared/localci-guard.spec.ts` with `provideRouter`
+and `provideLocationMocks`.
 
 ### Checking access before a request
 
-`AccountService` is the one place in the client that knows who the user is and what the server lets them do. It holds
-the authorities and course roles of the signed-in user, and the rules the server applies on top of them, such as the
-passkey sign-in that administrator features can require. Ask it before sending a request that needs more than a
-signed-in user, and do not rebuild its decisions in a component or another service.
+Ask `AccountService` before a request that needs additional privileges. Skip unauthorized background
+requests, especially on sign-in or in the navbar. Otherwise an unrelated page can show a 403 alert.
+Use the high-level method matching the endpoint. For example, `hasEditorAccess()` accounts for
+administrator sessions that still need a passkey. Reading a raw list of authorities can miss that condition.
 
-A request the server refuses answers with 403, and the global error handling then shows the alert **You are not
-authorized to access this page.** on whatever page is open. For a request the user started, that is the right answer.
-For one the client sends on its own, on sign-in, when a page opens, or for a navbar element, the user sees an error
-about something they never asked for.
+When a decision is missing, add it to `AccountService` and `MockAccountService`, test it in
+`account.service.spec.ts` and stub the answer in callers' tests. The server must
+[enforce access](/developer/guidelines/security) on every endpoint.
 
-- **Check before a request that runs without a user action.** Call the `AccountService` method that answers what the
-  server endpoint requires, and skip the request when the answer is no. The variant job tray, for example, calls
-  `hasEditorAccess()` before it loads `GET /api/hyperion/variant-jobs`, which only lists the jobs of the caller.
-- **Use the high-level methods, not the raw authorities.** An authority list such as `IS_AT_LEAST_EDITOR` includes the
-  administrator authorities, and the administrator authority alone is not what the server checks: on a server that
-  requires a passkey for administrator features, an administrator who signed in with a password has no editor access
-  until they sign in with an approved passkey. `hasEditorAccess()` knows this, while
-  `hasAnyAuthorityDirect(IS_AT_LEAST_EDITOR)` does not. Do not combine authorities, module features and passkey state
-  yourself either.
-- **Add a method when none fits.** If no method answers what an endpoint requires, add one to `AccountService` and to
-  `MockAccountService` in `src/test/javascript/spec/helpers/mocks/service/mock-account.service.ts`. The rule then lives
-  in one place and its tests belong to `account.service.spec.ts`, while the specs of its callers only stub the answer.
+### WebSocket subscriptions
 
-The check in the client only avoids requests that are bound to fail. The server still enforces access on every
-endpoint, so a missing client check never grants access, and a client check never replaces the one on the server.
+Keep at most **20 active topics per client**, regardless of the number of courses or exercises.
+Reuse or aggregate [declared topics](/developer/guidelines/websocket), subscribe on demand, unsubscribe
+when leaving and send small DTOs.
 
-### WebSocket Subscriptions
+### Reporting unexpected errors
 
-The client must not subscribe to more than 20 WebSocket topics simultaneously, regardless of the amount of exercises, lectures, courses, etc. there are for one particular user.
+If the application catches an unexpected failure and recovers, call `captureException` from
+`app/core/error-reporting/capture-exception`. Lint rejects bare `console` calls in production code.
+`ClientErrorHandler` reports unhandled failures. Avoid double-reporting a rethrow or reporting an
+expected validation error.
 
-Best Practices:
+```ts
+captureException(new Error('Could not load the exercise', { cause: error }), {
+    tags: { feature: 'exercise' },
+    extra: { exerciseId },
+});
+```
 
-1. Dynamic Subscription Handling: Subscribe to topics on an as-needed basis. Unsubscribe from topics that are no longer needed to keep the number of active subscriptions within the recommended limit.
-2. Efficient Topic Aggregation: Use topic aggregation techniques to consolidate related data streams into a single subscription wherever possible. Consequently, don't create a new topic if an existing one can be reused.
-3. Small Messages: Send small messages and use DTOs. See the server guidelines for more information and examples on DTO usage.
+Keep messages and context free of personal data and whole entities. Use `tags` for feature labels and
+`extra` for relevant entity IDs. An HTTP error passed as the cause includes its status and path.
+Severity defaults to `ERROR`. Use `WARN` or `INFO` for less urgent cases. Avoid reporting in loops.
+The client limits duplicates and sends at most ten reports per page per minute.
+See [client error reports](/admin/client-error-reports).
 
-### Strict Template Check
+## Loading code and dependencies
 
-To prevent errors for strict template rule in TypeScript, Artemis uses the following approaches:
+### First load of the sign-in page
 
-**Use ArtemisTranslatePipe instead of TranslatePipe**
+Measure a cold visit to `/sign-in` with `pnpm run webapp:prod` and the browser's Network panel.
+Aim for less than **500 KB transferred** across requests. The `initial` budget in `angular.json`
+measures uncompressed initial files. Use the [eager-loading report](/developer/eager-loading-report)
+to find imports that grew a route. Explain any accepted budget increase and lower the limit when the bundle shrinks.
 
-Do not use `placeholder="{{ 'global.form.newpassword.placeholder' | translate }}"`
+- Put signed-in features in `@defer` inside the authenticated `@if` in the application shell or navbar.
+  Use `import()` for large libraries at the point of use. For example, `BrowserFingerprintService` starts
+  when idle after sign-in. Exam loading waits at most three seconds for a pending fingerprint.
+- For a deferred popup, retain the request as state until the component exists. Handle download failure
+  in `@error` so a caller waiting for the result can continue. See `LLMSelectionModalService.pendingRequest`.
+- `SplitTranslateLoader` starts `/` and `/sign-in` with a subset of translations. The full catalog loads
+  on leaving these routes, on idle on the landing page or on first interaction at sign-in. Add missing
+  initial keys to `LANDING_NAMESPACES` in `supporting_scripts/client/i18n-slice.mjs` and run `pnpm run prebuild`.
 
-Use `placeholder="{{ 'global.form.newpassword.placeholder' | artemisTranslate }}"`
+<details>
+<summary>When changing startup code, icons or offline behavior</summary>
 
-**Use ArtemisTimeAgoPipe instead of TimeAgoPipe**
+- Preload the landing poster only on `/`. Keep the loading screen independent of blocking script
+  downloads and keep application logic in Angular. Review changes to startup scripts and Angular's
+  stylesheet loader in the packaged `index.html` before updating `REVIEWED_SCRIPTS`. Keep the content
+  security policy restrictive. Verify the package with `node .github/scripts/verify-war-client.mjs <path-to-war>`.
+- Keep `content/offline.html` independent of scripts, translations and API data. The service worker
+  uses it for the root navigation only. Leave login callbacks to the server and keep streamed videos
+  out of asset groups, since a partial response can fail a whole-file check.
+- Keep `text/javascript` in production server compression settings. Inspect the transferred bytes after
+  compression. Use `node supporting_scripts/client/migrate-fontawesome-imports.mjs --check` to locate
+  root icon imports. Run without `--check` to rewrite supported imports. Prebuild generates per-icon
+  modules and records package versions for the release inventory.
 
-Do not use `<span [tumAetUiTooltip]="submittedDate | artemisDate">{{ submittedDate | amTimeAgo }}</span>`
+</details>
 
-Use `<span [tumAetUiTooltip]="submittedDate | artemisDate">{{ submittedDate | artemisTimeAgo }}</span>`
+### Importing Apollon
+
+Use `@tumaet/apollon/model` for model work. Importing a single runtime value from `@tumaet/apollon`
+can bring the entire editor into a route. Reserve the root for code that creates or renders the editor.
+
+```ts
+import { importDiagram, UMLDiagramType } from '@tumaet/apollon/model';
+import type { UMLModel } from '@tumaet/apollon/model';
+```
+
+The model entry also supplies `getAssessmentNameForArtemis` and Y.Doc helpers. Keep shared constants in
+files that have no editor imports. Only use editor-specific values such as `APOLLON_SHORTCUTS` where
+the editor loads. `no-restricted-imports` checks model helpers imported from the root.
+
+### Loading the diagram editor
+
+A route without a diagram should never download the editor. Put `<jhi-modeling-editor>` or the component
+that creates it inside a conditional `@defer` block. Use `on idle` for background loading or `on immediate`
+if the diagram must appear as soon as the block is reached. The deferred component must be standalone and referenced only inside deferred
+blocks in that file. A `viewChild` query can make the import eager again.
+
+For a service, handler or dialog that sometimes needs the editor, load it with `import()` and check
+that the host still exists when the promise resolves. Inspect the [route report](/developer/eager-loading-report)
+for unintended downloads.
+
+**During an exam**, `ExamParticipationComponent.prefetchModelingEditor` starts the download at exam
+start without blocking. If the chunk is missing, the deferred block loads it when needed. Give every
+deferred exam block an `@error` path and show loading feedback. Account for live updates that arrive
+before the listener exists, as in `updateProblemStatement`. Actions that read a deferred view must wait for it. The exam summary's
+`exportPdf()` requests a server-generated PDF and can run independently of the editor.
+
+In tests, use `DeferBlockBehavior.Manual` with `fixture.getDeferBlocks()` to render deferred blocks.
+After a dynamic import, await `vi.dynamicImportSettled()` before asserting its effects.
+
+### Duplicate dependencies
+
+Check for an existing library before adding another parser, diff tool or icon set.
+`pnpm run check:duplicate-dependencies` checks production dependencies in `pnpm-lock.yaml`.
+
+1. Run `pnpm why <package>` to identify incompatible ranges.
+2. Upgrade the dependency requesting the older version, or document a safe scoped override and when
+   to remove it in `pnpm-workspace.yaml`.
+3. Only when neither works, record the exact versions and reason in
+   `supporting_scripts/client/duplicate-dependencies-allowlist.json`. Remove the entry when the duplicate goes away.
+
+To inspect what ships, run `pnpm exec ng build --configuration production --stats-json` after prebuild,
+then `node supporting_scripts/client/check_duplicate_dependencies.mjs --stats <output>/browser-stats.json`.
+
+### Tools fetched on demand
+
+The scripts for `pnpm run dead-code:client` and `pnpm run lighthouse` fetch knip and Lighthouse with
+`pnpm dlx`. Pin a script-only tool once under a `// renovate:` comment in the script that runs it.
+For these tools, update `supporting_scripts/client/knip.mjs` or `supporting_scripts/lighthouse/run-lighthouse.mjs`
+and rerun the command.
+
+## TypeScript conventions {/* #code-style--quality */}
+
+### Naming conventions
+
+Use descriptive words, kebab-case filenames, PascalCase for types and enums, camelCase for functions,
+properties and local variables, and SCREAMING_SNAKE_CASE for constants. Omit an `I` prefix on interfaces
+and a leading underscore on private fields.
+
+### Type usage
+
+Define named shapes before other declarations. Prefer `interface` for objects and `type` for unions.
+Give a literal its expected type so the compiler checks the fields. Avoid casts that hide mismatches.
+Do not use `any`. Export only shared declarations, keep shared types in `types.ts` and avoid globals.
+
+```ts
+interface NavigationLink {
+    text: string;
+    routerLink: (string | number)[];
+}
+
+function courseLink(id: number, title: string): NavigationLink {
+    return { text: title, routerLink: ['/courses', id] };
+}
+```
+
+### `null` and `undefined`
+
+Use `undefined` for an absent value. Normalize incoming `null` at the boundary.
+
+### TypeScript strict mode
+
+Give fields meaningful defaults. An empty array means the list has loaded and is empty. If it can still
+be loading, model that state explicitly. Make genuinely absent values optional. Use `!` only when
+assignment before the first read is guaranteed and explain the guarantee in a comment.
+
+Use an interface for a deserialized DTO with no behavior. Keep a class when callers construct it or
+rely on methods, factories or `instanceof`. Document externally populated fields on the class.
+
+### Ownership and immutability {/* #general-assumptions */}
+
+Treat arrays and objects owned by another component as immutable. Emit a change to the owner or make
+an [independent copy](#cloning-objects) for editing.
+
+### Code style
+
+Use arrow functions with parenthesized parameters, one declaration per statement and four spaces per
+indentation level. Use braces for loops and conditions unless the body is on the same line. Keep opening braces and `else` on the same line
+as the preceding statement or closing brace. Let Prettier handle spacing.
+Some conventions follow the [TypeScript coding guidelines](https://github.com/microsoft/TypeScript-wiki/blob/main/Coding-guidelines.md).
+
+### Comments and documentation {/* #comments--documentation */}
+
+Document functions, interfaces, enums and classes with JSDoc. Explain intent, assumptions and unusual
+constraints inline where the code alone cannot convey them.
+
+## Check a client change {/* #formatting-linting-and-type-checks */}
+
+Run commands from the repository root after installing dependencies. For example, to check the
+[points input](#points-inputs) and its co-located spec, run the following in a shell.
+
+```bash
+pnpm run prebuild
+dir=src/main/webapp/app/shared-ui/tum-aet-ui-integration/points-input
+pnpm exec vitest run "$dir/points-input.component.spec.ts"
+pnpm exec oxlint --type-aware "$dir"
+pnpm exec eslint "$dir"
+pnpm exec prettier --check "$dir"
+```
+
+Substitute your component directory and spec filename. Use `pnpm exec vitest run`
+for a single spec. Passing a path after `pnpm run vitest:run --` runs the whole suite.
+See [client tests](/developer/guidelines/client-tests) for isolation and mocks.
+
+For broader coverage, choose the checks that match the change.
+
+- **Types and signals.** `pnpm run type-check:client` checks the application and its specs with
+  `config/client/tsconfig.check.json`. `pnpm run compile:tests` also runs prebuild.
+- **Templates.** Run `pnpm run webapp:build` for Angular compilation and strict template checks.
+  Use `pnpm run webapp:prod` for the optimized build and size budgets.
+- **Style.** Run `pnpm run lint` and `pnpm run prettier:check` across the client. For CSS also run
+  `pnpm run stylelint`. Use `pnpm run test:rules` for lint rules and theme overrides.
+- **Before review.** Run the [dead code checks](/developer/guidelines/dead-code) for both client and server.
+
+Verify visible changes in a browser. For an asynchronous update, wait for the response and confirm that
+the view updates **before another click**. A spec that calls `fixture.detectChanges()` can hide a missing
+notification. Cover the interaction in [Playwright](/developer/e2e-testing-playwright) where appropriate.
+When handing off a change, state the behavior observed, commands run and any checks still pending.
+
+<details>
+<summary>Which tool reported a finding?</summary>
+
+- Oxlint reads `oxlint.config.mts` for TypeScript and JavaScript. Use the Oxc editor extension.
+  Test a local TypeScript rule with `createTypeScriptRuleTester()` in `config/eslint/rules/rule-tester.mjs`.
+  Oxlint honors `eslint-disable` comments and reports unused ones.
+- ESLint reads `eslint.config.mjs` for external and inline Angular templates. Both linters use
+  `config/eslint/client-lint-settings.mjs`. `pnpm run lint:fix` applies fixes across the client.
+  `pnpm run prettier:write` formats it. Review the resulting diff.
+- The type checker runs `@angular-eslint/no-uncalled-signals` and
+  `@angular-eslint/reactive-context-must-read-signal` through `supporting_scripts/client/type-check/signal-checks.mjs`.
+  A justified exception uses `// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- <reason>`
+  with the reported rule name, on the line above the finding.
+
+</details>

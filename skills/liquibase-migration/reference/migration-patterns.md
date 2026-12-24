@@ -103,10 +103,11 @@ Liquibase infers a rollback for most of its own change types. Write an explicit 
 
 ## Validating against MySQL locally
 
-CI runs PostgreSQL. A MySQL-only break therefore reaches production undetected. Validate locally
-whenever a changeset contains raw SQL or a type whose spelling differs between the two.
+The Liquibase workflow checks both schemas. The default Java suite runs on PostgreSQL, and CI
+runs populated-data tests only for covered changes. Exercise raw SQL, database-specific types
+and data-dependent conditions on representative rows on both engines.
 
-The approach that works: seed a MySQL database using a checkout of develop, so it has the schema as
+The approach that works: seed a disposable MySQL database using a checkout of develop, so it has the schema as
 it exists before your change, then start your branch against that same database and let Liquibase
 migrate it. Compare the resulting schema against one built from scratch. A migration that produces
 a different schema than a fresh install is a bug, and it is the class of bug this check exists to
