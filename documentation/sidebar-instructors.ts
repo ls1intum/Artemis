@@ -38,6 +38,7 @@ const sidebars: SidebarsConfig = {
                         'exercises/programming-exercise/create-an-exercise',
                         'exercises/programming-exercise/reuse-an-exercise',
                         'exercises/programming-exercise/write-code-and-tests',
+                        'exercises/programming-exercise/problem-statements',
                         'exercises/programming-exercise/testing-frameworks',
                         'exercises/programming-exercise/writing-test-cases',
                         'exercises/programming-exercise/maven-mirror',
