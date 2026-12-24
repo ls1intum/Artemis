@@ -254,13 +254,6 @@
                 "shortAnswerMapping": "Kurzantwort-Zuordnung",
                 "programmingExerciseTestCase": "Programmingaufgabentestfall",
                 "exerciseHint": "Aufgabenhinweis",
-                "exerciseTypes": {
-                    "programming": "Programmierung",
-                    "modeling": "Modellierung",
-                    "text": "Text",
-                    "fileUpload": "Datei-Upload",
-                    "quiz": "Quiz"
-                },
                 "messages": {
                     "post": "Beitrag",
                     "answerPost": "Antwort",

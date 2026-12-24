@@ -65,6 +65,12 @@ test.describe('Course control center', { tag: '@fast' }, () => {
         await page.waitForURL(`**/course-management/${course.id}/text-exercises/new`);
     });
 
+    test('Opens the import from another course from the title bar', async ({ page, login }) => {
+        await login(admin, `/course-management/${course.id}`);
+        await page.getByTestId('import-course-material').click();
+        await expect(page.getByRole('dialog').getByRole('searchbox')).toBeVisible();
+    });
+
     test('Opens the dialog for a new exercise group on the exercises page', async ({ page, login }) => {
         await login(admin, `/course-management/${course.id}`);
         await page.getByTestId('add-exercise').click();

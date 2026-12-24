@@ -30,7 +30,7 @@
                         }
                     </div>
                     @if (course.isAtLeastInstructor) {
-                        <jhi-form-section titleKey="artemisApp.course.onboarding.explore.title">
+                        <jhi-form-section #explore titleKey="artemisApp.course.onboarding.explore.title">
                             <ng-container ngProjectAs="[formSectionActions]">
                                 <a
                                     tumAetUiButton
@@ -94,7 +94,8 @@
                             </div>
                             <jhi-course-detail-line-chart [course]="course" [numberOfStudentsInCourse]="course.numberOfStudents!" />
                         } @placeholder {
-                            <div #chartsViewport class="charts-placeholder"></div>
+                            <!-- About as high as the charts on a wide screen, so the page does not jump when they are loaded. -->
+                            <div #chartsViewport class="min-h-[480px]"></div>
                         }
                     </jhi-form-section>
                     <div class="overview-row">

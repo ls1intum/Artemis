@@ -125,6 +125,26 @@ describe('QuickActionsComponent', () => {
         expect(opened.exercises()).toEqual([{ id: 7 }]);
     });
 
+    it('offers exercises for the export that were added since the dialog was open', async () => {
+        const answer = (...ids: number[]) => of(new HttpResponse({ body: { exercises: ids.map((id) => ({ id }) as Exercise) } as Course }));
+        findWithExercises.mockReturnValue(answer());
+        await render(instructor);
+        const opened = await openModal();
+        opened.visibleChange.emit(false);
+
+        findWithExercises.mockReturnValue(answer(9));
+        await openModal();
+        expect(opened.exercises()).toEqual([{ id: 9 }]);
+
+        fixture.componentRef.setInput('course', { ...instructor, organizations: [] });
+        await fixture.whenStable();
+        expect(opened.exercises()).toEqual([{ id: 9 }]);
+
+        fixture.componentRef.setInput('course', { ...instructor, id: 2 });
+        await fixture.whenStable();
+        expect(opened.canExport()).toBe(false);
+    });
+
     it('does not load exercises for a user who may not export them', async () => {
         await render({ id: 1, isAtLeastEditor: true } as Course);
         expect((await openModal()).canExport()).toBe(false);

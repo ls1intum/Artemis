@@ -6,7 +6,7 @@
     gap: var(--spacing-divider);
 }
 
-/* The panels of a row are equally high. */
+/* The panels of a row are equally high. The main panel takes the space that is left, and a panel in a row of its own fills it. */
 .overview-main,
 .overview-side {
     min-width: 0;
@@ -15,11 +15,11 @@
 }
 
 .overview-main {
-    flex: 1 1 32rem;
+    flex: 999 1 32rem;
 }
 
 .overview-side {
-    flex: 0 0 27rem;
+    flex: 1 1 27rem;
 }
 
 .overview-column {
@@ -35,17 +35,9 @@
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 16px;
     margin-bottom: 8px;
-}
 
-/* As high as the charts, so the page does not jump when they are loaded. */
-.charts-placeholder {
-    min-height: 480px;
-}
-
-@container form-page (max-width: 56rem) {
-    .overview-main,
-    .overview-side,
-    .overview-column {
-        flex-basis: 100%;
-    }
+    /* The transparent border of a chart is wider than its column on a small phone. The clipped area includes the padding of the panel, for the focus outlines. */
+    margin-inline: -14px;
+    padding-inline: 14px;
+    overflow-x: clip;
 }

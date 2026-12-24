@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnDestroy, OnInit, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -76,6 +76,7 @@ export class CourseDetailComponent implements OnInit, OnDestroy {
     protected readonly faRocket = faRocket;
 
     protected readonly importDialog = viewChild(CourseMaterialImportDialogComponent);
+    private readonly exploreSection = viewChild('explore', { read: ElementRef<HTMLElement> });
 
     readonly courseDTO = signal<CourseManagementDetailViewDto | undefined>(undefined);
     protected readonly llmCostLabel = computed(() => {
@@ -122,6 +123,15 @@ export class CourseDetailComponent implements OnInit, OnDestroy {
     readonly isAtlasEnabled = signal(false);
 
     readonly isAdmin = signal(false);
+
+    /** The setup wizard ends with the features to explore, which are below the visible area on a phone. Scrolls there once. */
+    private readonly showExploreSectionAfterWizard = afterRenderEffect(() => {
+        const exploreSection = this.exploreSection();
+        if (this.fromOnboarding() && exploreSection) {
+            exploreSection.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            this.showExploreSectionAfterWizard.destroy();
+        }
+    });
 
     private eventSubscription?: Subscription;
     private courseRefresh?: Subscription;

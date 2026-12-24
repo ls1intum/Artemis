@@ -254,13 +254,6 @@
                 "shortAnswerMapping": "Short Answer Mapping",
                 "programmingExerciseTestCase": "Programming Exercise Test Case",
                 "exerciseHint": "Exercise Hint",
-                "exerciseTypes": {
-                    "programming": "Programming",
-                    "modeling": "Modeling",
-                    "text": "Text",
-                    "fileUpload": "File Upload",
-                    "quiz": "Quiz"
-                },
                 "messages": {
                     "post": "Post",
                     "answerPost": "Reply",

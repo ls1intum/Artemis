@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Data, Router, UrlTree, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { CourseDetailComponent } from 'app/course/manage/detail/course-detail.component';
+import { CoursePreparationComponent } from 'app/course/manage/preparation/course-preparation.component';
 import { MockProvider } from 'ng-mocks';
 import dayjs from 'dayjs/esm';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -61,8 +63,9 @@ describe('Course Management Detail Component', () => {
     const mockActivatedRoute = {
         data: courseDataSubject.asObservable(),
         params: of({ courseId: course.id }),
-        snapshot: { paramMap: convertToParamMap({ courseId: course.id }) },
+        snapshot: { data: {}, paramMap: convertToParamMap({ courseId: course.id }) },
         queryParams: of({}),
+        queryParamMap: of(convertToParamMap({})),
     } as unknown as ActivatedRoute;
 
     beforeEach(async () => {
@@ -172,6 +175,43 @@ describe('Course Management Detail Component', () => {
         route.queryParams = of({});
     });
 
+    it('scrolls to the features to explore after the wizard, and only then', async () => {
+        const scrollIntoView = vi.fn();
+        HTMLElement.prototype.scrollIntoView = scrollIntoView;
+        const openOverview = async () => {
+            courseDataSubject.next({ course: { ...course, isAtLeastInstructor: true } });
+            fixture.detectChanges();
+            component['onPreparationState']({ courseId: 123, expanded: false });
+            await fixture.whenStable();
+        };
+        await openOverview();
+        expect(fixture.nativeElement.querySelector('jhi-onboarding-explore')).toBeTruthy();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        component['fromWizardCourseId'].set(123);
+        await openOverview();
+        expect(scrollIntoView).toHaveBeenCalledOnce();
+
+        // Opening and closing the checklist renders the section again, but the page stays where it is.
+        component['onPreparationState']({ courseId: 123, expanded: true });
+        await fixture.whenStable();
+        await openOverview();
+        expect(scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it('opens the import dialog when the title bar asks for it', async () => {
+        courseDataSubject.next({ course: { ...course, isAtLeastInstructor: true } });
+        fixture.detectChanges();
+        const [preparationBlock] = await fixture.getDeferBlocks();
+        await preparationBlock.render(DeferBlockState.Complete);
+        await fixture.whenStable();
+        const open = vi.spyOn(component['importDialog']()!, 'open').mockImplementation(() => undefined);
+
+        fixture.debugElement.query(By.directive(CoursePreparationComponent)).componentInstance.importRequested.emit();
+
+        expect(open).toHaveBeenCalledOnce();
+    });
+
     it('should not make iris settings call when not instructor', async () => {
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ activeModuleFeatures: ['iris'] } as ProfileInfo);
         courseDataSubject.next({ course: { ...course, isAtLeastEditor: true } });
@@ -251,7 +291,7 @@ describe('Course Management Detail Component', () => {
         fixture.detectChanges();
 
         // Regression guard: the defer trigger must target a placeholder with real geometry, not an empty/zero-height sentinel.
-        const placeholder = fixture.nativeElement.querySelector('.charts-placeholder');
+        const placeholder = fixture.nativeElement.querySelector('.min-h-\\[480px\\]');
         expect(placeholder).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-course-detail-line-chart')).toBeNull();
 

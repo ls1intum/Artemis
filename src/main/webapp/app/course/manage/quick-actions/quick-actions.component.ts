@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChalkboardUser } from '@fortawesome/free-solid-svg-icons/faChalkboardUser';
 import { faPersonChalkboard } from '@fortawesome/free-solid-svg-icons/faPersonChalkboard';
@@ -39,7 +40,11 @@ export class QuickActionsComponent {
 
     protected readonly addExerciseVisible = signal(false);
     /** The exercises that can be exported, undefined until they are loaded. They belong to one course. */
-    protected readonly exercises = linkedSignal<number | undefined, Exercise[] | undefined>({ source: () => this.course().id, computation: () => undefined });
+    protected readonly exercises = linkedSignal<number | undefined, Exercise[] | undefined>({
+        source: () => this.course().id,
+        computation: (courseId, previous) => (previous?.source === courseId ? previous?.value : undefined),
+    });
+    private exercisesRequest?: Subscription;
 
     /** The actions have the icons and colors that the areas have in the sidebar. */
     protected readonly exercisesItem = this.sidebarItemService.getExercisesItem();
@@ -84,23 +89,18 @@ export class QuickActionsComponent {
         this.loadExercisesToExport();
     }
 
-    /** The dialog offers the export once the exercises are there. The server allows it for instructors only. */
-    private loadExercisesToExport(): void {
+    /** The dialog offers the export once the exercises are there. The server allows it for instructors only. An import or the dialog itself can change them. */
+    protected loadExercisesToExport(): void {
         const { id, isAtLeastInstructor } = this.course();
-        if (id === undefined || !isAtLeastInstructor || !this.exportsEnabled() || this.exercises()) {
+        if (id === undefined || !isAtLeastInstructor || !this.exportsEnabled()) {
             return;
         }
-        this.courseManagementService.findWithExercises(id).subscribe(({ body }) => {
+        this.exercisesRequest?.unsubscribe();
+        this.exercisesRequest = this.courseManagementService.findWithExercises(id).subscribe(({ body }) => {
             if (this.course().id === id) {
                 this.exercises.set(body?.exercises ?? []);
             }
         });
-    }
-
-    /** The generation creates an exercise without leaving the dialog, and deletes it when it fails. */
-    protected reloadExercisesToExport(): void {
-        this.exercises.set(undefined);
-        this.loadExercisesToExport();
     }
 
     /** A group is made of exercises, so it is created on the page that lists them. */
