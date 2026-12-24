@@ -43,7 +43,7 @@
 
 .form-section-menu-arrow {
     margin-inline-start: auto;
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .form-section-list {
@@ -94,11 +94,11 @@
 
 .form-section-link fa-icon {
     flex: none;
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .form-section-link .form-section-link-invalid {
-    font-size: 18px;
+    font-size: var(--text-lg);
 }
 
 @container form-page (max-width: 56rem) {

@@ -2,7 +2,7 @@
 @if (competencyLinks()?.length) {
     @defer (on immediate) {
         <fieldset>
-            <legend class="mb-1 flex w-auto flex-wrap items-baseline gap-x-2 p-0 text-base">
+            <legend class="mb-1 flex w-auto flex-wrap items-baseline gap-x-2 p-0 text-sm">
                 <span class="inline-flex items-baseline gap-2">
                     <fa-icon [icon]="faBullseye" class="text-(--competency-icon-color)" aria-hidden="true" />
                     {{ labelName() }}

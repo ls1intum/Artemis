@@ -87,7 +87,7 @@ interface ExploreArea {
 
             .explore-card p {
                 color: var(--body-secondary-color);
-                font-size: 0.88rem;
+                font-size: var(--text-sm);
                 margin-bottom: 1rem;
                 line-height: 1.45;
                 flex: 1;
@@ -128,12 +128,13 @@ interface ExploreArea {
                 color: var(--white);
                 background: var(--card-accent, var(--primary));
                 box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+                /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
                 font-size: 1.25rem;
             }
 
             .explore-link {
                 font-weight: 600;
-                font-size: 0.9rem;
+                font-size: var(--text-sm);
                 text-decoration: none;
                 display: inline-flex;
                 align-items: center;
@@ -176,23 +177,23 @@ interface ExploreArea {
 
             .explore-grid--compact .explore-icon-wrapper {
                 grid-row: span 2;
-                width: 32px;
-                height: 32px;
+                width: var(--control-height);
+                height: var(--control-height);
                 margin: 0;
-                font-size: 0.875rem;
+                font-size: var(--text-sm);
                 border-radius: var(--tumaet-ui-radius-md);
             }
 
             .explore-grid--compact .explore-card h5 {
                 margin: 0;
-                font-size: 0.875rem;
+                font-size: var(--text-sm);
                 font-weight: 700;
                 line-height: 1.25rem;
             }
 
             .explore-grid--compact .explore-card p {
                 margin: 0;
-                font-size: 0.875rem;
+                font-size: var(--text-sm);
             }
         `,
     ],

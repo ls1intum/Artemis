@@ -32,7 +32,7 @@
 .md-toolbar-btn {
     display: inline-block;
     padding: 0 0.5rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 400;
     line-height: 1.5;
     text-align: center;
@@ -59,7 +59,7 @@
     display: block;
     width: 100%;
     padding: 0.25rem 1rem;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     text-align: start;
     white-space: nowrap;
     cursor: pointer;
@@ -79,10 +79,6 @@
     max-height: 300px;
     overflow-y: auto;
     padding: 0.25rem 0;
-}
-
-.md-action-popover--framed .md-dropdown-item {
-    font-size: 0.875rem;
 }
 
 /* The editor as a field of a form. The frame replaces the borders of its parts, and lines divide the toolbar and the last row from the text. */
@@ -157,7 +153,7 @@
 .md-frame tumaet-ui-tab {
     height: 32px;
     padding: 0 12px;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     line-height: 20px;
     color: var(--tumaet-ui-text-color);
@@ -195,7 +191,7 @@
     gap: 2px 16px;
     min-height: 32px;
     padding-inline: 12px;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 20px;
     color: var(--tumaet-ui-muted-color);
     border-top: 1px solid var(--tumaet-ui-border-color);

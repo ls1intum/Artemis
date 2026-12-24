@@ -38,6 +38,7 @@
  * Adjusts the font size to better match the glyph margin
  */
 [class*='codicon-']::before {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 19px;
 }
 
@@ -49,6 +50,7 @@
     cursor: pointer;
     content: '\ea6b'; /* codicon-comment-add */
     font-family: codicon, monospace;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.1em;
     background-color: var(--link-color);
     color: var(--white);

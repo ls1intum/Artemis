@@ -35,7 +35,7 @@
     transform: translate(-50%, -50%);
     display: var(--quiz-overlay-display, block);
     max-width: calc(var(--quiz-overlay-max-width, 90vw) - 2rem);
-    font-size: 16px;
+    font-size: var(--text-sm);
     text-align: center;
     font-weight: bold;
 
@@ -103,7 +103,7 @@
     border-radius: 15px;
     color: var(--tumaet-ui-text-color);
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 12px;
+    font-size: var(--text-xs);
     cursor: help;
 }
 
@@ -116,6 +116,7 @@
     .quiz-nav-step {
         width: 23px;
         height: 23px;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
         font-size: 10px;
     }
 }
@@ -124,6 +125,7 @@
     .quiz-nav-step {
         width: 16px;
         height: 16px;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
         font-size: 6px;
     }
 }

@@ -10,11 +10,11 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     template: `
         <span
             id="repository-locked-warning"
-            class="locked-container flex items-center rounded-[0.15rem] bg-state-warning px-[0.65em] py-[0.35em] text-[0.75em] leading-none font-bold whitespace-nowrap"
+            class="locked-container flex items-center rounded-[0.15rem] bg-state-warning px-[0.65em] py-[0.35em] text-sm leading-none font-bold whitespace-nowrap text-white"
         >
-            <fa-icon [icon]="faInfoCircle" class="text-white" size="2x" />
+            <fa-icon [icon]="faInfoCircle" size="lg" />
             <span
-                class="ms-2 locked-lable"
+                class="ms-2"
                 jhiTranslate="artemisApp.programmingExercise.repositoryIsLocked.title"
                 [tumAetUiTooltip]="'artemisApp.programmingExercise.repositoryIsLocked.tooltip' | artemisTranslate"
             >
@@ -22,7 +22,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             </span>
         </span>
     `,
-    styles: ['.locked-lable {font-size: 1.2rem; color: white}'],
     imports: [FaIconComponent, TranslateDirective, TumAetUiTooltipDirective, ArtemisTranslatePipe],
 })
 export class CodeEditorRepositoryIsLockedComponent {

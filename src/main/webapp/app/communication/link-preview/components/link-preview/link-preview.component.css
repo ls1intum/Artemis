@@ -50,13 +50,13 @@
 }
 
 .preview-title {
-    font-size: 15px;
+    font-size: var(--text-sm);
     font-weight: bold;
 }
 
 .preview-description {
     margin-top: 5px;
-    font-size: 14px;
+    font-size: var(--text-sm);
 }
 
 .preview-container {

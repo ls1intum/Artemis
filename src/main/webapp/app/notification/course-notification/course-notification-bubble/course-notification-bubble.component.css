@@ -1,17 +1,18 @@
 .course-notification-bubble-indicator {
     color: var(--white);
     background-color: var(--primary);
-    border-radius: 50%;
-    width: 1.5rem;
+    border-radius: 999px;
+    min-width: 1.5rem;
     height: 1.5rem;
+    padding-inline: 0.25rem;
     align-items: center;
     justify-content: center;
     display: flex;
 }
 
 .is-small .course-notification-bubble-indicator {
-    width: 0.95rem;
-    height: 0.95rem;
-    font-size: 0.625rem;
+    min-width: 1rem;
+    height: 1rem;
+    font-size: var(--text-xs);
     line-height: 1;
 }

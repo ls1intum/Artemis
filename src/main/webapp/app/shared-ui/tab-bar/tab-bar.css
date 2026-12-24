@@ -44,6 +44,7 @@
 
 @media (max-width: 720px) {
     .tab-bar .tab-link fa-icon:first-child {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
         font-size: 1.44rem;
     }
 }

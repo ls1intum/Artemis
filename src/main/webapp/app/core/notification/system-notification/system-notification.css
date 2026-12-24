@@ -57,6 +57,7 @@
 
 .system-notification .notification-icon {
     flex-shrink: 0;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 20px;
     animation-delay: 0.2s;
 }
@@ -83,7 +84,7 @@
 @media (max-width: 767.98px) {
     .system-notification {
         padding-inline: 10px;
-        font-size: 0.875rem;
+        font-size: var(--text-sm);
     }
 
     .system-notification .notification-text {
@@ -91,6 +92,7 @@
     }
 
     .system-notification .notification-icon {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
         font-size: 1rem;
     }
 }

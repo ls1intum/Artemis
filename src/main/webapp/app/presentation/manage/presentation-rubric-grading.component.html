@@ -15,14 +15,14 @@
                     index + 1
                 }}</span>
                 <div class="min-w-0 flex-1">
-                    <h3 class="m-0 text-base font-semibold" [id]="'rubric-grading-name-' + index">{{ criterion.name }}</h3>
+                    <h3 class="m-0 text-sm font-semibold" [id]="'rubric-grading-name-' + index">{{ criterion.name }}</h3>
                     @if (criterion.description) {
                         <p class="mt-0.5 mb-0 text-sm text-(--text-body-secondary)">{{ criterion.description }}</p>
                     }
                 </div>
                 <div class="flex flex-col items-end">
                     <span jhiPresentationLabel jhiTranslate="artemisApp.presentationAssessment.rubric.weight"></span>
-                    <strong class="text-base">{{ criterion.weight }} %</strong>
+                    <strong class="text-sm">{{ criterion.weight }} %</strong>
                 </div>
             </header>
 
@@ -103,7 +103,7 @@
     @let overall = overallResult();
     <div class="flex flex-col items-end gap-0.5 rounded-lg border border-(--border-color) bg-(--hover-slightly-darker-body-bg) p-6" data-testid="rubric-grading-overall">
         <span jhiTranslate="artemisApp.presentationAssessment.rubric.overallResult"></span>
-        <strong class="text-2xl text-(--primary)">{{ overall === undefined ? '–' : overall + ' %' }}</strong>
+        <strong class="text-lg text-(--primary)">{{ overall === undefined ? '–' : overall + ' %' }}</strong>
         <span class="text-sm text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.rubric.calculatedAutomatically"></span>
     </div>
 </div>

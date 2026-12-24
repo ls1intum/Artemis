@@ -161,7 +161,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
                     </a>
                 </div>
                 <section class="max-w-2xl border-t border-border pt-6 text-center" aria-labelledby="metis-title">
-                    <h2 id="metis-title" class="mb-2 text-xl font-bold">{{ 'landing.hero.metis.title' | artemisTranslate }}</h2>
+                    <h2 id="metis-title" class="mb-2 text-lg font-bold">{{ 'landing.hero.metis.title' | artemisTranslate }}</h2>
                     <p class="mb-3 text-(--text-body-secondary)">{{ 'landing.hero.metis.description' | artemisTranslate }}</p>
                     <div class="flex flex-wrap justify-center gap-x-6 gap-y-2 font-semibold">
                         <a

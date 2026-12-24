@@ -1,9 +1,9 @@
 .toggle-content {
-    font-size: smaller;
+    font-size: var(--text-xs);
     color: var(--communication-light-gray);
 }
 
 .edited-text {
     color: var(--communication-gray);
-    font-size: smaller;
+    font-size: var(--text-xs);
 }

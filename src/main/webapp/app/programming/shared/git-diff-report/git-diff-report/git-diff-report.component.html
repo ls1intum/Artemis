@@ -102,12 +102,12 @@
         </div>
     }
 </div>
-<div class="flex w-full items-center justify-center text-2xl">
+<div class="flex w-full items-center justify-center">
     @if (nothingToDisplay()) {
         <div class="mt-4 text-(--secondary)" jhiTranslate="artemisApp.repository.commitHistory.commitDetails.empty"></div>
     } @else if (!initialDiffsReady()) {
         <div>
-            <fa-icon [icon]="faSpinner" animation="spin" />
+            <fa-icon size="lg" [icon]="faSpinner" animation="spin" />
         </div>
     }
 </div>

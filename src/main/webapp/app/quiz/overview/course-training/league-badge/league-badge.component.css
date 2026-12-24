@@ -24,7 +24,7 @@
 .league-points {
     display: flex;
     justify-content: flex-start;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
 }
 
 .progress-bar {
@@ -72,5 +72,5 @@
 
 .max-level {
     color: var(--league-badge-star-color);
-    font-size: 16px;
+    font-size: var(--text-sm);
 }

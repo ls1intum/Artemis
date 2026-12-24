@@ -32,13 +32,13 @@
 }
 
 .result-title {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     color: var(--body-color);
 }
 
 .result-metadata {
-    font-size: 0.813rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
     color: var(--text-body-secondary);
 }
@@ -48,7 +48,7 @@
 }
 
 .result-description {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
     color: var(--text-body-secondary);
     display: -webkit-box;
@@ -69,7 +69,7 @@
     background: var(--global-search-kbd-bg);
     border: 1px solid var(--global-search-kbd-border);
     border-radius: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-family: monospace;
     font-weight: 600;
     box-shadow: 0 1px 3px color-mix(in srgb, black 12%, transparent);

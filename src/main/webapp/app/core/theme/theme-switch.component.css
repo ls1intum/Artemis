@@ -97,12 +97,12 @@
     max-width: 300px;
     min-width: fit-content;
     padding: 1rem;
-    font-size: 0.7875rem;
+    font-size: var(--text-xs);
     text-align: center;
 }
 
 .theme-popover .head {
-    font-size: 20px;
+    font-size: var(--text-lg);
     font-weight: bold;
     color: var(--warning);
 }

@@ -32,14 +32,14 @@
 .mc-question .answer-option .content > .text {
     flex: 1;
     padding-right: 8px;
-    font-size: 16px;
+    font-size: var(--text-sm);
 }
 
 .mc-question .answer-option .content .hint {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    font-size: 18px;
+    font-size: var(--text-sm);
 }
 
 /* Used when the student can work on the exercise. See answer-options-result class for result display. */
@@ -142,7 +142,7 @@
 .visual-question-hint {
     display: flex;
     align-items: center;
-    font-size: 18px;
+    font-size: var(--text-lg);
 }
 
 .visual-answer-option {

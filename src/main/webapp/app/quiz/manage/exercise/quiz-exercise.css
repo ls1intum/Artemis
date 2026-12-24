@@ -68,7 +68,7 @@
     position: absolute;
     left: 2px;
     bottom: 0;
-    font-size: 14px;
+    font-size: var(--text-sm);
 }
 
 .edit-dnd-question .drag-items .drag-item .drag-handle-wrapper,

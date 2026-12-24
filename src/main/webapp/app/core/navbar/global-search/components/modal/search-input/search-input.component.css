@@ -17,7 +17,7 @@
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--tok-accent) 28%, transparent);
     border-radius: 0.45rem;
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     line-height: 1.2;
     background: transparent;
     cursor: pointer;
@@ -80,7 +80,7 @@
 }
 
 .tok-ic {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--tok-accent);
 }
 
@@ -98,7 +98,7 @@
     color: var(--text-body-secondary);
     cursor: pointer;
     padding: 0 0.3rem;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     opacity: 0.6;
 }
 
@@ -173,7 +173,7 @@
     border-radius: 0.5rem;
     background: transparent;
     color: var(--text-body-secondary);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     cursor: pointer;
 }
 
@@ -197,6 +197,7 @@
     padding: 0.05rem 0.35rem;
     border: 1px solid var(--global-search-border-color);
     border-radius: 0.3rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- a label smaller than text */
     font-size: 0.72rem;
 }
 

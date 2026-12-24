@@ -226,6 +226,7 @@
                             size="small"
                             type="button"
                             class="pdf-page__link"
+                            data-button-size-reason="As large as the link in the document"
                             [attr.aria-label]="('artemisApp.attachmentVideoUnit.pdfViewer.goToPage' | artemisTranslate) + ' ' + link.targetPage"
                             (click)="goToPage(link.targetPage)"
                             [style.left.px]="link.rect.origin.x * scaleValue()"

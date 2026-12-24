@@ -184,7 +184,7 @@
     transition:
         visibility 0.2s ease-in-out,
         opacity 0.2s ease-in-out;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--communication-gray-dark);
 }
 

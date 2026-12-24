@@ -3,7 +3,7 @@
     align-items: center;
     padding: 0.2rem 0.55rem;
     border-radius: 0.4rem;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     letter-spacing: 0.03em;
     text-transform: uppercase;
@@ -140,12 +140,12 @@
 
 @media (max-width: 767.98px) {
     .edit-quiz-footer-content .connection-status-quiz {
-        font-size: 11px;
+        font-size: var(--text-xs);
     }
 }
 
 @media (max-width: 767.98px) {
     .edit-quiz-footer-content {
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
 }

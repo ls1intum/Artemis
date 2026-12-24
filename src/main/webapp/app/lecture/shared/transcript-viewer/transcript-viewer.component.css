@@ -47,12 +47,12 @@
 
 .search-input {
     width: 100%;
-    padding: 0.5rem 2.5rem;
+    padding: 5px 2.5rem;
     border: 1px solid var(--border-color);
     border-radius: 0.25rem;
     background-color: transparent;
     color: var(--body-color);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     transition: border-color 0.2s;
 }
 
@@ -90,7 +90,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
 }
 
 .search-results {

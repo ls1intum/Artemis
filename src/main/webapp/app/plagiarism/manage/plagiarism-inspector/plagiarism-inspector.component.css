@@ -48,6 +48,7 @@
 }
 
 .plagiarism-inspector .plagiarism-header .plagiarism-page-title .plagiarism-options-toggle {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.1rem;
     margin-right: 1rem;
 }

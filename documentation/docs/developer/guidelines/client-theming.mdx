@@ -118,7 +118,7 @@ the whole exercise. This differs from opening a yellow configuration or quiz re-
 Multiple blue navigation actions can appear together in an exercise-management toolbar. For forms
 and dialogs, prefer one main primary action and neutral alternatives. Equivalent utility actions share
 the same severity and variant: the repository toolbar uses neutral **Open Commit History**, **Open
-Access Log**, **Code**, and **Download Repository**, all at the same small size. Transfer is a distinct
+Access Log**, **Code**, and **Download Repository**. Transfer is a distinct
 functional category that shares gray with other supporting utilities. Labels and import/export/download
 icons identify the operation. On exercise details, **Participations** remains blue,
 **Statistics** cyan, and **Edit** yellow according to their action families.
@@ -180,8 +180,7 @@ When changing a complete action group, preserve these shared meanings and resolv
 the same action together. Avoid a broad recoloring of established workflows as a side effect of a
 single toolbar change.
 
-Use `size="small"` consistently within compact toolbars, including nested Code and download controls.
-Match the sizes within an existing form action group; the default size suits new standalone actions.
+All buttons have [the same size](#text-and-button-sizes), so the `size` input makes no difference and new code leaves it out.
 Keep sufficient space between controls, allow the
 group to wrap on narrow screens, and retain accessible names when a visible label collapses to an icon.
 The existing `jhi-button` adapter maps `ButtonType.SECONDARY` and `ButtonSize.SMALL` to the same TUM AET UI
@@ -189,10 +188,10 @@ secondary/small styling; new standalone controls should use the package directly
 
 ```html
 <div class="flex flex-wrap items-center gap-2">
-    <a tumAetUiButton severity="secondary" size="small" [routerLink]="historyRoute">
+    <a tumAetUiButton severity="secondary" [routerLink]="historyRoute">
         <span jhiTranslate="artemisApp.repository.commitHistory.openCommitHistory"></span>
     </a>
-    <button tumAetUiButton severity="secondary" size="small" type="button" (click)="download()">
+    <button tumAetUiButton severity="secondary" type="button" (click)="download()">
         <span jhiTranslate="artemisApp.programmingExercise.export.downloadRepo"></span>
     </button>
 </div>
@@ -294,6 +293,53 @@ The rule does not infer arbitrary handler behavior, resolve computed component p
 the meaning of every dynamic label. Keep focused behavioral tests and review for those cases. It
 complements the rendered light/dark palette/contrast tests rather than replacing browser testing.
 Run `pnpm run lint` and `pnpm run test:rules`; failures identify the button and required severity.
+
+## Text and button sizes
+
+The application has three text sizes and one size of buttons. They are the same on every page, for students and for
+instructors.
+
+| Use                                                                     | Size           | Template                   | Stylesheet       |
+| ----------------------------------------------------------------------- | -------------- | -------------------------- | ---------------- |
+| Title of a page, a section or a dialog; a key figure                    | 18px, semibold | `h1` to `h3`, `text-lg`    | `var(--text-lg)` |
+| Text, labels, buttons, inputs and tables                                | 14px           | the default, `text-sm`     | `var(--text-sm)` |
+| Title of something inside a section, such as a card                     | 14px, semibold | `h4` to `h6`               | `var(--text-sm)` |
+| Secondary details: dates below a title, counters, hints                 | 12px           | `small`, `text-xs`         | `var(--text-xs)` |
+| Every button, input and select, also in title bars, dialogs and tables  | 32px high      | nothing to set             | nothing to set   |
+
+- **Do not set a font size to give something more weight.** Use `font-medium`, `font-semibold` or a muted color. The element defaults
+  of `content/css/base.css` already give headings and text their size.
+- **The other sizes of Tailwind do not exist.** `tailwind.css` removes them, so `text-base` or `text-xl` has no effect.
+- **Do not set the height, the vertical padding or the text size of a button.** `content/css/controls.css` sets them for all TUM AET UI
+  buttons, inputs and selects, whatever their `size` is. A button with only an icon can be a square with `size-8 p-0!`. A button that
+  is lower on purpose, such as a link inside a sentence or an icon in the row of a tree, needs `min-height: 0`: a smaller `height` alone
+  has no effect.
+- **Give an icon its size with the `size` input of `fa-icon`**, for example `size="2x"`, and not with a font size.
+
+These have their own sizes: the landing page, rendered Markdown and code, the editors for Markdown, code and diagrams, profile
+pictures, icons, numbers inside a chart, the pager below a table, and labels in a badge or a key hint. The entries of the course
+sidebar are a dense list and have 12px for their names too. Give an element with a rendered document, such as a problem statement, the
+class `markdown-preview`, which sets the sizes of its headings.
+
+The sizes are defined once: the text sizes as `--text-*` and the height of the controls as `--control-height`, both in
+`tailwind.css`. Change them there and nowhere else.
+
+### Automated size checks
+
+Both checks run in CI for every pull request that changes the client:
+
+- `localRules/enforce-text-and-button-sizes` (`pnpm run lint`) reports other text sizes in the classes and styles of templates and in the
+  `styles` of a component, and buttons with their own height, padding or text size. A control that is not a usual button, such as a drop
+  zone for files, explains itself with `data-button-size-reason="…"`.
+- stylelint (`pnpm run stylelint`) reports every `font-size` in the stylesheet of a component that is not one of the three sizes. An
+  exception from the list above needs a comment with its reason, here and in `styles`:
+
+```css
+.upload-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
+    font-size: 2rem;
+}
+```
 
 ## Adding or changing a theme role
 

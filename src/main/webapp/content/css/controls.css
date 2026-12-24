@@ -1,0 +1,58 @@
+/*
+ * One size for the controls of TUM AET UI: buttons, inputs and selects are `--control-height` high and have the size of
+ * the text, on every page and whatever the `size` of the component is. The heights are minimums, so that nothing is cut
+ * when a label wraps.
+ *
+ * The rules are in the layer of the kit, so a utility or the stylesheet of a component overrides them. A button that is
+ * lower on purpose, for example a link inside a sentence or an icon in the row of a tree, needs `min-height: 0` for that:
+ * a smaller `height` or no padding alone changes nothing.
+ */
+@layer tumaet-ui {
+    /* `:root` makes the rules stronger than the ones of the kit for its sizes. */
+    :root .tumaet-ui-btn {
+        min-height: var(--control-height);
+        padding: 5px 10px;
+        font-size: var(--text-sm);
+        line-height: 1.25rem;
+    }
+
+    /* A counter in a button is as high as its label. */
+    :root .tumaet-ui-btn tumaet-ui-tag > span {
+        padding-block: 0;
+    }
+
+    :root
+        :is(
+            .tumaet-ui-input,
+            .tumaet-ui-input-number-input,
+            .tumaet-ui-input-group-addon,
+            .tumaet-ui-date-picker-input,
+            .tumaet-ui-select-trigger,
+            .tumaet-ui-multi-select-trigger,
+            .tumaet-ui-autocomplete-container
+        ) {
+        min-height: var(--control-height);
+        padding-block: 5px;
+        font-size: var(--text-sm);
+        line-height: 1.25rem;
+    }
+
+    :root .tumaet-ui-autocomplete-input {
+        font-size: inherit;
+        line-height: inherit;
+    }
+
+    :root tumaet-ui-select-button .tumaet-ui-select-button-option {
+        min-height: var(--control-height);
+        padding: 5px 12px;
+        font-size: var(--text-sm);
+        line-height: 1.25rem;
+    }
+
+    /* Safari on phones, also in landscape, zooms into the page when a field with a smaller font gets the focus. */
+    @media (max-width: 40rem), (pointer: coarse) {
+        :root :is(.tumaet-ui-input, .tumaet-ui-input-number-input, .tumaet-ui-date-picker-input, .tumaet-ui-autocomplete-container) {
+            font-size: 1rem;
+        }
+    }
+}

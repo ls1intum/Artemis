@@ -179,12 +179,12 @@
                     </div>
                 } @else if (waiting()) {
                     <div class="flex shrink-0 flex-col gap-1" data-testid="metis-state-waiting">
-                        <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.waitingTitle"></h4>
+                        <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.waitingTitle"></h4>
                         <p class="m-0" jhiTranslate="artemisApp.metis.student.waitingText"></p>
                     </div>
                 } @else {
                     <div class="flex shrink-0 flex-col gap-1" data-testid="metis-state-done">
-                        <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.doneTitle" [translateValues]="{ count: mainCount() }"></h4>
+                        <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.doneTitle" [translateValues]="{ count: mainCount() }"></h4>
                         @if (loadedCheck.windowEnd) {
                             <p class="m-0" jhiTranslate="artemisApp.metis.student.doneText" [translateValues]="{ end: (loadedCheck.windowEnd | artemisDate: 'short') }"></p>
                         } @else {
@@ -196,7 +196,7 @@
                 @switch (currentView) {
                     @case ('consent') {
                         <div class="flex flex-col gap-2" data-testid="metis-state-consent">
-                            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.consentTitle"></h4>
+                            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.consentTitle"></h4>
                             @if (cloudConsentRequired()) {
                                 <p class="m-0" jhiTranslate="artemisApp.metis.student.cloudConsentText"></p>
                             } @else {
@@ -217,13 +217,13 @@
                     }
                     @case ('preparing') {
                         <div class="flex flex-col gap-2" data-testid="metis-state-preparing">
-                            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.reviewTitle"></h4>
+                            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.reviewTitle"></h4>
                             <p class="m-0" jhiTranslate="artemisApp.metis.student.preparingText"></p>
                         </div>
                     }
                     @case ('review') {
                         <div class="flex flex-col gap-2" data-testid="metis-state-review">
-                            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.reviewTitle"></h4>
+                            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.reviewTitle"></h4>
                             @if (loadedCheck.windowStart) {
                                 <p
                                     class="m-0"
@@ -237,7 +237,7 @@
                     }
                     @case ('before') {
                         <div class="flex flex-col gap-2" data-testid="metis-state-before">
-                            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.beforeTitle"></h4>
+                            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.beforeTitle"></h4>
                             @if (loadedCheck.tutorialGroupTitle; as group) {
                                 <p
                                     class="m-0"
@@ -268,7 +268,7 @@
                     }
                     @case ('ready') {
                         <div class="flex flex-col gap-2" data-testid="metis-state-ready">
-                            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.readyTitle" [translateValues]="{ count: mainCount() }"></h4>
+                            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.readyTitle" [translateValues]="{ count: mainCount() }"></h4>
                             <p class="m-0" jhiTranslate="artemisApp.metis.student.readyText"></p>
                             <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.metis.student.readyHint"></p>
                             <button
@@ -288,14 +288,14 @@
                     }
                     @case ('results') {
                         <div class="flex flex-col gap-4!" data-testid="metis-results">
-                            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.resultsTitle"></h4>
+                            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.resultsTitle"></h4>
                             <ng-container *ngTemplateOutlet="resultCards" />
                             <p class="m-0 text-xs text-muted-color" jhiTranslate="artemisApp.metis.student.resultsHint"></p>
                         </div>
                     }
                     @case ('closed') {
                         <div class="flex flex-col gap-2" data-testid="metis-state-closed">
-                            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.closedTitle"></h4>
+                            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.closedTitle"></h4>
                             @if (!windowEnded()) {
                                 <!-- A check that was not started, in the last moments of the window that leave no time for a question -->
                                 <p class="m-0" jhiTranslate="artemisApp.metis.student.closingText" [translateValues]="{ end: (loadedCheck.windowEnd | artemisDate: 'short') }"></p>
@@ -377,7 +377,7 @@
     <!-- No check for the student: skipped, failed, or not loadable at all; the reason is shown when the server names one. -->
     <ng-template #unavailableState>
         <div class="flex flex-col gap-2" data-testid="metis-state-unavailable">
-            <h4 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.metis.student.unavailableTitle"></h4>
+            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.student.unavailableTitle"></h4>
             <p class="m-0" jhiTranslate="artemisApp.metis.student.unavailableText"></p>
             @if (check()?.failureReason; as reason) {
                 <p class="m-0 text-sm text-muted-color" data-testid="metis-failure-reason">{{ 'artemisApp.metis.failureReason.' + reason | artemisTranslate }}</p>

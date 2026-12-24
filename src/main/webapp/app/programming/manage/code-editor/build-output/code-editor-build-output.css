@@ -9,7 +9,7 @@
 
 .build-output__content {
     font-family: Menlo, Monaco, 'Courier New', monospace;
-    font-size: 11px;
+    font-size: var(--text-xs);
     overflow: auto;
     margin: 0;
 }

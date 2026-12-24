@@ -182,68 +182,25 @@ jhi-form-fold + jhi-form-fold {
 }
 
 /*
- * One look for everything in a form: controls are 32px high, corners have the radius of the kit, and below the title of the page there
- * are three text styles: the heading of a section (18px, semibold), the label (14px, medium) and the text (14px). Many parts belong to
- * components that dialogs, lectures and other pages use as well, in their own sizes, so the rules are here and not in each of them.
+ * One look for everything in a form: corners have the radius of the kit, and there are three text styles: the heading of a section
+ * (18px, semibold), the label (14px, medium) and the text (14px). Many parts belong to components that dialogs, lectures and other pages
+ * use as well, so the rules are here and not in each of them. The height of the controls is the same on every page (controls.css).
  * The editors for Markdown and for diagrams, and what they render, are content and keep their own look.
- * The heights are minimums, so that nothing is cut when a text wraps.
  */
-.page-scroll-layout:has(.form-page) {
-    font-size: 0.875rem;
-}
-
-/* The bars above and below a form take the controls of the form. Less padding keeps them at `--title-bar-height`. */
-:root:has(.form-page) {
-    --title-bar-content-height: 32px;
-    --title-bar-padding-block: 4px;
-}
-
-.form-page
-    :is(
-        .tumaet-ui-input,
-        .tumaet-ui-input-number-input,
-        .tumaet-ui-input-group-addon,
-        .tumaet-ui-date-picker-input,
-        .tumaet-ui-select-trigger,
-        .tumaet-ui-multi-select-trigger,
-        .tumaet-ui-autocomplete-container
-    ) {
-    min-height: 32px;
-    padding-block: 5px;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-}
-
-.form-page .tumaet-ui-autocomplete-input {
-    font-size: inherit;
-    line-height: inherit;
-}
-
-.form-page .tumaet-ui-btn:not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
-    min-height: 32px;
-    padding-block: 5px;
-    line-height: 20px;
-}
-
-.form-page .tumaet-ui-select-button-option {
-    min-height: 32px;
-    padding: 5px 12px;
-    line-height: 20px;
-}
 
 /* Labels: buttons, segmented controls, tags, the heads of tables and what a component marks as important. */
 :is(.form-page, .page-bottom-bar)
     :is(.tumaet-ui-btn, .tumaet-ui-select-button-option, tumaet-ui-tag, tumaet-ui-tag > span):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *),
 :root:has(.form-page) .title-bar-controls :is(.tumaet-ui-btn, .tumaet-ui-select-button-option),
 .form-page :is(th:not(.font-normal), strong, .font-medium, .font-semibold, .font-bold):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
 }
 
 .form-page .tumaet-ui-message-text,
 .form-page :is(small, .text-xs):not(jhi-markdown-editor-monaco *),
 .page-bottom-bar .tumaet-ui-input {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 400;
 }
 
@@ -260,7 +217,7 @@ jhi-form-fold + jhi-form-fold {
         jhi-modeling-editor *
     ) {
     margin-bottom: 4px;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     line-height: 20px;
     vertical-align: top;
@@ -425,6 +382,11 @@ jhi-form-fold + jhi-form-fold {
     .page-bottom-bar-optional.page-bottom-bar-optional {
         display: none;
     }
+}
+
+/* The title of a page is a heading, whatever its level is: in the title bar of a shell, in a bar the page renders itself, and above the list in the sidebar. */
+:is(.shell-title-bar, .page-top-bar, jhi-course-title-bar-title) :is(h1, h2, h3, h4, h5, h6) {
+    font-size: var(--text-lg);
 }
 
 /*

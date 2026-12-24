@@ -17,7 +17,7 @@
 }
 
 .monaco-review-comment-meta {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 400;
     color: var(--secondary-text-color);
     margin-top: 0.1rem;
@@ -46,6 +46,7 @@
 .monaco-review-comment-menu .monaco-review-comment-menu-trigger {
     width: 1.25rem;
     height: 1.25rem;
+    min-height: 0;
     padding: 0;
 }
 
@@ -117,7 +118,7 @@
 }
 
 .monaco-review-comment-inline-diff-label {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: inherit;
     padding: 0.35rem 0.5rem;
@@ -148,7 +149,7 @@
 .monaco-review-comment-inline-diff-warning {
     margin-right: auto;
     color: var(--danger);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 600;
 }
 
@@ -175,7 +176,7 @@
 }
 
 .monaco-review-comment-thread-title {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     display: flex;
     align-items: center;
     gap: 0.35rem;
@@ -189,7 +190,7 @@
 .monaco-review-comment-thread-tag {
     display: inline-flex;
     align-items: center;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     padding: 0.1rem 0.35rem;
     line-height: 1.2;
@@ -239,12 +240,14 @@
     line-height: 1;
     border: 0;
     box-shadow: none;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.2rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 1.25rem;
     height: 1.25rem;
+    min-height: 0;
 }
 
 .monaco-review-comment-thread-toggle--collapsed {
@@ -316,7 +319,7 @@
 }
 
 .monaco-review-comment-related-locations-title {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     margin-bottom: 0.3rem;
 }
@@ -328,7 +331,7 @@
 }
 
 .monaco-review-comment-related-locations-item {
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     line-height: 1.4;
 }
 
@@ -345,6 +348,7 @@
 .monaco-review-comment-related-location-go-to {
     width: 1.25rem;
     height: 1.25rem;
+    min-height: 0;
     padding: 0 !important;
     line-height: 1;
     display: inline-flex;

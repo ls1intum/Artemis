@@ -206,7 +206,7 @@
 
 .code-editor-panel-header h3,
 .code-editor-panel-header h4 {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     margin: 0;
 }
@@ -235,7 +235,7 @@
 /* Normalize heading elements used as panel titles so all secondary headers fit the bar */
 .editor-panel-second-header h3,
 .editor-panel-second-header h4 {
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     margin: 0;
 }

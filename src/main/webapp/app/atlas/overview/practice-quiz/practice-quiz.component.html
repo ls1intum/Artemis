@@ -3,7 +3,7 @@
     @if (state() === 'OVERVIEW') {
         <div class="flex items-center justify-between border-b pb-4 mb-6">
             <div>
-                <h2 class="text-2xl font-bold flex items-center gap-2.5">
+                <h2 class="text-lg font-bold flex items-center gap-2.5">
                     <fa-icon [icon]="faListCheck" class="text-primary" />
                     <span>Smart Quiz</span>
                     <span class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200"> exploratory </span>
@@ -62,7 +62,7 @@
 
             <!-- Past Sessions Section -->
             <div class="bg-surface-card border border-surface-200 rounded-xl p-6 shadow-sm">
-                <h3 class="text-base font-bold text-color mb-4 flex items-center gap-2">
+                <h3 class="text-sm font-bold text-color mb-4 flex items-center gap-2">
                     <fa-icon [icon]="faHistory" class="text-muted-color" />
                     Past Quizzes
                 </h3>
@@ -148,7 +148,7 @@
                     <!-- Standard Artemis Quiz Header -->
                     <div id="quiz-header" class="flex items-center justify-between gap-2 pb-2 border-b border-surface-200 mb-4">
                         <div class="flex items-center gap-2.5">
-                            <h3 class="text-xl font-bold text-color mb-0">Smart Quiz</h3>
+                            <h3 class="text-lg font-bold text-color mb-0">Smart Quiz</h3>
                             <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200">
                                 {{ activeQuestions().length }} Questions • Practice
                             </span>
@@ -229,7 +229,7 @@
                     <!-- Standard Artemis Review Header with Score -->
                     <div id="quiz-header" class="flex flex-col md:flex-row items-center justify-between gap-4 pb-3 border-b border-surface-200 mb-4">
                         <div class="flex items-center gap-2.5">
-                            <h3 class="text-xl font-bold text-color mb-0">Smart Quiz Review</h3>
+                            <h3 class="text-lg font-bold text-color mb-0">Smart Quiz Review</h3>
                             <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-state-success border border-state-success"> Completed </span>
                         </div>
 

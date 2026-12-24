@@ -11,7 +11,7 @@
     margin-bottom: -2px;
     padding: 0.5rem 1.25rem;
     font-weight: 500;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     color: var(--text-color-secondary);
     cursor: pointer;
     transition:
@@ -89,12 +89,12 @@
 .exercise-card h6 {
     font-weight: 600;
     margin-bottom: 0.35rem;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
 }
 
 .exercise-card p {
     color: var(--text-color-secondary);
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     line-height: 1.4;
     margin-bottom: 0.75rem;
     flex: 1;
@@ -111,13 +111,14 @@
     color: var(--tumaet-ui-primary-contrast-color);
     background: var(--tumaet-ui-primary-color);
     box-shadow: 0 3px 8px color-mix(in srgb, var(--black) 12%, transparent);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.1rem;
 }
 
 /* Uses the accessible brand foreground (light: --primary-dark); plain --primary would miss WCAG AA at this size. */
 .option-cta {
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--tumaet-ui-accent-color);
     display: inline-flex;
     align-items: center;
@@ -127,7 +128,7 @@
     background: none;
     border: none;
     padding: 0;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     color: var(--tumaet-ui-accent-color);
     cursor: pointer;
 }

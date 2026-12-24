@@ -22,7 +22,7 @@
                         `required` on the input already conveys it.
                     -->
                     <div>
-                        <label class="text-base font-bold" for="quiz-title" jhiTranslate="artemisApp.exercise.title"></label
+                        <label class="text-sm font-bold" for="quiz-title" jhiTranslate="artemisApp.exercise.title"></label
                         ><span class="text-state-danger" aria-hidden="true">*</span>
                     </div>
                     <div class="flex items-center gap-2">
@@ -62,7 +62,7 @@
                             />
                         </div>
                         <div class="quiz-duration mb-6 flex flex-col">
-                            <span id="quiz-re-evaluate-duration-label" class="text-base font-bold" jhiTranslate="artemisApp.quizExercise.duration"></span>
+                            <span id="quiz-re-evaluate-duration-label" class="text-sm font-bold" jhiTranslate="artemisApp.quizExercise.duration"></span>
                             <div class="flex items-center" role="group" aria-labelledby="quiz-re-evaluate-duration-label">
                                 <label for="quiz-duration-hours" class="sr-only" jhiTranslate="artemisApp.quizExercise.hours"></label>
                                 <input id="quiz-duration-hours" tumAetUiInput class="me-2 w-16" title="Duration" [value]="duration().hours" type="number" disabled />
@@ -78,7 +78,7 @@
                     </div>
                     <div class="col-span-12 flex flex-col lg:col-span-5">
                         <div class="mb-6 flex flex-col">
-                            <span class="text-base font-bold" jhiTranslate="artemisApp.exercise.includedInOverallScore{{ quizExercise().course ? 'Course' : 'Exam' }}Label"></span>
+                            <span class="text-sm font-bold" jhiTranslate="artemisApp.exercise.includedInOverallScore{{ quizExercise().course ? 'Course' : 'Exam' }}Label"></span>
                             <div>
                                 @if (quizExercise().includedInOverallScore) {
                                     <jhi-included-in-overall-score-picker
@@ -97,7 +97,7 @@
                 </div>
             </div>
             <div class="mt-1 mb-1 w-full text-left!">
-                <h4>
+                <h4 class="text-lg">
                     <span jhiTranslate="artemisApp.quizExercise.questions"></span>
                 </h4>
             </div>

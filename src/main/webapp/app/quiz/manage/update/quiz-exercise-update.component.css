@@ -11,7 +11,7 @@ jhi-quiz-question-list-edit {
     padding: 0 0.7rem;
     border-radius: var(--tumaet-ui-radius-md);
     border: 1px solid;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     white-space: nowrap;
 }
@@ -78,7 +78,7 @@ button.global-refinement-fab-action-button {
 
 .global-refinement-fab-textarea {
     flex: 1;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     height: 2.75rem;
     min-width: 32rem;
     padding-bottom: calc((2.75rem - 1.5em) / 2);

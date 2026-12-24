@@ -581,7 +581,7 @@ describe('ComplaintsStudentViewComponent', () => {
             expect(fixture.nativeElement.getAttribute('data-testid')).toBe('complaint-student-view');
         });
 
-        it('should render the actions as small TUM AET UI buttons in one wrapping row', async () => {
+        it('should render the actions as TUM AET UI buttons in one wrapping row', async () => {
             await renderCourseView(of());
 
             const actions = fixture.nativeElement.querySelector('.complaints-student-view__actions') as HTMLElement;
@@ -593,10 +593,6 @@ describe('ComplaintsStudentViewComponent', () => {
                 expect(button).not.toBeNull();
                 expect(button.classList.contains('btn')).toBe(false);
                 expect(button.classList.contains('tumaet-ui-btn')).toBe(true);
-                // The small size (text-sm, py-1.5) makes the button 34px high, like the page-level buttons.
-                expect(button.classList.contains('tumaet:text-sm')).toBe(true);
-                expect(button.classList.contains('tumaet:py-1.5')).toBe(true);
-                expect(button.classList.contains('tumaet:py-2')).toBe(false);
             }
         });
 

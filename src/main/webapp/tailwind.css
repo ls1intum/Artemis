@@ -16,6 +16,21 @@
 }
 
 /*
+ * The three text sizes of the application: `text-lg` for headings, `text-sm` for text and `text-xs` for secondary details.
+ * The other sizes of Tailwind are removed, so a class such as `text-xl` has no effect.
+ * A stylesheet uses the same sizes as `var(--text-sm)`. `static` keeps the variables even if no class uses them.
+ */
+@theme static {
+    --text-*: initial;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+}
+
+/*
  * The remaining shell metrics. They live here, next to the divider, because they are theme-independent: the theme
  * files carry colours, and the shell metrics are kept together here.
  *
@@ -23,15 +38,18 @@
  * sync with the rendered elements from then on. `--header-height` is deliberately not among them — exam mode owns that
  * variable for the exam navigation bar.
  *
+ * `--control-height` is the height of every button, input and select (content/css/controls.css).
+ *
  * The title bar renders `--title-bar-content-height` of content plus `--title-bar-padding-block` above and below,
  * i.e. `--title-bar-height` in total, identically across the student overview, course management and admin shells.
  */
 :root {
     color-scheme: light;
 
+    --control-height: 32px;
     --title-bar-height: 40px;
-    --title-bar-content-height: 28px;
-    --title-bar-padding-block: 6px;
+    --title-bar-content-height: var(--control-height);
+    --title-bar-padding-block: 4px;
     --navbar-height: 68px;
     --footer-height: 32px;
 
@@ -50,6 +68,10 @@
 
     /* The roles of TUM AET UI, mapped to the tokens of the Artemis themes. The dark theme overrides some of them below. */
     --tumaet-ui-font-family: var(--font-family-sans-serif);
+    --tumaet-ui-font-size-base: var(--text-sm);
+    --tumaet-ui-font-size-xl: var(--text-lg);
+    --tumaet-ui-line-height-base: var(--text-sm--line-height);
+    --tumaet-ui-line-height-xl: var(--text-lg--line-height);
     --tumaet-ui-primary-color: color-mix(in srgb, var(--primary) 88%, black);
     --tumaet-ui-primary-contrast-color: var(--colored-btn-font);
     --tumaet-ui-accent-color: var(--primary-dark);

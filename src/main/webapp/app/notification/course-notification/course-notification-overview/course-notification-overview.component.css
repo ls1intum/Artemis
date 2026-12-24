@@ -165,8 +165,8 @@
 }
 
 .course-notification-overview-overlay-headline {
-    font-weight: 700;
-    font-size: 1.1rem;
+    font-weight: 600;
+    font-size: var(--text-sm);
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
@@ -190,6 +190,7 @@
     margin-left: auto;
     flex-shrink: 0;
     white-space: nowrap;
+    min-height: 0;
     padding: 0;
     color: var(--link-color);
     text-decoration: underline;
@@ -233,12 +234,14 @@
 }
 
 .course-notification-overview-notification-empty-prompt-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
     color: var(--secondary);
 }
 
 .course-notification-overview-notification-loading {
     padding: 3rem 0;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
     text-align: center;
     color: var(--secondary);

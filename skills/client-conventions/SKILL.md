@@ -243,7 +243,7 @@ Across the client, preserve blue workflow/navigation/Create/Save, yellow authori
 analytics/assessment, green preview/reference and positive execution/activation, red destructive/stop
 or consequential bulk actions, and neutral utilities consistently across course lists, exam lists
 and details. Use variants and grouping for
-emphasis rather than changing an action's category. Equivalent utilities share a size and severity;
+emphasis rather than changing an action's category. Equivalent utilities share a severity;
 an exercise toolbar may contain several action families. Data transfer is a distinct functional
 category: standalone import/export/download buttons, including report exports and dialog launchers,
 use gray `secondary`; menu entries retain menu styling. Neutral `secondary` is an
@@ -254,7 +254,7 @@ Let TUM AET UI choose the contrasting foreground; do not override button text or
 Button colors have one light/dark source: the Button palette blocks of the TUM AET UI theme, using
 `--tumaet-ui-button-<severity>-background`, `-contrast` and `-foreground`; Artemis overrides a few of them in
 `src/main/webapp/tailwind.css`. Keep button-only adjustments separate from status colors. Prefer native
-`tumAetUiButton` and give adjacent action groups the same size, typography and spacing. Attribute-selector components that already own a native button
+`tumAetUiButton`; all buttons have the same size (see below). Attribute-selector components that already own a native button
 host use `tumAetUiButtonClasses()` rather than attaching a second component to that element.
 Trace reset/cancel/retry handlers: saved-work deletion/overrides stay danger, ordinary view refresh
 is secondary, and persisted grading resets are danger. Conditional Create/Edit uses primary/warn;
@@ -276,6 +276,16 @@ documented variant-authoring exceptions rather than recoloring them from their l
 selection controls and a provably disabled green completion state remain distinct from actions.
 Do not use a generic lint suppression. Unknown dynamic labels/severities still need behavioral
 tests and review. Run `pnpm run test:rules` and `pnpm run lint` after changing this policy.
+
+There are three text sizes and one size of buttons, following
+[Text and button sizes](../../documentation/docs/developer/guidelines/client-theming.mdx#text-and-button-sizes): `text-lg` (18px) for
+`h1` to `h3`, `text-sm` (14px) for text and `h4` to `h6`, `text-xs` (12px) for secondary details. In a stylesheet use
+`var(--text-lg)`, `var(--text-sm)` or `var(--text-xs)`. The other sizes of Tailwind are removed, so `text-base` or `text-xl` does nothing.
+Buttons, inputs and selects are 32px high everywhere: never set a height, a vertical padding or a text size on a button, and leave its
+`size` input out. A button that is lower on purpose, such as a link inside a sentence, needs `min-height: 0`. Give an icon its size with
+the `size` input of `fa-icon`, and an element with a rendered document the class `markdown-preview`. `localRules/enforce-text-and-button-sizes`
+checks templates and the `styles` of components (exception for a button: `data-button-size-reason`), stylelint checks the `font-size` of
+component stylesheets (exception: a disable comment with a reason).
 
 Colours use semantic tokens. Use TUM AET UI component variants, or `text-state-danger`,
 `text-state-success`, `text-state-warning`, `text-state-info` for plain markup. Never `--p-<color>-N`
@@ -326,7 +336,7 @@ prereleases and `file:` or `workspace:` specifiers), and a translation for every
 A table that is the main content of a page or a large dialog sits in `tumaet-ui-table-layout`: a toolbar of at most
 40px that never wraps, a body that is the only part that scrolls under a sticky 30px column header, and a footer of at
 most 40px with `tumaet-ui-paginator`. Slot nodes (`tumAetUiTableToolbar`, `tumAetUiTableFooter`) must not sit directly
-in an `@if` (NG8011): use `[hidden]`. Use `tumAetUiInputSize="small"`, not `size`, on toolbar inputs. See
+in an `@if` (NG8011): use `[hidden]`. See
 [Data tables](../../documentation/docs/developer/guidelines/client-development.mdx#data-tables).
 
 ## Duplicate dependencies

@@ -28,12 +28,12 @@
 .onboarding-header h2 {
     margin-bottom: 0.25rem;
     font-weight: 700;
-    font-size: 1.4rem;
+    font-size: var(--text-lg);
 }
 
 .onboarding-header .onboarding-subtitle {
     color: var(--text-body-secondary);
-    font-size: 0.95rem;
+    font-size: var(--text-sm);
     max-width: 700px;
     margin: 0 auto;
 }
@@ -64,6 +64,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
     font-size: 1.05rem;
     color: var(--text-body-secondary);
     background: var(--onboarding-page-bg, var(--body-bg));
@@ -78,7 +79,7 @@
 
 .step-item .step-label {
     margin-top: 0.6rem;
-    font-size: 0.73rem;
+    font-size: var(--text-xs);
     text-align: center;
     color: var(--text-body-secondary);
     max-width: 100px;
@@ -189,15 +190,7 @@
 }
 
 .onboarding-footer button {
-    padding: 0.5rem 1.25rem;
-    font-weight: 500;
-    border-radius: 0.5rem;
-    transition:
-        background-color 0.2s ease,
-        border-color 0.2s ease,
-        color 0.2s ease,
-        box-shadow 0.2s ease,
-        opacity 0.2s ease;
+    padding-inline: 1.25rem;
 }
 
 /* ── Responsive ──────────────────────────────────────── */
@@ -218,18 +211,13 @@
     }
 
     .step-item {
-        min-width: 56px;
-    }
-
-    .step-item .step-label {
-        font-size: 0.6rem;
-        max-width: 64px;
+        min-width: 5.75rem;
     }
 
     .step-item .step-circle {
         width: 34px;
         height: 34px;
-        font-size: 0.8rem;
+        font-size: var(--text-xs);
     }
 
     .step-line {

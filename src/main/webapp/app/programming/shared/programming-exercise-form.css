@@ -1,5 +1,5 @@
 .label-preview {
-    font-size: 9pt;
+    font-size: var(--text-xs);
 }
 
 .preview-box {

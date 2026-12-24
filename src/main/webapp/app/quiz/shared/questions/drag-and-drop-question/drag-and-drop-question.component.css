@@ -153,6 +153,7 @@
     border: none;
     vertical-align: middle;
     display: inline-block;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- text that is fitted to its box */
     font-size: 1rem;
 }
 

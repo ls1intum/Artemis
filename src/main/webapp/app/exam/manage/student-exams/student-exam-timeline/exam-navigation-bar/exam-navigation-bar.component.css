@@ -28,6 +28,6 @@
 .exerciseIndex {
     color: var(--exam-navigation-bar-exercise-index-color);
     text-align: center;
-    font-size: 18px;
+    font-size: var(--text-lg);
     font-weight: bold;
 }

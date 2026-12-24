@@ -186,7 +186,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
                     <ng-template #langMenu>
                         <tumaet-ui-menu>
                             @for (lang of languages; track lang) {
-                                <button type="button" tumAetUiMenuItem class="text-[0.9rem]!" (triggered)="changeLanguage(lang)">{{ lang | findLanguageFromKey }}</button>
+                                <button type="button" tumAetUiMenuItem class="text-sm!" (triggered)="changeLanguage(lang)">{{ lang | findLanguageFromKey }}</button>
                             }
                         </tumaet-ui-menu>
                     </ng-template>
@@ -215,7 +215,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
                         <ng-template #mobileLangMenu>
                             <tumaet-ui-menu>
                                 @for (lang of languages; track lang) {
-                                    <button type="button" tumAetUiMenuItem class="text-[0.9rem]!" (triggered)="changeLanguage(lang); toggleMobileMenu()">
+                                    <button type="button" tumAetUiMenuItem class="text-sm!" (triggered)="changeLanguage(lang); toggleMobileMenu()">
                                         {{ lang | findLanguageFromKey }}
                                     </button>
                                 }

@@ -98,10 +98,8 @@
 }
 
 .edit-quiz .question .question-action-btn {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--control-height);
     padding: 0;
-    font-size: 1.35rem;
     flex-shrink: 0;
 }
 
@@ -211,15 +209,9 @@
     border-radius: var(--tumaet-ui-radius-md);
 }
 
-.form-page .edit-quiz .question .question-action-btn {
-    width: 32px;
-    height: 32px;
-    font-size: 0.875rem;
-}
-
 .form-page .edit-quiz .question-type-badge {
     border-radius: var(--tumaet-ui-radius-md);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
 }
 
@@ -232,7 +224,7 @@
 }
 
 .form-page .edit-quiz .question .question-collapse svg {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 /* The options of a question: as far apart as other options, and above the editor instead of on its frame. */
