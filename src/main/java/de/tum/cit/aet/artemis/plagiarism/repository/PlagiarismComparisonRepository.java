@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.plagiarism.repository;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -92,6 +93,59 @@ public interface PlagiarismComparisonRepository extends ArtemisJpaRepository<Pla
     void updatePlagiarismComparisonStatus(@Param("plagiarismComparisonId") Long plagiarismComparisonId, @Param("status") PlagiarismStatus status);
 
     @EntityGraph(type = LOAD, attributePaths = "submissions")
-    Set<PlagiarismComparison> findAllByPlagiarismResultExerciseId(long exerciseId);
+    Set<PlagiarismComparison> findAllByPlagiarismResultId(long plagiarismResultId);
+
+    @Query("""
+            SELECT comparison
+            FROM PlagiarismComparison comparison
+            WHERE comparison.plagiarismResult.id = :plagiarismResultId
+                AND NOT EXISTS (
+                    SELECT submission.id
+                    FROM PlagiarismSubmission submission
+                    WHERE submission.plagiarismComparison = comparison
+                        AND submission.plagiarismCase.verdict IS NOT NULL
+                )
+            """)
+    List<PlagiarismComparison> findComparisonsWithoutVerdict(@Param("plagiarismResultId") long plagiarismResultId);
+
+    boolean existsByPlagiarismResultId(long plagiarismResultId);
+
+    /**
+     * Removes the submissions of the comparisons of a plagiarism result from the plagiarism cases without a verdict. A comparison that is kept as the evidence
+     * for the verdict of one student must not keep the case of the other student alive, whose case is then decided by the current result alone.
+     *
+     * @param plagiarismResultId the id of the plagiarism result
+     */
+    @Modifying
+    @Query("""
+            UPDATE PlagiarismSubmission submission
+            SET submission.plagiarismCase = NULL
+            WHERE submission.plagiarismComparison.id IN (
+                    SELECT comparison.id
+                    FROM PlagiarismComparison comparison
+                    WHERE comparison.plagiarismResult.id = :plagiarismResultId
+                )
+                AND submission.plagiarismCase.id IN (
+                    SELECT plagiarismCase.id
+                    FROM PlagiarismCase plagiarismCase
+                    WHERE plagiarismCase.verdict IS NULL
+                )
+            """)
+    void removeSubmissionsOfPlagiarismResultFromCasesWithoutVerdict(@Param("plagiarismResultId") long plagiarismResultId);
+
+    /**
+     * Removes comparisons without a recorded verdict. Keep the evidence for either student and detach
+     * the other student's submissions if their case has no verdict.
+     *
+     * @param plagiarismResultId the id of the previous result
+     * @return whether the result still has comparisons
+     */
+    @Transactional // ok because deleting comparisons and detaching submissions must commit together
+    default boolean deleteComparisonsExceptEvidenceOfVerdicts(long plagiarismResultId) {
+        // Remove entities so their submissions and matches are deleted as well.
+        deleteAll(findComparisonsWithoutVerdict(plagiarismResultId));
+        removeSubmissionsOfPlagiarismResultFromCasesWithoutVerdict(plagiarismResultId);
+        return existsByPlagiarismResultId(plagiarismResultId);
+    }
 
 }

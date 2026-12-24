@@ -1,3 +1,5 @@
+import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
+import type { CourseGradeInformationStudent } from 'app/openapi/model/course-grade-information-student';
 import { onUserChange } from 'app/core/auth/user-change.util';
 import { OnDestroy, Service, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
@@ -65,6 +67,30 @@ export type EntityResponseType = HttpResponse<Course>;
 export type EntityArrayResponseType = HttpResponse<Course[]>;
 
 export type RoleGroup = 'tutors' | 'students' | 'instructors' | 'editors';
+
+export interface CourseScoreRow {
+    student: CourseGradeInformationStudent;
+    points: StudentCoursePointsDTO;
+    score: number;
+    participated: number;
+    successful: number;
+    plagiarism: boolean;
+}
+
+export interface CourseScoreSummary {
+    includedPoints?: number[];
+    totalPoints?: number[];
+    average: StudentCoursePointsDTO;
+    averageParticipated: number;
+    averageSuccessful: number;
+}
+
+export interface StudentCoursePointsDTO {
+    overallPoints: number;
+    uncappedPoints: number;
+    presentationPoints: number;
+    pointsByType: Partial<Record<ExerciseType, number>>;
+}
 
 @Service()
 export class CourseManagementService implements OnDestroy {
@@ -406,6 +432,10 @@ export class CourseManagementService implements OnDestroy {
 
         // Save the per-variant-group achieved points (server-computed: capped and plagiarism-adjusted).
         this.scoresStorageService.setStoredAchievedPointsPerVariantGroup(courseId, scores.achievedPointsPerVariantGroup);
+    }
+
+    getCourseScorePage(courseId: number, query: ScorePageRequest): Observable<ScorePage<CourseScoreRow, CourseScoreSummary>> {
+        return this.http.post<ScorePage<CourseScoreRow, CourseScoreSummary>>(`api/assessment/courses/${courseId}/grade-scores/page`, query);
     }
 
     /**

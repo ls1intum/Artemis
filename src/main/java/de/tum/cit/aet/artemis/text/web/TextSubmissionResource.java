@@ -244,7 +244,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
         var textSubmission = textSubmissionRepository.findWithEagerResultsAssessorByIdElseThrow(submissionId);
         var participation = textSubmission.getParticipation();
 
-        checkSubmissionAccessForStudent(participation);
+        checkSubmissionAccessForStudent(textSubmission, participation);
         checkPotentialPlagiarismCaseForStudent(textSubmission);
         anonymizeSubmissionForStudent(textSubmission);
         return ResponseEntity.ok(TextSubmissionResponseDTO.of(textSubmission));
@@ -376,24 +376,47 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
 
     /**
      * Checks if a student has access to a submission.
-     * This is the case if the student is the owner of the submission and the due date is over.
-     * Throws an AccessForbiddenException if the submission does not belong to the user or if the due date is not over.
+     * This is the case if the due date is over and the student is the owner of the submission, or a student of the course whose
+     * submission was compared with it in a plagiarism case they were notified about, like for programming exercises.
+     * Throws an AccessForbiddenException otherwise.
      *
-     * @param participation the participation to check
+     * @param textSubmission the submission to check
+     * @param participation  the participation of the submission
      */
-    private void checkSubmissionAccessForStudent(Participation participation) {
+    private void checkSubmissionAccessForStudent(TextSubmission textSubmission, Participation participation) {
         if (!(participation instanceof StudentParticipation studentParticipation)) {
             throw new AccessForbiddenException("The user is not the owner of the submission.");
         }
         User student = userRepository.getUser();
-        if (!studentParticipation.isOwnedBy(student)) {
+        if (!studentParticipation.isOwnedBy(student) && !hasAccessToComparedSubmission(textSubmission, participation, student)) {
             throw new AccessForbiddenException("The user is not the owner of the submission.");
         }
 
         var afterDueDate = exerciseDateService.isAfterDueDate(participation);
         if (!afterDueDate) {
-            throw new AccessForbiddenException("The submission period for this exercise is over.");
+            throw new AccessForbiddenException("The submission period for this exercise is not over yet.");
         }
+    }
+
+    private boolean hasAccessToComparedSubmission(TextSubmission textSubmission, Participation participation, User student) {
+        var exercise = participation.getExercise();
+        return authCheckService.isAtLeastStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), student)
+                && plagiarismAccessApi.map(api -> api.hasAccessToComparedSubmission(exercise.getId(), textSubmission.getId(), student.getLogin(), participation)).orElse(false)
+                && isOwnSubmissionPeriodOver(exercise, student);
+    }
+
+    /**
+     * Whether the submission period of the student is over, too. The checks above only look at the due date of the compared submission, but a student with an individual
+     * due date may still be allowed to submit and must not see the text of another student before.
+     *
+     * @param exercise the exercise of the compared submission
+     * @param student  the student who requests the compared submission
+     * @return true if the student has a graded participation in the exercise and its due date has passed
+     */
+    private boolean isOwnSubmissionPeriodOver(Exercise exercise, User student) {
+        var ownParticipations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId()).stream()
+                .filter(ownParticipation -> !ownParticipation.isTestRun()).toList();
+        return !ownParticipations.isEmpty() && ownParticipations.stream().allMatch(ownParticipation -> exerciseDateService.isAfterDueDate(ownParticipation, exercise));
     }
 
     /**

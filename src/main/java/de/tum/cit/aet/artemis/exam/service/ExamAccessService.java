@@ -305,13 +305,15 @@ public class ExamAccessService {
      * Checks if the current user is allowed to manage exams of the given course.
      *
      * @param courseId The id of the course
+     * @return the authorized course
      */
-    public void checkCourseAccessForInstructorElseThrow(Long courseId) {
+    public Course checkCourseAccessForInstructorElseThrow(Long courseId) {
         // TODO: move this check directly into the database for performance reasons
         Course course = courseRepository.findByIdElseThrow(courseId);
         if (!authorizationCheckService.isAtLeastInstructorInCourse(course, null)) {
             throw new AccessForbiddenException("You are not allowed to manage exams in this course!");
         }
+        return course;
     }
 
     /**
@@ -344,10 +346,12 @@ public class ExamAccessService {
      *
      * @param courseId The id of the course
      * @param examId   The id of the exam
+     * @return the authorized course to which the exam belongs
      */
-    public void checkCourseAndExamAccessForInstructorElseThrow(Long courseId, Long examId) {
-        checkCourseAccessForInstructorElseThrow(courseId);
+    public Course checkCourseAndExamAccessForInstructorElseThrow(Long courseId, Long examId) {
+        Course course = checkCourseAccessForInstructorElseThrow(courseId);
         checkExamBelongsToCourseElseThrow(courseId, examId);
+        return course;
     }
 
     /**
