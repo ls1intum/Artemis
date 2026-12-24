@@ -123,7 +123,7 @@ has no per-class exceptions at all; only `core.config` may hold a `DataSource`.
 `DistributedDataProvider` in
 `src/main/java/de/tum/cit/aet/artemis/core/service/distributed/`. Enforced by
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/DistributedDataProviderArchitectureTest.java`.
-The provider is configurable, so direct usage does not fail loudly, it silently loses the state.
+The Local provider works without an external store. Use `getExpiringMap(name, ttl)` for entries with a lifetime.
 
 **No `@Lob`.** A CLOB on PostgreSQL is a large object, so the value lands in `pg_largeobject` and the
 column keeps only its id - while the long text columns here are Liquibase `longtext` or `clob`, both
@@ -132,8 +132,8 @@ annotation at all; for a structured value use `@JdbcTypeCode(SqlTypes.JSON)` ove
 Enforced by `testNoLobAnnotation` in `ArchitectureTest.java`.
 
 **No Hibernate second-level cache.** No `@Cache` on entities or associations. Enforced by
-`testNoHibernateSecondLevelCacheAnnotation` in `ArchitectureTest.java`. For DTO and projection
-caching use Spring `@Cacheable`, always paired with explicit eviction.
+`testNoHibernateSecondLevelCacheAnnotation` in `ArchitectureTest.java`. Cache small DTOs with
+explicit eviction. `testNoEntityAsCacheValue` rejects entities even inside containers.
 
 **Reach optional modules through their API.** Use `Optional<*Api>`, never another module's
 repository directly.
@@ -191,16 +191,17 @@ for the stored references and the conversation cleanup lifecycle.
 
 ## Before adding a cache
 
-The default answer is not to. The bar is a measured performance gain that justifies the
-eviction-correctness work, because there is no service-level transaction boundary to coordinate
-eviction within a request. See `documentation/docs/developer/guidelines/caching.mdx` for the full
-rationale, and `reference/gates.md` for the pattern if you do proceed.
+Measure the slow request and check for duplicate reads, missing indexes and oversized results.
+If caching helps, report the key, value type, every writer and the maximum acceptable delay after a write.
+Test eviction on two nodes. See [caching](../../documentation/docs/developer/guidelines/caching.mdx)
+and `reference/gates.md` for the routing and tests.
 
 ## Adding a capability to the distributed data layer
 
-If `DistributedDataProvider` lacks what you need, add it there, implement it for both providers
-(Local and Redis), and add a case to `AbstractDistributedDataTest`. That suite is what keeps
-the providers in agreement. Request entry lifetimes at the call site with
-`getExpiringMap(name, ttl)`; `getMap(name)` rejects a per-entry TTL deliberately, because a provider
-map configuration only applies to that one provider. Full guidance:
-`documentation/docs/developer/guidelines/distributed-data.mdx`.
+Use `putIfAbsent` to claim a slot. Keep `computeIfAbsent` free of side effects because its callback
+can run on several nodes. Implement new operations in both providers and cover them in
+`AbstractDistributedDataTest`. Run `LocalDataTest` and `RedissonDistributedDataTest`.
+
+When a payload changes, run `DistributedDataSurfaceTest`. Explain which structures retain data
+and why the encodings are compatible or how to migrate them before updating the recorded types.
+See [distributed data](../../documentation/docs/developer/guidelines/distributed-data.mdx).
