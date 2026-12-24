@@ -84,7 +84,7 @@ class CompetencyProgressServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(competencyProgressRepository.withProgressForUpdate(anyLong(), any(), any())).thenCallRealMethod();
+        lenient().when(competencyProgressRepository.withProgressSnapshot(anyLong(), any(), any())).thenCallRealMethod();
         competencyProgressService = new CompetencyProgressService(competencyProgressRepository, learningPathService, participantScoreService,
                 Optional.<LectureUnitRepositoryApi>empty(), courseCompetencyRepository, resultRepository);
 
@@ -209,6 +209,23 @@ class CompetencyProgressServiceTest {
 
     private MasteryProgressDTO prior(Instant timestamp) {
         return new MasteryProgressDTO(USER_ID, 25.0, 1.0, null, timestamp);
+    }
+
+    @Test
+    void reconcilesAnUndoThatLeftTheStoredValueUnchangedDuringCalculation() {
+        var users = Set.of(USER_ID);
+        var original = new MasteryProgressDTO(USER_ID, 0.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.EPOCH);
+        var published = new MasteryProgressDTO(USER_ID, 100.0, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.now());
+        when(courseCompetencyRepository.findCourseIdById(COMPETENCY_ID)).thenReturn(Optional.of(COURSE_ID));
+        when(competencyProgressRepository.findProgressForRefresh(COMPETENCY_ID, users)).thenReturn(List.of(original)).thenReturn(List.of(published));
+        // A newer refresh already saw the undo. It had nothing to write because the original row still showed zero.
+        when(courseCompetencyRepository.findMasteryLectureUnits(COMPETENCY_ID, users)).thenReturn(List.of(new MasteryLectureUnitDTO(USER_ID, 9L, 1.0, true, false)))
+                .thenReturn(List.of(new MasteryLectureUnitDTO(USER_ID, 9L, 1.0, false, false)));
+
+        competencyProgressService.refreshForUsers(Set.of(COMPETENCY_ID), List.of(user), null);
+
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, original)), argThat(batch -> batch.get(USER_ID).getProgress() == 100.0));
+        verify(competencyProgressRepository).saveProgressBatch(eq(COMPETENCY_ID), eq(Map.of(USER_ID, published)), argThat(batch -> batch.get(USER_ID).getProgress() == 0.0));
     }
 
     @Test

@@ -313,16 +313,26 @@ public class CompetencyProgressService {
         return courseCompetencyRepository.findById(competencyId).map(competency -> updateProgressForLearningPath(Set.of(competency), user).get(competencyId)).orElse(null);
     }
 
-    private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed) {
+    private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed, Set<Long> changed) {
 
         private static ProgressBatch readOnly(Map<Long, CompetencyProgress> values) {
-            return new ProgressBatch(values, Map.of(), Set.of(), Set.of());
+            return new ProgressBatch(values, Map.of(), Set.of(), Set.of(), Set.of());
+        }
+
+        // An undo can finish while the old value is still visible and therefore write nothing.
+        // Check changed rows after commit so that even this case enters the bounded retry.
+        private void checkPublishedValue(long userId, CompetencyProgress current) {
+            var published = values.get(userId);
+            if (!published.getProgress().equals(current.getProgress()) || !published.getConfidence().equals(current.getConfidence())
+                    || published.getConfidenceReason() != current.getConfidenceReason()) {
+                conflicts.add(userId);
+            }
         }
     }
 
     private Map<Long, CompetencyProgress> refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, Set<Long> affected, @Nullable Long excludedResultId,
             @Nullable Instant cutoff) {
-        var batch = competencyProgressRepository.withProgressForUpdate(competencyId, userIds, rows -> {
+        var batch = competencyProgressRepository.withProgressSnapshot(competencyId, userIds, rows -> {
             // Only a repeated single-learner read can reuse a recent result. Mutation events must always recalculate.
             if (cutoff != null && !rows.isEmpty() && rows.getFirst().modified() != null && rows.getFirst().modified().isAfter(cutoff)) {
                 var row = rows.getFirst();
@@ -337,13 +347,17 @@ public class CompetencyProgressService {
             }
             return saveExisting(competencyId, previous, calculateBatch(competencyId, learners, excludedResultId));
         });
+        affected.addAll(batch.committed());
+        if (!batch.changed().isEmpty()) {
+            calculateBatch(competencyId, batch.changed(), excludedResultId).forEach(batch::checkPublishedValue);
+        }
         finishBatch(competencyId, batch, affected, excludedResultId);
         return batch.values();
     }
 
     private ProgressBatch saveExisting(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
         if (previous.isEmpty()) {
-            return new ProgressBatch(calculated, calculated, Set.of(), Set.of());
+            return new ProgressBatch(calculated, calculated, Set.of(), Set.of(), Set.of());
         }
         var inserts = new TreeMap<Long, CompetencyProgress>();
         var updates = new TreeMap<Long, CompetencyProgress>();
@@ -351,20 +365,21 @@ public class CompetencyProgressService {
         var conflicts = updates.isEmpty() ? Set.<Long>of() : competencyProgressRepository.saveProgressBatch(competencyId, previous, updates);
         var committed = new HashSet<>(updates.keySet());
         committed.removeAll(conflicts);
-        return new ProgressBatch(calculated, inserts, conflicts, committed);
+        var changed = new HashSet<>(committed);
+        changed.removeIf(id -> previous.get(id).matches(updates.get(id)));
+        return new ProgressBatch(calculated, inserts, new HashSet<>(conflicts), committed, changed);
     }
 
     private void finishBatch(long competencyId, ProgressBatch batch, Set<Long> affected, @Nullable Long excludedResultId) {
-        affected.addAll(batch.committed());
         var conflicts = new HashSet<>(batch.conflicts());
         if (!batch.inserts().isEmpty()) {
-            // Missing rows cannot be locked. Keep duplicate insert recovery outside the existing rows' transaction.
+            // Keep duplicate insert recovery outside the existing rows' transaction.
             insertBatch(competencyId, batch.inserts(), affected, conflicts);
         }
         if (conflicts.isEmpty()) {
             return;
         }
-        var retry = competencyProgressRepository.withProgressForUpdate(competencyId, conflicts, rows -> {
+        var retry = competencyProgressRepository.withProgressSnapshot(competencyId, conflicts, rows -> {
             var latest = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
             // Never insert again after a conflict because cleanup may have removed the row.
             if (latest.isEmpty()) {
