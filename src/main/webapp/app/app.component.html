@@ -8,15 +8,12 @@
             <router-outlet name="navbar" />
         </div>
     }
-    @if (showSkeleton()) {
-        <div>
-            <div [ngClass]="{ 'bg-(--module-bg) page-content-card p-4! rounded-md': usesModuleBackground() }">
-                <router-outlet />
-            </div>
+    <!-- One outlet for both layouts: showing or hiding the skeleton must not re-create the page in it. Without the skeleton, the wrappers take no part in the layout. -->
+    <div [class.contents]="!showSkeleton()">
+        <div [ngClass]="{ 'bg-(--module-bg) page-content-card p-4! rounded-md': showSkeleton() && usesModuleBackground(), contents: !showSkeleton() }">
+            <router-outlet />
         </div>
-    } @else {
-        <router-outlet />
-    }
+    </div>
     <jhi-course-notification-popup-overlay />
     <!-- Only a signed-in user can ask for the popup. It is created when a request to open it arrives (the service keeps the request until the popup exists),
          and its code is prefetched when the browser is idle, so that a visitor of the sign-in page never loads it. -->

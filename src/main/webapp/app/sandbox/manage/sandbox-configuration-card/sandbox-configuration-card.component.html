@@ -172,6 +172,9 @@
                                 <li jhiTranslate="artemisApp.sandbox.versionsUnchecked"></li>
                             </ul>
                         }
+                        @if (hasUnsavedPolicyChanges()) {
+                            <div class="sf-hint text-sm" data-testid="sandbox-version-locked-by-draft" jhiTranslate="artemisApp.sandbox.versionLockedByPolicyDraft"></div>
+                        }
                     }
                 </div>
 
@@ -212,10 +215,13 @@
                                     <span class="sf-error-detail" data-testid="sandbox-error-detail">{{ state().errorDetail }}</span>
                                 }
                                 @if (hasFailedOperation()) {
-                                    <button type="button" class="sf-retry" [disabled]="isBusy()" (click)="onRetry()" data-testid="sandbox-retry">
+                                    <button type="button" class="sf-retry" [disabled]="isBusy() || retryLockedByPolicyDraft()" (click)="onRetry()" data-testid="sandbox-retry">
                                         <fa-icon [icon]="faRotateRight" />
                                         <span jhiTranslate="artemisApp.sandbox.retry"></span>
                                     </button>
+                                    @if (retryLockedByPolicyDraft()) {
+                                        <span class="sf-hint text-sm" data-testid="sandbox-locked-by-draft" jhiTranslate="artemisApp.sandbox.lockedByPolicyDraft"></span>
+                                    }
                                 }
                             }
                             @case (SandboxCardStatus.ERROR) {
@@ -224,10 +230,13 @@
                                 @if (state().errorDetail) {
                                     <span class="sf-error-detail" data-testid="sandbox-error-detail">{{ state().errorDetail }}</span>
                                 }
-                                <button type="button" class="sf-retry" [disabled]="isBusy()" (click)="onRetry()" data-testid="sandbox-retry">
+                                <button type="button" class="sf-retry" [disabled]="isBusy() || retryLockedByPolicyDraft()" (click)="onRetry()" data-testid="sandbox-retry">
                                     <fa-icon [icon]="faRotateRight" />
                                     <span jhiTranslate="artemisApp.sandbox.retry"></span>
                                 </button>
+                                @if (retryLockedByPolicyDraft()) {
+                                    <span class="sf-hint text-sm" data-testid="sandbox-locked-by-draft" jhiTranslate="artemisApp.sandbox.lockedByPolicyDraft"></span>
+                                }
                             }
                             @default {
                                 <span jhiTranslate="artemisApp.sandbox.sync.inactive"></span>
@@ -308,6 +317,27 @@
                 </div>
             </ng-template>
         }
+        <!-- The editor stays when loading the configuration fails, so its unsaved changes do; it is locked until the configuration is loaded again. -->
+        @if (showPolicyEditor()) {
+            <div class="mt-4">
+                @if (keepsPolicyDraft()) {
+                    <tumaet-ui-message severity="warn" class="mb-2 block" data-testid="sandbox-policy-draft-kept">
+                        <span jhiTranslate="artemisApp.sandbox.policyDraftKept"></span>
+                        <button type="button" class="sf-retry" (click)="discardPolicyDraft()" data-testid="sandbox-policy-draft-discard">
+                            <span jhiTranslate="artemisApp.sandbox.discardPolicyDraft"></span>
+                        </button>
+                    </tumaet-ui-message>
+                }
+                <jhi-sandbox-policy-editor
+                    [programmingExercise]="programmingExercise()"
+                    [configuration]="editorConfiguration()"
+                    [locked]="((isBusy() || loadFailed()) && !policySaving()) || keepsPolicyDraft()"
+                    (configurationChange)="onPoliciesSaved($event)"
+                    (configurationStale)="onPolicyConfigurationStale($event)"
+                    (savingChange)="onPolicySavingChange($event)"
+                />
+            </div>
+        }
     </section>
 }
 
@@ -324,11 +354,14 @@
             tumAetUiButton
             size="small"
             class="mt-1"
-            [disabled]="isBusy() || uncheckedPolicyFiles().length > 0"
+            [disabled]="isBusy() || hasUnsavedPolicyChanges() || uncheckedPolicyFiles().length > 0"
             (click)="onAddMissingTestClasses()"
             data-testid="sandbox-add-test-classes"
             jhiTranslate="artemisApp.sandbox.addTestClasses"
         ></button>
+        @if (hasUnsavedPolicyChanges()) {
+            <span class="block text-sm" data-testid="sandbox-add-test-classes-locked-by-draft" jhiTranslate="artemisApp.sandbox.lockedByPolicyDraft"></span>
+        }
         <!-- The server adds the test classes to every policy file at once, so it refuses while it cannot find the list of one of them. -->
         @if (uncheckedPolicyFiles().length) {
             <span class="block" jhiTranslate="artemisApp.sandbox.desc.fixTestClassListFirst" data-testid="sandbox-add-test-classes-blocked"></span>

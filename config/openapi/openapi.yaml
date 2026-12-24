@@ -199,6 +199,40 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/policies:
+    get:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_getPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicies'}
+    put:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_savePolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySaveResult'}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/framework-version:
     put:
       tags: [sandbox]
@@ -1694,6 +1728,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/policies/preview:
+    post:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_previewPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicyPreview'}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
     post:
       tags: [sandbox]
@@ -4152,6 +4206,26 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseForSearchFilter'}
+  /api/sandbox/programming-exercises/{exerciseId}/test-structure:
+    get:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_getTestStructure
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: commit
+        in: query
+        required: false
+        schema:
+          type: [string, 'null']
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxTestStructure'}
   /api/sandbox/programming-exercises/{exerciseId}/framework-versions:
     get:
       tags: [sandbox]
@@ -7992,17 +8066,95 @@ components:
         end: {type: string}
         reason: {type: string}
       required: [end, start]
-    SandboxFrameworkVersion:
+    SandboxCommandPermission:
       type: object
       properties:
-        frameworkVersion: {type: string, minLength: 1}
-      required: [frameworkVersion]
+        command: {type: string}
+        arguments:
+          type: array
+          items: {type: string}
+    SandboxFilePermission:
+      type: object
+      properties:
+        path: {type: string}
+        read: {type: boolean}
+        overwrite: {type: boolean}
+        create: {type: boolean}
+        execute: {type: boolean}
+        delete: {type: boolean}
+    SandboxNetworkPermission:
+      type: object
+      properties:
+        host: {type: string}
+        port: {type: integer, format: int32}
+        open: {type: boolean}
+        send: {type: boolean}
+        receive: {type: boolean}
+    SandboxPackagePermission:
+      type: object
+      properties:
+        packageName: {type: string}
+    SandboxPolicyChange:
+      type: object
+      properties:
+        baseCommitHash: {type: string}
+        commitMessage: {type: string}
+        policies:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyChangeEntry'}
+        removedPolicyPaths:
+          type: array
+          items: {type: string}
+    SandboxPolicyChangeEntry:
+      type: object
+      properties:
+        previousPolicyPath: {type: string}
+        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+        assignedTests:
+          type: array
+          items: {type: string}
+    SandboxPolicyDocument:
+      type: object
+      properties:
+        policyPath: {type: string}
+        languageConfiguration: {type: string}
+        supervisedPackage: {type: string}
+        mainClass: {type: string}
+        testClasses:
+          type: array
+          items: {type: string}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxFilePermission'}
+        network:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxNetworkPermission'}
+        commands:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxCommandPermission'}
+        threads:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxThreadPermission'}
+        packages:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPackagePermission'}
+        timeouts:
+          type: array
+          items: {type: string}
+    SandboxThreadPermission:
+      type: object
+      properties:
+        threadClass: {type: string}
+        maxThreads: {type: integer, format: int32}
     CompatibilityVerdict:
       type: string
       enum: [COMPATIBLE, INCOMPATIBLE, UNVERIFIED]
     PolicyFileProblem:
       type: string
       enum: [INVALID_PATH, MISSING, TOO_LARGE, UNPARSEABLE, TEST_CLASS_LIST_NOT_FOUND]
+    PolicyReadOnlyReason:
+      type: string
+      enum: [MISSING, TOO_LARGE, INVALID_PATH, YAML_ERROR, UNSUPPORTED_CONTENT, DUPLICATE_RESOURCE]
     SandboxAresApiUse:
       type: object
       properties:
@@ -8033,6 +8185,33 @@ components:
           additionalProperties:
             type: array
             items: {type: string}
+    SandboxPolicies:
+      type: object
+      properties:
+        baseCommitHash: {type: string}
+        lastCommit: {$ref: '#/components/schemas/SandboxPolicyCommit'}
+        frameworkVersion: {type: string}
+        policies:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicy'}
+        newPolicyTemplate: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+    SandboxPolicyCommit:
+      type: object
+      properties:
+        hash: {type: string}
+        authorName: {type: string}
+        date: {type: string, format: date-time}
+    SandboxPolicy:
+      type: object
+      properties:
+        policyPath: {type: string}
+        content: {type: string}
+        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+        readOnlyReason: {$ref: '#/components/schemas/PolicyReadOnlyReason'}
+        errorLine: {type: integer, format: int32}
+        assignedTests:
+          type: array
+          items: {type: string}
     SandboxPolicyFile:
       type: object
       properties:
@@ -8044,6 +8223,11 @@ components:
         missingTestClasses:
           type: array
           items: {type: string}
+    SandboxPolicySaveResult:
+      type: object
+      properties:
+        policies: {$ref: '#/components/schemas/SandboxPolicies'}
+        configuration: {$ref: '#/components/schemas/SandboxConfiguration'}
     SandboxStatus:
       type: string
       enum: [INACTIVE, CONFIGURED, MISCONFIGURED, UNSUPPORTED]
@@ -8067,6 +8251,11 @@ components:
         TEST_CLASS_WITHOUT_ARES, ARES_1, NO_ARES_2, NO_ARES_VERSION_PINNED, ARES_VERSION_IN_MAVEN_PROFILE,
         ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, TEST_INTERFACE, INHERITED_METHOD_POLICY,
         TEST_CLASS_HIERARCHY_TOO_DEEP, SOURCE_TOO_LARGE, UNICODE_ESCAPE, NESTED_SUPERCLASS]
+    SandboxFrameworkVersion:
+      type: object
+      properties:
+        frameworkVersion: {type: string, minLength: 1}
+      required: [frameworkVersion]
     QuizExerciseDates:
       type: object
       properties:
@@ -9900,6 +10089,25 @@ components:
     TutorialGroupImportErrors:
       type: string
       enum: [NO_TITLE, NO_USER_FOUND, MULTIPLE_REGISTRATIONS]
+    SandboxPolicyPreview:
+      type: object
+      properties:
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyPreviewFile'}
+        frameworkVersion: {type: string}
+        verdict: {$ref: '#/components/schemas/CompatibilityVerdict'}
+        problems:
+          type: array
+          items: {type: string}
+        assignmentProblem: {type: string}
+    SandboxPolicyPreviewFile:
+      type: object
+      properties:
+        path: {type: string}
+        previousPath: {type: string}
+        before: {type: string}
+        after: {type: string}
     QuizBatchJoin:
       type: object
       properties:
@@ -11787,6 +11995,30 @@ components:
         title: {type: string}
         active: {type: boolean}
       required: [active, id]
+    SandboxTestClass:
+      type: object
+      properties:
+        qualifiedName: {type: string}
+        testCases:
+          type: array
+          items: {type: string}
+        testClass: {type: boolean}
+        switchedOff: {type: boolean}
+        fixedCases:
+          type: array
+          items: {type: string}
+        overloadedCases:
+          type: array
+          items: {type: string}
+        inheritedCases:
+          type: array
+          items: {type: string}
+    SandboxTestStructure:
+      type: object
+      properties:
+        testClasses:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxTestClass'}
     SandboxFrameworkVersions:
       type: object
       properties:

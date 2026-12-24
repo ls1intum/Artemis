@@ -7,6 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * The content of an Ares policy file as the policy editor edits it. The components follow the fields of the policy file that Ares 2.2.1 reads, see
  * {@code sandbox/ares-compatibility.yml}.
@@ -53,6 +55,7 @@ public record SandboxPolicyDocumentDTO(String policyPath, String languageConfigu
      * @param delete    {@code deleteAllFiles}
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxFilePermissionDTO")
     public record FilePermissionDTO(String path, boolean read, boolean overwrite, boolean create, boolean execute, boolean delete) {
     }
 
@@ -66,6 +69,7 @@ public record SandboxPolicyDocumentDTO(String policyPath, String languageConfigu
      * @param receive {@code receiveData}
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxNetworkPermissionDTO")
     public record NetworkPermissionDTO(String host, int port, boolean open, boolean send, boolean receive) {
     }
 
@@ -76,6 +80,7 @@ public record SandboxPolicyDocumentDTO(String policyPath, String languageConfigu
      * @param arguments {@code withTheseArguments}, which must match exactly and in this order
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxCommandPermissionDTO")
     public record CommandPermissionDTO(String command, List<String> arguments) {
 
         /**
@@ -93,6 +98,7 @@ public record SandboxPolicyDocumentDTO(String policyPath, String languageConfigu
      * @param maxThreads  {@code createTheFollowingNumberOfThreads}
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxThreadPermissionDTO")
     public record ThreadPermissionDTO(String threadClass, int maxThreads) {
     }
 
@@ -102,6 +108,7 @@ public record SandboxPolicyDocumentDTO(String policyPath, String languageConfigu
      * @param packageName {@code importTheFollowingPackage}
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxPackagePermissionDTO")
     public record PackagePermissionDTO(String packageName) {
     }
 }

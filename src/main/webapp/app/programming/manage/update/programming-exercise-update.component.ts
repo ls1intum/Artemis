@@ -24,6 +24,7 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AccountService } from 'app/core/auth/account.service';
+import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -118,6 +119,9 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
     templateUrl: './programming-exercise-update.component.html',
     styleUrls: ['../../shared/programming-exercise-form.css'],
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
+    host: {
+        '(window:beforeunload)': 'unloadNotification($event)',
+    },
     imports: [
         CdkScrollable,
         TumAetUiButtonDirective,
@@ -145,7 +149,7 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
         FormFooterComponent,
     ],
 })
-export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
+export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit, ComponentCanDeactivate {
     private readonly changeDetector = inject(ChangeDetectorRef);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
@@ -891,6 +895,29 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.programmingExercise.projectKey = undefined;
         if (this.programmingExercise.submissionPolicy) {
             this.programmingExercise.submissionPolicy.id = undefined;
+        }
+    }
+
+    /**
+     * The security policies are saved apart from the exercise, in their own editor on this page, so leaving the page, also after saving the exercise, would
+     * lose their unsaved changes without a word. The page asks first; see the route's pending changes guard.
+     */
+    canDeactivate(): boolean {
+        return !this.buildComponent()?.hasUnsavedPolicyChanges();
+    }
+
+    get canDeactivateWarning(): string {
+        return this.translateService.instant('artemisApp.sandbox.editor.leaveWarning');
+    }
+
+    /**
+     * Asks before the browser reloads or closes the page while the security policies have unsaved changes.
+     * NOTE: while the beforeunload event might be deprecated in the future, it is currently the only way to display a confirmation dialog when the user tries to leave the page
+     * @param event the beforeunload event
+     */
+    protected unloadNotification(event: BeforeUnloadEvent): void {
+        if (!this.canDeactivate()) {
+            event.preventDefault();
         }
     }
 
