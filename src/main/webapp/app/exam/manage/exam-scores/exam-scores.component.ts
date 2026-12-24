@@ -21,9 +21,6 @@ import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
-import { ParticipantScoreApi } from 'app/openapi/api/participant-score-api';
-import { Score } from 'app/openapi/model/score';
-import { captureException } from 'app/core/error-reporting/capture-exception';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { declareExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -119,7 +116,6 @@ export class ExamScoresComponent implements OnInit {
     private sortService = inject(SortService);
     private alertService = inject(AlertService);
     private localeConversionService = inject(LocaleConversionService);
-    private participantScoreApi = inject(ParticipantScoreApi);
     private gradingService = inject(GradingService);
     private courseManagementService = inject(CourseManagementService);
     private readonly translateService = inject(TranslateService);
@@ -153,9 +149,6 @@ export class ExamScoresComponent implements OnInit {
     readonly ButtonSize = ButtonSize;
     readonly BonusStrategy = BonusStrategy;
 
-    // exam score dtos
-    studentIdToExamScoreDTOs: Map<number, Score> = new Map<number, Score>();
-
     readonly predicate = signal('id');
     readonly ascending = signal(false);
     readonly isLoading = signal(true);
@@ -186,8 +179,6 @@ export class ExamScoresComponent implements OnInit {
     ngOnInit() {
         this.route.params.subscribe((params) => {
             const getExamScoresObservable = this.examService.getExamScores(params['courseId'], params['examId']);
-            // alternative exam scores calculation using participant scores table
-            const findExamScoresObservable = this.participantScoreApi.getScoresOfExam(params['examId']).pipe(catchError(() => of(undefined)));
 
             // find grading scale if one exists and handle case when it doesn't
             const gradingScaleObservable = this.gradingService
@@ -198,9 +189,9 @@ export class ExamScoresComponent implements OnInit {
                 this.course.set(courseResponse.body!);
             });
 
-            forkJoin([getExamScoresObservable, findExamScoresObservable, gradingScaleObservable]).subscribe({
-                next: ([getExamScoresResponse, findExamScoresResponse, gradingScaleResponse]) => {
-                    this.examScoreDTO.set(getExamScoresResponse.body!);
+            forkJoin([getExamScoresObservable, gradingScaleObservable]).subscribe({
+                next: ([getExamScoresResponse, gradingScaleResponse]) => {
+                    this.examScoreDTO.set(getExamScoresResponse);
                     if (this.examScoreDTO()) {
                         this.hasSecondCorrectionAndStarted.set(this.examScoreDTO().hasSecondCorrectionAndStarted);
                         this.studentResults.set(this.examScoreDTO().studentResults);
@@ -260,7 +251,6 @@ export class ExamScoresComponent implements OnInit {
                         this.determineAndHighlightChartMedian(medianType);
                     }
                     this.isLoading.set(false);
-                    this.compareNewExamScoresCalculationWithOldCalculation(findExamScoresResponse);
                 },
                 error: (res: HttpErrorResponse) => {
                     onError(this.alertService, res);
@@ -895,54 +885,6 @@ export class ExamScoresComponent implements OnInit {
      */
     roundAndPerformLocalConversion(points: number | undefined): string {
         return points == null || !Number.isFinite(points) ? '-' : this.localize(roundValueSpecifiedByCourseSettings(points, this.course()));
-    }
-
-    /**
-     * This method compares the exam scores computed via the two approaches on the server (one using
-     * participation -> submission -> result and the other one using the participationScores table)
-     * In the future we might switch to the server side method, so we use this method to detect discrepancies.
-     * @param examScoreDTOs the exam scores sent from the server (new calculation method)
-     */
-    private compareNewExamScoresCalculationWithOldCalculation(examScoreDTOs: Score[] | undefined) {
-        if (!this.studentResults() || !examScoreDTOs) {
-            return;
-        }
-        for (const examScoreDTO of examScoreDTOs) {
-            this.studentIdToExamScoreDTOs.set(examScoreDTO.studentId!, examScoreDTO);
-        }
-        for (const studentResult of this.studentResults()) {
-            if (this.isUnscoredTestAttempt(studentResult)) {
-                continue;
-            }
-            const overAllPoints = roundValueSpecifiedByCourseSettings(studentResult.overallPointsAchieved, this.course());
-            const overallScore = roundValueSpecifiedByCourseSettings(studentResult.overallScoreAchieved, this.course());
-
-            const regularCalculation = {
-                scoreAchieved: overallScore,
-                pointsAchieved: overAllPoints,
-            };
-            // checking if the same as in the exam scores map
-            const examScoreDTO = this.studentIdToExamScoreDTOs.get(studentResult.userId);
-            if (!examScoreDTO) {
-                // Only the id of the student locates the discrepancy. The report must not contain the login or the scores of a student,
-                // as it is written to the console of whoever has this page open.
-                this.reportScoreCalculationError(`Exam scores of the student with the ID ${studentResult.userId} are not included in the new calculation`);
-            } else {
-                examScoreDTO.scoreAchieved = roundValueSpecifiedByCourseSettings(examScoreDTO.scoreAchieved, this.course());
-                examScoreDTO.pointsAchieved = roundValueSpecifiedByCourseSettings(examScoreDTO.pointsAchieved, this.course());
-
-                if (Math.abs(examScoreDTO.pointsAchieved - regularCalculation.pointsAchieved) > 0.1) {
-                    this.reportScoreCalculationError(`Different exam points of the student with the ID ${studentResult.userId} in the new calculation`);
-                }
-                if (Math.abs(examScoreDTO.scoreAchieved - regularCalculation.scoreAchieved) > 0.1) {
-                    this.reportScoreCalculationError(`Different exam score of the student with the ID ${studentResult.userId} in the new calculation`);
-                }
-            }
-        }
-    }
-
-    reportScoreCalculationError(errorMessage: string) {
-        captureException(new Error(errorMessage));
     }
 
     /**

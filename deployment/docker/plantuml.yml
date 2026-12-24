@@ -1,0 +1,20 @@
+# The test-server deploy helper pre-pulls services named artemis-app* before replacing the running stack.
+services:
+    artemis-app-plantuml:
+        image: ghcr.io/ls1intum/artemis-plantuml:${ARTEMIS_DOCKER_TAG:-latest}
+        build:
+            context: ../../services/plantuml
+        restart: unless-stopped
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        cpus: 2
+        mem_limit: 512m
+        pids_limit: 64
+        networks:
+            diagrams:
+                aliases: [plantuml]
+
+networks:
+    diagrams:
+        internal: true

@@ -121,6 +121,10 @@ theia:
             C: "c-latest"
 
 artemis:
+    jplag:
+        # The engine that "./gradlew bootRun" builds. For an IDE run configuration, build it once with
+        # "./gradlew -p services/jplag :worker:installDist".
+        engine-path: ${JPLAG_ENGINE_PATH:services/jplag/worker/build/install/artemis-jplag}
     audit-events:
         # The audit log is split into three tables, each pruned on its own schedule: login records are high-volume and
         # short-lived, while security and application records may be needed years later (e.g. to resolve an exam dispute).
@@ -199,6 +203,11 @@ artemis:
         #     max-inputs-per-request: 32             # Chunks sent in one embedding request (at most 256)
         #     background-max-rows-per-minute: 600    # Background index writes per minute
         #     background-max-requests-per-minute: 30 # Background embedding requests per minute
+    # Metis needs a preset once it is enabled, e.g. a local Ollama server (ollama pull qwen3-coder:30b):
+    #   artemis.llm.endpoints.ollama.base-url: http://localhost:11434/v1
+    #   artemis.llm.presets.metis: { endpoint: ollama, model: "qwen3-coder:30b", api: responses, temperature: 0.2 }
+    # metis:
+    #     local-llm-preset: metis
 
 helios:
   status:

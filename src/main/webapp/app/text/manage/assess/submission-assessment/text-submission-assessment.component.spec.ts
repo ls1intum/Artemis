@@ -44,7 +44,6 @@ import { MockDialogService } from 'test/helpers/mocks/service/mock-dialog.servic
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SubmissionService } from 'app/exercise/submission/submission.service';
-import { GradingInstructionLinkIconComponent } from 'app/shared-ui/grading-instruction-link-icon/grading-instruction-link-icon.component';
 import { ExampleSubmissionApi } from 'app/openapi/api/example-submission-api';
 import { ScoreDisplayComponent } from 'app/exercise/score-display/score-display.component';
 import { AssessmentInstructionsComponent } from 'app/assessment/manage/assessment-instructions/assessment-instructions/assessment-instructions.component';
@@ -182,7 +181,6 @@ describe('TextSubmissionAssessmentComponent', () => {
                 MockComponent(TextBlockAssessmentCardComponent),
                 MockComponent(TextBlockFeedbackEditorComponent),
                 MockComponent(ManualTextblockSelectionComponent),
-                MockComponent(GradingInstructionLinkIconComponent),
                 MockComponent(ConfirmIconComponent),
                 MockComponent(AssessmentLayoutComponent),
                 MockComponent(ScoreDisplayComponent),
@@ -469,6 +467,23 @@ describe('TextSubmissionAssessmentComponent', () => {
             expect(component.assessmentNotPossibleYet()).toBeUndefined();
             expect(fixture.debugElement.query(By.css('#assessment-not-possible-yet'))).toBeNull();
         });
+    });
+
+    it('should explain the lock and clear the message when subsequently opening a missing submission', async () => {
+        component['setPropertiesFromServerResponse']({ submissionLocked: true, correctionRound: 1 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const lockMessage = '[jhiTranslate="artemisApp.textAssessment.lockedByAnotherTutor"]';
+        expect(fixture.debugElement.query(By.css(lockMessage))).not.toBeNull();
+        expect(fixture.nativeElement.textContent).not.toContain('No Submission for specified ID');
+
+        component['setPropertiesFromServerResponse']({ correctionRound: 1 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.debugElement.query(By.css(lockMessage))).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('No Submission for specified ID');
     });
 
     it('should update score', async () => {

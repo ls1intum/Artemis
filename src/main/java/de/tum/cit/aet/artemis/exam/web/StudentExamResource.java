@@ -41,7 +41,6 @@ import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.core.util.ExamExerciseStartPreparationStatus;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -49,7 +48,9 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.domain.event.ExamLiveEvent;
 import de.tum.cit.aet.artemis.exam.dto.AthenaFeedbackUsageDTO;
+import de.tum.cit.aet.artemis.exam.dto.CourseForStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
@@ -69,6 +70,9 @@ import de.tum.cit.aet.artemis.exam.service.StudentExamAccessService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamAthenaFeedbackService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamLiveEventService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for student exam management and owner summaries.
@@ -175,10 +179,7 @@ public class StudentExamResource {
         log.debug("REST request to get all student exams for exam : {}", examId);
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        var studentExams = studentExamRepository.findByExamIdWithSessions(examId);
-        // reduce payload: the nested exam is intentionally omitted (see StudentExamDTO#of)
-        List<StudentExamDTO> studentExamDTOs = studentExams.stream().map(StudentExamDTO::of).toList();
-        return ResponseEntity.ok(studentExamDTOs);
+        return ResponseEntity.ok(studentExamRepository.findStudentExamSummariesByExamId(examId));
     }
 
     /**
@@ -387,12 +388,9 @@ public class StudentExamResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<StudentExamDTO>> getStudentExamsForCoursePerUser(@PathVariable Long courseId) {
         User user = userRepository.getUserWithAuthorities();
-        studentExamAccessService.checkCourseAccessForStudentElseThrow(courseId, user);
-
-        List<StudentExam> studentExamList = studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndCourseId(user.getId(), courseId);
-        List<StudentExamDTO> studentExamDTOs = studentExamList.stream().map(StudentExamDTO::withExam).toList();
-
-        return ResponseEntity.ok(studentExamDTOs);
+        var course = CourseForStudentExamDTO.of(studentExamAccessService.checkCourseAccessForStudentElseThrow(courseId, user));
+        var attempts = studentExamRepository.findPracticeAttempts(user.getId(), courseId);
+        return ResponseEntity.ok(attempts.stream().map(attempt -> attempt.withCourse(course)).toList());
     }
 
     /**
@@ -418,24 +416,8 @@ public class StudentExamResource {
         // 1st: Get the studentExam from the database
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
 
-        // 2nd: Check equal users and access permissions
-        if (!user.equals(studentExam.getUser())) {
-            throw new AccessForbiddenException("Current user is not the user of the requested student exam");
-        }
-        studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, user, studentExam.isTestRun(), false);
-        studentExamAccessService.validateExamRequestParametersElseThrow(studentExam, examId, courseId);
-
-        // 3rd: check that the studentExam has been submitted, otherwise /student-exams/{studentExamId}/conduction should be used
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
-            throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
-        }
-
-        // 3.5th: if the instructor configured a summary publication date, students may only access the summary (incl. exam questions and the PDF export)
-        // from that date onwards. Genuine test runs retain immediate access.
-        boolean summaryAccessAlwaysAllowed = studentExam.isTestRun();
-        if (!summaryAccessAlwaysAllowed && !studentExam.getExam().isExamSummaryPublished()) {
-            throw new AccessForbiddenException("The summary of this student exam is not available yet");
-        }
+        // 2nd: Check equal users, access permissions, that the exam was submitted and that its summary is published
+        studentExamAccessService.checkOwnerSummaryAccessElseThrow(courseId, examId, studentExam, user);
 
         // 4th: Reload the Quiz-Exercises
         examService.loadQuizExercisesForStudentExam(studentExam);
@@ -493,6 +475,8 @@ public class StudentExamResource {
      */
     @FeatureUsage(UserFeature.EXAM_TAKE)
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/live-events")
+    @ApiResponse(responseCode = "200", headers = { @Header(name = "X-Artemis-Student-Exam-Id", schema = @Schema(type = "integer", format = "int64")),
+            @Header(name = "X-Artemis-Individual-End", schema = @Schema(type = "string", format = "date-time")) })
     @EnforceAtLeastStudent
     public ResponseEntity<List<ExamLiveEventBaseDTO>> getExamLiveEvents(@PathVariable Long courseId, @PathVariable Long examId,
             @RequestParam(required = false) Long studentExamId) {
@@ -679,10 +663,10 @@ public class StudentExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/start-exercises/status")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ExamExerciseStartPreparationStatus> getExerciseStartStatus(@PathVariable Long courseId, @PathVariable Long examId) {
+    public ResponseEntity<ExamExerciseStartPreparationStatusDTO> getExerciseStartStatus(@PathVariable Long courseId, @PathVariable Long examId) {
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        return ResponseEntity.ok(studentExamService.getExerciseStartStatusOfExam(examId).orElse(null));
+        return ResponseEntity.ok(studentExamService.getExerciseStartStatusOfExam(examId).map(ExamExerciseStartPreparationStatusDTO::of).orElse(null));
     }
 
     /**
@@ -698,7 +682,7 @@ public class StudentExamResource {
     @PutMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/toggle-to-submitted")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<StudentExamDTO> submitStudentExam(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long studentExamId) {
+    public ResponseEntity<StudentExamDTO> toggleStudentExamToSubmitted(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long studentExamId) {
         // Only the login is used, for the audit event and the log line, and the login is already in the security
         // context. Loading the user read a row of roughly sixty columns to obtain a value we were holding already.
         String instructorLogin = userRepository.getCurrentUserLogin();

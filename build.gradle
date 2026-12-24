@@ -421,12 +421,6 @@ configurations.configureEach {
     exclude group: "commons-jxpath", module: "commons-jxpath"
     exclude group: "com.fasterxml.woodstox", module: "woodstox-core"
 
-    // those are transitive dependencies of JPlag Text --> Stanford NLP
-    // Note: we exclude them because they are not needed and might have security vulnerabilities
-    exclude group: "org.apache.lucene", module: "lucene-queryparser"
-    exclude group: "org.apache.lucene", module: "lucene-core"
-    exclude group: "org.apache.lucene", module: "lucene-analyzers-common"
-
     exclude group: "org.jasypt", module: "jasypt"
 
     // Redisson declares RxJava for its RxJava API (RedissonClient.rxJava()), which Artemis does not use
@@ -434,13 +428,6 @@ configurations.configureEach {
     // grpc-protobuf (Weaviate client) declares the Google API protos for io.grpc.protobuf.StatusProto, which neither the
     // Weaviate client nor Artemis calls
     exclude group: "com.google.api.grpc", module: "proto-google-common-protos"
-
-    // required by JPlag, but not used in this project
-    exclude group: "xerces", module: "xercesImpl"
-    // required by JPlag, but not used in this project
-    exclude group: "xalan", module: "xalan"
-    // required by JPlag, but not used in this project
-    exclude group: "xalan", module: "serializer"
 
     // Keep compile-time annotation marker jars out of the runtime artifact.
     exclude group: "com.google.android", module: "annotations"
@@ -451,11 +438,6 @@ configurations.configureEach {
     exclude group: "net.logstash.logback", module: "logstash-logback-encoder"
 
     exclude group: "javax.transaction", module: "javax.transaction-api"
-
-    // JPlag depends on those, but they are not really needed
-    exclude group: "org.jgrapht", module: "jgrapht-core"
-    exclude group: "org.apfloat", module: "apfloat"
-    exclude group: "xom", module: "xom"
 
     // the following two outdated commons libraries should not be used anymore due to security vulnerabilities
     // there are newer versions available: commons-configuration2 and commons-lang3 which are actively maintained
@@ -475,44 +457,8 @@ dependencies {
     implementation "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0"
     implementation "org.glassfish.jersey.core:jersey-common:4.0.3"
 
-    // JPlag uses ICU core for detection. Java 25 supplies the decoders for the repository encodings we support.
-    components {
-        withModule("de.jplag:language-api") {
-            allVariants {
-                withDependencies {
-                    removeAll { it.group == "com.ibm.icu" && it.name == "icu4j-charset" }
-                }
-            }
-        }
-    }
-    implementation "de.jplag:jplag:${jplag_version}"
-
-    implementation "de.jplag:c:${jplag_version}"
-    implementation "de.jplag:cpp:${jplag_version}"
-    implementation "de.jplag:csharp:${jplag_version}"
-    implementation "de.jplag:golang:${jplag_version}"
-    implementation "de.jplag:java:${jplag_version}"
-    implementation "de.jplag:javascript:${jplag_version}"
-    implementation "de.jplag:kotlin:${jplag_version}"
-    implementation "de.jplag:python-3:${jplag_version}"
-    implementation "de.jplag:rlang:${jplag_version}"
-    implementation "de.jplag:rust:${jplag_version}"
-    implementation "de.jplag:swift:${jplag_version}"
-    // Stanford CoreNLP, which JPlag Text uses for tokenization, declares libraries for features JPlag does not call (SUTime date
-    // parsing with jollyday and joda-time, XML/JSON annotator output, the macOS Java extensions), and jaxb-impl/jaxb-core duplicate the classes of
-    // org.glassfish.jaxb:jaxb-runtime/jaxb-core that Hibernate brings. Scoped to this dependency, not the global exclude block
-    // above, so other libraries that bring the same jars are not affected.
-    implementation("de.jplag:text:${jplag_version}") {
-        exclude group: "com.sun.xml.bind", module: "jaxb-impl"
-        exclude group: "com.sun.xml.bind", module: "jaxb-core"
-        exclude group: "org.glassfish", module: "jakarta.json"
-        exclude group: "com.apple", module: "AppleJavaExtensions"
-        exclude group: "javax.activation", module: "javax.activation-api"
-        exclude group: "de.jollyday", module: "jollyday"
-        exclude group: "joda-time", module: "joda-time"
-        exclude group: "jakarta.servlet", module: "jakarta.servlet-api"
-    }
-    implementation "de.jplag:typescript:${jplag_version}"
+    // The transport and the launcher only. The JPlag engine and its parsers stay out of the server archive.
+    implementation "de.tum.cit.aet.jplag:client:1.0"
 
     // Align all Spring AI modules to the same version, pinned to a release addressing
     // GHSA-q62f-h9x2-gcqc (ChatMemory DEFAULT_CONVERSATION_ID cross-user leakage).
@@ -585,9 +531,6 @@ dependencies {
     implementation "org.apache.sshd:sshd-core:${sshd_version}"
     implementation "org.apache.sshd:sshd-git:${sshd_version}"
     implementation "org.apache.sshd:sshd-sftp:${sshd_version}"
-
-    // Allows generating UML diagrams from text descriptions in problem statement markdown files for programming exercises
-    implementation "net.sourceforge.plantuml:plantuml-mit-light:1.2026.10"
 
     implementation "me.xdrop:fuzzywuzzy:1.4.0"
     implementation("org.yaml:snakeyaml") {
@@ -797,7 +740,7 @@ dependencies {
     implementation "com.mysql:mysql-connector-j:${mysql_connector_version}"
     implementation "org.postgresql:postgresql:42.7.15"
 
-    // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
+    // Charset detection for repository files, and browser-compatible UTS #46 normalization for the image host policy.
     // The runtime classpaths get this jar without its locale data: see gradle/icu4j.gradle before using another ICU4J API.
     implementation "com.ibm.icu:icu4j:79.1"
     // Required by exam session service
@@ -878,6 +821,8 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
     testImplementation "com.icegreen:greenmail-junit5:2.1.18"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
+    // Validates payloads against the committed OpenAPI specification with JSON Schema semantics; the version spring-ai already resolves.
+    testImplementation "com.networknt:json-schema-validator:3.0.1"
 
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
     testImplementation "org.json:json:20261213"
@@ -899,9 +844,19 @@ dependencies {
 // we have to apply the test.gradle file after the dependencies block, otherwise we get the error  Cannot change dependencies of dependency configuration ':mockitoAgent' after it has been resolved
 apply from: "gradle/test.gradle"
 
+// The JPlag engine distribution of the included build. A server with the Local distributed data provider starts it as a child JVM.
+def jplagEngine = gradle.includedBuild("jplag").task(":worker:installDist")
+def jplagEngineDirectory = file("services/jplag/worker/build/install/artemis-jplag")
+tasks.named("bootRun") {
+    dependsOn jplagEngine
+}
+
 // Keep Ares' own global test configuration off the Artemis test classpath.
 tasks.withType(Test).configureEach {
     inputs.files(configurations.structuralOracleGrader)
+    // Spring tests start the real engine from its distribution, like a single-process installation.
+    dependsOn jplagEngine
+    systemProperty "artemis.jplag.engine-path", jplagEngineDirectory.absolutePath
     doFirst {
         systemProperty "artemis.test.structuralOracleGraderJar", configurations.structuralOracleGrader.singleFile.absolutePath
     }

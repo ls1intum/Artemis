@@ -72,6 +72,18 @@ describe('CategorySelectorComponent', () => {
         emitSpy = vi.spyOn(comp.selectedCategories, 'emit');
     });
 
+    it('takes no space for categories while none is selected', () => {
+        const chips = () => fixture.nativeElement.querySelector('[data-testid="selected-categories"]');
+        fixture.componentRef.setInput('existingCategories', []);
+        fixture.componentRef.setInput('categories', []);
+        fixture.detectChanges();
+        expect(chips()).toBeNull();
+
+        fixture.componentRef.setInput('categories', [category1]);
+        fixture.detectChanges();
+        expect(chips().textContent).toContain('category1');
+    });
+
     afterEach(() => {
         vi.restoreAllMocks();
     });

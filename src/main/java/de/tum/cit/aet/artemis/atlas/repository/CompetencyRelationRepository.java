@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -22,6 +23,14 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface CompetencyRelationRepository extends ArtemisJpaRepository<CompetencyRelation, Long> {
+
+    @Query("""
+            SELECT r.id, r.tailCompetency.id, r.headCompetency.id, r.type
+            FROM CompetencyRelation r
+            WHERE r.headCompetency.course.id = :courseId
+                AND r.tailCompetency.course.id = :courseId
+            """)
+    Set<CompetencyRelationDTO> findRelationDTOsByCourseId(@Param("courseId") long courseId);
 
     /**
      * Counts the relations whose head or tail references a competency, i.e. the relations that deleting it removes.

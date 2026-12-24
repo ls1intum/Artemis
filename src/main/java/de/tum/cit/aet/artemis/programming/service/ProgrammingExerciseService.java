@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -68,6 +69,8 @@ public class ProgrammingExerciseService {
 
     private final ResultRepository resultRepository;
 
+    private final FinishedResultRepository finishedResultRepository;
+
     private final AuxiliaryRepositoryRepository auxiliaryRepositoryRepository;
 
     private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
@@ -75,12 +78,14 @@ public class ProgrammingExerciseService {
     public ProgrammingExerciseService(ProgrammingExerciseRepository programmingExerciseRepository,
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, ResultRepository resultRepository,
-            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            ExerciseSpecificationService exerciseSpecificationService, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            FinishedResultRepository finishedResultRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
+            ProgrammingExerciseTaskService programmingExerciseTaskService, ExerciseSpecificationService exerciseSpecificationService,
+            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
         this.solutionProgrammingExerciseParticipationRepository = solutionProgrammingExerciseParticipationRepository;
         this.resultRepository = resultRepository;
+        this.finishedResultRepository = finishedResultRepository;
         this.auxiliaryRepositoryRepository = auxiliaryRepositoryRepository;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.exerciseSpecificationService = exerciseSpecificationService;
@@ -125,7 +130,7 @@ public class ProgrammingExerciseService {
         }
         String searchTerm = search.getSearchTerm();
         PageRequest pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
-        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
+        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
         return getAllOnPageForSpecification(pageable, specification);
     }
 
@@ -146,7 +151,7 @@ public class ProgrammingExerciseService {
         }
         String searchTerm = search.getSearchTerm();
         PageRequest pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
-        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
+        Specification<ProgrammingExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
         specification = specification.and(exerciseSpecificationService.createSCAFilter(programmingLanguage));
         return getAllOnPageForSpecification(pageable, specification);
     }
@@ -218,7 +223,7 @@ public class ProgrammingExerciseService {
         ProgrammingExercise programmingExerciseWithTemplate = programmingExerciseRepository.findWithTemplateParticipationAndLatestSubmissionByIdElseThrow(programmingExerciseId);
         // if there are no submissions we can neither access a submission nor does it make sense to load a result
         if (!programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().isEmpty()) {
-            Optional<Result> latestResultForLatestSubmissionOfTemplate = resultRepository
+            Optional<Result> latestResultForLatestSubmissionOfTemplate = finishedResultRepository
                     .findLatestResultWithFeedbacksForSubmission(programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().getId());
             // the automatic test-case and SCA feedback lives in typed tables - attach the synthesized legacy
             // views so the method keeps its feedback promise (explicit exercise context, the result graph is detached)
@@ -232,7 +237,7 @@ public class ProgrammingExerciseService {
                 .findWithLatestSubmissionByExerciseIdElseThrow(programmingExerciseId);
 
         if (!solutionParticipationWithLatestSubmission.getSubmissions().isEmpty()) {
-            Optional<Result> latestResultForLatestSubmissionOfSolution = resultRepository
+            Optional<Result> latestResultForLatestSubmissionOfSolution = finishedResultRepository
                     .findLatestResultWithFeedbacksForSubmission(solutionParticipationWithLatestSubmission.getSubmissions().iterator().next().getId());
             latestResultForLatestSubmissionOfSolution
                     .ifPresent(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExerciseWithTemplate, true));

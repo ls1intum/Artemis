@@ -1,6 +1,6 @@
 import { HyperionRunLinkComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-link.component';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -11,6 +11,7 @@ import { faEllipsisVertical } from '@fortawesome/free-solid-svg-icons/faEllipsis
 import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
 import { faFileSignature } from '@fortawesome/free-solid-svg-icons/faFileSignature';
 import { faFlask } from '@fortawesome/free-solid-svg-icons/faFlask';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { faHistory } from '@fortawesome/free-solid-svg-icons/faHistory';
 import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlass';
@@ -24,11 +25,11 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateService } from '@ngx-translate/core';
-import { MODULE_FEATURE_DEIMOS, MODULE_FEATURE_PLAGIARISM, PROFILE_JENKINS, PROFILE_LOCALCI } from 'app/app.constants';
+import { MODULE_FEATURE_DEIMOS, MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, PROFILE_JENKINS, PROFILE_LOCALCI } from 'app/app.constants';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { ExerciseType, IncludedInOverallScore, getExerciseCompetencies } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ExerciseMode, ExerciseType, IncludedInOverallScore, getExerciseCompetencies } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exercise-detail-statistic/exercise-detail-statistics.component';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
@@ -58,6 +59,9 @@ import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-togg
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisService } from 'app/metis/shared/services/metis.service';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
@@ -71,7 +75,8 @@ import { catchError, mergeMap, switchMap, tap } from 'rxjs/operators';
 import { PROGRAMMING_EXERCISE_EXPORT_ACTION } from 'app/programming/api/programming-exercise-extensions';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { AtlasOrchestrationTriggerComponent } from 'app/atlas/manage/orchestration-trigger/atlas-orchestration-trigger.component';
-import { parseBuildPlanPhases } from 'app/programming/shared/entities/build-plan-phases.model';
+import { effectiveContainers, parseBuildPlanPhases } from 'app/programming/shared/entities/build-plan-phases.model';
+import { BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { ExerciseDetailHeaderComponent } from 'app/exercise/detail/exercise-detail-header.component';
 import { ExerciseDetailActionsComponent } from 'app/exercise/detail/exercise-detail-actions.component';
@@ -127,11 +132,15 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private programmingLanguageFeatureService = inject(ProgrammingLanguageFeatureService);
     private consistencyCheckService = inject(ConsistencyCheckService);
     private readonly externalExport = inject(PROGRAMMING_EXERCISE_EXPORT_ACTION, { optional: true });
+    private buildPhasesTemplateService = inject(BuildPhasesTemplateService);
     private featureToggleService = inject(FeatureToggleService);
     private destroyRef = inject(DestroyRef);
+    private metisService = inject(MetisService);
+    private artemisDatePipe = inject(ArtemisDatePipe);
     private readonly isAlive = trackAlive(this.destroyRef);
 
     protected readonly deimosModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_DEIMOS);
+    private readonly metisModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_METIS);
 
     protected deimosDateRangeModal = viewChild.required<DeimosDateRangeModalComponent>('deimosDateRangeModal');
     protected deimosSubmitting = signal(false);
@@ -153,6 +162,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     protected readonly faFileSignature = faFileSignature;
     protected readonly faListAlt = faListAlt;
     protected readonly faChartBar = faChartBar;
+    protected readonly faGraduationCap = faGraduationCap;
     protected readonly faUsers = faUsers;
     protected readonly faHistory = faHistory;
     protected readonly faUserCheck = faUserCheck;
@@ -205,6 +215,14 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
 
     readonly plagiarismCheckSupported = signal(false); // default value
 
+    protected readonly supportsMetis = computed(() => {
+        const exercise = this.programmingExercise();
+        return this.metisModuleEnabled && !!exercise?.course && !exercise.exerciseGroup && exercise.mode !== ExerciseMode.TEAM;
+    });
+
+    /** The comprehension-check configuration of the exercise, for its line in the general section of the detail list. */
+    readonly metisConfig = signal<MetisExerciseConfigDTO | undefined>(undefined);
+
     /**
      * Determines if the current user can access participations and scores for this exercise.
      *
@@ -219,6 +237,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private templateAndSolutionParticipationSubscription?: Subscription;
     private exerciseStatisticsSubscription?: Subscription;
     private diffFetchSubscription?: Subscription;
+    private metisConfigSubscription?: Subscription;
 
     private dialogErrorSource = new Subject<string>();
     dialogError$ = this.dialogErrorSource.asObservable();
@@ -228,6 +247,9 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     readonly consistencyExercises = signal<ProgrammingExercise[]>([]);
 
     readonly exerciseDetailSections = signal<DetailOverviewSection[]>([]);
+    /** the Docker image of the exercise's language default; a build container without an image of its own is built with it */
+    readonly defaultDockerImage = signal<string | undefined>(undefined);
+    private defaultDockerImageSubscription?: Subscription;
 
     private diffRunId = 0;
     private lastUpdateTime = 0;
@@ -251,6 +273,8 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
         this.templateAndSolutionParticipationSubscription?.unsubscribe();
         this.exerciseStatisticsSubscription?.unsubscribe();
         this.diffFetchSubscription?.unsubscribe();
+        this.metisConfigSubscription?.unsubscribe();
+        this.defaultDockerImageSubscription?.unsubscribe();
     }
 
     /**
@@ -284,6 +308,10 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
             );
         }
 
+        if (this.supportsMetis()) {
+            this.loadMetisConfig(exerciseId);
+        }
+
         this.templateAndSolutionParticipationSubscription = this.programmingExerciseService
             .findWithTemplateAndSolutionParticipationAndLatestResults(programmingExercise.id!)
             .pipe(
@@ -296,6 +324,9 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
                 }),
                 tap(() => {
                     this.localCIEnabled.set(this.profileService.isProfileActive(PROFILE_LOCALCI));
+                    if (this.localCIEnabled()) {
+                        this.loadDefaultDockerImage(programmingExercise);
+                    }
                     const profileInfo = this.profileService.getProfileInfo();
                     if (this.programmingExercise().projectKey && this.programmingExercise().templateParticipation?.buildPlanId && profileInfo.buildPlanURLTemplate) {
                         this.programmingExercise().templateParticipation!.buildPlanUrl = createBuildPlanUrl(
@@ -342,6 +373,44 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
         this.exerciseStatisticsSubscription = this.statisticsService.getExerciseStatistics(exerciseId).subscribe((statistics: ExerciseManagementStatisticsDto) => {
             this.doughnutStats.set(statistics);
         });
+    }
+
+    /**
+     * Reads the comprehension-check configuration for the detail list. The list is built once the participations
+     * arrive, so a configuration that lands later has to add its line to the already built sections.
+     */
+    private loadMetisConfig(exerciseId: number): void {
+        this.metisConfigSubscription?.unsubscribe();
+        this.metisConfigSubscription = this.metisService.config(exerciseId).subscribe((config) => {
+            this.metisConfig.set(config);
+            if (this.exerciseDetailSections().length > 0) {
+                this.exerciseDetailSections.set(this.getExerciseDetails());
+            }
+        });
+    }
+
+    /**
+     * Resolves the Docker image of the exercise's language default for the build containers section.
+     *
+     * @param exercise the exercise whose language default is looked up
+     */
+    loadDefaultDockerImage(exercise: ProgrammingExercise): void {
+        if (!exercise.programmingLanguage) {
+            return;
+        }
+        this.defaultDockerImageSubscription?.unsubscribe();
+        this.defaultDockerImageSubscription = this.buildPhasesTemplateService
+            .getTemplate(this.isExamExercise(), exercise.programmingLanguage, exercise.projectType, exercise.staticCodeAnalysisEnabled, exercise.buildConfig?.sequentialTestRuns)
+            .subscribe({
+                next: (template) => {
+                    if (!template.dockerImage) {
+                        return;
+                    }
+                    this.defaultDockerImage.set(template.dockerImage);
+                },
+                // the section then falls back to naming the default without the image; not worth an alert
+                error: () => {},
+            });
     }
 
     private ensureExerciseDetailsInitialized() {
@@ -444,6 +513,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     }
 
     getExerciseDetailsGeneralSection(exercise: ProgrammingExercise): DetailOverviewSection {
+        const metisConfig = this.supportsMetis() ? this.metisConfig() : undefined;
         return {
             headline: 'artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle',
             details: [
@@ -473,8 +543,34 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
                     title: 'artemisApp.exercise.categories',
                     data: { categories: exercise.categories },
                 },
+                metisConfig && {
+                    type: DetailType.Text,
+                    title: 'artemisApp.metis.detail.title',
+                    data: { text: this.metisDetailText(metisConfig) },
+                },
             ],
         };
+    }
+
+    /** One line for the detail list: enabled state, answer window, question count and whether a review gate is set. */
+    private metisDetailText(config: MetisExerciseConfigDTO): string {
+        if (!config.enabled) {
+            return this.translateService.instant('artemisApp.metis.detail.disabled');
+        }
+        const parts = [this.translateService.instant('artemisApp.metis.detail.enabled')];
+        if (config.windowStart || config.windowEnd) {
+            parts.push(
+                this.translateService.instant('artemisApp.metis.detail.window', {
+                    start: this.artemisDatePipe.transform(config.windowStart, 'short'),
+                    end: this.artemisDatePipe.transform(config.windowEnd, 'short'),
+                }),
+            );
+        }
+        parts.push(this.translateService.instant('artemisApp.metis.detail.questions', { count: config.mainQuestionCount }));
+        if (config.reviewRequired) {
+            parts.push(this.translateService.instant('artemisApp.metis.detail.reviewRequired'));
+        }
+        return parts.join(' · ');
     }
 
     getExerciseDetailsModeSection(exercise: ProgrammingExercise): DetailOverviewSection {
@@ -516,7 +612,9 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     }
 
     getExerciseDetailsLanguageSection(exercise: ProgrammingExercise): DetailOverviewSection {
-        const buildPlanPhases = parseBuildPlanPhases(exercise.buildConfig?.buildPlanConfiguration);
+        const buildContainers = effectiveContainers(parseBuildPlanPhases(exercise.buildConfig?.buildPlanConfiguration));
+        // only decides whether the legacy build script is shown; the images are listed per container below
+        const hasDockerImage = buildContainers.some((container) => !!container.dockerImage);
         const diffReportDetail = this.getDiffReportDetail();
         const buildTimeWindow = getBuildTimeWindow(exercise);
         return {
@@ -559,23 +657,19 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
                         comparison: diffReportDetail,
                     },
                 },
-                !!buildPlanPhases?.dockerImage && {
-                    type: DetailType.Text,
-                    title: 'artemisApp.programmingExercise.dockerImage',
-                    data: { text: buildPlanPhases?.dockerImage },
-                },
                 !!exercise.buildConfig?.buildScript &&
-                    !!buildPlanPhases?.dockerImage && {
+                    hasDockerImage && {
                         type: DetailType.Markdown,
                         title: 'artemisApp.programmingExercise.script',
                         titleHelpText: 'artemisApp.programmingExercise.revertToTemplateBuildPlan',
                         data: { innerHtml: this.artemisMarkdown.safeHtmlForMarkdown('```bash\n' + exercise.buildConfig?.buildScript + '\n```') },
                     },
                 this.localCIEnabled() &&
-                    !!buildPlanPhases?.phases?.length && {
-                        type: DetailType.ProgrammingBuildPhases,
-                        title: 'artemisApp.programmingExercise.buildPhasesEditor.title',
-                        data: { phases: buildPlanPhases.phases, isExamMode: this.isExamExercise() },
+                    !!buildContainers.length && {
+                        type: DetailType.ProgrammingBuildContainers,
+                        title: 'artemisApp.programmingExercise.buildContainersEditor.detailTitle',
+                        titleHelpText: 'artemisApp.programmingExercise.buildContainersEditor.help',
+                        data: { containers: buildContainers, isExamMode: this.isExamExercise(), defaultDockerImage: this.defaultDockerImage },
                     },
                 {
                     type: DetailType.Text,

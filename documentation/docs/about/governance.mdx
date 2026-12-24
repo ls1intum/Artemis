@@ -25,8 +25,8 @@ Artemis distinguishes three contributor roles in its development process.
 | Role | Who | Responsibility |
 | --- | --- | --- |
 | Contributor | Anyone, inside or outside the organization | Proposes features and bug fixes, implements changes, reviews and tests pull requests |
-| Feature maintainer | Named per feature, module, or goal area (see below) | Owns the direction of an area, reviews changes in that area, and approves them before final review |
-| Artemis maintainer | Contributors with merge rights on `develop` | Performs the final review, merges changes, and decides on cross-cutting and release-relevant questions |
+| Feature maintainer | Named per feature, module, or goal area (see below) | Owns the direction of an area, reviews changes in that area, and approves them as a code owner |
+| Artemis maintainer | Contributors with merge rights on `develop` | Verifies the merge requirements, merges changes, and decides on cross-cutting and release-relevant questions |
 
 Contributors are expected to follow the [contribution guidelines](https://github.com/ls1intum/Artemis/blob/develop/.github/CONTRIBUTING.md),
 including the identity and transparency policy, and the [Code of Conduct](https://github.com/ls1intum/Artemis/blob/develop/.github/CODE_OF_CONDUCT.md).
@@ -141,7 +141,7 @@ way that is reviewable by everyone.
 
 Artemis maintainers are nominated from among the feature maintainers, following the same steps. The
 decision is taken by the existing Artemis maintainers at the weekly meeting, and it is recorded the same
-way. The role carries merge rights on `develop` and the final review before a change lands, so it
+way. The role carries merge rights on `develop`, including for own changes without a human approval, so it
 presupposes a track record across module boundaries rather than in a single area.
 
 ### Stepping down and becoming emeritus
@@ -181,31 +181,36 @@ The [development process](/developer/development-process) is the authoritative d
    covering functional and non-functional requirements, analysis models, system architecture, and
    UI/UX design where the change is user-facing. Labeling an issue `needs-feature-proposal` triggers a
    GitHub Action that adds the template automatically.
-4. **Implementation.** Work happens on a branch that follows the `<type>/<area>/<short-description>`
+4. **Scope.** A [scope contract](/developer/development-process#scope-contract) in the issue states the problem,
+   what is out of scope, and the expected size.
+5. **Implementation.** Work happens on a branch that follows the `<type>/<area>/<short-description>`
    convention, against the [coding and design guidelines](/developer/guidelines/).
-5. **Pull request.** Titles follow the [naming conventions](/developer/development-process#pr-naming-conventions),
-   because they become the release notes. The pull request template requires the author to confirm
-   testing, performance, data economy, security annotations, translations, and test coverage.
-6. **Review.** See below.
-7. **Merge.** An Artemis maintainer merges into `develop`.
+6. **Pull request.** Titles follow the [naming conventions](/developer/development-process#pr-naming-conventions),
+   because they become the release notes. The pull request template asks for the scope, evidence of testing,
+   and confirmation of the security, performance, and translation requirements that apply.
+7. **Review.** See below.
+8. **Merge.** An Artemis maintainer merges into `develop`.
 
 ## Review and approval
 
 Reviewing is a shared responsibility of all developers, and the
-[reviewer guidelines](/developer/reviewer-guidelines) describe what a review has to cover: deploying
-the change to a test server, executing the documented testing steps, checking related functionality
+[reviewer guidelines](/developer/reviewer-guidelines) describe what a review covers: executing
+the documented testing steps where the required reviews ask for it, checking related functionality
 for regressions, and assessing code quality, correctness, performance, and security.
 
 Approval is layered:
 
-- Reviewers approve the code, the manual test, the exam mode behavior where relevant, and the
-  performance review, and record which of these they actually did.
-- The **feature maintainer** for the affected area verifies the change within their scope and
-  approves it.
-- An **Artemis maintainer** performs the final review and merges.
+- **AI reviewers** (Claudia and CodeRabbit) check every pull request for defects.
+- For authors who are not Artemis maintainers, a **code owner** of the affected area approves the change.
+  Their high-risk changes, for example to exam mode, grading or the database schema, need a second human approval
+  and a manual test by a second person on a test server.
+- **Artemis maintainers** can merge their own changes without a human approval. They are accountable for the
+  scope, the AI reviews and the manual test.
+- An **Artemis maintainer** verifies the requirements and merges.
 
 <Callout variant={CalloutVariant.info}>
-    A pull request is only ready to merge once it has approvals from at least four reviewers, all
+    A pull request is only ready to merge once the
+    [required reviews](/developer/development-process#required-reviews) are complete, all
     checklist items in the pull request description are checked, and all review threads are resolved.
     A GitHub Action validates the last two conditions and reports what is still missing.
 </Callout>
@@ -243,13 +248,14 @@ aggregated behind a single required check.
 | Bean instantiations | Spring startup behavior does not regress into eager instantiation |
 | Gradle wrapper and workflows | The Gradle wrapper is validated and workflow definitions are linted |
 
-Coverage for changed files is reported back into the pull request, and the review checklist asks for
+Coverage for changed files is reported back into the pull request, and the project expects
 line coverage above 90% on changed files together with meaningful assertions.
 
 CodeQL static security analysis runs in parallel as an advisory check rather than a merge blocker, and
 a scheduled scan covers `develop` and `main` independently of pull requests.
 
-Beyond automation, changes are expected to be tested manually on a test server. Test server
+Beyond automation, every change is tested manually, and the
+[required reviews](/developer/development-process#required-reviews) state who tests it and where. Test server
 deployments are managed through [Helios](https://helios.aet.cit.tum.de/); see the
 [test server documentation](/developer/test-servers).
 

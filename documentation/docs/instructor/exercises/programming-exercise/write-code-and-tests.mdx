@@ -2,7 +2,7 @@
 id: write-code-and-tests
 title: Write the Exercise Code and Tests
 sidebar_label: Write the Exercise Code and Tests
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-15
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -246,7 +246,7 @@ class BubbleSort {
 
 The element is drawn in the success color once that test passes, and in the failure color while it does not. Each element takes exactly one test case; you cannot bind several tests to a single UML element. The test name is written as it appears in the test repository, so it may contain spaces and commas (for example a JUnit display name such as `testsColor(Adds items, preserves order)`), which are not treated as a list of tests, but it cannot contain parentheses other than a trailing parameter list such as `(1, 2)`.
 
-Artemis renders diagrams without the [PlantUML standard library](https://plantuml.com/stdlib) or bundled emoji sprites. Replace library includes such as `!include <C4/C4_Container>` with built-in shapes and emoji codes such as `<:smile:>` with text labels. Diagrams are plain descriptions: of the lines that start with `!`, only `!theme` and `!pragma` are accepted, so variables, includes, loops, functions and procedures cannot be used.
+Artemis renders diagrams without the [PlantUML standard library](https://plantuml.com/stdlib) or bundled emoji sprites. Replace library includes such as `!include <C4/C4_Container>` with built-in shapes and emoji codes such as `<:smile:>` with text labels. Diagrams are plain descriptions: of the lines that start with `!`, only `!theme` and `!pragma` are accepted, so variables, includes, loops, functions and procedures cannot be used. The themes `!theme plain` and `!theme blueprint` use versions made for Artemis, which look similar to the PlantUML originals.
 
 ### Check the Bindings
 
@@ -256,7 +256,7 @@ Below the problem statement editor, Artemis continuously analyses the bindings a
 - **Missing test cases** — a test that exists in the test repository but is not referenced by any task, so students never see its result attributed to anything.
 - **Repeated test cases** — a test referenced by more than one task, which makes the task statuses ambiguous.
 
-<Image src={programmingEditStatus} alt="Problem statement analysis status" size={ImageSize.large} caption="Problem statement analysis below the editor" />
+<Image src={programmingEditStatus} alt="Status below the editor: test case issues, tasks ok" size={ImageSize.large} caption="Problem statement analysis below the editor" />
 
 The status reads *Test cases ok.* when none of the three apply. Artemis also warns when an exercise has more than 15 tasks, which is usually a sign the exercise should be split.
 
@@ -334,7 +334,7 @@ Check the build plan results:
 
 <Callout variant={CalloutVariant.warning}>
 
-  <strong>Hint:</strong> Test cases should only reference code available in the template repository. If this is not possible, try the <strong>Sequential Test Runs</strong> option.
+  <strong>Hint:</strong> Test cases should only reference code available in the template repository. If this is not possible, try the <strong>Run structural tests before behavior tests</strong> option.
 
 </Callout>
 
@@ -355,6 +355,8 @@ Main features:
 - Utilities to test exercises using System.out and System.in
 
 **For more information see** [Ares 2 GitHub](https://github.com/ls1intum/Ares2) and the [Ares 2 documentation](https://ls1intum.github.io/Ares2/)
+
+To activate or deactivate the sandbox of a Java exercise from the exercise form instead of editing the policy by hand, see [Security Framework](/instructor/exercises/programming-exercise/security-framework).
 
 ## Best Practices for Writing Test Cases
 
