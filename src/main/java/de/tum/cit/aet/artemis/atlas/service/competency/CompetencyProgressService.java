@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.MIN_SCORE_GREEN;
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toRelativeTime;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
@@ -241,7 +243,7 @@ public class CompetencyProgressService {
                 var affected = paths.computeIfAbsent(courseId, ignored -> new PathUpdates());
                 for (int i = 0; i < users.size(); i += REFRESH_BATCH_SIZE) {
                     var batch = new HashSet<>(users.subList(i, Math.min(i + REFRESH_BATCH_SIZE, users.size())));
-                    refreshBatch(competencyId, batch, existing, affected, excludedResultId, null);
+                    refreshBatch(competencyId, batch, existing, affected, excludedResultId);
                 }
             });
         }));
@@ -294,6 +296,20 @@ public class CompetencyProgressService {
         return conflicts;
     }
 
+    private record ExerciseLink(long exerciseId, double weight) {
+    }
+
+    private void verifyInsertedExerciseLinks(Set<Long> changed, Map<Long, Set<ExerciseLink>> exerciseOnlyInserts, Map<Long, ProgressBatch> batches, long userId) {
+        // Check the links in one read. Only a mismatch needs another result and submission lookup.
+        var links = courseCompetencyRepository.findMasteryExercises(changed).stream()
+                .collect(Collectors.groupingBy(MasteryExerciseDTO::competencyId, Collectors.mapping(e -> new ExerciseLink(e.exerciseId(), e.weight()), Collectors.toSet())));
+        for (var id : changed) {
+            if (!exerciseOnlyInserts.get(id).equals(links.getOrDefault(id, Set.of()))) {
+                batches.get(id).conflicts().add(userId);
+            }
+        }
+    }
+
     /**
      * Return the requested progress and propagate changes to the learner's path once per course.
      *
@@ -302,18 +318,126 @@ public class CompetencyProgressService {
      * @return the current progress keyed by competency id
      */
     public Map<Long, CompetencyProgress> updateProgressForLearningPath(Set<CourseCompetency> competencies, User user) {
-        Map<Long, CompetencyProgress> results = new HashMap<>();
+        if (competencies.isEmpty()) {
+            return Map.of();
+        }
+        var ids = competencies.stream().map(CourseCompetency::getId).collect(Collectors.toSet());
+        var learners = Set.of(user.getId());
         var cutoff = Instant.now().minusSeconds(1);
+        Map<Long, CompetencyProgress> results = new HashMap<>();
+        Map<Long, Set<ExerciseLink>> exerciseOnlyInserts = new HashMap<>();
+        var batches = competencyProgressRepository.withProgressSnapshot(ids, learners, rows -> {
+            var previous = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::competencyId, Function.identity()));
+            Map<Long, ProgressBatch> pending = new TreeMap<>();
+            for (var row : rows) {
+                if (row.modified() != null && row.modified().isAfter(cutoff)) {
+                    results.put(row.competencyId(), fromSnapshot(row));
+                }
+            }
+            var stale = ids.stream().filter(id -> !results.containsKey(id)).collect(Collectors.toSet());
+            if (stale.isEmpty()) {
+                return pending;
+            }
+            var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, stale, learners, null);
+            stale.forEach(id -> results.put(id, calculateMastery(id, user.getId(), inputs.get(id).get(user.getId()))));
+            var confirmed = confirmUnchangedProgress(stale, user.getId(), previous, results);
+            for (var id : stale.stream().sorted().toList()) {
+                var value = new HashMap<>(Map.of(user.getId(), results.get(id)));
+                if (confirmed.contains(id)) {
+                    pending.put(id, new ProgressBatch(value, Map.of(), Set.of(), learners, Set.of()));
+                }
+                else {
+                    var before = previous.get(id);
+                    var input = inputs.get(id).get(user.getId());
+                    if (before == null && input.lectureUnits().isEmpty()) {
+                        exerciseOnlyInserts.put(id, input.exercises().stream().map(e -> new ExerciseLink(e.exerciseId(), e.competencyLinkWeight())).collect(Collectors.toSet()));
+                    }
+                    Map<Long, MasteryProgressDTO> snapshot = before == null ? Map.of() : Map.of(user.getId(), before);
+                    pending.put(id, saveExisting(id, snapshot, value));
+                }
+            }
+            return pending;
+        });
         withPathUpdates(paths -> {
+            var failures = new ArrayList<RuntimeException>();
+            // An editor can remove a link while there is no progress row for the edit to refresh.
+            // Include successful first inserts in the post-commit check.
             for (var competency : competencies) {
-                var affected = paths.computeIfAbsent(competency.getCourse().getId(), ignored -> new PathUpdates());
-                var progress = refreshBatch(competency.getId(), Set.of(user.getId()), Set.of(), affected, null, cutoff).get(user.getId());
-                progress.setUser(user);
-                progress.setCompetency(competency);
-                results.put(competency.getId(), progress);
+                var id = competency.getId();
+                var batch = batches.get(id);
+                if (batch == null) {
+                    continue;
+                }
+                var updates = paths.computeIfAbsent(competency.getCourse().getId(), ignored -> new PathUpdates());
+                updates.committed.addAll(batch.committed());
+                if (!batch.inserts().isEmpty()) {
+                    try {
+                        Set<Long> conflicts = new HashSet<>();
+                        insertBatch(id, batch.inserts(), updates.committed, conflicts);
+                        Set<Long> changed = conflicts.isEmpty() ? learners : Set.of();
+                        batches.put(id, new ProgressBatch(batch.values(), Map.of(), conflicts, Set.of(), changed));
+                    }
+                    catch (RuntimeException ex) {
+                        updates.unresolved.add(user.getId());
+                        failures.add(ex);
+                        batches.remove(id);
+                    }
+                }
+            }
+            // Repair known stale writes even if an independent insert or correction failed.
+            var changed = batches.entrySet().stream().filter(entry -> !entry.getValue().changed().isEmpty()).map(Map.Entry::getKey).collect(Collectors.toSet());
+            if (!changed.isEmpty()) {
+                try {
+                    if (exerciseOnlyInserts.keySet().containsAll(changed)) {
+                        verifyInsertedExerciseLinks(changed, exerciseOnlyInserts, batches, user.getId());
+                    }
+                    else {
+                        var current = CompetencyMasteryInputs.load(courseCompetencyRepository, changed, learners, null);
+                        changed.forEach(id -> batches.get(id).checkPublishedValue(user.getId(), calculateMastery(id, user.getId(), current.get(id).get(user.getId()))));
+                    }
+                }
+                catch (RuntimeException ex) {
+                    failures.add(ex);
+                    paths.values().forEach(updates -> updates.unresolved.add(user.getId()));
+                }
+            }
+            for (var competency : competencies) {
+                var id = competency.getId();
+                var batch = batches.get(id);
+                if (batch != null && !batch.conflicts().isEmpty()) {
+                    var updates = paths.get(competency.getCourse().getId());
+                    try {
+                        finishBatch(id, batch, updates, null);
+                        results.put(id, batch.values().get(user.getId()));
+                    }
+                    catch (RuntimeException ex) {
+                        updates.unresolved.add(user.getId());
+                        failures.add(ex);
+                    }
+                }
+            }
+            if (!failures.isEmpty()) {
+                var first = failures.getFirst();
+                failures.stream().skip(1).filter(ex -> ex != first).forEach(first::addSuppressed);
+                throw first;
             }
         });
+        for (var competency : competencies) {
+            var progress = results.get(competency.getId());
+            progress.setUser(user);
+            progress.setCompetency(competency);
+        }
         return results;
+    }
+
+    /** Recheck unchanged rows together. A concurrent completion or undo must still take the conflict path. */
+    private Set<Long> confirmUnchangedProgress(Set<Long> stale, long userId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> results) {
+        var unchanged = stale.stream().filter(id -> previous.containsKey(id) && previous.get(id).matches(results.get(id))).collect(Collectors.toSet());
+        if (unchanged.isEmpty()) {
+            return Set.of();
+        }
+        return competencyProgressRepository.findProgressForRefresh(unchanged, Set.of(userId)).stream().filter(row -> row.equals(previous.get(row.competencyId())))
+                .map(MasteryProgressDTO::competencyId).collect(Collectors.toSet());
     }
 
     /**
@@ -347,14 +471,8 @@ public class CompetencyProgressService {
         }
     }
 
-    private Map<Long, CompetencyProgress> refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, PathUpdates affected, @Nullable Long excludedResultId,
-            @Nullable Instant cutoff) {
-        var batch = competencyProgressRepository.withProgressSnapshot(competencyId, userIds, rows -> {
-            // Only a repeated single-learner read can reuse a recent result. Mutation events must always recalculate.
-            if (cutoff != null && !rows.isEmpty() && rows.getFirst().modified() != null && rows.getFirst().modified().isAfter(cutoff)) {
-                var row = rows.getFirst();
-                return ProgressBatch.readOnly(Map.of(row.userId(), fromSnapshot(row)));
-            }
+    private void refreshBatch(long competencyId, Set<Long> userIds, Set<Long> existing, PathUpdates affected, @Nullable Long excludedResultId) {
+        var batch = competencyProgressRepository.withProgressSnapshot(Set.of(competencyId), userIds, rows -> {
             var previous = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
             var learners = new HashSet<>(userIds);
             // Do not recreate rows removed between the ID lookup and this batch.
@@ -369,7 +487,6 @@ public class CompetencyProgressService {
             calculateBatch(competencyId, batch.changed(), excludedResultId).forEach(batch::checkPublishedValue);
         }
         finishBatch(competencyId, batch, affected, excludedResultId);
-        return batch.values();
     }
 
     private ProgressBatch saveExisting(long competencyId, Map<Long, MasteryProgressDTO> previous, Map<Long, CompetencyProgress> calculated) {
@@ -401,7 +518,7 @@ public class CompetencyProgressService {
             batch.values().putAll(retry.values());
             if (!retry.conflicts().isEmpty()) {
                 // Another writer won. Use its values without trying to overwrite them.
-                competencyProgressRepository.findProgressForRefresh(competencyId, retry.conflicts()).forEach(row -> batch.values().put(row.userId(), fromSnapshot(row)));
+                competencyProgressRepository.findProgressForRefresh(Set.of(competencyId), retry.conflicts()).forEach(row -> batch.values().put(row.userId(), fromSnapshot(row)));
             }
             if (retry.changed().isEmpty()) {
                 return;
@@ -419,7 +536,7 @@ public class CompetencyProgressService {
     }
 
     private ProgressBatch retryExisting(long competencyId, Set<Long> conflicts, @Nullable Long excludedResultId) {
-        return competencyProgressRepository.withProgressSnapshot(competencyId, conflicts, rows -> {
+        return competencyProgressRepository.withProgressSnapshot(Set.of(competencyId), conflicts, rows -> {
             var latest = rows.stream().collect(Collectors.toMap(MasteryProgressDTO::userId, Function.identity()));
             // Never insert again after a conflict because cleanup may have removed the row.
             if (latest.isEmpty()) {
@@ -455,22 +572,25 @@ public class CompetencyProgressService {
 
     private Map<Long, CompetencyProgress> calculateBatch(long competencyId, Set<Long> userIds, @Nullable Long excludedResultId) {
         Map<Long, CompetencyProgress> calculated = new TreeMap<>();
-        CompetencyMasteryInputs.load(courseCompetencyRepository, competencyId, userIds, excludedResultId).forEach((userId, input) -> {
-            var value = new CompetencyProgress();
-            boolean roundingBoundary = calculateProgress(input.exercises(), input.lectureUnits(), value);
-            boolean sensitiveConfidence = calculateConfidence(input.exercises(), input.lectureUnits(), value);
-            // A different summation order can change 49.5 to 49.49999999999999 and reverse a mastery decision.
-            // Never replace live results with stale scores, even at a rounding boundary.
-            if (roundingBoundary || sensitiveConfidence) {
-                var ordered = courseCompetencyRepository.findExerciseOrderAtRoundingBoundary(competencyId, new User(userId));
-                if (ordered.equals(input.exercises())) {
-                    calculateProgress(ordered, input.lectureUnits(), value);
-                    calculateConfidence(ordered, input.lectureUnits(), value);
-                }
-            }
-            calculated.put(userId, value);
-        });
+        var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, Set.of(competencyId), userIds, excludedResultId);
+        inputs.get(competencyId).forEach((userId, input) -> calculated.put(userId, calculateMastery(competencyId, userId, input)));
         return calculated;
+    }
+
+    private CompetencyProgress calculateMastery(long competencyId, long userId, CompetencyMasteryInputs input) {
+        var value = new CompetencyProgress();
+        boolean roundingBoundary = calculateProgress(input.exercises(), input.lectureUnits(), value);
+        boolean sensitiveConfidence = calculateConfidence(input.exercises(), input.lectureUnits(), value);
+        // A different summation order can change 49.5 to 49.49999999999999 and reverse a mastery decision.
+        // Never replace live results with stale scores, even at a rounding boundary.
+        if (roundingBoundary || sensitiveConfidence) {
+            var ordered = courseCompetencyRepository.findExerciseOrderAtRoundingBoundary(competencyId, new User(userId));
+            if (ordered.equals(input.exercises())) {
+                calculateProgress(ordered, input.lectureUnits(), value);
+                calculateConfidence(ordered, input.lectureUnits(), value);
+            }
+        }
+        return value;
     }
 
     /**

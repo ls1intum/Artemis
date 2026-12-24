@@ -132,6 +132,33 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         assertThat(second.getLastModifiedDate()).isEqualTo(first.getLastModifiedDate());
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void pathLoadsSharedAttemptsOnceAndVerifiesInsertedExerciseLinksInSixReads() {
+        participantScoreScheduleService.shutdown();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, null, null, null);
+        var other = textExerciseUtilService.createIndividualTextExercise(course, null, null, null);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, student.getLogin());
+        participationUtilService.createSubmissionAndResult(participation, 80, false);
+        var first = competencyUtilService.createCompetency(course);
+        var second = competencyUtilService.createCompetency(course);
+        var empty = competencyUtilService.createCompetency(course);
+        competencyExerciseLinkRepository.saveAll(
+                List.of(new CompetencyExerciseLink(first, exercise, 1), new CompetencyExerciseLink(second, exercise, 0.5), new CompetencyExerciseLink(second, other, 0.5)));
+
+        queryInterceptor.startQueryCount();
+        var results = competencyProgressService.updateProgressForLearningPath(Set.of(first, second, empty), student);
+        // Snapshots, exercise links, results, submission counts, lecture units and a single link check for all inserts.
+        var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
+        assertThat(reads).hasSize(6);
+        assertThat(reads).filteredOn(sql -> sql.contains("join result ")).hasSize(1);
+        assertThat(results.get(first.getId()).getProgress()).isEqualTo(80);
+        assertThat(results.get(second.getId()).getProgress()).isEqualTo(40);
+        assertThat(results.get(empty.getId()).getProgress()).isEqualTo(100);
+        assertThat(competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(second.getId(), student.getId()).getProgress()).isEqualTo(40);
+    }
+
     @ParameterizedTest
     @EnumSource(value = AssessmentType.class, names = { "MANUAL", "SEMI_AUTOMATIC" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
@@ -167,7 +194,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         var competencyId = courseCompetency.getId();
         var userId = student.getId();
         var failure = new IllegalStateException("Refresh failed after saving progress");
-        assertThatThrownBy(() -> competencyProgressRepository.withProgressSnapshot(competencyId, Set.of(userId), rows -> {
+        assertThatThrownBy(() -> competencyProgressRepository.withProgressSnapshot(Set.of(competencyId), Set.of(userId), rows -> {
             var previous = rows.getFirst();
             var calculated = new CompetencyProgress();
             calculated.setProgress(20.0);
@@ -249,9 +276,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         var competency = competencyUtilService.createCompetency(course);
         competencyProgressUtilService.createCompetencyProgress(competency, student, 100, 1);
         var userId = student.getId();
-        var current = competencyProgressRepository.findProgressForRefresh(competency.getId(), Set.of(userId)).getFirst();
+        var current = competencyProgressRepository.findProgressForRefresh(Set.of(competency.getId()), Set.of(userId)).getFirst();
         // Changes within the timestamp precision of the database can share a modification date.
-        var previous = new MasteryProgressDTO(userId, 0.0, current.confidence(), current.confidenceReason(), current.modified());
+        var previous = new MasteryProgressDTO(competency.getId(), userId, 0.0, current.confidence(), current.confidenceReason(), current.modified());
         var calculated = new CompetencyProgress();
         calculated.setConfidence(previous.confidence());
         calculated.setConfidenceReason(previous.confidenceReason());
@@ -259,7 +286,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             calculated.setProgress(progress);
             assertThat(competencyProgressRepository.saveProgressBatch(competency.getId(), Map.of(userId, previous), Map.of(userId, calculated))).containsExactly(userId);
         }
-        assertThat(competencyProgressRepository.findProgressForRefresh(competency.getId(), Set.of(userId))).containsExactly(current);
+        assertThat(competencyProgressRepository.findProgressForRefresh(Set.of(competency.getId()), Set.of(userId))).containsExactly(current);
     }
 
     @Test
@@ -269,7 +296,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         long competencyId = courseCompetency.getId();
         competencyProgressUtilService.createCompetencyProgress(courseCompetency, user, 20, 1);
         var userId = user.getId();
-        var original = competencyProgressRepository.findProgressForRefresh(competencyId, Set.of(userId)).getFirst();
+        var original = competencyProgressRepository.findProgressForRefresh(Set.of(competencyId), Set.of(userId)).getFirst();
         var calculated = new CompetencyProgress();
         calculated.setConfidence(original.confidence());
         calculated.setConfidenceReason(original.confidenceReason());

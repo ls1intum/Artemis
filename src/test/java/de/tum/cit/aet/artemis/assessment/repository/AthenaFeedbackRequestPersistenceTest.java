@@ -467,7 +467,7 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
             assertThat(info.score()).isEqualTo(score);
             assertThat(info.scoreModified()).isNotNull();
         });
-        assertThat(courseCompetencies.findMasteryExercises(competencyId)).extracting(link -> link.exerciseId()).contains(exercise.getId());
+        assertThat(courseCompetencies.findMasteryExercises(Set.of(competencyId))).extracting(link -> link.exerciseId()).contains(exercise.getId());
         var ordered = team ? results.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exercise.getId(), participation.getParticipant().getId())
                 : results.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exercise.getId(), studentId);
         var rated = team ? results.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exercise.getId(), participation.getParticipant().getId())
