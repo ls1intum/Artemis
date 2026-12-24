@@ -19,10 +19,11 @@ different percentages because Artemis compares them with two different totals.
 
 <Image src={pointBreakdown} alt="Point breakdown with 9 quiz points and 7 text points, 30 attainable points and 80 overall points" size={ImageSize.large} />
 
-In this example, the student has earned 16 points. Which percentage you use depends on the course's grading key.
+In this example, the student has earned 16 points. The course's grading key determines
+which percentage Artemis uses.
 
-- For a **grade**, Artemis divides 16 by the 80 overall points. Look up **20%** under **View Grading Key**.
-- For a **bonus**, Artemis divides 16 by the 30 attainable points. Look up **53.3%** under **View Bonus Rules**.
+- For a **grade**, Artemis divides 16 by the 80 overall points, giving **20%**.
+- For a **bonus**, Artemis divides 16 by the 30 attainable points, giving **53.3%** when rounded to one decimal place.
 
 **Overall points** include released exercises that count towards the course maximum,
 even if you can still work on them. **Attainable points** are the part of that maximum
@@ -36,14 +37,19 @@ submission and assessment deadlines.
 
 ## Read the grading key
 
-Use the percentage shown in **Point breakdown**. Artemis rounds it to the number of
-decimal places set for the course. If the relevant point total is zero, Artemis uses 0%.
-When a score is close to a boundary, use the rounded percentage to look up the result,
-even if the table also shows point ranges.
+For your result, check **Current grade** or **Current bonus points** in **Statistics**.
+Select **View Grading Key** or **View Bonus Rules** to see how the course defines
+the intervals. A square bracket includes the boundary and a round bracket excludes it.
 
-Find the interval that contains your percentage. A square bracket includes the boundary
-and a round bracket excludes it. For example, with **[50, 55)** and **[55, 60)**,
-exactly 55% belongs to the second interval. Your course sets its own boundaries.
+Artemis rounds the percentage to the number of decimal places set for the course.
+If the relevant point total is zero, Artemis uses 0%. If the rounded percentage is
+within **0.01 percentage points** of a boundary, Artemis can treat it as exactly on
+that boundary. The interval that includes the boundary then applies.
+
+For example, with **[0, 50)** and **[50, 100]**, a displayed **49.99%** can fall in
+the second interval. With **[0, 50]** and **(50, 100]**, **50.01%** can fall in the
+first. This is why reading the percentage or point ranges alone can give a different
+answer near a boundary.
 
 Your current grade or bonus can change as more exercises are released or assessed.
 The course may also use special grades for no participation (default `X`) or confirmed

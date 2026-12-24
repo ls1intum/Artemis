@@ -101,8 +101,8 @@
             "overview": {
                 "gradeTitle": "Notenschlüssel für den Kurs",
                 "bonusTitle": "Bonusregeln für den Kurs",
-                "gradeInfo": "Für deine Kursnote zählt der Prozentsatz neben <strong>Maximale Punktzahl</strong> in der Punkteübersicht. Artemis teilt deine angerechneten Punkte durch die aktuelle maximale Punktzahl des Kurses. Darin können bereits freigegebene Aufgaben enthalten sein, deren Ergebnisse noch nicht zählen.",
-                "bonusInfo": "Für deinen aktuellen Bonus zählt der Prozentsatz neben <strong>Erreichbare Punktzahl</strong> in der Punkteübersicht. Artemis teilt deine angerechneten Punkte durch die Punktzahl, die nach den Abgabe- und Bewertungsregeln des Kurses bisher erreichbar war. Wenn du eine Aufgabe auslässt, verringert sich die erreichbare Punktzahl dadurch nicht.",
+                "gradeInfo": "Dein Ergebnis findest du unter <strong>Aktuelle Note</strong> in den Statistiken. Der Prozentsatz neben <strong>Maximale Punktzahl</strong> setzt deine angerechneten Punkte ins Verhältnis zur maximalen Punktzahl des Kurses. Diese kann bereits freigegebene Aufgaben umfassen, deren Ergebnisse noch nicht zählen. Liegt dein Wert höchstens 0,01 Prozentpunkte von einer Grenze entfernt, kann Artemis ihn wie den Grenzwert behandeln.",
+                "bonusInfo": "Dein Ergebnis findest du unter <strong>Aktuelle Bonuspunkte</strong> in den Statistiken. Der Prozentsatz neben <strong>Erreichbare Punktzahl</strong> setzt deine angerechneten Punkte ins Verhältnis zur bisher erreichbaren Punktzahl. Wenn du eine Aufgabe auslässt, verringert sich diese Punktzahl dadurch nicht. Liegt dein Wert höchstens 0,01 Prozentpunkte von einer Grenze entfernt, kann Artemis ihn wie den Grenzwert behandeln.",
                 "intervals": {
                     "title": "Intervalle:",
                     "leftInclusiveRightExclusive": "Linke Schranke wird in das Intervall eingeschlossen und rechte wird ausgeschlossen",

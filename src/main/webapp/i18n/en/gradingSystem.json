@@ -101,8 +101,8 @@
             "overview": {
                 "gradeTitle": "Course Grading Key",
                 "bonusTitle": "Course Bonus Rules",
-                "gradeInfo": "For your course grade, use the percentage next to <strong>Overall points</strong> in the point breakdown. Artemis divides your credited points by the current course maximum. This maximum can include released exercises whose results do not count yet.",
-                "bonusInfo": "For your current bonus, use the percentage next to <strong>Attainable points</strong> in the point breakdown. Artemis divides your credited points by the maximum available so far under the course’s submission and assessment rules. Skipping an exercise does not reduce this maximum.",
+                "gradeInfo": "Check <strong>Current grade</strong> in Statistics for your result. The percentage next to <strong>Overall points</strong> compares your credited points with the course maximum. This can include released exercises whose results do not count yet. Artemis can treat a score within 0.01 percentage points of a boundary as exactly on it.",
+                "bonusInfo": "Check <strong>Current bonus points</strong> in Statistics for your result. The percentage next to <strong>Attainable points</strong> compares your credited points with the maximum available so far. Skipping an exercise does not reduce this maximum. Artemis can treat a score within 0.01 percentage points of a boundary as exactly on it.",
                 "intervals": {
                     "title": "Intervals:",
                     "leftInclusiveRightExclusive": "Left boundary is included in and right is excluded from the interval",
