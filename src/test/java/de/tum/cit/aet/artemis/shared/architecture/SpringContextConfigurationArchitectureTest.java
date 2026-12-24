@@ -272,7 +272,7 @@ class SpringContextConfigurationArchitectureTest extends AbstractArchitectureTes
      * state: whatever one test sets stays set for every test that follows in the same context. Tests that stub the
      * same bean themselves hide this, which is why it surfaces as an order-dependent failure in a class that never
      * touches the bean at all - it inherits a stub from a class that ran earlier. That is what
-     * {@code LocalVCFetchAndPushIntegrationTest} did with {@code ldapTemplate}, leaving LDAP accepting every password
+     * {@code LocalVCFetchAndPushIntegrationTest} did with a stubbed LDAP template, leaving LDAP accepting every password
      * for the rest of the run.
      * <p>
      * A bean counts as reset when the class that declares it reads it in a method annotated with {@code @AfterEach},

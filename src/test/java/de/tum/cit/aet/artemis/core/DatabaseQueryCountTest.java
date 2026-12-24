@@ -1,9 +1,12 @@
 package de.tum.cit.aet.artemis.core;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.ZonedDateTime;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -13,11 +16,18 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
+import de.tum.cit.aet.artemis.notification.domain.CourseNotification;
+import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatus;
+import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatusType;
+import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
+import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
-
-    private static final Logger log = LoggerFactory.getLogger(DatabaseQueryCountTest.class);
 
     private static final String TEST_PREFIX = "databasequerycount";
 
@@ -26,6 +36,15 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private CourseNotificationTestRepository notificationRepository;
+
+    @Autowired
+    private UserCourseNotificationStatusTestRepository statusRepository;
 
     private static final int NUMBER_OF_TUTORS = 1;
 
@@ -43,22 +62,34 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         // TODO: add 1. tutorial groups with a 2. tutorial group configuration, 3. competencies and 4. prerequisites and make sure those are not loaded in the database
         var courses = courseUtilService.createEnrolledCoursesWithExercisesAndLecturesAndLectureUnits(TEST_PREFIX, true, true, NUMBER_OF_TUTORS);
 
-        assertThatDb(() -> {
-            log.info("Start courses for dashboard call for multiple courses");
-            var userCourses = request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class);
-            log.info("Finish courses for dashboard call for multiple courses");
-            return userCourses;
-        }).hasBeenCalledAtMostTimes(8);
-        // TODO: Hibernate 7 increased query count from 6 to 7-8 - investigate remaining extra queries in a follow-up
-        // 1 DB call to get the user from the DB
-        // 1 DB call to get all active courses
-        // 1 DB call to load all exercises
-        // 1 DB call to get all individual student participations with submissions and results
-        // 1 DB call to get all team student participations with submissions and results
-        // 1 DB call to get the active exams
-        // 1 optional DB call to get the amount of notifications inside the course.
-        // + additional queries from Hibernate 7 entity/collection loading changes
+        for (int i = 0; i < 4; i++) {
+            courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        }
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        var active = courses.getFirst();
+        for (var status : List.of(UserCourseNotificationStatusType.UNSEEN, UserCourseNotificationStatusType.SEEN)) {
+            var notification = notificationRepository.save(new CourseNotification(active, (short) 1, ZonedDateTime.now(), ZonedDateTime.now().plusDays(1)));
+            statusRepository.save(new UserCourseNotificationStatus(notification, student, status));
+            statusRepository.save(new UserCourseNotificationStatus(notification, other, UserCourseNotificationStatusType.UNSEEN));
+        }
+        var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        assertThat(dashboard.courses()).hasSize(5).allSatisfy(entry -> assertThat(entry.courseNotificationCount()).isEqualTo(entry.course().id() == active.getId() ? 1L : 0L));
+    }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void dashboardReadsTeamAssignmentsOnceAcrossCourses() throws Exception {
+        for (int i = 0; i < 6; i++) {
+            var course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("team exercise " + i, TEST_PREFIX);
+            var exercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
+            exercise.setMode(ExerciseMode.TEAM);
+            exerciseRepository.save(exercise);
+        }
+        var dashboard = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(9);
+        assertThat(dashboard.courses()).hasSize(6);
     }
 
     @Test
@@ -68,8 +99,8 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         StudentExam studentExam = examUtilService.addStudentExamForActiveExamWithUser(course, TEST_PREFIX + "student1");
 
         // Measured, and pinned at the measured value so a new query fails the build rather than being absorbed by slack.
-        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimes(6);
-        assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimes(2);
+        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
+        assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(2);
     }
 
     private StudentExam startWorkingOnExam(StudentExam studentExam) throws Exception {

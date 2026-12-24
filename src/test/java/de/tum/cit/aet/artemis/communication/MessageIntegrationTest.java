@@ -58,6 +58,9 @@ import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostSortCriterion;
+import de.tum.cit.aet.artemis.communication.domain.PostingType;
+import de.tum.cit.aet.artemis.communication.domain.SavedPost;
+import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
@@ -76,6 +79,7 @@ import de.tum.cit.aet.artemis.communication.repository.ConversationMessageReposi
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationParticipantTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.OneToOneChatTestRepository;
+import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
@@ -123,6 +127,9 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private UserCourseNotificationStatusTestRepository userCourseNotificationStatusRepository;
+
+    @Autowired
+    private SavedPostTestRepository savedPostRepository;
 
     private List<Post> existingCourseWideMessages;
 
@@ -408,12 +415,12 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
         long[] conversationIds = new long[] { posts.getFirst().getConversation().getId() };
         PostContextFilterDTO postContextFilter = new PostContextFilterDTO(course.getId(), null, conversationIds, null, null, false, false, false, null, null);
-        if (pageSize == LOWER_PAGE_SIZE) {
-            assertThat(conversationMessageRepository.findMessages(postContextFilter, Pageable.ofSize(pageSize), requestingUser.getId(), false)).hasSize(LOWER_PAGE_SIZE);
-        }
-        else {
-            assertThat(conversationMessageRepository.findMessages(postContextFilter, Pageable.ofSize(pageSize), requestingUser.getId(), false)).hasSize(NUMBER_OF_POSTS);
-        }
+        var page = conversationMessageRepository.findMessages(postContextFilter, Pageable.ofSize(pageSize), requestingUser.getId(), false);
+        assertThat(page).hasSize(Math.min(pageSize, NUMBER_OF_POSTS));
+        assertThat(page.getContent()).allSatisfy(post -> {
+            assertThat(post.getReactions()).singleElement().satisfies(reaction -> assertThat(reaction.getUser().getLogin()).isEqualTo(student1.getLogin()));
+            assertThat(post.getAnswers()).singleElement().satisfies(answer -> assertThat(answer.getAuthor().getLogin()).isEqualTo(student1.getLogin()));
+        });
     }
 
     @Test
@@ -541,16 +548,31 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetCourseWideMessages() throws Exception {
+        var savedId = existingCourseWideMessages.getFirst().getId();
+        var firstAnswer = conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student1", existingCourseWideMessages.getFirst());
+        var secondAnswer = conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student2", existingCourseWideMessages.getFirst());
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        savedPostRepository.saveAll(List.of(new SavedPost(tutor, savedId, PostingType.POST, SavedPostStatus.IN_PROGRESS, null),
+                new SavedPost(tutor, firstAnswer.getId(), PostingType.ANSWER, SavedPostStatus.IN_PROGRESS, null),
+                new SavedPost(student, existingCourseWideMessages.getLast().getId(), PostingType.POST, SavedPostStatus.IN_PROGRESS, null),
+                new SavedPost(student, secondAnswer.getId(), PostingType.ANSWER, SavedPostStatus.IN_PROGRESS, null)));
         // conversation set will fetch all posts of conversation if the user is involved
         var params = new LinkedMultiValueMap<String, String>();
         params.add("conversationIds", existingConversationIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
         params.add("filterToCourseWide", "true");
         params.add("size", "50");
 
-        List<PostResponseDTO> returnedPosts = request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+        List<PostResponseDTO> returnedPosts = assertThatDb(
+                () -> request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(17);
 
         assertThat(returnedPosts).isNotEmpty();
         assertThat(returnedPosts).hasSize(existingCourseWideMessages.size());
+        assertThat(returnedPosts).filteredOn(PostResponseDTO::isSaved).extracting(PostResponseDTO::id).containsExactly(savedId);
+        var answers = returnedPosts.stream().filter(PostResponseDTO::isSaved).findFirst().orElseThrow().answers();
+        assertThat(answers).extracting(AnswerPostResponseDTO::id).contains(firstAnswer.getId(), secondAnswer.getId());
+        assertThat(answers).filteredOn(AnswerPostResponseDTO::isSaved).extracting(AnswerPostResponseDTO::id).containsExactly(firstAnswer.getId());
     }
 
     @Test
@@ -720,6 +742,8 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         Page<Post> firstPage = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 1), student1.getId(), false);
         Page<Post> allPosts = conversationMessageRepository.findMessages(filter, PageRequest.of(0, 50), student1.getId(), false);
 
+        var thread = allPosts.stream().filter(message -> message.getId().equals(postOfSomeoneElse.getId())).findFirst().orElseThrow();
+        assertThat(thread.getAnswers().stream().flatMap(answer -> answer.getReactions().stream()).map(reaction -> reaction.getUser().getLogin())).contains(student1.getLogin());
         assertThat(firstPage.getTotalElements()).as("the total counts posts and not answers").isEqualTo(expectedIds.size());
         assertThat(allPosts.getContent()).extracting(Post::getId).containsExactlyInAnyOrderElementsOf(expectedIds);
         List<Long> pagedIds = new ArrayList<>();

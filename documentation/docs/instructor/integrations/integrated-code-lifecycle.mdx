@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle
 title: Integrated Code Lifecycle
 sidebar_label: Integrated Code Lifecycle
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-18
 ---
 
 import Image, { ImageSize } from '../../../src/components/Image/Image';
@@ -90,9 +90,9 @@ The course ID links to the course management page. A search function and filteri
 ### Build Overview View
 
 Artemis provides a build overview view that displays all queued, running, and finished build jobs. Access to the system-wide build overview is
-exclusively available to **Administrators** through the _System Administration_ menu.
+exclusively available to **Administrators** under **Administration → Build System → Build Overview**.
 
-<Image src={buildQueueSystemAdministrationImg} alt={'Build Overview System Administration'} size={ImageSize.large} />
+<Image src={buildQueueSystemAdministrationImg} alt="Build overview in the administration with the build statistics and the running and queued build jobs" size={ImageSize.large} />
 
 **Instructors** can access the build overview for a specific course through the _Build Overview_ button located in _Course Management_.
 This view displays only the queued, running, and finished build jobs associated with the selected course.
@@ -178,23 +178,14 @@ support window. See [Access Rights](/admin/access-rights#general-functionality) 
 
 ## Git Authentication Methods
 
-Artemis supports three Git authentication methods: Git tokens, SSH keys, and passwords over HTTPS.
+Artemis supports two Git authentication methods: Git tokens and SSH keys.
 In the **Access your Repository** dialog, you can choose from whichever of these methods your administrator has enabled.
+Your Artemis password does not work for Git any more. Git refuses it and points to the Git tokens.
 
 | Method | Setup | Scope | Worth knowing |
 | --- | --- | --- | --- |
 | **Token** | none | one repository | Recommended default |
 | **SSH** | a key pair, once | all your repositories | Worth the setup if you work across many repositories |
-| **HTTPS** | none | all your repositories | Your Artemis password, typed into Git |
-
-### HTTPS (not recommended)
-
-With the **HTTPS** option, Git connects to Artemis over HTTPS and authenticates with your Artemis username and
-password. Artemis automatically includes your username in the clone URL. You provide your Artemis password
-separately to Git or your Git client.
-
-We do not recommend using this method because if your Artemis password leaks, someone could use it to access your
-account and all your repositories. To limit the potential impact of a leak, use the method below.
 
 ### Token (recommended)
 
@@ -206,7 +197,7 @@ Artemis builds the HTTPS clone URL for you by putting your Artemis username in t
 and the token in the password field.
 
 Simply copy the URL and use it to clone your repository with no further setup. Since Artemis includes the token in
-the URL, there is no need to provide a password separately, as described in the HTTPS section above.
+the URL, there is no need to provide a password separately.
 
 You can review and revoke your Git tokens under **Credentials → Git Tokens** in User Settings.
 The list shows which exercise and repository each token covers.

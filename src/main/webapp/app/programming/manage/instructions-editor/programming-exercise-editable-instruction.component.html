@@ -6,9 +6,11 @@
         <jhi-markdown-editor-monaco
             class="overflow-hidden grow"
             [attr.inert]="isGeneratingOrRefining() || awaitingCanonicalSync() ? '' : null"
+            [framed]="inForm()"
             [mode]="mode()"
             [domainActions]="domainActions"
             [artemisIntelligenceActions]="artemisIntelligenceActions()"
+            [showArtemisIntelligence]="aiActionsVisible()"
             [initialEditorHeight]="initialEditorHeight()"
             [externalHeight]="externalHeight()"
             [useDefaultMarkdownEditorOptions]="false"
@@ -45,10 +47,16 @@
                     />
                 }
             </div>
+            <ng-container ngProjectAs="[editorStatus]">
+                @if (inForm() && exercise().id) {
+                    <ng-container [ngTemplateOutlet]="testCaseChecks" />
+                }
+                <ng-content select="[editorStatus]" />
+            </ng-container>
         </jhi-markdown-editor-monaco>
 
         <!-- Floating inline refinement button - hidden during active refinement -->
-        @if (inlineRefinementPosition() && hyperionEnabled && !isAiApplying() && selectionPositionInfo()) {
+        @if (inlineRefinementPosition() && hyperionEnabled && aiActionsVisible() && !isAiApplying() && selectionPositionInfo()) {
             <jhi-inline-refinement-button
                 [top]="inlineRefinementPosition()!.top"
                 [left]="inlineRefinementPosition()!.left"
@@ -62,7 +70,7 @@
             />
         }
     }
-    @if (editMode()) {
+    @if (!inForm()) {
         <button
             type="button"
             id="save-instructions-button"
@@ -81,7 +89,7 @@
             <span jhiTranslate="entity.action.save"></span>
         </button>
     }
-    @if (showStatus()) {
+    @if (!inForm()) {
         <div class="text-nowrap editable-instruction-container__status">
             <div class="instructions-status">
                 @if (!unsavedChangesValue() && !savingInstructions()) {
@@ -112,14 +120,18 @@
                 }
             </div>
             @if (exercise()?.id) {
-                <jhi-programming-exercise-instruction-instructor-analysis
-                    [exerciseTestCases]="exerciseTestCases()"
-                    [problemStatement]="exercise().problemStatement || ''"
-                    [taskRegex]="taskRegex"
-                    (problemStatementAnalysis)="onAnalysisUpdate($event)"
-                    class="editable-instruction-container__status__testcase"
-                />
+                <ng-container [ngTemplateOutlet]="testCaseChecks" />
             }
         </div>
     }
 </div>
+
+<ng-template #testCaseChecks>
+    <jhi-programming-exercise-instruction-instructor-analysis
+        [exerciseTestCases]="exerciseTestCases()"
+        [problemStatement]="exercise().problemStatement || ''"
+        [taskRegex]="taskRegex"
+        (problemStatementAnalysis)="onAnalysisUpdate($event)"
+        class="editable-instruction-container__status__testcase"
+    />
+</ng-template>

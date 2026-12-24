@@ -1,27 +1,27 @@
 openapi: 3.1.0
 info: {title: Artemis API for coding agents, description: 'The part of the Artemis
-    REST API that a personal access token can call. Create a token in User Settings
-    under Agent Access and send it as `Authorization: Bearer art_pat_...`. A token
-    acts as its owner, with at most the owner''s role in each course, and only on
-    operations whose scopes it holds. Exercises and lecture units created through
-    this API get a release date in the future, which publishes them on its own, so
-    a person must review them before it. Announcements, lectures and competencies
-    are visible to students at once.', version: '1'}
+    REST API that an agent token can call. Create a token in User Settings under Agent
+    Access and send it as `Authorization: Bearer art_pat_...`. A token acts as its
+    owner, with at most the owner''s role in each course, and only on operations whose
+    scopes it holds. Exercises and lecture units created through this API get a release
+    date in the future, which publishes them on its own, so a person must review them
+    before it. Announcements, lectures and competencies are visible to students at
+    once.', version: '1'}
 servers:
 - {url: 'https://artemis.example.org', description: Replace with the address of your
     Artemis instance.}
 security:
-- personalAccessToken: []
+- agentToken: []
 paths:
   /api/text/text-exercises:
     put:
       tags: [text-exercise-creation-update-resource]
       summary: Update a text exercise
       description: Replaces the editable fields of an existing text exercise, so send
-        the whole exercise. A request with a personal access token can change only
-        an exercise that students cannot see yet (its releaseDate is in the future),
-        and the change must keep releaseDate in the future. Published exercises can
-        be changed only in the Artemis web interface.
+        the whole exercise. An agent token can change only an exercise that students
+        cannot see yet (its releaseDate is in the future), and the change must keep
+        releaseDate in the future. Published exercises can be changed only in the
+        Artemis web interface.
       operationId: updateTextExercise
       parameters:
       - name: notificationText
@@ -51,11 +51,11 @@ paths:
       tags: [text-exercise-creation-update-resource]
       summary: Create a text exercise
       description: Creates a text exercise in a course (set courseId; exercise groups
-        of exams are not available to tokens). A request with a personal access token
-        must set releaseDate to a time in the future. The exercise becomes visible
-        automatically at releaseDate, so the instructor must review it before that
-        date and can move the date in the Artemis web interface. title, maxPoints,
-        includedInOverallScore and courseId are required.
+        of exams are not available to tokens). A request with a agent token must set
+        releaseDate to a time in the future. The exercise becomes visible automatically
+        at releaseDate, so the instructor must review it before that date and can
+        move the date in the Artemis web interface. title, maxPoints, includedInOverallScore
+        and courseId are required.
       operationId: createTextExercise
       requestBody:
         content:
@@ -82,14 +82,13 @@ paths:
       summary: Update a programming exercise
       description: 'Replaces the editable settings of an existing programming exercise,
         so send the whole exercise: omitted flags reset to false. shortName, staticCodeAnalysisEnabled,
-        the checkout paths and the course cannot be changed. A request with a personal
-        access token can change only an exercise that students cannot see yet (its
-        releaseDate is in the future) and that has no student participations, and
-        the change must keep releaseDate in the future. Anything else can be changed
-        only in the Artemis web interface. The submissionPolicy of the request is
-        ignored: the submission policy of an exercise is changed only through the
-        submission-policy endpoints of the exercise (POST, PATCH, PUT to activate
-        or deactivate, and DELETE on programming-exercises/{exerciseId}/submission-policy).
+        the checkout paths and the course cannot be changed. An agent token can change
+        only an exercise that students cannot see yet (its releaseDate is in the future)
+        and that has no student participations, and the change must keep releaseDate
+        in the future. Anything else can be changed only in the Artemis web interface.
+        The submissionPolicy of the request is ignored: the submission policy of an
+        exercise is changed only through the submission-policy endpoints of the exercise
+        (POST, PATCH, PUT to activate or deactivate, and DELETE on programming-exercises/{exerciseId}/submission-policy).
         The response contains the stored policy.'
       operationId: updateProgrammingExercise
       parameters:
@@ -129,14 +128,16 @@ paths:
       tags: [programming-exercise-partial-update-resource]
       summary: Change the dates of a programming exercise
       description: 'Replaces the timeline of a programming exercise: releaseDate,
-        startDate, dueDate, assessmentType, assessmentDueDate, exampleSolutionPublicationDate
-        and buildAndTestStudentSubmissionsAfterDueDate. A field that is missing from
-        the request is cleared, so read the exercise first and send the current value
-        of every field that must stay. A request with a personal access token can
-        change only an exercise that students cannot see yet and that has no student
-        participations, and releaseDate must stay in the future. The exercise becomes
-        visible automatically at releaseDate, so the instructor must review it before
-        that date and can move the date in the Artemis web interface.'
+        startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate
+        and buildAndTestStudentSubmissionsAfterDueDate. One of these fields that is
+        missing from the request is cleared, so read the exercise first and send the
+        current value of every field that must stay. assessmentType, allowComplaintsForAutomaticAssessments,
+        showTestNamesToStudents and releaseTestsWithExampleSolution are optional and
+        keep their stored value when missing. A request with an agent token can change
+        only an exercise that students cannot see yet and that has no student participations,
+        and releaseDate must stay in the future. The exercise becomes visible automatically
+        at releaseDate, so the instructor must review it before that date and can
+        move the date in the Artemis web interface.'
       operationId: updateProgrammingExerciseTimeline
       parameters:
       - name: notificationText
@@ -167,10 +168,10 @@ paths:
       tags: [modeling-exercise-resource]
       summary: Update a modeling exercise
       description: Replaces the editable fields of an existing modeling exercise,
-        so send the whole exercise. A request with a personal access token can change
-        only an exercise that students cannot see yet (its releaseDate is in the future),
-        and the change must keep releaseDate in the future. Published exercises can
-        be changed only in the Artemis web interface.
+        so send the whole exercise. An agent token can change only an exercise that
+        students cannot see yet (its releaseDate is in the future), and the change
+        must keep releaseDate in the future. Published exercises can be changed only
+        in the Artemis web interface.
       operationId: updateModelingExercise
       parameters:
       - name: notificationText
@@ -200,8 +201,8 @@ paths:
       tags: [modeling-exercise-resource]
       summary: Create a modeling exercise
       description: Creates a modeling exercise in a course (set courseId; exercise
-        groups of exams are not available to tokens). A request with a personal access
-        token must set releaseDate to a time in the future. The exercise becomes visible
+        groups of exams are not available to tokens). A request with a agent token
+        must set releaseDate to a time in the future. The exercise becomes visible
         automatically at releaseDate, so the instructor must review it before that
         date and can move the date in the Artemis web interface. title, diagramType,
         maxPoints, includedInOverallScore and courseId are required, and the diagram
@@ -324,11 +325,11 @@ paths:
       tags: [programming-exercise-creation-resource]
       summary: Create a programming exercise
       description: 'Creates a programming exercise with its template, solution and
-        test repositories and its build plan. This takes a while. A request with a
-        personal access token must set releaseDate to a time in the future. The exercise
-        becomes visible automatically at releaseDate, so the instructor must review
-        it before that date and can move the date in the Artemis web interface. Required:
-        title, shortName (unique in the course), course (with its id), programmingLanguage,
+        test repositories and its build plan. This takes a while. A request with an
+        agent token must set releaseDate to a time in the future. The exercise becomes
+        visible automatically at releaseDate, so the instructor must review it before
+        that date and can move the date in the Artemis web interface. Required: title,
+        shortName (unique in the course), course (with its id), programmingLanguage,
         buildConfig, staticCodeAnalysisEnabled, maxPoints and at least one of allowOnlineEditor,
         allowOfflineIde and allowOnlineIde. A language with project types also needs
         projectType, and Java and Kotlin need packageName. To edit the code, clone
@@ -409,8 +410,8 @@ paths:
       description: 'Adds an attachment video unit to a lecture. Send multipart/form-data
         with the part attachmentVideoUnit (JSON: name, releaseDate, description, videoSource),
         and for slides the part attachment (JSON: name, attachmentType FILE, releaseDate)
-        together with the part file (the PDF). A request with a personal access token
-        must set releaseDate to a time in the future, on the unit and on the attachment.
+        together with the part file (the PDF). A request with an agent token must
+        set releaseDate to a time in the future, on the unit and on the attachment.
         The material becomes visible automatically when its release dates have passed,
         so the instructor must review it before those dates and can move them in the
         Artemis web interface. The unit is returned at once; splitting the PDF into
@@ -670,8 +671,8 @@ paths:
       summary: Replace the problem statement of a programming exercise
       description: The request body is the new problem statement as plain Markdown
         text, not JSON. Test cases are referenced in tasks as [task][Task name](testName1,testName2).
-        A request with a personal access token can change only an exercise that students
-        cannot see yet and that has no student participations.
+        A request with an agent token can change only an exercise that students cannot
+        see yet and that has no student participations.
       operationId: updateProblemStatement
       parameters:
       - name: exerciseId
@@ -737,7 +738,7 @@ paths:
       tags: [text-exercise-resource]
       summary: Get a text exercise
       description: Returns all fields of a text exercise. Exercises of exams cannot
-        be read with a personal access token.
+        be read with an agent token.
       operationId: getTextExercise
       parameters:
       - name: exerciseId
@@ -797,7 +798,7 @@ paths:
       summary: Get a programming exercise
       description: Returns all fields of a programming exercise, including its build
         configuration and the repository addresses of its template, solution and test
-        repositories. Exercises of exams cannot be read with a personal access token.
+        repositories. Exercises of exams cannot be read with an agent token.
       operationId: getProgrammingExercise
       parameters:
       - name: exerciseId
@@ -829,7 +830,7 @@ paths:
       description: Returns the test cases of a programming exercise with their ids,
         weights, bonus settings and visibility. Use the ids to change weights and
         visibility. Test cases exist once the build has run against the test repository.
-        Exercises of exams cannot be read with a personal access token.
+        Exercises of exams cannot be read with an agent token.
       operationId: getTestCases
       parameters:
       - name: exerciseId
@@ -860,12 +861,12 @@ paths:
       summary: Locate the git repositories of a programming exercise
       description: Returns the HTTPS addresses of the template, solution, tests and
         auxiliary repositories, the branch to use and the user name. Clone with git
-        over HTTPS, using the user name from the response and the personal access
-        token as the password, which needs the scope programming:repositories. A token
-        opens only these repositories, never those of students or of exams. A push
-        requires an open course and an unpublished exercise without participations.
-        The writable field reports whether these conditions hold. Pushing the tests
-        repository starts a build, which refreshes the test cases.
+        over HTTPS, using the user name from the response and the agent token as the
+        password, which needs the scope programming:repositories. A token opens only
+        these repositories, never those of students or of exams. A push requires an
+        open course and an unpublished exercise without participations. The writable
+        field reports whether these conditions hold. Pushing the tests repository
+        starts a build, which refreshes the test cases.
       operationId: getRepositories
       parameters:
       - name: exerciseId
@@ -920,7 +921,7 @@ paths:
       tags: [modeling-exercise-resource]
       summary: Get a modeling exercise
       description: Returns all fields of a modeling exercise. Exercises of exams cannot
-        be read with a personal access token.
+        be read with an agent token.
       operationId: getModelingExercise
       parameters:
       - name: exerciseId
@@ -1134,6 +1135,12 @@ components:
         competency: {$ref: '#/components/schemas/CompetencyDTO'}
         weight: {type: number, format: double}
         generatedByAi: {type: boolean, readOnly: true}
+    DifficultyLevel:
+      type: string
+      enum: [EASY, MEDIUM, HARD]
+    ExerciseMode:
+      type: string
+      enum: [INDIVIDUAL, TEAM]
     GradingCriterionDTO:
       type: object
       properties:
@@ -1152,6 +1159,9 @@ components:
         instructionDescription: {type: string}
         feedback: {type: string}
         usageCount: {type: integer, format: int32}
+    IncludedInOverallScore:
+      type: string
+      enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
     PlagiarismDetectionConfigDTO:
       type: object
       properties:
@@ -1182,14 +1192,10 @@ components:
           items: {type: string}
           uniqueItems: true
           maxItems: 10000
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         secondCorrectionEnabled: {type: boolean}
@@ -1202,9 +1208,7 @@ components:
         exampleSolution: {type: string}
         courseId: {type: integer, format: int64}
         exerciseGroupId: {type: integer, format: int64}
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfigDTO'}
         gradingCriteria:
           type: array
@@ -1221,6 +1225,9 @@ components:
       properties:
         id: {type: integer, format: int64}
         note: {type: string}
+    AssessmentType:
+      type: string
+      enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
     CourseDTO:
       type: object
       properties:
@@ -1240,18 +1247,10 @@ components:
         unenrollmentEndDate: {type: string, format: date-time}
         semester: {type: string}
         testCourse: {type: boolean}
-        language:
-          type: string
-          enum: [ENGLISH, GERMAN]
-        defaultProgrammingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+        language: {$ref: '#/components/schemas/Language'}
+        defaultProgrammingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         onlineCourse: {type: boolean}
-        courseInformationSharingConfiguration:
-          type: string
-          enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
+        courseInformationSharingConfiguration: {$ref: '#/components/schemas/CourseInformationSharingConfiguration'}
         maxComplaints: {type: integer, format: int32}
         maxTeamComplaints: {type: integer, format: int32}
         maxComplaintTimeDays: {type: integer, format: int32}
@@ -1263,14 +1262,18 @@ components:
         accuracyOfScores: {type: integer, format: int32}
         athenaGradingFeedbackEnabled: {type: boolean}
         athenaFormativeFeedbackEnabled: {type: boolean}
+    CourseInformationSharingConfiguration:
+      type: string
+      enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
+    ExamMode:
+      type: string
+      enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
     ExamReferenceDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
-        examMode:
-          type: string
-          enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
+        examMode: {$ref: '#/components/schemas/ExamMode'}
         publishResultsDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
         numberOfCorrectionRoundsInExam: {type: integer, format: int32}
@@ -1281,6 +1284,9 @@ components:
         id: {type: integer, format: int64}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/TextSubmissionResponseDTO'}
+    ExerciseType:
+      type: string
+      enum: [text, programming, modeling, file-upload, quiz]
     ExerciseVariantGroupReferenceDTO:
       type: object
       properties:
@@ -1302,37 +1308,40 @@ components:
         reference: {type: string}
         credits: {type: number, format: double}
         positive: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
-        visibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+        type: {$ref: '#/components/schemas/FeedbackType'}
+        visibility: {$ref: '#/components/schemas/Visibility'}
         gradingInstruction: {$ref: '#/components/schemas/GradingInstructionDTO'}
         testCase: {$ref: '#/components/schemas/TestCaseDTO'}
+        severity: {$ref: '#/components/schemas/FeedbackSeverity'}
+    FeedbackSeverity:
+      type: string
+      enum: [high, medium, low]
+    FeedbackType:
+      type: string
+      enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
+    InitializationState:
+      type: string
+      enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
+        BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+    Language:
+      type: string
+      enum: [ENGLISH, GERMAN]
     ParticipationDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         testRun: {type: boolean}
         type: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         submissionCount: {type: integer, format: int32}
         exercise: {$ref: '#/components/schemas/ParticipationExerciseDTO'}
     ParticipationExerciseDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
         type: {type: string}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         maxPoints: {type: number, format: double}
@@ -1346,9 +1355,7 @@ components:
         submissionExerciseType: {type: string}
         commitHash: {type: string}
         text: {type: string}
-        language:
-          type: string
-          enum: [ENGLISH, GERMAN]
+        language: {$ref: '#/components/schemas/Language'}
         model: {type: string}
         explanationText: {type: string}
         filePath: {type: string}
@@ -1364,12 +1371,18 @@ components:
         successful: {type: boolean}
         score: {type: number, format: double}
         rated: {type: boolean}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
         codeIssueCount: {type: integer, format: int32}
+    ProgrammingExerciseTestCaseType:
+      type: string
+      enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
+    ProgrammingLanguage:
+      type: string
+      enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT, OCAML,
+        JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO, MATLAB, BASH,
+        RUBY, POWERSHELL, ADA, DART, PHP]
     ResultDTO:
       type: object
       properties:
@@ -1384,9 +1397,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/FeedbackDTO'}
           maxItems: 10000
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
         exampleResult: {type: boolean}
@@ -1397,10 +1408,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         initializationDate: {type: string, format: date-time}
         individualDueDate: {type: string, format: date-time}
         presentationScore: {type: number, format: double}
@@ -1424,9 +1432,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         submitted: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+        type: {$ref: '#/components/schemas/SubmissionType'}
         exampleSubmission: {type: boolean}
         submissionDate: {type: string, format: date-time}
         commitHash: {type: string}
@@ -1436,6 +1442,9 @@ components:
         isProcessing: {type: boolean}
         buildStartDate: {type: string, format: date-time}
         estimatedCompletionDate: {type: string, format: date-time}
+    SubmissionType:
+      type: string
+      enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
     TeamDTO:
       type: object
       properties:
@@ -1453,14 +1462,10 @@ components:
         testName: {type: string}
         weight: {type: number, format: double}
         active: {type: boolean}
-        visibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+        visibility: {$ref: '#/components/schemas/Visibility'}
         bonusMultiplier: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        type:
-          type: string
-          enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
+        type: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseType'}
     TextBlockDTO:
       type: object
       properties:
@@ -1468,9 +1473,10 @@ components:
         text: {type: string}
         startIndex: {type: integer, format: int32}
         endIndex: {type: integer, format: int32}
-        type:
-          type: string
-          enum: [AUTOMATIC, MANUAL]
+        type: {$ref: '#/components/schemas/TextBlockType'}
+    TextBlockType:
+      type: string
+      enum: [AUTOMATIC, MANUAL]
     TextExerciseExamGroupDTO:
       type: object
       properties:
@@ -1483,28 +1489,18 @@ components:
         title: {type: string}
         shortName: {type: string}
         type: {type: string}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         secondCorrectionEnabled: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         problemStatement: {type: string}
@@ -1550,14 +1546,10 @@ components:
         id: {type: integer, format: int64}
         submissionExerciseType: {type: string}
         text: {type: string}
-        language:
-          type: string
-          enum: [ENGLISH, GERMAN]
+        language: {$ref: '#/components/schemas/Language'}
         submitted: {type: boolean}
         submissionDate: {type: string, format: date-time}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+        type: {$ref: '#/components/schemas/SubmissionType'}
         exampleSubmission: {type: boolean}
         participation: {$ref: '#/components/schemas/StudentParticipationDTO'}
         results:
@@ -1587,6 +1579,9 @@ components:
         isEditor: {type: boolean}
         isTeachingAssistant: {type: boolean}
         isStudent: {type: boolean}
+    Visibility:
+      type: string
+      enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
     AuxiliaryRepositoryDTO:
       type: object
       properties:
@@ -1604,6 +1599,13 @@ components:
       properties:
         start: {type: string, format: date-time}
         end: {type: string, format: date-time}
+    OnlineIdeExperienceLevel:
+      type: string
+      enum: [BEGINNER, ADVANCED, EXPERT]
+    ProjectType:
+      type: string
+      enum: [MAVEN_MAVEN, PLAIN_MAVEN, PLAIN, XCODE, FACT, GCC, PLAIN_GRADLE, GRADLE_GRADLE,
+        MAVEN_BLACKBOX]
     SubmissionPolicyDTO:
       type: object
       properties:
@@ -1627,9 +1629,7 @@ components:
         timeoutSeconds: {type: integer, format: int32}
         dockerFlags: {type: string}
         theiaImage: {type: string}
-        onlineIdeExperienceLevel:
-          type: string
-          enum: [BEGINNER, ADVANCED, EXPERT]
+        onlineIdeExperienceLevel: {$ref: '#/components/schemas/OnlineIdeExperienceLevel'}
         allowBranching: {type: boolean}
         branchRegex: {type: string}
         advancedSettings: {$ref: '#/components/schemas/BuildConfigAdvancedSettingsDTO'}
@@ -1646,14 +1646,10 @@ components:
           items: {type: string}
           uniqueItems: true
           maxItems: 10000
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         secondCorrectionEnabled: {type: boolean}
@@ -1685,25 +1681,16 @@ components:
         allowOnlineIde: {type: boolean}
         staticCodeAnalysisEnabled: {type: boolean}
         maxStaticCodeAnalysisPenalty: {type: integer, format: int32}
-        programmingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         packageName: {type: string}
         showTestNamesToStudents: {type: boolean}
         buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
         testCasesChanged: {type: boolean}
         projectKey: {type: string}
         submissionPolicy: {$ref: '#/components/schemas/SubmissionPolicyDTO'}
-        projectType:
-          type: string
-          enum: [MAVEN_MAVEN, PLAIN_MAVEN, PLAIN, XCODE, FACT, GCC, PLAIN_GRADLE,
-            GRADLE_GRADLE, MAVEN_BLACKBOX]
+        projectType: {$ref: '#/components/schemas/ProjectType'}
         releaseTestsWithExampleSolution: {type: boolean}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         buildConfig: {$ref: '#/components/schemas/UpdateProgrammingExerciseBuildConfigDTO'}
         plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfigDTO'}
     ProgrammingExerciseCourseDTO:
@@ -1720,18 +1707,10 @@ components:
         unenrollmentEndDate: {type: string, format: date-time}
         semester: {type: string}
         testCourse: {type: boolean}
-        language:
-          type: string
-          enum: [ENGLISH, GERMAN]
-        defaultProgrammingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+        language: {$ref: '#/components/schemas/Language'}
+        defaultProgrammingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         onlineCourse: {type: boolean}
-        courseInformationSharingConfiguration:
-          type: string
-          enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
+        courseInformationSharingConfiguration: {$ref: '#/components/schemas/CourseInformationSharingConfiguration'}
         maxComplaints: {type: integer, format: int32}
         maxTeamComplaints: {type: integer, format: int32}
         maxComplaintTimeDays: {type: integer, format: int32}
@@ -1763,9 +1742,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
-        examMode:
-          type: string
-          enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
+        examMode: {$ref: '#/components/schemas/ExamMode'}
         examWithAttendanceCheck: {type: boolean}
         visibleDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
@@ -1811,28 +1788,20 @@ components:
           items: {type: string}
           uniqueItems: true
           maxItems: 10000
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         teamMode: {type: boolean}
         teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfigDTO'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
         buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         secondCorrectionEnabled: {type: boolean}
@@ -1847,16 +1816,9 @@ components:
           uniqueItems: true
           maxItems: 10000
         plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfigDTO'}
-        programmingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         packageName: {type: string}
-        projectType:
-          type: string
-          enum: [MAVEN_MAVEN, PLAIN_MAVEN, PLAIN, XCODE, FACT, GCC, PLAIN_GRADLE,
-            GRADLE_GRADLE, MAVEN_BLACKBOX]
+        projectType: {$ref: '#/components/schemas/ProjectType'}
         projectKey: {type: string}
         testRepositoryUri: {type: string}
         staticCodeAnalysisEnabled: {type: boolean}
@@ -1883,23 +1845,16 @@ components:
           type: array
           items: {$ref: '#/components/schemas/AuxiliaryRepositoryDTO'}
           maxItems: 10000
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
         visibleToStudents: {type: boolean}
         studentAssignedTeamIdComputed: {type: boolean}
-        defaultTestCaseVisibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+        defaultTestCaseVisibility: {$ref: '#/components/schemas/Visibility'}
     ProgrammingExerciseStudentParticipationDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         type: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         initializationDate: {type: string, format: date-time}
         individualDueDate: {type: string, format: date-time}
         testRun: {type: boolean}
@@ -1921,17 +1876,36 @@ components:
       properties:
         id: {type: integer, format: int64}
         submissionExerciseType: {type: string}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+        type: {$ref: '#/components/schemas/SubmissionType'}
         submitted: {type: boolean}
         submissionDate: {type: string, format: date-time}
         commitHash: {type: string}
         buildFailed: {type: boolean}
         results:
           type: array
-          items: {$ref: '#/components/schemas/ResultDTO'}
+          items: {$ref: '#/components/schemas/ResultResponseDTO'}
           maxItems: 10000
+    ResultResponseDTO:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        completionDate: {type: string, format: date-time}
+        successful: {type: boolean}
+        score: {type: number, format: double}
+        rated: {type: boolean}
+        submission: {$ref: '#/components/schemas/SubmissionDTO'}
+        participation: {$ref: '#/components/schemas/ParticipationDTO'}
+        feedbacks:
+          type: array
+          items: {$ref: '#/components/schemas/FeedbackDTO'}
+          maxItems: 10000
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        correctionRound: {type: integer, format: int32}
+        hasComplaint: {type: boolean}
+        exampleResult: {type: boolean}
+        testCaseCount: {type: integer, format: int32}
+        passedTestCaseCount: {type: integer, format: int32}
+        codeIssueCount: {type: integer, format: int32}
     TemplateSolutionParticipationDTO:
       type: object
       properties:
@@ -1939,10 +1913,7 @@ components:
         type: {type: string}
         repositoryUri: {type: string}
         buildPlanId: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         submissions:
           type: array
           items: {$ref: '#/components/schemas/ProgrammingSubmissionWithResultsDTO'}
@@ -1954,13 +1925,19 @@ components:
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
         buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        showTestNamesToStudents: {type: boolean}
+        releaseTestsWithExampleSolution: {type: boolean}
       required: [id]
+    DiagramType:
+      type: string
+      enum: [ClassDiagram, ObjectDiagram, ActivityDiagram, UseCaseDiagram, CommunicationDiagram,
+        ComponentDiagram, DeploymentDiagram, PetriNet, SyntaxTree, Flowchart, BPMN,
+        Sfc]
     UpdateModelingExerciseDTO:
       type: object
       properties:
@@ -1974,14 +1951,10 @@ components:
           items: {type: string}
           uniqueItems: true
           maxItems: 10000
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         secondCorrectionEnabled: {type: boolean}
@@ -1991,18 +1964,12 @@ components:
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
-        diagramType:
-          type: string
-          enum: [ClassDiagram, ObjectDiagram, ActivityDiagram, UseCaseDiagram, CommunicationDiagram,
-            ComponentDiagram, DeploymentDiagram, PetriNet, SyntaxTree, Flowchart,
-            BPMN, Sfc]
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
         exampleSolutionModel: {type: string}
         exampleSolutionExplanation: {type: string}
         courseId: {type: integer, format: int64}
         exerciseGroupId: {type: integer, format: int64}
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfigDTO'}
         plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfigDTO'}
         gradingCriteria:
@@ -2046,36 +2013,22 @@ components:
         title: {type: string}
         shortName: {type: string}
         type: {type: string}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         secondCorrectionEnabled: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         problemStatement: {type: string}
-        diagramType:
-          type: string
-          enum: [ClassDiagram, ObjectDiagram, ActivityDiagram, UseCaseDiagram, CommunicationDiagram,
-            ComponentDiagram, DeploymentDiagram, PetriNet, SyntaxTree, Flowchart,
-            BPMN, Sfc]
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
         exampleSolutionModel: {type: string}
         exampleSolutionExplanation: {type: string}
         gradingInstructions: {type: string}
@@ -2112,6 +2065,9 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/ModelingExerciseExamGroupDTO'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReferenceDTO'}
+    CompetencyTaxonomy:
+      type: string
+      enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
     CourseCompetencyRequestDTO:
       type: object
       properties:
@@ -2126,10 +2082,8 @@ components:
         masteryThreshold: {type: integer, format: int32, description: 'The progress,
             from 1 to 100 percent, at which the competency counts as mastered.', maximum: 100,
           minimum: 1}
-        taxonomy:
-          type: string
-          description: The taxonomy level of the competency. Optional.
-          enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy', description: The
+            taxonomy level of the competency. Optional.}
         optional: {type: boolean, description: Whether the competency is optional.
             Defaults to false.}
       required: [masteryThreshold, title]
@@ -2142,10 +2096,11 @@ components:
         releaseDate: {type: string, format: date-time}
         uploadDate: {type: string, format: date-time}
         version: {type: integer, format: int32}
-        attachmentType:
-          type: string
-          enum: [FILE, URL]
+        attachmentType: {$ref: '#/components/schemas/AttachmentType'}
         studentVersion: {type: string}
+    AttachmentType:
+      type: string
+      enum: [FILE, URL]
     CompetencyExerciseLinkResponseDTO:
       type: object
       properties:
@@ -2158,25 +2113,23 @@ components:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean}
         lectureUnit: {$ref: '#/components/schemas/LectureUnitForCompetencyDTO'}
+    CompetencyProgressConfidenceReason:
+      type: string
+      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
+        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
     CompetencyProgressDTO:
       type: object
       properties:
         progress: {type: number, format: double}
         confidence: {type: number, format: double}
-        confidenceReason:
-          type: string
-          enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
-            MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES,
-            MORE_HIGH_WEIGHTED_EXERCISES]
+        confidenceReason: {$ref: '#/components/schemas/CompetencyProgressConfidenceReason'}
     CourseCompetencyResponseDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
         description: {type: string}
-        taxonomy:
-          type: string
-          enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
         softDueDate: {type: string, format: date-time}
         masteryThreshold: {type: integer, format: int32}
         optional: {type: boolean}
@@ -2209,27 +2162,17 @@ components:
         id: {type: integer, format: int64}
         title: {type: string}
         shortName: {type: string}
-        type:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        type: {$ref: '#/components/schemas/ExerciseType'}
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         categories:
           type: array
           items: {type: string}
@@ -2290,27 +2233,19 @@ components:
           items: {type: string}
           uniqueItems: true
           maxItems: 10000
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfigDTO'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
         buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         allowComplaintsForAutomaticAssessments: {type: boolean}
         presentationScoreEnabled: {type: boolean}
         secondCorrectionEnabled: {type: boolean}
@@ -2321,15 +2256,8 @@ components:
         maxStaticCodeAnalysisPenalty: {type: integer, format: int32}
         showTestNamesToStudents: {type: boolean}
         releaseTestsWithExampleSolution: {type: boolean}
-        programmingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
-        projectType:
-          type: string
-          enum: [MAVEN_MAVEN, PLAIN_MAVEN, PLAIN, XCODE, FACT, GCC, PLAIN_GRADLE,
-            GRADLE_GRADLE, MAVEN_BLACKBOX]
+        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
+        projectType: {$ref: '#/components/schemas/ProjectType'}
         buildConfig: {$ref: '#/components/schemas/UpdateProgrammingExerciseBuildConfigDTO'}
         gradingCriteria:
           type: array
@@ -2364,7 +2292,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
-        description: {type: string}
+        description: {type: string, maxLength: 50000, minLength: 0}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
         isTutorialLecture: {type: boolean}
@@ -2379,10 +2307,11 @@ components:
         version: {type: integer, format: int32}
         uploadDate: {type: string, format: date-time}
         releaseDate: {type: string, format: date-time}
-        attachmentType:
-          type: string
-          enum: [FILE, URL]
+        attachmentType: {$ref: '#/components/schemas/AttachmentType'}
         studentVersion: {type: string}
+    AttachmentUpdateIntent:
+      type: string
+      enum: [NO_FILE_CHANGE, FILE_UPLOAD, EDITOR_PDF_CONTENT_CHANGED]
     AttachmentVideoUnitDTO:
       type: object
       properties:
@@ -2405,9 +2334,7 @@ components:
         completed: {type: boolean}
         visibleToStudents: {type: boolean}
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReferenceDTO'}
-        attachmentUpdateIntent:
-          type: string
-          enum: [NO_FILE_CHANGE, FILE_UPLOAD, EDITOR_PDF_CONTENT_CHANGED]
+        attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}
         loadedVideoSource: {type: string}
         type: {type: string}
     AttachmentVideoUnitLectureReferenceDTO:
@@ -2446,9 +2373,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         author: {$ref: '#/components/schemas/UserSummaryDTO'}
-        authorRole:
-          type: string
-          enum: [INSTRUCTOR, TUTOR, USER]
+        authorRole: {$ref: '#/components/schemas/UserRole'}
         creationDate: {type: string, format: date-time}
         updatedDate: {type: string, format: date-time}
         content: {type: string}
@@ -2473,6 +2398,9 @@ components:
         isArchived: {type: boolean}
         isCourseWide: {type: boolean}
         lastMessageDate: {type: string, format: date-time}
+    DisplayPriority:
+      type: string
+      enum: [PINNED, ARCHIVED, NONE]
     PlagiarismCaseRefDTO:
       type: object
       properties:
@@ -2482,17 +2410,13 @@ components:
       properties:
         id: {type: integer, format: int64}
         author: {$ref: '#/components/schemas/UserSummaryDTO'}
-        authorRole:
-          type: string
-          enum: [INSTRUCTOR, TUTOR, USER]
+        authorRole: {$ref: '#/components/schemas/UserRole'}
         creationDate: {type: string, format: date-time}
         updatedDate: {type: string, format: date-time}
         content: {type: string}
         title: {type: string}
         visibleForStudents: {type: boolean}
-        displayPriority:
-          type: string
-          enum: [PINNED, ARCHIVED, NONE]
+        displayPriority: {$ref: '#/components/schemas/DisplayPriority'}
         conversation: {$ref: '#/components/schemas/ConversationRefDTO'}
         plagiarismCase: {$ref: '#/components/schemas/PlagiarismCaseRefDTO'}
         resolved: {type: boolean}
@@ -2519,6 +2443,9 @@ components:
       properties:
         id: {type: integer, format: int64}
         name: {type: string}
+    UserRole:
+      type: string
+      enum: [INSTRUCTOR, TUTOR, USER]
     UserSummaryDTO:
       type: object
       properties:
@@ -2535,22 +2462,21 @@ components:
             tail competency, the one that ASSUMES, EXTENDS or MATCHES the head. Required.'}
         headCompetencyId: {type: integer, format: int64, description: The id of the
             head competency. Required. Both competencies must belong to the same course.}
-        relationType:
-          type: string
-          description: 'ASSUMES: the tail assumes the student already achieved the
-            head. EXTENDS: the tail covers the head''s topic in more detail. MATCHES:
-            the tail matches the head, for example a duplicate.'
-          enum: [ASSUMES, EXTENDS, MATCHES]
+        relationType: {$ref: '#/components/schemas/RelationType', description: 'ASSUMES:
+            the tail assumes the student already achieved the head. EXTENDS: the tail
+            covers the head''s topic in more detail. MATCHES: the tail matches the
+            head, for example a duplicate.'}
       required: [headCompetencyId, relationType, tailCompetencyId]
+    RelationType:
+      type: string
+      enum: [ASSUMES, EXTENDS, MATCHES]
     CompetencyImportResponseDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
         description: {type: string}
-        taxonomy:
-          type: string
-          enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
         softDueDate: {type: string, format: date-time}
         masteryThreshold: {type: integer, format: int32}
         optional: {type: boolean}
@@ -2564,9 +2490,7 @@ components:
         weight: {type: number, format: double}
         bonusMultiplier: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        visibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+        visibility: {$ref: '#/components/schemas/Visibility'}
     ProgrammingExerciseTestCaseResponseDTO:
       type: object
       properties:
@@ -2576,18 +2500,12 @@ components:
         bonusMultiplier: {type: number, format: double}
         bonusPoints: {type: number, format: double}
         active: {type: boolean}
-        visibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
-        type:
-          type: string
-          enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
+        visibility: {$ref: '#/components/schemas/Visibility'}
+        type: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseType'}
     UpdateCourseCompetencyRelationDTO:
       type: object
       properties:
-        newRelationType:
-          type: string
-          enum: [ASSUMES, EXTENDS, MATCHES]
+        newRelationType: {$ref: '#/components/schemas/RelationType'}
     TextExerciseListItemDTO:
       type: object
       properties:
@@ -2595,17 +2513,13 @@ components:
         title: {type: string}
         shortName: {type: string}
         type: {type: string}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
         releaseDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         presentationScoreEnabled: {type: boolean}
         teamMode: {type: boolean}
         categories:
@@ -2646,11 +2560,7 @@ components:
         type: {type: string}
         title: {type: string}
         shortName: {type: string}
-        programmingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         categories:
           type: array
           items: {type: string}
@@ -2662,18 +2572,12 @@ components:
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
         buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         presentationScoreEnabled: {type: boolean}
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         teamMode: {type: boolean}
         testCasesChanged: {type: boolean}
         allowOfflineIde: {type: boolean}
@@ -2692,22 +2596,14 @@ components:
         title: {type: string}
         shortName: {type: string}
         type: {type: string}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
-        diagramType:
-          type: string
-          enum: [ClassDiagram, ObjectDiagram, ActivityDiagram, UseCaseDiagram, CommunicationDiagram,
-            ComponentDiagram, DeploymentDiagram, PetriNet, SyntaxTree, Flowchart,
-            BPMN, Sfc]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
         releaseDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         presentationScoreEnabled: {type: boolean}
         teamMode: {type: boolean}
         categories:
@@ -2728,19 +2624,21 @@ components:
       type: object
       properties:
         lectureUnitId: {type: integer, format: int64}
-        processingPhase:
-          type: string
-          enum: [IDLE, TRANSCRIBING, INGESTING, DONE, FAILED, SKIPPED]
+        processingPhase: {$ref: '#/components/schemas/ProcessingPhase'}
         retryCount: {type: integer, format: int32}
         startedAt: {type: string, format: date-time}
         processingErrorKey: {type: string}
-        transcriptionStatus:
-          type: string
-          enum: [PENDING, COMPLETED, FAILED]
+        transcriptionStatus: {$ref: '#/components/schemas/TranscriptionStatus'}
         stageName: {type: string}
         stageProgress: {type: integer, format: int32}
         stageTotal: {type: integer, format: int32}
         lastHeartbeatAt: {type: string, format: date-time}
+    ProcessingPhase:
+      type: string
+      enum: [IDLE, TRANSCRIBING, INGESTING, DONE, FAILED, SKIPPED]
+    TranscriptionStatus:
+      type: string
+      enum: [PENDING, COMPLETED, FAILED]
     CourseDropdownDTO:
       type: object
       properties:
@@ -2748,5 +2646,5 @@ components:
         title: {type: string}
         courseIcon: {type: string}
   securitySchemes:
-    personalAccessToken: {type: http, description: 'A personal access token, which
-        starts with art_pat_.', scheme: bearer}
+    agentToken: {type: http, description: 'An agent token, which starts with art_pat_.',
+      scheme: bearer}

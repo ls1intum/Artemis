@@ -1,17 +1,37 @@
 @let instruction = feedback()?.gradingInstruction;
+@let linkedInstruction = editable() ? instruction : undefined;
+@let criterionTitle = linkedInstruction && selectionService.criterionTitleOf(linkedInstruction);
 <div class="unified-feedback" [ngClass]="inferredAlertClass()" [class.unified-feedback--assessment]="assessmentLayout()">
     <div class="unified-feedback-content">
-        @if (inferredReference() && showReference()) {
+        @if ((inferredReference() && showReference()) || linkedInstruction) {
             <div class="unified-feedback-reference">
-                <span class="unified-feedback-reference-text" [tumAetUiTooltip]="inferredReference()!">{{ inferredReference() }}</span>
+                @if (inferredReference() && showReference()) {
+                    <span class="unified-feedback-reference-text" [tumAetUiTooltip]="inferredReference()!">{{ inferredReference() }}</span>
+                }
+                @if (linkedInstruction) {
+                    <span class="unified-feedback-criterion" data-testid="linked-criterion">
+                        <span class="unified-feedback-criterion-content">
+                            <fa-icon [icon]="faLink" />
+                            <span class="sr-only">{{ 'artemisApp.assessment.linkedCriterion' | artemisTranslate }}</span>
+                            @if (criterionTitle) {
+                                <span>{{ criterionTitle }} {{ 'artemisApp.assessment.linkedCriterionSuffix' | artemisTranslate }}</span>
+                            } @else {
+                                <span>{{ 'artemisApp.assessment.linkedCriterionFallback' | artemisTranslate }}</span>
+                            }
+                        </span>
+                        @if (linkedInstruction.gradingScale?.trim(); as scale) {
+                            <span class="unified-feedback-criterion-scale">{{ scale }}</span>
+                        }
+                    </span>
+                }
             </div>
         }
 
         <div class="unified-feedback-main">
             @if (assessmentLayout()) {
-                <!-- A linked instruction owns the title, so the card shows only an explicitly supplied one, such as the criterion. -->
+                <!-- The collapsed editor names the criterion in its title. The open editor already shows it above. -->
                 @let showTitleField = showTitle() && editable() && titleEditable() && !instruction;
-                @let showTitleText = !showTitleField && showTitle() && !!inferredTitle() && (!instruction || !!title());
+                @let showTitleText = !showTitleField && showTitle() && !!inferredTitle() && (!instruction || (!!title() && title() !== criterionTitle));
                 <div class="assessment-header" [class.assessment-header--title-field]="showTitleField" [class.assessment-header--compact]="!editable()">
                     @if (showTitleField) {
                         <label class="unified-feedback-section-label assessment-title-label" [for]="titleInputId">{{
@@ -132,6 +152,7 @@
         class="unified-feedback-title-input"
         [id]="titleInputId"
         rows="1"
+        maxlength="100"
         [ngModel]="displayTitle()"
         (ngModelChange)="onTitleInput($event)"
         (input)="onTitleTextareaInput()"
@@ -156,7 +177,8 @@
         snapToStep
         [min]="CREDITS_MIN"
         [max]="CREDITS_MAX"
-        [step]="CREDITS_STEP"
+        [step]="creditsStep()"
+        [maxFractionDigits]="creditsMaxFractionDigits()"
         [ngModel]="feedbackCredits()"
         (ngModelChange)="onCreditsChange($event)"
         (focusout)="onCreditsCommit()"
@@ -178,7 +200,7 @@
     <div class="unified-feedback-toolbar" (click)="$event.stopPropagation()" (keydown.enter)="stopToolbarEnterPropagation($event)">
         <ng-content select="[unifiedFeedbackViewControls]" />
         @if (editable() && !readOnly() && feedback()?.gradingInstruction) {
-            <jhi-grading-instruction-link-icon [feedback]="feedback()!" (linkRemoved)="instructionUnlinked.emit()" />
+            <jhi-grading-instruction-link-icon [feedback]="feedback()!" (linkRemoved)="onInstructionLinkRemoved()" />
         }
         @if (!readOnly() && deletable()) {
             <jhi-confirm-icon

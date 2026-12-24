@@ -2,7 +2,7 @@
 id: index
 title: Production Setup
 sidebar_label: Production Setup
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-15
 ---
 
 For a local evaluation, follow [Try Artemis](/about/try). For a first production installation, start with the
@@ -16,6 +16,8 @@ recovering a graded exercise from backup. You can enable [extension services](/a
 We recommend using the [Artemis Ansible Collection](https://github.com/ls1intum/artemis-ansible-collection) for
 setting up Artemis in production. The collection provides a set of Ansible roles that automate the setup of Artemis,
 including the required external system with sane configuration defaults.
+
+[Deploy the diagram renderer](/admin/production-setup/diagram-renderer) for exercise diagrams and Hyperion problem-statement validation.
 
 ## Upgrade core and build agents
 

@@ -7,6 +7,9 @@
             "testRunAssessment": "Bewertungstestlauf",
             "additionalFeedback": "Zusätzliches Feedback",
             "feedback": "Feedback",
+            "assessmentOfSubmission": "Bewertung der Abgabe",
+            "generalFeedback": "Allgemeines Feedback",
+            "toggleGeneralFeedback": "Allgemeines Feedback ein- oder ausblenden",
             "feedbackHint": "Dieses Feedback ist mit einer Bewertungsanweisung verbunden. Du kannst zusätzliches Feedback für dieses Abgabeelement geben. Der/Die Studierende sieht das kombinierte Feedback während der Überprüfung.",
             "feedbackCommentPlaceholder": "Du kannst hier ein Feedback abgeben...",
             "additionalFeedbackCommentPlaceholder": "Du kannst hier zusätzliches Feedback abgeben...",
@@ -14,6 +17,9 @@
                 "suggested": "KI-Feedback-Vorschlag",
                 "adapted": "Angepasster KI-Feedback-Vorschlag"
             },
+            "linkedCriterion": "Verknüpft mit",
+            "linkedCriterionFallback": "Bewertungskriterium",
+            "linkedCriterionSuffix": "Kriterium",
             "gradingInstructionUsageWarning": "Diese Bewertungsanweisung wird {{count}}-mal verwendet. Nur {{limit}} Anwendungen zählen zur Gesamtpunktzahl. Du kannst sie weiterhin für zusätzliches Feedback verwenden.",
             "subsequentFeedback": "Dies ist ein zusätzliches Feedback, das nicht in die Gesamtbewertung eingeht.",
             "error": {

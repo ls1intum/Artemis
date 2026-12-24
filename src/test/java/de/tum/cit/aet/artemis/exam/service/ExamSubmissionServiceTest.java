@@ -88,6 +88,10 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
         exercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         exam = examRepository.findByCourseId(course.getId()).getFirst();
+        createStudentExam();
+    }
+
+    private void createStudentExam() {
         studentExam = examUtilService.addStudentExam(exam);
         studentExam.setWorkingTime(7200); // 2 hours
         studentExam.setUser(student1);
@@ -130,7 +134,7 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
         examRepository.save(exam);
         // should not throw
         examSubmissionService.checkSubmissionAllowanceElseThrow(exercise, student1);
-        result2 = examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false);
+        result2 = assertThatDb(() -> examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).hasBeenCalledAtMostTimes(1);
         assertThat(result2).isTrue();
         // Should fail when submission is made after end date (if no working time is set)
         studentExam.setWorkingTime(0);
@@ -147,9 +151,11 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCheckSubmissionAllowance_practiceExamNotStartedIsRejected() {
+        studentExamRepository.delete(studentExam);
         exam.setExamMode(ExamMode.PRACTICE);
         exam.setStartDate(ZonedDateTime.now().minusMinutes(90));
         examRepository.save(exam);
+        createStudentExam();
         // the service reads the exam through the exercise, so it has to be a test exam there as well
         exercise.getExerciseGroup().getExam().setExamMode(ExamMode.PRACTICE);
         // the working time of a test exam counts from the moment the student started it, so there is no end date yet

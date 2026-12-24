@@ -6,7 +6,6 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 
 import java.time.Instant;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -25,15 +24,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
@@ -44,6 +43,20 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 @Lazy
 @Repository
 public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
+
+    /**
+     * Identifies the result addressed by a stored complaint response on the given submission.
+     *
+     * @param responseId   the complaint response being submitted
+     * @param submissionId the submission the reviewer is authorized to assess
+     * @return the result id if the complaint belongs to this submission
+     */
+    @Query("""
+            SELECT response.complaint.result.id
+            FROM ComplaintResponse response
+            WHERE response.id = :responseId AND response.complaint.result.submission.id = :submissionId
+            """)
+    Optional<Long> findResultIdByComplaintResponseIdAndSubmissionId(@Param("responseId") long responseId, @Param("submissionId") long submissionId);
 
     /**
      * Deletes a result via JPQL bulk delete, bypassing Hibernate cascade and JPA lifecycle callbacks.
@@ -151,9 +164,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     Optional<Result> findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(long participationId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
-    Optional<Result> findResultWithFeedbacksById(long resultId);
-
     @EntityGraph(type = LOAD, attributePaths = { "feedbacks", "submission" })
     Optional<Result> findResultWithSubmissionAndFeedbacksById(long resultId);
 
@@ -253,21 +263,28 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             """)
     long countNumberOfRatedResultsForExercise(@Param("exerciseId") long exerciseId);
 
+    /**
+     * Count distinct participations with an on-time, completed, rated assessment on a submitted non-programming exercise.
+     *
+     * @param exerciseIds exercises displayed on the dashboard
+     * @return finished assessment counts by exercise
+     */
     @Query("""
-            SELECT COUNT(DISTINCT p)
+            SELECT e.id, COUNT(DISTINCT p.id)
             FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
                 JOIN p.exercise e
-            WHERE e.id = :exerciseId
+            WHERE e.id IN :exerciseIds
                 AND p.testRun = FALSE
                 AND r.assessor IS NOT NULL
                 AND r.rated = TRUE
                 AND s.submitted = TRUE
                 AND r.completionDate IS NOT NULL
                 AND (e.dueDate IS NULL OR s.submissionDate <= e.dueDate)
+            GROUP BY e.id
             """)
-    long countNumberOfFinishedAssessmentsForExerciseIgnoreTestRuns(@Param("exerciseId") long exerciseId);
+    List<ExerciseMapEntryDTO> countFinishedAssessmentsByExercise(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Counts the submissions of text, modeling and file upload exercises with at least one finished manual result, ignoring test runs.
@@ -317,25 +334,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     long countNumberOfAssessedProgrammingParticipationsForExerciseIdsIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * @param exerciseId id of exercise
-     * @return a list that contains the count of manual assessments for each studentParticipation of the exercise
-     */
-    @Query("""
-            SELECT COUNT(r.id)
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE p.exercise.id = :exerciseId
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-                AND r.assessor IS NOT NULL
-            GROUP BY p.id
-            """)
-    List<Long> countNumberOfFinishedAssessmentsByExerciseIdIgnoreTestRuns(@Param("exerciseId") long exerciseId);
-
-    /**
      * Use this method only for exams!
      * Given an exerciseId and the tutorId, return the number of locked assessments that have been finished, for that exerciseId and each correctionRound
      *
@@ -358,25 +356,30 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     List<Long> countNumberOfLockedAssessmentsByOtherTutorsForExamExerciseForCorrectionRoundsIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("tutorId") long tutorId);
 
     /**
-     * count the number of finished assessments of an exam with given exerciseIds
+     * Count each participation once per completed round, even when its results span submissions.
+     * Group in the database so only one row per exercise crosses the wire.
      *
-     * @param exerciseIds ids of the exercises
-     * @return a list that contains the count of manual assessments for each studentParticipation of the exercise ids
+     * @param exerciseIds exam exercises to include
+     * @return the counts for exercises with finished assessments
      */
     @Query("""
-            SELECT COUNT(r.id)
-            FROM StudentParticipation p
-                JOIN p.submissions s
-                JOIN s.results r
-            WHERE p.exercise.id IN :exerciseIds
-                AND p.testRun = FALSE
-                AND s.submitted = TRUE
-                AND r.completionDate IS NOT NULL
-                AND r.rated = TRUE
-                AND r.assessor IS NOT NULL
-            GROUP BY p.id
+            SELECT finished.exerciseId, COUNT(*), SUM(CASE WHEN finished.assessments >= 2 THEN 1 ELSE 0 END)
+            FROM (
+                SELECT p.exercise.id AS exerciseId, COUNT(r.id) AS assessments
+                FROM StudentParticipation p
+                    JOIN p.submissions s
+                    JOIN s.results r
+                WHERE p.exercise.id IN :exerciseIds
+                    AND p.testRun = FALSE
+                    AND s.submitted = TRUE
+                    AND r.completionDate IS NOT NULL
+                    AND r.rated = TRUE
+                    AND r.assessor IS NOT NULL
+                GROUP BY p.exercise.id, p.id
+            ) finished
+            GROUP BY finished.exerciseId
             """)
-    List<Long> countNumberOfFinishedAssessmentsByExerciseIdsIgnoreTestRuns(@Param("exerciseIds") Collection<Long> exerciseIds);
+    List<CorrectionRoundCountDTO> countFinishedAssessmentRoundsByExercise(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     @Query("""
             SELECT COUNT(DISTINCT p)
@@ -572,10 +575,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default DueDateStat[] countNumberOfFinishedAssessmentsForExamExerciseForCorrectionRounds(Exercise exercise, int numberOfCorrectionRounds) {
 
-        // here we receive a list which contains an entry for each student participation of the exercise.
-        // the entry simply is the number of already created and submitted manual results, so the number is either 1 or 2
-        List<Long> countList = countNumberOfFinishedAssessmentsByExerciseIdIgnoreTestRuns(exercise.getId());
-        return convertDatabaseResponseToDueDateStats(countList, numberOfCorrectionRounds);
+        return countNumberOfFinishedAssessmentsForExamForCorrectionRounds(Set.of(exercise.getId()), numberOfCorrectionRounds);
     }
 
     /**
@@ -612,10 +612,13 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default DueDateStat[] countNumberOfFinishedAssessmentsForExamForCorrectionRounds(Collection<Long> exerciseIds, int numberOfCorrectionRounds) {
 
-        // here we receive a list which contains an entry for each student participation of the exam.
-        // the entry simply is the number of already created and submitted manual results, so the number is either 1 or 2
-        List<Long> countList = countNumberOfFinishedAssessmentsByExerciseIdsIgnoreTestRuns(exerciseIds);
-        return convertDatabaseResponseToDueDateStats(countList, numberOfCorrectionRounds);
+        if (numberOfCorrectionRounds == 0) {
+            return new DueDateStat[0];
+        }
+        var counts = countFinishedAssessmentRoundsByExercise(exerciseIds);
+        long first = counts.stream().mapToLong(CorrectionRoundCountDTO::firstRound).sum();
+        long second = counts.stream().mapToLong(CorrectionRoundCountDTO::secondRound).sum();
+        return CorrectionRoundCountDTO.forRounds(numberOfCorrectionRounds, first, second);
     }
 
     /**
@@ -662,7 +665,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return a number of assessments for the exercise
      */
     default long countNumberOfFinishedAssessmentsForExercise(long exerciseId) {
-        return countNumberOfFinishedAssessmentsForExerciseIgnoreTestRuns(exerciseId);
+        return countFinishedAssessmentsByExercise(Set.of(exerciseId)).stream().mapToLong(ExerciseMapEntryDTO::value).sum();
     }
 
     /**
@@ -754,10 +757,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return the saved result
      */
     default Result submitResult(Result result, Exercise exercise) {
-        double maxPoints = exercise.getMaxPoints();
-        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
-
-        // Exam results and manual results of programming exercises and example submissions are always to rated
+        // Exam results, manual programming results and example submissions are always rated.
         if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
             result.setRated(true);
         }
@@ -766,16 +766,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         }
 
         result.setCompletionDate(ZonedDateTime.now());
-        // Take bonus points into account to achieve a result score > 100%
-        double calculatedPoints = calculateTotalPoints(result.getFeedbacks());
-        double totalPoints = constrainToRange(calculatedPoints, maxPoints + bonusPoints);
-        // Set score according to maxPoints, to establish results with score > 100%
-        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
+        calculateScoreFromFeedback(result, exercise);
 
         Result savedResult = save(result);
         // Workaround to prevent the assessor or participant turning into a proxy object after saving
         savedResult.setAssessor(result.getAssessor());
         return savedResult;
+    }
+
+    /**
+     * Calculates the score without submitting the result or changing its completion date.
+     *
+     * @param result   the result with its feedback and grading instructions
+     * @param exercise the exercise whose point limits and course rounding apply
+     */
+    default void calculateScoreFromFeedback(Result result, Exercise exercise) {
+        double maxPoints = exercise.getMaxPoints();
+        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
+        double totalPoints = constrainToRange(calculateTotalPoints(result.getFeedbacks()), maxPoints + bonusPoints);
+        // Bonus points raise the cap, but only the regular points count towards the denominator.
+        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
     }
 
     /**
@@ -815,29 +825,33 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return totalPoints;
     }
 
-    /**
-     * Finds the highest visible result id for a participation. Automatic results (including Athena) are visible, as are completed manual
-     * assessments after the assessment due date or when no due date is set.
-     * Selecting only the id avoids loading the result history. The caller applies exam masking.
-     *
-     * @param participationId the participation to load the latest visible result id for
-     * @param dateTime        the reference time compared against the assessment due date (usually now)
-     * @return the latest visible result id, or empty if none is visible
-     */
-    @Query("""
-            SELECT r.id
-            FROM Result r
+    // Both fetch variants must use the same release rules. A multi-container build stays incomplete until its last container finishes.
+    String LATEST_VISIBLE_RESULT_FILTER = """
             WHERE r.id = (
                 SELECT MAX(r2.id) FROM Result r2
                     JOIN r2.submission s2 JOIN s2.participation p2 LEFT JOIN p2.exercise e2
                 WHERE p2.id = :participationId AND (
-                    r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                    (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
                     OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                     OR (r2.completionDate IS NOT NULL AND (e2.assessmentDueDate IS NULL OR e2.assessmentDueDate < :dateTime))
                 )
             )
-            """)
-    Optional<Long> findLatestVisibleResultIdForParticipation(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
+            """;
+
+    @Query("""
+            SELECT r
+            FROM Result r
+                LEFT JOIN FETCH r.feedbacks
+            """ + LATEST_VISIBLE_RESULT_FILTER)
+    Optional<Result> findLatestVisibleWithFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
+
+    @Query("""
+            SELECT r
+            FROM Result r
+                LEFT JOIN FETCH r.feedbacks
+                LEFT JOIN FETCH r.submission
+            """ + LATEST_VISIBLE_RESULT_FILTER)
+    Optional<Result> findLatestVisibleWithSubmissionAndFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
 
     /**
      * Get the latest result a student may see for a participation, together with the list of feedback items, applying the course release gate.
@@ -848,15 +862,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return an optional result (might exist or not).
      */
     default Optional<Result> findLatestVisibleResultWithFeedbacksForParticipation(long participationId, boolean withSubmission, ZonedDateTime dateTime) {
-        Optional<Long> latestVisibleResultId = findLatestVisibleResultIdForParticipation(participationId, dateTime);
-        if (latestVisibleResultId.isEmpty()) {
-            return Optional.empty();
-        }
-        long id = latestVisibleResultId.get();
-        if (withSubmission) {
-            return findResultWithSubmissionAndFeedbacksById(id);
-        }
-        return findResultWithFeedbacksById(id);
+        return withSubmission ? findLatestVisibleWithSubmissionAndFeedbacks(participationId, dateTime) : findLatestVisibleWithFeedbacks(participationId, dateTime);
     }
 
     default Result findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(long resultId) {
@@ -889,53 +895,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     }
 
     /**
-     * Given the example submission list, it returns the results of the linked submission, if any
-     *
-     * @param exampleSubmissions list of the example submission we want to retrieve
-     * @return list of result for example submissions
-     */
-    default List<Result> getResultForExampleSubmissions(Set<ExampleSubmission> exampleSubmissions) {
-        List<Result> results = new ArrayList<>();
-        for (ExampleSubmission exampleSubmission : exampleSubmissions) {
-            Submission submission = exampleSubmission.getSubmission();
-            if (!submission.isEmpty() && submission.getLatestResult() != null) {
-                Result result = findWithSubmissionAndFeedbackAndTeamStudentsByIdElseThrow(submission.getLatestResult().getId());
-                results.add(result);
-            }
-        }
-        return results;
-    }
-
-    @Query("""
-            SELECT r
-            FROM Result r
-                LEFT JOIN FETCH r.feedbacks f
-            WHERE r.submission.id = :submissionId
-                AND r.id = (
-                    SELECT MAX(r2.id)
-                    FROM Result r2
-                    WHERE r2.submission.id = :submissionId
-               )
-            """)
-    Optional<Result> findLatestResultWithFeedbacksForSubmission(@Param("submissionId") long submissionId);
-
-    @Query("""
-            SELECT r
-            FROM Result r
-            WHERE r.submission.id IN :submissionIds
-                AND r.id = (
-                    SELECT MAX(r2.id)
-                    FROM Result r2
-                    WHERE r2.submission.id = r.submission.id
-               )
-            """)
-    Set<Result> findLatestResultsBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
-
-    /**
-     * Finds the latest results for the given submission IDs, including the assessment note.
+     * Finds the latest completed results for the given submission IDs, including the assessment note. Results still being built or assessed have no completion date yet.
      *
      * @param submissionIds the submission IDs for which to find the latest results
-     * @return a set of latest results with assessment notes
+     * @return a set of latest completed results with assessment notes
      */
     @Query("""
             SELECT r
@@ -946,7 +909,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     SELECT MAX(r2.id)
                     FROM Result r2
                     WHERE r2.submission.id = r.submission.id
-                    AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
+                    AND r2.completionDate IS NOT NULL AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
                )
             """)
     Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
@@ -963,7 +926,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                         JOIN s2.results r2
                     WHERE s2.id = :submissionId
                         AND (
-                            r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                            (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
                             OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                             OR (
                                 r2.completionDate IS NOT NULL
@@ -978,22 +941,4 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
             """)
     List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
-
-    /**
-     * Find the latest results for the given participation IDs.
-     *
-     * @param participationIds the participation IDs for which to find the latest results
-     * @return a set of latest results
-     */
-    @Query("""
-            SELECT r
-            FROM Result r
-            WHERE r.submission.participation.id IN :participationIds
-                AND r.id = (
-                    SELECT MAX(r2.id)
-                    FROM Result r2
-                    WHERE r2.submission.participation.id = r.submission.participation.id
-               )
-            """)
-    Set<Result> findLatestResultsByParticipationIds(@Param("participationIds") Set<Long> participationIds);
 }

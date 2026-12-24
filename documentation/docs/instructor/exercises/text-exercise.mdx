@@ -2,7 +2,7 @@
 id: text-exercise
 title: Text Exercise
 sidebar_label: Text Exercise
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -14,6 +14,7 @@ import createFormGrading from './assets/text/create-form-grading.png';
 import manageExercisesDialog from './assets/general/manage-exercises-dialog.png';
 import createExerciseFormHint from './assets/general/create-exercise-form-hint.png';
 import hintIcon from './assets/general/hint-icon.png';
+import importedExampleScore from './assets/text/imported-example-score.png';
 import importTextExerciseModal from './assets/text/import-text-exercise-modal.png';
 import courseDashboardExerciseText from './assets/text/course-dashboard-exercise-text.png';
 import exerciseDetailsText from './assets/text/exercise-details-text.png';
@@ -32,37 +33,42 @@ passages that resemble ones already graded.
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-The course editor opens in **Simple** mode the first time you use it. Enter a title and instructions, choose when
-students can see the exercise and when it is due, and set the points and how they count toward the course score.
-Students type their answers directly in Artemis.
-
-Choose **Switch to advanced mode** in the footer to set up teams, add a rubric or example solution, or adjust the other dates. You can switch
-while editing and keep what you entered. When you return to Simple, the editor lists the advanced settings in use.
-Artemis remembers your choice for both exercise types in this browser.
+The form is one page with the sections below; [The Exercise Form](/instructor/exercises/intro#the-exercise-form) describes how to move through it and
+what the **Simple** and **Advanced** switch does. It starts in **Simple** mode. Enter a title and a problem
+statement, choose the release date and due date, and set the points. Students type their answers directly in
+Artemis.
 
 <Image src={createFormGeneral} alt="Simple mode in the text exercise editor" size={ImageSize.large} caption="Creating an exercise in Simple mode" />
 
-The full form includes these sections:
+| Section | Simple mode | Advanced mode adds |
+|---|---|---|
+| **General** | **Title** | **Channel Name**, **Categories**, **Difficulty** |
+| **Problem statement** | The statement editor | **Competencies** |
+| **Participation** | Not shown | **Work mode**, **Team Size** |
+| **Example solution** | Not shown | The example solution editor |
+| **Schedule** | **Release Date**, **Due Date** | **Start Date**, **Assessment Due Date**, **Example Solution Publication Date** |
+| **Grading** | **Counts toward the course score**, **Points** | **Bonus Points**, **Assessment Instructions**, **Plagiarism control**, **Presentation** |
 
-- **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
-  the **Categories** it is filed under.
-- **Mode** — the **Difficulty**, and **Participation**, which is where an exercise is made a
-  [team exercise](/instructor/exercises/team-exercise). Participation cannot be changed once the exercise exists.
-- **Problem** — the **Problem Statement** students read, with files you can attach to it.
-- **Solution** — the **Example Solution**.
-- **Grading** — everything that decides what the exercise is worth and when. **Release Date** makes it visible,
-  **Start Date** lets students begin, **Due Date** stops them working, **Assessment Due Date** publishes the
-  feedback, and **Example Solution Publication Date** releases the solution; leave that last one empty and the
-  solution stays with the tutors. **Points** and **Bonus Points** set the value, **Include this exercise in the course score
-  calculation** takes **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from.
+- **Channel Name** names the communication channel Artemis opens for the exercise, if communication is enabled.
+  **Categories** file the exercise. Exam exercises have neither channel, categories nor competencies.
+- **Work mode** makes the exercise a [team exercise](/instructor/exercises/team-exercise). It cannot be changed
+  once the exercise exists. Exam exercises have no **Participation** section.
+- **Release Date** makes the exercise visible, **Start Date** lets students begin, **Due Date** stops them
+  working, **Assessment Due Date** publishes the feedback, and **Example Solution Publication Date** releases the
+  solution. Leave the last one empty and the solution stays with the tutors. It needs an example solution. Exam
+  exercises have no **Schedule** section.
+- **Counts toward the course score** takes **Included**, **Bonus** or **Optional**. Exam exercises say **exam
+  score** and have no **Optional**. **Bonus Points** apply to **Included** only.
+- **Assessment Instructions**, **Plagiarism control** and **Presentation** are folds. **Presentation** appears
+  only if the course uses presentations, and exam exercises have no plagiarism control.
 
 <Callout variant={CalloutVariant.danger}>
 
-  Fields marked in red are mandatory.
+  Fields marked with a red asterisk are mandatory.
 
 </Callout>
 
-<Image src={createFormContent} alt="Problem and Solution sections of the text exercise form" size={ImageSize.large} caption="Problem and Solution" />
+<Image src={createFormContent} alt="Problem statement, Participation and Example solution sections of the text exercise form" size={ImageSize.large} caption="Problem statement, participation and example solution" />
 
 <Callout variant={CalloutVariant.info}>
 
@@ -77,7 +83,7 @@ represents, a **Description** saying when to apply it, and **Feedback** the stud
 one instruction may contribute to a mark. Assessors apply them by dragging one onto a passage, which is what keeps
 several people marking the same way.
 
-<Image src={createFormGrading} alt="Grading section of the text exercise form, with the dates, points and assessment instructions" size={ImageSize.large} caption="Grading" />
+<Image src={createFormGrading} alt="Schedule and Grading sections of the text exercise form, with the dates, points and assessment instructions" size={ImageSize.large} caption="Schedule and Grading" />
 
 Whether this exercise gets AI feedback is not set here. It follows the course, which switches
 [Athena](https://github.com/ls1intum/Athena) on for every eligible exercise at once — see
@@ -90,6 +96,16 @@ form. Pick the type, then the exercise, and Artemis opens the creation form with
 ready to adjust.
 
 <Image src={importTextExerciseModal} alt="Dialog listing the text exercises available to import" size={ImageSize.medium} caption="Choosing an exercise to import" />
+
+Artemis copies the example submissions and their assessments. If you change the maximum points or the
+credits of a grading instruction during import, Artemis calculates the copied scores using those settings.
+Open **Example Submissions** and select an assessed example to check the points above the submitted text.
+Re-evaluating the original exercise later leaves the copy unchanged.
+
+<Image src={importedExampleScore} alt="The assessment header above an example answer shows 1.25 out of 5 points" size={ImageSize.medium} caption="The example score uses the receiving course's precision" />
+
+Check the release date before you import. If you leave it blank in a regular course, Artemis asks you to
+confirm immediate publication. Choose **Cancel** to set a future release date or **Save** to publish now.
 
 ## Manage the Exercise
 

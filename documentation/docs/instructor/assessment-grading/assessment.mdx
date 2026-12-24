@@ -2,7 +2,7 @@
 id: assessment
 title: Assessment and Grading
 sidebar_label: Assessment and Grading
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -44,6 +44,14 @@ For a semi-automatic programming assessment, the preview counts the tests in the
 points as you apply manual grading instructions.
 
 <Image src={programmingScorePreview} alt="Programming assessment showing one of seven tests passed and three points after applying a two-point instruction" size={ImageSize.medium} />
+
+Points typed into a feedback item are rounded to the number of decimal places that the course sets under **Decimal
+Places for Score Calculations**, which defaults to 1, so with the default 0.4 stays 0.4 and 0.26 becomes 0.3. The
+arrow keys and the plus and minus buttons of the field change the points by 0.5, or by 1 when the course uses 0
+decimal places. A value in between, such as 0.4, stays as typed and is only moved to the next step when you use the
+arrows or buttons. Halves are rounded away from zero, so -0.25 becomes -0.3, like in the calculation of the score.
+In the example submissions of the assessment training, points are kept as typed, so that a reviewer can enter the
+points of the reference assessment exactly.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -94,9 +102,12 @@ applies one by dragging it onto the passage or the element it concerns rather th
 
 <Image src={gradingCriteria} alt="Assessment editor with the structured assessment criteria beside the submission" size={ImageSize.large} caption="Applying a criterion to a submission" />
 
-The point of them is consistency: two reviewers deduct the same marks for the same mistake and describe it in the same
-words, which is also what makes a complaint answerable. Students see the criterion that was applied, so the mark
-carries its reason with it.
+When you edit feedback on a text, file upload or programming submission, the card shows the linked criterion
+and its grading scale, if one is set. The instruction fixes the points. To assign different points, select
+the link icon in the toolbar and confirm that you want to unlink the instruction.
+
+For inline text feedback, you can enter a title without a description. A title you type stays the same when
+you change the points or reopen the assessment. Leave the title blank to use the default heading for the score.
 
 ## Training Reviewers
 
@@ -196,7 +207,7 @@ A quiz is marked automatically as soon as it is over, and this is the only mode 
 marked by its test cases, either while the exercise is running or once it has closed, and can be marked
 semi-automatically by having a reviewer correct the result afterwards.
 
-**Complaint on Automatic Assessment**, on the programming exercise's own form, lets students dispute what the tests
+**Students can complain about automatic assessments**, in the **Grading** section of the programming exercise form (advanced mode), lets students dispute what the tests
 concluded. Turning it on is what puts a tutor in front of a submission that no tutor would otherwise have seen, so
 budget for the work before enabling it on a large course.
 

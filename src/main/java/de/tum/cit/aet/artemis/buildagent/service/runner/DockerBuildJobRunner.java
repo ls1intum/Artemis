@@ -103,7 +103,7 @@ public class DockerBuildJobRunner implements BuildJobRunner {
             executionCreated = true;
             buildJobContainerService.startContainer(container.getId());
 
-            append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Started Docker execution " + containerName + " ~~~~~~~~~~~~~~~~~~~~");
+            append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Started Docker execution ~~~~~~~~~~~~~~~~~~~~");
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Populating build environment with repositories and build script ~~~~~~~~~~~~~~~~~~~~");
             buildJobContainerService.populateBuildJobContainer(container.getId(), buildJob.id(), preparedBuildJob.assignmentRepository(), preparedBuildJob.testRepository(),
                     preparedBuildJob.solutionRepository(), preparedBuildJob.auxiliaryRepositories().toArray(Path[]::new),

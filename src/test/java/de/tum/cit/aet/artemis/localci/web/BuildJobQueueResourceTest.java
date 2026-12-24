@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestReposito
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.dto.CourseBuildJobDTO;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
+import de.tum.cit.aet.artemis.localci.service.FinishedBuildJobMapper;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -85,7 +86,7 @@ class BuildJobQueueResourceTest {
         return new BuildJobQueueItem(id, id, new BuildAgentDTO("agent", "127.0.0.1:5701", "agent"), 10L, courseId, 3L, 0, 1, BuildStatus.QUEUED,
                 new RepositoryInfo("repo", RepositoryType.USER, RepositoryType.USER, "assignment", "tests", "solution", new String[0], new String[0]),
                 new JobTimingInfo(ZonedDateTime.now(), null, null, null, 0),
-                new BuildConfig(null, null, "commit", "commit", "commit", "main", null, null, false, false, List.of(), 0, null, null, null, null), null, null);
+                new BuildConfig(null, null, "commit", "commit", "commit", "main", null, null, false, false, List.of(), 0, null, null, null, null), null, null, null);
     }
 
     /**
@@ -290,7 +291,7 @@ class BuildJobQueueResourceTest {
         var request = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/programming/courses/1/finished-jobs");
         org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(request));
         try {
-            var finished = finishedBuildJob("job-3", COURSE_ID);
+            var finished = FinishedBuildJobMapper.of(finishedBuildJob("job-3", COURSE_ID));
             when(localCIBuildJobQueueService.getFilteredFinishedBuildJobs(any(), org.mockito.ArgumentMatchers.eq(COURSE_ID)))
                     .thenReturn(new org.springframework.data.domain.SliceImpl<>(List.of(finished), org.springframework.data.domain.PageRequest.of(0, 20), false));
 

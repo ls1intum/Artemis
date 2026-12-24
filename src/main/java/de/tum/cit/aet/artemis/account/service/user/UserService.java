@@ -170,9 +170,8 @@ public class UserService {
     public void applicationReady() {
         try {
             if (artemisInternalAdminUsername.isPresent() && artemisInternalAdminPassword.isPresent()) {
-                // Startup work with nobody logged in, so db queries need the system principal.
-                SecurityUtils.setSystemAuthorizationObject();
-                ensureInternalAdminExists(artemisInternalAdminUsername.get(), artemisInternalAdminPassword.get());
+                // Lazy initialization can run on a signed-in user's request thread. Restore that user after the admin setup.
+                SecurityUtils.runAsSystem(() -> ensureInternalAdminExists(artemisInternalAdminUsername.get(), artemisInternalAdminPassword.get()));
             }
         }
         catch (Exception exception) {
@@ -203,12 +202,12 @@ public class UserService {
                 // is what makes that configuration mean something.
                 //
                 // Warned rather than logged quietly, and spelled out, because the flag decides more than the password check:
-                // LdapAuthenticationProvider skips internal users, so this account stops authenticating against the
-                // directory, and prepareUserForPasswordReset accepts internal users, so it becomes eligible for the e-mail
-                // password reset. For the dedicated local admin this property is meant for, all of that is intended. An
-                // operator who pointed it at a directory account instead needs to see it.
+                // an externally managed account cannot authenticate with a password at all, and prepareUserForPasswordReset
+                // accepts internal users, so it becomes eligible for the e-mail password reset. For the dedicated local admin
+                // this property is meant for, all of that is intended. An operator who pointed it at a directory account
+                // instead needs to see it.
                 log.warn("The configured internal admin {} exists as an externally managed account and is now marked internal: it will authenticate with the "
-                        + "configured password instead of the external directory, and it becomes eligible for the Artemis password reset. The flag cannot be "
+                        + "configured password, which an externally managed account cannot, and it becomes eligible for the Artemis password reset. The flag cannot be "
                         + "changed back through the admin UI, which offers it only while creating a user. Point "
                         + "artemis.user-management.internal-admin.username at a dedicated local account if that is not what you want.", internalAdminUsername);
                 internalAdmin.setInternal(true);

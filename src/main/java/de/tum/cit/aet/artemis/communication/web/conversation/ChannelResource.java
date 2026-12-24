@@ -154,10 +154,10 @@ public class ChannelResource extends ConversationManagementResource {
 
     private ResponseEntity<List<ChannelDTO>> courseChannelsOverview(Long courseId, boolean studentVisibility, boolean memberVisibility) {
         checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = userRepository.getUserWithAuthorities();
-        var channels = channelRepository.findChannelsByCourseId(courseId).stream();
-        var filteredChannels = studentVisibility ? conversationService.filterVisibleChannelsForStudents(channels) : channels;
-        var channelDTOs = filteredChannels.map(channel -> conversationDTOService.convertChannelToDTO(requestingUser, channel));
+        var requestingUser = userRepository.getUserWithCourseRolesAndAuthorities();
+        var channels = studentVisibility ? conversationService.filterVisibleChannelsForStudents(channelRepository.findChannelsByCourseId(courseId).stream()).toList()
+                : channelRepository.findAllByCourseIdOrderByNameAsc(courseId);
+        var channelDTOs = conversationDTOService.convertChannelsToDTOs(requestingUser, channels).stream();
         if (memberVisibility) {
             channelDTOs = filterVisibleChannelsForNonInstructors(channelDTOs);
         }
@@ -271,15 +271,13 @@ public class ChannelResource extends ConversationManagementResource {
             throw new BadRequestAlertException("User generated channels cannot start with $", "channel", "channelNameInvalid");
         }
 
-        var createdChannel = channelService.createChannel(course, channelDTO.toChannel(), Optional.of(userRepository.getUserWithAuthorities()));
+        var createdChannel = channelService.createChannel(course, channelDTO.toChannel(), Optional.of(requestingUser));
 
         if (createdChannel.getIsCourseWide()) {
             var addedToChannelNotification = new AddedToChannelNotification(courseId, course.getTitle(), course.getCourseIcon(), requestingUser.getName(), createdChannel.getName(),
                     createdChannel.getId());
-            var recipients = userRepository.getUsersInCourse(course);
-
-            courseNotificationService.sendCourseNotification(addedToChannelNotification,
-                    recipients.stream().filter(user -> !Objects.equals(user.getId(), requestingUser.getId())).toList());
+            var recipients = userRepository.findAllCourseNotificationRecipients(courseId).stream().filter(recipient -> !recipient.id().equals(requestingUser.getId())).toList();
+            courseNotificationService.sendCourseNotificationToRecipients(addedToChannelNotification, recipients);
         }
 
         return ResponseEntity.created(new URI("/api/channels/" + createdChannel.getId())).body(conversationDTOService.convertChannelToDTO(requestingUser, createdChannel));
