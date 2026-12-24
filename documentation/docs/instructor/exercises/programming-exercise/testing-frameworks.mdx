@@ -1,0 +1,153 @@
+---
+id: testing-frameworks
+title: Testing Frameworks for Programming Exercises
+sidebar_label: Testing Frameworks
+last_reviewed: 2026-12-24
+---
+
+import Callout from "../../../../src/components/Callout/Callout";
+import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
+
+Choose the framework that matches your exercise template. Check the build files in the test
+repository for the versions your exercise actually uses. See [writing test cases](./writing-test-cases)
+for examples of what to test.
+
+## Testing Frameworks by Language
+
+Write test cases in the Test repository using language-specific frameworks:
+
+| No. | Language   | Package Manager | Build System   | Testing Framework                                                                        |
+|-----|------------|-----------------|----------------|------------------------------------------------------------------------------------------|
+| 1   | Java       | Maven / Gradle  | Maven / Gradle | [JUnit 5](https://junit.org/junit5/) with [Ares 2](https://github.com/ls1intum/Ares2)    |
+| 2   | Python     | pip             | pip            | [pytest](https://docs.pytest.org/)                                                       |
+| 3   | C          | -               | Makefile       | Python scripts / [FACT](https://fact.readthedocs.io/)                                    |
+| 4   | Haskell    | Stack           | Stack          | [Tasty](https://hackage.haskell.org/package/tasty)                                       |
+| 5   | Kotlin     | Maven           | Maven          | [JUnit 5](https://junit.org/junit5/) with [Ares 2](https://github.com/ls1intum/Ares2)    |
+| 6   | VHDL       | -               | Makefile       | Python scripts                                                                           |
+| 7   | Assembler  | -               | Makefile       | Python scripts                                                                           |
+| 8   | Swift      | SwiftPM         | SwiftPM        | [Swift Testing](https://developer.apple.com/documentation/testing)                       |
+| 9   | OCaml      | opam            | Dune           | [OUnit2](https://gildor478.github.io/ounit/ounit2/)                                      |
+| 10  | Rust       | cargo           | cargo          | [cargo test](https://doc.rust-lang.org/book/ch11-00-testing.html)                        |
+| 11  | JavaScript | npm             | npm            | [Vitest](https://vitest.dev/)                                                            |
+| 12  | R          | built-in        | -              | [testthat](https://testthat.r-lib.org/)                                                  |
+| 13  | C++        | -               | CMake          | [Catch2](https://github.com/catchorg/Catch2)                                             |
+| 14  | TypeScript | npm             | npm            | [Vitest](https://vitest.dev/)                                                            |
+| 15  | C#         | NuGet           | dotnet         | [NUnit](https://nunit.org/)                                                              |
+| 16  | Go         | built-in        | built-in       | [go testing](https://pkg.go.dev/testing)                                                 |
+| 17  | Bash       | -               | -              | [Bats](https://bats-core.readthedocs.io/)                                                |
+| 18  | MATLAB     | mpminstall      | -              | [matlab.unittest](https://www.mathworks.com/help/matlab/matlab-unit-test-framework.html) |
+| 19  | Ruby       | Gem             | Rake           | [minitest](https://docs.seattlerb.org/minitest/)                                         |
+| 20  | Dart       | pub             | built-in       | [package.test](https://dart.dev/tools/testing)                                           |
+
+### C Exercises with GCC
+
+The C **GCC** template ships its Python test framework in the test repository. `Tests.py` registers the classes in `tests/`, runs them through `testUtils/Tester.py`, and exports JUnit XML for Artemis. The default tests compile the C assignment, check its output, and repeat execution with address, undefined-behavior, and leak sanitizers.
+
+For a local run, use a checkout of trusted solution code. `Tests.py` executes the compiled assignment with your user's permissions; run student submissions in the configured isolated build environment instead.
+
+The runner expects the assignment in `../assignment` relative to the test directory. The build plan copies the test-controlled Makefile into that assignment checkout, preserving its source and include-directory settings. For a local run, reproduce this directory layout, use the exercise's build image or install GCC, GNU make, sanitizer runtimes and the Python dependencies from `requirements.txt`, then run `python3 Tests.py` from the test directory.
+
+Implement additional tests under `tests/` and register them in `Tests.py`. A test's prerequisites identify the tests that must pass before it can run. Keep names consistent with the grading configuration and problem statement. The generated test repository's README describes the supporting files and local layout.
+
+### C Exercises with FACT
+
+The C **FACT** project template uses Python to run tests against the student's C program. Its build has two stages: a test-controlled Makefile compiles the assignment with GCC, then `Tests.py` loads `exercise.yml`, runs the FACT tests, and exports a JUnit XML report. The build plan collects `test-reports/tests-results.xml` for grading.
+
+The test repository separates the runner from the test definitions:
+
+- `Makefile` defines the source files, compiler, and compiler flags. The supplied template builds `exercise.c` using C11 and warning flags. Artemis copies this file into the assignment directory before compiling.
+- `exercise.yml` selects the translation unit and declares each test's name, type, requirements, and options. The supplied compilation, structural, and input/output tests depend on one another, so a failed prerequisite can prevent subsequent tests from running.
+- `exercise_io.txt` supplies the input/output cases. The example also replaces variable initializations in the source to test several values.
+- `Tests.py` is the entry point. Add or adapt tests in the definition files rather than adding each test to the runner.
+
+The default FACT build image, `ls1tum/artemis-fact-minimal-docker:1.1.0`, supplies FACT and its compiler dependencies. If you configure a custom image, verify that it supplies these dependencies too; the standard C GCC image is intended for the separate GCC template.
+
+For a local run, put a disposable checkout of trusted solution code in `assignment/` beside the test checkout, so it is available at `../assignment` from the test directory. `Tests.py` executes the compiled assignment with your user's permissions; run student submissions in the configured isolated build environment instead. Save any custom assignment Makefile outside the disposable checkout before continuing: the copy command replaces it. In an environment with FACT and its compiler dependencies, run these commands from the test directory to reproduce the build's Makefile preparation and test execution:
+
+```sh
+cp Makefile ../assignment/Makefile
+python3 Tests.py
+```
+
+When changing the exercise, update the translation unit and Makefile together, keep the test names aligned with the problem statement and grading configuration, and verify both the solution and template builds. The separate C **GCC** template uses its own test setup; these instructions apply to FACT.
+
+The generated test repository includes a README with the file roles and run command. The [FACT documentation](https://fact.readthedocs.io/en/latest/) explains the available test types and definition syntax.
+
+Check the build plan results:
+
+- Template and solution build plans should not have **Build Failed** status
+- If the build fails, check build errors in the build plan
+
+<Callout variant={CalloutVariant.warning}>
+
+  <strong>Hint:</strong> Test cases should only reference code available in the template repository. If this is not possible, try the <strong>Run structural tests before behavior tests</strong> option.
+
+</Callout>
+
+## Testing with Ares
+
+Ares 2 is a JUnit extension for easy and secure Java testing on Artemis.
+The Java and Kotlin test templates use Ares 2 and contain a security policy file (`SecurityPolicy.yaml`, in the root of the test repository) that is referenced by the `@Policy` annotation of the test classes.
+Add every new test class to `theFollowingClassesAreTestClasses` in this policy and allow additional resources (e.g. package imports of libraries used in the exercise) in `theFollowingResourceAccessesArePermitted`.
+Exercises that were created before the introduction of Ares 2 keep their stored Docker image and keep working with Ares 1 (`artemis-java-test-sandbox`).
+The new default Docker images for Java (`ls1tum/artemis-maven-template:java25-7`) and Kotlin (`ghcr.io/ls1intum/artemis-kotlin-docker:v1.0.1`) do not contain the dependencies of Ares 1 anymore, and Ares 1 does not run on Java 25, because it relies on the Java security manager.
+
+Main features:
+
+- Policy-based sandboxing (static analysis and runtime enforcement) to prevent students from crashing tests or cheating
+- More robust tests and builds with limits on time, threads, and I/O
+- Support for public and hidden Artemis tests with custom due dates
+- Utilities for improved feedback (multiline error messages, exception location hints)
+- Utilities to test exercises using System.out and System.in
+
+**For more information see** [Ares 2 GitHub](https://github.com/ls1intum/Ares2) and the [Ares 2 documentation](https://ls1intum.github.io/Ares2/)
+
+To activate or deactivate the sandbox of a Java exercise from the exercise form instead of editing the policy by hand, see [Security Framework](/instructor/exercises/programming-exercise/security-framework).
+
+## Java DejaGnu: Blackbox Testing
+
+Classical testing frameworks like JUnit allow writing whitebox tests, which enforce assumptions about code structure (class names, method names, signatures). This requires specifying all structural aspects for tests to run on student submissions. That may be okay or even desired for a beginner course.
+
+For advanced courses, this is a downside: students cannot make their own structural decisions and gain experience in this important programming aspect.
+
+[DejaGnu](https://savannah.gnu.org/projects/dejagnu/) enables blackbox tests for command line interfaces. Tests are written in Expect Script (extension of Tcl). Expect is a Unix utility for automatic interaction with programs exposing text terminal interfaces in a robust way.
+
+Test scripts:
+- Start the program as a separate process (possibly several times)
+- Interact via textual inputs (standard input)
+- Read outputs and make assertions (exact or regex matching)
+- Decide next inputs based on output, simulating user interaction
+
+For exercises, only specify:
+- Command line interface syntax
+- Rough output format guidance
+
+Source code structure is up to students as far as you want.
+
+Source code structure quality assessment can be done manually after submission deadline. The template uses Maven to compile student code, so it can be extended with regular unit tests (e.g., [architecture tests](https://www.archunit.org/) for cyclic package dependencies) and report the results for both to the student.
+
+**Usage:** Consult the [DejaGnu `runtest` manual](https://manpages.debian.org/stable/dejagnu/runtest.1.en.html) alongside the content the test repository ships with. Everything DejaGnu-related lives under `testsuite`, laid out like this:
+
+```text
+testsuite/
+├── config/default.exp              helper functions such as PROGRAM_TEST
+├── lib/<package>.exp               exercise-specific procedures
+├── testfiles/public/               input files the students' tests may read
+├── testfiles/secret/               input files only the hidden tests read
+└── <package path>.tests/           the test execution scripts
+    ├── public.exp
+    ├── secret.exp
+    └── advanced.exp
+```
+
+`<package path>` is the exercise's package name with the dots replaced by slashes, so a package of `de.tum.in.ase.pse` puts the three scripts in `testsuite/de/tum/in/ase/pse.tests/`.
+
+Example: `PROGRAM_TEST {add x} {}` puts "add x" into the program and expects no output.
+
+Helper functions like `PROGRAM_TEST` are defined in `config/default.exp`.
+
+Variables in SCREAMING_SNAKE_CASE (e.g., `MAIN_CLASS`) are replaced with actual values in previous build plan steps. For example, the build plan finds the Java class with main method and replaces `MAIN_CLASS`.
+
+Best Expect documentation: [Exploring Expect](https://books.google.com.sg/books?id=t8C4pEDQ8s0C) book. The Artemis default template contains reusable helper functions in `config/default.exp` for common I/O use cases.
+
+This exercise type makes it quite easy to reuse existing exercises from the [Praktomat](https://github.com/KITPraktomatTeam/Praktomat) autograder system.

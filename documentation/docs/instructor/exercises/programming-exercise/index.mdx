@@ -43,7 +43,10 @@ Setting up a programming exercise takes you through these pages, roughly in this
 | Page | What it covers |
 |------|----------------|
 | [Create a Programming Exercise](/instructor/exercises/programming-exercise/create-an-exercise) | The creation form section by section, simple versus advanced mode, and importing an existing exercise instead |
-| [Write the Exercise Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests) | Filling the template, solution and test repositories, writing the problem statement, and writing test cases that survive contact with students |
+| [Write the Exercise Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests) | Edit the repositories and link problem statement tasks to tests |
+| [Testing Frameworks](/instructor/exercises/programming-exercise/testing-frameworks) | Choose a framework for the programming language |
+| [Write Test Cases](/instructor/exercises/programming-exercise/writing-test-cases) | Check behavior and give students useful feedback |
+| [Maven Mirrors](/instructor/exercises/programming-exercise/maven-mirror) | Avoid dependency download failures in Java and Kotlin builds |
 | [Configure the Build](/instructor/exercises/programming-exercise/configure-the-build) | Build phases, checkout paths, build duration, the containers the build runs in, and static code analysis |
 | [Security Framework](/instructor/exercises/programming-exercise/security-framework) | The Ares 2 sandbox of Java exercises: activating, deactivating and repairing it, and choosing its version |
 | [Configure Grading and Verify the Exercise](/instructor/exercises/programming-exercise/grade-and-verify) | Test case weights and visibility, code quality penalties, submission policies, checking the exercise works, and reviewing results afterwards |
@@ -180,7 +183,7 @@ Each has a name, a checkout directory and a description. If a checkout directory
 
 Java and Kotlin builds can fail with **HTTP 429 (Too Many Requests)** when Maven Central rate-limits your Artemis instance, most often during exams when many students submit at once. Artemis emails the affected course's instructors when it detects such a build, and the fix is to configure a Maven repository mirror in the exercise's test repository.
 
-The full instructions are on [Write the Exercise Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests#prevent-maven-central-rate-limits-java-and-kotlin).
+See [Maven Mirrors](/instructor/exercises/programming-exercise/maven-mirror).
 
 ## Related Pages
 

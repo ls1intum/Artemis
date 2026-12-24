@@ -2,45 +2,40 @@
 id: review-and-complaints
 title: Student Review and Complaints
 sidebar_label: Review and Complaints
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
-import Callout from "../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 import complaintResponse from './assets/complaint_response.png';
 
-After results are published, students get a window in which to inspect their assessed exam and object to it. The
-window is bounded by **Begin of Student Review** and **End of Student Review** in the
-[exam configuration](/instructor/exams/create-an-exam#student-review); leave those blank and no
-review takes place.
+Set **Begin of Student Review** and **End of Student Review** in the
+[exam configuration](/instructor/exams/create-an-exam#student-review).
+Leaving those dates blank prevents students from filing exam complaints.
 
 ## Student Review
 
-A student opens their **Summary** and sees a complaint button on every manually assessed exercise, with a text
-field for their reasoning. What students see and do here is described in the
-[student exam guide](/student/exams).
+During the review period, students open their exam **Summary** and select **Complain**
+on an eligible result. See the [student view](/student/exams/after-the-exam#results-and-complaints).
 
-Automatically assessed exercises cannot be complained about, because there is no human judgement to dispute — with
-one exception: once an assessor has reviewed the automatic result of a programming exercise by hand, that
-assessment becomes open to complaint. This requires
-[manual assessment](/instructor/exams/add-exercises#programming-exercises) to be enabled on the exercise.
+| Exercise | When a student can complain |
+| --- | --- |
+| Text, modeling or file upload | The student has a manual assessment to review. |
+| Programming | The exercise uses manual review or you enabled **Students can complain about automatic assessments** in [Grading](./add-exercises#programming-exercises). |
+| Quiz | There is no complaint button. Tell students how to report a faulty question. |
 
-<Callout variant={CalloutVariant.info}>
-
-  A mistake in a quiz or programming exercise itself is not a complaint matter. Correct the exercise and re-trigger
-  the evaluation, which updates every participant at once instead of one complaint at a time.
-
-</Callout>
+If a question or test is wrong for the whole group, correct the exercise and run the
+evaluation again so that all affected submissions are reviewed.
 
 ## Complaint Assessment
 
-Complaints arrive in the **Assessment** dashboard, below the exercise submissions, and are handled like any other
-assessment work. An assessor can accept or reject one; Artemis updates the result of an accepted complaint
-immediately, and the new figures appear on the **Scores** page, from where they can be exported
-([Exam Scores](/instructor/exams/grade-and-publish#exam-scores)).
+Open **Assessment** for the exam, then **Exercise Dashboard** for the exercise.
+Under **Complaints**, select **Evaluate the complaint**. The progress bar shows how
+many complaints are still open.
 
-The original assessor cannot answer a complaint about their own assessment — a second assessor has to. The
-dashboard shows a progress bar for the complaint round, so you can see how many are still open.
+A tutor can review another tutor's marking or an automatic result. Instructors may also
+answer complaints about their own assessments. Explain the decision and
+[accept or reject the complaint](/instructor/assessment-grading/assessment#review-a-complaint).
+Artemis applies a revised score as soon as the complaint is accepted. Check [exam scores](./grade-and-publish#exam-scores)
+before exporting final grades.
 
 <Image src={complaintResponse} alt="An assessor responding to a complaint" size={ImageSize.large} caption="Responding to a complaint" />
