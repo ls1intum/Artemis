@@ -26,7 +26,6 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
-import de.tum.cit.aet.artemis.exam.domain.room.ExamRoomExamAssignment;
 import de.tum.cit.aet.artemis.exam.domain.room.LayoutStrategy;
 import de.tum.cit.aet.artemis.exam.dto.room.AttendanceCheckerAppExamInformationDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamDistributionCapacityDTO;
@@ -127,13 +126,8 @@ public class ExamRoomDistributionService {
         }
 
         List<ExamRoom> orderedExamRooms = getOrderedExamRooms(examRoomsForExam, examRoomIds);
-        if (defaultLayoutsSuffice) {
-            distributeExamUsersToDefaultUsableSeatsInRooms(exam, orderedExamRooms, reserveFactor);
-        }
-        else {
-            distributeExamUsersToAnyUsableSeatsInRooms(exam, orderedExamRooms, reserveFactor, numberOfExamUsers);
-        }
-        assignExamRoomsToExam(exam, examRoomsForExam);
+        var seats = defaultLayoutsSuffice ? defaultSeats(orderedExamRooms, reserveFactor) : alternativeSeats(orderedExamRooms, reserveFactor, numberOfExamUsers);
+        examRoomExamAssignmentRepository.publishSeatingPlan(exam, orderedExamRooms, () -> examUserRepository.assignPlannedSeats(examId, seats));
     }
 
     private List<ExamRoom> getOrderedExamRooms(Set<ExamRoom> examRooms, List<Long> examRoomIds) {
@@ -143,38 +137,19 @@ public class ExamRoomDistributionService {
     }
 
     /**
-     * Sets up the DB connections between the given exam and the given exam rooms.
-     * Existing connections are removed first.
-     *
-     * @param exam             the exam
-     * @param examRoomsForExam all exam rooms that students of this exam can be distributed to
-     */
-    private void assignExamRoomsToExam(Exam exam, Set<ExamRoom> examRoomsForExam) {
-        examRoomExamAssignmentRepository.deleteAllByExamId(exam.getId());
-        List<ExamRoomExamAssignment> examRoomExamAssignments = new ArrayList<>();
-        for (ExamRoom examRoom : examRoomsForExam) {
-            var examRoomExamAssignment = new ExamRoomExamAssignment();
-            examRoomExamAssignment.setExamRoom(examRoom);
-            examRoomExamAssignment.setExam(exam);
-            examRoomExamAssignments.add(examRoomExamAssignment);
-        }
-        examRoomExamAssignmentRepository.saveAll(examRoomExamAssignments);
-    }
-
-    /**
      * This function assumes that the default layout capacity of each room does suffice.
      *
-     * @param exam             the exam
      * @param examRoomsForExam all exam rooms that students of this exam can be distributed to
      * @param reserveFactor    Percentage of seats that should not be included
+     * @return usable seats in room order
      */
-    private void distributeExamUsersToDefaultUsableSeatsInRooms(Exam exam, List<ExamRoom> examRoomsForExam, double reserveFactor) {
+    private SequencedMap<String, List<ExamSeatDTO>> defaultSeats(List<ExamRoom> examRoomsForExam, double reserveFactor) {
         SequencedMap<String, List<ExamSeatDTO>> roomNumberToUsableSeatsDefaultLayout = new LinkedHashMap<>();
         for (ExamRoom examRoom : examRoomsForExam) {
             roomNumberToUsableSeatsDefaultLayout.put(examRoom.getRoomNumber(), examRoomService.getDefaultUsableSeats(examRoom, reserveFactor));
         }
 
-        examUserRepository.assignPlannedSeats(exam.getId(), roomNumberToUsableSeatsDefaultLayout);
+        return roomNumberToUsableSeatsDefaultLayout;
     }
 
     /**
@@ -183,12 +158,12 @@ public class ExamRoomDistributionService {
      * <p>
      * This function assumes that there is at least one valid layout combination, so that all students fit.
      *
-     * @param exam              the exam
      * @param examRoomsForExam  all exam rooms that students of this exam can be distributed to
      * @param numberOfExamUsers number of registrations used to select the layouts
      * @param reserveFactor     Percentage of seats that should not be included
+     * @return usable seats for the selected layouts in room order
      */
-    private void distributeExamUsersToAnyUsableSeatsInRooms(Exam exam, List<ExamRoom> examRoomsForExam, double reserveFactor, int numberOfExamUsers) {
+    private SequencedMap<String, List<ExamSeatDTO>> alternativeSeats(List<ExamRoom> examRoomsForExam, double reserveFactor, int numberOfExamUsers) {
 
         Map<Long, LayoutStrategy> layoutStrategyToBeUsedByRoomId = getBestLayoutPerRoomCombination(Set.copyOf(examRoomsForExam), numberOfExamUsers, reserveFactor);
 
@@ -200,7 +175,7 @@ public class ExamRoomDistributionService {
             roomNumberToUsableSeats.put(examRoom.getRoomNumber(), seatsForThisStrategy);
         }
 
-        examUserRepository.assignPlannedSeats(exam.getId(), roomNumberToUsableSeats);
+        return roomNumberToUsableSeats;
     }
 
     private Map<Long, LayoutStrategy> getBestLayoutPerRoomCombination(Set<ExamRoom> examRoomsForExam, int numberOfExamUsers, double reserveFactor) {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.notification.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.HashMap;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -141,6 +143,30 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
         var custom = assertThatDb(() -> settingService.getSettingInfo(user.getLogin(), course.getId())).hasBeenCalledTimes(2);
         assertThat(custom.selectedPreset()).isZero();
         assertThat(custom.notificationTypeChannels().get((short) 1)).isEqualTo(channelSettings);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void failedCustomConversionPreservesThePreviousPresetForRetry() {
+        settingService.applyPreset((short) 2, user.getId(), false, course.getId());
+        var before = settingService.getSettingInfo(user.getLogin(), course.getId());
+        var custom = new UserCourseNotificationSettingPreset(user, course, (short) 0);
+        assertThatThrownBy(() -> userCourseNotificationSettingPresetRepository.saveWithSpecifications(custom, () -> {
+            userCourseNotificationSettingPresetRepository.flush();
+            throw new DataIntegrityViolationException("Channel update failed");
+        })).isInstanceOf(DataIntegrityViolationException.class).hasMessage("Channel update failed");
+        assertThat(settingService.getSettingInfo(user.getLogin(), course.getId())).isEqualTo(before);
+
+        var type = before.notificationTypeChannels().keySet().iterator().next();
+        settingService.applySpecification(Map.of(type, Map.of(NotificationChannelOption.EMAIL, true)), user.getId(), false, course.getId());
+        var after = settingService.getSettingInfo(user.getLogin(), course.getId());
+        assertThat(after.selectedPreset()).isZero();
+        assertThat(after.notificationTypeChannels().get(type)).containsEntry(NotificationChannelOption.EMAIL, true);
+        before.notificationTypeChannels().forEach((id, channels) -> {
+            if (!id.equals(type)) {
+                assertThat(after.notificationTypeChannels().get(id)).isEqualTo(channels);
+            }
+        });
     }
 
     @Test

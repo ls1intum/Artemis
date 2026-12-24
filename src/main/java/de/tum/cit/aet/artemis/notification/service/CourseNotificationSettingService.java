@@ -118,11 +118,11 @@ public class CourseNotificationSettingService {
                 current = new UserCourseNotificationSettingPreset(new User(userId), course, selectedPresetId);
             }
             current.setSettingPreset(selectedPresetId);
-            userCourseNotificationSettingPresetRepository.save(current);
         }
         if (selectedPresetId != CUSTOM_PRESET_ID) {
             if (changePreset) {
-                userCourseNotificationSettingSpecificationRepository.deleteSpecifications(userId, courseId);
+                userCourseNotificationSettingPresetRepository.saveWithSpecifications(current,
+                        () -> userCourseNotificationSettingSpecificationRepository.deleteSpecifications(userId, courseId));
             }
             return;
         }
@@ -149,8 +149,16 @@ public class CourseNotificationSettingService {
                 });
             }
         });
-        if (!changes.isEmpty()) {
-            userCourseNotificationSettingSpecificationRepository.applyChannelChanges(userId, courseId, changes);
+        Runnable updateSpecifications = () -> {
+            if (!changes.isEmpty()) {
+                userCourseNotificationSettingSpecificationRepository.applyChannelChanges(userId, courseId, changes);
+            }
+        };
+        if (changePreset) {
+            userCourseNotificationSettingPresetRepository.saveWithSpecifications(current, updateSpecifications);
+        }
+        else {
+            updateSpecifications.run();
         }
     }
 

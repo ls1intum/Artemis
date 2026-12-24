@@ -154,18 +154,17 @@ public class ExamSessionService {
 
     private static void compareStudentExams(List<ExamSessionAnalysisDTO> sessions, boolean ip, boolean fingerprint, Map<Long, List<Set<Long>>> reported,
             Set<SuspiciousExamSessionsDTO> groups) {
-        // Keep one deterministic representative per student exam. A missing filter value used to be a wildcard in the repository query.
+        // A missing value is never evidence of a match. The single-field passes can still use the other field.
         Map<Match, Map<Long, ExamSessionAnalysisDTO>> matches = new LinkedHashMap<>();
         for (var row : sessions) {
-            matches.computeIfAbsent(new Match(ip ? row.ipAddress() : null, fingerprint ? row.browserFingerprintHash() : null), key -> new LinkedHashMap<>());
-        }
-        for (var row : sessions) {
-            indexMatch(matches, new Match(ip ? row.ipAddress() : null, fingerprint ? row.browserFingerprintHash() : null), row);
-            if (ip && fingerprint) {
-                indexMatch(matches, new Match(row.ipAddress(), null), row);
-                indexMatch(matches, new Match(null, row.browserFingerprintHash()), row);
+            if (ip && (row.ipAddress() == null || row.ipAddress().isBlank() || new IPAddressString(row.ipAddress()).getAddress() == null)) {
+                continue;
             }
-            indexMatch(matches, new Match(null, null), row);
+            if (fingerprint && (row.browserFingerprintHash() == null || row.browserFingerprintHash().isBlank())) {
+                continue;
+            }
+            var key = new Match(ip ? row.ipAddress() : null, fingerprint ? row.browserFingerprintHash() : null);
+            matches.computeIfAbsent(key, ignored -> new LinkedHashMap<>()).putIfAbsent(row.studentExamId(), row);
         }
         matches.forEach((key, rows) -> {
             if (rows.size() < 2) {
@@ -176,7 +175,7 @@ public class ExamSessionService {
                 return;
             }
             var reasons = EnumSet.noneOf(SuspiciousSessionReason.class);
-            if (key.ip() != null && new IPAddressString(key.ip()).getAddress() != null) {
+            if (key.ip() != null) {
                 reasons.add(SuspiciousSessionReason.DIFFERENT_STUDENT_EXAMS_SAME_IP_ADDRESS);
             }
             if (key.fingerprint() != null) {
@@ -185,13 +184,6 @@ public class ExamSessionService {
             groups.add(toGroup(rows.values(), reasons));
             ids.forEach(id -> reported.computeIfAbsent(id, ignored -> new ArrayList<>()).add(ids));
         });
-    }
-
-    private static void indexMatch(Map<Match, Map<Long, ExamSessionAnalysisDTO>> matches, Match key, ExamSessionAnalysisDTO row) {
-        var representatives = matches.get(key);
-        if (representatives != null) {
-            representatives.putIfAbsent(row.studentExamId(), row);
-        }
     }
 
     private static boolean alreadyReported(Set<Long> ids, Map<Long, List<Set<Long>>> reported) {

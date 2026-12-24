@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.byLessThan;
 
 import java.time.temporal.ChronoUnit;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -30,6 +32,7 @@ import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ReseatInformationDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.SeatsOfExamRoomDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamRoomExamAssignmentRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomDistributionService;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomService;
@@ -157,6 +160,26 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
         var usedRooms = storedExam.getExamUsers().stream().map(ExamUser::getPlannedRoom).collect(Collectors.toSet());
         assertThat(usedRooms).containsExactlyInAnyOrder(roomNumbers);
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void failedReplacementKeepsThePreviousRoomsAndSeats(@Autowired ExamRoomExamAssignmentRepository assignments) {
+        examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 3);
+        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        var roomIds = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001")).stream().toList();
+        examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), roomIds, true, 0.0);
+        var before = examUserRepository.findForAttendanceByExamId(exam1.getId());
+
+        // Simulate a room removed after layout selection. The database must reject its foreign key.
+        var missingRoom = new ExamRoom();
+        missingRoom.setId(Long.MAX_VALUE);
+        assertThatThrownBy(() -> assignments.publishSeatingPlan(exam1, List.of(missingRoom),
+                () -> examUserRepository.findForSeatAssignmentByExamId(exam1.getId()).forEach(user -> user.setPlannedSeat("changed"))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(examRoomRepository.findAllByExamId(exam1.getId())).extracting(ExamRoom::getId).containsExactlyElementsOf(roomIds);
+        assertThat(examUserRepository.findForAttendanceByExamId(exam1.getId())).containsExactlyInAnyOrderElementsOf(before);
     }
 
     @Test
