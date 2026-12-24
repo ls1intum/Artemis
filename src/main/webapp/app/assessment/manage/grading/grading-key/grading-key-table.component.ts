@@ -1,5 +1,5 @@
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
-import { Component, OnInit, inject, input, model, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, model, signal } from '@angular/core';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradeStep, GradeStepsDTO } from 'app/assessment/shared/entities/grade-step.model';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
@@ -9,7 +9,6 @@ import { BonusApi } from 'app/openapi/api/bonus-api';
 import { toBonus } from 'app/assessment/shared/util/bonus-response.util';
 import { map } from 'rxjs/operators';
 import { Observable } from 'rxjs';
-import { ScoreType } from 'app/foundation/constants/score-type.constants';
 import { ActivatedRoute } from '@angular/router';
 import { loadGradingKeyUrlParams } from 'app/assessment/manage/grading/grading-key-overview/grading-key-helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -43,14 +42,15 @@ export class GradingKeyTableComponent implements OnInit {
     readonly plagiarismGrade = signal<string | undefined>(undefined);
     readonly noParticipationGrade = signal<string | undefined>(undefined);
 
-    isExam = false;
+    readonly isExam = signal(false);
 
     courseId?: number;
     examId?: number;
 
     readonly title = signal<string | undefined>(undefined);
     readonly gradeSteps = signal<GradeStep[]>([]);
-    readonly isBonus = signal(false);
+    readonly gradeType = signal(GradeType.NONE);
+    readonly isBonus = computed(() => this.gradeType() === GradeType.BONUS);
 
     readonly hasPointsSet = signal(false);
 
@@ -59,26 +59,23 @@ export class GradingKeyTableComponent implements OnInit {
         this.courseId = courseId;
         this.examId = examId;
         this.forBonus.set(this.forBonus() || forBonus);
-        this.isExam = isExam;
+        this.isExam.set(isExam);
         this.studentGradeOrBonusPointsOrGradeBonus.set(this.studentGradeOrBonusPointsOrGradeBonus() || studentGradeOrBonusPointsOrGradeBonus);
 
         this.findGradeSteps(this.courseId, this.examId).subscribe((gradeSteps) => {
             if (gradeSteps) {
                 this.title.set(gradeSteps.title);
-                this.isBonus.set(gradeSteps.gradeType === GradeType.BONUS);
+                this.gradeType.set(gradeSteps.gradeType);
                 this.gradeSteps.set(this.gradingService.sortGradeSteps(gradeSteps.gradeSteps));
                 this.plagiarismGrade.set(gradeSteps.plagiarismGrade);
                 this.noParticipationGrade.set(gradeSteps.noParticipationGrade);
                 if (gradeSteps.maxPoints !== undefined) {
-                    if (!this.isExam) {
-                        let maxPoints = 0;
-                        const totalScoresForCourse = this.scoresStorageService.getStoredTotalScores(this.courseId!);
-                        if (totalScoresForCourse) {
-                            maxPoints = totalScoresForCourse[ScoreType.REACHABLE_POINTS];
-                        }
-                        this.gradingService.setGradePoints(this.gradeSteps(), maxPoints);
+                    if (!isExam) {
+                        // Match the percentage used by Course Statistics for this grading scale.
+                        const scores = this.scoresStorageService.getStoredTotalScores(courseId);
+                        const points = this.isBonus() ? scores?.reachablePoints : scores?.maxPoints;
+                        this.gradingService.setGradePoints(this.gradeSteps(), points ?? 0);
                     } else {
-                        // for exams the max points filed should equal the total max points (otherwise exams can't be started)
                         this.gradingService.setGradePoints(this.gradeSteps(), gradeSteps.maxPoints);
                     }
                 }

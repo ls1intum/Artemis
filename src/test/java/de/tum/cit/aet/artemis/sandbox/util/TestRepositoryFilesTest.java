@@ -1505,6 +1505,40 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void anOverloadWhoseParameterTypeAStaticImportOfAFieldSeemsToNameKeepsTheInheritedPolicy() throws IOException {
+        writeBuildFile();
+        writeSource("test/helpers/Names.java", "package helpers;\n\npublic class Names {\n    public static final int String = 1;\n}\n");
+        writeSource("test/de/example/String.java", "package de.example;\n\npublic class String {\n}\n");
+        String testImport = "import org.junit.jupiter.api.Test;";
+        String parent = TEST_CLASS.formatted("de.example", "SortingTest").replace(testImport, "import static helpers.Names.String;\n\n" + testImport)
+                .replace("    @Test\n    void runs()", "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    public void runs(String value)");
+        writeSource("test/de/example/SortingTest.java", parent.replace("\nclass SortingTest", "\npublic class SortingTest"));
+        writeSource("test/de/other/MoreSortingTest.java", """
+                package de.other;
+
+                import static helpers.Names.String;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.example.SortingTest;
+                import de.tum.cit.ase.ares.api.jupiter.Public;
+
+                @Public
+                %s
+                class MoreSortingTest extends SortingTest {
+
+                    @Test
+                    public void runs(String value) {
+                    }
+                }
+                """.formatted(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // String is de.example.String in one file and java.lang.String in the other, so the inherited test still runs with the sandbox.
+        assertUnsupported(UnsupportedReasonType.ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS, "de.other.MoreSortingTest");
+    }
+
+    @Test
     void aSwitchedOffSubclassThatInheritsAnActiveTestMethodIsUnsupported() throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");

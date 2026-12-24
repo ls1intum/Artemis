@@ -75,7 +75,6 @@ public class DemoExerciseSeedingService {
         List<Exercise> communication = new ArrayList<>();
 
         // Before any exercise creates results, so that the results count towards the scores of the students.
-        DemoAreas.seed("participant scores", assessmentDemoApi::activateParticipantScores);
         DemoAreas.seed("text exercises", () -> textDemoApi.ifPresent(api -> {
             // The ongoing essay is about software architecture, the graded one about code reviews, in which a team communicates its design decisions.
             List<TextExercise> essays = api.createDemo(course, users.students(), users.tutor());

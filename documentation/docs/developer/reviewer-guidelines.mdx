@@ -2,7 +2,7 @@
 id: reviewer-guidelines
 title: Reviewer Guidelines
 sidebar_label: Reviewer Guidelines
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -56,7 +56,8 @@ AI reviewers already look for defects in the code. As a human reviewer, concentr
 
 ### Testing
 
-- Test the PR yourself if the [required reviews](/developer/development-process#required-reviews) ask for it or if the evidence in the description does not convince you. Test high-risk changes by authors who are not Artemis maintainers on a test server. See the [Test Servers Documentation](test-servers) for instructions on deployment and test accounts.
+- Test the PR yourself if the [required reviews](/developer/development-process#required-reviews) ask for it or if the evidence in the description does not convince you. Test high-risk changes by authors who are not Artemis maintainers on a test server.
+- On a shared server, [deploy with Helios](/developer/test-servers#github-deployment) if needed and [verify the running commit](/developer/test-servers#verify-the-running-commit) before testing.
 - Follow the provided testing steps to verify new and changed functionality.
 - Additionally, test related or potentially affected functionality beyond the provided steps to identify possible side effects or regressions.
 - If possible, test on all relevant platforms and configurations.

@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exercise.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_START_WAIT_TIME_MINUTES;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedByCourseSettings;
 import static java.time.ZonedDateTime.now;
 
 import java.time.ZonedDateTime;
@@ -11,7 +10,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -24,7 +22,6 @@ import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -34,14 +31,12 @@ import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
-import de.tum.cit.aet.artemis.assessment.domain.ParticipantScore;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.RatingService;
 import de.tum.cit.aet.artemis.assessment.service.TutorLeaderboardService;
@@ -97,8 +92,6 @@ public class ExerciseService {
 
     private final ExerciseRepository exerciseRepository;
 
-    private final ParticipantScoreRepository participantScoreRepository;
-
     private final SubmissionRepository submissionRepository;
 
     private final ResultRepository resultRepository;
@@ -139,10 +132,10 @@ public class ExerciseService {
 
     public ExerciseService(ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService, AuditEventRepository auditEventRepository,
             TeamRepository teamRepository, ProgrammingExerciseRepository programmingExerciseRepository, StudentParticipationRepository studentParticipationRepository,
-            ResultRepository resultRepository, SubmissionRepository submissionRepository, ParticipantScoreRepository participantScoreRepository, Optional<LtiApi> ltiApi,
-            UserRepository userRepository, ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService,
-            ComplaintResponseRepository complaintResponseRepository, GradingCriterionRepository gradingCriterionRepository, FeedbackRepository feedbackRepository,
-            RatingService ratingService, ExampleSubmissionRepository exampleSubmissionRepository, Optional<ExamLiveEventsApi> examLiveEventsApi,
+            ResultRepository resultRepository, SubmissionRepository submissionRepository, Optional<LtiApi> ltiApi, UserRepository userRepository,
+            ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, ComplaintResponseRepository complaintResponseRepository,
+            GradingCriterionRepository gradingCriterionRepository, FeedbackRepository feedbackRepository, RatingService ratingService,
+            ExampleSubmissionRepository exampleSubmissionRepository, Optional<ExamLiveEventsApi> examLiveEventsApi,
             GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
             ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
@@ -152,7 +145,6 @@ public class ExerciseService {
         this.auditEventRepository = auditEventRepository;
         this.submissionRepository = submissionRepository;
         this.teamRepository = teamRepository;
-        this.participantScoreRepository = participantScoreRepository;
         this.ltiApi = ltiApi;
         this.studentParticipationRepository = studentParticipationRepository;
         this.userRepository = userRepository;
@@ -365,56 +357,6 @@ public class ExerciseService {
         // students for this course might not have the right to see it, so we have to
         // filter out exercises that are not released (or explicitly made visible to students) yet
         return exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet());
-    }
-
-    /**
-     * Updates the points of related exercises if the points of exercises have changed
-     *
-     * @param originalMaxPoints   the original max points
-     * @param originalBonusPoints the original bonus points
-     * @param updatedExercise     the updatedExercise
-     */
-    @Async
-    public void updatePointsInRelatedParticipantScores(Double originalMaxPoints, Double originalBonusPoints, Exercise updatedExercise) {
-        updatePointsInRelatedParticipantScoresInternal(originalMaxPoints, originalBonusPoints, updatedExercise);
-    }
-
-    /**
-     * Updates related participant scores on the calling thread.
-     *
-     * @param originalMaxPoints   the original maximum points
-     * @param originalBonusPoints the original bonus points
-     * @param updatedExercise     the updated exercise
-     */
-    public void updatePointsInRelatedParticipantScoresSynchronously(Double originalMaxPoints, Double originalBonusPoints, Exercise updatedExercise) {
-        updatePointsInRelatedParticipantScoresInternal(originalMaxPoints, originalBonusPoints, updatedExercise);
-    }
-
-    private void updatePointsInRelatedParticipantScoresInternal(Double originalMaxPoints, Double originalBonusPoints, Exercise updatedExercise) {
-        boolean arePointsStillCorrect = Objects.equals(originalMaxPoints, updatedExercise.getMaxPoints()) && Objects.equals(originalBonusPoints, updatedExercise.getBonusPoints());
-        if (arePointsStillCorrect) {
-            return;
-        }
-
-        List<ParticipantScore> participantScoreList = participantScoreRepository.findAllByExercise(updatedExercise);
-        if (participantScoreList.isEmpty()) {
-            return;
-        }
-
-        Course course = updatedExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        for (ParticipantScore participantScore : participantScoreList) {
-            Double lastPoints = null;
-            Double lastRatedPoints = null;
-            if (participantScore.getLastScore() != null) {
-                lastPoints = roundScoreSpecifiedByCourseSettings(participantScore.getLastScore() * 0.01 * updatedExercise.getMaxPoints(), course);
-            }
-            if (participantScore.getLastRatedScore() != null) {
-                lastRatedPoints = roundScoreSpecifiedByCourseSettings(participantScore.getLastRatedScore() * 0.01 * updatedExercise.getMaxPoints(), course);
-            }
-            participantScore.setLastPoints(lastPoints);
-            participantScore.setLastRatedPoints(lastRatedPoints);
-        }
-        participantScoreRepository.saveAll(participantScoreList);
     }
 
     public void logDeletion(@NonNull Exercise exercise, @NonNull Course course, @NonNull User user) {

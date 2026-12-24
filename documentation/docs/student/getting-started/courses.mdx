@@ -2,7 +2,7 @@
 id: courses
 title: Courses
 sidebar_label: Courses
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-24
 ---
 
 import Image, { ImageSize } from '../../../src/components/Image/Image';
@@ -10,23 +10,26 @@ import Image, { ImageSize } from '../../../src/components/Image/Image';
 import homeOrientation from './assets/course-home/home-orientation.png';
 import homeUpdates from './assets/course-home/home-updates.png';
 
-import courseEnrollmentImg from '../assets/courses/course-enrollment-placeholder.png';
+import courseEnrollmentImg from '../assets/courses/course-enrollment.png';
 
 Courses in Artemis contain exercises, exams, and lectures. As a student, you can enroll in courses, access learning materials, and track your progress.
 
 ## Enrollment
 
-If the instructor has enabled student enrollment, you can enroll in a course directly from the Overview page. Navigate to the course and click the **Enroll** button in the upper right corner. A confirmation message may appear depending on the course configuration.
+1. Open **Courses** and select **Enroll** above the course list. On a narrow screen, open the account menu
+   and select **Enroll** there.
+2. On **Course Enrollment**, search for the course and check its semester. If the course lists
+   **Prerequisites**, review them before enrolling.
+3. Select **Enroll** in the course row. If a confirmation appears, read it and confirm.
 
-Some courses may have **prerequisites**, i.e. competencies you should have mastered before enrolling. You can view these prerequisites before enrolling by clicking the prerequisites button next to the course.
+<Image src={courseEnrollmentImg} alt="Course Enrollment with a search field and an Enroll button in each course row" size={ImageSize.large} />
 
-{/* TODO: Replace with a current screenshot of the course enrollment page */}
+If the course is missing, check whether you are already enrolled. The list only shows courses open to
+your account during their enrollment period. Ask your instructor how to join if you still cannot find it.
 
-<Image src={courseEnrollmentImg} alt={'Course Enrollment'} size={ImageSize.large} />
+## Current courses {/* #my-courses */}
 
-## My Courses
-
-After enrolling, your courses appear on the **My Courses** page. Each course card shows:
+After enrolling, your courses appear on the **Current courses** page. Each course card shows:
 
 - The course title and a notification badge for unread messages
 - Your current score and a progress chart showing achieved vs. missing points
@@ -34,7 +37,7 @@ After enrolling, your courses appear on the **My Courses** page. Each course car
 
 You can **search** courses by title and **sort** them alphabetically. If you have more than five courses, they are automatically grouped into **Recently accessed courses** and **Other courses** sections.
 
-On narrow screens, the toolbar shows only the search field. The course heading, count, sorting, and enrollment buttons are hidden to leave more room for searching. To enroll on a narrow screen, choose **Enroll** from your account menu. Open the navigation menu first if the account menu is collapsed inside it. Sorting is available in the wider layout. Section headings and course cards align with the search field, and the headings use smaller text to stay on one line.
+On narrow screens, the toolbar shows only the search field. Use the account menu to enroll.
 
 If you have an upcoming exam in any course, a prominent banner appears at the top of the page with the exam details.
 
@@ -80,7 +83,7 @@ Once you open a course, the left sidebar provides navigation to all course conte
 - **Tutorial Groups:** View your enrolled tutorial groups and browse other available groups. Each group page shows the schedule with all upcoming and past sessions.
 - **Competencies:** Track your progress and mastery across the course's learning objectives. Each competency shows linked exercises and lectures so you know what to work on.
 - **Learning Path:** Receive personalized recommendations on which lecture units to study and which exercises to attempt next, based on your current progress and competency mastery.
-- **Training:** Practice quiz questions in a spaced-repetition training mode outside of graded exercises. Earn points and advance through leagues as you answer correctly.
+- **[Quiz Training](../exercises/quiz-training)** lets you practice quiz questions outside graded exercises. Correct answers earn points toward the next league.
 - **Statistics:** View your personal performance analytics including a donut chart of overall points, a line chart comparing your scores to the course average, and a breakdown of points per exercise type.
 - **Calendar:** See all exercise deadlines, lecture dates, and course events in a calendar view so you can plan your workload.
 - **FAQ:** Browse frequently asked questions curated by the course instructors.
@@ -97,7 +100,7 @@ To unenroll, you must type the exact course title to confirm. Be aware that depe
 
 ## Course Archive
 
-Courses from previous semesters are available in the **Course Archive**, accessible from the bottom of the My Courses page. Archived courses are grouped by semester and can be searched and sorted.
+Courses from previous semesters are available in the **Course Archive**, accessible from the bottom of the course list. Archived courses are grouped by semester and can be searched and sorted.
 
 ## Course Settings
 
