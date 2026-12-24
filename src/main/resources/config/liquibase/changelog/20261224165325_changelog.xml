@@ -65,11 +65,36 @@
         </rollback>
     </changeSet>
 
-    <!-- Create replacements before dropping the indexes that support the MySQL foreign keys. -->
+    <!-- Create replacements before dropping the indexes that support the MySQL foreign keys. MySQL may
+         have committed an ADD UNIQUE before Liquibase recorded it. Skip only a matching unique index. -->
     <changeSet id="20261224165325-02-unique-student-attempt" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <dbms type="mysql"/>
+                    <sqlCheck expectedResult="student_id,exercise_id,attempt">
+                        SELECT COALESCE(GROUP_CONCAT(column_name ORDER BY seq_in_index), '') FROM information_schema.statistics
+                        WHERE table_schema = DATABASE() AND table_name = 'participation' AND non_unique = 0
+                          AND index_name = 'uq_participation_student_exercise_attempt'
+                    </sqlCheck>
+                </and>
+            </not>
+        </preConditions>
         <addUniqueConstraint tableName="participation" columnNames="student_id, exercise_id, attempt" constraintName="uq_participation_student_exercise_attempt"/>
     </changeSet>
     <changeSet id="20261224165325-03-unique-team-participation" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <dbms type="mysql"/>
+                    <sqlCheck expectedResult="team_id,exercise_id">
+                        SELECT COALESCE(GROUP_CONCAT(column_name ORDER BY seq_in_index), '') FROM information_schema.statistics
+                        WHERE table_schema = DATABASE() AND table_name = 'participation' AND non_unique = 0
+                          AND index_name = 'uq_participation_team_exercise'
+                    </sqlCheck>
+                </and>
+            </not>
+        </preConditions>
         <addUniqueConstraint tableName="participation" columnNames="team_id, exercise_id" constraintName="uq_participation_team_exercise"/>
     </changeSet>
 

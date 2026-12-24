@@ -60,7 +60,16 @@ class ParticipationAttemptMigrationTest(unittest.TestCase):
                     self.assertNotEqual(exhausted.returncode, 0)
                     self.assertIn("participation_renumber", exhausted.stdout + exhausted.stderr)
                     self.sql(database, "DELETE FROM participation WHERE student_id = 12;")
+                    if engine.name == "mysql":
+                        # Interrupt after each ADD UNIQUE and the first DROP. Each retry sees the previous DDL
+                        # already committed, but its DATABASECHANGELOG entry missing.
+                        for step in ("02", "03", "04"):
+                            partial = liquibase.command(database, CHANGELOG, "update-count", command_args=("--count=2",))
+                            self.assertEqual(partial.returncode, 0, partial.stderr)
+                            self.sql(database, f"DELETE FROM DATABASECHANGELOG WHERE ID LIKE '20261224165325-{step}%';")
                     liquibase.apply(database, CHANGELOG)
+                    if engine.name == "mysql":
+                        self.assertEqual(self.sql(database, "SELECT COUNT(*) FROM DATABASECHANGELOG WHERE EXECTYPE = 'MARK_RAN';"), "3")
                     rows = "SELECT id, attempt FROM participation ORDER BY id;"
                     expected = "1\t4\n2\t0\n3\t5\n4\t3\n5\t0\n6\t1\n7\t0"
                     # At 255, reuse the first gap. At 254, fill 255 before wrapping to zero for the next collision.
@@ -68,14 +77,6 @@ class ParticipationAttemptMigrationTest(unittest.TestCase):
                     self.assertEqual(self.sql(database, rows), expected)
                     self.sql(database, "INSERT INTO participation VALUES (8, NULL, 20, 11, 'INITIALIZED', 1, FALSE);", reject=True)
                     self.sql(database, "INSERT INTO participation VALUES (9, 10, NULL, 11, 'FINISHED', 0, FALSE);", reject=True)
-                    # Simulate MySQL committing the first DROP before Liquibase recorded the change.
-                    if engine.name == "mysql":
-                        self.sql(database, """
-                            DELETE FROM DATABASECHANGELOG WHERE ID LIKE '20261224165325-04%' OR ID LIKE '20261224165325-05%';
-                            CREATE UNIQUE INDEX UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS
-                                ON participation(team_id, exercise_id, initialization_state);
-                        """)
-                        liquibase.apply(database, CHANGELOG)
                     old_indexes = """
                         SELECT COUNT(*) FROM information_schema.statistics
                         WHERE table_schema = DATABASE() AND table_name = 'participation' AND column_name = 'initialization_state';
