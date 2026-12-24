@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.JWT_COOKIE_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Collection;
@@ -16,9 +17,11 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseCookie;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 
@@ -32,6 +35,8 @@ public class JWTCookieService {
     private static final String DEVELOPMENT_PROFILE = "dev";
 
     private final TokenProvider tokenProvider;
+
+    private final UserSessionService userSessionService;
 
     /**
      * Whether the JWT cookie carries the {@code Secure} attribute, so browsers only send it over HTTPS.
@@ -49,9 +54,10 @@ public class JWTCookieService {
      */
     private final long maxSessionLifetimeInSeconds;
 
-    public JWTCookieService(TokenProvider tokenProvider, Environment environment, ArtemisProperties artemisProperties,
+    public JWTCookieService(TokenProvider tokenProvider, UserSessionService userSessionService, Environment environment, ArtemisProperties artemisProperties,
             @Value("${artemis.user-management.max-session-lifetime-in-seconds:2592000}") long maxSessionLifetimeInSeconds) {
         this.tokenProvider = tokenProvider;
+        this.userSessionService = userSessionService;
         this.maxSessionLifetimeInSeconds = maxSessionLifetimeInSeconds;
 
         Collection<String> activeProfiles = Arrays.asList(environment.getActiveProfiles());
@@ -74,7 +80,7 @@ public class JWTCookieService {
     }
 
     /**
-     * Builds the cookie containing the jwt for a login
+     * Starts a session for the current user and builds the cookie containing its jwt
      *
      * @param rememberMe boolean used to determine the duration of the jwt.
      * @param tool       the tool claim in the jwt
@@ -89,19 +95,23 @@ public class JWTCookieService {
         // remember-me validity of seven days and a ceiling of one day, the login handed out a seven-day token and the
         // first refused rotation left it usable for the remaining six.
         long duration = Math.min(tokenProvider.getTokenValidity(rememberMe), Math.multiplyExact(maxSessionLifetimeInSeconds, 1000));
-        String jwt = tokenProvider.createToken(SecurityContextHolder.getContext().getAuthentication(), duration, tool, rememberMe);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Instant now = Instant.now();
+        String sessionId = userSessionService.startSession(authentication.getName(), now, now.plusMillis(duration));
+        String jwt = tokenProvider.createToken(authentication, duration, tool, rememberMe, sessionId);
         return buildJWTCookie(jwt, Duration.of(duration, ChronoUnit.MILLIS));
     }
 
     /**
      * Builds a cookie with the tool claim in the jwt
      *
-     * @param duration the duration of the cookie in milliseconds and the jwt
-     * @param tool     the tool claim in the jwt
-     * @return the login ResponseCookie containing the JWT
+     * @param duration  the duration of the cookie in milliseconds and the jwt
+     * @param tool      the tool claim in the jwt
+     * @param sessionId session to retain when replacing the login cookie, or {@code null} for an independent credential
+     * @return the cookie containing the tool JWT
      */
-    public ResponseCookie buildLoginCookie(long duration, @Nullable ToolTokenType tool) {
-        String jwt = tokenProvider.createToken(SecurityContextHolder.getContext().getAuthentication(), duration, tool);
+    public ResponseCookie buildToolCookie(long duration, ToolTokenType tool, @Nullable String sessionId) {
+        String jwt = tokenProvider.createToken(SecurityContextHolder.getContext().getAuthentication(), duration, tool, false, sessionId);
         return buildJWTCookie(jwt, Duration.of(duration, ChronoUnit.MILLIS));
     }
 

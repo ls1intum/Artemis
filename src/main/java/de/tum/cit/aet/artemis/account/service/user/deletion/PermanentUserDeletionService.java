@@ -203,7 +203,7 @@ public class PermanentUserDeletionService {
      * Takes the account out of use before anything is removed. A deactivated account is refused by every authentication
      * provider - password, SAML2, OIDC, passkey - and by git over HTTPS and SSH, and dropping its course
      * memberships removes what it could still reach. A session that is already signed in keeps its token until it
-     * expires, since a JWT is validated from its claims alone, but it can no longer be renewed.
+     * expires, since the deletion does not end its session, but it can no longer be renewed.
      */
     private void closeAccount(long userId) {
         userRepository.deactivateForDeletion(userId);

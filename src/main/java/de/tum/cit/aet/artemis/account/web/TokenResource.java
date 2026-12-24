@@ -52,12 +52,11 @@ public class TokenResource {
      * Sends a tool token back as cookie or bearer token
      *
      * @param tool     the tool for which the token is requested
-     * @param asCookie if true the token is sent back as a cookie
+     * @param asCookie if true the token replaces the login cookie and keeps its session
      * @param request  HTTP request
      * @param response HTTP response
      * @return the ResponseEntity with status 200 (ok), 401 (unauthorized) and depending on the asCookie flag a bearer token in the body. The token is also refused if the
-     *         session was established before the credentials of the account last changed: a tool token starts a new session of its own, so it would otherwise carry the old one
-     *         past the change.
+     *         session was established before the credentials of the account last changed: a new credential would otherwise carry the old access past the change.
      */
     @PostMapping("tool-token")
     @EnforceAtLeastStudent
@@ -75,7 +74,9 @@ public class TokenResource {
 
         // 1 day validity
         long maxDuration = Duration.ofDays(1).toMillis();
-        ResponseCookie responseCookie = jwtCookieService.buildLoginCookie(Math.min(tokenRemainingTime, maxDuration), tool);
+        // Replacing the login cookie must preserve the session that a subsequent logout ends.
+        String sessionId = asCookie ? tokenProvider.getSessionId(jwtWithSource.jwt()) : null;
+        ResponseCookie responseCookie = jwtCookieService.buildToolCookie(Math.min(tokenRemainingTime, maxDuration), tool, sessionId);
 
         if (asCookie) {
             response.addHeader(HttpHeaders.SET_COOKIE, responseCookie.toString());

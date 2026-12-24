@@ -167,11 +167,18 @@ intruder would choose.
 ### Sessions and new credentials
 
 A password reset or change, a deactivation and an administrator setting a password record the moment the credentials changed.
-Tokens that are already issued cannot be revoked, so the session in use before that moment would otherwise keep working until its
+A logout ends the session on the server, but these events do not. A session in use before that moment would otherwise keep working until its
 token expires, and could use that time to add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password reset.
 Artemis therefore compares the start of the session, the `iat` claim of its token, to that moment before it creates any of these
 credentials, and refuses a session that started earlier with `401`. The client then asks the user to sign in again. The same check
 applies to turning a session into a tool token.
+
+A token issued before Artemis began storing sessions keeps working until it expires, even if the browser has since received a
+renewed token. Renewals of the same original token share one session. Signing out ends every renewal of that session.
+A tool token returned as a separate bearer credential remains valid until its own expiry. If a tool replaces the login cookie
+instead, the replacement keeps the login's session so the user can still sign out.
+
+Before rolling back or restoring a backup, follow the [session recovery instructions](/admin/production-setup/security#session-recovery).
 
 Reading a credential back is guarded the same way: the endpoints that return the student git token or the staff git token
 require a current session. The account that the client reads when it loads the app does not

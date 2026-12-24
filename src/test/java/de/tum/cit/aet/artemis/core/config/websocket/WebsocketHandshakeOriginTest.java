@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.config.websocket;
 import static de.tum.cit.aet.artemis.core.config.websocket.WebsocketConfiguration.isAllowedOrigin;
 import static de.tum.cit.aet.artemis.core.config.websocket.WebsocketConfiguration.normalizeOrigin;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,7 @@ import org.springframework.web.socket.WebSocketHandler;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 
@@ -107,8 +109,12 @@ class WebsocketHandshakeOriginTest {
     private static HandshakeOutcome handshake(TokenProvider tokenProvider, String scheme, String host, int port, @Nullable String origin) throws Exception {
         var properties = new ArtemisProperties();
         properties.setCors(new CorsConfiguration());
-        var configuration = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), tokenProvider, mock(ObjectProvider.class), SERVER_ORIGIN + "/",
-                properties);
+        var sessions = mock(UserSessionService.class);
+        when(sessions.isActive(any())).thenReturn(true);
+        ObjectProvider<UserSessionService> userSessionService = mock(ObjectProvider.class);
+        when(userSessionService.getObject()).thenReturn(sessions);
+        var configuration = new WebsocketConfiguration(JsonMapper.builder().build(), mock(TaskScheduler.class), tokenProvider, mock(ObjectProvider.class), userSessionService,
+                SERVER_ORIGIN + "/", properties);
 
         var request = new MockHttpServletRequest("GET", "/websocket/websocket");
         request.setScheme(scheme);
