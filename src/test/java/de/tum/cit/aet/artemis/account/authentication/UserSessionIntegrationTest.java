@@ -3,8 +3,10 @@ package de.tum.cit.aet.artemis.account.authentication;
 import static de.tum.cit.aet.artemis.account.util.UserFactory.USER_PASSWORD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +21,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -134,6 +138,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         user.setPassword(passwordService.hashPassword(USER_PASSWORD));
         user.setInternal(true);
         user = userTestRepository.save(user);
+        userSessionRepository.deleteAllByUserId(user.getId());
     }
 
     @ParameterizedTest
@@ -323,7 +328,8 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
         mvc.perform(authenticated(delete(SESSIONS + "/" + otherSessionId), token, false)).andExpect(status().isNoContent());
         mvc.perform(authenticated(get(PROTECTED_ENDPOINT), tokenOfOtherLogin, false)).andExpect(status().isUnauthorized());
-        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), token, false)).andExpect(status().isOk());
+        mvc.perform(authenticated(get(SESSIONS), token, false)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].current").value(true));
     }
 
     @Test
@@ -372,14 +378,30 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         websocketConnectionService.add(otherSessionId, connectionOfOtherSession);
 
         userSessionService.endSessions(user.getId(), otherSessionId);
-        verify(connection).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
         verify(connectionOfOtherSession, never()).close(any());
 
         userSessionService.endSession(otherSessionId);
-        verify(connectionOfOtherSession).close(CloseStatus.POLICY_VIOLATION);
+        verify(connectionOfOtherSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
     }
 
-    /** A connection can outlive its session until the nightly cleanup, which skips sessions that were ended. */
+    /** Telling the other nodes takes long if the shared data store does not answer. A logout must not wait for that. */
+    @Test
+    void endingASessionDoesNotWaitUntilItsConnectionsAreClosed() throws Exception {
+        String sessionId = userSessionService.startSession(LOGIN, Instant.now(), Instant.now().plus(Duration.ofHours(1)));
+        var sessionHasEnded = new CountDownLatch(1);
+        var closedAfterwards = new CompletableFuture<Boolean>();
+        WebSocketSession connection = mock(WebSocketSession.class);
+        doAnswer(_ -> closedAfterwards.complete(sessionHasEnded.await(5, TimeUnit.SECONDS))).when(connection).close(any());
+        websocketConnectionService.add(sessionId, connection);
+
+        userSessionService.endSession(sessionId);
+        sessionHasEnded.countDown();
+
+        assertThat(closedAfterwards.get(30, TimeUnit.SECONDS)).isTrue();
+    }
+
+    /** A connection can outlive its session until the nightly cleanup. */
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void endingAllSessionsClosesTheConnectionOfAnExpiredSession(boolean isAccountDeleted) throws Exception {
@@ -395,7 +417,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
             userSessionService.endSessions(user.getId(), null);
         }
 
-        verify(connection).close(CloseStatus.POLICY_VIOLATION);
+        verify(connection, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
     }
 
     /** The filter reads the session from the database, and a rotation in it starts one for an older token, so it must not run twice. */
@@ -416,13 +438,18 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         websocketConnectionService.add(expired, connectionOfExpiredSession);
         WebSocketSession connectionOfEndedAndExpiredSession = mock(WebSocketSession.class);
         websocketConnectionService.add(endedAndExpired, connectionOfEndedAndExpiredSession);
+        // still open because this node missed that the session ended
+        WebSocketSession connectionOfEndedSession = mock(WebSocketSession.class);
+        websocketConnectionService.add(ended, connectionOfEndedSession);
 
         userSessionScheduleService.deleteExpiredSessions();
 
-        verify(connectionOfExpiredSession).close(CloseStatus.POLICY_VIOLATION);
-        verify(connectionOfEndedAndExpiredSession).close(CloseStatus.POLICY_VIOLATION);
+        verify(connectionOfExpiredSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
+        verify(connectionOfEndedAndExpiredSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
+        verify(connectionOfEndedSession, timeout(5000)).close(CloseStatus.POLICY_VIOLATION);
 
         assertThat(userSessionRepository.existsById(expired)).isFalse();
+        assertThat(userSessionRepository.existsById(endedAndExpired)).isFalse();
         assertThat(userSessionRepository.existsById(ended)).isTrue();
     }
 

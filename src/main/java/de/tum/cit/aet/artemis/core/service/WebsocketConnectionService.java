@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
@@ -93,10 +94,12 @@ public class WebsocketConnectionService {
     }
 
     /**
-     * Closes the connections of the given user sessions on all nodes.
+     * Closes the connections of the given user sessions on all nodes. The request that ended them does not wait for it, as the topic can take long if the data store does not
+     * answer.
      *
      * @param event names the sessions that ended
      */
+    @Async
     @EventListener
     public void closeConnections(UserSessionsEndedEvent event) {
         Set<String> userSessionIds = event.userSessionIds();
@@ -109,8 +112,8 @@ public class WebsocketConnectionService {
             endedSessionsTopic.publish(new HashSet<>(userSessionIds));
         }
         catch (RuntimeException e) {
-            // The sessions have ended and their tokens are refused, so ending them must not fail.
-            log.warn("Could not announce {} ended user sessions, so connections on other nodes stay open until the client closes them", userSessionIds.size(), e);
+            log.warn("Could not announce {} ended user sessions, so connections on other nodes stay open until the client or the nightly cleanup closes them",
+                    userSessionIds.size(), e);
         }
     }
 

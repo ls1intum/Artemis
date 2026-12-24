@@ -33,15 +33,15 @@ public class UserSessionScheduleService {
     }
 
     /**
-     * Deletes the sessions that have expired and closes the websocket connections that are still open. An ended session is kept until then, as its tokens are refused because of
-     * it.
+     * Deletes the sessions that have expired. An ended session is kept until then, as its tokens are refused because of it. This also closes the websocket connections that are
+     * still open, because their session expired or because a node missed that it ended.
      */
     @Scheduled(cron = "0 10 0 * * *")
     public void deleteExpiredSessions() {
         Instant now = Instant.now();
-        Set<String> expiredSessionIds = userSessionRepository.findIdsOfExpired(now);
+        Set<String> endedSessionIds = userSessionRepository.findIdsOfEndedOrExpired(now);
         int deleted = userSessionRepository.deleteExpired(now);
-        eventPublisher.publishEvent(new UserSessionsEndedEvent(expiredSessionIds));
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(endedSessionIds));
         log.info("Deleted {} expired user sessions", deleted);
     }
 }

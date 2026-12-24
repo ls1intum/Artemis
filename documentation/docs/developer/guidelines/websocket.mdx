@@ -119,6 +119,7 @@ apply the topic rule. Checks never run per editor keystroke. Keep each check to 
 
 The handshake checks the token and its stored session. When the user session ends, for example after a logout or
 password reset, `WebsocketConnectionService` closes the associated connections on each node that receives the event.
+If a node misses the event, the nightly cleanup of the sessions closes the connection.
 A node starts listening before it checks the session. If it receives a session end notification between that check
 and registering the socket, it checks the session again after registration. This closes a connection whose logout
 arrived too early to find it. The usual handshake makes one session lookup. Features do not have to handle this.
