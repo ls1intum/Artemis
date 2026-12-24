@@ -1405,7 +1405,7 @@ describe('QuizExerciseUpdateComponent', () => {
             });
 
             it('should not save if not valid', () => {
-                comp.quizIsValid.set(false);
+                vi.spyOn(comp, 'isValidQuiz').mockReturnValue(false);
                 comp.pendingChangesCache.set(true);
                 comp.save();
                 expect(exerciseSanitizeSpy).not.toHaveBeenCalled();
@@ -1643,7 +1643,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 beforeEach(() => {
                     comp.isSaving.set(false);
                     comp.pendingChangesCache.set(true);
-                    comp.quizIsValid.set(true);
+                    vi.spyOn(comp, 'isValidQuiz').mockReturnValue(true);
                     comp.quizExercise.set(quizExercise);
                     comp.quizExercise().dueDateError = false;
                     comp.quizExercise().isEditable = true;
@@ -1667,7 +1667,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 });
 
                 it('should be disabled if quiz validation failed', () => {
-                    comp.quizIsValid.set(false);
+                    vi.spyOn(comp, 'isValidQuiz').mockReturnValue(false);
                     expect(comp.isSaveDisabled()).toBeTruthy();
                 });
 
@@ -1699,8 +1699,8 @@ describe('QuizExerciseUpdateComponent', () => {
                     vi.useFakeTimers();
                     comp.isSaving.set(false);
                     comp.pendingChangesCache.set(true);
-                    comp.quizIsValid.set(true);
-                    comp.invalidReasons.set([]);
+                    vi.spyOn(comp, 'isValidQuiz').mockReturnValue(true);
+                    vi.spyOn(comp, 'computeInvalidReasons').mockReturnValue([]);
                     comp.quizExercise.set(quizExercise);
                     comp.quizExercise().dueDateError = false;
                     comp.quizExercise().isEditable = true;
@@ -2055,7 +2055,6 @@ describe('QuizExerciseUpdateComponent', () => {
             };
 
             const checkForInvalidFlaggedQuestionAndReason = () => {
-                comp.checkForInvalidFlaggedQuestions();
                 filterReasonAndExpectMoreThanOneInArray('artemisApp.quizExercise.invalidReasons.questionHasInvalidFlaggedElements');
             };
 
@@ -2539,13 +2538,35 @@ describe('QuizExerciseUpdateComponent', () => {
         beforeEach(() => {
             const exercise = new QuizExercise(undefined, undefined);
             exercise.isEditable = true;
+            exercise.title = 'Quiz';
+            exercise.duration = 60;
+            exercise.quizQuestions = [createValidMCQuestion().question];
             comp.quizExercise.set(exercise);
         });
 
-        it('should be disabled for a valid, editable quiz', () => {
-            comp.quizIsValid.set(true);
-            comp.invalidReasons.set([]);
+        it('updates validation on quiz replacement and after in-place question edits', () => {
+            const exercise = new QuizExercise(undefined, undefined);
+            exercise.title = 'Quiz';
+            exercise.duration = 60;
+            exercise.quizQuestions = [];
+            comp.quizExercise.set(exercise);
+            expect(comp.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.quizExercise.invalidReasons.noQuestion');
+            expect(comp.quizIsValid()).toBe(false);
 
+            const { question, answerOption1 } = createValidMCQuestion();
+            exercise.quizQuestions.push(question);
+            comp.cacheValidation();
+            expect(comp.quizIsValid()).toBe(true);
+            expect(comp.invalidReasons()).toEqual([]);
+            expect(comp.warningQuizCache()).toBe(false);
+
+            answerOption1.explanation = '';
+            comp.cacheValidation();
+            expect(comp.warningQuizCache()).toBe(true);
+            expect(comp.invalidWarnings()).toHaveLength(1);
+        });
+
+        it('should be disabled for a valid, editable quiz', () => {
             expect(comp.isSaveTooltipDisabled()).toBe(true);
             expect(comp.uneditableReason()).toBe('');
         });
@@ -2553,8 +2574,9 @@ describe('QuizExerciseUpdateComponent', () => {
         // isSaveDisabled() honours dueDateError and hasErrorInQuizBatches(), which isValidQuiz() ignores, so
         // gating the tooltip on quizIsValid() alone left the button disabled with nothing to explain it.
         it('should be enabled for a quiz that is valid but has a date error, so its reason shows', () => {
-            comp.quizIsValid.set(true);
-            comp.invalidReasons.set([{ translateKey: 'artemisApp.quizExercise.dueDateError', translateValues: {} }]);
+            comp.quizExercise().dueDateError = true;
+            comp.quizExercise.set(comp.quizExercise());
+            expect(comp.quizIsValid()).toBe(true);
 
             expect(comp.isSaveTooltipDisabled()).toBe(false);
         });
@@ -2567,7 +2589,7 @@ describe('QuizExerciseUpdateComponent', () => {
             exercise.dueDateError = true;
             comp.quizExercise.set(exercise);
 
-            expect(comp.computeInvalidReasons()).toContainEqual({
+            expect(comp.invalidReasons()).toContainEqual({
                 translateKey: 'artemisApp.quizExercise.dueDateError',
                 translateValues: {},
                 field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'pick-dueDate-input' },
@@ -2583,15 +2605,12 @@ describe('QuizExerciseUpdateComponent', () => {
             exercise.quizBatches = [{ startTimeError: true } as QuizBatch];
             comp.quizExercise.set(exercise);
 
-            expect(comp.computeInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.quizExercise.startTimeError', translateValues: {} });
+            expect(comp.invalidReasons()).toContainEqual({ translateKey: 'artemisApp.quizExercise.startTimeError', translateValues: {} });
         });
 
         it('should be enabled with no uneditable reason for an invalid quiz, so the reason list shows', () => {
-            comp.quizIsValid.set(false);
-            comp.invalidReasons.set([
-                { translateKey: 'first.reason', translateValues: {} },
-                { translateKey: 'second.reason', translateValues: {} },
-            ]);
+            comp.quizExercise().title = '';
+            comp.quizExercise.set(comp.quizExercise());
 
             expect(comp.isSaveTooltipDisabled()).toBe(false);
             expect(comp.uneditableReason()).toBe('');
@@ -2600,10 +2619,9 @@ describe('QuizExerciseUpdateComponent', () => {
         it('should explain an uneditable quiz in preference to the validation reasons', () => {
             const exercise = comp.quizExercise();
             exercise.isEditable = false;
+            exercise.title = '';
             exercise.quizEnded = true;
             comp.quizExercise.set(exercise);
-            comp.quizIsValid.set(false);
-            comp.invalidReasons.set([{ translateKey: 'first.reason', translateValues: {} }]);
 
             expect(comp.uneditableReason()).toBe('artemisApp.quizExercise.edit.editNotPossibleAfterEnd');
             expect(comp.isSaveTooltipDisabled()).toBe(false);

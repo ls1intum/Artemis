@@ -332,12 +332,11 @@ describe('QuizExercise Re-evaluate Component', () => {
         answerOption2.isCorrect = true;
         const answerOption3 = new AnswerOption();
         answerOption3.isCorrect = false;
+        answerOption1.invalid = true;
         question.answerOptions = [answerOption1, answerOption2, answerOption3];
         question.points = 100;
         quizExercise.quizQuestions = [question];
         comp.quizExercise.set(quizExercise);
-        // @ts-ignore
-        comp.invalidFlaggedQuestions = [question];
         expect(comp.isValidQuiz()).toBe(true);
     });
     it.each([false, true])('merges files into the warning dialog and commits only a confirmed change=%s', async (confirmed) => {

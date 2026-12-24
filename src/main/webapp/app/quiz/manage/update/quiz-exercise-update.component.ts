@@ -230,10 +230,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     );
     readonly hasInvalidDateText = computed(() => this.dateTextInvalidReasons().length > 0);
 
-    /**
-     * The reasons of every section that can have one, in the order of its fields, remarks included. They come from {@link invalidReasons} and not from the
-     * quiz, because the form changes the quiz in place and then only {@link cacheValidation} notifies.
-     */
+    /** Group the shared validation reasons by section in field order, including remarks. */
     private readonly sectionInvalidReasons = computed(() => {
         const reasons = this.invalidReasons();
         const title = reasons.filter((reason) => reason.field?.elementId === TITLE_FIELD.elementId);

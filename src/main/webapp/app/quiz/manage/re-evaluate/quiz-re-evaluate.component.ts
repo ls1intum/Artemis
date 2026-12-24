@@ -87,7 +87,6 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
                 },
             );
         });
-        this.quizIsValid.set(true);
         this.popupService = this.quizExercisePopupService;
 
         /** Initialize constants **/

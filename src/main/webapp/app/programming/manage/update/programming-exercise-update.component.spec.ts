@@ -379,6 +379,23 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(modeSwitch()!.disabledReason()).toBeUndefined();
         });
 
+        it('validates once per render and picks up in-place edits in both the navigation and footer', async () => {
+            await renderForm('new');
+            const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            comp.programmingExercise.maxPoints = 10;
+            fixture.changeDetectorRef.detectChanges();
+            expect(footer.invalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.exercise.form.points.undefined');
+
+            const problems = vi.spyOn(comp, 'getProblems');
+            comp.programmingExercise.maxPoints = undefined;
+            fixture.changeDetectorRef.detectChanges();
+            expect(problems).toHaveBeenCalledTimes(1);
+            expect(footer.sections()).toBe(navigation.sections());
+            expect(navigation.sections().find((section) => section.title === formSectionKey('grading'))?.valid).toBe(false);
+            expect(footer.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.points.undefined');
+        });
+
         it.each([true, false])('renders a panel with a heading for every section of the navigation (simple mode: %s)', async (simple) => {
             comp.preferredSimpleMode.set(simple);
             await renderForm('new');

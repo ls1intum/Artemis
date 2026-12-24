@@ -30,8 +30,11 @@
     }
 </div>
 <form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="allowEnter($event)">
+    <!-- Child controls can edit the exercise in place. Share validation within this render and read fresh values on the next one. -->
+    @let problems = getProblems();
+    @let sections = getFormSections(problems);
     <div class="form-page">
-        <jhi-form-section-navigation [sections]="getFormSections()" />
+        <jhi-form-section-navigation [sections]="sections" />
         <div class="page-scroll-layout__content" cdkScrollable>
             <!-- This dialog and the one of the lock below open in an overlay. Their hosts are hidden, because an empty box would add a gap above the first section. -->
             <tumaet-ui-confirm-dialog class="hidden" key="hyperionSettingsReloadConfirmation" />
@@ -148,13 +151,13 @@
         </div>
     </div>
     <jhi-form-footer
-        [sections]="getFormSections()"
+        [sections]="sections"
         [isCreation]="!programmingExercise.id"
         [isImport]="importing()"
         [isSaving]="isSaving()"
         [isDisabled]="saveBlocked()"
         [(notificationText)]="notificationText"
-        [invalidReasons]="getInvalidReasons()"
+        [invalidReasons]="getInvalidReasons(problems)"
         [revalidate]="revalidate"
         (save)="save()"
         (onCancel)="previousState()"
