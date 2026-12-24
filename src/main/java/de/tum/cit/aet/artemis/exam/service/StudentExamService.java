@@ -616,6 +616,9 @@ public class StudentExamService {
      * @param studentExam the student exam about to start
      */
     public void setUpPracticeExamExerciseParticipationsAndSubmissions(StudentExam studentExam) {
+        if (studentExam.getExercises().isEmpty()) {
+            return;
+        }
         var current = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
         var linked = current.getStudentParticipations();
         var started = linked.stream().filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());

@@ -692,7 +692,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 LEFT JOIN FETCH p.student
             WHERE p.exercise.id = :exerciseId
                 AND p.student.id = :studentId
-                AND p.testRun = :testRun
+                AND COALESCE(p.testRun, FALSE) = :testRun
             """)
     Optional<StudentParticipation> findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);

@@ -274,6 +274,22 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void reusesGradedParticipationWithLegacyNullTestRun() {
+        var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var graded = new StudentParticipation();
+        graded.setParticipant(student);
+        graded.setExercise(exercise);
+        graded.setInitializationState(InitializationState.INITIALIZED);
+        ReflectionTestUtils.setField(graded, "testRun", null);
+        studentParticipationRepository.saveAndFlush(graded);
+
+        assertThat(participationService.startExercise(exercise, student, true, false).getId()).isEqualTo(graded.getId());
+        assertThat(participationService.findOnePracticeByExerciseAndParticipant(exercise, student)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void coursePracticeSkipsAnAttemptAlreadyUsedByGradedWork() {
         var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");

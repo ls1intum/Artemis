@@ -3,8 +3,14 @@ package de.tum.cit.aet.artemis.exam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
@@ -29,6 +35,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
@@ -61,6 +68,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -335,11 +343,27 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         open.setStudentParticipations(List.of(incomplete));
         studentExamRepository.save(open);
 
+        // Fail after the new attempt and the previous participation states have been saved, before a submission exists.
+        var participationService = ReflectionTestUtils.getField(studentExamService, "participationService");
+        var submissions = (SubmissionRepository) ReflectionTestUtils.getField(participationService, "submissionRepository");
+        var failing = mock(SubmissionRepository.class, delegatesTo(submissions));
+        var failure = new IllegalStateException("Could not initialize submission");
+        doThrow(failure).when(failing).initializeSubmission(any(), same(exercise), isNull());
+        ReflectionTestUtils.setField(participationService, "submissionRepository", failing);
+        try {
+            assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open)).isSameAs(failure);
+        }
+        finally {
+            ReflectionTestUtils.setField(participationService, "submissionRepository", submissions);
+        }
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).hasSize(2);
+
         studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
 
         var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations();
         assertThat(linked).singleElement().satisfies(participation -> {
             assertThat(participation.getId()).isNotEqualTo(incomplete.getId());
+            assertThat(submissions.existsByParticipationId(participation.getId())).isTrue();
             assertThat(participation.isAtLeastInitialized()).isTrue();
         });
         assertThat(studentParticipationRepository.existsById(incomplete.getId())).isTrue();

@@ -209,13 +209,13 @@ public class ParticipationService {
         boolean participationCreatedConcurrently = false;
 
         // In case of a practice exam we don't try to find an existing participation, because students can participate multiple times
-        // Instead, all previous participations are marked as finished and a new one is created
+        // Mark only initialized attempts as finished. A failed replacement must leave incomplete attempts eligible for another retry.
         if (exercise.isPracticeExamExercise()) {
             List<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), participant.getId());
             // Keep increasing the number until the column limit, then reuse a gap left by a deleted attempt.
             int highest = participations.stream().mapToInt(Participation::getAttempt).max().orElse(-1);
             int nextAttempt = highest < MAX_ATTEMPT ? highest + 1 : firstFreeAttempt(participations.stream().map(Participation::getAttempt).collect(Collectors.toSet()));
-            participations.forEach(studentParticipation -> studentParticipation.setInitializationState(InitializationState.FINISHED));
+            participations.stream().filter(StudentParticipation::isAtLeastInitialized).forEach(previous -> previous.setInitializationState(InitializationState.FINISHED));
             participation = createNewParticipation(exercise, participant, testRun, nextAttempt);
             participations.add(participation);
             // NOTE: saveAll rather than a bulk modifying UPDATE plus a save: the new participation has to be persisted in
