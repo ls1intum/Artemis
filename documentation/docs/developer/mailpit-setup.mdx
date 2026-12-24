@@ -3,7 +3,7 @@ id: mailpit-setup
 title: Mailpit Setup
 sidebar_label: Mailpit Setup
 description: Capture email from a local Artemis server with Mailpit, verify delivery and troubleshoot an empty inbox.
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 ---
 
 Mailpit accepts SMTP messages from your local Artemis server and displays them at [http://127.0.0.1:8025](http://127.0.0.1:8025).
@@ -78,10 +78,22 @@ Use `artemis_mail` for subsequent Compose commands so the mail settings stay in 
 
 ## Testing
 
-1. Open [management info](http://127.0.0.1:8080/management/info) on the local server.
-   Check that `mailConfigured` is `true` and the SMTP host points to your local Mailpit instance. Adjust the HTTP port if needed.
-2. Trigger a message for an internal account with an email address. On a fresh disposable sandbox, the command below
-   requests a password reset for the development administrator. Check the target is your local sandbox first.
+Check the SMTP destination on the **running local server** before requesting a password reset.
+
+- **Host JVM** — check the active profiles, environment and launch arguments for overrides of
+  `spring.mail.host` and `spring.mail.port`. With the settings above, expect `127.0.0.1:1025`.
+- **Compose** — check the running container's settings below. Expect `mailpit` and `1025`.
+  Check for overrides in the startup arguments or an external configuration file.
+
+```bash
+docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(artemis_mail ps -q artemis-app)" \
+    | grep -E '^SPRING_MAIL_(HOST|PORT)='
+```
+
+1. Open [management info](http://127.0.0.1:8080/management/info) on that server. Adjust the HTTP port if needed.
+   `mailConfigured: true` confirms that a sender is configured. It tells you nothing about the destination or SMTP connectivity.
+2. Proceed only if you confirmed that this server sends to your local Mailpit. On a fresh disposable sandbox,
+   the command below requests a password reset for the development administrator.
 3. Refresh the inbox and check the new message's recipient, sender and subject. A successful request alone does not confirm delivery.
 
 ```bash

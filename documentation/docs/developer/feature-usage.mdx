@@ -287,7 +287,7 @@ The same test keeps the catalogue honest in both directions:
 * every controller declares a feature;
 * every feature is served by an endpoint or recorded by a call to `FeatureUsageCollector.recordUsage`, so no entry reports
   "unused" forever;
-* every feature and area has an English and a German name, and every area an email message;
+* every feature and area has an English and a German name and a [digest translation](/developer/guidelines/server-development#assigning-endpoints-to-a-feature-for-the-usage-analysis) in each server message bundle;
 * no `@UsageInteraction` repeats what the verb implies, so every override is a decision;
 * handler methods that share a verb and path, and therefore one inventory row, agree on feature and interaction.
 

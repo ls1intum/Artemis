@@ -25,9 +25,9 @@ something else already has them. Each check starts and removes its own container
 
 If a check reports a difference, read the final report. It also lists startup failures. For a database
 that never becomes ready, check `docker system df` and inspect the failing `lbverify-` container with
-`docker logs` during the next run. The verifier removes the container after the timeout. Its anonymous
-data volume can remain. Use `docker inspect` while the container exists to identify its volume before
-considering cleanup. Only remove volumes you traced to your own disposable databases.
+`docker logs` during the next run. The verifier removes the container after the timeout.
+If a run leaves an anonymous volume behind, remove it only if you traced it to your own disposable database.
+Use `docker inspect` while the container exists to identify the volume.
 
 To repeat just the MySQL comparison of a fresh installation and an upgrade, run
 `python3 verify_schema.py --check fresh-vs-upgrade --database mysql`.

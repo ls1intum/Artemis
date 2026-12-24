@@ -113,6 +113,10 @@ calls need different classifications. `@FeatureToggle` controls availability ind
 
 Add a new `UserFeature` under its `ProductArea` with a name and a one-line description in both
 `src/main/webapp/i18n/en/featureUsage.json` and `src/main/webapp/i18n/de/featureUsage.json`.
+For the weekly digest, add `email.featureUsageDigest.feature.<UserFeature>` to `messages.properties`,
+`messages_en.properties` and `messages_de.properties` in `src/main/resources/i18n/`. Use the enum
+constant as the suffix. For a new area, add `email.featureUsageDigest.area.<ProductArea>` to the same files.
+
 Regenerate the [feature catalogue](/developer/feature-usage-catalogue) after changing the mapping and review its diff.
 
 ```bash
@@ -262,8 +266,12 @@ If a user lookup, notification preference check or template preparation is neede
 move all of it into another bean. Annotate its public method with `@Async("mailTaskExecutor")`.
 
 For example, [ArtemisSuccessfulLoginService.sendLoginEmail](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/account/service/ArtemisSuccessfulLoginService.java)
-runs on the mail executor. Inside that task it calls `buildAndSendSync` so the send finishes in the
-same task without scheduling another one.
+runs on the mail executor. It calls `buildAndSendSync` to render the template and attempt delivery in the same task.
+
+For prepared content inside that task, use the six-argument `sendEmailSync` with a `MailPriority`.
+Like `buildAndSendSync`, it allows the retry queue to handle temporary failures. Its return value of
+`true` can mean the message was queued. Use the five-argument overload only when the caller needs
+immediate delivery or failure and handles retries itself.
 
 ### Check the asynchronous call {/* #three-spring-aop-rules-to-follow-when-adding-async */}
 

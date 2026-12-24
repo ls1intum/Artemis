@@ -103,9 +103,10 @@ block.
 
 **Mail executor.** For asynchronous work that reaches `MailSendingService`, use
 `@Async("mailTaskExecutor")` on the public method called through another bean. This includes lookups
-and template preparation done only for mail. Inside that task a synchronous send avoids scheduling
-a second task. Keep synchronous sends off request threads. The named executor runs synchronously
-in tests. See `src/test/java/de/tum/cit/aet/artemis/shared/architecture/AsyncMailArchitectureTest.java`.
+and template preparation done only for mail. Inside that task use `buildAndSendSync` for templates
+or the six-argument `sendEmailSync` with `MailPriority` for prepared content. Both allow queued
+retries. The five-argument overload bypasses the queue. Keep synchronous sends off request threads.
+The named executor runs synchronously in tests. See `src/test/java/de/tum/cit/aet/artemis/shared/architecture/AsyncMailArchitectureTest.java`.
 
 **No direct persistence access.** No injected `EntityManager` or `EntityManagerFactory`, and no
 `JdbcClient`, `JdbcTemplate`, or `DataSource`. Write the statement as a `@Query` on a repository,
