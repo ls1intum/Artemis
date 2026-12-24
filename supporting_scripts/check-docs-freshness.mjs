@@ -337,7 +337,7 @@ const MATCHERS = {
     edited: (page, changed) => (changed.includes(page.path) ? [[page.path, page.path]] : []),
 };
 const ORDER = Object.keys(MATCHERS);
-const readManifest = () => (existsSync(join(REPO_ROOT, MANIFEST)) ? JSON.parse(readText(join(REPO_ROOT, MANIFEST))) : {});
+const readManifest = () => JSON.parse(readText(join(REPO_ROOT, MANIFEST)));
 
 /**
  * Selects the pages that describe what the change affects, each with its reasons, and the changed paths below src/main/ that
@@ -406,6 +406,7 @@ export function selectionJson(selection, maxPages) {
 
 /** The pages that the change touched without updating last_reviewed. */
 function unreviewed(base, changed, root) {
+    git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], root); // below, git show fails the same way for a new page
     return changed.filter((path) => {
         if (!(path.startsWith('documentation/docs/') && isPage(path) && existsSync(join(root, path)))) {
             return false;

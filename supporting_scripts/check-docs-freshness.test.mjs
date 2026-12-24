@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import {
     byPath,
     changedFiles,
@@ -212,22 +212,44 @@ describe('byPath', () => {
 });
 
 describe('the command line', () => {
-    it('reads the pages of the tree that the script sits in, without git', () => {
-        const tree = join(scratch, 'tree');
+    const tree = join(scratch, 'tree');
+    const manifest = join(tree, 'documentation', 'screenshots', 'manifest.json');
+    const run = (...args) =>
+        spawnSync(process.execPath, [join(tree, 'supporting_scripts', 'check-docs-freshness.mjs'), ...args, '--files-from', 'changed.z', '-z'], { cwd: tree, encoding: 'utf8' });
+
+    before(() => {
         mkdirSync(join(tree, 'supporting_scripts'), { recursive: true });
         mkdirSync(join(tree, 'documentation', 'docs'), { recursive: true });
+        mkdirSync(join(tree, 'documentation', 'screenshots'), { recursive: true });
         copyFileSync(join(import.meta.dirname, 'check-docs-freshness.mjs'), join(tree, 'supporting_scripts', 'check-docs-freshness.mjs'));
         writeFileSync(join(tree, 'documentation', 'docs', 'page.mdx'), front('[src/main/webapp/app/caf\u{e9}/**]'));
         writeFileSync(join(tree, 'changed.z'), 'M\0src/main/webapp/app/caf\u{e9}/a.ts\0A\0src/main/other.ts\0');
+    });
 
-        const run = spawnSync(process.execPath, [join(tree, 'supporting_scripts', 'check-docs-freshness.mjs'), '--select', '--files-from', 'changed.z', '-z', '--json'], {
-            cwd: tree,
-            encoding: 'utf8',
-        });
+    it('reads the pages of the tree that the script sits in, without git', () => {
+        writeFileSync(manifest, '{}');
 
-        assert.equal(run.status, 0, run.stderr);
-        const selection = JSON.parse(run.stdout);
+        const { status, stdout, stderr } = run('--select', '--json');
+
+        assert.equal(status, 0, stderr);
+        const selection = JSON.parse(stdout);
         assert.deepEqual(Object.keys(selection.pages), ['documentation/docs/page.mdx']);
         assert.deepEqual(selection.unmatched, ['src/main/other.ts']);
+    });
+
+    it('fails without a report when the screenshot manifest is missing', () => {
+        rmSync(manifest, { force: true });
+
+        const { status, stdout } = run('--select');
+
+        assert.notEqual(status, 0);
+        assert.equal(stdout, '');
+    });
+
+    it('fails without a report when the base of --unreviewed does not exist', () => {
+        const { status, stdout } = run('--unreviewed', '--base', 'no-such-revision');
+
+        assert.notEqual(status, 0);
+        assert.equal(stdout, '');
     });
 });
