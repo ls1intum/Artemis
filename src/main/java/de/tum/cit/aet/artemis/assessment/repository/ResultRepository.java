@@ -491,11 +491,12 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     boolean existsBySubmissionId(long submissionId);
 
     /**
-     * Checks whether a result was replaced by the answer to a complaint about it: the complaint is answered and its submission has a newer result. That newer result
-     * holds the outcome of the complaint, so the old one must not be assessed again.
+     * Checks whether a result was replaced by the answer to a complaint about it: the complaint is answered and its submission has a newer, completed result of the same
+     * assessment type. Answering a complaint with an assessment update creates exactly such a copy, which holds the outcome of the complaint, so the old one must not be
+     * assessed again. Newer results of another type, such as build or Athena results, and unfinished copies do not count.
      *
      * @param resultId the id of the result to check
-     * @return true if the complaint about the result is answered and a newer result of the same submission exists
+     * @return true if the complaint about the result is answered and a newer, completed result of the same submission and assessment type exists
      */
     @Query("""
             SELECT COUNT(newerResult) > 0
@@ -504,6 +505,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 AND complaint.accepted IS NOT NULL
                 AND newerResult.submission.id = complaint.result.submission.id
                 AND newerResult.id > :resultId
+                AND newerResult.assessmentType = complaint.result.assessmentType
+                AND newerResult.completionDate IS NOT NULL
             """)
     boolean isReplacedAfterAnsweredComplaint(@Param("resultId") long resultId);
 

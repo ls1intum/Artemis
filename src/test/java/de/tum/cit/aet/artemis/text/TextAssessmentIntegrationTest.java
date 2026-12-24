@@ -680,6 +680,36 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(resultRepository.findByIdElseThrow(complaintResult.getId()).getScore()).isEqualTo(100.0);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submitAssessmentOfAnsweredComplaintWithUnrelatedNewerResult_ok(boolean unfinishedCopy) throws Exception {
+        textExercise.setMaxPoints(10.0);
+        exerciseRepository.save(textExercise);
+        exerciseDueDatePassed();
+        TextSubmission textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise,
+                ParticipationFactory.generateTextSubmission("Some submitted text", Language.ENGLISH, true), TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
+        Result originalResult = resultRepository.findByIdElseThrow(textSubmission.getLatestResult().getId());
+        originalResult.setHasComplaint(true);
+        resultRepository.save(originalResult);
+        complaintUtilService.createComplaintAndResponse(originalResult, TEST_PREFIX + "instructor1");
+        Result newerResult = new Result().submission(textSubmission).exerciseId(textExercise.getId());
+        if (unfinishedCopy) {
+            newerResult.setAssessmentType(originalResult.getAssessmentType());
+        }
+        else {
+            newerResult.setAssessmentType(AssessmentType.AUTOMATIC_ATHENA);
+            newerResult.setCompletionDate(now());
+        }
+        resultRepository.save(newerResult);
+        Feedback sevenPoints = new Feedback().credits(7.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("Seven points");
+
+        ResultDTO overridden = saveOrSubmitTextAssessment(textSubmission.getParticipation().getId(), originalResult.getId(),
+                new TextAssessmentDTO(List.of(FeedbackDTO.of(sevenPoints)), Set.of(), null), true, HttpStatus.OK);
+
+        assertThat(overridden.score()).as("a newer result that is not a finished copy of the complaint does not lock the original").isEqualTo(70.0);
+    }
+
     /**
      * @param textSubmission the submission whose participation is looked at
      * @return the result of the participation with the newest completion date, which is the one the student's score is based on
