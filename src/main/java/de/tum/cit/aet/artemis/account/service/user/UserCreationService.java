@@ -271,7 +271,9 @@ public class UserCreationService {
     @NonNull
     public User updateUser(@NonNull User user, ManagedUserVM updatedUserDTO) {
         boolean emailChangedByAdministrator = updateEmailIfChanged(user, updatedUserDTO.getEmail());
-        user.setLogin(updatedUserDTO.getLogin().toLowerCase(Locale.ENGLISH));
+        String login = updatedUserDTO.getLogin().toLowerCase(Locale.ENGLISH);
+        boolean loginChanged = !login.equals(user.getLogin());
+        user.setLogin(login);
         user.setFirstName(updatedUserDTO.getFirstName());
         user.setLastName(updatedUserDTO.getLastName());
 
@@ -317,7 +319,8 @@ public class UserCreationService {
         // Recording the change always ends the earlier sessions; revoking the other credentials on
         // top of that stays opt-in, because the admin form asks for it separately.
         boolean revokeCredentialsAfterPasswordChange = isPasswordBeingChanged && updatedUserDTO.isRevokeCredentials();
-        boolean credentialsChanged = isBeingDeactivated || isPasswordBeingChanged;
+        // Existing tokens still name the previous login, which can later belong to another account.
+        boolean credentialsChanged = isBeingDeactivated || isPasswordBeingChanged || loginChanged;
         user.setOrganizations(updatedUserDTO.getOrganizations() == null ? null : resolveOrganizations(updatedUserDTO.getOrganizations()));
         setUserAuthorities(updatedUserDTO, user);
 

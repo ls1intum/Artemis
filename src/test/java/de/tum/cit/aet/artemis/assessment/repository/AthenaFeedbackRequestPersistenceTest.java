@@ -461,11 +461,13 @@ class AthenaFeedbackRequestPersistenceTest extends AbstractSpringIntegrationInde
         assertThat(courseGrades).extracting(CourseGradeScoreDTO::score).containsExactly(score);
         assertThat(ownGrades).extracting(CourseGradeScoreDTO::score).containsExactly(score);
         assertThat(overview).extracting(CourseGradeScoreDTO::score).containsExactly(score);
-        // These are the persisted StudentScore/TeamScore inputs used by competency progress and confidence.
-        assertThat(courseCompetencies.findAllExerciseInfoByCompetencyIdAndUser(competencyId, users.getUserByLogin("athenaclaimsstudent1"))).singleElement().satisfies(info -> {
-            assertThat(info.lastScore()).isEqualTo(score);
-            assertThat(info.lastPoints()).isEqualTo(score / 10.0);
+        // Mastery must select the same eligible result even when a newer Athena request exists.
+        var mastery = courseCompetencies.findMasteryResults(Set.of(exercise.getId()), Set.of(studentId), null);
+        assertThat(mastery).singleElement().satisfies(info -> {
+            assertThat(info.score()).isEqualTo(score);
+            assertThat(info.scoreModified()).isNotNull();
         });
+        assertThat(courseCompetencies.findMasteryExercises(competencyId)).extracting(link -> link.exerciseId()).contains(exercise.getId());
         var ordered = team ? results.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exercise.getId(), participation.getParticipant().getId())
                 : results.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exercise.getId(), studentId);
         var rated = team ? results.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForTeam(exercise.getId(), participation.getParticipant().getId())

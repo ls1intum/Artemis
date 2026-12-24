@@ -2,211 +2,198 @@
 id: distributed-data
 title: Distributed Data
 sidebar_label: Distributed Data
-last_reviewed: 2026-12-12
+description: Choose a shared data structure, handle concurrent requests and review stored data before upgrading Artemis.
+toc_max_heading_level: 2
+last_reviewed: 2026-12-24
 ---
 
-import Callout from "../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
+## When nodes share work {/* #why-the-abstraction-exists */}
 
-Artemis runs as a cluster: several core nodes behind a load balancer without sticky sessions, plus build agents that pick
-up jobs from a shared queue. Everything those nodes share — the build job queue, feature toggles, scheduling messages,
-websocket broker status, LTI state, Pyris jobs, rate-limit buckets, the `@Cacheable` caches — lives in a distributed
-store.
+One core node can accept a submission, a build agent can run the job and another core can process the result.
+All three need to agree on which work is pending. Use
+[DistributedDataProvider](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/core/service/distributed/api/DistributedDataProvider.java)
+for that shared state. Keep Redis clients inside the provider adapters.
 
-<Callout variant={CalloutVariant.danger}>
-  <strong>Use Redis clients only in provider adapters.</strong> All cross-node state goes through
-  <code>DistributedDataProvider</code>. An ArchUnit rule
-  (<code>DistributedDataProviderArchitectureTest</code>) fails the build if a production class outside the small,
-  explicitly named set of provider adapters depends on <code>org.redisson..</code> or
-  <code>org.springframework.data.redis..</code>.
-</Callout>
+- For a new use, [choose a structure](#the-api) and decide what happens if two nodes act at once.
+- For a change to an existing payload, [check compatibility](#compatibility-checks) before updating the recorded types.
+- For a new operation, [extend both providers](#adding-a-capability) and run the [contract tests](#testing).
 
-## Why the abstraction exists
+### Selecting the provider
 
-* **Local** keeps queues, maps, topics, caches and locks in one JVM. It is the default for single-process installations.
-* **Redis** uses an external Redis or Valkey store. Every process in a multi-node installation uses this provider,
-  including dedicated build agents and AI workers.
+`Local` keeps state in one JVM and loses it on restart. When more than one process needs the same state,
+set `artemis.distributed-data.provider` to `Redis` on every core, dedicated build agent and AI worker.
+Point them at the same Redis or Valkey store. See [provider configuration](/admin/production-setup/distributed-data#configure-the-provider).
 
-Application code obtains its state through the same interface in both environments. A direct Redis dependency would
-make single-process installations require an external service.
+The environment variable is `ARTEMIS_DISTRIBUTEDDATA_PROVIDER`. `DistributedDataProviderResolver`
+uses the first nonblank setting, checking the current property before the legacy
+`artemis.continuous-integration.data-store`. It defaults to `Local`. An unsupported value fails at startup.
 
-## The API
+## Choose a structure {/* #the-api */}
 
-`DistributedDataProvider` hands out the structures, and each has an implementation per provider plus a case in the shared
-contract suite `AbstractDistributedDataTest`, which every provider runs:
+| Need | Provider method |
+| --- | --- |
+| Store a value until someone removes it | `getMap(name)` |
+| Expire a cooldown or a pending job | `getExpiringMap(name, ttl)` |
+| Give the next item to one worker | `getQueue(name)` or `getPriorityQueue(name)` for natural ordering |
+| Track membership | `getSet(name)` |
+| Broadcast a hint that another heartbeat can replace | `getTopic(name)` |
+| Retain a scheduling message during a brief subscriber disconnect | `getReliableTopic(name)` |
+| Avoid duplicate work under normal operation | `getLock(name)` |
 
-| Method | Use for |
-|---|---|
-| `getMap(name)` | Shared key/value state that never expires. Rejects a per-entry time-to-live, so the expiry requirement stays visible at the call site instead of hiding in provider configuration. |
-| `getExpiringMap(name, ttl)` | Shared state that has to expire. Entries stored with `put(k, v)` live for `ttl`; `put(k, v, otherTtl)` overrides it per entry. |
-| `getQueue(name)` / `getPriorityQueue(name)` | Work queues. A priority queue dequeues by the items' natural ordering. |
-| `getSet(name)` | A shared set, for example the courses with a plagiarism check in flight. |
-| `getTopic(name)` | Fire-and-forget broadcast, for state that self-heals on the next heartbeat. |
-| `getReliableTopic(name)` | Broadcast where losing one message has a lasting effect — the scheduling messages, where a dropped message means an exercise or quiz is never scheduled. |
-| `getLock(name)` | A cluster-wide mutex. Deliberately AP, not a CP fenced lock: it prevents concurrent work under normal operation, it does not survive a split brain. |
+Use a stable name and one structure type per name. Release a lock in a `finally` block on the owning thread.
+A network partition or a Redis failover can leave two holders believing they own the lock. Keep critical
+invariants enforceable even in that case.
 
-`putIfAbsent`, `remove(key, value)` and `computeIfAbsent` on a map are genuine atomics and are the right way to claim a
-job slot from exactly one node.
+### Claim a slot once
 
-Redis implements `replace(key, expected, replacement)` and `remove(key, value)` by comparing the encoded bytes of
-`expected` with the stored bytes, while the local provider uses `equals`. A value that was read from the map
-therefore only works as `expected` if encoding it again reproduces the stored bytes. `Map.copyOf`, `Map.of` and the
-other immutable maps do not: their iteration order depends on a random per-JVM salt, so a map with two or more entries
-is written in another order after a round trip, and the operation fails every time. A retry loop around it never ends.
-Copy a `Map` component of such a value with `CanonicalMaps.copyOf`, which sorts by key, and do not use a `Set` or a
-`HashMap` there. `DistributedValueEncodingStabilityTest` checks the live-save slot and the generation baseline.
-A canonical constructor can change the bytes of an older readable entry too. For live-save coordination, follow the
-[coordinated encoding upgrade](/admin/hyperion#upgrade-live-save-coordination-encoding): drain operations and reconcile
-retained reservations before stopping all old writers and clearing only that map. Do not reuse old CAS operands blindly.
+Two requests to change an email address can arrive at different nodes at the same time.
+[EmailChangeService](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/account/service/EmailChangeService.java)
+uses an expiring map for its cooldown. Both callers can observe an empty map. An atomic `putIfAbsent`
+decides which one gets the slot.
 
-<Callout variant={CalloutVariant.warning}>
-  Request the entry lifetime at the call site with
-  <code>getExpiringMap</code>.
-</Callout>
+```java
+// During setup
+requestCooldowns = distributedDataProvider.getExpiringMap(REQUEST_COOLDOWN_MAP_NAME, MIN_INTERVAL_BETWEEN_REQUESTS);
 
-## Selecting the provider
+// When a request arrives
+boolean claimed = requestCooldowns.putIfAbsent(userId, System.currentTimeMillis()) == null;
+```
 
-`artemis.distributed-data.provider` takes `Local` (default) or `Redis`. As an environment variable that is
-`ARTEMIS_DISTRIBUTEDDATA_PROVIDER`. The superseded `artemis.continuous-integration.data-store`, which was named when the
-abstraction only carried the Local CI queue, is still honoured as a fallback for one release.
+Only the caller that inserted the value may proceed. If the owner needs to release a claim early and another
+caller might have taken over, store a unique owner token and use `remove(key, expected)`.
 
-An unsupported value fails at startup rather than leaving the application with no provider at all.
+**Keep `computeIfAbsent` callbacks free of side effects.** Two nodes can both run the function before one
+value wins. Sending mail or starting a build inside the function could do the work twice.
 
-## Caches
+### Set the lifetime on the map
 
-Spring `@Cacheable` resolves against a `RoutingCacheManager` that splits caches by value shape:
+Pass a positive `Duration` to `getExpiringMap`. Both `put` and `putIfAbsent` apply that lifetime to a new
+entry unless you supply a duration for that write. A conditional `replace` keeps the existing deadline.
+Use `refreshTimeToLive` to renew it. A map from `getMap` rejects operations that set an expiry.
 
-* **Blob caches** (`files`, `plantUmlPng`, `plantUmlSvg`) are per-node Caffeine caches bounded by *bytes*, because their
-  values range from kilobytes to tens of megabytes. Pushing those through a shared grid costs a network transfer per
-  read, and on Redis it is worse: Redis is single-threaded, so one multi-MB value stalls every other operation including
-  the CI queue. Coherence comes from `PerNodeCacheEvictionService`, which broadcasts evictions, plus a time-to-live so a
-  dropped broadcast self-corrects.
-* **Everything else** is served by `DistributedDataCacheManager`, which is built on `DistributedDataProvider` and
-  therefore behaves the same on every provider.
+### Make conditional updates reproducible
 
-The rest of the caching policy — in particular that Hibernate second-level cache is disabled cluster-wide — is on the
-[Caching](/developer/guidelines/caching) page.
+For `replace(key, expected, replacement)` and `remove(key, expected)`, Local compares values with `equals`.
+Redis compares the **encoded bytes**. A value can deserialize correctly and still fail the comparison
+when another JVM writes its fields in a different order.
+
+Use `CanonicalMaps.copyOf` for a map inside such a value. It sorts entries by key. Iteration order can
+vary across JVMs for `Map.of` and `Map.copyOf`. Avoid unordered sets and hash maps in these values.
+A retry loop cannot correct an encoding mismatch. Check it with `DistributedValueEncodingStabilityTest`.
+
+Even a new record constructor that sorts an existing field can change the bytes. For Hyperion live saves,
+follow the [coordinated encoding upgrade](/admin/hyperion#upgrade-live-save-coordination-encoding)
+to drain work and reconcile reservations before replacing stored values.
+
+### Caches
+
+For a result you can recompute, first check [whether caching is worthwhile](/developer/guidelines/caching).
+Spring routes shared caches through the configured provider. File and PlantUML caches keep separate copies
+on each node. A [file eviction](/developer/guidelines/caching#eviction-patterns) uses a plain topic because
+expiry bounds the effect of a missed message.
 
 ## Adding a capability
 
-If something you need is genuinely missing from `DistributedDataProvider`, add it there rather than reaching past it:
+1. Specify the guarantee in `DistributedDataProvider` or the relevant structure interface. Cover concurrent
+   callers, expiry and failure behavior where they apply.
+2. Implement it in both `local` and `redisson` under `core/service/distributed/`.
+3. Add a case to `AbstractDistributedDataTest` and run it against both providers. Check that they also
+   reject unsupported operations consistently.
 
-1. Add the method to `DistributedDataProvider` with Javadoc that says what guarantee callers may rely on.
-2. Implement it for both providers (`local` and `redisson`).
-3. Add a case to `AbstractDistributedDataTest`, so every provider has to agree. Behaviour that only one provider supports
-   must fail uniformly rather than work on one and silently do nothing on the other.
+`DistributedDataProviderArchitectureTest` restricts direct Redisson and Spring Data Redis dependencies
+to named adapters. Each exception needs a reason. The test also detects stale entries in its allowlist.
 
-The JPlag job transport is the one deliberate exception. The other end of it is the JPlag worker, a plain Java program
-that cannot use `DistributedDataProvider`, so both ends share the `JplagQueue` class of `services/jplag/client`, which
-uses Redisson with its own keys below `artemis:jplag:` and its own codecs. `JPlagConfiguration` hands it the client and
-is on the allowlist for that reason. With the `Local` provider the same configuration starts the engine as a child
-process instead. See [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker).
-
-Only then add the class to the allowlist in `DistributedDataProviderArchitectureTest` if it truly has to name a provider —
-each entry there needs a recorded reason, and two guard tests fail if an entry stops matching a class or stops using a
-provider.
+The [JPlag worker](/admin/production-setup/jplag-worker) runs outside Spring. The server and worker
+share `JplagQueue` in `services/jplag/client`, with separate codecs and keys under `artemis:jplag:`.
+`JPlagConfiguration` supplies the client. With Local, Artemis runs the engine in a child process.
 
 ## Changing a stored type
 
-Local discards its data when the JVM stops. Redis and Valkey retain it so that, for example, a queued build
-survives a deployment. Persistent data also means that a new release can encounter bytes written by an older one.
-Queue entries, set elements, topic messages, and map keys use positional Kryo encoding without an embedded schema
-version. An incompatible change can therefore cause a `KryoBufferUnderflowException` or produce plausible but incorrect
-values. Issue #12137 is an example.
-
-Redis keys include `DistributedDataSchema.VERSION`, for example `artemis:v2:{buildJobQueue}`. A release reads only its
-own namespace. The version protects production only when every incompatible change is detected, reviewed, and paired
-with an explicit migration decision.
+On restart, Redis or Valkey can still hold data written by another build. Queue items, set elements,
+topic messages and map keys use positional Kryo encoding. Artemis writes map values with Java
+serialization. A change can fail to decode, silently change a field's meaning or break a conditional update.
+Also check the [allowed types](/admin/production-setup/distributed-data#types-that-artemis-reads-from-the-store)
+when adding a third-party class.
 
 ### Compatibility checks
 
-`DistributedDataSurfaceTest` records the distributed wire surface in
-`src/test/resources/config/distributed-data-surface.txt`. It covers the declared root payloads, recursively follows
-Artemis-owned component types, discovers every concrete `PyrisJob`, and discovers return values written through
-distributed `@Cacheable` and `@CachePut` operations. The three per-node blob caches are excluded. For records the test
-captures component names, types, and order; for enums it captures names and order; and it also records effective
-`serialVersionUID` values.
-
-Run the focused check with:
+Run the following test from the repository root. If it reports a difference, inspect the file it generated.
 
 ```bash
-./gradlew test --tests de.tum.cit.aet.artemis.core.service.distributed.DistributedDataSurfaceTest
+./gradlew test -x webapp --tests DistributedDataSurfaceTest
 ```
-
-If the surface differs, the test fails and writes the proposed surface to
-`build/distributed-data-surface.actual.txt`. Review it before changing the recorded baseline:
 
 ```bash
 diff -u src/test/resources/config/distributed-data-surface.txt \
     build/distributed-data-surface.actual.txt
 ```
 
-The test detects a change that might require migration; it cannot decide whether two encodings are compatible. That
-decision requires review. It also cannot discover an entirely new payload passed directly to a newly added distributed
-structure. When adding such a use, add its root type to `DistributedDataSurfaceTest.DECLARED_ROOTS`. Types reachable
-from an existing root do not need a second entry. `PyrisJob` implementations and distributed Spring cache values are
-discovered automatically.
+The test follows Artemis types reachable from the declared roots. It records component names, types
+and order, enum names and order, and effective `serialVersionUID` values. It discovers concrete `PyrisJob`
+implementations and distributed `@Cacheable` and `@CachePut` results. It excludes the three local blob caches.
 
-### Decision workflow
+For a new payload written directly to a distributed structure, add its root to
+`DistributedDataSurfaceTest.DECLARED_ROOTS` unless the test already reaches it.
+The test flags differences. You still need to decide whether both builds can use the data.
 
-When the compatibility check reports a change:
+### Decide what to migrate {/* #decision-workflow */}
 
-1. Identify every distributed map, queue, set, or topic that stores or transports the affected type.
-2. Decide whether the previous release can read the new encoding and whether the new release can read existing data.
-   Adding, removing, reordering, or retyping a record component and changing enum order should be treated as
-   incompatible unless compatibility is demonstrated explicitly.
-3. If the change is wire-compatible, explain why in the pull request and update the recorded surface.
-4. If the change is incompatible, increment `DistributedDataSchema.VERSION` by exactly one and add an explicit
-   migration from the previous version.
-5. For each affected structure, choose whether to preserve or discard it. Preserve data that cannot be reconstructed,
-   such as queued or running builds, unwritten results, and runtime feature toggles. Registrations, presence data, and
-   caches can normally start empty.
-6. If preserved data itself has an incompatible representation, write a custom transformation using the previous DTO
-   and codec. The raw-byte mover is only valid when the representation is compatible.
-7. Review and copy `build/distributed-data-surface.actual.txt` to the recorded surface only after the version and
-   migration decision are implemented.
-8. Add migration tests for successful conversion, retained data, discarded data, expiry, interruption recovery, and
-   rejection of unsupported versions as applicable.
-9. Document the coordinated upgrade and rollback impact in the release notes and the
-   [administrator guide](/admin/production-setup/distributed-data).
+1. Identify each affected structure and its readers and writers. Check that both builds can read each
+   other's values. Treat changes to record components or enum order as incompatible until demonstrated otherwise.
+2. **Compatible** — document the evidence in the PR. For an expiring cache, a
+   [separate key per format](/developer/guidelines/caching#cache-keys-across-releases) can isolate the two builds.
+3. **Incompatible** — increment `DistributedDataSchema.VERSION` by exactly one. Add the adjacent step to
+   `RedissonDistributedDataMigrator` and a carry-over list for that step in `DistributedDataSchema`.
+   Every omitted structure starts empty. Preserve work that cannot be rebuilt or arrange to drain it before shutdown.
+   Document what can safely start empty, such as a regenerable cache.
+4. For preserved data, copy raw bytes with `ByteArrayCodec` only if the representation is compatible.
+   Otherwise decode with the old DTO and codec, transform and write the new format. Test retained and discarded
+   data, expiry, interruption and unsupported versions.
+5. After reviewing the diff and implementing the decision, copy the generated file to the recorded path and
+   rerun the test. For a schema change, document the coordinated upgrade and
+   [rollback](/admin/production-setup/distributed-data#rollback) in the administrator guide and release notes.
 
-`RedissonDistributedDataMigratorTest` exercises the initial migration, restart recovery, version validation, and
-rejection of a missing adjacent migration. The production migrator also validates the complete adjacent path before it
-moves any entry. Together with `DistributedDataSurfaceTest`, this makes an overlooked change visible, but the reviewer
-still owns the compatibility and preservation decision.
+For example, [schema 2 to 3](/admin/production-setup/distributed-data#schema-2-to-3) changes the build job
+format. Administrators drain the build queue, running jobs and both result queues. The migration carries
+over feature toggles, pending Iris jobs and their callback data, and saved Hyperion generation data.
 
 ### Migration invariants
 
-Every transition owns its carry-over list. A structure omitted from that transition starts empty. This makes discarding
-data a reviewed code change rather than an emergency production command.
+**Never run old and new schema versions against the same store.**
+[Drain work and stop all old processes](/admin/production-setup/distributed-data#prepare-an-upgrade),
+including dedicated build agents and AI workers, before starting the first new core.
 
-Migration runs under a distributed lock before the provider exposes any structure. It moves entries incrementally to
-keep peak memory bounded. Queue moves are atomic; map and set moves write the target before removing the source; and the
-schema version is published only after the step completes. Every step must remain safe to run again after interruption.
-
-The raw-byte mover opens a structure with `ByteArrayCodec`, avoiding accidental deserialization through the current
-codec. It does not make incompatible bytes readable. Use it only when the old and new representations are compatible.
-
-The braces in `artemis:v1:{buildJobQueue}` are a Redis Cluster hash tag. They place every version of one logical
-structure in the same cluster slot, allowing an atomic server-side queue move. Different logical structures continue
-to hash independently.
-
-Locks remain unversioned because they contain no serialized payload. Old and new releases must still contend for the
-same mutex. This does not make a mixed-version deployment safe: administrators must stop every old core and build-agent
-node before starting a release with a new distributed-data schema.
-
-The first versioned release treats existing unversioned structures as schema version `0` and drains preserved data into
-the `artemis:v1:` namespace. It cannot safely delete all other unversioned keys because version `0` covered the entire
-keyspace. Those obsolete keys are ignored by the new release. A store that reaches a release declaring a later schema
-continues through every remaining transition in the same startup, each with its own carry-over list, so `artemis:v1:`
-can be an intermediate namespace rather than the final one. The administrator guide describes safe upgrade,
-verification, cleanup, and rollback procedures.
+- The migrator takes a lock and validates the full path before exposing the store. A store with legacy
+  unversioned data starts at version `0`. Each step runs in order. Never clear the entire store to remove legacy keys.
+- In `artemis:v3:{buildJobQueue}`, the braces keep all versions of that queue in one Redis Cluster slot.
+  This lets the migrator move each queue item atomically. Locks keep their unversioned names.
+- Move entries incrementally. For maps and sets, write the target before removing the source. Preserve
+  remaining lifetimes. Publish the new version only after the step succeeds. Each step must be safe to resume.
 
 ## Testing
 
-`LocalDataTest` and `RedissonDistributedDataTest` run the same `AbstractDistributedDataTest` contract suite.
-The multi-node E2E runner exercises cross-process behavior with Valkey.
+Run the shared contract with Local and with a disposable Valkey instance. The Redis tests require Docker.
+
+```bash
+./gradlew test -x webapp \
+  --tests LocalDataTest --tests RedissonDistributedDataTest \
+  --tests DistributedDataProviderArchitectureTest --tests DistributedDataProviderResolverTest
+```
+
+For stored data, check the recorded types, byte stability and migration behavior.
+
+```bash
+./gradlew test -x webapp \
+  --tests DistributedDataSurfaceTest --tests DistributedValueEncodingStabilityTest \
+  --tests RedissonDistributedDataMigratorTest
+```
+
+To exercise multiple processes, use the multi-node runner.
+[Check the ports and Docker volumes](/developer/e2e-testing-playwright#set-up-playwright-locally) first.
+Use a disposable stack because teardown can remove the development database volume.
 
 ```bash
 ./supporting_scripts/e2e/run-e2e-tests-local-multinode-fast.sh
 ```
+
+For cache changes, also run the [full multi-node suite](/developer/guidelines/caching#multi-node-testing).

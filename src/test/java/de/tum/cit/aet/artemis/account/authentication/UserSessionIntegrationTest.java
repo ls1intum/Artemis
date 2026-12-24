@@ -68,6 +68,7 @@ import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
 import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;
 import de.tum.cit.aet.artemis.core.dto.PasswordResetKeyDTO;
 import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
+import de.tum.cit.aet.artemis.core.dto.vm.ManagedUserVM;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.security.jwt.JWTFilter;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
@@ -234,6 +235,15 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
                 userService.completePasswordReset("a-new-password-12", resetKey.id(), resetKey.secret(), CredentialRevocationChoiceDTO.none()).orElseThrow();
             }
             case DEACTIVATION -> userCreationService.deactivateUser(user);
+            case LOGIN_CHANGE -> {
+                User existing = userTestRepository.findByIdWithCourseRolesAndAuthoritiesAndOrganizationsElseThrow(user.getId());
+                ManagedUserVM update = new ManagedUserVM(existing);
+                update.setLogin("renameduser");
+                User renamed = userCreationService.updateUser(existing, update);
+                // The old token must stay invalid even when the original login is in use again.
+                renamed.setLogin(LOGIN);
+                userTestRepository.save(renamed);
+            }
             case SOFT_DELETION -> userService.softDeleteUser(LOGIN);
             case PERMANENT_DELETION -> {
                 var impact = userDeletionPlanService.createImpact(userTestRepository.findByIdForDeletion(user.getId()).orElseThrow(), UserDeletionMode.ADMIN_FORCED);
@@ -249,7 +259,7 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
     }
 
     private enum AccountEvent {
-        PASSWORD_RESET, DEACTIVATION, SOFT_DELETION, PERMANENT_DELETION
+        PASSWORD_RESET, DEACTIVATION, LOGIN_CHANGE, SOFT_DELETION, PERMANENT_DELETION
     }
 
     @Test
@@ -268,8 +278,33 @@ class UserSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
     @Test
     @WithAnonymousUser
-    void repeatedRenewalsOfTheSameLegacyCookieShareTheLogout() throws Exception {
+    void logoutDoesNotRenewALegacyCookie() throws Exception {
         String legacy = rememberMeToken(Instant.now().plusSeconds(120), null);
+        String otherLogin = login();
+        String renewed = renew(legacy);
+        mvc.perform(authenticated(post("/api/core/public/logout"), legacy, false)).andExpect(status().isOk()).andExpect(cookie().maxAge(Constants.JWT_COOKIE_NAME, 0));
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), otherLogin, false)).andExpect(status().isOk());
+        mvc.perform(authenticated(get(PROTECTED_ENDPOINT), renewed, false)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void aToolTokenSharesTheSessionStartedByTheSameRequest() throws Exception {
+        String legacy = rememberMeToken(Instant.now().plusSeconds(120), null);
+        var response = mvc.perform(authenticated(post("/api/account/tool-token").param("tool", "SCORPIO"), legacy, false)).andExpect(status().isOk()).andReturn().getResponse();
+        String renewed = response.getCookie(Constants.JWT_COOKIE_NAME).getValue();
+        String toolToken = response.getContentAsString();
+        assertThat(tokenProvider.getSessionId(toolToken)).isNotNull().isEqualTo(tokenProvider.getSessionId(renewed));
+
+        mvc.perform(authenticated(post("/api/core/public/logout"), renewed, false)).andExpect(status().isOk());
+        mvc.perform(authenticated(get(TOOL_ENDPOINT), toolToken, true)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void repeatedRenewalsOfTheSameLegacyCookieShareTheLogout() throws Exception {
+        // The filter caches the refusal below. Use a distinct expiry so other tests in the same second cannot issue the same token.
+        String legacy = rememberMeToken(Instant.now().plusSeconds(90), null);
         String first = renew(legacy);
         String second = renew(legacy);
         assertThat(tokenProvider.getSessionId(first)).isNotNull().isEqualTo(tokenProvider.getSessionId(second));
