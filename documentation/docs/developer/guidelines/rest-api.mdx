@@ -225,7 +225,7 @@ Logging out ends the stored session identified by the signed `sid` claim, includ
 Tokens issued before Artemis stored sessions have no `sid` and remain valid until expiry. Renewals of the
 same pre-upgrade cookie share one session. Once ended, that session cannot be renewed again.
 
-A password reset, account deactivation or deletion ends all stored sessions. When users change their
+A password reset, login change, deactivation or deletion ends all stored sessions. When users change their
 own password, the session they use for the change stays active.
 
 Call `sessionFreshnessService.requireCurrentSession()` before creating or returning a credential or exchanging

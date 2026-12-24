@@ -166,8 +166,8 @@ intruder would choose.
 
 ### Sessions and new credentials
 
-A password reset or change, a deactivation and an administrator setting a password record the moment the credentials changed.
-They also end the sessions of the account on the server: every browser, app and tool has to sign in again. When users change their own password, the
+Artemis records when a password changes or an administrator renames or deactivates an account.
+These changes end the stored sessions of the account, including sessions in apps and tools. When users change their own password, the
 session in which they do it stays signed in. A token that was issued before Artemis stored sessions cannot be ended and keeps working until it expires.
 Such a session could add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password change.
 Artemis therefore compares the start of the session, the `iat` claim of its token, to that moment before it creates any of these
