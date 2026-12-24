@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.AssertionsForClassTypes.within;
 import static org.awaitility.Awaitility.await;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -21,6 +23,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
@@ -229,6 +232,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
         // A path may already show the result while the participant score is still missing.
         assertThat(studentScoreDates.findByExercise_IdAndUser_Id(exercise.getId(), student.getId())).isEmpty();
+        // Keep the minute scan from rediscovering the two results while the deletion is only simulated.
+        ReflectionTestUtils.setField(participantScoreScheduleService, "lastScheduledRun", Optional.of(Instant.now()));
         // Simulate the deletion task running after @PreRemove and before the delete commits.
         participantScoreScheduleService.activate();
         participantScoreScheduleService.scheduleTask(exercise.getId(), student.getId(), latest.getId());
