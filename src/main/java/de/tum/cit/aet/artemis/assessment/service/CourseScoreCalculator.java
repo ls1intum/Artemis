@@ -4,9 +4,11 @@ import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundToNDecimalPlace
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -84,8 +86,9 @@ public final class CourseScoreCalculator {
         maxPoints += variantGroupPoints.maxPoints();
         reachableMaxPoints += variantGroupPoints.reachablePoints();
 
+        double maxPresentationPoints = calculateReachablePresentationPoints(presentationConfig, maxPoints, settings.accuracyOfScores());
         double reachablePresentationPoints = calculateReachablePresentationPoints(presentationConfig, reachableMaxPoints, settings.accuracyOfScores());
-        maxPoints += reachablePresentationPoints;
+        maxPoints += maxPresentationPoints;
         reachableMaxPoints += reachablePresentationPoints;
 
         return new MaxAndReachablePointsDTO(maxPoints, reachableMaxPoints, reachablePresentationPoints);
@@ -127,7 +130,7 @@ public final class CourseScoreCalculator {
         }
 
         CourseScoreSettingsDTO settings = context.settings();
-        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
+        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = bestRatedScoreByExercise(studentInput.gradeScores());
 
         // Non-variant exercises are summed individually.
         double pointsAchievedByStudentInCourse = context.exercises().stream().filter(exercise -> !isExerciseVariant(exercise))
@@ -188,7 +191,7 @@ public final class CourseScoreCalculator {
         if (studentHasVerdict(plagiarismCasesForStudent.values(), PlagiarismVerdict.PLAGIARISM)) {
             return Map.of();
         }
-        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
+        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = bestRatedScoreByExercise(studentInput.gradeScores());
 
         var achievedPointsPerGroup = new VariantGroupCappedSum();
         context.exercises().stream().filter(exercise -> exercise.variantGroupId() != null).filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
@@ -198,12 +201,15 @@ public final class CourseScoreCalculator {
         return achievedPointsPerGroup.cappedPointsPerGroup();
     }
 
-    private static Map<Long, CourseGradeScoreDTO> ratedGradeScoresPerExercise(Collection<CourseGradeScoreDTO> gradeScores) {
-        return gradeScores.stream().filter(gradeScore -> Boolean.TRUE.equals(gradeScore.rated()))
-                // A student can hold more than one graded participation in one exercise, for instance after moving between
-                // individual and team mode. Keeping the higher score matches what the participation-based path credits,
-                // and is in any case preferable to Collectors.toMap's default of throwing.
-                .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, gradeScore -> gradeScore, (first, second) -> first.score() >= second.score() ? first : second));
+    /**
+     * Credit an exercise once even if the student has several participations or results with the same completion time.
+     *
+     * @param gradeScores the student's grade projections
+     * @return the highest rated score for each exercise
+     */
+    static Map<Long, CourseGradeScoreDTO> bestRatedScoreByExercise(Collection<CourseGradeScoreDTO> gradeScores) {
+        return gradeScores.stream().filter(grade -> Boolean.TRUE.equals(grade.rated()))
+                .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, grade -> grade, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
     }
 
     private static Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent(StudentCourseScoreInputDTO studentInput) {
@@ -290,6 +296,9 @@ public final class CourseScoreCalculator {
     /**
      * Determines whether results from the exercise can count towards the achieved score. The course maximum
      * already includes fully weighted exercises before this scoring window opens.
+     * <p>
+     * A nonautomatically assessed exercise opens its scoring window after its due date. An automatically assessed
+     * programming exercise opens it after its final build, or immediately when no final build is configured.
      *
      * @param exercise        the exercise whose involvement should be determined
      * @param calculationTime the instant at which the score is calculated
@@ -319,16 +328,18 @@ public final class CourseScoreCalculator {
      * <p>
      * Base case: points are reachable if the exercise is released and the assessment is over -> it was possible for the student to get points.
      * Addition regarding edge case 1: the exercise score is reachable immediately after release since the student score only depends on the
-     * immediate automatic feedback.
+     * immediate automatic feedback. Quiz points are an exception; they become reachable after their due date, even if no assessment due date is set.
      * Addition regarding edge case 2: the exercise score is officially reachable after the final test run
      * (so after the buildAndTestStudentSubmissionsAfterDueDate is over).
      *
      * @param exercise the exercise whose assessment state should be determined
      */
     private static boolean isAssessmentDone(ExerciseCourseScoreDTO exercise, ZonedDateTime calculationTime) {
+        boolean quizHasEnded = exercise.type() != ExerciseType.QUIZ || exercise.dueDate() == null || calculationTime.isAfter(exercise.dueDate());
         boolean isNonAutomaticAssessmentDone = !isAssessedAutomatically(exercise)
                 && (exercise.assessmentDueDate() == null || calculationTime.isAfter(exercise.assessmentDueDate()));
-        return isNonAutomaticAssessmentDone || isAutomaticAssessmentDone(exercise, calculationTime);
+        boolean assessmentIsDone = isNonAutomaticAssessmentDone || isAutomaticAssessmentDone(exercise, calculationTime);
+        return quizHasEnded && assessmentIsDone;
     }
 
     private static boolean isAssessedAutomatically(ExerciseCourseScoreDTO exercise) {

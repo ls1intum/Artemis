@@ -3110,6 +3110,30 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/exam/courses/{courseId}/exams/{examId}/scores/page:
+    post:
+      tags: [exam]
+      operationId: Exam_getExamScorePage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScorePageRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScorePageDTOStudentResultDTOExamScoreSummary'}
   /api/exam/courses/{courseId}/exams/{examId}/reseat-student:
     post:
       tags: [exam-room-distribution]
@@ -3568,6 +3592,26 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/PresentationAssessmentInstance'}
+  /api/assessment/courses/{courseId}/grade-scores/page:
+    post:
+      tags: [participant-score]
+      operationId: ParticipantScore_getCourseScorePage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScorePageRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScorePageDTOCourseScoreRowDTOCourseScoreSummary'}
   /api/assessment/courses/{courseId}/exams/{examId}/bonuses:
     get:
       tags: [bonus]
@@ -11204,6 +11248,147 @@ components:
         submissionExerciseType:
           type: string
           enum: [text]
+    ScorePageRequest:
+      type: object
+      properties:
+        page: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, maximum: 100, minimum: 1}
+        sort: {type: string, maxLength: 100, minLength: 0}
+        ascending: {type: boolean}
+        search: {type: string, maxLength: 255, minLength: 0}
+        minScore: {type: number, format: double}
+        maxScore: {type: number, format: double}
+        submitted: {type: boolean}
+        snapshot: {type: string, format: uuid}
+      required: [sort]
+    BonusResult:
+      type: object
+      properties:
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
+        bonusFromTitle: {type: string}
+        studentPointsOfBonusSource: {type: number, format: double}
+        bonusGrade: {type: string}
+        finalPoints: {type: number, format: double}
+        finalGrade: {type: string}
+        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        achievedPresentationScore: {type: number, format: double}
+        presentationScoreThreshold: {type: integer, format: int32}
+        pending: {type: boolean, readOnly: true}
+    ExamExerciseTotals:
+      type: object
+      properties:
+        groupId: {type: integer, format: int64}
+        exerciseId: {type: integer, format: int64}
+        submitted: {type: boolean}
+        nonEmpty: {type: boolean}
+        count: {type: integer, format: int32}
+        scored: {type: integer, format: int32}
+        points: {type: number, format: double}
+    ExamScoreBucket:
+      type: object
+      properties:
+        submitted: {type: boolean}
+        passed: {type: boolean}
+        nonEmpty: {type: boolean}
+        count: {type: integer, format: int32}
+        points:
+          type: array
+          items: {type: number, format: double}
+        scores:
+          type: array
+          items: {type: number, format: double}
+        firstPoints:
+          type: array
+          items: {type: number, format: double}
+        grades:
+          type: array
+          items: {type: string}
+        firstGrades:
+          type: array
+          items: {type: string}
+        finalGrades:
+          type: array
+          items: {type: string}
+    ExamScoreSummary:
+      type: object
+      properties:
+        examId: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: integer, format: int32}
+        averagePointsAchieved: {type: number, format: double}
+        hasSecondCorrectionAndStarted: {type: boolean}
+        exerciseGroups:
+          type: array
+          items: {$ref: '#/components/schemas/ExamScoresExerciseGroup'}
+        perAttemptMaxima: {type: boolean}
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
+        presentationScoreThreshold: {type: integer, format: int32}
+        plagiarism: {type: boolean}
+        bonusPlagiarism: {type: boolean}
+        buckets:
+          type: array
+          items: {$ref: '#/components/schemas/ExamScoreBucket'}
+        exerciseTotals:
+          type: array
+          items: {$ref: '#/components/schemas/ExamExerciseTotals'}
+    ExamScoresExerciseGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: number, format: double}
+        numberOfParticipants: {type: integer, format: int64}
+        containedExercises:
+          type: array
+          items: {$ref: '#/components/schemas/ExerciseInfo'}
+    ExerciseInfo:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: number, format: double}
+        numberOfParticipants: {type: integer, format: int64}
+        exerciseType: {type: string}
+    ExerciseResult:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        title: {type: string}
+        maxScore: {type: number, format: double}
+        achievedScore: {type: number, format: double}
+        achievedPoints: {type: number, format: double}
+        hasNonEmptySubmission: {type: boolean}
+    ScorePageDTOStudentResultDTOExamScoreSummary:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/StudentResult'}
+        total: {type: integer, format: int32}
+        page: {type: integer, format: int32}
+        snapshot: {type: string, format: uuid}
+        summary: {$ref: '#/components/schemas/ExamScoreSummary'}
+    StudentResult:
+      type: object
+      properties:
+        userId: {type: integer, format: int64}
+        name: {type: string}
+        email: {type: string}
+        login: {type: string}
+        registrationNumber: {type: string}
+        submitted: {type: boolean}
+        overallPointsAchieved: {type: number, format: double}
+        overallScoreAchieved: {type: number, format: double}
+        overallGrade: {type: string}
+        overallGradeInFirstCorrection: {type: string}
+        hasPassed: {type: boolean}
+        overallPointsAchievedInFirstCorrection: {type: number, format: double}
+        gradeWithBonus: {$ref: '#/components/schemas/BonusResult'}
+        exerciseGroupIdToExerciseResult:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/ExerciseResult'}
+        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        maxPoints: {type: number, format: double}
     ReseatInformation:
       type: object
       properties:
@@ -11438,6 +11623,47 @@ components:
           minItems: 1
         assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogins]
+    CourseScoreRow:
+      type: object
+      properties:
+        student: {$ref: '#/components/schemas/Student'}
+        points: {$ref: '#/components/schemas/StudentCoursePoints'}
+        score: {type: number, format: double}
+        totalPoints: {type: number, format: double}
+        participated: {type: integer, format: int32}
+        successful: {type: integer, format: int32}
+        plagiarism: {type: boolean}
+    CourseScoreSummary:
+      type: object
+      properties:
+        includedPoints:
+          type: array
+          items: {type: number, format: double}
+        totalPoints:
+          type: array
+          items: {type: number, format: double}
+        average: {$ref: '#/components/schemas/StudentCoursePoints'}
+        averageParticipated: {type: number, format: double}
+        averageSuccessful: {type: number, format: double}
+    ScorePageDTOCourseScoreRowDTOCourseScoreSummary:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/CourseScoreRow'}
+        total: {type: integer, format: int32}
+        page: {type: integer, format: int32}
+        snapshot: {type: string, format: uuid}
+        summary: {$ref: '#/components/schemas/CourseScoreSummary'}
+    StudentCoursePoints:
+      type: object
+      properties:
+        overallPoints: {type: number, format: double}
+        uncappedPoints: {type: number, format: double}
+        presentationPoints: {type: number, format: double}
+        pointsByType:
+          type: object
+          additionalProperties: {type: number, format: double}
     ComplaintRequest:
       type: object
       properties:
@@ -13601,19 +13827,6 @@ components:
         registrationNumber: {type: string}
         profilePictureUrl: {type: string}
         isRegistered: {type: boolean}
-    BonusResult:
-      type: object
-      properties:
-        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
-        bonusFromTitle: {type: string}
-        studentPointsOfBonusSource: {type: number, format: double}
-        bonusGrade: {type: string}
-        finalPoints: {type: number, format: double}
-        finalGrade: {type: string}
-        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
-        achievedPresentationScore: {type: number, format: double}
-        presentationScoreThreshold: {type: integer, format: int32}
-        pending: {type: boolean, readOnly: true}
     ExamForSummary:
       allOf:
       - {$ref: '#/components/schemas/ExamForConduction'}
@@ -13634,15 +13847,6 @@ components:
         ipAddress: {type: string}
         initialSession: {type: boolean}
         createdDate: {type: string, format: date-time}
-    ExerciseResult:
-      type: object
-      properties:
-        exerciseId: {type: integer, format: int64}
-        title: {type: string}
-        maxScore: {type: number, format: double}
-        achievedScore: {type: number, format: double}
-        achievedPoints: {type: number, format: double}
-        hasNonEmptySubmission: {type: boolean}
     StudentExamForDetail:
       type: object
       properties:
@@ -13678,27 +13882,6 @@ components:
         pendingExerciseIds:
           type: array
           items: {type: integer, format: int64}
-    StudentResult:
-      type: object
-      properties:
-        userId: {type: integer, format: int64}
-        name: {type: string}
-        email: {type: string}
-        login: {type: string}
-        registrationNumber: {type: string}
-        submitted: {type: boolean}
-        overallPointsAchieved: {type: number, format: double}
-        overallScoreAchieved: {type: number, format: double}
-        overallGrade: {type: string}
-        overallGradeInFirstCorrection: {type: string}
-        hasPassed: {type: boolean}
-        overallPointsAchievedInFirstCorrection: {type: number, format: double}
-        gradeWithBonus: {$ref: '#/components/schemas/BonusResult'}
-        exerciseGroupIdToExerciseResult:
-          type: object
-          additionalProperties: {$ref: '#/components/schemas/ExerciseResult'}
-        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
-        maxPoints: {type: number, format: double}
     UserForDetail:
       type: object
       properties:
@@ -13858,24 +14041,6 @@ components:
         studentResults:
           type: array
           items: {$ref: '#/components/schemas/StudentResult'}
-    ExamScoresExerciseGroup:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        maxPoints: {type: number, format: double}
-        numberOfParticipants: {type: integer, format: int64}
-        containedExercises:
-          type: array
-          items: {$ref: '#/components/schemas/ExerciseInfo'}
-    ExerciseInfo:
-      type: object
-      properties:
-        exerciseId: {type: integer, format: int64}
-        title: {type: string}
-        maxPoints: {type: number, format: double}
-        numberOfParticipants: {type: integer, format: int64}
-        exerciseType: {type: string}
     SeatsOfExamRoom:
       type: object
       properties:
@@ -14448,6 +14613,9 @@ components:
         students:
           type: array
           items: {$ref: '#/components/schemas/Student'}
+        studentPoints:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/StudentCoursePoints'}
     CourseGradeScore:
       type: object
       properties:
@@ -14468,6 +14636,9 @@ components:
         students:
           type: array
           items: {$ref: '#/components/schemas/Student'}
+        studentPoints:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/StudentCoursePoints'}
     CourseGradeOverviewRow:
       type: object
       properties:
