@@ -70,21 +70,24 @@ it can still inspect the diff, list tests and read CI results. It should leave t
 
 ### Check the PR revision
 
-From a checkout of the PR branch, use the GitHub CLI to find runs for the current PR head.
+Replace `15189` with the number from the Artemis pull request URL.
+Run these GitHub CLI commands from the PR checkout. They query the upstream repository even when `origin` is a fork.
 
 ```bash
-gh pr view --json url,baseRefName,headRefOid,isDraft
+pr=15189
+gh pr view "$pr" -R ls1intum/Artemis --json url,baseRefName,headRefName,headRefOid,isDraft
 git rev-parse HEAD
 git status --short
-gh pr checks --json name,bucket,link,workflow
-head_sha=$(gh pr view --json headRefOid --jq .headRefOid)
-gh run list --workflow ci.yml --commit "$head_sha" --limit 5 \
-  --json databaseId,event,status,conclusion,headSha,url
+head_sha=$(gh pr view "$pr" -R ls1intum/Artemis --json headRefOid --jq '.headRefOid // empty') &&
+  [ -n "$head_sha" ] &&
+  gh run list -R ls1intum/Artemis --workflow ci.yml --commit "$head_sha" --limit 5 \
+    --json databaseId,displayTitle,event,status,conclusion,headBranch,headSha,url
+gh pr checks "$pr" -R ls1intum/Artemis --json name,bucket,link,workflow
 ```
 
-Match the event, branch and commit. A metadata edit, a draft run and a ready-for-review run can all share a commit.
+Check the run title, event, branch and commit. A metadata edit, a draft run and a ready-for-review run can all share a commit.
 A pending check can make `gh pr checks` exit with code `8`. Inspect the returned checks before diagnosing a failure.
-Open the matching run with `gh run view RUN_ID`. For completed failures use `gh run view RUN_ID --log-failed`
+Open the matching run with `gh run view RUN_ID -R ls1intum/Artemis`. For completed failures use `gh run view RUN_ID -R ls1intum/Artemis --log-failed`
 and identify the first failing job or step. Keep secrets and personal data out of reports.
 
 ### Report what ran

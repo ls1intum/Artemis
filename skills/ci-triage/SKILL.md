@@ -19,19 +19,22 @@ Keep unverified checklist items open and require passing checks and the required
 
 ## Identify the failing check
 
-From the PR checkout, identify the head before attributing a result. For a different PR, pass the
-number to both `gh pr view` and `gh pr checks`.
+Replace `15189` with the number from the Artemis pull request URL.
+Run these GitHub CLI commands from the PR checkout. They query the upstream repository even when `origin` is a fork.
 
 ```bash
-gh pr view --json url,baseRefName,headRefOid,isDraft
-gh pr checks --json name,bucket,link,workflow
-head_sha=$(gh pr view --json headRefOid --jq .headRefOid)
-gh run list --workflow ci.yml --commit "$head_sha" --limit 5 --json databaseId,event,status,conclusion,headSha,url
+pr=15189
+gh pr view "$pr" -R ls1intum/Artemis --json url,baseRefName,headRefName,headRefOid,isDraft
+head_sha=$(gh pr view "$pr" -R ls1intum/Artemis --json headRefOid --jq '.headRefOid // empty') &&
+  [ -n "$head_sha" ] &&
+  gh run list -R ls1intum/Artemis --workflow ci.yml --commit "$head_sha" --limit 5 \
+    --json databaseId,displayTitle,event,status,conclusion,headBranch,headSha,url
+gh pr checks "$pr" -R ls1intum/Artemis --json name,bucket,link,workflow
 ```
 
 Inspect the check buckets even if the command exits nonzero. Exit 8 means checks are pending.
-Match the PR, SHA and event to the run. A metadata-only edit can have the same SHA as the run that tested it.
-Open `gh run view RUN_ID`, then `gh run view RUN_ID --log-failed` for a completed failure.
+Check the run title, PR, SHA and event. A metadata-only edit can have the same SHA as the run that tested it.
+Open `gh run view RUN_ID -R ls1intum/Artemis`, then `gh run view RUN_ID -R ls1intum/Artemis --log-failed` for a completed failure.
 For scheduled monitors use [the nightly workflow lookup](../../documentation/docs/developer/nightly-ci.mdx#current-status).
 
 Report the head, run URL, event, selected scope, first failing job and step, evidence and untested scope.
