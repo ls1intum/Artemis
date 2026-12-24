@@ -82,7 +82,7 @@ vary across JVMs for `Map.of` and `Map.copyOf`. Avoid unordered sets and hash ma
 A retry loop cannot correct an encoding mismatch. Check it with `DistributedValueEncodingStabilityTest`.
 
 Even a new record constructor that sorts an existing field can change the bytes. For Hyperion live saves,
-follow the [coordinated encoding upgrade](/admin/hyperion#upgrade-live-save-coordination-encoding)
+follow the [coordinated encoding upgrade](/admin/hyperion-workers#upgrade-live-save-coordination-encoding)
 to drain work and reconcile reservations before replacing stored values.
 
 ### Caches

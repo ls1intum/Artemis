@@ -342,7 +342,7 @@ The database services used by `deployment/docker/artemis-prod-postgres.yml` and 
 
 ## LDAP User Synchronization
 
-Artemis can read user details from an external LDAP (Lightweight Directory Access Protocol) server. Artemis only reads from the directory and never checks a password against it. Users sign in with OpenID Connect, SAML2, a passkey, or an internal account, see the <a href="../user-registration">user registration</a> guide.
+Artemis can read user details from an external LDAP (Lightweight Directory Access Protocol) server. Artemis only reads from the directory and never checks a password against it. Users sign in with OpenID Connect, SAML2, a passkey, or an internal account, see the [user registration](/admin/user-registration) guide.
 
 ### How It Works
 
@@ -392,7 +392,7 @@ artemis:
 </Callout>
 
 <Callout variant={CalloutVariant.info}>
-    The directory is used for user details only. See the <a href="../saml2-login-registration">SAML2 documentation</a> for configuring single sign-on.
+    The directory is used for user details only. See the [SAML2 documentation](/admin/saml2-login-registration) for configuring single sign-on.
 </Callout>
 
 ## Passkey Authentication
