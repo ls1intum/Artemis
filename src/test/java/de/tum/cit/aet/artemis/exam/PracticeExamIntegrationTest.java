@@ -330,7 +330,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         StudentExam studentExam = examUtilService.setupStudentExamWithSubmission(exam, programmingExercise, student);
         participationUtilService.setupSubmissionWithTwoResults(programmingExercise, student);
 
-        StudentExamWithGradeDTO studentGrade = examService.getStudentExamGradesForSummary(student, studentExam, false);
+        StudentExamWithGradeDTO studentGrade = examService.getStudentExamGradesForOwnerSummary(studentExam, true);
         assertThat(studentGrade).isNotNull();
         assertThat(studentGrade.studentExam().user().id()).isEqualTo(student.getId());
         // Verify the student sees the correct points from the first correction (8.0), not 0

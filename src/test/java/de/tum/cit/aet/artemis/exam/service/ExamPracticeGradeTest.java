@@ -530,7 +530,7 @@ class ExamPracticeGradeTest {
         org.mockito.Mockito.lenient().when(studentExamRepository.findWithExercisesByUserIdAndExamId(1L, 2L, false)).thenThrow(new IncorrectResultSizeDataAccessException(1, 4));
         org.mockito.Mockito.lenient().when(studentExamRepository.findSubmittedAttemptsForBonus(1L, 2L)).thenReturn(List.of(previous, latest, unsubmitted, testRun));
         org.mockito.Mockito.lenient().when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(latest));
-        org.mockito.Mockito.lenient().doReturn(sourceGrade).when(examService).getStudentExamGradesForSummary(attempt.getUser(), latest, false);
+        org.mockito.Mockito.lenient().doReturn(sourceGrade).when(examService).getStudentExamGradesForBonus(latest, false);
         if (!pending) {
             org.mockito.Mockito.lenient().when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), eq(16.0), eq(20.0)))
                     .thenReturn(new BonusExampleDTO(90.0, 16.0, "1.0", 1.0, 100.0, "1.0", false));
@@ -540,7 +540,7 @@ class ExamPracticeGradeTest {
 
         assertThat(target.studentResult().gradeWithBonus().pending()).isEqualTo(pending);
         assertThat(target.studentResult().gradeWithBonus().studentPointsOfBonusSource()).isEqualTo(pending ? null : 16.0);
-        org.mockito.Mockito.verify(examService).getStudentExamGradesForSummary(attempt.getUser(), latest, false);
+        org.mockito.Mockito.verify(examService).getStudentExamGradesForBonus(latest, false);
         org.mockito.Mockito.verify(studentExamRepository, org.mockito.Mockito.never()).findWithExercisesByUserIdAndExamId(1L, 2L, false);
     }
 
@@ -675,7 +675,7 @@ class ExamPracticeGradeTest {
         when(userRepository.findByIdWithAuthoritiesElseThrow(1L)).thenReturn(attempt.getUser());
         when(studentExamRepository.findSubmittedAttemptsForBonus(1L, 2L)).thenReturn(List.of(sourceAttempt));
         when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(sourceAttempt));
-        org.mockito.Mockito.doReturn(sourceGrade).when(examService).getStudentExamGradesForSummary(attempt.getUser(), sourceAttempt, false);
+        org.mockito.Mockito.doReturn(sourceGrade).when(examService).getStudentExamGradesForBonus(sourceAttempt, false);
         when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), anyDouble(), anyDouble())).thenAnswer(invocation -> new BonusService(null, gradingScaleRepository)
                 .calculateGradeWithBonus(bonus, invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
 

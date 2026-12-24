@@ -574,6 +574,10 @@ public class ExamService {
      */
     @NonNull
     public StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades) {
+        return calculateStudentResultWithGradeAndPoints(studentExam, studentExamGrades, true);
+    }
+
+    private StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, boolean includeStudentExam) {
         // load again from the database because the exam object of the student exam might not have all the properties we need
         var exam = examRepository.findByIdElseThrow(studentExam.getExam().getId());
         var gradingScale = gradingScaleRepository.findByExamIdWithBonusFrom(exam.getId());
@@ -589,8 +593,8 @@ public class ExamService {
         var maxBonusPoints = calculateMaxBonusPointsSum(inputs.exercises(), exam.getCourse());
         var gradingType = gradingScale.map(GradingScale::getGradeType).orElse(null);
         var achievedPointsPerExercise = calculatePointsStudentAchievedInExercises(inputs.grades(), exam.getCourse(), plagiarismMapping);
-        return new StudentExamWithGradeDTO(maxPoints, maxBonusPoints, gradingType, StudentExamForDetailDTO.of(studentExam), studentResult, achievedPointsPerExercise,
-                inputs.pendingExerciseIds());
+        return new StudentExamWithGradeDTO(maxPoints, maxBonusPoints, gradingType, includeStudentExam ? StudentExamForDetailDTO.of(studentExam) : null, studentResult,
+                achievedPointsPerExercise, inputs.pendingExerciseIds());
     }
 
     /** Selects exactly the automatically assessed exercises and participations of a practice-exam attempt for every score audience. */
@@ -728,7 +732,7 @@ public class ExamService {
                         .orElseThrow(() -> new EntityNotFoundException("No student exam found for examId " + examId + " and userId " + studentId));
             }
 
-            StudentExamWithGradeDTO studentExamWithGradeDTO = getStudentExamGradesForSummary(targetUser, studentExam,
+            StudentExamWithGradeDTO studentExamWithGradeDTO = getStudentExamGradesForBonus(studentExam,
                     authorizationCheckService.isAtLeastInstructorInCourse(sourceExam.getCourse(), targetUser));
             var studentResult = studentExamWithGradeDTO.studentResult();
             return Map.of(studentId, new BonusSourceScore(new BonusSourceResultDTO(studentResult.overallPointsAchieved(), studentResult.mostSeverePlagiarismVerdict(), null, null,
@@ -757,31 +761,20 @@ public class ExamService {
                 .collect(Collectors.toMap(attempt -> attempt.getUser().getId(), Function.identity(), (first, second) -> recency.compare(first, second) >= 0 ? first : second));
     }
 
-    /**
-     * Return student exam result, aggregate points, assessment result for a student exam and grade calculations
-     * if the exam is assessed.
-     * <p>
-     * See {@link StudentExamWithGradeDTO} for more explanation.
-     *
-     * @param targetUser                       the user who submitted the studentExam
-     * @param studentExam                      the student exam to be evaluated
-     * @param accessingUserIsAtLeastInstructor is passed to decide the access (e.g. for test runs access will be needed regardless of submission or published dates)
-     * @return the student exam result with points and grade
-     */
-    public StudentExamWithGradeDTO getStudentExamGradesForSummary(User targetUser, StudentExam studentExam, boolean accessingUserIsAtLeastInstructor) {
-        ExamReadAudience audience = authorizationCheckService.isAtLeastInstructorInCourse(studentExam.getExam().getCourse(), targetUser) ? ExamReadAudience.INSTRUCTOR
-                : ExamReadAudience.STUDENT;
-        return getStudentExamGradesForSummary(studentExam, accessingUserIsAtLeastInstructor, audience);
+    /** A bonus uses just the result of the source exam, subject to the same publication checks. */
+    StudentExamWithGradeDTO getStudentExamGradesForBonus(StudentExam studentExam, boolean instructor) {
+        return getStudentExamGradesForSummary(studentExam, instructor, ExamReadAudience.STUDENT, false, false);
     }
 
     /**
      * Returns the authenticated owner's grades with the fixed student projection and publication policy.
      *
-     * @param studentExam the persisted attempt whose ownership and path have been checked
+     * @param studentExam        the persisted attempt whose ownership and path have been checked
+     * @param includeStudentExam whether to load and project the full attempt
      * @return the owner's result, points and grade
      */
-    public StudentExamWithGradeDTO getStudentExamGradesForOwnerSummary(StudentExam studentExam) {
-        return getStudentExamGradesForSummary(studentExam, false, ExamReadAudience.STUDENT);
+    public StudentExamWithGradeDTO getStudentExamGradesForOwnerSummary(StudentExam studentExam, boolean includeStudentExam) {
+        return getStudentExamGradesForSummary(studentExam, false, ExamReadAudience.STUDENT, includeStudentExam && studentExam.shouldRevealQuizSolutions(), includeStudentExam);
     }
 
     /**
@@ -793,7 +786,7 @@ public class ExamService {
      * @return the student exam result with points and grade
      */
     public StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience) {
-        return getStudentExamGradesForSummary(studentExam, accessingUserIsAtLeastInstructor, audience, studentExam.shouldRevealQuizSolutions());
+        return getStudentExamGradesForSummary(studentExam, accessingUserIsAtLeastInstructor, audience, studentExam.shouldRevealQuizSolutions(), true);
     }
 
     /**
@@ -804,12 +797,11 @@ public class ExamService {
      * @return the student exam result with points and grade
      */
     public StudentExamWithGradeDTO getStudentExamGradesForInstructorDocument(StudentExam studentExam) {
-        return getStudentExamGradesForSummary(studentExam, true, ExamReadAudience.INSTRUCTOR, true);
+        return getStudentExamGradesForSummary(studentExam, true, ExamReadAudience.INSTRUCTOR, true, true);
     }
 
     private StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience,
-            boolean revealQuizSolutions) {
-        loadQuizExercisesForStudentExam(studentExam, revealQuizSolutions);
+            boolean revealQuizSolutions, boolean includeStudentExam) {
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
         if (!Boolean.TRUE.equals(studentExam.isSubmitted()) && !accessToSummaryAlwaysAllowed) {
@@ -819,13 +811,11 @@ public class ExamService {
             throw new AccessForbiddenException(NOT_ALLOWED_TO_ACCESS_THE_GRADE_SUMMARY + "before the release date of results");
         }
 
-        // fetch participations, submissions and results and connect them to the studentExam
-        fetchParticipationsSubmissionsAndResultsForExam(studentExam, audience);
-
-        List<StudentParticipation> participations = studentExam.getExercises().stream().filter(Objects::nonNull).flatMap(exercise -> exercise.getStudentParticipations().stream())
-                .toList();
-        // fetch all submitted answers for quizzes
-        submittedAnswerRepository.loadQuizSubmissionsSubmittedAnswers(participations);
+        if (includeStudentExam) {
+            loadQuizExercisesForStudentExam(studentExam, revealQuizSolutions);
+            // This also loads submitted answers before filtering quiz solutions for the audience.
+            fetchParticipationsSubmissionsAndResultsForExam(studentExam, audience);
+        }
         Set<ExamGradeScoreDTO> examGrades;
         if (studentExam.isTestRun()) {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentIdForTestRun(studentExam.getExam().getId(), studentExam.getUser().getId());
@@ -834,7 +824,7 @@ public class ExamService {
             examGrades = studentParticipationRepository.findGradesByExamIdAndStudentId(studentExam.getExam().getId(), studentExam.getUser().getId());
         }
 
-        return calculateStudentResultWithGradeAndPoints(studentExam, examGrades);
+        return calculateStudentResultWithGradeAndPoints(studentExam, examGrades, includeStudentExam);
     }
 
     /**
