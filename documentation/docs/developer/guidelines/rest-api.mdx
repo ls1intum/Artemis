@@ -214,6 +214,10 @@ By default, `POST /api/account/tool-token` issues an independent bearer token wi
 With `as-cookie=true`, the tool cookie replaces the login cookie and inherits its session when present.
 Logging out with this cookie also ends the original login.
 
+**Pre-upgrade cookies.** A login token issued before Artemis stored sessions has no `sid` and remains valid
+until it expires, even after logout. If the replacement tool cookie also lacks a `sid`, logging out with it
+only clears the cookie in the browser.
+
 **Agent tokens.** Endpoints are closed to personal access tokens by default. To [opt an endpoint in](/developer/agent-access#opt-an-endpoint-in),
 declare `@AllowedScopes`, an `@EnforceAtLeast…` annotation, DTOs and an `@Operation` describing the action,
 inputs and refusals. The token must have every required scope. Apply the
@@ -223,8 +227,9 @@ cannot publish it.
 ### Check session freshness for credentials {/* #endpoints-that-create-a-credential */}
 
 Logging out ends the stored session identified by the signed `sid` claim, including all its renewals.
-Tokens issued before Artemis stored sessions have no `sid` and remain valid until expiry. Renewals of the
-same pre-upgrade cookie share one session. Once ended, that session cannot be renewed again.
+The first renewal of a pre-upgrade cookie creates a stored session. If the user logs out before then, a copy
+of an eligible cookie can still be renewed until it expires. All renewals share the same session, so ending
+it prevents further renewals.
 
 A password reset does not end existing sessions. Check the original session start before issuing
 a new credential that could outlive the password reset.
