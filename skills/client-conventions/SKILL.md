@@ -5,13 +5,23 @@ description: Apply Artemis conventions when changing Angular application code or
 
 # Artemis client conventions
 
-Use `reference/migration-recipes.md` for migration examples. Check changes with `pnpm run lint`
-and `pnpm run prettier:check`. Prefer standalone components.
+Start with the component, its template and its co-located spec. Prefer standalone components.
+For the relevant rules, open the matching section of the [client guide](../../documentation/docs/developer/guidelines/client-development.mdx).
 
-## Signals are mandatory for new code
+- For a stale view, trace the write to the [signal the template reads](../../documentation/docs/developer/guidelines/client-development.mdx#zoneless-change-detection--signal-based-state).
+- For a form, check [the control, validation and who owns the write](../../documentation/docs/developer/guidelines/client-development.mdx#forms).
+- For a redirect, identify whether a [guard or resolver](../../documentation/docs/developer/guidelines/client-development.mdx#redirecting-from-guards-and-resolvers) makes the decision.
+- For a migration, use the [before and after examples](reference/migration-recipes.md).
+
+Run the [focused checks](../../documentation/docs/developer/guidelines/client-development.mdx#formatting-linting-and-type-checks)
+for the affected files. Run `pnpm run lint` and `pnpm run prettier:check` for the full client.
+Report the commands run and any browser behavior still unverified.
+
+## Signal APIs in new and existing components
 
 Use `input()` / `input.required()`, `output()`, `viewChild()` / `viewChild.required()`,
-`viewChildren()`, `signal()`, `computed()`, `effect()`, and `inject()` for dependency injection.
+`viewChildren()`, `contentChild()` and `contentChildren()`. Use `signal()` and `computed()` for state,
+`effect()` for external side effects and `inject()` for dependency injection.
 
 The legacy decorators `@Input`, `@Output`, `@ViewChild`, `@ViewChildren`, `@ContentChild`, and
 `@ContentChildren` are banned throughout the application, including co-located specs and test
@@ -165,9 +175,13 @@ the element choice or group names, in TUM AET UI and the client template areas l
 ## Points inputs
 
 Enter points, bonus points and credits only with `jhi-points-input` (`PointsInputComponent`,
-`app/shared-ui/tum-aet-ui-integration/points-input`), not with `<input type="number">`. It fixes
-the setup (three fraction digits, `.` and `,` accepted, no grouping) on `tumaet-ui-input-number` and works with
-`ngModel`, `formControlName` and `formControl`. Bind `[min]`/`[max]` on it (a native attribute does not validate
+`app/shared-ui/tum-aet-ui-integration/points-input`), not with `<input type="number">`. It accepts `.` and `,` without grouping
+and works with `ngModel`, `formControlName` and `formControl`. By default it accepts up to three decimal places.
+For course precision, bind `[scoreAccuracy]` to the course's `accuracyOfScores` and handle `scorePrecision`.
+Use `[previousValue]` only when the unchanged stored value may keep its precision. `[maxFractionDigits]`
+limits typing without adding the validator. See [Points inputs](../../documentation/docs/developer/guidelines/client-development.mdx#points-inputs).
+
+Bind `[min]` and `[max]` on the component (a native attribute does not validate
 a custom control) and pass `inputId` for labels and E2E locators. In specs, type with `typeIntoInputNumber` from
 `src/test/javascript/spec/helpers/input-number-test-helpers.ts`; the adapter writes a model value to its inner input
 one microtask late, so await `fixture.whenStable()` before reading it. Percentages, durations and counts are not points.
@@ -325,8 +339,8 @@ as the duplicate is gone. Do not add a direct dependency that overlaps one we al
 
 ## Tools fetched on demand
 
-publint, AreTheTypesWrong, knip and Lighthouse are not dependencies: the script that runs them fetches an exact version
-with `pnpm dlx` and declares it as a constant under a `// renovate:` comment. Follow that pattern for a tool that only a
+The scripts for knip and Lighthouse fetch an exact version with `pnpm dlx`.
+Each declares its version as a constant under a `// renovate:` comment. Follow that pattern for a tool that only a
 script uses instead of adding a dependency. Details:
 [Tools fetched on demand](../../documentation/docs/developer/guidelines/client-development.mdx#tools-fetched-on-demand).
 
