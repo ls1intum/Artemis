@@ -35,7 +35,6 @@ import de.tum.cit.aet.artemis.admin.repository.StatisticsRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ComplaintService;
@@ -87,8 +86,6 @@ public class CourseStatsService {
 
     private final TutorLeaderboardService tutorLeaderboardService;
 
-    private final ParticipantScoreRepository participantScoreRepository;
-
     private final StudentParticipationRepository studentParticipationRepository;
 
     private final ComplaintRepository complaintRepository;
@@ -104,9 +101,8 @@ public class CourseStatsService {
     public CourseStatsService(CourseRepository courseRepository, StatisticsRepository statisticsRepository, UserRepository userRepository, ExerciseRepository exerciseRepository,
             ExerciseScoringRepository exerciseScoringRepository, ResultRepository resultRepository, SubmissionRepository submissionRepository,
             PresentationPointsCalculationService presentationPointsCalculationService, ComplaintService complaintService, TutorLeaderboardService tutorLeaderboardService,
-            ParticipantScoreRepository participantScoreRepository, StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository,
-            ComplaintResponseRepository complaintResponseRepository, ProgrammingExerciseRepository programmingExerciseRepository, RatingRepository ratingRepository,
-            LLMTokenUsageTraceRepository llmTokenUsageTraceRepository) {
+            StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository,
+            ProgrammingExerciseRepository programmingExerciseRepository, RatingRepository ratingRepository, LLMTokenUsageTraceRepository llmTokenUsageTraceRepository) {
         this.courseRepository = courseRepository;
         this.statisticsRepository = statisticsRepository;
         this.userRepository = userRepository;
@@ -117,7 +113,6 @@ public class CourseStatsService {
         this.presentationPointsCalculationService = presentationPointsCalculationService;
         this.complaintService = complaintService;
         this.tutorLeaderboardService = tutorLeaderboardService;
-        this.participantScoreRepository = participantScoreRepository;
         this.studentParticipationRepository = studentParticipationRepository;
         this.complaintRepository = complaintRepository;
         this.complaintResponseRepository = complaintResponseRepository;
@@ -228,9 +223,8 @@ public class CourseStatsService {
         var includedExercises = courseExercises.stream().filter(exercise -> exercise.includedInOverallScore() != IncludedInOverallScore.NOT_INCLUDED).toList();
         var includedIds = includedExercises.stream().map(ExercisePointsDTO::id).collect(Collectors.toSet());
         start = System.currentTimeMillis();
-        Double averageScoreForCourse = includedIds.isEmpty() ? null : participantScoreRepository.findAvgRatedScore(includedIds);
-        log.debug("participantScoreRepository.findAvgRatedScore took {} ms for exercises with ids {}", System.currentTimeMillis() - start, includedIds);
-        averageScoreForCourse = averageScoreForCourse != null ? averageScoreForCourse : 0.0;
+        double averageScoreForCourse = resultRepository.findAvgRatedScore(includedIds);
+        log.debug("resultRepository.findAvgRatedScore took {} ms for exercises with ids {}", System.currentTimeMillis() - start, includedIds);
         double currentMaxAverageScore = includedExercises.stream().mapToDouble(ExercisePointsDTO::maxPoints).sum();
 
         // calculate scores taking presentation points into account, if a grading scale is present and set for graded presentations
@@ -340,7 +334,7 @@ public class CourseStatsService {
         stats.setNumberOfComplaints(numberOfComplaints);
         final long numberOfComplaintResponses = complaintService.countComplaintResponsesByExerciseIds(courseExerciseIds);
         stats.setNumberOfOpenComplaints(numberOfComplaints - numberOfComplaintResponses);
-        final long numberOfAssessmentLocks = submissionRepository.countLockedSubmissionsByUserIdAndCourseId(userRepository.getUserWithAuthorities().getId(), course.getId());
+        final long numberOfAssessmentLocks = submissionRepository.countLockedSubmissionsByUserIdAndCourseId(userRepository.getUserIdElseThrow(), course.getId());
         stats.setNumberOfAssessmentLocks(numberOfAssessmentLocks);
         final long totalNumberOfAssessmentLocks = submissionRepository.countLockedSubmissionsByExerciseIds(courseExerciseIds);
         stats.setTotalNumberOfAssessmentLocks(totalNumberOfAssessmentLocks);

@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.UserScheduleService;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
@@ -43,8 +42,6 @@ public class InstanceMessageReceiveService {
 
     private final NotificationScheduleService notificationScheduleService;
 
-    private final ParticipantScoreScheduleService participantScoreScheduleService;
-
     private final Optional<AthenaApi> athenaApi;
 
     private final UserScheduleService userScheduleService;
@@ -63,8 +60,8 @@ public class InstanceMessageReceiveService {
 
     public InstanceMessageReceiveService(ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseScheduleService programmingExerciseScheduleService,
             ExerciseRepository exerciseRepository, Optional<AthenaApi> athenaApi, DistributedDataProvider distributedDataProvider, UserRepository userRepository,
-            UserScheduleService userScheduleService, NotificationScheduleService notificationScheduleService, ParticipantScoreScheduleService participantScoreScheduleService,
-            QuizScheduleService quizScheduleService, Optional<SlideUnhideScheduleApi> slideUnhideScheduleApi) {
+            UserScheduleService userScheduleService, NotificationScheduleService notificationScheduleService, QuizScheduleService quizScheduleService,
+            Optional<SlideUnhideScheduleApi> slideUnhideScheduleApi) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseScheduleService = programmingExerciseScheduleService;
         this.athenaApi = athenaApi;
@@ -72,7 +69,6 @@ public class InstanceMessageReceiveService {
         this.userRepository = userRepository;
         this.userScheduleService = userScheduleService;
         this.notificationScheduleService = notificationScheduleService;
-        this.participantScoreScheduleService = participantScoreScheduleService;
         this.distributedDataProvider = distributedDataProvider;
         this.quizScheduleService = quizScheduleService;
         this.slideUnhideScheduleApi = slideUnhideScheduleApi;
@@ -123,11 +119,6 @@ public class InstanceMessageReceiveService {
         distributedDataProvider.<Long>getReliableTopic(MessageTopic.ASSESSED_EXERCISE_SUBMISSION_SCHEDULE.toString()).addMessageListener(payload -> {
             SecurityUtils.runAsSystem(() -> {
                 processScheduleAssessedExerciseSubmittedNotification((payload));
-            });
-        });
-        distributedDataProvider.<Long[]>getReliableTopic(MessageTopic.PARTICIPANT_SCORE_SCHEDULE.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processScheduleParticipantScore(payload[0], payload[1], payload[2]);
             });
         });
         distributedDataProvider.<Long>getReliableTopic(MessageTopic.QUIZ_EXERCISE_START_SCHEDULE.toString()).addMessageListener(payload -> {
@@ -200,11 +191,6 @@ public class InstanceMessageReceiveService {
         log.info("Received schedule update for assessed exercise submitted {} notification ", exerciseId);
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         notificationScheduleService.updateSchedulingForAssessedExercisesSubmissions(exercise);
-    }
-
-    public void processScheduleParticipantScore(Long exerciseId, Long participantId, Long resultIdToBeDeleted) {
-        log.debug("Received schedule participant score for exercise {} and participant {} (result to be deleted: {})", exerciseId, participantId, resultIdToBeDeleted);
-        participantScoreScheduleService.scheduleTask(exerciseId, participantId, resultIdToBeDeleted);
     }
 
     public void processScheduleQuizStart(Long exerciseId) {

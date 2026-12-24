@@ -44,6 +44,8 @@ public class TextExercisePlagiarismResource {
 
     private static final Logger log = LoggerFactory.getLogger(TextExercisePlagiarismResource.class);
 
+    private static final String ENTITY_NAME = "textExercise";
+
     private final Optional<PlagiarismResultApi> plagiarismResultApi;
 
     private final Optional<PlagiarismDetectionApi> plagiarismDetectionApi;
@@ -96,6 +98,7 @@ public class TextExercisePlagiarismResource {
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<PlagiarismResultDTO> checkPlagiarism(@PathVariable long exerciseId, @RequestParam int similarityThreshold, @RequestParam int minimumScore,
             @RequestParam int minimumSize) {
+        PlagiarismDetectionConfigHelper.validateDetectionParametersOrThrow(similarityThreshold, minimumScore, minimumSize, ENTITY_NAME);
         PlagiarismDetectionApi api = plagiarismDetectionApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismDetectionApi.class));
 
         TextExercise textExercise = textExerciseRepository.findByIdWithStudentParticipationsAndSubmissionsElseThrow(exerciseId);

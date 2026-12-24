@@ -25,7 +25,7 @@ export function resolveExerciseWithImportDestination<T extends Exercise>(
     const { courseId, examId, exerciseGroupId } = route.params;
     let destination: Observable<Pick<Exercise, 'course' | 'exerciseGroup'>>;
     if (exerciseGroupId) {
-        destination = exerciseGroupService.find(courseId, examId, exerciseGroupId).pipe(map((response) => ({ exerciseGroup: response.body ?? undefined })));
+        destination = exerciseGroupService.find(courseId, examId, exerciseGroupId).pipe(map((exerciseGroup) => ({ exerciseGroup })));
     } else {
         const resolvedCourse = findResolvedManagementCourse(route, Number(courseId));
         const course = resolvedCourse ? of(resolvedCourse) : courseService.findForManagement(courseId).pipe(map((response) => response.body ?? undefined));

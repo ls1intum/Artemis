@@ -19,8 +19,8 @@ what it can prove, and every exception has an entry with a reason below.
     annotations contain.
   * Images. An image that no page references, an image without alt text and an image above the size
     budget are reported. WebP is deliberately not required: see the documentation guideline.
-  * Examples. A fenced JSON example has to parse, a shell example has to pass `bash -n`, and a YAML
-    example has to use spaces. Blocks with a placeholder (`<name>`, `...`) are skipped.
+  * Examples. A fenced JSON or Python example has to parse, a shell example has to pass `bash -n`, and a YAML
+    example has to use spaces. Outside Python, blocks with a placeholder (`<name>`, `...`) are skipped.
   * Removal markers. `REMOVE_IN_ARTEMIS_<n>` in the source, and "removed in Artemis <n>" in the
     prose, must be gone once the version in build.gradle reaches <n>.
   * Glossary. The "Avoid" column of the glossary lists words that the pages must not use for a
@@ -35,6 +35,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import posixpath
 import re
@@ -547,6 +548,14 @@ def example_problems(page: Path, text: str) -> list[str]:
         return problems
     for start, language, lines in fenced_blocks(text):
         body = "\n".join(lines)
+        # A complete Python script can contain ellipses or angle brackets in comments and strings.
+        # Parse the original indentation, exactly as the reader copies it. Never execute examples.
+        if language in ("python", "py"):
+            try:
+                ast.parse(body)
+            except SyntaxError as error:
+                problems.append(f"{rel(page)}:{start + (error.lineno or 1) - 1}: invalid Python example ({error.msg})")
+            continue
         if PLACEHOLDER_IN_BLOCK.search(body) or not body.strip():
             continue
         if language == "json":
@@ -736,6 +745,9 @@ def self_test() -> None:
     text = '```json\n{"a": 1,}\n```\n```json\n{"a": 1}\n```\n```bash\nif true; then\n```\n```bash\necho ok\n```\n```yaml\na:\n\tb: 1\n```\n```json\n{"a": <x>}\n```\n'
     found = example_problems(page, text)
     assert len(found) == 3, found
+    assert not example_problems(page, "```python\nif True:\n    print('...')\n```")
+    found = example_problems(page, "```python\n# COPY ...\n\n   import re\n```")
+    assert len(found) == 1 and ":4: invalid Python" in found[0], found
 
     text = "Jenkins is removed in Artemis 3. Removal in Artemis 99 is fine.\n"
     major = artemis_major()

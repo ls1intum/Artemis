@@ -1,54 +1,107 @@
 ---
 id: local-database-tests
 title: Running Server Tests Locally
-sidebar_label: Local Database Tests
-last_reviewed: 2026-11-03
+sidebar_label: Local Server Tests
+description: Run a single JUnit class or method, choose the test database and check Gradle's result.
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
-import Image, {ImageSize} from "../../src/components/Image/Image";
-import postgresTestsConfig from './assets/intellij-postgres-tests-run-configuration.png';
+Pick the smallest test that exercises the change. A calculation can run as plain JUnit.
+For a course role, REST endpoint or database query, run a Spring integration test with the test database.
 
-Server integration tests run against PostgreSQL by default using Docker containers managed by Testcontainers. No additional flags are needed — `./gradlew test -x webapp` uses PostgreSQL automatically. The Gradle test task pulls the necessary Docker images and starts the containers.
+| Task | Start here |
+| --- | --- |
+| Check a calculation without starting Artemis | [Run a unit test](#executing-tests-from-the-console) |
+| Check access to exam scores | [Run one PostgreSQL test](#postgresql-tests-default) |
+| Debug a test in the IDE | [Use the Gradle run configurations](#executing-tests-from-intellij) |
+| Add a test or choose a shared base class | [Server test guidelines](/developer/guidelines/server-tests) |
+| Understand a skipped or empty run | [Verify the result](#verify-the-result) |
 
 ## Prerequisites
 
-Before running server tests, make sure you have a working Docker setup:
+Use the [project JDK](/developer/setup#required-dependencies) and the Gradle wrapper from the repository root.
+Check the JVM with `./gradlew --version`. For a plain calculation, [start with the unit test](#executing-tests-from-the-console).
 
-1. Install [Docker Desktop](https://docs.docker.com/desktop/) or [Docker Engine and Docker CLI](https://docs.docker.com/engine/install/).
-2. Enable [remote access for the Docker daemon](https://docs.docker.com/config/daemon/remote-access/).
+For the database examples, check that Docker is running and that your account can reach the intended daemon.
 
-## Executing Tests from IntelliJ
+```bash
+docker context show
+docker info
+```
 
-You can execute the database tests by running the run configurations provided in the repository:
+The [test configuration](https://github.com/ls1intum/Artemis/blob/develop/src/test/resources/config/application.yml)
+uses PostgreSQL by default. Testcontainers starts the database and any other containers the test context needs.
+There is no need to start the development database, enable remote Docker access or run the client.
+The first run may need to download images.
 
-- **For PostgreSQL tests (recommended):** **Artemis Server Tests Postgres**
-- **For MySQL tests:** **Artemis Server Tests MySQL** (deprecated, removed together with MySQL support in Artemis 11)
+## Run tests from the terminal {/* #executing-tests-from-the-console */}
 
-### Creating a Custom Configuration
+Start with [RoundingUtilTest](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/core/util/RoundingUtilTest.java).
+This class checks numeric comparisons without a Spring context or database.
 
-Alternatively, you can create a custom configuration.
+```bash
+./gradlew test --tests RoundingUtilTest -x webapp
+```
 
-<Image
-    src={postgresTestsConfig}
-    alt="An example of IntelliJ run configuration for starting Postgres server tests"
-    size={ImageSize.large}
-    caption="IntelliJ run configuration for Postgres server tests"
-/>
+`--tests` selects a class or method. `-x webapp` skips the client build.
+If more than one class has the same name, use the full package and class name.
 
-## Executing Tests from the Console
+### PostgreSQL tests {/* #postgresql-tests-default */}
 
-### PostgreSQL Tests (default)
+To check that a tutor cannot read exam scores, run just the method that expects the request to be refused.
+
+```bash
+./gradlew test --tests ExamIntegrationTest.testGetExamScore_tutor_forbidden -x webapp
+```
+
+Check the [test source](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/exam/ExamIntegrationTest.java)
+for the role and expected response. The run should report **one successful test**.
+Drop the method name and dot for the whole class. To run the regular server suite, drop the filter.
 
 ```bash
 ./gradlew test -x webapp
 ```
 
-### MySQL Tests
+The [Gradle test tasks](https://github.com/ls1intum/Artemis/blob/develop/gradle/test.gradle) also provide `testPostgres` for an explicit PostgreSQL run.
+The regular suite excludes the [nightly LTI test](/developer/nightly-ci#lti-interop) and classes matching `*IT*` or `*IntTest*`.
 
-MySQL support is deprecated and removed in Artemis 11 (see [Planned removals in Artemis 11](/about/roadmap#planned-removals-in-artemis-11)), together with this task.
+### MySQL tests
+
+Use `testMysql` when checking compatibility with a MySQL installation. MySQL is deprecated and
+[scheduled for removal in Artemis 11](/about/roadmap#planned-removals-in-artemis-11).
 
 ```bash
-./gradlew testMysql -x webapp
+./gradlew testMysql --tests ExamIntegrationTest.testGetExamScore_tutor_forbidden -x webapp
 ```
+
+Remove the filter to run the MySQL suite. The task sets the database type and Hibernate dialect for the test JVM.
+
+## Run tests from IntelliJ {/* #executing-tests-from-intellij */}
+
+The repository includes **Artemis Server Tests Postgres** and **Artemis Server Tests MySQL**.
+Both run `:test -x webapp` and set `SPRING_PROFILES_INCLUDE` to `postgres` or `mysql` respectively.
+Choose the configuration for your target database before running the suite.
+
+### Debug a single method {/* #creating-a-custom-configuration */}
+
+Duplicate the desired Gradle configuration in **Run → Edit Configurations**.
+Keep the project root and environment. Set the task and arguments to
+`:test --tests ExamIntegrationTest.testGetExamScore_tutor_forbidden -x webapp`.
+Set a breakpoint in the selected method and debug the copy. The Gradle console should identify the selected test task.
+
+## Verify the result
+
+Look for `Results:` in the Gradle output. Check the number of successes, failures and skips.
+For a fresh run, verify the class and method names in the JUnit XML under `build/test-results/test/`.
+The explicit tasks write to `build/test-results/testPostgres/` or `build/test-results/testMysql/`.
+These tasks disable the HTML test report.
+
+| Symptom | Next step |
+| --- | --- |
+| No matching tests | Check the spelling and package in `src/test/java/`. Remove the method filter to distinguish a renamed test from an excluded class. |
+| Database setup fails | Check the first container or image error and Docker availability. Leave other stacks and volumes alone. |
+| The task is up to date | Add `--rerun` immediately after the test task name to request fresh execution. |
+| The test fails only in a larger run | Check [shared state and parallel execution](/developer/guidelines/server-tests#parallel-test-execution) and whether another build changed the classpath. |
+
+When handing off a result, include the revision, exact command, task, database if used, test counts and failing assertion or setup step.
+Preserve the relevant XML before the next run. A successful build without a matching executed test leaves the behavior unverified.

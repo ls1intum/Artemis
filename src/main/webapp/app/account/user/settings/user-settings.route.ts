@@ -60,6 +60,13 @@ export const routes: Routes = [
                 },
             },
             {
+                path: 'sessions',
+                loadComponent: () => import('./sessions/session-settings.component').then((m) => m.SessionSettingsComponent),
+                data: {
+                    pageTitle: 'artemisApp.userSettings.navigation.sessions',
+                },
+            },
+            {
                 path: 'learning',
                 loadComponent: () => import('app/account/user/settings/learning/learner-profile.component').then((m) => m.LearnerProfileComponent),
                 data: {

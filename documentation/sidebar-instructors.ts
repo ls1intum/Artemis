@@ -36,6 +36,9 @@ const sidebars: SidebarsConfig = {
                     items: [
                         'exercises/programming-exercise/create-an-exercise',
                         'exercises/programming-exercise/write-code-and-tests',
+                        'exercises/programming-exercise/testing-frameworks',
+                        'exercises/programming-exercise/writing-test-cases',
+                        'exercises/programming-exercise/maven-mirror',
                         'exercises/programming-exercise/configure-the-build',
                         'exercises/programming-exercise/upgrade-java-gradle-grading',
                         'exercises/programming-exercise/security-framework',
@@ -111,6 +114,7 @@ const sidebars: SidebarsConfig = {
                 id: 'assessment-grading/index',
             },
             items: [
+                'assessment-grading/first-assessment',
                 'assessment-grading/assessment',
                 'assessment-grading/grading',
                 'assessment-grading/ai-feedback',
@@ -142,6 +146,7 @@ const sidebars: SidebarsConfig = {
                 'integrations/integrated-code-lifecycle',
                 'integrations/sharing',
                 'integrations/lti-configuration',
+                'integrations/lti-content',
                 'integrations/tum-live-course-connection',
                 'integrations/deimos',
                 'integrations/coding-agents',

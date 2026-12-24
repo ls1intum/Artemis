@@ -149,6 +149,17 @@ describe('scrollToFormField', () => {
         expect(trigger.getAttribute('aria-expanded')).toBe('true');
     });
 
+    it.each(['<textarea></textarea>', '<div class="native-edit-context" tabindex="0"></div>'])('focuses the text area of a Markdown editor: %s', (textArea) => {
+        document.body.innerHTML = `<div id="field_x"><button></button><div class="monaco-editor">${textArea}</div></div>`;
+        const field = document.getElementById('field_x')!;
+        field.scrollIntoView = vi.fn();
+
+        expect(scrollToFormField('field_x')).toBe(true);
+
+        expect(document.activeElement).toBe(field.querySelector('.monaco-editor')!.firstElementChild);
+        expect(field.scrollIntoView).toHaveBeenCalledOnce();
+    });
+
     it('scrolls the field to the middle of the scroll area', () => {
         const content = document.createElement('div');
         content.className = 'page-scroll-layout__content';

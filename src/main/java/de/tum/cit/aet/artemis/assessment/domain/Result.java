@@ -42,7 +42,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.ResultListener;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -61,7 +60,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
  */
 @Entity
 @Table(name = "result")
-@EntityListeners({ AuditingEntityListener.class, ResultListener.class })
+@EntityListeners(AuditingEntityListener.class)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Result extends DomainObject implements Comparable<Result> {
 
@@ -727,15 +726,16 @@ public class Result extends DomainObject implements Comparable<Result> {
     }
 
     /**
-     * Removes the assessor and the internal assessment note from the result, can be invoked to make sure that sensitive
-     * information is not sent to the client. E.g. students should not see information about their assessor.
-     * <p>
-     * Does not filter feedbacks.
+     * Removes the assessor, internal assessment note and private grading instructions from a result.
+     * Feedback visibility is handled separately by {@link #filterSensitiveFeedbacks(boolean)}.
      */
     public void filterSensitiveInformation() {
         setAssessor(null);
         if (Hibernate.isInitialized(assessmentNote)) {
             setAssessmentNote(null);
+        }
+        if (Hibernate.isInitialized(feedbacks)) {
+            feedbacks.stream().filter(Objects::nonNull).forEach(Feedback::hideGradingInstructionDetails);
         }
     }
 

@@ -25,6 +25,16 @@ export interface PlagiarismCaseDTO {
     studentId?: number;
 }
 
+/**
+ * The score-relevant information of a plagiarism case. A team case is resolved to one entry per team member.
+ */
+export interface PlagiarismCaseScoreDTO {
+    studentId: number;
+    exerciseId: number;
+    verdict?: PlagiarismVerdict;
+    pointDeduction?: number;
+}
+
 export interface PlagiarismCaseUser {
     id?: number;
     login?: string;
