@@ -2,7 +2,7 @@
 id: general
 title: General Information
 sidebar_label: General Information
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -16,8 +16,12 @@ import Image, {ImageSize} from "../../../src/components/Image/Image";
 Artemis offers different exercise types that share common characteristics:
 
 - **Release Date:** When the exercise becomes visible to students. If none is set, it is visible immediately.
-- **Due Date:** The final date students can submit their solutions.
-- **Assessment Due Date:** The date until which tutors complete assessments. Feedback is released after this date.
+- **Due Date:** Submit by this deadline for your work to count toward your grade. Some exercises
+  let you keep working afterwards. For example, the [modeling editor](/student/exercises/modeling-exercise)
+  can still save your diagram, but later changes do not count.
+- **Assessment Due Date:** Tutors have until this date to finish their assessments. You may see
+  automatic feedback earlier, for example when your [programming exercise](/student/exercises/programming-exercise)
+  runs visible tests.
 - **Points:** Each exercise grants points, which may count toward the course score or serve as bonus points.
 
 ## Exercise Organization and Navigation
@@ -31,7 +35,7 @@ The exercise overview categorizes exercises by time periods:
 - **Future:** Not yet released.
 - **Due Soon:** Active and due within 3 days.
 - **Current:** Available, not due within 3 days.
-- **Past:** Closed, submission no longer possible.
+- **Past:** The deadline has passed. Practice may still be available.
 - **No Date:** Exercises without time restrictions.
 
 <Image src={sidebarImg} alt={"Sidebar Menu"} size={ImageSize.small}></Image>

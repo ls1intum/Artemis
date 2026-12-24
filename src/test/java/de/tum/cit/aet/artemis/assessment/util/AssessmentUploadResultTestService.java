@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 
 /**
- * Deletes manual results and every row that references them — feedback, long feedback text, assessment notes, complaints, complaint responses, ratings and participant scores — in
+ * Deletes manual results and every row that references them — feedback, long feedback text, assessment notes, complaints, complaint responses and ratings — in
  * foreign-key-safe order. Used by tests to remove uploaded manual assessments together with their dependent rows.
  * <p>
  * All cleanup queries live on {@link ResultTestRepository}: the upload itself never deletes a result — it overwrites an existing manual assessment in place — so production code
@@ -71,7 +71,7 @@ public class AssessmentUploadResultTestService {
     }
 
     /**
-     * Removes the references that cannot be cascade-deleted from a result (complaint responses, complaints, ratings and participant scores) before the results themselves are
+     * Removes the references that cannot be cascade-deleted from a result (complaint responses, complaints and ratings) before the results themselves are
      * deleted.
      *
      * @param resultIds ids of the results whose non-cascaded references are removed
@@ -80,7 +80,5 @@ public class AssessmentUploadResultTestService {
         resultTestRepository.deleteComplaintResponsesByResultIds(resultIds);
         resultTestRepository.deleteComplaintsByResultIds(resultIds);
         resultTestRepository.deleteRatingsByResultIds(resultIds);
-        resultTestRepository.clearParticipantScoreLastResultByResultIds(resultIds);
-        resultTestRepository.clearParticipantScoreLastRatedResultByResultIds(resultIds);
     }
 }

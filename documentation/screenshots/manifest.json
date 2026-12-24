@@ -29,6 +29,25 @@
             "source": ["src/main/webapp/app/calendar", "src/main/webapp/i18n/en/calendar.json"]
         },
         {
+            "id": "student-course-enrollment",
+            "image": "student/assets/courses/course-enrollment.png",
+            "pages": ["student/getting-started/courses.mdx"],
+            "user": "student",
+            "route": "/courses/enroll",
+            "viewport": {
+                "width": 1250,
+                "height": 840
+            },
+            "selector": "jhi-course-registration-selector",
+            "waitFor": "jhi-course-registration-button button",
+            "source": [
+                "src/main/webapp/app/course/overview/course-registration",
+                "src/main/webapp/i18n/en/student-dashboard.json",
+                "src/main/webapp/i18n/en/course.json"
+            ],
+            "note": "The screenshot runner creates three courses with open enrollment in its disposable database."
+        },
+        {
             "id": "student-faq",
             "image": "student/assets/faq/student-view.png",
             "pages": ["student/communication-support/faq.mdx"],
@@ -762,7 +781,8 @@
                 "width": 1440,
                 "height": 900
             },
-            "source": ["src/main/webapp/app/course/manage/course-scores"]
+            "selector": "[data-testid=student-score-table]",
+            "source": ["src/main/webapp/app/course/manage/course-scores", "src/main/webapp/app/assessment/manage/score-table"]
         },
         {
             "id": "exam-test-runs",
@@ -2507,7 +2527,7 @@
             "user": "student",
             "route": "/courses/{courseId}/exercises/{exercise:Essay: The Value of Code Reviews}",
             "viewport": {
-                "width": 1440,
+                "width": 2080,
                 "height": 1400
             },
             "steps": [
@@ -2531,7 +2551,7 @@
             "user": "student",
             "route": "/courses/{courseId}/exercises/{exercise:Essay: The Value of Code Reviews}",
             "viewport": {
-                "width": 1440,
+                "width": 2080,
                 "height": 1400
             },
             "steps": [
