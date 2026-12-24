@@ -101,7 +101,7 @@ import { LANGUAGES } from 'app/core/language/shared/language.constants';
         }
 
         .login-btn {
-            background-color: var(--primary);
+            background-color: var(--tumaet-ui-button-primary-background);
             color: var(--text-on-dark);
             border: none;
             padding: 6px 16px;

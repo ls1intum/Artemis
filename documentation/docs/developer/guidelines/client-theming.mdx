@@ -87,8 +87,8 @@ Artemis has 17 central colors and one set of eight category colors. They are the
 | Panels, dialogs, menus and inputs                                      | `--module-bg`           | `bg-surface-raised`                      |
 | An area inside a panel: table header, card, hovered row                | `--raised-bg`           | `bg-surface-hover`, `bg-surface-sunken`  |
 | Borders and lines                                                      | `--border-color`        | `border-border`                          |
-| Links, main actions and neutral information                            | `--primary`             | `text-primary`, `bg-primary`             |
-| Text in the primary color on an area: a selected entry, a badge        | mixed with the text     | `text-accent`                            |
+| Main actions, icons and neutral information                            | `--primary`             | `text-primary`, `bg-primary`             |
+| Links, and other blue text on an area: a selected entry, a badge       | mixed with the text     | the default of links, `text-accent`      |
 | The selected entry, neutral messages                                   | `--primary-bg`          |                                          |
 | Navigation bar, tooltips, text on a warning fill                       | `--navbar-bg`           |                                          |
 | Success                                                                | `--success`             | `text-state-success`, `bg-state-success` |
@@ -100,7 +100,9 @@ Artemis has 17 central colors and one set of eight category colors. They are the
 | Area of an error message                                               | `--danger-bg`           |                                          |
 
 - **Text on a filled area:** `--module-bg` on success and danger, `--navbar-bg` on warning, `--text-on-dark` on primary and the category
-  colors. In a template, use `text-(--module-bg)`, `text-(--navbar-bg)` and `text-white`.
+  colors. In a template, use `text-(--module-bg)`, `text-(--navbar-bg)` and `text-white`. White on the primary color or a category color is
+  only enough for icons and for bold or large text. Darken the fill below a smaller label, for example
+  `color-mix(in srgb, var(--primary) 85%, var(--shadow-color))`.
 - **Selected and hovered entries:** a selected entry has `--primary-bg`, a hovered one `--raised-bg`.
 - **Category colors** (`--category-indigo`, `-sky`, `-green`, `-amber`, `-violet`, `-pink`, `-teal`, `-slate`) only say "different from the
   others", for example in the calendar, in charts and for the icons of the sidebar. Never use them for a state. They are made for fills and
@@ -122,7 +124,8 @@ and the modeling editor are derived from the central colors.
 - a page uses a variable that does not exist,
 - an agreed pair of text and background color has too little contrast, in the light or the dark theme.
 
-ESLint additionally reports the numbered colors of Tailwind, such as `text-red-500`, while you write a template.
+The check cannot recognize the name of a color that TypeScript returns or keeps in a list, or an unknown variable that is used with a
+fallback. ESLint additionally reports the numbered colors of Tailwind, such as `text-red-500`, while you write a template.
 
 ## Button intent and hierarchy
 

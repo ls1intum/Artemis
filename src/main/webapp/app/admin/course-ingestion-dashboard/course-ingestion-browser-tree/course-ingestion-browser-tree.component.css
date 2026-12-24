@@ -12,7 +12,7 @@
 .tree-node:focus-visible,
 .tree-node.active {
     background-color: var(--raised-bg);
-    color: color-mix(in srgb, var(--primary) 75%, var(--body-color));
+    color: var(--tumaet-ui-accent-color);
 }
 
 .tree-node.active {

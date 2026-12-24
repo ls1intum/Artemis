@@ -96,6 +96,11 @@
     outline: none;
 }
 
+.course-notification-overview-toggle:focus-visible {
+    outline: 2px solid var(--text-on-dark);
+    outline-offset: 2px;
+}
+
 .course-notification-overview-bubble {
     position: absolute;
     top: -0.2rem;

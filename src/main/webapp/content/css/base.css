@@ -158,7 +158,7 @@
     }
 
     a {
-        color: var(--primary);
+        color: var(--tumaet-ui-accent-color);
         text-decoration: underline;
         cursor: pointer; /* also for anchors without `href` */
     }
@@ -471,6 +471,11 @@ a {
  * one they draw themselves — a double underline under the label plus a stray dash beside the icon.
  */
 a:not(.tumaet-ui-btn, .tumaet-ui-list-item-action, .tumaet-ui-menu-item, .tab-link):hover {
+    text-decoration: underline !important;
+}
+
+/* The text of an information message has the colour of a link, so only the underline shows the links in it. */
+tumaet-ui-message a:not(.tumaet-ui-btn) {
     text-decoration: underline !important;
 }
 

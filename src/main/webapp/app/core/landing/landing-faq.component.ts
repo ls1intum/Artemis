@@ -127,7 +127,7 @@ export class LandingFaqComponent {
         }
         return translatedAnswer.replace(
             /docs\.artemis(?:\.cit)?\.tum\.de/,
-            '<a class="text-primary font-semibold" href="https://docs.artemis.tum.de" target="_blank" rel="noopener noreferrer">docs.artemis.tum.de</a>',
+            '<a class="font-semibold" href="https://docs.artemis.tum.de" target="_blank" rel="noopener noreferrer">docs.artemis.tum.de</a>',
         );
     }
 }

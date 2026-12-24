@@ -22,7 +22,8 @@
 }
 
 .build-output__entry-date {
-    width: 130px;
+    min-width: 130px;
+    white-space: nowrap;
     margin-right: 10px;
     color: var(--text-body-secondary);
     font-weight: normal;

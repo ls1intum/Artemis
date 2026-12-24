@@ -3,7 +3,8 @@
 }
 
 .connection-warning {
-    color: var(--danger);
+    /* The navigation bar is dark in both themes, so the red has to be lighter than on a page. */
+    color: color-mix(in srgb, var(--danger) 60%, var(--text-on-dark));
     position: relative;
     max-width: 0;
     transform: scale(0);

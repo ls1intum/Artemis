@@ -151,7 +151,7 @@
 
 /* Highlight marks */
 .transcript-line ::ng-deep mark {
-    background-color: color-mix(in srgb, var(--warning) 15%, transparent);
+    background-color: color-mix(in srgb, var(--warning) 40%, transparent);
     color: inherit;
     padding: 0.1rem 0.2rem;
     border-radius: 0.125rem;

@@ -94,7 +94,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
         }
 
         .hero-action-primary {
-            background-color: var(--primary);
+            background-color: var(--tumaet-ui-button-primary-background);
             color: var(--text-on-dark);
         }
 

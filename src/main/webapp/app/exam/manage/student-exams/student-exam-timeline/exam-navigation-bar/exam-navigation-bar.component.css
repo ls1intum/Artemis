@@ -1,5 +1,7 @@
+/* The exercise scrolls below this bar, so its lower edge has to be visible. */
 .exam-navigation {
     background: var(--module-bg);
+    border-bottom: 1px solid var(--border-color);
     margin: -1rem -1rem 1rem;
     z-index: 50;
 }

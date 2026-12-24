@@ -82,6 +82,11 @@ const NAMED_COLOR = new RegExp(`(?<![\\w-])(?:${NAMED_COLORS})(?![\\w-])`, 'i');
 // `background: white`, and `[style.color]="active ? 'white' : 'black'"`
 const NAMED_COLOR_ASSIGNMENT = new RegExp(`(?:color|background|fill|stroke)[\\w-]*['"\\]]*\\s*[:=]\\s*["'\`]*(?:[^;]*['\`])?(?:${NAMED_COLORS})['"\`;]`, 'i');
 const NAMED_INLINE_STYLE_COLOR = new RegExp(`\\bstyle="[^"]*(?<![\\w-])(?:${NAMED_COLORS})(?![\\w-])`, 'i');
+// `bg-white`, `text-black/50` and `bg-[red]`. `text-white` is allowed, because it is the colour of texts on the primary colour.
+const NAMED_TAILWIND_COLOR = new RegExp(
+    `(?<![\\w-])(?:(?:bg|border(?:-[trblxyse])?|ring|outline|fill|stroke|from|via|to|shadow|divide|decoration|caret|accent)-(?:white|black)|text-black)(?![\\w-])|-\\[(?:[\\w.()/-]+_)*(?:${NAMED_COLORS})\\]|\\[[a-z-]*color:(?:${NAMED_COLORS})\\]`,
+    'i',
+);
 
 const files = (pattern) =>
     globSync(pattern, { cwd: webapp }).filter((file) => !file.endsWith('.spec.ts') && !file.startsWith('app/openapi/') && !file.startsWith('content/css/themes/'));
@@ -116,11 +121,13 @@ function ownColorsOfStylesheet(file, css) {
 
 /** Colours written directly into one template or TypeScript file, as `file:line: text`. */
 function ownColorsOfCode(file, source) {
-    const withoutComments = source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, '$1');
+    // The name of a template reference can look like a hex value: `<div #add>`
+    const code = file.endsWith('.html') ? source.replace(/(<[\w-]+|")(\s+)#\w+(?=[\s>=])/g, '$1$2') : source;
+    const withoutComments = code.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, '$1');
     return withoutComments.split('\n').flatMap((line, index) => {
         const direct =
             /(?:['"`:\s(,_[])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?=['"`;\s,)\]])/i.test(line) || /\b(?:(?:rgb|hsl)a?|hwb|(?:ok)?lab|(?:ok)?lch)\(\s*[\d$]/i.test(line);
-        const named = NAMED_COLOR_ASSIGNMENT.test(line) || NAMED_INLINE_STYLE_COLOR.test(line);
+        const named = NAMED_COLOR_ASSIGNMENT.test(line) || NAMED_INLINE_STYLE_COLOR.test(line) || NAMED_TAILWIND_COLOR.test(line);
         return direct || named ? [`${file}:${index + 1}: ${line.trim()}`] : [];
     });
 }
@@ -169,6 +176,10 @@ describe('central colours', () => {
         ).toHaveLength(3);
         expect(ownColorsOfCode('a.html', `<div [style.color]="active ? 'white' : 'black'"></div>`)).toHaveLength(1);
         expect(ownColorsOfCode('a.ts', "border = '#5bc0de80';")).toHaveLength(1);
+        expect(
+            ownColorsOfCode('a.html', '<p class="bg-white"></p>\n<p class="hover:text-black/50"></p>\n<p class="bg-[red] text-white"></p>\n<p class="[color:red]"></p>'),
+        ).toHaveLength(4);
+        expect(ownColorsOfCode('a.html', '<p class="bg-primary text-white"></p>\n<ng-template #bad let-x></ng-template>\n<p class="mt-1" #add></p>')).toEqual([]);
         expect(ownColorsOfCode('a.ts', "color = 'var(--primary)'; // was #5bc0de, see #123456")).toEqual([]);
     });
 });

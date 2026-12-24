@@ -93,7 +93,8 @@
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location .result-symbol {
-    color: var(--warning-text);
+    /* The drop locations are white paper in both themes, so this symbol and the text below are mixed with a color that is always dark. */
+    color: color-mix(in srgb, var(--warning) 35%, var(--navbar-bg));
     position: absolute;
     top: 0;
     left: 0;
@@ -103,7 +104,7 @@
 }
 
 .dnd-question .drag-and-drop-area .background-area .click-layer .drop-location .invalid {
-    color: var(--danger);
+    color: color-mix(in srgb, var(--danger) 40%, var(--navbar-bg));
     position: absolute;
     bottom: 0;
     left: 2px;

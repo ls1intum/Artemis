@@ -40,8 +40,8 @@
 
     /*
      * === CATEGORY COLORS ===
-     * They only say "different from the others": charts, calendar, sidebar icons, numbers of quiz mappings. White text can be read on
-     * each of them. In the dark theme, six of them are slightly lighter, so that icons can be seen there. Never use them for a state.
+     * They only say "different from the others": charts, calendar, sidebar icons, numbers of quiz mappings. Bold or large white
+     * text can be read on each of them. In the dark theme, six of them are slightly lighter, so that icons can be seen there. Never use them for a state.
      */
     --category-indigo: #6366f1;
     --category-sky: #0284c7;

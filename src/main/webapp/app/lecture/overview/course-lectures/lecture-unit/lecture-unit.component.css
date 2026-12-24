@@ -1,4 +1,5 @@
 .lecture-unit-card {
+    border: 1px solid var(--border-color);
     box-shadow: 0 2px 6px 0 color-mix(in srgb, var(--shadow-color) 25%, transparent);
     border-radius: 0.5rem;
 }

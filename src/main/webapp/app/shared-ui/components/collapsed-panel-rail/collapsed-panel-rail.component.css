@@ -38,7 +38,7 @@
 
 .collapsed-panel-rail__button:hover,
 .collapsed-panel-rail__button:focus-visible {
-    color: var(--primary);
+    color: var(--body-color);
     background: var(--border-color);
 }
 

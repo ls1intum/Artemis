@@ -47,7 +47,7 @@
 .nav-link-sidebar.active {
     width: 100%;
     background-color: var(--raised-bg);
-    color: color-mix(in srgb, var(--primary) 75%, var(--body-color));
+    color: var(--tumaet-ui-accent-color);
 }
 
 .nav-link-sidebar.active {

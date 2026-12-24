@@ -207,7 +207,7 @@
 }
 
 .op-course {
-    color: var(--category-teal);
+    color: color-mix(in srgb, var(--category-teal) 60%, var(--body-color));
 }
 
 .op-exclude {

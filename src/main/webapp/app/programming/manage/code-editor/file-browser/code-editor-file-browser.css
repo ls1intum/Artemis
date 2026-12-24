@@ -143,11 +143,11 @@
 }
 
 .file-browser ::ng-deep .treeview-container .file-tree-item.problem-statement-entry:not(.node-selected) .problem-statement-icon {
-    color: var(--primary);
+    color: var(--tumaet-ui-accent-color);
 }
 
 .file-browser ::ng-deep .treeview-container .file-tree-item.problem-statement-entry:not(.node-selected) .file-tree-item__fileName {
-    color: var(--primary);
+    color: var(--tumaet-ui-accent-color);
     font-weight: 600;
 }
 

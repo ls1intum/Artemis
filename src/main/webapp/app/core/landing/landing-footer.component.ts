@@ -60,7 +60,7 @@ import { FOOTER_LINK_GROUPS, FooterLinkGroup } from 'app/core/landing/landing-da
         }
 
         .cta-btn {
-            background-color: var(--primary);
+            background-color: var(--tumaet-ui-button-primary-background);
             color: var(--text-on-dark);
             border: none;
             padding: 8px 16px;

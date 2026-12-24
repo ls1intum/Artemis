@@ -3,10 +3,10 @@
         @for (item of navigationItems(); track item.routerLink) {
             <li>
                 <a
-                    class="group flex w-full items-center px-2! py-2! whitespace-nowrap text-color! hover:bg-(--raised-bg)! hover:text-accent! hover:no-underline!"
+                    class="group flex w-full items-center px-2! py-2! whitespace-nowrap not-[.active]:text-color! not-[.active]:hover:bg-(--raised-bg)! hover:text-accent! hover:no-underline!"
                     [class.justify-center]="isCollapsed() || !canExpand()"
                     [routerLink]="item.routerLink"
-                    routerLinkActive="bg-(--primary-bg)! text-accent!"
+                    routerLinkActive="active bg-(--primary-bg)! text-accent!"
                     [tumAetUiTooltip]="isCollapsed() ? (item.translation | artemisTranslate) : ''"
                     tumAetUiTooltipPlacement="right"
                     [attr.aria-label]="item.translation | artemisTranslate"

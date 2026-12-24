@@ -47,7 +47,7 @@
 }
 
 .content-hits-row-action {
-    color: var(--primary);
+    color: var(--tumaet-ui-accent-color);
 }
 
 .show-more-results-btn {
@@ -60,6 +60,6 @@
 
 .show-more-results-btn:hover,
 .show-more-results-btn:focus-visible {
-    color: var(--primary);
+    color: var(--tumaet-ui-accent-color);
     background-color: var(--raised-bg);
 }

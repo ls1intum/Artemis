@@ -31,7 +31,7 @@
 
 .reaction-button .emoji-count.reaction-count--reacted {
     font-weight: 600;
-    color: var(--primary);
+    color: var(--tumaet-ui-accent-color);
 }
 
 .reaction-button:not(.reaction-button--not-hoverable):hover {

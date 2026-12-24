@@ -43,6 +43,7 @@
     z-index: 1030;
 }
 
+/* The fills are darkened, so that the small white number can be read. */
 .draganddropcolor-question,
 .multiplechoicecolor-question,
 .shortanswercolor-question,
@@ -51,19 +52,19 @@
 }
 
 .draganddropcolor-question {
-    background-color: var(--category-teal) !important;
+    background-color: color-mix(in srgb, var(--category-teal) 90%, var(--shadow-color)) !important;
 }
 
 .multiplechoicecolor-question {
-    background-color: var(--category-amber) !important;
+    background-color: color-mix(in srgb, var(--category-amber) 90%, var(--shadow-color)) !important;
 }
 
 .shortanswercolor-question {
-    background-color: var(--category-pink) !important;
+    background-color: color-mix(in srgb, var(--category-pink) 90%, var(--shadow-color)) !important;
 }
 
 .changed-question {
-    background-color: var(--primary) !important;
+    background-color: color-mix(in srgb, var(--primary) 85%, var(--shadow-color)) !important;
 }
 
 .stepwizardquiz {

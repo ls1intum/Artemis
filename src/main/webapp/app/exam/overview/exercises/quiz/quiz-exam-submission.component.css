@@ -53,6 +53,7 @@
     }
 }
 
+/* The fills are darkened, so that the small white number can be read. */
 .draganddropcolor-question,
 .multiplechoicecolor-question,
 .shortanswercolor-question,
@@ -61,18 +62,18 @@
 }
 
 .draganddropcolor-question {
-    background-color: var(--category-teal);
+    background-color: color-mix(in srgb, var(--category-teal) 90%, var(--shadow-color));
 }
 
 .multiplechoicecolor-question {
-    background-color: var(--category-amber);
+    background-color: color-mix(in srgb, var(--category-amber) 90%, var(--shadow-color));
 }
 
 .shortanswercolor-question {
-    background-color: var(--category-pink);
+    background-color: color-mix(in srgb, var(--category-pink) 90%, var(--shadow-color));
 }
 
 /* Declared last, so that it wins over the color of the question type. */
 .changed-question {
-    background-color: var(--primary);
+    background-color: color-mix(in srgb, var(--primary) 85%, var(--shadow-color));
 }

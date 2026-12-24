@@ -118,7 +118,7 @@
 }
 
 .plagiarism-sidebar .plagiarism-status-indicator {
-    background-color: var(--body-bg);
+    background-color: color-mix(in srgb, var(--text-body-secondary) 50%, transparent);
     border-radius: 50%;
     flex-shrink: 0;
     height: 8px;
