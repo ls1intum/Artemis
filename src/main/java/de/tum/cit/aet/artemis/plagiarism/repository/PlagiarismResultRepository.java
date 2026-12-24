@@ -98,7 +98,10 @@ public interface PlagiarismResultRepository extends ArtemisJpaRepository<Plagiar
      */
     boolean existsByIdAndExerciseId(long plagiarismResultId, long exerciseId);
 
-    // Keep the derived delete so Hibernate still cascades removal to comparisons and their children.
-    @Transactional // ok because of delete
-    void deletePlagiarismResultsByExerciseIdIn(Collection<Long> exerciseIds);
+    @Query("""
+            SELECT DISTINCT result.exercise.id
+            FROM PlagiarismResult result
+            WHERE result.exercise.id IN :exerciseIds
+            """)
+    Set<Long> findExerciseIdsWithResults(@Param("exerciseIds") Collection<Long> exerciseIds);
 }

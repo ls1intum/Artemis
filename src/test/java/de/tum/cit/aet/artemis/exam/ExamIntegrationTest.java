@@ -126,6 +126,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseForPlagiarismCasesOverviewDTO
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupWithIdAndExamDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
@@ -140,10 +141,12 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchab
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil;
+import de.tum.cit.aet.artemis.jenkins.exception.JenkinsException;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
+import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
@@ -156,6 +159,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -168,6 +172,15 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Autowired
     private QuizExerciseTestRepository quizExerciseRepository;
+
+    @Autowired
+    private ExerciseDeletionService exerciseDeletionService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private PlagiarismResultRepository plagiarismResultRepository;
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
@@ -383,6 +396,29 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(activeExams).contains(exam3);
         assertThat(activeExams).doesNotContain(exam4);
         assertThat(activeExams).doesNotContain(exam5);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void failedExamRegenerationPreservesPlagiarismResultsForUntouchedExercises() throws Exception {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam1, true, true);
+        var programming = ExerciseUtilService.getFirstExerciseWithType(exam, ProgrammingExercise.class);
+        var text = ExerciseUtilService.getFirstExerciseWithType(exam, TextExercise.class);
+        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programming, student1.getLogin());
+        var evidence = textExerciseUtilService.createPlagiarismResultForExercise(text);
+
+        // Jenkins rejects deletion of the first build plan before cleanup reaches the text exercise.
+        jenkinsRequestMockProvider.enableMockingOfRequests();
+        try {
+            jenkinsRequestMockProvider.mockDeleteBuildPlanFailWithException(programming.getProjectKey(), participation.getBuildPlanId());
+            assertThatExceptionOfType(JenkinsException.class).isThrownBy(() -> exerciseDeletionService.deletePlagiarismResultsAndParticipations(List.of(programming, text)));
+        }
+        finally {
+            jenkinsRequestMockProvider.reset();
+        }
+
+        assertThat(studentParticipationRepository.existsById(participation.getId())).isTrue();
+        assertThat(plagiarismResultRepository.existsById(evidence.getId())).isTrue();
     }
 
     @Test

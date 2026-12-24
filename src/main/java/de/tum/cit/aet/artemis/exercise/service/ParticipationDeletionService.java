@@ -3,7 +3,9 @@ package de.tum.cit.aet.artemis.exercise.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -241,15 +244,15 @@ public class ParticipationDeletionService {
         }
     }
 
-    /**
-     * Discover the participations once, including test runs. Each still goes through the normal cleanup of
-     * submissions, repositories, build plans and assessment data.
-     *
-     * @param exercises exercises being reset before exam generation
-     */
-    public void deleteExamParticipations(List<Exercise> exercises) {
-        var exerciseIds = exercises.stream().map(Exercise::getId).toList();
-        studentParticipationRepository.findIdsForExamReset(exerciseIds).forEach(this::delete);
-        competencyProgressApi.ifPresent(api -> exercises.forEach(api::updateProgressByLearningObjectAsync));
+    /** Group all participations for the reset, including test runs, in a single read. */
+    Map<Long, List<Long>> findExamParticipationIdsByExercise(List<Long> exerciseIds) {
+        return studentParticipationRepository.findIdsForExamReset(exerciseIds).stream().collect(
+                Collectors.groupingBy(ExerciseAttemptIdDTO::exerciseId, Collectors.mapping(ExerciseAttemptIdDTO::participationId, Collectors.toCollection(ArrayList::new))));
+    }
+
+    /** Delete one exercise's participations through the normal cleanup of repositories, build plans and assessment data. */
+    void deleteExamParticipations(Exercise exercise, List<Long> participationIds) {
+        participationIds.forEach(this::delete);
+        competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(exercise));
     }
 }

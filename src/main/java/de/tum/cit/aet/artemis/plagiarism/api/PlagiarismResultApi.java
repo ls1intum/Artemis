@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.plagiarism.api;
 
 import java.util.Collection;
+import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -41,7 +42,11 @@ public class PlagiarismResultApi extends AbstractPlagiarismApi {
         plagiarismResultRepository.prepareResultForClient(plagiarismResult);
     }
 
-    public void deletePlagiarismResultsByExerciseIds(Collection<Long> exerciseIds) {
-        plagiarismResultRepository.deletePlagiarismResultsByExerciseIdIn(exerciseIds);
+    /**
+     * @param exerciseIds the exercises being reset
+     * @return the subset with stored results that need cleanup
+     */
+    public Set<Long> findExerciseIdsWithResults(Collection<Long> exerciseIds) {
+        return plagiarismResultRepository.findExerciseIdsWithResults(exerciseIds);
     }
 }

@@ -424,7 +424,14 @@ public class ExerciseDeletionService {
             return;
         }
         var exerciseIds = exercises.stream().map(Exercise::getId).toList();
-        plagiarismResultApi.ifPresent(api -> api.deletePlagiarismResultsByExerciseIds(exerciseIds));
-        participationDeletionService.deleteExamParticipations(exercises);
+        var participationIds = participationDeletionService.findExamParticipationIdsByExercise(exerciseIds);
+        var withResults = plagiarismResultApi.map(api -> api.findExerciseIdsWithResults(exerciseIds)).orElseGet(Set::of);
+        // A build plan deletion can fail. Leave comparisons for exercises we have not reached intact.
+        for (var exercise : exercises) {
+            if (withResults.contains(exercise.getId())) {
+                plagiarismResultApi.orElseThrow().deletePlagiarismResultsByExerciseId(exercise.getId());
+            }
+            participationDeletionService.deleteExamParticipations(exercise, participationIds.getOrDefault(exercise.getId(), List.of()));
+        }
     }
 }

@@ -2457,9 +2457,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     long countInitializedParticipationsForExamIgnoreTestRuns(@Param("examId") long examId);
 
     @Query("""
-            SELECT p.id
+            SELECT p.exercise.id, p.id
             FROM StudentParticipation p
             WHERE p.exercise.id IN :exerciseIds
             """)
-    List<Long> findIdsForExamReset(List<Long> exerciseIds);
+    List<ExerciseAttemptIdDTO> findIdsForExamReset(List<Long> exerciseIds);
 }
