@@ -353,9 +353,9 @@ public class LearningPathResource {
 
         checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.empty());
 
-        // update progress and construct DTOs
+        var progressById = competencyProgressService.updateProgressForLearningPath(learningPath.getCompetencies(), learningPath.getUser());
         final var progressDTOs = learningPath.getCompetencies().stream().map(competency -> {
-            var progress = competencyProgressService.updateCompetencyProgress(competency.getId(), learningPath.getUser());
+            var progress = progressById.get(competency.getId());
             return new CompetencyProgressForLearningPathDTO(competency.getId(), competency.getMasteryThreshold(), progress.getProgress(), progress.getConfidence());
         }).collect(Collectors.toSet());
         return ResponseEntity.ok(progressDTOs);

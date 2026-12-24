@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.atlas.repository;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -30,6 +31,27 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface LearningPathRepository extends ArtemisJpaRepository<LearningPath, Long> {
 
+    /**
+     * Count both competencies and prerequisites. An unattempted competency still contributes to the denominator.
+     *
+     * @param courseId course containing the affected competencies
+     * @param userIds  learners whose paths need updating
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE LearningPath lp
+            SET lp.progress = CAST(COALESCE(ROUND(100.0 * (
+                SELECT COUNT(cp)
+                FROM CompetencyProgress cp
+                    JOIN cp.competency c
+                WHERE cp.user = lp.user AND c.course.id = :courseId
+                    AND cp.progress * cp.confidence >= c.masteryThreshold
+            ) / NULLIF((SELECT COUNT(c) FROM CourseCompetency c WHERE c.course.id = :courseId), 0)), 0) AS integer)
+            WHERE lp.course.id = :courseId AND lp.user.id IN :userIds
+            """)
+    void refreshProgress(@Param("courseId") long courseId, @Param("userIds") Set<Long> userIds);
+
     Optional<LearningPath> findByCourseIdAndUserId(long courseId, long userId);
 
     default LearningPath findByCourseIdAndUserIdElseThrow(long courseId, long userId) {
@@ -41,13 +63,6 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
 
     default LearningPath findWithEagerUserByIdElseThrow(long learningPathId) {
         return getValueElseThrow(findWithEagerUserById(learningPathId), learningPathId);
-    }
-
-    @EntityGraph(type = LOAD, attributePaths = { "course" })
-    Optional<LearningPath> findWithEagerCourseById(long learningPathId);
-
-    default LearningPath findWithEagerCourseByIdElseThrow(long learningPathId) {
-        return getValueElseThrow(findWithEagerCourseById(learningPathId), learningPathId);
     }
 
     @EntityGraph(type = LOAD, attributePaths = { "user", "course" })

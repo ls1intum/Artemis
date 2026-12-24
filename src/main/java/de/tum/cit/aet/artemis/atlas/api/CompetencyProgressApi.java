@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
@@ -57,8 +58,8 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
         competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, updatedLearningObject);
     }
 
-    public void updateProgressByLearningObjectSync(LearningObject learningObject, Set<User> users) {
-        competencyProgressService.updateProgressByLearningObjectSync(learningObject, users);
+    public void updateProgressByLearningObjectSync(LearningObject learningObject, Set<User> users, @Nullable Long excludedResultId) {
+        competencyProgressService.updateProgressByLearningObjectSync(learningObject, users, excludedResultId);
     }
 
     public long countCompetencyProgressByCourseId(long courseId) {

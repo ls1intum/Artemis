@@ -187,14 +187,15 @@ public class LearningPathService {
     }
 
     /**
-     * Updates progress of the learning path specified by course and user id.
+     * Refresh each affected path once after all competency changes for the course have been persisted.
      *
-     * @param courseId id of the course the learning path is linked to
-     * @param userId   id of the user the learning path is linked to
+     * @param courseId course containing the affected competencies
+     * @param userIds  learners whose paths need updating
      */
-    public void updateLearningPathProgress(long courseId, long userId) {
-        final var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(courseId, userId);
-        learningPath.ifPresent(this::updateLearningPathProgress);
+    public void updateLearningPathProgress(long courseId, Set<Long> userIds) {
+        if (!userIds.isEmpty()) {
+            learningPathRepository.refreshProgress(courseId, userIds);
+        }
     }
 
     /**
