@@ -491,13 +491,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.quizState.set(this.quizExercise());
         this.scheduleQuizStart = (this.quizExercise().quizBatches?.length ?? 0) > 0;
         this.updateDuration();
-        this.exerciseService.validateDate(this.quizExercise());
+        // Include derived batch errors in the baseline so opening a scheduled quiz is not an edit.
+        this.updateSchedule();
 
-        // Assign savedEntity to identify local changes
         this.savedEntity = this.quizExercise().id && !this.isImport() ? deepClone(this.quizExercise()) : new QuizExercise(undefined, undefined);
         this.watchSavedQuizStart();
-
-        this.updateSchedule();
 
         if (!this.quizExercise().id && !this.isImport()) {
             this.appendAiGeneratedQuestions(this.quizQuestionHandoffService.take(this.courseId()));
@@ -852,7 +850,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         // local check. The create/update endpoints currently omit the field, which is why the unconditional overwrite
         // by the previous implementation flipped the banner on for fresh, not-yet-started quizzes.
         this.quizExercise().isEditable = this.quizExercise().isEditable ?? isQuizEditable(this.quizExercise());
-        this.exerciseService.validateDate(this.quizExercise());
+        this.validateDate();
         this.savedEntity = deepClone(this.quizExercise());
         this.watchSavedQuizStart();
 

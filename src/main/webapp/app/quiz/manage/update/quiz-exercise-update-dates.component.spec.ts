@@ -203,6 +203,30 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="exercise-group-date-notice"]')).not.toBeNull();
     });
 
+    it('keeps a saved batch clean when opening the quiz and reverting a start time change', () => {
+        const exercise = createExercise(QuizMode.SYNCHRONIZED);
+        const startTime = dayjs().add(1, 'day');
+        exercise.quizBatches = [{ id: 1, startTime } as QuizBatch];
+        comp.course = course;
+        comp.quizState.set(exercise);
+        comp.init();
+
+        expect(comp.pendingChanges()).toBe(false);
+        const batch = comp.quizExercise().quizBatches![0];
+        comp.onBatchStartTimeChange(batch, startTime.add(1, 'hour'));
+        expect(comp.pendingChanges()).toBe(true);
+        comp.onBatchStartTimeChange(batch, startTime);
+        expect(comp.pendingChanges()).toBe(false);
+    });
+
+    it('reports a missing quiz title even when the title property is absent', () => {
+        const exercise = createExercise(QuizMode.SYNCHRONIZED);
+        exercise.title = undefined;
+        comp.quizState.set(exercise);
+        expect(comp.quizIsValid()).toBe(false);
+        expect(comp.invalidReasons().some((reason) => reason.field?.elementId === 'field_title')).toBe(true);
+    });
+
     describe('join mode', () => {
         const options = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('#quizMode button'));
         const selected = () => options().map((option) => option.getAttribute('aria-pressed'));

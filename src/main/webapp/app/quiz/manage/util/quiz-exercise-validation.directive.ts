@@ -121,14 +121,14 @@ export abstract class QuizExerciseValidationDirective {
             return [];
         }
 
-        if (!this.quizExercise().title || this.quizExercise().title === '') {
+        const title = this.quizExercise().title;
+        if (!title) {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizTitle',
                 translateValues: {},
                 field: TITLE_FIELD,
             });
-        }
-        if (this.quizExercise().title!.length >= MAX_QUIZ_QUESTION_LENGTH_THRESHOLD) {
+        } else if (title.length >= MAX_QUIZ_QUESTION_LENGTH_THRESHOLD) {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizTitleLength',
                 translateValues: { threshold: MAX_QUIZ_QUESTION_LENGTH_THRESHOLD },
