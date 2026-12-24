@@ -83,10 +83,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
  * every other tab. The assertions below are deliberately loose upper bounds — the exact numbers move with unrelated
  * changes — but they fail loudly if an endpoint starts loading an order of magnitude more than it needs.
  * <p>
- * The logged table is the measurement referenced in the pull request. Query counts are exact (Hibernate JDBC prepared
- * statement counts, measured with a warm cache — the unread-notification count behind for-overview is {@code @Cacheable},
- * so a cold first request issues one more query than reported); timings come from Testcontainers on a developer machine
- * and are only meaningful relative to each other, not as production latencies.
+ * The table reports Hibernate prepared statement counts. Testcontainers timings are useful for local comparisons only.
  */
 class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -287,6 +284,14 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
         result.setPassedTestCaseCount(8);
         result.setCodeIssueCount(3);
         resultTestRepository.save(result);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void courseEntryLoadsOnlyTheAuthorizedHeaderAndCapabilities() throws Exception {
+        var url = "/api/course/courses/" + course.getId();
+        assertThatDb(() -> request.get(url + "/for-overview", HttpStatus.OK, CourseForOverviewDTO.class)).hasBeenCalledAtMostTimes(2);
+        assertThatDb(() -> request.get(url + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class)).hasBeenCalledAtMostTimes(3);
     }
 
     @Test

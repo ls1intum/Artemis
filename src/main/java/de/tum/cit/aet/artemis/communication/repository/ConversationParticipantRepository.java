@@ -22,6 +22,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.dto.ConversationMentionCandidateDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationParticipationExportDTO;
@@ -106,6 +107,13 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
             WHERE conversationParticipant.conversation.id = :conversationId
             """)
     Set<ConversationParticipant> findConversationParticipantsByConversationId(@Param("conversationId") Long conversationId);
+
+    @Query("""
+            SELECT participant.user
+            FROM ConversationParticipant participant
+            WHERE participant.conversation.id = :conversationId
+            """)
+    Set<User> findMemberUsers(long conversationId);
 
     @Query("""
             SELECT DISTINCT conversationParticipant

@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.exam.api.ExamCourseHomeApi;
 import de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.api.IrisCourseHomeApi;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 import de.tum.cit.aet.artemis.lecture.api.LectureCourseHomeApi;
 import de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO;
@@ -112,18 +113,17 @@ public class CourseHomeSectionsService {
      * @param user     the authenticated student
      * @param now      the snapshot timestamp
      * @param since    the preserved publication baseline
-     * @param enabled  whether the course exposes Iris
      * @return the section summary with an explicit availability state
      */
-    public IrisCourseHomeSessionsDTO chats(long courseId, User user, Instant now, Instant since, boolean enabled) {
-        if (irisApi.isEmpty() || !enabled) {
-            return new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of());
+    public IrisCourseHomeDTO chats(long courseId, User user, Instant now, Instant since) {
+        if (irisApi.isEmpty()) {
+            return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         }
         try {
             return irisApi.get().load(courseId, user, now, since);
         }
         catch (DataAccessException ex) {
-            return new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of());
+            return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of()));
         }
     }
 

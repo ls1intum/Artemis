@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 
@@ -16,6 +17,7 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
@@ -50,11 +52,25 @@ public class IrisCourseHomeApi extends AbstractIrisApi {
      * @param since    the preserved new-content baseline
      * @return bounded metadata for the student's existing course conversations
      */
-    public IrisCourseHomeSessionsDTO load(long courseId, User user, Instant asOf, Instant since) {
+    public IrisCourseHomeDTO load(long courseId, User user, Instant asOf, Instant since) {
         if (!authorization.isAtLeastStudentInCourse(courseId)) {
             throw new AccessForbiddenException("course", courseId);
         }
-        if (!preferences.hasOptedIntoLlmUsage(user.getId()) || !settings.isEnabledForCourse(courseId)) {
+        boolean enabled = settings.isEnabledForCourse(courseId);
+        if (!enabled) {
+            return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of()));
+        }
+        try {
+            return new IrisCourseHomeDTO(true, loadSessions(courseId, user, asOf));
+        }
+        catch (DataAccessException ex) {
+            // The course still offers the tab if just the personal history is unavailable.
+            return new IrisCourseHomeDTO(true, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of()));
+        }
+    }
+
+    private IrisCourseHomeSessionsDTO loadSessions(long courseId, User user, Instant asOf) {
+        if (!preferences.hasOptedIntoLlmUsage(user.getId())) {
             return new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of());
         }
         var items = sessions.findForCourseHome(courseId, user.getId(), ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC), PageRequest.of(0, 3)).stream()

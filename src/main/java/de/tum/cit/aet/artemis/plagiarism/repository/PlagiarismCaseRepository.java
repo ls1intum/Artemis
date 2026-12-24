@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionForCaseDTO;
 
@@ -192,14 +193,12 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     List<PlagiarismCaseOverviewDTO> findOverviewDtosByExamId(@Param("examId") Long examId);
 
     @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-                LEFT JOIN FETCH plagiarismCase.post p
-            WHERE plagiarismCase.exercise.id = :exerciseId
-                AND plagiarismCase.student.id = :userId
-                AND p.id IS NOT NULL
+            SELECT pc.id, pc.verdict, pc.createdByContinuousPlagiarismControl
+            FROM PlagiarismCase pc
+                JOIN pc.post post
+            WHERE pc.exercise.id = :exerciseId AND pc.student.id = :userId
             """)
-    Optional<PlagiarismCase> findByStudentIdAndExerciseIdWithPost(@Param("userId") Long userId, @Param("exerciseId") Long exerciseId);
+    Optional<PlagiarismCaseInfoDTO> findNotifiedCaseInfo(long userId, long exerciseId);
 
     @Query("""
             SELECT plagiarismCase

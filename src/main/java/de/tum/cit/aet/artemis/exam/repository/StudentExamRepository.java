@@ -709,6 +709,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Optional<StudentExam> findByExerciseIdAndUserId(@Param("exerciseId") Long exerciseId, @Param("userId") Long userId);
 
     @Query("""
+            SELECT se.submitted, se.testRun, se.started, se.startedDate, se.workingTime
+            FROM StudentExam se
+                JOIN se.exercises e
+            WHERE (se.testRun = FALSE OR (se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
+                AND e.id = :exerciseId AND se.user.id = :userId
+            """)
+    Optional<StudentExamWorkingPeriodDTO> findWorkingPeriodByExerciseIdAndUserId(long exerciseId, long userId);
+
+    @Query("""
             SELECT MAX(se.workingTime)
             FROM StudentExam se
             WHERE se.testRun IS NOT TRUE

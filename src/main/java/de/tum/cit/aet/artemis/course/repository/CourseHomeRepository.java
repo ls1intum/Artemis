@@ -17,7 +17,6 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 
 @Repository
 @Lazy
@@ -43,16 +42,11 @@ public interface CourseHomeRepository extends ArtemisJpaRepository<Course, Long>
         @Nullable
         ZonedDateTime getEndDate();
 
-        CourseInformationSharingConfiguration getCourseInformationSharingConfiguration();
-
-        boolean getLearningPathsEnabled();
     }
 
     @Query("""
             SELECT c.id AS id, c.title AS title, SUBSTRING(c.description, 1, 4000) AS description,
-                c.language AS language, c.startDate AS startDate, c.endDate AS endDate,
-                c.courseInformationSharingConfiguration AS courseInformationSharingConfiguration,
-                c.learningPathsEnabled AS learningPathsEnabled
+                c.language AS language, c.startDate AS startDate, c.endDate AS endDate
             FROM Course c
             WHERE c.id = :courseId
             """)

@@ -55,7 +55,8 @@ class CourseHomeResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         var before = visits.count();
         queryInterceptor.startQueryCount();
         var result = get();
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && sql.contains("login=?")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from course_iris_settings ")).hasSizeLessThanOrEqualTo(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select exists(") && sql.contains("user_course_role") && sql.contains("login=?")).hasSize(1);
         assertThat(result.course().id()).isEqualTo(course.getId());
         assertThat(result.visit().firstVisit()).isTrue();
         assertThat(result.visit().newSince()).isEqualTo(result.asOf().minusSeconds(7 * 86400));

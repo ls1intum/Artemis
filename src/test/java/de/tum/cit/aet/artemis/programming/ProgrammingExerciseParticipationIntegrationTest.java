@@ -635,8 +635,10 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // An automatic result is always visible to the student; the endpoint only filters the invisible feedback.
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         StudentParticipation participation = (StudentParticipation) result.getSubmission().getParticipation();
+        queryInterceptor.startQueryCount();
         var requestedResult = request.get(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks", HttpStatus.OK, Result.class);
 
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("template_participation_id"));
         assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
     }
 

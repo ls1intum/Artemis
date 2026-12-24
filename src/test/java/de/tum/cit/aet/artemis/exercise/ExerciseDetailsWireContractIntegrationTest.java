@@ -175,6 +175,8 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         JsonNode textResponse = getJson("/api/exercise/exercises/" + textExercise.getId() + "/details");
         assertThat(textResponse.at("/plagiarismCaseInfo/id").asLong()).isEqualTo(plagiarismCase.getId());
         assertThat(textResponse.at("/plagiarismCaseInfo/verdict").asString()).isEqualTo(PlagiarismVerdict.WARNING.name());
+        assertThat(textResponse.at("/plagiarismCaseInfo/createdByContinuousPlagiarismControl").asBoolean()).isTrue();
+        assertThat(textResponse.path("plagiarismCaseInfo").size()).isEqualTo(3);
         JsonNode quizResponse = getJson("/api/exercise/exercises/" + ExerciseUtilService.getFirstExerciseWithType(course, QuizExercise.class).getId() + "/details");
         assertThat(quizResponse.at("/exercise/quizBatches").size()).as("the synchronized quiz reports its batch").isEqualTo(1);
     }
@@ -474,6 +476,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         plagiarismCase.setVerdict(PlagiarismVerdict.WARNING);
         plagiarismCase.setCreatedByContinuousPlagiarismControl(true);
         plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
+        assertThat(plagiarismCaseRepository.findNotifiedCaseInfo(plagiarismCase.getStudent().getId(), exercise.getId())).isEmpty();
         Post post = new Post();
         post.setAuthor(userUtilService.getUserByLogin(INSTRUCTOR));
         post.setTitle("Plagiarism case");
@@ -482,7 +485,9 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         post.setPlagiarismCase(plagiarismCase);
         post = postRepository.save(post);
         plagiarismCase.setPost(post);
-        return plagiarismCaseRepository.save(plagiarismCase);
+        var notified = plagiarismCaseRepository.save(plagiarismCase);
+        assertThat(plagiarismCaseRepository.findNotifiedCaseInfo(userUtilService.getUserByLogin(TEST_PREFIX + "student2").getId(), exercise.getId())).isEmpty();
+        return notified;
     }
 
     // ---------------------------------------------------------------- wire comparison

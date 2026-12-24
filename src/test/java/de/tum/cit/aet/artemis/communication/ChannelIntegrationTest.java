@@ -227,6 +227,43 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void membershipBroadcastKeepsSettingsAndModerationRightsSeparate() throws Exception {
+        var channel = channelRepository.findByIdElseThrow(createChannel(false, TEST_PREFIX).getId());
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var participant = ConversationParticipant.createWithDefaultValues(student, channel);
+        participant.setIsFavorite(true);
+        participant.setIsMuted(true);
+        participant.setUnreadMessagesCount(7L);
+        conversationParticipantRepository.save(participant);
+
+        conversationService.broadcastOnConversationMembershipChannel(exampleCourse, CommunicationCrudAction.UPDATE, channel, Set.of(student, instructor));
+
+        var studentUpdate = captureMembershipUpdate(student);
+        assertThat(studentUpdate.getIsFavorite()).isTrue();
+        assertThat(studentUpdate.getIsMuted()).isTrue();
+        assertThat(studentUpdate.getUnreadMessagesCount()).isEqualTo(7L);
+        assertThat(studentUpdate.getHasChannelModerationRights()).isFalse();
+        assertThat(studentUpdate.getIsCreator()).isFalse();
+        var instructorUpdate = captureMembershipUpdate(instructor);
+        assertThat(instructorUpdate.getIsFavorite()).isFalse();
+        assertThat(instructorUpdate.getIsMuted()).isFalse();
+        assertThat(instructorUpdate.getUnreadMessagesCount()).isZero();
+        assertThat(instructorUpdate.getHasChannelModerationRights()).isTrue();
+        assertThat(instructorUpdate.getIsCreator()).isTrue();
+        assertThat(instructorUpdate.getNumberOfMembers()).isEqualTo(2);
+    }
+
+    private ChannelDTO captureMembershipUpdate(User recipient) {
+        var message = ArgumentCaptor.forClass(ConversationWebsocketDTO.class);
+        verify(websocketMessagingService).sendMessageToUser(eq(recipient.getLogin()),
+                eq(CommunicationWebsocketTopics.CONVERSATION_MEMBERSHIP.at(exampleCourseId, recipient.getId())), message.capture());
+        assertThat(message.getValue().action()).isEqualTo(CommunicationCrudAction.UPDATE);
+        return (ChannelDTO) message.getValue().conversation();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void searchMembersOfConversation_readsOnePageWithLocalRolesAndModeratorFlags() throws Exception {
         var channel = createChannel(false, TEST_PREFIX);
         addUsersToConversation(channel.getId(), "tutor1", "student1", "editor1");
@@ -735,7 +772,9 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         params.add("addAllTutors", String.valueOf(true));
         params.add("addAllInstructors", String.valueOf(true));
 
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/channels/" + channel.getId() + "/register", HttpStatus.OK, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThan(35);
         var course = courseRepository.findByIdElseThrow(exampleCourseId);
         var allStudentLogins = userCourseRoleTestRepository.findByCourse_IdAndRole(course.getId(), CourseRole.STUDENT).stream().map(ucr -> ucr.getUser().getLogin())
                 .collect(Collectors.toSet());
