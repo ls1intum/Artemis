@@ -345,6 +345,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
             assertThat(push.builds()).allSatisfy(build -> {
                 assertThat(build.dispatch()).isEqualTo(Dispatch.SUBMITTED);
                 assertThat(build.attributionConflict()).isFalse();
+                assertThat(build.resultSuccessful()).isNotNull();
                 assertThat(build.requestedTestsCommitHash()).isEqualTo(testsCommitHash);
             });
             // Only the instructor container of each build receives the tests, even though its sibling shares the result.
@@ -388,6 +389,31 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(testPushService.context(exerciseId, sibling.getBuildJobId())).isEqualTo(expected);
         assertThat(testPushService.context(exerciseId, testsJob("independent", "other-group").getBuildJobId())).isNull();
         assertThat(testPushService.context(exerciseId + 1, sibling.getBuildJobId())).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void deletingTheExpectedSubmissionDoesNotRevealAnUnrelatedOutcome() {
+        var expected = programmingSubmissionRepository.save(ProgrammingSubmission.createFallbackSubmission(solutionParticipation, ZonedDateTime.now(), testsCommitHash));
+        var actual = programmingSubmissionRepository.save(ProgrammingSubmission.createFallbackSubmission(solutionParticipation, ZonedDateTime.now(), testsCommitHash));
+        var result = new Result().submission(actual).successful(false);
+        result.setExerciseId(programmingExercise.getId());
+        var job = testsJob("other-submission", "solution-group");
+        job.setResult(resultRepository.save(result));
+        buildJobRepository.save(job);
+
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.GIT, "main", null, testsCommitHash));
+        testPushService.request(new TestPushBuildContext(pushId, expected.getId()), RepositoryType.SOLUTION, 0, job.getCommitHash(), job);
+        testPushService.recordCheckout(job, job.getCommitHash());
+        var before = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst().builds().getFirst();
+        assertThat(before.attributionConflict()).isTrue();
+        assertThat(before.resultSuccessful()).isNull();
+        assertThat(before.checkedOutTestsCommitHash()).isEqualTo(job.getCommitHash());
+
+        programmingSubmissionRepository.deleteById(expected.getId());
+        var after = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst().builds().getFirst();
+        assertThat(after.resultSuccessful()).isNull();
+        assertThat(after.checkedOutTestsCommitHash()).isEqualTo(job.getCommitHash());
     }
 
     @Test

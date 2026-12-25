@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
-import java.time.ZonedDateTime;
 
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
@@ -32,8 +31,6 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
-import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO.BuildDTO;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushBuildRepository;
 import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushRepository;
@@ -97,16 +94,6 @@ class TestRepositoryPushServiceTest {
             assertThat(history.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, "main", first)).isEqualTo(1L);
             assertThat(history.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, "main", second)).isEqualTo(2L);
         }
-    }
-
-    @Test
-    void conflictingSubmissionHidesOnlyTheResultOutcome() {
-        var outcome = new BuildDTO(1, 2, RepositoryType.SOLUTION, ZonedDateTime.now(), Dispatch.SUBMITTED, BuildStatus.SUCCESSFUL, 0, SHA, SHA, true, true);
-        assertThat(outcome.requestedTestsCommitHash()).isEqualTo(SHA);
-        assertThat(outcome.checkedOutTestsCommitHash()).isEqualTo(SHA);
-        assertThat(outcome.resultSuccessful()).isNull();
-        assertThat(outcome.status()).isEqualTo(BuildStatus.SUCCESSFUL);
-        assertThat(outcome.attributionConflict()).isTrue();
     }
 
     @Test

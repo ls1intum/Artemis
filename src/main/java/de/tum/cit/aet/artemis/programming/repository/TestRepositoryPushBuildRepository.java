@@ -69,8 +69,9 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO$BuildDTO(
                 link.id, link.push.id, link.target, link.requestedAt, link.dispatch, j.buildStatus, link.attempt,
-                link.requestedTestsCommitHash, link.checkedOutTestsCommitHash, r.successful,
-                CASE WHEN link.submissionId IS NOT NULL AND r.submission.id <> link.submissionId THEN TRUE ELSE FALSE END)
+                link.requestedTestsCommitHash, link.checkedOutTestsCommitHash,
+                CASE WHEN r.submission.id = link.submissionId THEN r.successful ELSE NULL END,
+                CASE WHEN r.submission.id <> link.submissionId THEN TRUE ELSE FALSE END)
             FROM TestRepositoryPushBuild link
                 LEFT JOIN link.job j
                 LEFT JOIN j.result r
