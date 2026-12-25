@@ -94,6 +94,7 @@
 }
 
 .content-container--fullscreen .iris-sidebar__close-button fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.25rem;
 }
 

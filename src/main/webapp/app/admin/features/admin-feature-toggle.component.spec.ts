@@ -7,6 +7,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
 
+import deFeatures from 'src/main/webapp/i18n/de/featureToggles.json';
+import enFeatures from 'src/main/webapp/i18n/en/featureToggles.json';
 import { AdminFeatureToggleComponent } from 'app/admin/features/admin-feature-toggle.component';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -155,6 +157,18 @@ describe('AdminFeatureToggleComponentTest', () => {
             // Profile and module features load independently and must still be populated despite the toggle failure.
             expect(comp.profileFeatures()).toHaveLength(3);
             expect(comp.moduleFeatures()).toHaveLength(24);
+        });
+
+        it.each([
+            ['de', deFeatures],
+            ['en', enFeatures],
+        ] as const)('provides a name and description in %s for every displayed module', (_, translations) => {
+            comp.ngOnInit();
+
+            for (const { feature } of comp.moduleFeatures()) {
+                expect(translations).toHaveProperty(comp.getModuleFeatureNameKey(feature), expect.stringMatching(/\S/));
+                expect(translations).toHaveProperty(comp.getModuleFeatureDescriptionKey(feature), expect.stringMatching(/\S/));
+            }
         });
 
         it('should set documentation links for features that have them', () => {
@@ -327,8 +341,7 @@ describe('AdminFeatureToggleComponentTest', () => {
     });
 
     describe('feature card colours', () => {
-        // The two neutral surfaces used before were one shade apart and could not be told apart. The contrast now
-        // comes from tinting the active state, while an inactive feature stays neutral: red is reserved for states
+        // The contrast comes from tinting the active state, while an inactive feature stays neutral: red is reserved for states
         // that need attention, so a switched-off feature must not read as a failure.
         it('should tint an active feature green and leave an inactive one neutral', () => {
             const active = comp['featureCardClasses'](true);
@@ -337,7 +350,7 @@ describe('AdminFeatureToggleComponentTest', () => {
             expect(active).toContain('bg-state-success');
             expect(active).toContain('border-state-success');
             expect(inactive).toContain('bg-surface-');
-            expect(inactive).toContain('border-surface-');
+            expect(inactive).toContain('border-border');
             expect(active).not.toBe(inactive);
         });
 
@@ -349,13 +362,12 @@ describe('AdminFeatureToggleComponentTest', () => {
         });
 
         it('should keep both branches readable in either theme', () => {
-            // The state tokens resolve per theme on their own; the neutral surface shades need explicit `dark:` pairs.
+            // Every colour follows the theme on its own.
             const active = comp['featureCardClasses'](true);
             const inactive = comp['featureCardClasses'](false);
 
             expect(active).not.toContain('dark:');
-            expect(inactive).toContain('dark:bg-surface-');
-            expect(inactive).toContain('dark:border-surface-');
+            expect(inactive).not.toContain('dark:');
             // Raw palette colours are never brand-bound and would break theming.
             for (const classes of [active, inactive]) {
                 expect(classes).not.toMatch(/(bg|border)-(red|green|blue|gray)-\d/);

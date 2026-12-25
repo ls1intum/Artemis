@@ -8,6 +8,10 @@
 
 .nav-link-subpage:hover,
 .nav-link-subpage.active {
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--raised-bg);
+    color: var(--tumaet-ui-accent-color);
+}
+
+.nav-link-subpage.active {
+    background-color: var(--primary-bg);
 }

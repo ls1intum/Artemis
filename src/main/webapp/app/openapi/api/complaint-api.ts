@@ -17,8 +17,9 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ComplaintRequest } from '../model/complaint-request';
 import { Complaint } from '../model/complaint';
-import { ComplaintGetComplaintBySubmissionId200Response } from '../model/complaint-get-complaint-by-submission-id200response';
-import { ComplaintType } from '../model/complaint-type';
+import { ComplaintsQuery } from '../model/complaints-query';
+import { ComplaintGetComplaints200Response } from '../model/complaint-get-complaints200response';
+import { ComplaintsForTutorQuery } from '../model/complaints-for-tutor-query';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -41,33 +42,6 @@ export class ComplaintApi {
      *
      *
      * @param submissionId
-     * @param exerciseId
-     * @param complaintType
-     * @param courseId
-     * @param examId
-     * @param tutorId
-     * @param allComplaintsForTutor
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getComplaintBySubmissionId(submissionId: number, exerciseId: number, complaintType: ComplaintType, courseId: number, examId: number, tutorId?: number, allComplaintsForTutor?: boolean, options?: import('./request-options').RequestOptions): Observable<ComplaintGetComplaintBySubmissionId200Response> {
-        const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'submissionId', submissionId);
-        appendQueryParam(queryParams, 'exerciseId', exerciseId);
-        appendQueryParam(queryParams, 'complaintType', complaintType);
-        appendQueryParam(queryParams, 'tutorId', tutorId);
-        appendQueryParam(queryParams, 'allComplaintsForTutor', allComplaintsForTutor);
-        appendQueryParam(queryParams, 'courseId', courseId);
-        appendQueryParam(queryParams, 'examId', examId);
-        const queryString = queryParams.toString();
-        const query = queryString ? '?' + queryString : '';
-        const url = `${this.basePath}/api/assessment/complaints${query}`;
-        return this.http.get<ComplaintGetComplaintBySubmissionId200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param submissionId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
     getComplaintBySubmissionIdForAssessment(submissionId: number, options?: import('./request-options').RequestOptions): Observable<Complaint> {
@@ -82,18 +56,27 @@ export class ComplaintApi {
     /**
      *
      *
-     * @param exerciseId
-     * @param complaintType
-     * @param courseId
-     * @param allComplaintsForTutor
+     * @param queryParam
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getComplaintsForTutorByExerciseId(exerciseId: number, complaintType: ComplaintType, courseId: number, allComplaintsForTutor?: boolean, options?: import('./request-options').RequestOptions): Observable<Array<Complaint>> {
+    getComplaints(queryParam: ComplaintsQuery, options?: import('./request-options').RequestOptions): Observable<ComplaintGetComplaints200Response> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'exerciseId', exerciseId);
-        appendQueryParam(queryParams, 'complaintType', complaintType);
-        appendQueryParam(queryParams, 'allComplaintsForTutor', allComplaintsForTutor);
-        appendQueryParam(queryParams, 'courseId', courseId);
+        appendQueryParam(queryParams, 'query', queryParam);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/complaints${query}`;
+        return this.http.get<ComplaintGetComplaints200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param queryParam
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getComplaintsForTutor(queryParam: ComplaintsForTutorQuery, options?: import('./request-options').RequestOptions): Observable<Array<Complaint>> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'query', queryParam);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/assessment/complaints/for-tutor${query}`;

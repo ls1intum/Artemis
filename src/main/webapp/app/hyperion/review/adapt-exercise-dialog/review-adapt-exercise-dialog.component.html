@@ -31,7 +31,7 @@
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <p
                 id="adaptExerciseFindingsHeading"
-                class="m-0 text-base font-semibold"
+                class="m-0 text-sm font-semibold"
                 jhiTranslate="artemisApp.review.adaptExercise.findingsListLabel"
                 [translateValues]="{ count: selectedCount(), total: totalCount() }"
             ></p>
@@ -212,7 +212,7 @@
         ></p>
     }
 
-    <label class="-mb-1 text-base font-semibold" for="adaptExerciseInstructions">{{ 'artemisApp.review.adaptExercise.instructionsLabel' | artemisTranslate }}</label>
+    <label class="-mb-1 text-sm font-semibold" for="adaptExerciseInstructions">{{ 'artemisApp.review.adaptExercise.instructionsLabel' | artemisTranslate }}</label>
     <textarea
         tumAetUiTextarea
         id="adaptExerciseInstructions"

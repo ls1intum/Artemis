@@ -168,6 +168,15 @@ public class PlagiarismCase extends AbstractAuditingEntity {
         this.verdictPointDeduction = verdictPointDeduction;
     }
 
+    /**
+     * The percentage this case deducts from the exercise score, see {@link PlagiarismVerdict#pointDeductionOf}.
+     *
+     * @return the point deduction of a point deduction verdict, otherwise 0
+     */
+    public int pointDeductionOfVerdict() {
+        return PlagiarismVerdict.pointDeductionOf(verdict, verdictPointDeduction);
+    }
+
     public boolean isCreatedByContinuousPlagiarismControl() {
         return createdByContinuousPlagiarismControl;
     }

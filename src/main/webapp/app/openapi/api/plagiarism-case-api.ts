@@ -18,7 +18,7 @@ import { Observable } from 'rxjs';
 import { PlagiarismCaseInfo } from '../model/plagiarism-case-info';
 import { PlagiarismCaseDetail } from '../model/plagiarism-case-detail';
 import { PlagiarismCaseOverview } from '../model/plagiarism-case-overview';
-import { PlagiarismCase } from '../model/plagiarism-case';
+import { PlagiarismCaseScore } from '../model/plagiarism-case-score';
 import { PlagiarismVerdictRequest } from '../model/plagiarism-verdict-request';
 import { PlagiarismCaseVerdictResponse } from '../model/plagiarism-case-verdict-response';
 import { appendQueryParam } from './query-params';
@@ -93,9 +93,9 @@ export class PlagiarismCaseApi {
      * @param courseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getPlagiarismCasesForCourseScores(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<PlagiarismCase>> {
+    getPlagiarismCasesForCourseScores(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<PlagiarismCaseScore>> {
         const url = `${this.basePath}/api/plagiarism/courses/${courseId}/plagiarism-cases/for-scores`;
-        return this.http.get<Array<PlagiarismCase>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<Array<PlagiarismCaseScore>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

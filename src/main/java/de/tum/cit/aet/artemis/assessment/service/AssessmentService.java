@@ -235,9 +235,6 @@ public class AssessmentService {
      * again.
      * <p>
      * The result being canceled is a non-submitted draft assessment (the tutor started grading but did not submit).
-     * Because it was never submitted, participant scores were never updated to reference this result.
-     * Therefore, no explicit {@code sendParticipantScoreSchedule()} call is needed here, even though
-     * {@link ResultService#deleteResult} may take the JPQL path that skips the {@code @PreRemove} callback.
      *
      * @param submission     the submission for which the current assessment should be canceled
      * @param resultToCancel the manual result to release, as resolved and authorized by the caller
@@ -252,7 +249,7 @@ public class AssessmentService {
         }
         Long previousAssessorId = resultToCancel.getAssessor() != null ? resultToCancel.getAssessor().getId() : null;
         Long cancelledResultId = resultToCancel.getId();
-        resultService.deleteResult(resultToCancel, true);
+        resultService.deleteResult(resultToCancel);
         notifyAssessorWhoLostTheLock(previousAssessorId, userRepository.getUser(), submission.getId(), cancelledResultId);
     }
 
@@ -523,8 +520,6 @@ public class AssessmentService {
      * {@code findByIdWithEagerFeedbacksElseThrow}, so feedbacks are eagerly initialized.</li>
      * <li>{@link ResultService#deleteResultReferences} bulk-deletes feedbacks, but since the feedbacks collection
      * is initialized, Hibernate can reconcile the in-memory state during the orphan removal cascade.</li>
-     * <li>The JPA delete triggered by orphan removal fires the {@code @PreRemove} callback in {@link ResultListener},
-     * ensuring participant score recalculation is scheduled automatically.</li>
      * </ul>
      * <b>DO NOT CHANGE</b> the caller to load the result without eager feedbacks, as this would cause the same
      * {@code EntityNotFoundException} that is documented in {@link ResultService#deleteResult}.
@@ -538,9 +533,9 @@ public class AssessmentService {
             throw new BadRequestAlertException("Result has a complaint", "result", "hasComplaint");
         }
         submission.getResults().remove(result);
-        resultService.deleteResultReferences(result.getId(), true);
+        resultService.deleteResultReferences(result.getId());
         // This saves the submission with the result removed from its list. JPA orphan removal
-        // will cascade-delete the result entity, firing @PreRemove in ResultListener.
-        submissionRepository.save(submission);
+        // will cascade-delete the result entity.
+        resultService.removeResult(result.getId(), () -> submissionRepository.save(submission));
     }
 }

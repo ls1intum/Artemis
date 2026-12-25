@@ -25,7 +25,8 @@ import { PageableResult } from 'app/foundation/pagination/pageable-table';
 import { UserForRegistration, UserSearchResult } from 'app/shared-ui/user-registration-modal/user-for-registration.model';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamImportResultDTO, ExerciseGroupImportResultDTO } from 'app/exam/shared/entities/exam-import-result.model';
-import { ExamScoreDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
+import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
+import { ExamScoreDTO, ExamScoreSummary, StudentResult } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import type { ExamImport } from 'app/openapi/model/exam-import';
 import type { ExerciseGroupImport } from 'app/openapi/model/exercise-group-import';
@@ -241,6 +242,11 @@ export class ExamManagementService {
      */
     getDeletionSummary(courseId: number, examId: number): Observable<EntitySummaryCategory[]> {
         return this.examApi.getDeletionSummary(courseId, examId).pipe(map((summary) => (summary ? buildExamDeletionSummary(summary) : [])));
+    }
+
+    /** Load the visible exam score rows and the summary for the current snapshot. */
+    getExamScorePage(courseId: number, examId: number, query: ScorePageRequest): Observable<ScorePage<StudentResult, ExamScoreSummary>> {
+        return this.examApi.getExamScorePage(courseId, examId, query) as Observable<ScorePage<StudentResult, ExamScoreSummary>>;
     }
 
     /**

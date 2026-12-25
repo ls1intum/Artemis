@@ -72,9 +72,10 @@ and then offline. It uses the exercise templates' Gradle wrapper, Java 25 toolch
 Ares 2 policy and dependency versions, and a checksum-verified Maven distribution.
 The fixture has no static code analysis or sequential tests.
 
-After Gradle fills its cache, the image enables offline mode in `init.d/offline.init.gradle`.
-Otherwise Gradle can try to contact a Maven Central mirror before checking the cached
-Plugin Portal and Maven Central entries. The image build disables networking and
+The image warms both dependency caches through the TUM AET Reposilite mirror.
+Gradle keeps the mirror in `init.d/repositories.init.gradle` because the repository URL
+identifies the cached metadata. After warming, `init.d/offline.init.gradle` disables
+network access for Gradle. The image build disables networking and
 tests the Gradle harness with and without a mirror. The worker needs no mirror
 configuration. Exercises with additional dependencies or different repositories
 may need a custom image. Never copy repository credentials into it.

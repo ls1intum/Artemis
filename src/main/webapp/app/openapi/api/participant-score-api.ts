@@ -15,6 +15,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { ScorePageDTOCourseScoreRowDTOCourseScoreSummary } from '../model/score-page-dto-course-score-row-dto-course-score-summary';
+import { ScorePageRequest } from '../model/score-page-request';
 import { CourseGradeOverview } from '../model/course-grade-overview';
 import { CourseGradeInformation } from '../model/course-grade-information';
 import { Score } from '../model/score';
@@ -23,6 +25,18 @@ import { Score } from '../model/score';
 export class ParticipantScoreApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param scorePageRequest
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getCourseScorePage(courseId: number, scorePageRequest: ScorePageRequest, options?: import('./request-options').RequestOptions): Observable<ScorePageDTOCourseScoreRowDTOCourseScoreSummary> {
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/grade-scores/page`;
+        return this.http.post<ScorePageDTOCourseScoreRowDTOCourseScoreSummary>(url, scorePageRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
 
     /**
      *

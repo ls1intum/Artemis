@@ -26,7 +26,7 @@ export const ATHENA_LOGO_PATH = 'public/images/athena/athena-logo.png';
             .athena-logo {
                 width: auto;
                 /* The same shadow the Iris logo carries, so the two marks sit on the panel the same way. */
-                filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.24));
+                filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--shadow-color) 24%, transparent));
             }
 
             /*
@@ -34,7 +34,7 @@ export const ATHENA_LOGO_PATH = 'public/images/athena/athena-logo.png';
              * first casts it from the recoloured silhouette, leaving it dark exactly as the Iris logo's stays.
              */
             :host-context(html[data-theme='dark']) .athena-logo {
-                filter: invert(1) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.24));
+                filter: invert(1) drop-shadow(0 3px 8px color-mix(in srgb, var(--shadow-color) 24%, transparent));
             }
         `,
     ],
