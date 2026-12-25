@@ -156,8 +156,7 @@ describe('CourseImportStandardizedPrerequisitesComponent', () => {
         expect(tree.cancelled).toBe(true);
         expect(component['knowledgeAreaMap'].size).toBe(0);
         expect(component['sources']).toEqual([]);
-        // Existing loading-on-error behavior is retained; a wider UX fix is outside this migration.
-        expect(component['isLoading']()).toBe(true);
+        expect(component['isLoading']()).toBe(false);
         if (status === 403) {
             expect(alert).toHaveBeenCalledExactlyOnceWith('error.http.403');
         } else {
@@ -174,7 +173,7 @@ describe('CourseImportStandardizedPrerequisitesComponent', () => {
         http.expectOne('/api/atlas/standardized-competencies/for-tree-view').flush({}, { status: 403, statusText: 'Forbidden' });
         await componentFixture.whenStable();
         expect(sources.cancelled).toBe(true);
-        expect(component['isLoading']()).toBe(true);
+        expect(component['isLoading']()).toBe(false);
         expect(alert).toHaveBeenCalledExactlyOnceWith('error.http.403');
     });
 

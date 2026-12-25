@@ -675,6 +675,76 @@ describe('GradingComponent', () => {
             });
         });
 
+        it('preserves the upper-inclusive boundary when saving a two-step scale again', () => {
+            comp.gradeStepsModel.update((model) => ({
+                ...model,
+                gradeSteps: [
+                    { ...gradeStep1, id: 1, lowerBoundPercentage: 0, upperBoundPercentage: 50, lowerBoundInclusive: true, upperBoundInclusive: true },
+                    { ...gradeStep2, id: 2, lowerBoundPercentage: 50, lowerBoundInclusive: false, upperBoundInclusive: true },
+                ],
+            }));
+            comp.setBoundInclusivity();
+            expect(comp.lowerBoundInclusivity).toBe(false);
+            comp.setInclusivity();
+            expect(comp.gradingScale.gradeSteps[0].upperBoundInclusive).toBe(true);
+            expect(comp.gradingScale.gradeSteps[1].lowerBoundInclusive).toBe(false);
+        });
+
+        it.each([GradingViewMode.INTERVAL, GradingViewMode.DETAILED])('keeps 50 in Pass and 100 out of overflow on save in mode %s', (mode) => {
+            comp.viewMode.set(mode);
+            comp.isExam.set(true);
+            comp.exam.set(exam);
+            const scale = comp.gradingScale;
+            scale.gradeSteps = [
+                { ...gradeStep1, upperBoundPercentage: 50 },
+                { ...gradeStep2, lowerBoundPercentage: 50, upperBoundPercentage: 100, upperBoundInclusive: true },
+                { ...gradeStep4, id: 3 },
+            ];
+            const response = toGradingScaleResponse(scale);
+            comp.handleFindResponse(response);
+            const update = vi.spyOn(gradingScaleApi, 'updateGradingScaleForExam').mockReturnValue(of(response));
+
+            expect(comp.lowerBoundInclusivity).toBe(true);
+            comp.save();
+            const [fail, pass, overflow] = update.mock.calls[0][2].gradeSteps!;
+            expect(fail.upperBoundInclusive).toBe(false);
+            expect(pass.lowerBoundInclusive).toBe(true);
+            expect(pass.upperBoundInclusive).toBe(true);
+            expect(overflow.lowerBoundInclusive).toBe(false);
+        });
+
+        it.each([GradingViewMode.INTERVAL, GradingViewMode.DETAILED])('preserves mixed bonus boundaries until the instructor changes the mode in %s', (mode) => {
+            comp.viewMode.set(mode);
+            comp.isExam.set(false);
+            comp.course.set(course);
+            const scale = comp.gradingScale;
+            scale.gradeType = GradeType.BONUS;
+            scale.gradeSteps = [
+                { ...gradeStep1, gradeName: '0', upperBoundPercentage: 30 },
+                { ...gradeStep2, gradeName: '10', lowerBoundPercentage: 30, upperBoundPercentage: 70, upperBoundInclusive: true },
+                { ...gradeStep4, gradeName: '20', lowerBoundPercentage: 70, upperBoundPercentage: 140 },
+            ];
+            const response = toGradingScaleResponse(scale);
+            comp.handleFindResponse(response);
+            const update = vi.spyOn(gradingScaleApi, 'updateGradingScaleForCourse').mockReturnValue(of(response));
+            comp.save();
+            const bounds = (call: number) => update.mock.calls[call][1].gradeSteps!.map((step) => [step.lowerBoundInclusive, step.upperBoundInclusive]);
+            expect(bounds(0)).toEqual([
+                [true, false],
+                [true, true],
+                [false, true],
+            ]);
+
+            comp.lowerBoundInclusivity = false;
+            comp.setInclusivity();
+            comp.save();
+            expect(bounds(1)).toEqual([
+                [true, true],
+                [false, true],
+                [false, true],
+            ]);
+        });
+
         it('should determine lower bound inclusivity correctly', () => {
             comp.setBoundInclusivity();
 

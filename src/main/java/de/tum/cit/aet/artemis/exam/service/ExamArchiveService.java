@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.exam.service;
 
+import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.EXAM_ARCHIVE;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,7 +77,7 @@ public class ExamArchiveService {
             // Attach the path to the archive to the exam and save it in the database
             if (archivedExamPath.isPresent()) {
                 exam.setExamArchivePath(archivedExamPath.get().getFileName().toString());
-                examRepository.saveAndFlush(exam);
+                courseExamExportService.publishArchive(EXAM_ARCHIVE.at(exam.getId()), () -> examRepository.saveAndFlush(exam), exportErrors);
             }
         }
         catch (IOException e) {

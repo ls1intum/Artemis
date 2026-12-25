@@ -107,7 +107,10 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
         forkJoin([getKnowledgeAreasObservable, getSourcesObservable])
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
-                finalize(() => sourcesResource.destroy()),
+                finalize(() => {
+                    sourcesResource.destroy();
+                    this.isLoading.set(false);
+                }),
             )
             .subscribe({
                 next: ([knowledgeAreasResponse, sourcesResponse]) => {
@@ -121,9 +124,10 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
 
                     this.sources = sourcesResponse.map(sourceForView);
                 },
-                error: (errorResponse: unknown) => onError(this.alertService, errorResponse),
-                complete: () => {
-                    this.isLoading.set(false);
+                error: (error: HttpErrorResponse) => {
+                    if (!this.alertService.showsHttpErrorAlert(error)) {
+                        onError(this.alertService, error);
+                    }
                 },
             });
         this.courseId = Number(this.activatedRoute.snapshot.paramMap.get('courseId'));
@@ -166,7 +170,10 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
         this.isLoading.set(true);
         service
             .importStandardizedCompetencies(idsToImport, this.courseId)
-            .pipe(map((response) => response.body!.length))
+            .pipe(
+                map((response) => response.body!.length),
+                finalize(() => this.isLoading.set(false)),
+            )
             .subscribe({
                 next: (countImportedCompetencies) => {
                     this.isSubmitted = true;
@@ -174,9 +181,6 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
                     void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
                 },
                 error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
-                complete: () => {
-                    this.isLoading.set(false);
-                },
             });
     }
 
