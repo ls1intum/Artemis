@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,7 +15,6 @@ import static org.mockito.Mockito.verify;
 
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -55,7 +55,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
     void repeatsAfterAUniqueConstraintViolationAndReturnsWhatTheRepeatStores() {
         doThrow(violationOf(ConstraintKind.UNIQUE)).doReturn(submission).when(repository).save(any());
 
-        var saved = repository.saveUpdatingStoredAnswers(submission, null);
+        var saved = repository.saveUpdatingStoredAnswers(submission);
 
         assertThat(saved).isSameAs(submission);
         verify(repository, times(2)).save(any());
@@ -66,7 +66,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
         var violation = violationOf(ConstraintKind.UNIQUE);
         doThrow(violation).when(repository).save(any());
 
-        assertThatThrownBy(() -> repository.saveUpdatingStoredAnswers(submission, null)).isSameAs(violation);
+        assertThatThrownBy(() -> repository.saveUpdatingStoredAnswers(submission)).isSameAs(violation);
 
         verify(repository, times(3)).save(any());
     }
@@ -79,7 +79,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
             var violation = violationOf(kind);
             doThrow(violation).when(mockedRepository).save(any());
 
-            assertThatThrownBy(() -> mockedRepository.saveUpdatingStoredAnswers(submission, null)).as("violation of kind %s", kind).isSameAs(violation);
+            assertThatThrownBy(() -> mockedRepository.saveUpdatingStoredAnswers(submission)).as("violation of kind %s", kind).isSameAs(violation);
 
             verify(mockedRepository, times(1)).save(any());
         }
@@ -90,7 +90,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
         var violation = new DataIntegrityViolationException("violation");
         doThrow(violation).when(repository).save(any());
 
-        assertThatThrownBy(() -> repository.saveUpdatingStoredAnswers(submission, null)).isSameAs(violation);
+        assertThatThrownBy(() -> repository.saveUpdatingStoredAnswers(submission)).isSameAs(violation);
 
         verify(repository, times(1)).save(any());
     }
@@ -99,7 +99,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
     void repeatsAfterALockConflict() {
         doThrow(new CannotAcquireLockException("deadlock", new SQLException("deadlock"))).doReturn(submission).when(repository).save(any());
 
-        assertThat(repository.saveUpdatingStoredAnswers(submission, null)).isSameAs(submission);
+        assertThat(repository.saveUpdatingStoredAnswers(submission)).isSameAs(submission);
 
         verify(repository, times(2)).save(any());
     }
@@ -108,36 +108,33 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
     void givesUpAfterThreeAttemptsAtALockConflict() {
         doThrow(new ConcurrencyFailureException("conflict")).when(repository).save(any());
 
-        assertThatThrownBy(() -> repository.saveUpdatingStoredAnswers(submission, null)).isInstanceOf(ConcurrencyFailureException.class);
+        assertThatThrownBy(() -> repository.saveUpdatingStoredAnswers(submission)).isInstanceOf(ConcurrencyFailureException.class);
 
         verify(repository, times(3)).save(any());
     }
 
     @Test
-    void usesTheStoredAnswersTheCallerKnowsForTheFirstAttemptOnly() {
+    void locksBeforeReadingTheStoredAnswersOnEveryAttempt() {
         doThrow(violationOf(ConstraintKind.UNIQUE)).doReturn(submission).when(repository).save(any());
 
-        repository.saveUpdatingStoredAnswers(submission, Map.of(5L, 50L));
+        repository.saveUpdatingStoredAnswers(submission);
 
-        // the repeat has to see what the competing save stored, so it reads the stored answers, and the first attempt did not
-        verify(repository, times(1)).findWithAnswersForExamSaveById(1L);
+        var order = inOrder(repository);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            order.verify(repository).lockSubmissionIds(List.of(1L));
+            order.verify(repository).findWithAnswersForExamSaveById(1L);
+            order.verify(repository).save(submission);
+        }
     }
 
     @Test
-    void readsTheStoredAnswersWhenTheCallerKnowsNone() {
+    void newSubmissionDoesNotLockOrReadStoredAnswers() {
+        submission.setId(null);
         doReturn(submission).when(repository).save(any());
 
-        repository.saveUpdatingStoredAnswers(submission, null);
+        repository.saveUpdatingStoredAnswers(submission);
 
-        verify(repository, times(1)).findWithAnswersForExamSaveById(1L);
-    }
-
-    @Test
-    void readsNothingForAKnownSubmissionOnTheFirstAttempt() {
-        doReturn(submission).when(repository).save(any());
-
-        repository.saveUpdatingStoredAnswers(submission, Map.of());
-
+        verify(repository, never()).lockSubmissionIds(any());
         verify(repository, never()).findWithAnswersForExamSaveById(anyLong());
     }
 }

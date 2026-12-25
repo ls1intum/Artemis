@@ -412,14 +412,14 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         // only the foreign key is needed from the gate's participation, which its id gives without a load
         StudentParticipation participation = participationFromExamGate != null ? StudentParticipation.idOnlyReference(participationFromExamGate.id())
                 : this.getParticipation(quizExercise, quizSubmission, user);
-        // The save merges, so a client-supplied id has to belong to the resolved participation before it can drive an update.
+        // A client-supplied id has to belong to the resolved participation before it can drive an update.
         // The exam gate already replaced the id with its participation's own submission when it resolved the participation.
         if (participationFromExamGate == null && quizSubmission.getId() != null
                 && !quizSubmissionRepository.existsByIdAndParticipationId(quizSubmission.getId(), participation.getId())) {
             throw new AccessForbiddenException();
         }
         quizSubmission.setParticipation(participation);
-        QuizSubmission savedQuizSubmission = quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmission, null);
+        QuizSubmission savedQuizSubmission = quizSubmissionRepository.saveUpdatingStoredAnswers(quizSubmission);
         savedQuizSubmission.filterForStudentsDuringQuiz();
         return savedQuizSubmission;
     }

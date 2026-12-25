@@ -1632,6 +1632,47 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             assertThat(answerIdsAfter).as("and the answer to the question that is not answered any more is gone").doesNotContainKey(unansweredQuestionId);
         }
 
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void concurrentExamSavesWithDisjointAnswersKeepOneCompleteSnapshot() throws Exception {
+            QuizExercise quizExercise = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusMinutes(2), null, QuizMode.SYNCHRONIZED);
+            quizExercise.setDuration(600);
+            quizExercise = quizExerciseService.save(quizExercise);
+            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
+            long exerciseId = quizExercise.getId();
+            var participation = participationRepository.findByExerciseId(exerciseId).iterator().next();
+            long storedSubmissionId = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst().getId();
+            QuizExercise exercise = quizExercise;
+            var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+
+            // All three requests replace the same initially empty submission. No pair conflicts on a question id.
+            var start = new CountDownLatch(1);
+            var ready = new CountDownLatch(3);
+            try (var executor = Executors.newFixedThreadPool(3)) {
+                var futures = new ArrayList<Future<?>>();
+                for (var question : exercise.getQuizQuestions()) {
+                    var snapshot = QuizExerciseFactory.generateSubmissionForThreeQuestions(exercise, 1, true, ZonedDateTime.now());
+                    snapshot.setId(storedSubmissionId);
+                    snapshot.getSubmittedAnswers().removeIf(answer -> !answer.getQuizQuestion().getId().equals(question.getId()));
+                    assertThat(snapshot.getSubmittedAnswers()).hasSize(1);
+                    futures.add(executor.submit(() -> {
+                        ready.countDown();
+                        start.await(10, TimeUnit.SECONDS);
+                        quizSubmissionService.saveSubmissionForExamMode(exercise, snapshot, student, null);
+                        return null;
+                    }));
+                }
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+                for (var future : futures) {
+                    future.get(30, TimeUnit.SECONDS);
+                }
+            }
+
+            var stored = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst();
+            assertThat(stored.getSubmittedAnswers()).hasSize(1);
+        }
+
         /**
          * The exam mode marks every save as submitted and lets the student save again, so unlike the live mode it must not reject a save of a submitted submission. It
          * still has to keep one answer per question when saves arrive together.
@@ -1659,8 +1700,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
                         var saved = QuizExerciseFactory.generateSubmissionForThreeQuestions(exercise, 1, true, ZonedDateTime.now());
                         saved.setId(storedSubmissionId);
                         start.await();
-                        // none of the saves may fail: the ones that lose against another one are repeated, and the submission has no answers yet, so all of them insert the same
-                        // three
+                        // All four saves start with the same three questions and must succeed.
                         quizSubmissionService.saveSubmissionForExamMode(exercise, saved, student, null);
                         return null;
                     }));

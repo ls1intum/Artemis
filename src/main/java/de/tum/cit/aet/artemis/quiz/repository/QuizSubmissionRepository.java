@@ -13,7 +13,6 @@ import java.util.Set;
 import jakarta.persistence.LockModeType;
 
 import org.hibernate.exception.ConstraintViolationException;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -72,7 +71,7 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
             WHERE s.id IN :ids
             ORDER BY s.id
             """)
-    List<Long> lockForEvaluation(List<Long> ids);
+    List<Long> lockSubmissionIds(List<Long> ids);
 
     @Query("""
             SELECT s.id
@@ -97,7 +96,7 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
      */
     @Transactional
     default int evaluateBatch(QuizExercise quiz, List<Long> ids) {
-        var locked = lockForEvaluation(ids);
+        var locked = lockSubmissionIds(ids);
         if (locked.isEmpty()) {
             return 0;
         }
@@ -177,12 +176,14 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
      * its own transaction so that a retry sees the winning save, even after a constraint violation.
      *
      * @param submission incoming submission, already checked against its participation
-     * @param knownIds   answer ids already loaded for the final hand-in, if available
      * @return the stored submission
      */
     @Transactional
-    default QuizSubmission saveExamAnswerAttempt(QuizSubmission submission, @Nullable Map<Long, Long> knownIds) {
-        if (knownIds == null && submission.getId() != null) {
+    default QuizSubmission saveExamAnswerAttempt(QuizSubmission submission) {
+        if (submission.getId() != null) {
+            // Lock only this submission, then read the answers in a separate statement. A concurrent save can add a
+            // different question without violating uniqueness. A waiting replacement must see that row to remove it.
+            lockSubmissionIds(List.of(submission.getId()));
             var stored = findWithAnswersForExamSaveById(submission.getId());
             if (stored.isPresent()) {
                 var target = stored.get();
@@ -190,34 +191,22 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
                 return target;
             }
         }
-        // New submissions and final hand-ins with already resolved answer ids use the normal cascade.
-        submission.adoptIdsOfStoredAnswers(knownIds == null ? Map.of() : knownIds);
+        submission.adoptIdsOfStoredAnswers(Map.of());
         return save(submission);
     }
 
     /**
-     * Save the submission of an exam, writing its answers to the rows of the stored answers to the same questions.
-     * <p>
-     * The answers of an exam, in the autosave as well as in the final hand-in, arrive without ids. The database allows only
-     * one answer per question and submission, and replacing an answer inserts the new one before the old one is removed, so
-     * every answer has to take over the id of the stored answer to its question, see {@link QuizSubmission#adoptIdsOfStoredAnswers}.
-     * <p>
-     * This needs no lock: an exam save marks the submission as submitted every time and the student can save again, so
-     * there is no stored state that a later request has to respect. Two saves that reach the server together cannot store
-     * two answers to a question either, as the database allows only one. The one that would insert the second answer, or
-     * that loses a deadlock over the rows the other one updates, fails and is repeated, and then updates what the first one
-     * stored. A violation of another constraint is not the other save's doing and is not repeated.
+     * Replace the complete set of answers for an exam autosave or final hand-in. Read the stored answers inside each
+     * attempt so a retry never uses stale answer ids. Retry only unique constraint violations and concurrency failures.
      *
-     * @param submission           the submission with the new answers
-     * @param knownStoredAnswerIds the ids of the stored answers by the id of the question they answer, if the caller has read the stored answers already, else
-     *                                 {@code null} and the ids are read here. Only the first attempt uses it, as a repeated one has to see what the other save stored.
+     * @param submission the submission with the new answers
      * @return the stored submission
      */
-    default QuizSubmission saveUpdatingStoredAnswers(QuizSubmission submission, @Nullable Map<Long, Long> knownStoredAnswerIds) {
+    default QuizSubmission saveUpdatingStoredAnswers(QuizSubmission submission) {
         final int maximumAttempts = 3;
         for (int attempt = 1;; attempt++) {
             try {
-                return saveExamAnswerAttempt(submission, attempt == 1 ? knownStoredAnswerIds : null);
+                return saveExamAnswerAttempt(submission);
             }
             catch (DataIntegrityViolationException e) {
                 if (attempt == maximumAttempts || !isUniqueConstraintViolation(e)) {
