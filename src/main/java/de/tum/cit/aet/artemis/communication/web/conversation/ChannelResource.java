@@ -206,7 +206,7 @@ public class ChannelResource extends ConversationManagementResource {
         checkEntityIdMatchesPathIds(channel, Optional.of(courseId), Optional.empty());
         checkChannelMembership(channel, requestingUser);
 
-        return ResponseEntity.ok(conversationDTOService.convertChannelToDTO(requestingUser, channel));
+        return ResponseEntity.ok(conversationDTOService.findChannelDTO(requestingUser, channel).orElse(null));
     }
 
     /**
@@ -233,7 +233,7 @@ public class ChannelResource extends ConversationManagementResource {
         checkEntityIdMatchesPathIds(channel, Optional.of(courseId), Optional.empty());
         checkChannelMembership(channel, requestingUser);
 
-        return ResponseEntity.ok(conversationDTOService.convertChannelToDTO(requestingUser, channel));
+        return ResponseEntity.ok(conversationDTOService.findChannelDTO(requestingUser, channel).orElse(null));
     }
 
     /**

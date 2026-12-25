@@ -438,7 +438,7 @@ public class ConversationService {
         }
         var updates = conversationDTOService.membershipUpdates(conversation, visible);
         for (var user : visible) {
-            sendMembershipUpdate(course, user, updates.apply(user), affected.contains(user) ? action : CommunicationCrudAction.UPDATE);
+            updates.apply(user).ifPresent(dto -> sendMembershipUpdate(course, user, dto, affected.contains(user) ? action : CommunicationCrudAction.UPDATE));
         }
     }
 

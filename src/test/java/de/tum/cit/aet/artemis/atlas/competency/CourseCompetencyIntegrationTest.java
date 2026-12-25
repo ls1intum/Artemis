@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.atlas.api.CompetencyRepositoryApi;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
@@ -65,6 +66,9 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteIntegrationTest {
+
+    @Autowired
+    private CompetencyRepositoryApi competencyRepositoryApi;
 
     @Autowired
     private ResultTestRepository resultDates;
@@ -111,6 +115,19 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             // The async refresh commits the original member's update before inserting the replacement's row.
             assertThat(competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), replacement.getId()).map(CompetencyProgress::getProgress)).contains(80.0);
         });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void resolvingExerciseLinksLoadsTheCourseInTheSameQueryForEachType() {
+        var competency = competencyUtilService.createCompetency(course);
+        var prerequisite = prerequisiteUtilService.createPrerequisite(course);
+
+        var single = assertThatDb(() -> competencyRepositoryApi.resolveCompetencies(Set.of(competency.getId()))).hasBeenCalledTimes(1);
+        assertThat(single).containsOnlyKeys(competency.getId());
+        var mixed = assertThatDb(() -> competencyRepositoryApi.resolveCompetencies(Set.of(competency.getId(), prerequisite.getId()))).hasBeenCalledTimes(2);
+        assertThat(mixed).containsOnlyKeys(competency.getId(), prerequisite.getId());
+        assertThat(mixed.values()).allSatisfy(link -> assertThat(link.getCourse().getTitle()).isEqualTo(course.getTitle()));
     }
 
     @Test

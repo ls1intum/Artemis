@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRe
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
 import de.tum.cit.aet.artemis.core.dto.UserPublicInfoDTO;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupCommunicationApi;
@@ -123,7 +124,16 @@ public class ConversationDTOService {
      */
     @NonNull
     public ChannelDTO convertChannelToDTO(User requestingUser, Channel channel) {
-        return convertChannelsToDTOs(requestingUser, channel.getCourse().getId(), List.of(new ChannelDTO(channel))).getFirst();
+        return findChannelDTO(requestingUser, channel).orElseThrow(() -> new EntityNotFoundException("Channel", channel.getId()));
+    }
+
+    /**
+     * @param requestingUser the viewer
+     * @param channel        the previously loaded channel
+     * @return the personalized channel, or empty if the channel disappeared after the initial lookup
+     */
+    public Optional<ChannelDTO> findChannelDTO(User requestingUser, Channel channel) {
+        return convertChannelsToDTOs(requestingUser, channel.getCourse().getId(), List.of(new ChannelDTO(channel))).stream().findFirst();
     }
 
     /**
@@ -132,7 +142,7 @@ public class ConversationDTOService {
      * @param requestingUser the viewer with course roles
      * @param courseId       the course
      * @param channels       the channels in the course
-     * @return the channels in input order
+     * @return the remaining channels in input order
      */
     public List<ChannelDTO> convertChannelsToDTOs(User requestingUser, long courseId, List<ChannelDTO> channels) {
         if (channels.isEmpty()) {
@@ -140,9 +150,14 @@ public class ConversationDTOService {
         }
         var ids = channels.stream().map(ChannelDTO::getId).collect(Collectors.toSet());
         var settings = channelRepository.findOverview(ids, requestingUser.getId()).stream().collect(Collectors.toMap(ChannelRepository.Overview::channelId, Function.identity()));
-        var groups = tutorialGroups(ids);
+        // The left join returns a row even for non-members. Only a deleted channel has no row at all.
+        if (settings.isEmpty()) {
+            return List.of();
+        }
+        var groups = tutorialGroups(settings.keySet());
         int courseMembers = channels.stream().anyMatch(ChannelDTO::getIsCourseWide) ? courseRepository.countCourseMembers(courseId) : 0;
-        return channels.stream().map(channel -> channelOverview(requestingUser, courseId, channel, settings.get(channel.getId()), groups, courseMembers)).toList();
+        return channels.stream().filter(channel -> settings.containsKey(channel.getId()))
+                .map(channel -> channelOverview(requestingUser, courseId, channel, settings.get(channel.getId()), groups, courseMembers)).toList();
     }
 
     private ChannelDTO channelOverview(User requestingUser, long courseId, ChannelDTO dto, ChannelRepository.Overview row, Map<Long, Pair<Long, String>> groups,
@@ -164,9 +179,10 @@ public class ConversationDTOService {
     }
 
     /**
-     * Loads shared data once for a membership broadcast and builds a separate DTO for each recipient.
+     * Loads shared data once for a membership broadcast. Skip a recipient if the channel or user disappeared.
+     * A user who left the channel still has an overview row and receives the update.
      */
-    Function<User, ConversationDTO> membershipUpdates(Conversation conversation, Set<User> recipients) {
+    Function<User, Optional<ConversationDTO>> membershipUpdates(Conversation conversation, Set<User> recipients) {
         if (conversation instanceof Channel channel) {
             var ids = Set.of(channel.getId());
             var userIds = recipients.stream().map(User::getId).collect(Collectors.toSet());
@@ -175,15 +191,15 @@ public class ConversationDTOService {
             var groups = tutorialGroups(ids);
             int courseMembers = channel.getIsCourseWide() ? courseRepository.countCourseMembers(channel.getCourse().getId()) : 0;
             var dates = channelRepository.findSubTypeReferenceDates(ids).stream().findFirst();
-            return user -> {
-                var dto = channelOverview(user, channel.getCourse().getId(), new ChannelDTO(channel), settings.get(user.getId()), groups, courseMembers);
+            return user -> Optional.ofNullable(settings.get(user.getId())).map(row -> {
+                var dto = channelOverview(user, channel.getCourse().getId(), new ChannelDTO(channel), row, groups, courseMembers);
                 dates.ifPresent(dto::setSubTypeReferenceDates);
                 return dto;
-            };
+            });
         }
         // Membership has just changed, so the participant collection on the caller's chat may be stale.
         var members = conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(conversation.getId());
-        return user -> chatOverview(user, conversation, members);
+        return user -> Optional.of(chatOverview(user, conversation, members));
     }
 
     private Map<Long, Pair<Long, String>> tutorialGroups(Set<Long> channelIds) {

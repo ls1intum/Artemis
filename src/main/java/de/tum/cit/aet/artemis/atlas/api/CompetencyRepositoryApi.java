@@ -71,11 +71,11 @@ public class CompetencyRepositoryApi extends AbstractAtlasApi {
             return Map.of();
         }
         Map<Long, CourseCompetency> resolved = new HashMap<>();
-        competencyRepository.findAllById(ids).forEach(competency -> resolved.put(competency.getId(), competency));
+        competencyRepository.findAllWithCourseByIdIn(ids).forEach(competency -> resolved.put(competency.getId(), competency));
         if (resolved.size() < ids.size()) {
             var remaining = new HashSet<>(ids);
             remaining.removeAll(resolved.keySet());
-            prerequisiteRepository.findAllById(remaining).forEach(prerequisite -> resolved.put(prerequisite.getId(), prerequisite));
+            prerequisiteRepository.findAllWithCourseByIdIn(remaining).forEach(prerequisite -> resolved.put(prerequisite.getId(), prerequisite));
             remaining.removeAll(resolved.keySet());
             if (!remaining.isEmpty()) {
                 throw new EntityNotFoundException("CourseCompetency", remaining.iterator().next());
