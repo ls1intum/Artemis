@@ -28,10 +28,10 @@ import cpcConfigurationImg from './assets/plagiarism-check/instructor/cpc-config
 
 ## Introduction
 
-Artemis allows tutors and exercise instructors to check assignment submissions from students for plagiarism.
+Artemis allows editors and instructors to check assignment submissions from students for plagiarism.
 This feature is available for programming exercises and text exercises.
 Plagiarism checks are available for both course and exam exercises.
-To conduct a plagiarism check, a tutor or instructor must initiate one of two available procedures: manual plagiarism checks or continuous plagiarism control.
+To conduct a plagiarism check, an editor or instructor must initiate one of two available procedures: manual plagiarism checks or continuous plagiarism control.
 These checks are always specific to a particular exercise.
 First, we give an overview of different available features of the plagiarism check.
 Next, we explain both plagiarism check workflows from the perspective of various Artemis users, using UML Activity Diagrams to visualize the process.
@@ -109,7 +109,7 @@ In this section, we explain the process of the manual plagiarism case detection 
 
 ### Tutors
 
-Tutors and instructors can execute plagiarism checks. They carefully review the automatically identified cases and provide a first decision whether to accept or deny the found case.
+Running a check and deciding on its matches requires at least the editor role in the course, so tutors who take over this task need that role. They carefully review the automatically identified cases and provide a first decision whether to accept or deny the found case.
 We visualized the process in the following diagram.
 
 <Image src={tutorWorkflowImg} alt="Activity diagram of the manual plagiarism check for tutors" size={ImageSize.large} />
@@ -120,13 +120,13 @@ We visualized the process in the following diagram.
 
     b. For exam exercises: Course Management → Course → Exams → Exam → Exercise Groups → Your Exercise.
 
-2. Open **Plagiarism**. If it is not visible on the exercise page, it is in the **More actions** menu.
+2. Open **Plagiarism** in the **More actions** menu of the exercise page.
 
 <Image src={exercisePageImg} alt="Exercise page with Plagiarism in the open More actions menu" size={ImageSize.large} />
 
 3. Run the Plagiarism Check.
 
-    a. Tutors and instructors can adjust the similarity threshold and other settings as described in section Settings if deemed necessary (most of the time not, depends on the formulation of the exercise and on the number of possible solution. A similarity of less than 50% typically means that students did not plagiarize).
+    a. You can adjust the similarity threshold and other settings as described in section Settings if deemed necessary (most of the time not, depends on the formulation of the exercise and on the number of possible solution. A similarity of less than 50% typically means that students did not plagiarize).
 
     b. Checking exercises with many students can take some time (sometimes multiple minutes) and might be resource intensive → We recommend to run plagiarism checks at times when only a few users actively use Artemis in such cases
 
@@ -140,7 +140,7 @@ We visualized the process in the following diagram.
 
 ### Instructors in a Manual Check
 
-The instructors can execute the same actions as tutors, additionally they are able to make a final decision on the particular confirmed plagiarism case.
+The instructors can execute the same actions, and additionally they are able to make a final decision on the particular confirmed plagiarism case.
 We visualized the process in the following diagram.
 
 <Image src={instructorsWorkflowImg} alt="Activity diagram of the manual plagiarism check for instructors" size={ImageSize.large} />
