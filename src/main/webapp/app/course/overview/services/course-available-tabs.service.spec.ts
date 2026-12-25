@@ -25,6 +25,7 @@ const tabs = (overrides: Partial<CourseAvailableTabs> = {}): CourseAvailableTabs
     communication: false,
     training: false,
     smartQuizzes: false,
+    presentations: false,
     ...overrides,
 });
 

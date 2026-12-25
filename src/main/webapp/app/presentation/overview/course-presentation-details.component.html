@@ -1,0 +1,14 @@
+@if (presentation(); as presentation) {
+    <section class="flex flex-col gap-2 rounded-lg bg-(--module-bg) p-4" data-testid="student-presentation-details">
+        <header class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="m-0 text-xl font-semibold">{{ presentation.presentationAssessment?.title }}</h2>
+            <tumaet-ui-tag severity="info" [value]="resultText()" data-testid="student-presentation-result" />
+        </header>
+    </section>
+} @else if (store.presentations(); as presentations) {
+    <p
+        class="m-0 p-4 text-center"
+        [jhiTranslate]="presentations.length ? 'artemisApp.presentationAssessment.studentView.selectPresentation' : 'artemisApp.presentationAssessment.studentView.noPresentations'"
+        data-testid="student-presentation-not-found"
+    ></p>
+}

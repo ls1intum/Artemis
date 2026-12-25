@@ -28,6 +28,7 @@ export const COURSE_OVERVIEW_GUARDED_ROUTE_PATHS: ReadonlySet<string> = new Set(
     CourseOverviewRoutePath.LECTURES,
     CourseOverviewRoutePath.TRAINING,
     CourseOverviewRoutePath.TRAINING_QUIZ,
+    CourseOverviewRoutePath.PRESENTATIONS,
 ]);
 
 /**
@@ -422,6 +423,28 @@ export const courseRoutes: Routes = [
                     hasSidebar: false,
                 },
                 canActivate: [CourseOverviewGuard],
+            },
+            {
+                path: CourseOverviewRoutePath.PRESENTATIONS,
+                loadComponent: () => import('app/presentation/overview/course-presentations.component').then((m) => m.CoursePresentationsComponent),
+                data: {
+                    authorities: IS_AT_LEAST_STUDENT,
+                    pageTitle: 'overview.presentations',
+                    hasSidebar: true,
+                },
+                canActivate: [UserRouteAccessService, CourseOverviewGuard],
+                children: [
+                    {
+                        path: ':instanceId',
+                        data: {
+                            authorities: IS_AT_LEAST_STUDENT,
+                            pageTitle: 'overview.presentations',
+                            hasSidebar: true,
+                        },
+                        canActivate: [UserRouteAccessService],
+                        loadComponent: () => import('app/presentation/overview/course-presentation-details.component').then((m) => m.CoursePresentationDetailsComponent),
+                    },
+                ],
             },
             {
                 path: CourseOverviewRoutePath.TRAINING,

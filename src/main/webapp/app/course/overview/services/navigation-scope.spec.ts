@@ -33,6 +33,7 @@ describe('Navigation-scoped course tab data', () => {
         communication: false,
         training: false,
         smartQuizzes: false,
+        presentations: false,
     };
 
     /** Puts the router in the middle of a navigation, as it is while a route guard runs. */

@@ -180,6 +180,7 @@ describe('CourseOverviewComponent', () => {
         communication: false,
         training: false,
         smartQuizzes: false,
+        presentations: false,
         ...overrides,
     });
 
@@ -417,6 +418,13 @@ describe('CourseOverviewComponent', () => {
         component.availableTabs.set(availableTabs({ faq: true }));
         const sidebarItems = component.getSidebarItems();
         expect(sidebarItems[4].title).toContain('FAQs');
+    });
+
+    it('should create the presentations item only when presentations are available', () => {
+        component.availableTabs.set(availableTabs());
+        expect(component.getSidebarItems().some((item) => item.routerLink === 'presentations')).toBe(false);
+        component.availableTabs.set(availableTabs({ presentations: true }));
+        expect(component.getSidebarItems().some((item) => item.routerLink === 'presentations')).toBe(true);
     });
 
     it('shows Smart Quizzes only when both the course and platform enable student practice', () => {
