@@ -76,6 +76,7 @@ export default defineConfig(
         },
         rules: {
             'localRules/no-raw-tailwind-color-palette': 'error',
+            'localRules/enforce-text-and-button-sizes': 'error',
             'localRules/no-primeng-component-classes': 'error',
             'localRules/require-chart-accessible-name': 'error',
             // A property binding is re-evaluated on every change-detection pass, so `.bind()` there hands the
@@ -138,6 +139,7 @@ export default defineConfig(
             'localRules/no-bootstrap-classes': 'error',
             'localRules/no-primeng-component-classes': 'error',
             'localRules/no-raw-tailwind-color-palette': 'error',
+            'localRules/enforce-text-and-button-sizes': 'error',
         },
     },
 );

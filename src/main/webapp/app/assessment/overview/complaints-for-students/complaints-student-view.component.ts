@@ -14,7 +14,6 @@ import { Submission } from 'app/exercise/shared/entities/submission/submission.m
 import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
-import { HttpResponse } from '@angular/common/http';
 import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -23,7 +22,6 @@ import { ComplaintsFormComponent } from 'app/assessment/overview/complaint-form/
 import { ComplaintRequestComponent } from 'app/assessment/overview/complaint-request/complaint-request.component';
 import { ComplaintResponseComponent } from 'app/assessment/manage/complaint-response/complaint-response.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
 
 @Component({
     selector: 'jhi-complaint-student-view',
@@ -136,16 +134,15 @@ export class ComplaintsStudentViewComponent implements OnInit {
     loadPotentialComplaint(): void {
         const submissionId = this.submission.id!;
         this.complaintLookup = (this.forStaff() ? this.complaintService.findBySubmissionIdForAssessment(submissionId) : this.complaintService.findBySubmissionId(submissionId))
-            .pipe(filter((res) => !!res.body))
-            .subscribe((res: HttpResponse<ComplaintDTO>) => {
+            .pipe(filter((dto) => !!dto))
+            .subscribe((dto) => {
                 // Accepting a complaint creates a new result on the same submission. The complaint stays on the original result.
-                const dto = res.body!;
                 const displayed = this.result();
-                const complaint =
+                this.complaint.set(
                     dto.result?.id !== undefined && dto.result.id !== displayed?.id
                         ? this.complaintService.convertComplaintFromServerInList(dto)
-                        : this.complaintService.convertComplaintFromServer(dto, displayed);
-                this.complaint.set(complaint);
+                        : this.complaintService.convertComplaintFromServer(dto, displayed),
+                );
             });
     }
 

@@ -1,5 +1,7 @@
+/* The exercise scrolls below this bar, so its lower edge has to be visible. */
 .exam-navigation {
-    background: var(--exam-navigation-bar-background-color);
+    background: var(--module-bg);
+    border-bottom: 1px solid var(--border-color);
     margin: -1rem -1rem 1rem;
     z-index: 50;
 }
@@ -17,17 +19,18 @@
 }
 
 .synced {
-    color: var(--exam-navigation-bar-synced-color);
-    background-color: var(--exam-navigation-bar-synced-background-color);
+    color: var(--text-on-dark);
+    background-color: var(--primary);
 }
 
 .active {
-    background-color: var(--exam-navigation-bar-active-background);
+    background-color: var(--navbar-bg);
+    box-shadow: inset 0 0 0 2px var(--primary);
 }
 
 .exerciseIndex {
-    color: var(--exam-navigation-bar-exercise-index-color);
+    color: var(--body-color);
     text-align: center;
-    font-size: 18px;
+    font-size: var(--text-lg);
     font-weight: bold;
 }

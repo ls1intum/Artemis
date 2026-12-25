@@ -1,0 +1,74 @@
+---
+id: exam-incidents
+title: Handle Exam Incidents
+sidebar_label: Exam Incidents
+description: Help students with connection problems, confirm individual working time and investigate a disputed exam hand-in.
+last_reviewed: 2026-12-24
+---
+
+Use this guide during a scheduled **Exam**. Supervisors can help students check what
+Artemis received. Instructors handle changes to individual exams. Follow your institution's
+exam procedure when deciding whether to grant extra time or correct a hand-in.
+
+## A student cannot save
+
+Ask the student to keep the exam open in one tab. Record the time, the affected exercise
+and the exact message. Check whether other students see the same problem.
+
+| What the student sees | What to check |
+|-----------------------|---------------|
+| A warning about live updates | Check the save status separately. The student may still be able to save even when announcements are unavailable. |
+| A save error on a text, quiz or modeling exercise | Reconnect, select **Save exercise** and check the sidebar or **Overview**. If Artemis reports that it restored answers from this device, check that they are complete and saved. |
+| Code is present in the editor but no submission is visible | Check **Submit** in the browser editor or a successful push from the local repository. A local commit alone has not reached Artemis. |
+| A file upload was interrupted | Check the uploaded file and completion message. Retry during working time if the upload failed. |
+
+Follow the [student recovery steps](/student/exams#what-happens-if-your-connection-drops)
+before reloading. A reload can lose unsaved work and require a new confirmation of the
+exam rules. If several students are affected, alert the administrator and
+[check the scope of the slowdown](/admin/troubleshooting#an-exam-slows-down).
+Use a separate contact channel if students cannot receive live updates.
+
+## Check or extend individual working time
+
+1. Open **Students** in the exam and [find the student](/instructor/exams/prepare-and-test#find-students).
+   Select **View** and check their individual working time and submission status.
+2. For an approved extension, set the **total** under **Absolute** or use the relative
+   adjustment. For a 60-minute exam starting at 09:00, ten extra minutes means an
+   absolute duration of 1 hour 10 minutes. Check that the individual end reads 10:10.
+3. Select **Save**, verify that the change succeeded and ask the student to check
+   the timer and [Exam Notifications](/student/exams/take-an-exam#exam-notifications).
+   Confirm the new time directly if live updates are unavailable.
+
+If a publication date blocks the extension, review the [results schedule](/instructor/exams/create-an-exam#results).
+The new end must be **before** a configured **Submission Overview Visible From**
+and **no later than** a configured **Example Solution Publication Date**.
+Changing a publication date affects the whole exam. Verify the schedule before retrying.
+
+## The student did not get a hand-in confirmation
+
+While hand-in is still possible, have the student check their connection and retry
+[Finish](/student/exams/take-an-exam#hand-in) if submission failed. The grace period
+is for handing in the exam. Programming submissions and file uploads must reach
+Artemis during working time.
+
+On **Students**, check **Progress**. Open the individual exam and check **Submitted**
+and **Submission date**. A saved answer, an attendance check or a successful Git push
+does not by itself establish that the student handed in the whole exam.
+For a submitted exam, use the [exam timeline](/instructor/exams/assess-an-exam#exam-timeline)
+to review saved work. The timeline is unavailable for unsubmitted exams.
+
+## Correct a disputed submission status
+
+Resolve disputed cases **before** running [Assess unsubmitted exams](/instructor/exams/assess-an-exam#assessment).
+Record the original status, submission date and reason for any authorized correction.
+After the student's individual working time **and grace period** have ended,
+an instructor can change the status on the individual exam.
+
+- **Change Student Exam to Submitted** sets the submission date to the time of the
+  correction. It cannot recover answers that never reached Artemis.
+- **Change Student Exam to Unsubmitted** clears the submission date. Changing the status
+  back later cannot recover the original timestamp. [Student Results](/instructor/exams/grade-and-publish#exam-scores)
+  and the export will show 0 points and 0% overall for the unsubmitted exam.
+
+Read the confirmation carefully. Reopen the individual exam to verify the result.
+Changing the status does not give the student more working time.

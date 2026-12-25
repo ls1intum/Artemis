@@ -16,7 +16,8 @@ type Rgb = [number, number, number];
 
 function readThemeTokens(theme: 'light' | 'dark'): Map<string, string> {
     const css = readFileSync(`${THEME_DIRECTORY}/${theme}.css`, 'utf8');
-    const tokens = new Map<string, string>();
+    // application.css loads the root defaults first. The dark theme overrides only the values that change.
+    const tokens = theme === 'dark' ? readThemeTokens('light') : new Map<string, string>();
     for (const [, name, value] of css.matchAll(/--([\w-]+):\s*([^;]+);/g)) {
         tokens.set(name, value.trim());
     }

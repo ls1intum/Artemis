@@ -5,12 +5,12 @@
             <span jhiTranslate="artemisApp.examManagement.practiceExam.realExam"></span>
         </span>
     } @else if (examMode() === ExamMode.PRACTICE) {
-        <span class="flex items-center gap-1 font-bold text-state-info text-xs">
+        <span class="flex items-center gap-1 font-bold text-accent text-xs">
             <fa-icon [icon]="faVial" />
             <span jhiTranslate="artemisApp.examManagement.practiceExam.practiceExam"></span>
         </span>
     } @else {
-        <span class="flex items-center gap-1 font-bold text-state-info text-xs">
+        <span class="flex items-center gap-1 font-bold text-accent text-xs">
             <fa-icon [icon]="faFlaskVial" />
             <span jhiTranslate="artemisApp.examManagement.practiceExam.practiceExamWithSupervisedSession"></span>
         </span>

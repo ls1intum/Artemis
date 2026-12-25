@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, linkedSignal, model, output, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH, SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -66,7 +66,21 @@ export class ProgrammingExerciseInformationComponent {
     isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
     courseId = input<number>();
     /** Whether the short name is valid or cannot be edited here. */
-    readonly isShortNameFieldValid = model<boolean>(false);
+    private readonly currentShortName = linkedSignal(() => this.programmingExercise().shortName);
+    private readonly shortNameEditable = computed(() => !this.programmingExercise().id || this.programmingExerciseCreationConfig().isImportFromExistingExercise);
+    readonly isShortNameDisallowed = computed(() => this.shortNameEditable() && this.alreadyUsedShortNames().has(this.currentShortName() ?? ''));
+    readonly isShortNameFieldValid = computed(() => {
+        if (!this.shortNameField() || !this.shortNameEditable()) {
+            return true;
+        }
+        const name = this.currentShortName() ?? '';
+        return (
+            name.length >= 3 &&
+            name.length <= PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH &&
+            !!name.match(this.programmingExerciseCreationConfig().shortNamePattern) &&
+            !this.isShortNameDisallowed()
+        );
+    });
     /** Emits the exercise after a derived short name was written onto it. The form was checked before that and has to look for problems again. */
     readonly programmingExerciseChange = output<ProgrammingExercise>();
 
@@ -109,16 +123,7 @@ export class ProgrammingExerciseInformationComponent {
         });
 
         effect(() => {
-            this.defineShortNameOnEditModeChangeIfNotDefinedInAdvancedMode();
-        });
-
-        effect(() => {
             this.generateShortNameWhenInSimpleMode();
-        });
-
-        effect((onCleanup) => {
-            const subscription = this.shortNameField()?.valueChanges?.subscribe(() => this.updateIsShortNameValid());
-            onCleanup(() => subscription?.unsubscribe());
         });
 
         effect(() => {
@@ -137,6 +142,9 @@ export class ProgrammingExerciseInformationComponent {
 
     /** In the simple mode the short name follows the title until the user enters one. */
     protected onShortNameEntered(shortName: string | undefined): void {
+        this.programmingExercise().shortName = shortName;
+        this.currentShortName.set(shortName);
+        this.programmingExerciseChange.emit(this.programmingExercise());
         if (this.isSimpleMode() && shortName) {
             this.isShortNameFromUser.set(true);
         }
@@ -167,7 +175,6 @@ export class ProgrammingExerciseInformationComponent {
         }
         if (this.isShortNameFromUser() && this.isShortNameDisplayed()) {
             // The user sees the entry, and the field reports what is wrong with it.
-            this.updateIsShortNameValid();
             return;
         }
         let newShortName = this.exerciseTitle() ?? this.programmingExercise().title;
@@ -181,25 +188,10 @@ export class ProgrammingExerciseInformationComponent {
             const uniqueShortName = this.ensureShortNameIsUnique(derivedShortName);
             if (exercise.shortName !== uniqueShortName) {
                 exercise.shortName = uniqueShortName;
+                this.currentShortName.set(uniqueShortName);
                 this.programmingExerciseChange.emit(exercise);
             }
         }
-
-        this.updateIsShortNameValid();
-    }
-
-    private defineShortNameOnEditModeChangeIfNotDefinedInAdvancedMode() {
-        if (this.isSimpleMode()) {
-            this.updateIsShortNameValid();
-        }
-    }
-
-    private updateIsShortNameValid() {
-        this.isShortNameFieldValid.set(this.getIsShortNameFieldValid());
-    }
-
-    private getIsShortNameFieldValid() {
-        return this.shortNameField() === undefined || this.shortNameField()?.control?.status === 'VALID' || this.shortNameField()?.control?.status === 'DISABLED';
     }
 
     private ensureShortNameIsUnique(shortName: string): string {
