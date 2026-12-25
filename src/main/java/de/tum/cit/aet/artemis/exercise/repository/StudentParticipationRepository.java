@@ -956,6 +956,22 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<ExerciseAttemptIdDTO> findPracticeExamAttemptIds(Collection<Long> exerciseIds, long studentId);
 
+    /**
+     * Only the links of the current attempt can satisfy a retry of partially completed practice setup.
+     *
+     * @param studentExamId the attempt being started
+     * @param states        states that have completed initialization
+     * @return the exercise IDs already initialized for this attempt
+     */
+    @Query("""
+            SELECT p.exercise.id
+            FROM StudentExam se
+                JOIN se.studentParticipations p
+            WHERE se.id = :studentExamId
+                AND p.initializationState IN :states
+            """)
+    Set<Long> findInitializedExerciseIdsForAttempt(long studentExamId, Collection<InitializationState> states);
+
     @Modifying
     @Transactional // ok because of modifying query
     @Query("""

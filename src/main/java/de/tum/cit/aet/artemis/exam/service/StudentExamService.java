@@ -642,10 +642,9 @@ public class StudentExamService {
                     generatedParticipations, failFast);
         }
         catch (RuntimeException failure) {
-            // Supervised retries skip initialized exercises. Retain their links even if a later exercise failed.
-            // A regular practice retry creates fresh attempts for every exercise.
-            if (!studentExam.isTestRun() && !createNewParticipations && !generatedParticipations.isEmpty()) {
-                studentExamRepository.appendPracticeParticipations(studentExam.getId(), generatedParticipations);
+            // Keep initialized work linked to this attempt, including programming repositories and build plans.
+            if (!studentExam.isTestRun() && !generatedParticipations.isEmpty()) {
+                studentExam.setStudentParticipations(studentExamRepository.appendPracticeParticipations(studentExam.getId(), generatedParticipations));
             }
             throw failure;
         }
@@ -685,11 +684,15 @@ public class StudentExamService {
         Map<Long, List<Long>> attempts = practiceIds.isEmpty() ? Map.of()
                 : studentParticipationRepository.findPracticeExamAttemptIds(practiceIds, student.getId()).stream().collect(Collectors.groupingBy(ExerciseAttemptIdDTO::exerciseId,
                         Collectors.mapping(ExerciseAttemptIdDTO::participationId, Collectors.toCollection(ArrayList::new))));
+        // A retake creates fresh participations. A retry of the same unstarted exam reuses only its own links.
+        var linked = practiceExam && !testRun && !attempts.isEmpty()
+                ? studentParticipationRepository.findInitializedExerciseIdsForAttempt(studentExamId, InitializationState.statesThatCompleted(InitializationState.INITIALIZED))
+                : Set.<Long>of();
         for (Exercise exercise : exercises) {
             // Stands in only if no caller context reached this thread; a real user's identity is kept.
             SecurityUtils.setAuthorizationObject();
             // we start the exercise if no participation was found that was already fully initialized
-            if (practiceExam || !startedExerciseIds.contains(exercise.getId())) {
+            if (practiceExam ? !linked.contains(exercise.getId()) : !startedExerciseIds.contains(exercise.getId())) {
                 try {
                     // Load lazy property
                     if (exercise instanceof ProgrammingExercise programmingExercise && !Hibernate.isInitialized(programmingExercise.getTemplateParticipation())) {

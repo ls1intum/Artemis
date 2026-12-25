@@ -22,6 +22,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationJenkinsLocalVCTest;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class ParticipationDeletionServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTest {
 
@@ -60,6 +62,31 @@ class ParticipationDeletionServiceTest extends AbstractSpringIntegrationJenkinsL
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void examResetToleratesAnAlreadyDeletedAttemptAndCleansUpALateOne() {
+        var exercise = textExerciseUtilService.addCourseWithOneReleasedTextExercise().getExercises().iterator().next();
+        var removed = new StudentParticipation();
+        removed.setExercise(exercise);
+        removed.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        removed = studentParticipationRepository.save(removed);
+        var ids = participationDeletionService.findExamParticipationIdsByExercise(List.of(exercise.getId())).get(exercise.getId());
+        assertThat(ids).containsExactly(removed.getId());
+
+        studentParticipationRepository.deleteById(removed.getId());
+        var late = new StudentParticipation();
+        late.setExercise(exercise);
+        late.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        late = studentParticipationRepository.save(late);
+        participationDeletionService.deleteExamParticipations(exercise, ids);
+        assertThat(studentParticipationRepository.existsById(late.getId())).isTrue();
+        participationDeletionService.deleteLateExamParticipations(List.of(exercise));
+        assertThat(studentParticipationRepository.existsById(late.getId())).isFalse();
+    }
 
     @BeforeEach
     void init() {

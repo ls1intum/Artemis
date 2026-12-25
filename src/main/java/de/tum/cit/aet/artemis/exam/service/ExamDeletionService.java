@@ -444,6 +444,9 @@ public class ExamDeletionService {
         log.info("User {} has requested to delete existing student exams and participations for exam {}", user.getLogin(), exam.getTitle());
         var exercises = exam.getExerciseGroups().stream().filter(Objects::nonNull).flatMap(group -> group.getExercises().stream()).toList();
         exerciseDeletionService.deletePlagiarismResultsAndParticipations(exercises);
+        if (!exam.getStudentExams().isEmpty()) {
+            participationDeletionService.deleteLateExamParticipations(exercises);
+        }
         studentExamRepository.deleteAll(exam.getStudentExams());
         studentExamService.invalidateExerciseStartStatus(examId);
     }

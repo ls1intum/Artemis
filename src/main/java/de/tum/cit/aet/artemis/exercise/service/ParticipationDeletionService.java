@@ -142,7 +142,11 @@ public class ParticipationDeletionService {
      * @param participationId the participationId of the entity
      */
     public void delete(long participationId) {
-        StudentParticipation participation = studentParticipationRepository.findByIdElseThrow(participationId);
+        deleteParticipation(studentParticipationRepository.findByIdElseThrow(participationId));
+    }
+
+    private void deleteParticipation(StudentParticipation participation) {
+        long participationId = participation.getId();
         log.info("Request to delete Participation : {}", participation);
 
         if (participation instanceof ProgrammingExerciseStudentParticipation programmingExerciseParticipation) {
@@ -250,9 +254,29 @@ public class ParticipationDeletionService {
                 Collectors.groupingBy(ExerciseAttemptIdDTO::exerciseId, Collectors.mapping(ExerciseAttemptIdDTO::participationId, Collectors.toCollection(ArrayList::new))));
     }
 
+    /**
+     * Preparation can create attempts while slow repository or build-plan cleanup runs. Recheck all
+     * exercises together before replacing the old student exams.
+     *
+     * @param exercises exercises of the exam being regenerated
+     */
+    public void deleteLateExamParticipations(List<Exercise> exercises) {
+        if (exercises.isEmpty()) {
+            return;
+        }
+        var lateAttempts = findExamParticipationIdsByExercise(exercises.stream().map(Exercise::getId).toList());
+        for (var exercise : exercises) {
+            var ids = lateAttempts.get(exercise.getId());
+            if (ids != null) {
+                deleteExamParticipations(exercise, ids);
+            }
+        }
+    }
+
     /** Delete one exercise's participations through the normal cleanup of repositories, build plans and assessment data. */
     void deleteExamParticipations(Exercise exercise, List<Long> participationIds) {
-        participationIds.forEach(this::delete);
+        // A test run using this exercise may have been removed since the batch lookup.
+        participationIds.forEach(id -> studentParticipationRepository.findById(id).ifPresent(this::deleteParticipation));
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(exercise));
     }
 }
