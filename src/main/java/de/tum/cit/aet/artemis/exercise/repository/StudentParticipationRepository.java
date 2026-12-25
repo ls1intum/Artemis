@@ -2508,16 +2508,24 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     void deleteSimpleExamSubmissions(Set<Long> ids);
 
+    @Modifying
+    @Query("""
+            DELETE FROM StudentParticipation p
+            WHERE p.id IN :ids AND TYPE(p) = StudentParticipation AND p.submissions IS EMPTY
+            """)
+    int deleteEmptyExamParticipations(Set<Long> ids);
+
     /**
      * Remove only the submission types without delete callbacks and their parents in one transaction.
      * Recheck dependents at deletion so a concurrent assessment cannot be silently discarded.
      *
      * @param ids plain participation IDs selected during exam cleanup
+     * @return the number of participations removed, excluding those that now need full cleanup
      */
     @Transactional
-    default void deleteSimpleExamParticipations(Set<Long> ids) {
+    default int deleteSimpleExamParticipations(Set<Long> ids) {
         deleteSimpleExamSubmissions(ids);
-        deleteAllByIdInBatch(ids);
+        return deleteEmptyExamParticipations(ids);
     }
 
     // Match each student's own assigned exercises. A single practice attempt can have work saved

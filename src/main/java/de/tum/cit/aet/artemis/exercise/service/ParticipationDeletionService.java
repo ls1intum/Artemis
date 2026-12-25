@@ -295,7 +295,10 @@ public class ParticipationDeletionService {
             var simple = studentParticipationRepository.findSimpleExamParticipationIds(batch);
             if (!simple.isEmpty()) {
                 localCISharedBuildJobQueueService.ifPresent(service -> simple.forEach(service::cancelAllJobsForParticipation));
-                studentParticipationRepository.deleteSimpleExamParticipations(simple);
+                if (studentParticipationRepository.deleteSimpleExamParticipations(simple) != simple.size()) {
+                    // A queued version or assessment may have committed between selection and deletion.
+                    studentParticipationRepository.findAllById(simple).forEach(this::deleteParticipation);
+                }
             }
             // A test run using this exercise may have been removed since the batch lookup.
             batch.stream().filter(id -> !simple.contains(id)).forEach(id -> studentParticipationRepository.findById(id).ifPresent(this::deleteParticipation));

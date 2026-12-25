@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -145,13 +144,14 @@ public class ProgrammingAssessmentService extends AssessmentService {
         Long previousAssessorId = existingManualResult.getAssessor() != null ? existingManualResult.getAssessor().getId() : null;
         newManualResult.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         newManualResult.setAssessor(assessor);
-        newManualResult.setCompletionDate(submit ? ZonedDateTime.now() : null);
+        // Keep the assessment a draft until we have loaded the data needed for delivery.
+        newManualResult.setCompletionDate(null);
         Result savedResult = resultService.storeFeedbackInResult(newManualResult, newManualResult.getFeedbacks(), true);
         // saving over the draft of another assessor takes the lock over (an instructor may do that), and the editor of the previous assessor has to learn about it
         notifyAssessorWhoLostTheLock(previousAssessorId, assessor, submission.getId(), savedResult.getId());
 
-        // Re-load result to fetch the test cases
-        newManualResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(savedResult.getId());
+        newManualResult = submit ? resultRepository.completeProgrammingAssessment(savedResult.getId())
+                : resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(savedResult.getId());
 
         if (submit) {
             Result submittedResult = submitManualAssessment(newManualResult, submission, participation, exercise);

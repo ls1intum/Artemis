@@ -1050,6 +1050,20 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return getValueElseThrow(findWithSubmissionAndFeedbackAndTeamStudentsById(resultId), resultId);
     }
 
+    /**
+     * Load the saved programming assessment for delivery before completing it. A failed read leaves the
+     * draft intact. The tutor's score is already calculated, so only the completion date changes here.
+     *
+     * @param resultId ID of the saved assessment
+     * @return the completed assessment with submission, feedback and assessment note
+     */
+    @Transactional
+    default Result completeProgrammingAssessment(long resultId) {
+        Result assessment = findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(resultId);
+        assessment.setCompletionDate(ZonedDateTime.now());
+        return assessment;
+    }
+
     default Result findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(long resultId) {
         return getValueElseThrow(findWithEagerSubmissionAndFeedbackAndAssessmentNoteById(resultId), resultId);
     }

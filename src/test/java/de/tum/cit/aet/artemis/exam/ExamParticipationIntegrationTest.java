@@ -442,8 +442,12 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         assessment.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         assessment.setSubmission(answer);
         assessment.setExerciseId(assessed.getExercise().getId());
-        var resultId = resultRepository.save(assessment).getId();
         var ids = participationsStudent1.stream().map(StudentParticipation::getId).toList();
+        assertThat(studentParticipationRepository.findSimpleExamParticipationIds(ids)).contains(assessed.getId());
+        var resultId = resultRepository.save(assessment).getId();
+        // Simulate an assessment arriving after the bulk selection. The parent must survive for full cleanup.
+        assertThat(studentParticipationRepository.deleteSimpleExamParticipations(Set.of(assessed.getId()))).isZero();
+        assertThat(resultRepository.existsById(resultId)).isTrue();
         assertThat(studentParticipationRepository.findSimpleExamParticipationIds(ids)).doesNotContain(assessed.getId()).hasSize(ids.size() - 1);
 
         // explicitly set the user again to prevent issues in the following server call due to the use of SecurityUtils.setAuthorizationObject();
