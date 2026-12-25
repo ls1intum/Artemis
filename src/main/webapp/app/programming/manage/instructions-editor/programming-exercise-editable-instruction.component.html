@@ -78,6 +78,7 @@
             (click)="saveInstructions($event)"
             tumAetUiButton
             class="editable-instruction-container__save"
+            data-button-size-reason="It fits into the toolbar of the editor"
             [size]="externalHeight() ? 'small' : 'default'"
         >
             @if (!savingInstructions()) {

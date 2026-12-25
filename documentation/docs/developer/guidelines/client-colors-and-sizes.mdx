@@ -1,0 +1,210 @@
+---
+id: client-colors-and-sizes
+title: Client Colors and Sizes
+sidebar_label: Client Colors and Sizes
+last_reviewed: 2026-12-25
+---
+
+import Callout from '../../../src/components/Callout/Callout';
+import { CalloutVariant } from '../../../src/components/Callout/Callout.types';
+import ThemeColor from '../../../src/components/ThemeColor/ThemeColor';
+
+Artemis has one set of colors, three text sizes and one size of buttons. They are the same on every page, for students and for
+instructors. Each of them is defined in one place, and CI fails when a pull request uses another one.
+
+## The rules
+
+| | Use | CI rejects |
+| --- | --- | --- |
+| **Colors** | A [central color](#colors): a class such as `text-muted-color` or `bg-(--primary-bg)`, or a variable such as `var(--danger)` | A value (`#3779b4`, `rgb(…)`), the name of a color (`white`, `red`), the colors of Tailwind (`text-red-500`, `bg-white`), and a class or a variable that does not exist (`bg-muted`, `var(--brand)`) |
+| **Text sizes** | Nothing for text and headings, because they already have [their size](#text-sizes). Otherwise `text-lg`, `text-sm` or `text-xs`, or `var(--text-lg)`, `var(--text-sm)` or `var(--text-xs)` | `text-base`, `text-xl`, `text-[13px]`, `font-size: 1rem`, `fontSize: 13` |
+| **Buttons** | `<button tumAetUiButton>` or `<a tumAetUiButton>` with a `severity` and, for less emphasis, a `variant` | A height, a vertical padding or a text size on [a button](#buttons) (`h-10`, `py-2`, `text-xs`), and a `<button>` or a filled link that is not from TUM AET UI |
+
+The rules apply to templates, stylesheets and TypeScript, and to code that an AI agent writes. An [exception](#exceptions) needs a reason
+that a reviewer can read.
+
+<Callout variant={CalloutVariant.warning}>
+    Choose by meaning and not by appearance. The checks see that you use a central color. They do not see that you use the wrong one.
+</Callout>
+
+### What to write instead
+
+| Instead of | Write |
+| --- | --- |
+| `text-gray-500`, `color: #6c757d` | `text-muted-color`, `color: var(--text-body-secondary)` |
+| `text-red-600`, `color: red` | `text-state-danger`, `color: var(--danger)` |
+| `bg-white`, `background: #fff` | `bg-surface-raised`, `background: var(--module-bg)` |
+| `bg-gray-100`, `background: #f8f9fa` | `bg-surface-hover`, `background: var(--raised-bg)` |
+| `text-muted-foreground`, `bg-muted`, `bg-destructive` and other names from other libraries | `text-muted-color`, `bg-surface-hover`, `bg-state-danger` |
+| `bg-green-100` for a success message | `<tumaet-ui-message severity="success">`, or `bg-(--success-bg)` |
+| `border border-gray-300`, `1px solid #ddd` | `border border-border`, `1px solid var(--border-color)` |
+| `rgba(55, 121, 180, 0.2)` | `bg-primary/20`, `color-mix(in srgb, var(--primary) 20%, transparent)` |
+| `box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2)` | `box-shadow: 0 2px 4px color-mix(in srgb, var(--shadow-color) 20%, transparent)` |
+| `<div class="text-2xl">` for a title | `<h1>` to `<h3>` |
+| `text-base font-bold` for the title of a card | `<h4>`, or `font-semibold` |
+| `font-size: 0.8rem` for a date or a hint | `text-xs`, `font-size: var(--text-xs)` |
+| `class="text-2xl"` on an icon | `<fa-icon size="2x">` |
+| `size="small"`, `h-7` or `py-1` on a button | Nothing. `variant="text"` or `variant="outlined"` gives it less emphasis |
+| `h-10` or `text-lg` on an important button | Nothing. `severity="primary"` gives it more emphasis |
+| `<a class="rounded bg-primary px-4 py-2 text-white">` | `<a tumAetUiButton severity="primary">` |
+
+## Colors
+
+There are 17 central colors and eight category colors. `src/main/webapp/content/css/themes/light.css` and `dark.css` define them, and no
+page defines a color of its own. Tailwind has no other colors in Artemis: a class such as `text-red-500` or `bg-muted` has no effect, and CI
+rejects it.
+
+| Color | Light and dark theme | Use | Tailwind |
+| --- | --- | --- | --- |
+| `--body-color` | <ThemeColor name="body-color" /> | Text | the default, `text-color` |
+| `--text-body-secondary` | <ThemeColor name="text-body-secondary" /> | Secondary text: dates, hints, placeholders, disabled controls | `text-muted-color` |
+| `--text-on-dark` | <ThemeColor name="text-on-dark" /> | Text on the primary color, a category color or the navigation bar | `text-white` |
+| `--body-bg` | <ThemeColor name="body-bg" /> | The page behind the panels | `bg-(--body-bg)` |
+| `--module-bg` | <ThemeColor name="module-bg" /> | Panels, dialogs, menus and inputs | `bg-surface-raised` |
+| `--raised-bg` | <ThemeColor name="raised-bg" /> | An area inside a panel: table header, card, hovered row | `bg-surface-hover`, `bg-surface-sunken` |
+| `--border-color` | <ThemeColor name="border-color" /> | Borders and lines | `border-border` |
+| `--primary` | <ThemeColor name="primary" /> | Main actions, icons and neutral information | `text-primary`, `bg-primary` |
+| `--primary-bg` | <ThemeColor name="primary-bg" /> | The selected entry, neutral messages | `bg-(--primary-bg)` |
+| `--navbar-bg` | <ThemeColor name="navbar-bg" /> | Navigation bar, tooltips, text on a warning fill | `bg-(--navbar-bg)` |
+| `--success` | <ThemeColor name="success" /> | Success | `text-state-success`, `bg-state-success` |
+| `--success-bg` | <ThemeColor name="success-bg" /> | Area of a success message | `bg-(--success-bg)` |
+| `--warning` | <ThemeColor name="warning" /> | Warning fill or icon | `bg-state-warning` |
+| `--warning-bg` | <ThemeColor name="warning-bg" /> | Area of a warning message | `bg-(--warning-bg)` |
+| `--warning-text` | <ThemeColor name="warning-text" /> | Warning text | `text-state-warning` |
+| `--danger` | <ThemeColor name="danger" /> | Danger, errors and destructive actions | `text-state-danger`, `bg-state-danger` |
+| `--danger-bg` | <ThemeColor name="danger-bg" /> | Area of an error message | `bg-(--danger-bg)` |
+
+- **Components come first.** A message, a tag and a button of TUM AET UI choose their colors from their `severity`. See
+  [button intent](/developer/guidelines/client-theming#button-intent-and-hierarchy) for the severity of a button.
+- **Links and other blue text on an area,** such as a badge or a selected entry, use `text-accent`. It is the primary color mixed with the
+  text color, so it can be read on a tint.
+- **Text on a filled area** is `--module-bg` on success and danger, `--navbar-bg` on warning, and `--text-on-dark` on primary and the
+  category colors. In a template, write `text-(--module-bg)`, `text-(--navbar-bg)` and `text-white`. White on the primary color or a
+  category color is only enough for icons and for bold or large text. Darken the fill below a smaller label, for example
+  `color-mix(in srgb, var(--primary) 85%, var(--shadow-color))`.
+- **A selected entry** of a list, a menu or a table has `--primary-bg`, a hovered one `--raised-bg`.
+- **Lighter variants, shadows and overlays** are mixed from a central color with `color-mix()`. Shadows and dark overlays use
+  `--shadow-color`.
+- **Color is never the only signal.** Add a text or an icon to it.
+
+### Category colors
+
+The category colors only say "different from the others", for example in the calendar, in charts and for the icons of the sidebar. Never
+use them for a state.
+
+| Color | Light and dark theme |
+| --- | --- |
+| `--category-indigo` | <ThemeColor name="category-indigo" /> |
+| `--category-sky` | <ThemeColor name="category-sky" /> |
+| `--category-green` | <ThemeColor name="category-green" /> |
+| `--category-amber` | <ThemeColor name="category-amber" /> |
+| `--category-violet` | <ThemeColor name="category-violet" /> |
+| `--category-pink` | <ThemeColor name="category-pink" /> |
+| `--category-teal` | <ThemeColor name="category-teal" /> |
+| `--category-slate` | <ThemeColor name="category-slate" /> |
+
+They are made for fills and icons. Mix a small label with the text color, for example
+`color-mix(in srgb, var(--category-teal) 60%, var(--body-color))`.
+
+### Special colors
+
+Some colors have a specific reason to exist beside these. `light.css` explains each group: the white paper of documents, the black canvas of
+videos, the text colors that authors choose in Markdown, the leagues of the quiz training and the rating scale. The variables of the code
+editor and the modeling editor are derived from the central colors. Do not use these colors for anything else.
+
+## Text sizes
+
+| Use | Size | Template | Stylesheet |
+| --- | --- | --- | --- |
+| Title of a page, a section or a dialog; a key figure | 18px, semibold | `h1` to `h3`, `text-lg` | `var(--text-lg)` |
+| Text, labels, buttons, inputs and tables | 14px | the default, `text-sm` | `var(--text-sm)` |
+| Title of something inside a section, such as a card | 14px, semibold | `h4` to `h6` | `var(--text-sm)` |
+| Secondary details: dates below a title, counters, hints | 12px | `small`, `text-xs` | `var(--text-xs)` |
+
+- **Do not set a font size to give something more weight.** Use `font-medium`, `font-semibold` or a muted color. The element defaults
+  of `content/css/base.css` already give headings and text their size.
+- **The other sizes of Tailwind do not exist.** `tailwind.css` removes them, so `text-base` or `text-xl` has no effect.
+- **On a page with a form** (`form-page`), `small` and `text-xs` have 14px as well, because a hint below a field belongs to the field.
+- **Give an icon its size with the `size` input of `fa-icon`**, for example `size="2x"`, and not with a font size.
+- **Give an element with a rendered document,** such as a problem statement, the class `markdown-preview`. It sets the sizes of the headings
+  in the document.
+
+## Buttons
+
+Every button is 32px high and has a text of 14px, also in title bars, dialogs and tables. Inputs and selects have the same height, so they
+line up with the button beside them.
+
+```html
+<button tumAetUiButton type="button" severity="primary" (click)="save()">
+    <fa-icon [icon]="faSave" />
+    <span jhiTranslate="entity.action.save"></span>
+</button>
+```
+
+- **Do not set the height, the vertical padding or the text size of a button.** `content/css/controls.css` sets them for all TUM AET UI
+  buttons, inputs and selects, whatever their `size` input is. New code leaves `size` out.
+- **A button with only an icon** can be a square: `class="size-8 p-0!"`.
+- **A button that is lower on purpose,** such as a link inside a sentence or an icon in the row of a tree, needs `min-height: 0` in the
+  stylesheet of the component, because a smaller `height` alone has no effect. [Explain it](#exceptions) in the template.
+- **A `<button>` that is not from TUM AET UI** is fine when it does not look like a button, for example a link in a text or a row in a list.
+  Give it the classes `border-0 bg-transparent`. Everything with a border or a background is a `tumAetUiButton`, also a link to another page.
+- **A row that can be selected** chooses between two backgrounds, because `bg-transparent` wins over a second one:
+  `[class]="selected() ? 'bg-(--primary-bg)' : 'bg-transparent hover:bg-(--raised-bg)'"`.
+- **A menu entry** uses `tumAetUiMenuItem`, and a clickable entry of a list `tumAetUiListItemAction`.
+
+[Button intent and hierarchy](/developer/guidelines/client-theming#button-intent-and-hierarchy) explains which `severity` and `variant` an
+action gets.
+
+## Exceptions
+
+These already have their own sizes: the landing page, rendered Markdown and code, the editors for Markdown, code and diagrams, profile
+pictures, icons, numbers inside a chart, the pager below a table, and labels in a badge or a key hint. The entries of the course sidebar are
+a dense list and have 12px for their names too.
+
+Everything else follows the rules. If a control or a text cannot, explain it where it is, so that the reviewer can judge it. An exception
+without a reason fails the check as well.
+
+| Exception | How to explain it |
+| --- | --- |
+| A button that is lower on purpose, or a control that is not a usual button | `data-button-size-reason="A link inside a line of text"` on the element |
+| A text size in a stylesheet | The comment `stylelint-disable-next-line` with the reason, as shown below |
+| A text size in a template, also in an inline one | `<!-- eslint-disable-next-line localRules/enforce-text-and-button-sizes -- reason -->` in the line above the element |
+| A text size in TypeScript | `// oxlint-disable-next-line localRules/enforce-text-and-button-sizes -- reason` |
+| A color, for example in a canvas that cannot read variables, or a word that is no color, such as the provider `'azure'` | The file, the number of its colors and the reason in `FILES_WITH_OWN_COLORS` of `config/eslint/rules/central-colors.spec.mjs` |
+
+```css
+.upload-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
+    font-size: 2rem;
+}
+```
+
+Do not switch a rule off for a whole file or folder.
+
+## What CI checks
+
+All checks run for every pull request that changes the client, and a pull request can only be merged when they pass.
+
+| Command | Checks |
+| --- | --- |
+| `pnpm run lint` | Text sizes and buttons in templates and in TypeScript (`localRules/enforce-text-and-button-sizes`), and the colors of Tailwind in templates (`localRules/no-raw-tailwind-color-palette`) |
+| `pnpm run stylelint` | Text sizes, color values and rules for buttons in stylesheets. An exception without a reason and an exception that is no longer needed fail, too |
+| `pnpm run test:rules` | Colors in all files of the client, classes and variables that do not exist, the contrast of text and background in both themes, and the definitions of the colors and sizes (`central-colors.spec.mjs`, `enforce-text-and-button-sizes.spec.mjs`) |
+
+The stylesheets of the client are CSS files. The checks do not read Sass or Less, so CI rejects such a file.
+
+The checks cannot see a class name that the code puts together, such as `'bg-' + color`, and they cannot judge whether a color or a size has the
+right meaning. Look at the page in both themes before you ask for a review.
+
+## Change a color or a size
+
+A new color, a new text size or another size of buttons is a decision about the whole application, not about one page. Explain in the pull
+request why none of the existing ones fits, and show pictures in both themes. Then change
+
+1. the definition: colors in `content/css/themes/light.css` and `dark.css`
+   ([adding or changing a theme role](/developer/guidelines/client-theming#adding-or-changing-a-theme-role)), text sizes and
+   `--control-height` in `tailwind.css`, and the size of buttons in `content/css/controls.css`,
+2. the expected values in `central-colors.spec.mjs` or `enforce-text-and-button-sizes.spec.mjs`,
+3. this page.
+
+[Compare both clients](/developer/client-style-comparison) before and after the change, because it affects every page.

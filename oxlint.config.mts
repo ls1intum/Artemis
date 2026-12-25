@@ -274,8 +274,8 @@ export default defineConfig({
             ...productionTypeScript,
             rules: { 'localRules/no-component-ref-set-input': 'error' },
         },
-        // The three text sizes in the `styles` of a component. ESLint checks the templates and stylelint the stylesheets. The landing
-        // page has its own sizes. Rationale: documentation/docs/developer/guidelines/client-theming.mdx ("Text and button sizes").
+        // The three text sizes in TypeScript. ESLint checks the templates and stylelint the stylesheets. The landing page has its own
+        // sizes. Rationale: documentation/docs/developer/guidelines/client-colors-and-sizes.mdx.
         {
             files: ['src/main/webapp/app/**/*.ts'],
             excludeFiles: ['**/*.spec.ts', 'src/main/webapp/app/core/landing/**'],
