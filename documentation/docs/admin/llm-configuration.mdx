@@ -9,8 +9,8 @@ last_reviewed: 2026-12-22
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 import Callout from '../../src/components/Callout/Callout';
 
-Artemis calls language models directly for [Hyperion](./hyperion), the [Atlas agent](./artemis-intelligence#atlas-agent),
-[Deimos](./deimos), [Metis](./metis), [Course Home](./course-home-ai) welcomes and the embeddings of [global search](./global-search-weaviate). All of them read one
+Artemis calls language models directly for [Hyperion](/admin/hyperion), the [Atlas agent](/admin/artemis-intelligence#atlas-agent),
+[Deimos](/admin/deimos), [Metis](/admin/metis), [Course Home](/admin/course-home-ai) welcomes and the embeddings of [global search](/admin/global-search-weaviate). All of them read one
 configuration block, `artemis.llm`. Iris and Athena are separate services; configure their models in Pyris and Athena.
 
 The configuration has three parts:
@@ -142,8 +142,8 @@ several tasks has an `llm-presets` map: each task can have its own key, and a ta
 | Hyperion exercise generation, `artemis.hyperion.exercise-generation.enabled` | `artemis.hyperion.agent.llm-preset`, and optionally `artemis.hyperion.agent.repair-llm-preset` and `artemis.hyperion.agent.profiles.<name>.llm-preset` / `repair-llm-preset`. These presets need `max-retries: 0`.                                                                                                                      |
 | Atlas agent, `artemis.atlas.atlasllm.enabled`                           | `artemis.atlas.atlasllm.llm-presets` with `default`, `chat`, `orchestrator`, `worker`, `flavor-strip`                                                                                                                                                                  |
 | Deimos, `artemis.deimos.enabled`                                        | `artemis.deimos.llm-preset`                                                                                                                                                                                                                                            |
-| Metis, `artemis.metis.enabled`                                          | `artemis.metis.local-llm-preset` and/or `artemis.metis.cloud-llm-preset`, see [Metis setup](./metis#assign-the-llm-preset)                                                                                                                                                                                           |
-| Course Home, `artemis.course-home.ai.enabled`                          | `artemis.course-home.ai.local-llm-preset` and `artemis.course-home.ai.cloud-llm-preset` for the matching student choices, see [Course Home AI](./course-home-ai)                                                                                                                            |
+| Metis, `artemis.metis.enabled`                                          | `artemis.metis.local-llm-preset` and/or `artemis.metis.cloud-llm-preset`, see [Metis setup](/admin/metis#assign-the-llm-preset)                                                                                                                                                                                           |
+| Course Home, `artemis.course-home.ai.enabled`                          | `artemis.course-home.ai.local-llm-preset` and `artemis.course-home.ai.cloud-llm-preset` for the matching student choices, see [Course Home AI](/admin/course-home-ai)                                                                                                                            |
 | Global search, `artemis.weaviate.vectorizer-module: text2vec-openai`    | `artemis.weaviate.embedding-llm-preset`, a preset with `api: embeddings`                                                                                                                                                                                               |
 
 The quiz question pool, Deimos and Metis send lecture material or student code to their model. Choose a preset on an endpoint
@@ -162,7 +162,7 @@ the preset name.
 
 ## Costs
 
-Artemis shows LLM costs in USD in [token usage tracking](./hyperion#token-usage-tracking). For each call it uses, in
+Artemis shows LLM costs in USD in [token usage tracking](/admin/hyperion#token-usage-tracking). For each call it uses, in
 this order:
 
 1. The USD amount that the provider reports with the response, for example from Logos. A reported zero is a valid cost.
@@ -237,10 +237,10 @@ module has no new assignment.
 
 ## Related documentation
 
-- [Hyperion setup](./hyperion)
-- [Artemis Intelligence and the Atlas agent](./artemis-intelligence)
-- [Deimos](./deimos)
-- [Course Home AI](./course-home-ai)
-- [Global search with Weaviate](./global-search-weaviate)
-- [AI Worker](./aiworker)
+- [Hyperion setup](/admin/hyperion)
+- [Artemis Intelligence and the Atlas agent](/admin/artemis-intelligence)
+- [Deimos](/admin/deimos)
+- [Course Home AI](/admin/course-home-ai)
+- [Global search with Weaviate](/admin/global-search-weaviate)
+- [AI Worker](/admin/aiworker)
 - [Spring AI development](/developer/spring-ai)
