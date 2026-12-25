@@ -398,7 +398,8 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
 
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from lecture_unit_user "));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into lecture_unit_user ")).hasSize(1);
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(3);
+        // One course role check and one access projection. Neither writing completion nor scheduling progress needs an entity lookup.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(2);
         this.lecture1 = lectureRepository.findByIdWithLectureUnitsAndCompletionsElseThrow(lecture1.getId());
         LectureUnit lectureUnit = this.lecture1.getLectureUnits().stream().filter(unit -> unit.getId().equals(lectureUnitId)).findFirst().orElseThrow();
 
@@ -414,6 +415,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         request.postWithoutLocation("/api/lecture/lectures/" + lecture1.getId() + "/lecture-units/" + lectureUnitId + "/completion?completed=false", null, HttpStatus.OK, null);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("select ") && sql.contains(" from lecture_unit_user "));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("delete from lecture_unit_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(2);
 
         this.lecture1 = lectureRepository.findByIdWithLectureUnitsAndCompletionsElseThrow(lecture1.getId());
         lectureUnit = this.lecture1.getLectureUnits().stream().filter(unit -> unit.getId().equals(lectureUnitId)).findFirst().orElseThrow();

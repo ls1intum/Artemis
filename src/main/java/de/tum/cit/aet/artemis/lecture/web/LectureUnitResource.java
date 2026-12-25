@@ -7,7 +7,6 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
@@ -28,7 +27,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -184,11 +182,8 @@ public class LectureUnitResource {
             throw new BadRequestAlertException("Requested lecture unit is not yet visible for students", ENTITY_NAME, "lectureUnitNotReleased");
         }
 
-        var user = new User(access.userId());
-        var lectureUnit = lectureUnitRepository.getReferenceById(lectureUnitId);
-
-        lectureUnitService.setLectureUnitCompletion(lectureUnit, user, completed);
-        competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectForUsersAsync(lectureUnit, Set.of(user)));
+        lectureUnitService.setLectureUnitCompletion(lectureUnitId, access.userId(), completed);
+        competencyProgressApi.ifPresent(api -> api.updateProgressForLectureUnitAsync(lectureUnitId, access.userId()));
 
         return ResponseEntity.ok().build();
     }

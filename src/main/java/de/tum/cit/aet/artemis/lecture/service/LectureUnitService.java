@@ -90,19 +90,18 @@ public class LectureUnitService {
     }
 
     /**
-     * Set the completion status of the lecture unit for the give user
-     * If the user completed the unit and completion status already exists, nothing happens
+     * Record or undo completion without loading either entity. Repeated completions preserve the original timestamp.
      *
-     * @param lectureUnit The lecture unit for which set the completion flag
-     * @param user        The user that completed/uncompleted the lecture unit
-     * @param completed   True if the lecture unit was completed, false otherwise
+     * @param lectureUnitId the lecture unit
+     * @param userId        the learner
+     * @param completed     whether the learner completed the unit
      */
-    public void setLectureUnitCompletion(@NonNull LectureUnit lectureUnit, @NonNull User user, boolean completed) {
+    public void setLectureUnitCompletion(long lectureUnitId, long userId, boolean completed) {
         if (completed) {
-            lectureUnitCompletionRepository.completeIfAbsent(lectureUnit.getId(), user.getId(), ZonedDateTime.now());
+            lectureUnitCompletionRepository.completeIfAbsent(lectureUnitId, userId, ZonedDateTime.now());
         }
         else {
-            lectureUnitCompletionRepository.removeCompletion(lectureUnit.getId(), user.getId());
+            lectureUnitCompletionRepository.removeCompletion(lectureUnitId, userId);
         }
     }
 

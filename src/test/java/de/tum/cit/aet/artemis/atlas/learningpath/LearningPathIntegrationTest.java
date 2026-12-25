@@ -760,11 +760,11 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
         verifyNavigationResult(result, textUnit, secondTextUnit, thirdTextUnit);
 
-        lectureUnitService.setLectureUnitCompletion(secondTextUnit, student, true);
+        lectureUnitService.setLectureUnitCompletion(secondTextUnit.getId(), student.getId(), true);
         result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
         verifyNavigationResult(result, secondTextUnit, thirdTextUnit, null);
 
-        lectureUnitService.setLectureUnitCompletion(thirdTextUnit, student, true);
+        lectureUnitService.setLectureUnitCompletion(thirdTextUnit.getId(), student.getId(), true);
         result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
         verifyNavigationResult(result, thirdTextUnit, null, null);
     }
@@ -1021,7 +1021,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         textUnit = (TextUnit) competencyUtilService.linkLectureUnitToCompetency(competency, textUnit);
 
         if (completed) {
-            lectureUnitService.setLectureUnitCompletion(textUnit, student, true);
+            lectureUnitService.setLectureUnitCompletion(textUnit.getId(), student.getId(), true);
         }
 
         return textUnit;
