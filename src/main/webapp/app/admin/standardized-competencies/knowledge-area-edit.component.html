@@ -2,9 +2,9 @@
     <div class="mb-2">
         <div class="flex justify-between">
             @if (knowledgeArea().id !== undefined) {
-                <h4 [jhiTranslate]="'artemisApp.knowledgeArea.details.title' + (isEditing() ? 'Edit' : '')"></h4>
+                <h4 class="text-lg" [jhiTranslate]="'artemisApp.knowledgeArea.details.title' + (isEditing() ? 'Edit' : '')"></h4>
             } @else {
-                <h4 jhiTranslate="artemisApp.knowledgeArea.details.titleCreate"></h4>
+                <h4 class="text-lg" jhiTranslate="artemisApp.knowledgeArea.details.titleCreate"></h4>
             }
             <tumaet-ui-button
                 severity="secondary"

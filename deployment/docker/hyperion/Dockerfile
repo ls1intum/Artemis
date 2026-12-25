@@ -23,7 +23,8 @@ COPY src/main/resources/templates/hyperion/readiness/java/tests/structural/ /opt
 WORKDIR /opt/cache-fixture
 COPY src/main/resources/templates/hyperion/readiness/java/tests/SecurityPolicy.yaml /opt/cache-fixture/SecurityPolicy.yaml
 
-# Warm Gradle's cache from the public repositories. Keep the same harness with a mirror for the offline check.
+# Keep the cache's repository identity available even for exercises without a configured mirror.
+COPY gradle/isolated-repositories.init.gradle /root/.gradle/init.d/repositories.init.gradle
 RUN sed -i \
         -e '/\/\/ %static-code-analysis-start%/,/\/\/ %static-code-analysis-stop%/d' \
         -e '/\/\/ %sequential-start%/,/\/\/ %sequential-stop%/d' \
@@ -61,7 +62,9 @@ WORKDIR /opt/maven-cache-fixture
 # pom that declares a differently named repository (e.g. a Maven Central mirror) still resolves the same pinned artifacts.
 RUN sed -i \
         -e '/<!--%static-code-analysis-start%-->/,/<!--%static-code-analysis-stop%-->/d' \
-        -e '/<!--%maven-central-mirror-start%-->/,/<!--%maven-central-mirror-stop%-->/d' \
+        -e '/<!--%maven-central-mirror-.*%-->/d' \
+        -e 's#${mavenCentralMirrorUrl}#https://reposilite.aet.cit.tum.de/releases#g' \
+        -e 's#<id>artemis-maven-central-mirror</id>#<id>central</id>#g' \
         -e 's#${studentWorkingDirectory}#/assignment/src#g' \
         -e 's#${exerciseNamePomXml}#hyperion-readiness#g' \
         -e 's#${exerciseName}#hyperion-readiness#g' \

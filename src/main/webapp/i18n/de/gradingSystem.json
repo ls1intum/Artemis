@@ -99,7 +99,10 @@
                 "valueTooHigh": "Der Wert darf {{ max }} nicht überschreiten."
             },
             "overview": {
-                "info": "Der Notenschlüssel basiert auf der erreichbaren Punktzahl. Er kann sich bis zum Ende des Kurses ändern, wenn mehr Übungen bewertet wurden.",
+                "gradeTitle": "Notenschlüssel für den Kurs",
+                "bonusTitle": "Bonusregeln für den Kurs",
+                "gradeInfo": "Dein Ergebnis findest du unter <strong>Aktuelle Note</strong> in den Statistiken. Der Prozentsatz neben <strong>Maximale Punktzahl</strong> setzt deine angerechneten Punkte ins Verhältnis zur maximalen Punktzahl des Kurses. Diese kann bereits freigegebene Aufgaben umfassen, deren Ergebnisse noch nicht zählen. Liegt dein Wert höchstens 0,01 Prozentpunkte von einer Grenze entfernt, kann Artemis ihn wie den Grenzwert behandeln.",
+                "bonusInfo": "Dein Ergebnis findest du unter <strong>Aktuelle Bonuspunkte</strong> in den Statistiken. Der Prozentsatz neben <strong>Erreichbare Punktzahl</strong> setzt deine angerechneten Punkte ins Verhältnis zur bisher erreichbaren Punktzahl. Wenn du eine Aufgabe auslässt, verringert sich diese Punktzahl dadurch nicht. Liegt dein Wert höchstens 0,01 Prozentpunkte von einer Grenze entfernt, kann Artemis ihn wie den Grenzwert behandeln.",
                 "intervals": {
                     "title": "Intervalle:",
                     "leftInclusiveRightExclusive": "Linke Schranke wird in das Intervall eingeschlossen und rechte wird ausgeschlossen",

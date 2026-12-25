@@ -14,12 +14,10 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -35,9 +33,8 @@ import de.tum.cit.aet.artemis.admin.dto.CourseStatisticsAverageScore;
 import de.tum.cit.aet.artemis.admin.dto.CourseStatisticsExerciseDTO;
 import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.admin.repository.StatisticsRepository;
-import de.tum.cit.aet.artemis.assessment.dto.ScoreDistributionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.SpanType;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -56,7 +53,7 @@ public class StatisticsService {
 
     private final StatisticsRepository statisticsRepository;
 
-    private final ParticipantScoreRepository participantScoreRepository;
+    private final ResultRepository resultRepository;
 
     private final CourseRepository courseRepository;
 
@@ -70,11 +67,11 @@ public class StatisticsService {
 
     private final GradingScaleRepository gradingScaleRepository;
 
-    public StatisticsService(StatisticsRepository statisticsRepository, ParticipantScoreRepository participantScoreRepository, CourseRepository courseRepository,
-            ExerciseRepository exerciseRepository, UserRepository userRepository, TeamRepository teamRepository, StudentParticipationRepository studentParticipationRepository,
+    public StatisticsService(StatisticsRepository statisticsRepository, ResultRepository resultRepository, CourseRepository courseRepository, ExerciseRepository exerciseRepository,
+            UserRepository userRepository, TeamRepository teamRepository, StudentParticipationRepository studentParticipationRepository,
             GradingScaleRepository gradingScaleRepository) {
         this.statisticsRepository = statisticsRepository;
-        this.participantScoreRepository = participantScoreRepository;
+        this.resultRepository = resultRepository;
         this.courseRepository = courseRepository;
         this.exerciseRepository = exerciseRepository;
         this.userRepository = userRepository;
@@ -167,8 +164,12 @@ public class StatisticsService {
 
         int accuracy = rows.getFirst().accuracyOfScores();
         var byExercise = rows.stream().collect(Collectors.groupingBy(CourseStatisticsExerciseDTO::id));
-        double averageScoreForCourse = Objects.requireNonNullElse(participantScoreRepository.findAvgRatedScore(byExercise.keySet()), 0.0);
-        List<CourseStatisticsAverageScore> averageScoreForExercises = statisticsRepository.findAvgPointsForExercises(byExercise.keySet());
+        double averageScoreForCourse = resultRepository.findAvgRatedScore(byExercise.keySet());
+        List<CourseStatisticsAverageScore> averageScoreForExercises = new ArrayList<>();
+        for (var summary : resultRepository.findExerciseScoreSummaries(byExercise.keySet(), false)) {
+            var exercise = byExercise.get(summary.exerciseId()).getFirst();
+            averageScoreForExercises.add(new CourseStatisticsAverageScore(exercise.id(), exercise.title(), exercise.releaseDate(), summary.averageScoreAchieved()));
+        }
         sortAfterReleaseDate(averageScoreForExercises);
         for (var exercise : averageScoreForExercises) {
             var metadata = byExercise.get(exercise.getExerciseId());
@@ -220,23 +221,24 @@ public class StatisticsService {
 
         // average score & max points
         Double maxPoints = exercise.getMaxPoints();
-        Double averageScore = participantScoreRepository.findAvgRatedScore(Set.of(exercise.getId()));
-        double averageScoreForExercise = averageScore != null ? roundScoreSpecifiedByCourseSettings(averageScore, course) : 0.0;
-        List<ScoreDistributionDTO> scores = participantScoreRepository.getScoreDistributionForExercise(exercise.getId());
-        var scoreDistribution = new int[10];
-        Arrays.fill(scoreDistribution, 0);
-
-        scores.forEach(score -> {
-            var index = (int) (score.score() / 10.0);
-            if (index >= 10) {
-                scoreDistribution[9] += 1;
+        // Count each participant once. Practice-only learners belong in the zero bucket but do not lower the rated mean.
+        int[] scoreDistribution = new int[10];
+        int participants = 0;
+        int rated = 0;
+        double total = 0;
+        for (var group : resultRepository.getScoreDistributionForExercise(exercise.getId())) {
+            int amount = Math.toIntExact(group.amount());
+            participants += amount;
+            if (group.score() != null) {
+                total += group.score() * amount;
+                rated += amount;
             }
-            else {
-                scoreDistribution[index] += 1;
-            }
-        });
+            int bucket = Math.clamp((int) (Objects.requireNonNullElse(group.score(), 0.0) / 10.0), 0, 9);
+            scoreDistribution[bucket] += amount;
+        }
+        double averageScoreForExercise = rated == 0 ? 0 : roundScoreSpecifiedByCourseSettings(total / rated, course);
 
-        return new ExerciseManagementStatisticsDTO(averageScoreForExercise, maxPoints, scoreDistribution, scores.size(), numberOfParticipationsOfStudentsOrTeams,
+        return new ExerciseManagementStatisticsDTO(averageScoreForExercise, maxPoints, scoreDistribution, participants, numberOfParticipationsOfStudentsOrTeams,
                 numberOfStudentsOrTeams, numberOfExercisePosts, resolvedExercisePosts);
     }
 

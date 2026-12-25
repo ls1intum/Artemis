@@ -12,7 +12,7 @@
     border-top: 1px solid color-mix(in srgb, var(--primary) 14%, transparent);
     border-radius: 0 0 0.75rem 0.75rem;
     color: var(--body-color);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
 }
 
 .iris-handoff-icon {
@@ -49,7 +49,7 @@
     background: transparent;
     color: var(--iris-handoff-accent);
     font-family: inherit;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
@@ -78,6 +78,7 @@
 
     /* Transparent, so the keycap takes the card's colour instead of the page background, which is darker in Artemis. */
     background: transparent;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- a label smaller than text */
     font-size: 0.7rem;
     font-weight: 500;
 }

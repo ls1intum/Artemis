@@ -32,8 +32,8 @@ const Image = ({
     inline?: boolean;
 }): React.ReactElement => {
     const sizeStyles: Record<ImageSize, React.CSSProperties> = {
-        [ImageSize.small]: { maxWidth: '300px' },
-        [ImageSize.medium]: { maxWidth: '600px' },
+        [ImageSize.small]: { maxWidth: 'min(300px, 100%)' },
+        [ImageSize.medium]: { maxWidth: 'min(600px, 100%)' },
         [ImageSize.large]: { maxWidth: '100%' },
     };
 
@@ -72,7 +72,7 @@ const Image = ({
     }
 
     return (
-        <figure style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.125rem', margin: '1.5rem 0', width: 'fit-content' }}>
+        <figure style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.125rem', margin: '1.5rem 0', width: 'fit-content', maxWidth: '100%', minWidth: 0 }}>
             {renderImage()}
             {caption && <figcaption style={{ fontSize: '0.75rem', fontWeight: 'bold', textAlign: 'center' }}>{caption}</figcaption>}
         </figure>

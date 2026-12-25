@@ -6,7 +6,7 @@
         @if (exercise().gradingInstructions) {
             <div class="mb-4">
                 <h3 for="id" jhiTranslate="artemisApp.exercise.assessmentInstructions"></h3>
-                <span [jhiMarkdown]="exercise().gradingInstructions"></span>
+                <span class="markdown-preview" [jhiMarkdown]="exercise().gradingInstructions"></span>
             </div>
         }
         <div class="mb-4">

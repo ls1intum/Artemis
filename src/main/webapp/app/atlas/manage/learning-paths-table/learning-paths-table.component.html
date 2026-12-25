@@ -1,6 +1,6 @@
 <div>
     <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
-        <h5 class="m-0" jhiTranslate="artemisApp.learningPathManagement.learningPathsTable.title"></h5>
+        <h5 class="m-0 text-lg" jhiTranslate="artemisApp.learningPathManagement.learningPathsTable.title"></h5>
         <div>
             <strong jhiTranslate="artemisApp.learningPathManagement.averageProgress"></strong>:
             {{ formattedAverageProgress() !== undefined ? formattedAverageProgress() + '%' : 'N/A' }}
@@ -48,7 +48,7 @@
                             <button
                                 type="button"
                                 [id]="'open-competency-graph-button-' + learningPath.id"
-                                class="cursor-pointer border-0 bg-transparent p-0 text-primary underline"
+                                class="cursor-pointer border-0 bg-transparent p-0 text-accent underline"
                                 (click)="openCompetencyGraph(learningPath.id, learningPath.user.name)"
                             >
                                 {{ learningPath.progress }} %

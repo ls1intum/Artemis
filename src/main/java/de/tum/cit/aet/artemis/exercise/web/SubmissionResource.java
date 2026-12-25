@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -131,10 +130,7 @@ public class SubmissionResource {
         }
 
         checkAccessPermissionAtInstructor(submission.get());
-        Set<Result> results = submission.get().getResults();
-        for (Result result : results) {
-            resultService.deleteResult(result, true);
-        }
+        resultService.deleteResultsOfParticipation(submission.get().getResults());
         // We have to set the results to an empty list because otherwise clearing the build log entries does not work correctly
         submission.get().setResults(Set.of());
         if (submission.get() instanceof ProgrammingSubmission programmingSubmission) {

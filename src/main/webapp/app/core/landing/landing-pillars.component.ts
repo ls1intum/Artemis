@@ -71,8 +71,8 @@ import { PILLARS } from 'app/core/landing/landing-data';
             gap: 8px;
             padding: 32px;
             border-radius: 16px;
-            border: 0.75px solid var(--iris-accent-background);
-            background: var(--iris-secondary-background);
+            border: 0.75px solid var(--border-color);
+            background: var(--raised-bg);
         }
 
         .pillar-title {

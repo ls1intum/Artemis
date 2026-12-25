@@ -7,7 +7,8 @@ import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.compone
 import { IrisEnabledComponent } from 'app/iris/manage/settings/shared/iris-enabled/iris-enabled.component';
 import { AthenaEnabledComponent } from 'app/course/manage/control-center/athena-enabled/athena-enabled.component';
 import { AthenaLogoComponent } from 'app/shared-ui/athena-logo/athena-logo.component';
-import { MockComponent, MockDirective } from 'ng-mocks';
+import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { By } from '@angular/platform-browser';
 import { ComponentRef } from '@angular/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -31,6 +32,7 @@ describe('ControlCenterComponent', () => {
                 set: {
                     imports: [
                         MockDirective(TranslateDirective),
+                        MockPipe(ArtemisTranslatePipe),
                         MockComponent(IrisLogoComponent),
                         MockComponent(IrisEnabledComponent),
                         MockComponent(AthenaLogoComponent),
@@ -55,7 +57,7 @@ describe('ControlCenterComponent', () => {
     });
 
     it('should display a panel per enabled AI feature when the user is at least an instructor', () => {
-        expect(fixture.debugElement.nativeElement.querySelectorAll('.ai-panel')).toHaveLength(2);
+        expect(fixture.debugElement.nativeElement.querySelectorAll('.ai-feature')).toHaveLength(2);
     });
 
     it('should not display the iris panel when iris is disabled', () => {
@@ -75,7 +77,7 @@ describe('ControlCenterComponent', () => {
     it('should not display any panel when the user is not an instructor', () => {
         componentRef.setInput('course', { id: 1, isAtLeastInstructor: false } as Course);
         fixture.detectChanges();
-        expect(fixture.debugElement.nativeElement.querySelectorAll('.ai-panel')).toHaveLength(0);
+        expect(fixture.debugElement.nativeElement.querySelectorAll('.ai-feature')).toHaveLength(0);
     });
 
     it('should display the iris enabled component with correct inputs', () => {
@@ -106,7 +108,7 @@ describe('ControlCenterComponent', () => {
         expect(aboutIrisModal.componentInstance.visible()).toBe(false);
         expect(aboutIrisModal.componentInstance.hideTryButton()).toBe(true);
 
-        fixture.componentInstance.openAboutIrisModal();
+        fixture.nativeElement.querySelector('[data-testid="iris-learn-more"]').click();
         fixture.detectChanges();
 
         expect(aboutIrisModal.componentInstance.visible()).toBe(true);
@@ -116,7 +118,7 @@ describe('ControlCenterComponent', () => {
         const aboutAthenaModal = fixture.debugElement.query(By.directive(AboutAthenaModalComponent));
         expect(aboutAthenaModal.componentInstance.visible()).toBe(false);
 
-        fixture.componentInstance.openAboutAthenaModal();
+        fixture.nativeElement.querySelector('[data-testid="athena-learn-more"]').click();
         fixture.detectChanges();
 
         expect(aboutAthenaModal.componentInstance.visible()).toBe(true);

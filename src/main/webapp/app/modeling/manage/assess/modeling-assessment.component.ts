@@ -111,8 +111,8 @@ export class ModelingAssessmentComponent extends ModelingComponent implements Af
     private shownInApollon: Map<string, string> = new Map<string, string>();
     referencedFeedbacks: Feedback[] = [];
     unreferencedFeedbacks: Feedback[] = [];
-    firstCorrectionRoundColor = '#3e8acc';
-    secondCorrectionRoundColor = '#ffa561';
+    firstCorrectionRoundColor = 'var(--primary)';
+    secondCorrectionRoundColor = 'var(--category-amber)';
 
     private modelChangeSubscription?: number;
     private assessmentSelectionSubscription?: number;

@@ -1,7 +1,7 @@
 .slider {
     height: 0.5rem;
     border-radius: 0.5rem;
-    background: var(--gray-400);
+    background: var(--border-color);
 }
 
 .slider .progress {
@@ -50,7 +50,7 @@
     position: absolute;
     bottom: -2.2rem;
     pointer-events: none; /* we do not want to click the label but the range-thumb */
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     text-align: center;
     justify-content: center;
     align-content: center;
