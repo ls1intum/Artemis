@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -198,15 +199,37 @@ public class ParticipationDeletionService {
         // submission.getResults() can contain null entries (see Submission#removeNullResults), so filter those out to avoid an NPE below.
         Set<Result> resultsToBeDeleted = submissions.stream().flatMap(submission -> submission.getResults().stream()).filter(Objects::nonNull).collect(Collectors.toSet());
         resultService.deleteResultsOfParticipation(resultsToBeDeleted);
-        // Delete all submissions for this participation
-        submissions.forEach(submission -> {
-            // We have to set the results to an empty list because otherwise clearing the build log entries does not work correctly
-            submission.setResults(Set.of());
+        for (var submission : submissions) {
             if (submission instanceof ProgrammingSubmission programmingSubmission) {
-                buildLogEntryService.deleteBuildLogEntriesForProgrammingSubmission(programmingSubmission);
+                deleteProgrammingSubmission(programmingSubmission, resultsToBeDeleted);
             }
+            else {
+                submissionRepository.deleteById(submission.getId());
+            }
+        }
+    }
+
+    private void deleteProgrammingSubmission(ProgrammingSubmission submission, Set<Result> deletedResults) {
+        // Clearing the build logs saves the submission. Do not merge the deleted results back into it.
+        submission.setResults(Set.of());
+        buildLogEntryService.deleteBuildLogEntriesForProgrammingSubmission(submission);
+        try {
             submissionRepository.deleteById(submission.getId());
-        });
+        }
+        catch (DataIntegrityViolationException failure) {
+            // A build that was already running can commit a result after the participation was read. Retry once
+            // only if the same submission now has new automatic results. Other integrity failures must propagate.
+            var current = submissionRepository.findWithEagerResultsAndAssessorById(submission.getId()).orElseThrow(() -> failure);
+            var results = current.getResults();
+            if (!(current instanceof ProgrammingSubmission refreshed) || !current.getParticipation().getId().equals(submission.getParticipation().getId()) || results.isEmpty()
+                    || results.stream().anyMatch(result -> result == null || !result.isAutomatic() || deletedResults.contains(result))) {
+                throw failure;
+            }
+            resultService.deleteResultsOfParticipation(results);
+            refreshed.setResults(Set.of());
+            buildLogEntryService.deleteBuildLogEntriesForProgrammingSubmission(refreshed);
+            submissionRepository.deleteById(refreshed.getId());
+        }
     }
 
     /**
