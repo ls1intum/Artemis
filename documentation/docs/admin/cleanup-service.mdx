@@ -22,8 +22,9 @@ As shown in the image, administrators can delete the following data types:
 * Old submission versions
 
 Since orphaned data has no connections to other data by nature, it is deleted without considering specific dates.
+Old submission versions are deleted if they were created between the "from" and "to" dates. This applies to all courses and exams, including running ones.
 For other types, administrators can track the related exercises and courses.
-When a cleanup operation is performed with specified "from" and "to" dates, all data associated with that type and related to courses that started after the "from" date and ended before the "to" date is deleted.
+When such a cleanup operation is performed with specified "from" and "to" dates, all data associated with that type and related to courses that started after the "from" date and ended before the "to" date is deleted.
 
 In addition to these manual, date-range operations, Artemis provides **age-based data-privacy retention** operations that delete data a configurable time after a course ends, and that can optionally run automatically on a schedule.
 These are described in detail in [Data-Privacy Retention (age-based cleanup and automation)](#data-privacy-retention-age-based-cleanup-and-automation) below.

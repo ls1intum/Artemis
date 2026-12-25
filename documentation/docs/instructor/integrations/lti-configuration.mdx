@@ -37,7 +37,7 @@ To add an exercise or lecture, go straight to [linking content](/instructor/inte
 | Artemis administrator | Enable `artemis.lti.enabled=true` on the core nodes. |
 | Platform and Artemis administrators | Register [Moodle](#dynamically-register-artemis-and-moodle) or [Open edX](#manually-register-artemis-and-edx). |
 | Course instructor | [Enable the online course](#enabling-online-course) and decide [who can join](#artemis-user-account-provisioning). |
-| Course instructor or administrator | [Choose the registered platform](#sharing-access-to-a-course) for the course. |
+| Artemis administrator | [Choose the registered platform](#sharing-access-to-a-course) for the course. |
 | Course instructor | [Link the content](/instructor/integrations/lti-content) and test the launch with a student account. |
 
 ## Enabling Online Course
@@ -232,8 +232,8 @@ This video describes how to manually configure Artemis and edX in practice:
 ## Sharing access to a course
 
 Open the online course in course management. Under **LTI Configuration**, choose **Edit**.
-Select the registered platform under **External Tool Settings** and save. Only administrators see this setting. If the platform is unavailable,
-ask the administrator to check the registration and your access.
+Select the registered platform under **External Tool Settings** and save. Only administrators see this setting, so instructors ask an administrator to select the platform.
+If the platform is unavailable, check its registration.
 
 <Image src={courseEditLtiConfigurationImg} alt="LTI configuration of a course with the user prefix, the option Require existing user and Moodle selected under External Tool Settings" size={ImageSize.large} />
 
