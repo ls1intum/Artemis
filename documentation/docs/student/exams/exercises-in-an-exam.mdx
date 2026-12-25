@@ -18,7 +18,6 @@ import conflictState from '../assets/exams/conflict_state.png';
 import studentNotification from '../assets/exams/student-notification.png';
 import problemStatementNormalView from '../assets/exams/problem-statement-normal-view.png';
 import problemStatementDiffView from '../assets/exams/problem-statement-diff-view.png';
-import submissionPolicyLock from '../assets/exams/exam_submission_policy_lock.png';
 import submissionPolicyPenalty from '../assets/exams/exam_submission_policy_penalty.png';
 
 An exam can mix every exercise type Artemis supports. They share the navigation sidebar and the clock described
@@ -49,7 +48,7 @@ You type your answer in the editor, which counts your words and characters as yo
 
 ## Modeling Exercises
 
-The elements available for your diagram type sit on the right of the editor; drag them into the canvas. Selecting a
+The elements available for your diagram type sit on the left of the editor; drag them into the canvas. Selecting a
 placed element lets you set its name, attributes and methods. To connect two elements, drag from the edge of one to
 the other and Artemis draws the connection.
 
@@ -62,7 +61,7 @@ to return to the exam layout.
 
 Drop the file your answer consists of — a scan, a drawing, a spreadsheet — into the upload area, or select it from your device. The upload starts automatically. Wait for confirmation before moving on; a selected file is not submitted until its upload succeeds. You can open the uploaded file, and image files also show a preview. If the upload fails, use the retry control.
 
-<Image src={examFileUploadAutomatic} alt="File upload exam exercise on a phone with automatic upload instructions and an image preview" size={ImageSize.large} caption="An uploaded image in a practice exam on a phone" />
+<Image src={examFileUploadAutomatic} alt="File upload exercise on a phone with the upload area, the supported file types and a preview of the uploaded drawing" size={ImageSize.small} caption="An uploaded image in an exam on a phone" />
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -114,7 +113,7 @@ and whether the build succeeded.
 
 </Callout>
 
-<Image src={conflictState} alt="File browser showing a repository in a conflicted state" size={ImageSize.medium} caption="A merge conflict in the browser editor" />
+<Image src={conflictState} alt="Browser editor with the state Conflict below the empty file browser and the Resolve conflict button in the toolbar" size={ImageSize.large} caption="A merge conflict in the browser editor" />
 
 ### Limited Feedback
 
@@ -130,9 +129,9 @@ An exercise may carry a submission policy, which decides what repeated submissio
 - **Lock Repository** — there is a limit, and once you pass it the repository is locked and you cannot submit again.
 - **Submission Penalty** — there is a limit, and each submission beyond it costs you points.
 
-<Image src={submissionPolicyLock} alt="Notice shown when the submission limit locks the repository" size={ImageSize.medium} caption="Reaching the limit under a Lock Repository policy" />
+The toolbar of the browser editor shows the limit and the penalty.
 
-<Image src={submissionPolicyPenalty} alt="Notice shown when further submissions carry a penalty" size={ImageSize.medium} caption="Reaching the limit under a Submission Penalty policy" />
+<Image src={submissionPolicyPenalty} alt="Toolbar of the browser editor with one of three allowed submissions and a penalty of 5 points for each further submission" size={ImageSize.large} caption="The limit under a Submission Penalty policy" />
 
 ## When an Exercise Changes Mid-Exam
 
@@ -140,8 +139,8 @@ If your instructor corrects a problem statement while you are working, you get a
 between the new statement and a view that highlights what changed, so you do not have to re-read the whole thing to
 find the correction.
 
-<Image src={studentNotification} alt="Notification that the problem statement changed" size={ImageSize.large} caption="Notification of a changed problem statement" />
+<Image src={studentNotification} alt="Exam notification about the updated problem statement with the message of the instructor and the buttons Acknowledge and Navigate to exercise" size={ImageSize.large} caption="Notification of a changed problem statement" />
 
-<Image src={problemStatementNormalView} alt="The updated problem statement" size={ImageSize.large} caption="The updated statement" />
+<Image src={problemStatementNormalView} alt="Updated problem statement with the Show changes button" size={ImageSize.medium} caption="The updated statement" />
 
-<Image src={problemStatementDiffView} alt="The updated problem statement with changes highlighted" size={ImageSize.large} caption="The same statement showing what changed" />
+<Image src={problemStatementDiffView} alt="Updated problem statement in which the old word is crossed out and the new word is highlighted" size={ImageSize.medium} caption="The same statement showing what changed" />
