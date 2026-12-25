@@ -99,7 +99,11 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
 
                 this.sources = sourcesResponse.body!;
             },
-            error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
+            error: (error: HttpErrorResponse) => {
+                if (!this.alertService.showsHttpErrorAlert(error)) {
+                    onError(this.alertService, error);
+                }
+            },
         });
         this.courseId = Number(this.activatedRoute.snapshot.paramMap.get('courseId'));
     }

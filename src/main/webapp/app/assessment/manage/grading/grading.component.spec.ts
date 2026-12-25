@@ -690,6 +690,29 @@ describe('GradingComponent', () => {
             expect(comp.gradingScale.gradeSteps[1].lowerBoundInclusive).toBe(false);
         });
 
+        it.each([GradingViewMode.INTERVAL, GradingViewMode.DETAILED])('keeps 50 in Pass and 100 out of overflow on save in mode %s', (mode) => {
+            comp.viewMode.set(mode);
+            comp.isExam.set(true);
+            comp.exam.set(exam);
+            const scale = comp.gradingScale;
+            scale.gradeSteps = [
+                { ...gradeStep1, upperBoundPercentage: 50 },
+                { ...gradeStep2, lowerBoundPercentage: 50, upperBoundPercentage: 100, upperBoundInclusive: true },
+                { ...gradeStep4, id: 3 },
+            ];
+            const response = toGradingScaleDTO(scale);
+            comp.handleFindResponse(response);
+            const update = vi.spyOn(gradingService, 'updateGradingScaleForExam').mockReturnValue(of(new HttpResponse({ body: response })));
+
+            expect(comp.lowerBoundInclusivity).toBe(true);
+            comp.save();
+            const [fail, pass, overflow] = update.mock.calls[0][2].gradeSteps;
+            expect(fail.upperBoundInclusive).toBe(false);
+            expect(pass.lowerBoundInclusive).toBe(true);
+            expect(pass.upperBoundInclusive).toBe(true);
+            expect(overflow.lowerBoundInclusive).toBe(false);
+        });
+
         it('should determine lower bound inclusivity correctly', () => {
             comp.setBoundInclusivity();
 

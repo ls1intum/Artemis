@@ -424,7 +424,7 @@ export class GradingComponent implements OnInit {
         // operate on this local copy before sending it to the server.
         const gradingScale = this.gradingScale;
         gradingScale.gradeSteps = this.gradingService.sortGradeSteps(gradingScale.gradeSteps);
-        this.applyInclusivity(gradingScale.gradeSteps);
+        this.applyInclusivity(this.regularGradeSteps(gradingScale.gradeSteps));
         gradingScale.gradeSteps = this.setPassingGrades(gradingScale.gradeSteps);
         // new grade steps shouldn't have ids set
         gradingScale.gradeSteps.forEach((gradeStep) => {
@@ -757,8 +757,14 @@ export class GradingComponent implements OnInit {
     // =========================================================================
 
     setBoundInclusivity(): void {
-        // The first lower bound is always inclusive. The last step still has a shared lower bound.
-        this.lowerBoundInclusivity = this.gradingScale.gradeSteps.every((step) => step.lowerBoundInclusive || step.lowerBoundPercentage === 0);
+        const steps = this.regularGradeSteps(this.gradingScale.gradeSteps);
+        this.lowerBoundInclusivity = steps.every((step) => step.lowerBoundInclusive || step.lowerBoundPercentage === 0);
+    }
+
+    /** A separate overflow step can exclude 100% even when all earlier steps include their lower bound. Keep that boundary on reload and save. */
+    private regularGradeSteps(steps: GradeStep[]): GradeStep[] {
+        const last = steps.last();
+        return steps.length > 2 && last?.lowerBoundPercentage === 100 && !last.lowerBoundInclusive && steps.at(-2)?.upperBoundInclusive ? steps.slice(0, -1) : steps;
     }
 
     /**

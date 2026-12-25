@@ -264,12 +264,29 @@ public class CourseExamExportService {
         // Delete temporary directory used for zipping
         fileService.scheduleDirectoryPathForRecursiveDeletion(tmpDir, 1);
 
-        var exportState = CourseExamExportState.COMPLETED_WITH_ERRORS;
-        if (exportedCourse.isPresent()) {
-            exportState = exportErrors.isEmpty() ? CourseExamExportState.COMPLETED : CourseExamExportState.COMPLETED_WITH_WARNINGS;
+        if (exportedCourse.isEmpty()) {
+            notifyUserAboutExerciseExportState(notificationTopic, CourseExamExportState.COMPLETED_WITH_ERRORS, exportErrors, CourseExamExportErrorCause.ZIP_NOT_CREATED.toString());
         }
-        notifyUserAboutExerciseExportState(notificationTopic, exportState, exportErrors, exportedCourse.isEmpty() ? CourseExamExportErrorCause.ZIP_NOT_CREATED.toString() : null);
         return exportedCourse;
+    }
+
+    /**
+     * Notify the client only after the archive path is persisted. The client reloads the course or exam on receipt.
+     *
+     * @param topic        the archive topic of the course or exam
+     * @param savePath     saves the new download path in the owning repository
+     * @param exportErrors any warnings collected while creating the archive
+     */
+    public void publishArchive(WebsocketDestination topic, Runnable savePath, List<String> exportErrors) {
+        try {
+            savePath.run();
+        }
+        catch (RuntimeException e) {
+            notifyUserAboutExerciseExportState(topic, CourseExamExportState.COMPLETED_WITH_ERRORS, List.of(), CourseExamExportErrorCause.PATH_NOT_SAVED.toString());
+            throw e;
+        }
+        var state = exportErrors.isEmpty() ? CourseExamExportState.COMPLETED : CourseExamExportState.COMPLETED_WITH_WARNINGS;
+        notifyUserAboutExerciseExportState(topic, state, exportErrors, null);
     }
 
     /**

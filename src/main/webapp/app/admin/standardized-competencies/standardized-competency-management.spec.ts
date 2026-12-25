@@ -5,9 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { of } from 'rxjs';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ErrorHandlerInterceptor } from 'app/core/interceptor/errorhandler.interceptor';
+import { AccountService } from 'app/core/auth/account.service';
+import { HTTP_INTERCEPTORS, HttpResponse, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
@@ -42,12 +44,13 @@ describe('StandardizedCompetencyManagementComponent', () => {
     beforeEach(async () => {
         TestBed.configureTestingModule({
             providers: [
+                provideHttpClient(withInterceptorsFromDi()),
+                provideHttpClientTesting(),
+                { provide: HTTP_INTERCEPTORS, useClass: ErrorHandlerInterceptor, multi: true },
+                MockProvider(AccountService),
                 { provide: TranslateService, useClass: MockTranslateService },
-                MockProvider(AlertService),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 MockProvider(DeleteDialogService),
-                provideHttpClient(),
-                provideHttpClientTesting(),
             ],
         });
         await TestBed.compileComponents();
@@ -62,10 +65,19 @@ describe('StandardizedCompetencyManagementComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('stops loading when the catalog request fails', () => {
-        getForTreeViewSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+    it('stops loading and shows one alert when the catalog is forbidden', () => {
+        const http = TestBed.inject(HttpTestingController);
+        const alerts = TestBed.inject(AlertService);
+        getForTreeViewSpy.mockRestore();
+        getSourcesSpy.mockRestore();
         componentFixture.detectChanges();
+        const tree = http.expectOne('api/atlas/standardized-competencies/for-tree-view');
+        const sources = http.expectOne('api/atlas/standardized-competencies/sources');
+        tree.flush(null, { status: 403, statusText: 'Forbidden' });
+        expect(sources.cancelled).toBe(true);
         expect(component['isLoading']()).toBe(false);
+        expect(alerts.alerts()).toHaveLength(1);
+        http.verify();
     });
 
     it('should initialize', () => {

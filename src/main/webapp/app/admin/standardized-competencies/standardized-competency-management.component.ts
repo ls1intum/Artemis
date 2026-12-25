@@ -137,7 +137,11 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
                     this.addSelfAndDescendantsToSelectArray(knowledgeArea);
                 });
             },
-            error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
+            error: (error: HttpErrorResponse) => {
+                if (!this.alertService.showsHttpErrorAlert(error)) {
+                    onError(this.alertService, error);
+                }
+            },
         });
     }
 
