@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -60,6 +61,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import tools.jackson.databind.JsonNode;
@@ -196,6 +199,9 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private SubmissionVersionRepository submissionVersionRepository;
@@ -2218,6 +2224,48 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             assertThat(updates).isEqualTo(new RowUpdates(0, 1));
             assertThat(storedSubmission(quizExercise).getSubmissionDate().toInstant()).isAfter(firstSubmissionDate.toInstant());
             await().untilAsserted(() -> assertThat(submissionVersionRepository.findVersionRowsBySubmissionId(submissionId)).hasSize(2));
+        }
+
+        /**
+         * An autosave that is still running when the student hands in the exam may change an answer the hand-in would leave unwritten, because it matches the row it read. The
+         * hand-in has to wait for the autosave, so that all stored answers are the ones it sent.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void testQuizExamModeSave_handInWaitsForRunningAutosave() throws Exception {
+            QuizExercise quizExercise = startQuiz(createActiveQuiz());
+            long submissionId = storedSubmission(quizExercise).getId();
+            quizSubmissionTestRepository.saveUpdatingStoredAnswers(examSubmission(quizExercise, submissionId, Set.of()), null);
+            // compared to the stored answers, the autosave changes only the short answer and the hand-in only the multiple choice answer
+            QuizSubmission autosave = examSubmission(quizExercise, submissionId, Set.of(ShortAnswerQuestion.class));
+            QuizSubmission handIn = examSubmission(quizExercise, submissionId, Set.of(MultipleChoiceQuestion.class));
+            var expectedContent = contentByQuestionId(handIn);
+
+            try (var executor = Executors.newSingleThreadExecutor()) {
+                Future<?> runningHandIn = new TransactionTemplate(transactionManager).execute(status -> {
+                    quizSubmissionTestRepository.saveUpdatingStoredAnswers(autosave, null);
+                    quizSubmissionTestRepository.flush();
+                    Future<?> future = executor.submit(() -> quizSubmissionTestRepository.saveUpdatingStoredAnswers(handIn, null));
+                    assertThatThrownBy(() -> future.get(2, TimeUnit.SECONDS)).as("the hand-in waits for the autosave").isInstanceOf(TimeoutException.class);
+                    return future;
+                });
+                runningHandIn.get(30, TimeUnit.SECONDS);
+            }
+
+            assertThat(contentByQuestionId(storedSubmission(quizExercise))).isEqualTo(expectedContent);
+        }
+
+        private QuizSubmission examSubmission(QuizExercise quizExercise, long submissionId, Set<Class<? extends QuizQuestion>> changedQuestionTypes) {
+            QuizSubmission submission = new QuizSubmission();
+            for (QuizQuestion question : quizExercise.getQuizQuestions()) {
+                submission.addSubmittedAnswers(QuizExerciseFactory.generateSubmittedAnswerFor(question, changedQuestionTypes.contains(question.getClass())));
+            }
+            QuizSubmission submissionFromClient = quizSubmissionService.buildSubmissionFromLiveClientDTO(livePayload(submission), quizExercise);
+            submissionFromClient.setId(submissionId);
+            submissionFromClient.setSubmitted(true);
+            submissionFromClient.setSubmissionDate(ZonedDateTime.now());
+            submissionFromClient.setParticipation(participationRepository.findByExerciseId(quizExercise.getId()).iterator().next());
+            return submissionFromClient;
         }
 
         private QuizExercise createActiveQuiz() {
