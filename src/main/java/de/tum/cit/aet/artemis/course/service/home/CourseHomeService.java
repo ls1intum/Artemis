@@ -132,8 +132,15 @@ public class CourseHomeService {
     }
 
     // Recompute the authoritative fingerprint, but avoid the teaching team, tabs and page-only presentation work.
-    WelcomeContext loadWelcome(long courseId, User user, Instant asOf) {
-        return snapshot(courseId, user, new CourseHomeQueryDTO(null), asOf, false).welcome();
+    WelcomeContext loadWelcome(long courseId, User user, Instant asOf, String expectedFingerprint) {
+        var query = new CourseHomeQueryDTO(null);
+        var current = snapshot(courseId, user, query, asOf, false).welcome();
+        if (!current.welcome().aiEligible() || current.welcome().contextFingerprint().equals(expectedFingerprint)) {
+            return current;
+        }
+        // The lean read skips chat history and refresh schedules. An outage in one of those queries
+        // changes the page's section status. Reproduce the page reads once before rejecting a stale context.
+        return snapshot(courseId, user, query, asOf, true).welcome();
     }
 
     private Snapshot snapshot(long courseId, User user, CourseHomeQueryDTO query, Instant asOf, boolean includePageData) {

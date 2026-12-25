@@ -1434,8 +1434,25 @@ public class ExamService {
 
         long start = System.nanoTime();
         log.debug("Evaluating {} quiz exercises in exam {}", quizExercises.size(), exam.getId());
-        // Evaluate all quizzes for that exercise
-        quizExercises.stream().map(Exercise::getId).forEach(quizResultService::evaluateQuiz);
+        // Each quiz commits independently. Give every exercise one attempt, then report partial failure
+        // to the instructor so a retry can pick up the remaining ungraded submissions.
+        RuntimeException failure = null;
+        for (var quiz : quizExercises) {
+            try {
+                quizResultService.evaluateQuiz(quiz.getId());
+            }
+            catch (RuntimeException ex) {
+                if (failure == null) {
+                    failure = ex;
+                }
+                else if (failure != ex) {
+                    failure.addSuppressed(ex);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
         if (log.isDebugEnabled()) {
             log.debug("Evaluated {} quiz exercises in exam {} in {}", quizExercises.size(), exam.getId(), TimeLogUtil.formatDurationFrom(start));
         }
