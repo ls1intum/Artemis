@@ -12,13 +12,15 @@
  *
  * A control that is not a button in the usual sense, such as a drop zone for files or an icon in the row of a tree, explains itself
  * with a static `data-button-size-reason`. A problem is reported at the start of the element, so that a comment in the line above
- * can explain any other exception. Stylesheets are checked by stylelint (config/stylelint/stylelint.config.json). A declaration in a
- * string of TypeScript is allowed with the same comment as there.
+ * can explain any other exception. Stylesheets are checked by stylelint (config/stylelint/stylelint.config.json). It does not read the
+ * `styles` in TypeScript, so this rule looks for the same selectors of buttons there. A font size in a string of TypeScript is allowed
+ * with the same comment as in a stylesheet.
  * See documentation/docs/developer/guidelines/client-colors-and-sizes.mdx.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import postcss from 'postcss';
+import stylelintConfig from '../../stylelint/stylelint.config.json' with { type: 'json' };
 import { classTokensInBindingExpression, classTokensInInterpolatedList, isClassListAttribute } from './class-list.mjs';
 
 const VARIANT = /^((?:\[(?:[^[\]]|\[[^\]]*\])*\]|\([^)]*\)|[^:[\]()])+):/;
@@ -64,6 +66,10 @@ const BUTTON_FILL_VALUE = /^var\(--(?:primary|success|warning|danger)\)$/;
 
 const FONT_PROPERTY = /^(?:font(?:-size|Size)?|--[\w-]*font-size[\w-]*)$/;
 const BUTTON_SIZE_PROPERTY = /^(?:(?:min-|max-)?(?:height|block-size)|(?:min|max)Height|padding(?:-(?:top|bottom|block.*)|Top|Bottom|Block.*)?|line-height|lineHeight)$/;
+/** The selectors of buttons and the properties of their size, with the patterns of stylelint. */
+const [[buttonSelector, buttonProperties]] = Object.entries(stylelintConfig.overrides[0].rules['rule-selector-property-disallowed-list'][0]);
+const BUTTON_SELECTOR = new RegExp(buttonSelector.slice(1, -1));
+const BUTTON_SELECTOR_PROPERTY = new RegExp(buttonProperties.map((pattern) => pattern.slice(1, -1)).join('|'));
 const ALLOWED_FONT_VALUE = /^(?:var\(--text-(?:xs|sm|lg)\)|inherit|1em|100%|0)(?:\s*!important)?$/;
 
 /** A string that is only compared is no class, for example the one in `size() === 'text-lg'`. */
@@ -171,6 +177,13 @@ function classesOfStyledElements(selector) {
     return element.includes('::') ? [] : elements.filter((names) => names.length);
 }
 
+/** The stylesheets in the `styles` of a component. An expression such as `${WIDTH}` is no CSS and left out. */
+export function inlineStylesOf(source) {
+    const code = source.replace(/^\s*\/\/.*$/gm, '');
+    const [styles] = /\bstyles:\s*\[?(?:\s*(?:`[^`]*`|'[^']*'|"[^"]*")\s*,?)+/.exec(code) ?? [''];
+    return Array.from(styles.matchAll(/`[^`]*`|'[^']*'|"[^"]*"/g), ([text]) => text.slice(1, -1).replace(/\$\{.*?\}/g, ''));
+}
+
 /** The CSS of the component that a template belongs to, with the file it is from: its stylesheets, and the `styles` in its TypeScript file. */
 function stylesOfComponent(file) {
     const folder = path.dirname(file);
@@ -183,12 +196,11 @@ function stylesOfComponent(file) {
               .map((other) => fs.readFileSync(path.join(folder, other), 'utf8'))
               .find((source) => source.includes(`templateUrl: './${name}'`) || source.includes(`templateUrl: '${name}'`));
     const [urls] = component?.match(/styleUrls?:\s*(?:\[[^\]]*\]|'[^']*')/) ?? [''];
-    const [, styles] = component?.match(/\bstyles:\s*\[?((?:\s*(?:`[^`]*`|'[^']*')\s*,?)+)/) ?? ['', ''];
     return [
         ...Array.from(urls.matchAll(/'([^']+)'/g), ([, url]) => path.join(folder, url))
             .filter((stylesheet) => fs.existsSync(stylesheet))
             .map((stylesheet) => ({ css: fs.readFileSync(stylesheet, 'utf8'), from: stylesheet })),
-        ...Array.from(styles.matchAll(/`([^`]*)`|'([^']*)'/g), ([, long, short]) => ({ css: long ?? short, from: file })),
+        ...inlineStylesOf(component ?? '').map((css) => ({ css, from: file })),
     ];
 }
 
@@ -361,6 +373,16 @@ export default {
             },
             'ObjectExpression > Property'({ key, value }) {
                 checkFontSize(key, key.name ?? key.value, value);
+            },
+            'Decorator > CallExpression > ObjectExpression > Property[key.name="styles"]'(node) {
+                for (const css of inlineStylesOf(context.sourceCode.getText(node))) {
+                    const stylesheet = postcss.parse(css, { from: context.physicalFilename });
+                    stylesheet.walkRules(BUTTON_SELECTOR, (rule) => {
+                        rule.walkDecls(BUTTON_SELECTOR_PROPERTY, ({ prop, value }) => {
+                            context.report({ node, messageId: 'buttonSize', data: { cls: `${rule.selector} { ${prop}: ${value} }` } });
+                        });
+                    });
+                }
             },
             AssignmentExpression({ left, right }) {
                 checkFontSize(left, left.property?.name, right);

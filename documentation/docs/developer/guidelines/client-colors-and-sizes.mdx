@@ -169,7 +169,7 @@ without a reason fails the check as well.
 | A button that is lower on purpose, or a control that is not a usual button | `data-button-size-reason="A link inside a line of text"` on the element |
 | A text size in a stylesheet | The comment `stylelint-disable-next-line` with the reason, as shown below |
 | A text size in a template, also in an inline one | `<!-- eslint-disable-next-line localRules/enforce-text-and-button-sizes -- reason -->` in the line above the element |
-| A text size in TypeScript | `// oxlint-disable-next-line localRules/enforce-text-and-button-sizes -- reason` |
+| A text size in TypeScript, or a button in the `styles` of a component | `// oxlint-disable-next-line localRules/enforce-text-and-button-sizes -- reason` |
 | A color, for example in a canvas that cannot read variables, or a word that is no color, such as the provider `'azure'` | The file, the number of its colors and the reason in `FILES_WITH_OWN_COLORS` of `config/eslint/rules/central-colors.spec.mjs` |
 
 ```css
@@ -189,7 +189,7 @@ All checks run for every pull request that changes the client, and a pull reques
 
 | Command | Checks |
 | --- | --- |
-| `pnpm run lint` | Text sizes and buttons in templates and in TypeScript (`localRules/enforce-text-and-button-sizes`), and the colors of Tailwind in templates (`localRules/no-raw-tailwind-color-palette`) |
+| `pnpm run lint` | Text sizes and buttons in templates and in TypeScript, also in the `styles` of a component (`localRules/enforce-text-and-button-sizes`), and the colors of Tailwind in templates (`localRules/no-raw-tailwind-color-palette`) |
 | `pnpm run stylelint` | Text sizes, color values and rules for buttons in stylesheets. An exception without a reason and an exception that is no longer needed fail, too |
 | `pnpm run test:rules` | Colors in all files of the client, classes and variables that do not exist, the contrast of text and background in both themes, and the definitions of the colors and sizes (`central-colors.spec.mjs`, `enforce-text-and-button-sizes.spec.mjs`) |
 

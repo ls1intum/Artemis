@@ -16,6 +16,7 @@ import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
 
 import { classTokensInBindingExpression, classTokensInInterpolatedList } from './class-list.mjs';
+import { inlineStylesOf } from './enforce-text-and-button-sizes.mjs';
 import { RAW_PALETTE } from './no-raw-tailwind-color-palette.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -353,12 +354,16 @@ describe('classes of the pages', () => {
     ];
     const utility = (name) => name.replace(/^(?:[^:[\]()]+:|\[[^\]]*\]:)+/, '').replace(/^!/, '');
 
+    /** The classes that a stylesheet defines. */
+    const definedClasses = (css) => {
+        const names = [];
+        postcss.parse(css).walkRules(({ selector }) => names.push(...[...selector.matchAll(/\.((?:\\.|[\w-])+)/g)].map(([, name]) => name.replace(/\\(.)/g, '$1'))));
+        return names;
+    };
+
     it('exist if they are for a colour or a text size', async () => {
-        const { root } = await postcss([tailwindcss({ optimize: false })]).process(read('tailwind.css'), { from: resolve(webapp, 'tailwind.css') });
-        const known = new Set();
-        for (const css of [root, ...stylesheets.map((file) => postcss.parse(read(file)))]) {
-            css.walkRules(({ selector }) => [...selector.matchAll(/\.((?:\\.|[\w-])+)/g)].forEach(([, name]) => known.add(name.replace(/\\(.)/g, '$1'))));
-        }
+        const { css } = await postcss([tailwindcss({ optimize: false })]).process(read('tailwind.css'), { from: resolve(webapp, 'tailwind.css') });
+        const known = new Set([css, ...stylesheets.map(read), ...templatesAndCode.flatMap((file) => inlineStylesOf(read(file)))].flatMap(definedClasses));
         const unknown = templatesAndCode.flatMap((file) =>
             classes(read(file))
                 .filter((name) => COLOR_CLASS.test(utility(name)) && !known.has(name))
@@ -371,6 +376,8 @@ describe('classes of the pages', () => {
         const template = `<a class="one {{ two }}" [class]="x ? 'three' : 'four'" routerLinkActive="five" [ngClass]="{ six: y }" [class.hover:bg-[#fff]]="z"></a>`;
         expect(classes(template)).toEqual(['one', 'three', 'four', 'five', 'six', 'hover:bg-[#fff]']);
         expect(['hover:bg-one', '[&>a]:!bg-one', 'sm:hover:bg-one'].map(utility)).toEqual(['bg-one', 'bg-one', 'bg-one']);
+        expect(definedClasses('.one, a.hover\\:bg-two:hover { color: red } @media print { .three > .four { color: red } }')).toEqual(['one', 'hover:bg-two', 'three', 'four']);
+        expect(inlineStylesOf("@Component({ styles: ['.text-note { color: red }', `.w { width: ${WIDTH}px }`] })").flatMap(definedClasses)).toEqual(['text-note', 'w']);
     });
 });
 

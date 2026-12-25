@@ -130,6 +130,39 @@ describe('enforce-text-and-button-sizes', () => {
         });
     });
 
+    it('finds buttons with their own size in the styles in TypeScript', () => {
+        const component = (styles) => `@Component({ selector: 'jhi-example', styles: ${styles} }) class ExampleComponent {}`;
+        createTypeScriptRuleTester().run('enforce-text-and-button-sizes', rule, {
+            valid: [
+                { code: component("['button { color: var(--danger); margin: 0 }', 'button .icon { height: 48px }']") },
+                { code: component('`textarea { height: 48px } .bar { width: ${WIDTH}px; ${SHADOW} }`') },
+                { code: component('[]') },
+                { code: "const options = { styles: 'no stylesheet' };" },
+            ],
+            invalid: [
+                { code: component("['button { height: 48px; }']"), errors: [buttonSize('button { height: 48px }')] },
+                { code: component("'[tumAetUiButton] { padding-block: 8px; }'"), errors: [buttonSize('[tumAetUiButton] { padding-block: 8px }')] },
+                // A comment in the line above `styles` can explain an exception
+                {
+                    code: "@Component({\n    selector: 'jhi-example',\n    styles: `\n        button { height: 20px }`,\n}) class A {}",
+                    errors: [{ messageId: 'buttonSize', line: 3 }],
+                },
+                {
+                    code: component('[`:host { display: block }`, `.bar > button:hover, a { @media (min-width: 768px) { line-height: ${LINE}px } }`]'),
+                    errors: [buttonSize('.bar > button:hover, a { line-height: px }')],
+                },
+                {
+                    code: component(`[\n    // The arrow in front of the button\n    "a::before { content: '›' } a.tumaet-ui-btn { padding: 4px }",\n]`),
+                    errors: [buttonSize('a.tumaet-ui-btn { padding: 4px }')],
+                },
+                {
+                    code: component('`jhi-button { min-height: 0; font-size: var(--text-xs) }`'),
+                    errors: [buttonSize('jhi-button { min-height: 0 }'), buttonSize('jhi-button { font-size: var(--text-xs) }')],
+                },
+            ],
+        });
+    });
+
     it('keeps the one size of buttons', () => {
         ruleTester.run('enforce-text-and-button-sizes', rule, {
             valid: [
@@ -199,7 +232,8 @@ describe('enforce-text-and-button-sizes', () => {
         write('inline.component.ts', "@Component({ templateUrl: './inline.component.html', styles: `.tall { height: 48px }` }) class InlineComponent {}");
         write('other.component.ts', "@Component({ templateUrl: './other.component.html' }) class OtherComponent {}");
         write('list.component.ts', "@Component({ templateUrl: 'list.component.html', styles: ['.a { color: red }', '.listed { height: 48px }'] }) class ListComponent {}");
-        ['example', 'inline', 'other', 'list'].forEach((name) => write(`${name}.component.html`, ''));
+        write('computed.component.ts', "@Component({ templateUrl: './computed.component.html', styles: `.tall { width: ${WIDTH}px; height: 48px }` }) class ComputedComponent {}");
+        ['example', 'inline', 'other', 'list', 'computed'].forEach((name) => write(`${name}.component.html`, ''));
         write('shared.css', '.shared { min-height: 40px }');
         write(
             'example.component.css',
@@ -243,6 +277,7 @@ describe('enforce-text-and-button-sizes', () => {
                 { ...template('<button tumAetUiButton class="first"></button>'), errors: [buttonSize('.first { height: 48px }')] },
                 { ...template('<button tumAetUiButton class="wide"></button>'), errors: [buttonSize('.wide { height: 48px }')] },
                 { ...template('<button tumAetUiButton class="listed"></button>', 'list'), errors: [buttonSize('.listed { height: 48px }')] },
+                { ...template('<button tumAetUiButton class="tall"></button>', 'computed'), errors: [buttonSize('.tall { height: 48px }')] },
             ],
         });
         fs.rmSync(directory, { recursive: true });
