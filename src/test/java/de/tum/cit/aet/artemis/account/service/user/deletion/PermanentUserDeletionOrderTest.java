@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.account.dto.UserDeletionImpactDTO;
 import de.tum.cit.aet.artemis.account.dto.UserDeletionResultStatus;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService;
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
 
@@ -67,6 +68,7 @@ class PermanentUserDeletionOrderTest {
         AccountCredentialRevocationService accountCredentialRevocationService = mock(AccountCredentialRevocationService.class);
         FileService fileService = mock(FileService.class);
         CustomAuditEventRepository auditEventRepository = mock(CustomAuditEventRepository.class);
+        UserSessionService userSessionService = mock(UserSessionService.class);
 
         user = new User();
         user.setId(USER_ID);
@@ -81,7 +83,7 @@ class PermanentUserDeletionOrderTest {
         when(userOwnedContentDeletionService.deleteExamAttendance(anyLong())).thenReturn(List.of());
 
         permanentUserDeletionService = new PermanentUserDeletionService(userRepository, userDeletionPlanService, userReferenceCleanupService, userOwnedContentDeletionService,
-                accountCredentialRevocationService, fileService, auditEventRepository, null);
+                accountCredentialRevocationService, fileService, auditEventRepository, userSessionService, null);
     }
 
     private static UserDeletionImpactDTO impact() {

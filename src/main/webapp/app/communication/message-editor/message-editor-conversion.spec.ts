@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canEditMessageVisually, editorToMessage, isMessageLinkSafe, messageToEditorFragment, normalizeMessageLink } from './message-editor-conversion';
+import { canEditMessageVisually, editorToMessage, escapeMessageText, isMessageLinkSafe, messageToEditorFragment, normalizeMessageLink } from './message-editor-conversion';
 import { renderPostingMarkdownToHtml } from 'app/foundation/util/markdown-render.util';
+import { postingReferenceMatches } from 'app/communication/posting-content/posting-reference.util';
 
 /** Serializes the fragment only for assertions about generated markup. */
 function messageToEditorHtml(source: string): string {
@@ -460,5 +461,36 @@ describe('Message editor conversion', () => {
         const html = messageToEditorHtml('<img src=x onerror=alert(1)> [bad](javascript:alert(1))');
         expect(html).not.toContain('onerror=');
         expect(html).not.toContain('href="javascript:');
+    });
+
+    describe('escapeMessageText', () => {
+        it.each([
+            ['Ex #3', String.raw`Ex \#3`],
+            ['Max_Muster', String.raw`Max\_Muster`],
+            ['$x$', String.raw`\$x\$`],
+            ['Dr. Anna-Lena Müller', 'Dr. Anna-Lena Müller'],
+            ['Exercise 1.2 - part 3', 'Exercise 1.2 - part 3'],
+        ])('escapes %s', (text, expected) => {
+            expect(escapeMessageText(text)).toBe(expected);
+        });
+
+        it.each(['Ex #3', 'Max_Muster', '$x$', '<b>bold</b>', '*star*', '# Heading', '1. Topic', 'A & B ~~old~~', String.raw`back\slash`, '[label](/courses/1)'])(
+            'keeps inserted text as typed in the posting and in the editor: %s',
+            async (text) => {
+                const message = `Exercise ${escapeMessageText(text)} done`;
+                expect(canEditMessageVisually(message)).toBe(true);
+                expect(postingReferenceMatches(message)).toEqual([]);
+
+                const posting = document.createElement('div');
+                posting.innerHTML = await renderPostingMarkdownToHtml(message);
+                expect(posting.textContent?.trim()).toBe(`Exercise ${text} done`);
+                expect(posting.querySelector('b, em, strong, a, h1, ol, del, s, .katex')).toBeNull();
+
+                const reopened = document.createElement('div');
+                reopened.innerHTML = messageToEditorHtml(message);
+                expect(reopened.textContent).toBe(`Exercise ${text} done`);
+                expect(reopened.querySelector('[data-message-reference]')).toBeNull();
+            },
+        );
     });
 });

@@ -9,7 +9,7 @@
                 [disabled]="isLoading()"
             />
         </div>
-        <div class="mt-6 rounded-lg bg-(--hover-slightly-darker-body-bg) p-6">
+        <div class="mt-6 rounded-lg bg-(--raised-bg) p-6">
             @if (newWorkingTime && oldWorkingTime) {
                 <jhi-working-time-change [newWorkingTime]="newWorkingTime" [oldWorkingTime]="oldWorkingTime" />
             }

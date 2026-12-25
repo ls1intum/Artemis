@@ -17,6 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestClient;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisHealthIndicator;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisRestartWatchService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisHealthStatusDTO;
@@ -54,6 +55,14 @@ class PyrisHealthIndicatorIntegrationTest extends AbstractIrisIntegrationTest {
         Health health = pyrisHealthIndicator.health();
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails().get(MODULE).toString()).contains(GREEN);
+    }
+
+    @Test
+    void reportsPyrisVersion() {
+        irisRequestMockProvider.mockVersionedHealth();
+        Health health = pyrisHealthIndicator.health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.VERSION, "v3.9");
     }
 
     @Test

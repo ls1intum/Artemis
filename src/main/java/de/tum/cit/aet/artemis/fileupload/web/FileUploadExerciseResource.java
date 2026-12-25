@@ -13,7 +13,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
@@ -425,7 +425,7 @@ public class FileUploadExerciseResource {
      * <p>
      * <b>Processing steps:</b>
      * <ol>
-     * <li>Capture old values (dates, points, problem statement) for change detection</li>
+     * <li>Capture old values (dates and problem statement) for change detection</li>
      * <li>Apply DTO values to entity via {@link #update}</li>
      * <li>Validate the updated exercise</li>
      * <li>Save with competency links</li>
@@ -451,11 +451,9 @@ public class FileUploadExerciseResource {
         ZonedDateTime oldDueDate = originalExercise.getDueDate();
         ZonedDateTime oldAssessmentDueDate = originalExercise.getAssessmentDueDate();
         ZonedDateTime oldReleaseDate = originalExercise.getReleaseDate();
-        Double oldMaxPoints = originalExercise.getMaxPoints();
-        Double oldBonusPoints = originalExercise.getBonusPoints();
         String oldProblemStatement = originalExercise.getProblemStatement();
-        // Capture original competency IDs before update() mutates the entity (L1 cache)
-        Set<Long> originalCompetencyIds = originalExercise.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet());
+        // Capture mastery inputs before update() mutates the entity (L1 cache)
+        var originalProgress = ExerciseProgressSnapshotDTO.of(originalExercise);
 
         // ========== 2. Apply DTO values to entity ==========
         FileUploadExercise updatedExercise = update(updateFileUploadExerciseDTO, originalExercise);
@@ -475,8 +473,6 @@ public class FileUploadExerciseResource {
         exerciseService.logUpdate(persistedExercise, persistedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
         // ========== 4. Handle side effects based on what changed ==========
-        // Recalculate participant scores if max points or bonus points changed
-        exerciseService.updatePointsInRelatedParticipantScores(oldMaxPoints, oldBonusPoints, persistedExercise);
 
         // Remove individual due dates that are now before the exercise due date
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(persistedExercise, oldDueDate);
@@ -488,7 +484,7 @@ public class FileUploadExerciseResource {
         slideApi.ifPresent(api -> api.handleDueDateChange(oldDueDate, persistedExercise));
 
         // Update competency progress for affected students
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, persistedExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, persistedExercise));
 
         // Create a version snapshot for history tracking
         exerciseVersionService.createExerciseVersion(persistedExercise);
@@ -740,15 +736,11 @@ public class FileUploadExerciseResource {
         var user = userRepository.getUserWithAuthorities();
 
         // Capture ALL original values BEFORE update() mutates the entity via L1 cache.
-        final Double originalMaxPoints = existingExercise.getMaxPoints();
-        final Double originalBonusPoints = existingExercise.getBonusPoints();
         final ZonedDateTime originalDueDate = existingExercise.getDueDate();
         final ZonedDateTime originalReleaseDate = existingExercise.getReleaseDate();
         final ZonedDateTime originalAssessmentDueDate = existingExercise.getAssessmentDueDate();
         final String originalProblemStatement = existingExercise.getProblemStatement();
-        final Set<Long> originalCompetencyIds = Hibernate.isInitialized(existingExercise.getCompetencyLinks())
-                ? existingExercise.getCompetencyLinks().stream().map(link -> link.getCompetency().getId()).collect(Collectors.toSet())
-                : Set.of();
+        final var originalProgress = ExerciseProgressSnapshotDTO.of(existingExercise);
 
         // Apply DTO changes BEFORE re-evaluation so that updated grading criteria take effect.
         FileUploadExercise exerciseForReevaluation = update(updateFileUploadExerciseDTO, existingExercise);
@@ -763,11 +755,10 @@ public class FileUploadExerciseResource {
 
         // Apply all post-save side effects once with the captured originals.
         exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
-        exerciseService.updatePointsInRelatedParticipantScores(originalMaxPoints, originalBonusPoints, savedExercise);
         participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedExercise, originalDueDate);
         exerciseService.notifyAboutExerciseChanges(originalReleaseDate, originalAssessmentDueDate, originalProblemStatement, savedExercise, null);
         slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, savedExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
         return ResponseEntity.ok(loadFileUploadExerciseDTOForResponse(savedExercise.getId()));

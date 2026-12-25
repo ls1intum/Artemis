@@ -8,6 +8,24 @@ description: Select, run, or debug Artemis Playwright tests for a branch or pull
 Select affected specs before running Playwright. Use the result and the runner's topology to
 classify failures.
 
+## Establish the revision and the environment
+
+- Read `git status --short --branch` and `git rev-parse HEAD`. For a PR, get its base and head with
+  `gh pr view --json baseRefName,headRefOid,isDraft`. Separate local edits from the revision tested by CI.
+- Before any runner start, reuse or stop, inspect `docker context show`, `docker ps -a`,
+  `docker volume ls --filter name=artemis`, `lsof -nP -iTCP -sTCP:LISTEN` and the runner PID files.
+  Both fast runners share the development volume. A normal single-node start runs `down -v` and can delete
+  it even when the database is stopped. Both stop commands can remove it. Worktrees share the Docker daemon.
+  The full `run-e2e-tests-local-multinode.sh --stop` also targets `artemis-data` and `artemis-data-exports`.
+  Check all three volumes even if no containers remain.
+  The runners can also kill listeners on 8080, 9000 and 7921 or the extra multi-node ports.
+  Check 8000 for Iris and the mock model port (default 8090) for Hyperion when enabling those suites.
+- Use only a disposable E2E stack you can identify. If ownership is uncertain, leave services and volumes
+  untouched. Continue with selection, discovery and existing CI evidence. Report which execution is blocked.
+  `--skip-db` still lets tests write to the running database. Even with a different `BASE_URL`,
+  `src/test/playwright/init/global-setup.ts` tries to delete group chats in seed courses 9003 and 9004
+  via `docker exec artemis-postgres` in the active Docker context.
+
 ## Step 1: work out which specs are affected
 
 Use the CI resolver instead of selecting specs by inspection. Its output depends on the base
@@ -17,7 +35,8 @@ revision and committed diff:
 ./supporting_scripts/ci/E2E-tests/determine-relevant-tests.sh origin/develop
 ```
 
-It prints five `OUTPUT:` lines. The ones that matter:
+Read the reason and the five `OUTPUT:` fields. Parse values as data. Never evaluate the output as shell code.
+`RELEVANT_COUNT` and `REMAINING_COUNT` count files, not individual tests. In full mode both are zero.
 
 - `RUN_ALL_TESTS=true` requires the full suite. This includes configuration and Playwright
   infrastructure changes, global/shared runtime changes, unmapped files, an invalid mapping, or an
@@ -53,7 +72,7 @@ workflow's change filters.
 Non-PR E2E runs use the full suite: integration-branch pushes, release events, merge-group events
 when a merge queue is configured, and manual CI runs. A green selective PR result does not prove a
 full E2E run, and merge-group coverage is not guaranteed for every PR. To request full CI for a
-branch explicitly:
+branch explicitly, get authorization before dispatching the workflow:
 
 ```bash
 gh workflow run ci.yml --ref <branch> -f force_build=true
@@ -63,6 +82,17 @@ The PR comment and job summary identify selected versus full scope. Report the s
 executed, including intentional Phase 2 omission.
 
 ## Step 2: choose the runner
+
+Check the paths relative to `src/test/playwright` and the matching projects. A discovery run from
+the repository root can confirm the project and titles without a server or a new JUnit report:
+
+```bash
+pnpm --dir src/test/playwright exec playwright test e2e/SystemHealth.spec.ts --project=fast-tests --project=slow-tests --list --reporter=list
+```
+
+Replace the example with the paths under review. Include `--project=multi-node-tests` for a cluster.
+Neither fast runner runs `kubernetes-tests`. Discovery is not execution.
+See the [local setup and examples](../../documentation/docs/developer/e2e-testing-playwright.mdx#set-up-playwright-locally).
 
 Default to the single-node runner. It is faster and it is what most changes need. When step 1
 requires the full suite, omit `--specs` from the chosen runner command.
@@ -94,7 +124,9 @@ For changes to the distributed data abstraction, run the shared provider contrac
 
 ## Step 3: re-runs
 
-The runners keep services alive between runs. After the first run, reuse them:
+The runners keep services alive. Reuse them only if they serve this revision and the intended seed
+data. Restart changed services and rebuild a stale WAR. Preserve the prior run's reports before a rerun.
+For a test-only edit on the same single-node stack:
 
 ```bash
 ./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --skip-server --skip-client --skip-db --specs "<paths>"
@@ -113,10 +145,8 @@ A red spec is not automatically a bug in the change. Work through these before c
 run on a pull request proves less than it looks and a red one may be pre-existing. Check the same
 spec on develop before attributing the failure to the branch.
 
-**Is the client under test actually this branch?** The runners reuse whatever is serving ports 9000
-and 8080. A dev server left running from another branch will serve different code and the failure
-will make no sense. If a failure looks impossible, verify what is actually being served before
-debugging further.
+**Which revision is running?** With the skip flags, verify the client on 9000 and the server on
+8080 belong to the intended checkout. A fresh start can terminate existing listeners.
 
 **Is the assertion counting shared state?** Tests run across parallel workers against one server,
 so anything asserting on a server-wide counter must assert a lower bound, not an exact value or an
@@ -131,8 +161,9 @@ actually waiting for.
 
 **Is the failure just a bad `--specs` path?** Paths are relative to `src/test/playwright`. A typo
 makes Playwright print `Error: No tests found.` and exit non-zero, which the runner reports as a
-failed run. So a red run with no test output at all is a path problem, not a test problem. Check
-the executed count against what step 1 selected before reading anything else.
+failed run. An empty run can also mean the project excluded the tests or setup failed. Compare
+the selected paths with discovery for the same projects and title filter. Check the report for
+the tests that actually ran.
 
 ## Writing a layout contract
 
@@ -160,6 +191,7 @@ A change under `src/test/playwright/support/` makes the resolver in step 1 repor
 
 ## Reporting back
 
-State which specs ran, which passed, and which failed. If step 1 reported `RUN_ALL_TESTS=true` and
-a subset was run anyway, say so plainly. Do not describe a change as E2E tested when the selection
-was narrowed for time.
+Use the [test report fields](../../documentation/docs/developer/work-with-ai.mdx#report-what-ran).
+State the revision and local edits, the selector reason, runner and projects, exact command and exit status.
+Separate selected files from executed tests. Report failures, retries, skips and missing coverage, including
+a narrowed full run. Link the CI run or give the local report path and first failing step.

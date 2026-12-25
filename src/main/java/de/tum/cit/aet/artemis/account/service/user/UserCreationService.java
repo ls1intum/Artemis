@@ -271,7 +271,9 @@ public class UserCreationService {
     @NonNull
     public User updateUser(@NonNull User user, ManagedUserVM updatedUserDTO) {
         boolean emailChangedByAdministrator = updateEmailIfChanged(user, updatedUserDTO.getEmail());
-        user.setLogin(updatedUserDTO.getLogin().toLowerCase(Locale.ENGLISH));
+        String login = updatedUserDTO.getLogin().toLowerCase(Locale.ENGLISH);
+        boolean loginChanged = !login.equals(user.getLogin());
+        user.setLogin(login);
         user.setFirstName(updatedUserDTO.getFirstName());
         user.setLastName(updatedUserDTO.getLastName());
 
@@ -314,10 +316,11 @@ public class UserCreationService {
                 // earlier password-based session for the changed date to end.
             }
         }
-        // Bumping the changed date always stops an earlier session from being extended; revoking the other credentials on
+        // Recording the change always ends the earlier sessions; revoking the other credentials on
         // top of that stays opt-in, because the admin form asks for it separately.
         boolean revokeCredentialsAfterPasswordChange = isPasswordBeingChanged && updatedUserDTO.isRevokeCredentials();
-        boolean credentialsChanged = isBeingDeactivated || isPasswordBeingChanged;
+        // Existing tokens still name the previous login, which can later belong to another account.
+        boolean credentialsChanged = isBeingDeactivated || isPasswordBeingChanged || loginChanged;
         user.setOrganizations(updatedUserDTO.getOrganizations() == null ? null : resolveOrganizations(updatedUserDTO.getOrganizations()));
         setUserAuthorities(updatedUserDTO, user);
 
@@ -330,7 +333,7 @@ public class UserCreationService {
             userRecoveryKeyService.clearPendingEmailChange(savedUser.getId());
         }
         if (credentialsChanged) {
-            // Stops sessions established before this change from being extended any further. Stamped after the save so it
+            // Ends the sessions established before this change. Stamped after the save so it
             // is keyed on a persisted id, and outside the entity so the timestamp is not carried on every user load.
             userActivityService.recordCredentialsChanged(savedUser.getId(), Instant.now());
         }
@@ -427,7 +430,7 @@ public class UserCreationService {
     public void deactivateUser(User user) {
         user.setActivated(false);
         saveUser(user);
-        // Stops sessions established before the deactivation from being extended any further.
+        // Ends the sessions established before the deactivation.
         userActivityService.recordCredentialsChanged(user.getId(), Instant.now());
         // Web login checks `activated` on every attempt, but the git authentication paths accept a VCS access token or an
         // SSH key without consulting account state, so deactivation only takes effect once those credentials are gone.
