@@ -195,7 +195,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--ui-text-muted-color);
+    color: var(--text-body-secondary);
     cursor: help;
 }
 

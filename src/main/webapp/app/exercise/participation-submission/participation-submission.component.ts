@@ -91,7 +91,7 @@ export class ParticipationSubmissionComponent implements OnInit {
 
     private _participationId = 0;
 
-    readonly exerciseStatusBadge = signal('bg-state-success');
+    readonly exerciseStatusBadge = signal('bg-state-success text-(--tumaet-ui-state-success-contrast)');
     readonly isTmpOrSolutionProgrParticipation = signal(false);
     readonly exercise = signal<Exercise | undefined>(undefined);
     readonly programmingExercise = computed<ProgrammingExercise | undefined>(() => {
@@ -305,7 +305,11 @@ export class ParticipationSubmissionComponent implements OnInit {
                         this.programmingExerciseService.findWithTemplateAndSolutionParticipation(params['exerciseId'], true).subscribe((exerciseResponse) => {
                             const exercise = exerciseResponse.body!;
                             this.exercise.set(exercise);
-                            this.exerciseStatusBadge.set(dayjs().isAfter(dayjs(exercise.dueDate)) ? 'bg-state-danger' : 'bg-state-success');
+                            this.exerciseStatusBadge.set(
+                                dayjs().isAfter(dayjs(exercise.dueDate))
+                                    ? 'bg-state-danger text-(--tumaet-ui-state-danger-contrast)'
+                                    : 'bg-state-success text-(--tumaet-ui-state-success-contrast)',
+                            );
                             const templateParticipation = exercise.templateParticipation;
                             const solutionParticipation = exercise.solutionParticipation;
 
@@ -414,7 +418,7 @@ export class ParticipationSubmissionComponent implements OnInit {
             afterDueDate = dayjs().isAfter(dayjs(exercise.dueDate));
         }
 
-        this.exerciseStatusBadge.set(afterDueDate ? 'bg-state-danger' : 'bg-state-success');
+        this.exerciseStatusBadge.set(afterDueDate ? 'bg-state-danger text-(--tumaet-ui-state-danger-contrast)' : 'bg-state-success text-(--tumaet-ui-state-success-contrast)');
     }
 
     /**

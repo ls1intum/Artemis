@@ -25,9 +25,9 @@ export class IncludedInScoreBadgeComponent {
     readonly badgeClass = computed<string | undefined>(() => {
         switch (this.includedInOverallScore()) {
             case IncludedInOverallScore.INCLUDED_AS_BONUS:
-                return 'bg-state-warning';
+                return 'bg-state-warning text-(--tumaet-ui-state-warning-contrast)';
             case IncludedInOverallScore.INCLUDED_COMPLETELY:
-                return 'bg-state-success';
+                return 'bg-state-success text-(--tumaet-ui-state-success-contrast)';
             case IncludedInOverallScore.NOT_INCLUDED:
                 return 'bg-surface-sunken';
             default:

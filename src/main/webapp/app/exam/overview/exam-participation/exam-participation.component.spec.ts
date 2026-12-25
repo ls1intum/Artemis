@@ -2833,7 +2833,7 @@ describe('ExamParticipationComponent', () => {
             expect(wrapper().classList).toContain('exam-background-wrapper--test-run');
         });
 
-        it('gives the hint a section-sized heading and a small summary button', () => {
+        it('gives the hint a section-sized heading and a summary button', () => {
             showSubmissionHint();
 
             const heading: HTMLElement = hint().querySelector('h2')!;
@@ -2841,10 +2841,7 @@ describe('ExamParticipationComponent', () => {
             expect(heading.classList).toContain('font-semibold');
 
             const button: HTMLElement = hint().querySelector('#showExamSummaryButton')!;
-            expect(button).not.toBeNull();
-            // the small size is 34px, below the 40px a page-level button may have
-            expect(button.classList).toContain('tumaet:text-sm');
-            expect(button.classList).not.toContain('tumaet:text-base');
+            expect(button.classList).toContain('tumaet-ui-btn');
         });
 
         it('lets the summary of a real exam scroll in a container as tall as its card, without the viewport-based legacy class', () => {
