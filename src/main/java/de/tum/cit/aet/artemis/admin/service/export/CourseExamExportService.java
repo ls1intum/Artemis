@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -36,6 +37,8 @@ import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
 import de.tum.cit.aet.artemis.core.service.ArchivalReportEntry;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseExamExportErrorCause;
@@ -98,11 +101,13 @@ public class CourseExamExportService {
 
     private final CourseOperationProgressService progressService;
 
+    private final DistributedMap<String, Long> archiveSequences;
+
     public CourseExamExportService(ProgrammingExerciseExportService programmingExerciseExportService, ZipFileService zipFileService, FileService fileService,
             Optional<TextSubmissionExportApi> textSubmissionExportApi, Optional<FileSubmissionExportApi> fileSubmissionExportApi,
             Optional<ModelingSubmissionExportApi> modelingSubmissionExportApi, QuizExerciseWithSubmissionsExportService quizExerciseWithSubmissionsExportService,
             WebsocketMessagingService websocketMessagingService, Optional<ExamRepositoryApi> examRepositoryApi, Optional<ExamSummaryPdfApi> examSummaryPdfApi,
-            CourseStudentDataExportService courseStudentDataExportService, CourseOperationProgressService progressService) {
+            CourseStudentDataExportService courseStudentDataExportService, CourseOperationProgressService progressService, DistributedDataProvider provider) {
         this.programmingExerciseExportService = programmingExerciseExportService;
         this.zipFileService = zipFileService;
         this.fileSubmissionExportApi = fileSubmissionExportApi;
@@ -115,6 +120,7 @@ public class CourseExamExportService {
         this.examSummaryPdfApi = examSummaryPdfApi;
         this.courseStudentDataExportService = courseStudentDataExportService;
         this.progressService = progressService;
+        this.archiveSequences = provider.getExpiringMap("archive-message-sequences", Duration.ofDays(1));
     }
 
     /**
@@ -614,12 +620,35 @@ public class CourseExamExportService {
      * @param messages    optional messages to send
      */
     private void notifyUserAboutExerciseExportState(WebsocketDestination topic, CourseExamExportState exportState, List<String> messages, String subMessage) {
-        Map<String, String> payload = new HashMap<>();
+        Map<String, Object> payload = new HashMap<>();
+        try {
+            payload.put("sequence", nextSequence(topic.value()));
+        }
+        catch (RuntimeException e) {
+            // Progress reporting must not abort an export or invalidate a saved archive.
+            log.warn("Could not sequence archive notification for {}", topic, e);
+            return;
+        }
         payload.put("exportState", exportState.toString());
         payload.put("message", String.join("\n", messages));
         payload.put("subMessage", subMessage);
 
         websocketMessagingService.sendMessage(topic, payload);
+    }
+
+    // Number messages before dispatch. A retry can run on a different node, and the shared WebSocket executor can reorder sends.
+    private long nextSequence(String topic) {
+        while (true) {
+            long now = System.currentTimeMillis();
+            Long previous = archiveSequences.putIfAbsent(topic, now);
+            if (previous == null) {
+                return now;
+            }
+            long next = Math.max(now, previous + 1);
+            if (archiveSequences.replace(topic, previous, next)) {
+                return next;
+            }
+        }
     }
 
     /**

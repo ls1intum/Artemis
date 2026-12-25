@@ -4,9 +4,11 @@ import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.COURSE_ARCH
 import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.EXAM_ARCHIVE;
 import static de.tum.cit.aet.artemis.core.config.Constants.COURSE_OPERATION_PROGRESS_STATUS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -24,7 +26,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -40,6 +47,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import de.tum.cit.aet.artemis.admin.service.export.CourseExamExportService;
 import de.tum.cit.aet.artemis.admin.service.export.CourseStudentDataExportService;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
@@ -66,7 +74,13 @@ class CourseArchiveFailureTest {
 
     private final CourseTestRepository repository = mock(CourseTestRepository.class);
 
+    private final LocalDataProviderService provider = new LocalDataProviderService();
+
     private final Course course = new Course();
+
+    private final Exam exam = new Exam();
+
+    private final ExamTestRepository examRepository = mock(ExamTestRepository.class);
 
     private final CourseStudentDataExportService studentData = mock(CourseStudentDataExportService.class);
 
@@ -80,20 +94,23 @@ class CourseArchiveFailureTest {
     void setUp() throws IOException {
         var scheduler = mock(TaskScheduler.class);
         when(scheduler.scheduleAtFixedRate(any(Runnable.class), any(Instant.class), any(Duration.class))).thenAnswer(_ -> mock(ScheduledFuture.class));
-        progress = new CourseOperationProgressService(new ConcurrentMapCacheManager(COURSE_OPERATION_PROGRESS_STATUS), messaging, new LocalDataProviderService(), scheduler);
+        progress = new CourseOperationProgressService(new ConcurrentMapCacheManager(COURSE_OPERATION_PROGRESS_STATUS), messaging, provider, scheduler);
         var quizExport = mock(QuizExerciseWithSubmissionsExportService.class);
         var quiz = new QuizExercise();
         quiz.setId(1L);
         quiz.setTitle("Quiz");
         when(quizExport.exportExerciseWithSubmissions(eq(quiz), any(), any(), any())).thenReturn(directory.resolve("quiz.zip"));
         exporter = new CourseExamExportService(null, zipService, mock(FileService.class), Optional.empty(), Optional.empty(), Optional.empty(), quizExport, messaging,
-                Optional.of(mock(ExamRepositoryApi.class)), Optional.empty(), studentData, progress);
+                Optional.of(mock(ExamRepositoryApi.class)), Optional.empty(), studentData, progress, provider);
         ReflectionTestUtils.setField(exporter, "courseArchivesDirPath", directory.toString());
         course.setId(42L);
         course.setTitle("Course");
         course.setShortName("course");
         course.setEndDate(ZonedDateTime.parse("2000-01-01T00:00:00Z"));
         course.setExercises(Set.of(quiz));
+        exam.setId(5L);
+        exam.setTitle("Exam");
+        exam.setEndDate(course.getEndDate());
 
         archive = new CourseArchiveService(repository, exporter, null, null, null, Optional.empty(), Optional.empty(), null, progress);
         ReflectionTestUtils.setField(archive, "courseArchivesDirPath", directory);
@@ -122,6 +139,62 @@ class CourseArchiveFailureTest {
     }
 
     @Test
+    void messagesStayOrderedAcrossRepeatedExamArchives() {
+        var service = new ExamArchiveService(exporter, examRepository, directory, provider, Runnable::run);
+        service.archiveExam(exam);
+        service.archiveExam(exam);
+        ArgumentCaptor<Object> messages = ArgumentCaptor.forClass(Object.class);
+        verify(messaging, atLeast(4)).sendMessage(eq(EXAM_ARCHIVE.at(exam.getId())), messages.capture());
+        assertThat(messages.getAllValues()).extracting(message -> (Long) ((Map<?, ?>) message).get("sequence")).doesNotContainNull().isSorted().doesNotHaveDuplicates();
+    }
+
+    @Test
+    void pendingAndActiveExamArchivesBlockArchiveAndCleanupUntilCompletion() throws Exception {
+        var jobs = new ArrayList<Runnable>();
+        var first = new ExamArchiveService(exporter, examRepository, directory, provider, jobs::add);
+        var second = new ExamArchiveService(exporter, examRepository, directory, provider, jobs::add);
+        var cleanup = mock(Runnable.class);
+        first.archiveExam(exam);
+        assertThatThrownBy(() -> second.archiveExam(exam)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> second.runIfIdle(exam.getId(), cleanup)).isInstanceOf(ConflictException.class);
+        verify(cleanup, never()).run();
+        assertThat(jobs).hasSize(1);
+        var saving = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        when(examRepository.saveAndFlush(exam)).thenAnswer(_ -> {
+            saving.countDown();
+            assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
+            return exam;
+        });
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var job = executor.submit(jobs.getFirst());
+            try {
+                assertThat(saving.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> second.archiveExam(exam)).isInstanceOf(ConflictException.class);
+                assertThatThrownBy(() -> second.runIfIdle(exam.getId(), cleanup)).isInstanceOf(ConflictException.class);
+                verify(cleanup, never()).run();
+            }
+            finally {
+                resume.countDown();
+            }
+            job.get(10, TimeUnit.SECONDS);
+        }
+        second.runIfIdle(exam.getId(), cleanup);
+        verify(cleanup).run();
+    }
+
+    @Test
+    void rejectedArchiveReleasesTheQueueTicket() {
+        var service = new ExamArchiveService(exporter, examRepository, directory, provider, _ -> {
+            throw new RejectedExecutionException();
+        });
+        assertThatThrownBy(() -> service.archiveExam(exam)).isInstanceOf(RejectedExecutionException.class);
+        var cleanup = mock(Runnable.class);
+        service.runIfIdle(exam.getId(), cleanup);
+        verify(cleanup).run();
+    }
+
+    @Test
     void failedPathSaveEndsProgressWithoutAnnouncingADownload() {
         doThrow(new IllegalStateException("Save failed")).when(repository).saveAndFlush(course);
         assertThat(archive.archiveCourseSynchronously(course)).isFalse();
@@ -133,12 +206,7 @@ class CourseArchiveFailureTest {
 
     @Test
     void examCompletionFollowsSavingThePath() {
-        var examRepository = mock(ExamTestRepository.class);
-        var exam = new Exam();
-        exam.setId(5L);
-        exam.setTitle("Exam");
-        exam.setEndDate(course.getEndDate());
-        new ExamArchiveService(exporter, examRepository, directory).archiveExam(exam);
+        new ExamArchiveService(exporter, examRepository, directory, provider, Runnable::run).archiveExam(exam);
         var order = inOrder(examRepository, messaging);
         order.verify(examRepository).saveAndFlush(exam);
         order.verify(messaging).sendMessage(eq(EXAM_ARCHIVE.at(exam.getId())),

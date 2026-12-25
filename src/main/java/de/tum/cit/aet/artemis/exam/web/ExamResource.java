@@ -1183,7 +1183,7 @@ public class ExamResource {
         if (!exam.hasExamArchive()) {
             throw new BadRequestAlertException("Failed to clean up exam " + examId + " because it needs to be archived first.", ENTITY_NAME, "archivenonexistent");
         }
-        examService.cleanupExam(examId, principal);
+        examArchiveService.runIfIdle(examId, () -> examService.cleanupExam(examId, principal));
         return ResponseEntity.ok().build();
     }
 

@@ -205,6 +205,18 @@ describe('Course Exam Archive Button Component', () => {
             expect(downloadStub).toHaveBeenCalledOnce();
         });
 
+        it.each(['COMPLETED', 'COMPLETED_WITH_WARNINGS', 'COMPLETED_WITH_ERRORS'] as const)('ignores delayed progress after %s and accepts the next run', (exportState) => {
+            vi.spyOn(comp, 'reloadCourseOrExam').mockImplementation(() => {});
+            comp.handleArchiveStateChanges({ exportState, message: 'done', sequence: 3 });
+            comp.handleArchiveStateChanges({ exportState: 'RUNNING', message: 'late', sequence: 2 });
+            expect(comp.isBeingArchived()).toBe(false);
+            expect(comp.archiveStateMessage()).toBe('done');
+            comp.handleArchiveStateChanges({ exportState: 'RUNNING', message: 'new', sequence: 4 });
+            comp.handleArchiveStateChanges({ exportState, message: 'old', sequence: 3 });
+            expect(comp.isBeingArchived()).toBe(true);
+            expect(comp.archiveStateMessage()).toBe('new');
+        });
+
         it('should reload course on archive complete', () => {
             const alertService = TestBed.inject(AlertService);
             const alertServiceSpy = vi.spyOn(alertService, 'success');

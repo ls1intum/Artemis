@@ -64,6 +64,7 @@
         "exerciseGroupCannotChange": "Die Aufgabengruppe darf hier nicht geändert werden.",
         "noCourseIdOrExerciseGroupId": "Für einen Import muss entweder courseId oder exerciseGroupId gesetzt sein.",
         "concurrencyFailure": "Ein:e Nutzer:in hat diese Daten zeitgleich mit dir geändert. Deine Änderungen wurden abgelehnt.",
+        "examArchiveInProgress": "Diese Prüfung wird bereits archiviert oder bereinigt. Warte, bis der Vorgang abgeschlossen ist, und versuche es erneut.",
         "courseOperationInProgress": "Für diesen Kurs wird bereits ein Zurücksetzen, Löschen oder Archivieren ausgeführt. Warte, bis der Vorgang abgeschlossen ist, bevor du einen weiteren startest.",
         "deletionInProgress": "Für diese Aufgabe, diese Klausur oder eine Aufgabengruppe derselben Klausur läuft bereits ein Löschvorgang. Warte, bis er abgeschlossen ist, bevor du einen weiteren startest.",
         "validation": "Validierungsfehler auf dem Server.",

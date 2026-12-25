@@ -700,17 +700,49 @@ describe('GradingComponent', () => {
                 { ...gradeStep2, lowerBoundPercentage: 50, upperBoundPercentage: 100, upperBoundInclusive: true },
                 { ...gradeStep4, id: 3 },
             ];
-            const response = toGradingScaleDTO(scale);
+            const response = toGradingScaleResponse(scale);
             comp.handleFindResponse(response);
-            const update = vi.spyOn(gradingService, 'updateGradingScaleForExam').mockReturnValue(of(new HttpResponse({ body: response })));
+            const update = vi.spyOn(gradingScaleApi, 'updateGradingScaleForExam').mockReturnValue(of(response));
 
             expect(comp.lowerBoundInclusivity).toBe(true);
             comp.save();
-            const [fail, pass, overflow] = update.mock.calls[0][2].gradeSteps;
+            const [fail, pass, overflow] = update.mock.calls[0][2].gradeSteps!;
             expect(fail.upperBoundInclusive).toBe(false);
             expect(pass.lowerBoundInclusive).toBe(true);
             expect(pass.upperBoundInclusive).toBe(true);
             expect(overflow.lowerBoundInclusive).toBe(false);
+        });
+
+        it.each([GradingViewMode.INTERVAL, GradingViewMode.DETAILED])('preserves mixed bonus boundaries until the instructor changes the mode in %s', (mode) => {
+            comp.viewMode.set(mode);
+            comp.isExam.set(false);
+            comp.course.set(course);
+            const scale = comp.gradingScale;
+            scale.gradeType = GradeType.BONUS;
+            scale.gradeSteps = [
+                { ...gradeStep1, gradeName: '0', upperBoundPercentage: 30 },
+                { ...gradeStep2, gradeName: '10', lowerBoundPercentage: 30, upperBoundPercentage: 70, upperBoundInclusive: true },
+                { ...gradeStep4, gradeName: '20', lowerBoundPercentage: 70, upperBoundPercentage: 140 },
+            ];
+            const response = toGradingScaleResponse(scale);
+            comp.handleFindResponse(response);
+            const update = vi.spyOn(gradingScaleApi, 'updateGradingScaleForCourse').mockReturnValue(of(response));
+            comp.save();
+            const bounds = (call: number) => update.mock.calls[call][1].gradeSteps!.map((step) => [step.lowerBoundInclusive, step.upperBoundInclusive]);
+            expect(bounds(0)).toEqual([
+                [true, false],
+                [true, true],
+                [false, true],
+            ]);
+
+            comp.lowerBoundInclusivity = false;
+            comp.setInclusivity();
+            comp.save();
+            expect(bounds(1)).toEqual([
+                [true, true],
+                [false, true],
+                [false, true],
+            ]);
         });
 
         it('should determine lower bound inclusivity correctly', () => {

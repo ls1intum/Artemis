@@ -38,6 +38,7 @@ export type CourseExamArchiveState = {
     exportState: 'COMPLETED' | 'RUNNING' | 'COMPLETED_WITH_WARNINGS' | 'COMPLETED_WITH_ERRORS';
     message: string;
     subMessage?: string;
+    sequence?: number;
 };
 
 @Component({
@@ -221,6 +222,11 @@ export class CourseExamArchiveButtonComponent implements OnInit, OnDestroy {
     }
 
     handleArchiveStateChanges(courseArchiveState: CourseExamArchiveState) {
+        // WebSocket sends run on independent workers and can arrive out of order.
+        const previous = this.archiveState()?.sequence;
+        if (previous !== undefined && (courseArchiveState.sequence === undefined || courseArchiveState.sequence <= previous)) {
+            return;
+        }
         this.archiveState.set(courseArchiveState);
         const { exportState, subMessage } = courseArchiveState;
 
