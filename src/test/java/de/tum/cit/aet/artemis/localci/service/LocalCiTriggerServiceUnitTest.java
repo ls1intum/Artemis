@@ -53,7 +53,7 @@ class LocalCiTriggerServiceUnitTest {
         var trigger = new LocalCITriggerService(null, null, null, null, git, null, null, null, null, null, null, null, null, null, history, null, null, 0, 0);
         var participation = mock(SolutionProgrammingExerciseParticipation.class);
         var context = new TestPushBuildContext(2L, 3L);
-        when(history.request(context, RepositoryType.SOLUTION, 0, "abc")).thenReturn(7L, 8L);
+        when(history.request(context, RepositoryType.SOLUTION, 0, "abc", null)).thenReturn(7L, 8L);
         when(git.getLastCommitHash(participation.getVcsRepositoryUri())).thenReturn(null).thenThrow(new IllegalStateException("Repository unavailable"));
 
         trigger.triggerTestBuild(participation, "abc", context, false);
@@ -76,12 +76,12 @@ class LocalCiTriggerServiceUnitTest {
         when(exercise.getVcsTestRepositoryUri()).thenReturn(tests);
         when(git.getLastCommitHash(tests)).thenReturn("resolved");
         var context = new TestPushBuildContext(2L, 3L);
-        when(history.request(context, RepositoryType.SOLUTION, 0, "resolved")).thenReturn(7L);
+        when(history.request(context, RepositoryType.SOLUTION, 0, "resolved", null)).thenReturn(7L);
 
         trigger.triggerTestBuild(participation, null, context, false);
 
         verify(git).getLastCommitHash(tests);
-        verify(history).request(context, RepositoryType.SOLUTION, 0, "resolved");
+        verify(history).request(context, RepositoryType.SOLUTION, 0, "resolved", null);
         verify(history).dispatched(7L, Dispatch.SKIPPED);
     }
 

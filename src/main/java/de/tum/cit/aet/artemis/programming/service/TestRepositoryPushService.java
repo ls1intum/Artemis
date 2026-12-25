@@ -128,37 +128,24 @@ public class TestRepositoryPushService {
     }
 
     /**
-     * Record the request even if LocalCI cannot resolve all commits.
+     * Save the request and its job together before queue admission. A skipped or failed request can have no job.
      *
      * @param context                  initiating push and submission
      * @param target                   repository being built
      * @param attempt                  retry number, starting at zero
      * @param requestedTestsCommitHash tests revision selected for the build, if known
+     * @param job                      persisted LocalCI job, if available
      * @return the new request id, or null if recording failed
      */
     @Nullable
-    public Long request(TestPushBuildContext context, RepositoryType target, int attempt, @Nullable String requestedTestsCommitHash) {
+    public Long request(TestPushBuildContext context, RepositoryType target, int attempt, @Nullable String requestedTestsCommitHash, @Nullable BuildJob job) {
         try {
-            return builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), target, context.submissionId(), attempt, requestedTestsCommitHash)).getId();
+            return builds.save(new TestRepositoryPushBuild(pushes.getReferenceById(context.pushId()), target, context.submissionId(), attempt, requestedTestsCommitHash, job))
+                    .getId();
         }
         catch (RuntimeException ex) {
             log.warn("Could not record the {} request for tests push {}", target, context.pushId(), ex);
             return null;
-        }
-    }
-
-    /**
-     * Attach the saved job before it becomes visible to the agent.
-     *
-     * @param requestId build request for this container
-     * @param job       persisted LocalCI job
-     */
-    public void link(long requestId, BuildJob job) {
-        try {
-            builds.attachJob(requestId, job);
-        }
-        catch (RuntimeException ex) {
-            log.warn("Could not link build job {} to tests build request {}", job.getBuildJobId(), requestId, ex);
         }
     }
 

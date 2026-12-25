@@ -70,8 +70,10 @@ public class TestRepositoryPushBuild extends DomainObject {
         // Hibernate
     }
 
-    public TestRepositoryPushBuild(TestRepositoryPush push, RepositoryType target, @Nullable Long submissionId, int attempt, @Nullable String requestedTestsCommitHash) {
+    public TestRepositoryPushBuild(TestRepositoryPush push, RepositoryType target, @Nullable Long submissionId, int attempt, @Nullable String requestedTestsCommitHash,
+            @Nullable BuildJob job) {
         this.push = push;
+        this.job = job;
         this.submissionId = submissionId;
         this.target = target;
         this.attempt = attempt;

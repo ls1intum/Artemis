@@ -376,6 +376,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(testPushService.history(exerciseId, null, 20).entries()).filteredOn(entry -> entry.id() == expected.pushId()).singleElement().satisfies(entry -> {
             assertThat(entry.newSha()).isEqualTo(testsCommitHash);
             assertThat(entry.builds()).singleElement().satisfies(build -> {
+                assertThat(build.status()).isEqualTo(first.getBuildStatus());
                 assertThat(build.requestedTestsCommitHash()).isEqualTo("1".repeat(40));
                 assertThat(build.checkedOutTestsCommitHash()).isNull();
             });
@@ -393,7 +394,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
     void skippedBuildHasARequestedRevisionEvenWithoutAJob() {
         var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
-        var requestId = testPushService.request(new TestPushBuildContext(pushId, null), RepositoryType.SOLUTION, 0, "2".repeat(40));
+        var requestId = testPushService.request(new TestPushBuildContext(pushId, null), RepositoryType.SOLUTION, 0, "2".repeat(40), null);
         testPushService.dispatched(requestId, Dispatch.SKIPPED);
 
         var push = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst();
@@ -422,7 +423,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     private TestPushBuildContext linkTestsJob(BuildJob job, TestRepositoryPush.Origin origin) {
         var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, origin, "main", null, testsCommitHash));
         var context = new TestPushBuildContext(pushId, null);
-        testPushService.link(testPushService.request(context, RepositoryType.SOLUTION, 0, job.getCommitHash()), job);
+        testPushService.request(context, RepositoryType.SOLUTION, 0, job.getCommitHash(), job);
         return context;
     }
 
@@ -453,6 +454,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         }
         finally {
             queue.clear();
+            sharedQueueProcessingService.resetInitializedState();
             sharedQueueProcessingService.init();
         }
     }

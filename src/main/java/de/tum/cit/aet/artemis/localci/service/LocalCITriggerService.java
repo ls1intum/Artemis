@@ -300,45 +300,37 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             long commitHashNanos = System.nanoTime() - stageStart;
             if (context != null) {
                 // The editor requests the latest tests revision. Keep the same snapshot for every container, even if dispatch is skipped.
-                var requestId = requestTestBuild(context, participation, options.retryCount(), commits.testCommitHash());
-                dispatch = new TestsDispatch(context, requestId, new HashMap<>());
+                dispatch = new TestsDispatch(context, commits.testCommitHash(), new HashMap<>());
             }
             prepareBuildJobs(participation, commits, triggeredByPushTo, options, dispatch, commitHashNanos);
         }
         catch (RuntimeException ex) {
             if (context != null && (dispatch == null || dispatch.requests().isEmpty())) {
                 // If Git itself failed, only an explicitly requested revision is known.
-                Long requestId = dispatch == null ? requestTestBuild(context, participation, options.retryCount(), commitHashToBuild) : dispatch.firstId();
-                if (requestId != null) {
-                    testPushService.dispatched(requestId, Dispatch.FAILED);
-                }
+                recordUnstartedBuild(context, participation, options.retryCount(), dispatch == null ? commitHashToBuild : dispatch.testsCommitHash(), Dispatch.FAILED);
             }
             throw ex;
         }
     }
 
-    private @Nullable Long requestTestBuild(TestPushBuildContext context, ProgrammingExerciseParticipation participation, int retryCount, @Nullable String testsCommitHash) {
+    private void recordUnstartedBuild(TestPushBuildContext context, ProgrammingExerciseParticipation participation, int retryCount, @Nullable String testsCommitHash,
+            Dispatch outcome) {
         var target = participation instanceof TemplateProgrammingExerciseParticipation ? RepositoryType.TEMPLATE : RepositoryType.SOLUTION;
-        return testPushService.request(context, target, retryCount, testsCommitHash);
-    }
-
-    private record TestsDispatch(TestPushBuildContext context, @Nullable Long firstId, Map<String, Long> requests) {
-    }
-
-    private void linkTestsJob(TestsDispatch dispatch, BuildJob job, boolean first, String testsCommitHash) {
-        Long requestId = first ? dispatch.firstId() : testPushService.request(dispatch.context(), job.getRepositoryType(), job.getRetryCount(), testsCommitHash);
+        Long requestId = testPushService.request(context, target, retryCount, testsCommitHash, null);
         if (requestId != null) {
-            testPushService.link(requestId, job);
-            dispatch.requests().put(job.getBuildJobId(), requestId);
+            testPushService.dispatched(requestId, outcome);
         }
+    }
+
+    private record TestsDispatch(TestPushBuildContext context, @Nullable String testsCommitHash, Map<String, Long> requests) {
     }
 
     private void prepareBuildJobs(ProgrammingExerciseParticipation participation, BuildCommits commits, RepositoryType triggeredByPushTo, BuildOptions options,
             @Nullable TestsDispatch dispatch, long commitHashNanos) {
         // If we couldn't retrieve commit hashes, skip the build - there's nothing to build yet
         if (commits.assignmentCommitHash() == null || commits.testCommitHash() == null) {
-            if (dispatch != null && dispatch.firstId() != null) {
-                testPushService.dispatched(dispatch.firstId(), Dispatch.SKIPPED);
+            if (dispatch != null) {
+                recordUnstartedBuild(dispatch.context(), participation, options.retryCount(), dispatch.testsCommitHash(), Dispatch.SKIPPED);
             }
             log.info("Skipping build for participation {} - commit hashes not available yet", participation.getId());
             return;
@@ -413,7 +405,8 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             // leading to a failed update operation due to a missing record.
             BuildJob job = buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
             if (dispatch != null) {
-                linkTestsJob(dispatch, job, queueItems.isEmpty(), commits.testCommitHash());
+                Long requestId = testPushService.request(dispatch.context(), job.getRepositoryType(), job.getRetryCount(), dispatch.testsCommitHash(), job);
+                dispatch.requests().put(jobId, requestId);
             }
             queueItems.add(buildJobQueueItem);
         }

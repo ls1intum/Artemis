@@ -29,15 +29,6 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
     @Modifying
     @Query("""
             UPDATE TestRepositoryPushBuild link
-            SET link.job = :job
-            WHERE link.id = :id
-            """)
-    void attachJob(@Param("id") long id, @Param("job") BuildJob job);
-
-    @Transactional
-    @Modifying
-    @Query("""
-            UPDATE TestRepositoryPushBuild link
             SET link.dispatch = :dispatch
             WHERE link.id = :id
             """)
