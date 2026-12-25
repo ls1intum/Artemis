@@ -61,7 +61,7 @@ These messages can also be created on the detail page of the lecture they belong
 
 Exemplary lecture detail page with messages:
 
-<Image src={lectureViewImg} alt={"lecture-view"} size={ImageSize.large} />
+<Image src={lectureViewImg} alt="A lecture with its units on the left and the questions of its channel in the Communication tab on the right" size={ImageSize.large} />
 
 ### Exercise Messages
 
@@ -71,7 +71,7 @@ These messages can also be created on the detail page of the exercise they belon
 
 Exemplary exercise detail page with messages:
 
-<Image src={exerciseViewImg} alt={"exercise-view"} size={ImageSize.large} />
+<Image src={exerciseViewImg} alt="An exercise with its problem statement on the left and an answered question in the Communication tab on the right" size={ImageSize.large} />
 
 ## Private Communication
 
@@ -97,7 +97,7 @@ Messages do not consist of titles. Users can continue a discussion around a spec
 “Reply in thread” button, which opens the Thread sidebar (see image below). The Thread sidebar is a collapsible sidebar
 located on the right-hand side of the Messages Page when displayed.
 
-<Image src={messagesImg} alt={"messages"} size={ImageSize.large} />
+<Image src={messagesImg} alt="A direct chat between a student and a tutor with an open thread on the right" size={ImageSize.large} />
 
 This video shows how link previews work in Artemis:
 
@@ -107,7 +107,7 @@ If the message content contains links, a preview of the link will be shown under
 of what that link is about. If they prefer not to have a preview, they can hover over the preview and click the appearing `X` button.
 The preview will be removed.
 
-<Image src={linkPreviewViewImg} alt={"link-preview-view"} size={ImageSize.medium} />
+<Image src={linkPreviewViewImg} alt="A message with a link and a preview of the linked page below it" size={ImageSize.medium} />
 
 <a id="communication-features-availability-list" style={{display: "block", scrollMarginTop: "var(--ifm-navbar-height)"}}></a>
 
@@ -138,7 +138,7 @@ To only receive results from a a specific conversation or a specific author, fil
 or by selecting the respective filters from the dropdown menu. When accessing the global search from a conversation by clicking on the
 search icon in the top right corner, this conversation is automatically selected as filter.
 
-<Image src={globalSearchImg} alt={"global-search"} size={ImageSize.large} />
+<Image src={globalSearchImg} alt="The message search, limited to the channel tech-support, with the suggested filters from: and in:" size={ImageSize.large} />
 
 On the course communication overview, a user can query *all* existing messages according to the following criteria and their
 possible combinations:
@@ -163,11 +163,11 @@ within that conversation. Clicking the button again returns the view to the regu
 
 Pinned Messages Button
 
-<Image src={pinnedMessagesButtonImg} alt={"pinned-messages-button"} size={ImageSize.large} />
+<Image src={pinnedMessagesButtonImg} alt="The channel tech-support with the button 1 pinned message in its header" size={ImageSize.large} />
 
 Applied Pinned Messages Filtering
 
-<Image src={appliedPinnedFilterImg} alt={"applied-pinned filter"} size={ImageSize.large} />
+<Image src={appliedPinnedFilterImg} alt="The channel tech-support showing only its pinned message" size={ImageSize.large} />
 
 ### Verify User Authority
 
@@ -177,15 +177,15 @@ can tangibly confirm the origin of the shared information.
 
 Instructor Authority
 
-<Image src={instructorRoleImg} alt={"instructor-role"} size={ImageSize.small} />
+<Image src={instructorRoleImg} alt="The label Instructor below the name of an author, with the explanation Responsible for course conduction" size={ImageSize.small} />
 
 Tutor Authority
 
-<Image src={tutorRoleImg} alt={"tutor-role"} size={ImageSize.small} />
+<Image src={tutorRoleImg} alt="The label Tutor below the name of an author, with the explanation Responsible for helping users with their questions about the course and exercises" size={ImageSize.small} />
 
 Student Authority
 
-<Image src={studentRoleImg} alt={"student-role"} size={ImageSize.small} />
+<Image src={studentRoleImg} alt="The label Student below the name of an author, with the explanation Takes courses, participates in exercises, and asks questions" size={ImageSize.small} />
 
 ### React on Messages
 
@@ -219,9 +219,7 @@ Keep references such as `#123` outside links; link text and destinations contain
 Select text to change its formatting, or choose a format at the cursor to apply it to the text you type next.
 Choose the same format again to turn it off. Toolbar buttons show which formats are active at the cursor.
 
-<Image src={formattedMessageEditorImg} alt={"A formatted draft listing MIT Introduction to Algorithms lecture and recitation materials with a link to MIT OpenCourseWare"} size={ImageSize.large} />
-
-The course material titles shown in these screenshots are from [MIT OpenCourseWare: 6.006 Introduction to Algorithms (Fall 2011)](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-fall-2011/).
+<Image src={formattedMessageEditorImg} alt={"A formatted draft with bold text, a list and a link"} size={ImageSize.large} />
 
 Type `@` to search for people, `#` to search for channels, exercises and lectures in the current course,
 or `:` followed by an emoji name to search for an emoji.
@@ -253,15 +251,15 @@ The formatted editor is an exploration for the web app; the iOS app continues to
 
 Users can reference to different course entities within their messages, such as other messages, course exercises, course lectures,
 and the content of these lectures. All references are then prepended with icons which are unique to the reference's type,
-to help users distinguish them conveniently. In the image below, we see all possible types of references that can be created
-in an Artemis message.
+to help users distinguish them conveniently. The image below shows a message with references to exercises, a lecture, an
+attachment, an FAQ, a person, a channel and another message.
 
-<Image src={messageReferencesImg} alt={"message-references"} size={ImageSize.large} />
+<Image src={messageReferencesImg} alt="A message that refers to exercises, a lecture, its slides, an FAQ, a user, a channel and another message" size={ImageSize.large} />
 
 #### Reference Course Exercises
 
-Users can refer to exercises of the current course, via the dropdown menu `Exercise` available on the posting markdown
-editor (see image above). The following types of exercises are prepended unique icons to help distinguish the type of the
+Users can refer to exercises of the current course by typing `#` or clicking the `#` button in the toolbar and selecting the
+exercise (see image above). The following types of exercises are prepended unique icons to help distinguish the type of the
 exercise being referenced.
 
 * Text Exercise
@@ -272,13 +270,13 @@ exercise being referenced.
 
 #### Reference Course Lectures
 
-Users can refer to lectures of the current course, via the dropdown menu `Lecture` available on the posting markdown
-editor (see image above).
+Users can refer to lectures of the current course in the same way, by typing `#` or clicking the `#` button in the toolbar
+(see image above).
 
 #### Reference Lecture Attachment Units
 
-Users can refer to lecture attachment units of the current course, via the dropdown menu `Lecture` available on the posting markdown
-editor, see image below. Here, lecture attachment units can be found when users hover over the specific lecture.
+Users can refer to lecture attachments of the current course with **Slides and lecture attachments** in the bar that
+**More options** opens. The list shows every lecture with its attachments.
 
 #### Reference Lecture Unit Slides
 
@@ -286,17 +284,16 @@ This video describes how lecture slides can be referenced:
 
 <TumLiveVideo src="47625" title="Reference Lecture Unit Slides" width={600} height={350} />
 
-Users can refer to lecture unit slides of the current course, via the dropdown menu `Lecture`. Here, slides can be found when users
-hover over a specific unit, see image below.
+The same list contains the single slides of every attachment. Pointing at a slide shows a preview, see image below.
 
-<Image src={slideMenuImg} alt={"slide-menu"} size={ImageSize.large} />
+<Image src={slideMenuImg} alt="The list of slides and lecture attachments with a preview of the selected slide" size={ImageSize.large} />
 
 After the user references a single slide they can see it as an image included in the message. Additionally, they can preview the slide
 in order to easily read the content by clicking the image.
 
-<Image src={slidePreviewImg} alt={"slide-preview"} size={ImageSize.medium} />
+<Image src={slidePreviewImg} alt="A message with a lecture slide below its text" size={ImageSize.medium} />
 
-<Image src={slideViewImg} alt={"slide-view"} size={ImageSize.medium} />
+<Image src={slideViewImg} alt="The lecture slide opened in a larger view" size={ImageSize.medium} />
 
 #### Reference other course members
 
@@ -324,7 +321,7 @@ Note that only the author of the message as well as tutors and instructors can p
 This is helpful for moderators to identify open questions, e.g., by applying the according filter in the course overview.
 It also highlights the correct answer for other students that have a similar problem and search for a suitable solution.
 
-<Image src={resolvedPostImg} alt={"resolved-post"} size={ImageSize.medium} />
+<Image src={resolvedPostImg} alt="A thread with a reply that is marked as Resolved the question" size={ImageSize.medium} />
 
 ### Forward Messages
 
@@ -335,15 +332,15 @@ They can select multiple conversations at once to forward the message to several
 can read the forwarded message even if they cannot access the original conversation. They can also forward the received
 message onward within the same course. Forwarding shares that message, including its author, but does not share the rest
 of the original conversation or its replies. Users who also have access to the original conversation can navigate to the
-original message by clicking the *View Conversation* button.
+original message by clicking *View conversation*.
 
 Forward Message Dialog
 
-<Image src={forwardMessageDialogImg} alt={"forward-message-dialog"} size={ImageSize.large} />
+<Image src={forwardMessageDialogImg} alt="The dialog Forward this message with a recipient, an added message and the original message" size={ImageSize.large} />
 
 Forwarded Message View
 
-<Image src={forwardedMessageImg} alt={"forwarded-message"} size={ImageSize.large} />
+<Image src={forwardedMessageImg} alt="A forwarded message with the added text, the original message and a link to its conversation" size={ImageSize.large} />
 
 ### Save Messages
 
@@ -354,7 +351,7 @@ Clicking on a saved message navigates the user directly to its exact location wi
 To remove a message from the saved messages, click **Remove bookmark** on it, either in the Saved Messages section or in
 its conversation.
 
-<Image src={saveMessagesImg} alt={"save-messages"} size={ImageSize.large} />
+<Image src={saveMessagesImg} alt="The saved messages in progress, each with its channel, author and date" size={ImageSize.large} />
 
 ### Mark Messages as Unread
 
@@ -367,7 +364,7 @@ is available for messages of other users, not for own messages and not for repli
 Users can expand a thread to cover the entire conversation view by clicking the expand button located at the top right
 corner of the answer thread. Clicking the same button again returns the thread to its original size.
 
-<Image src={expandedThreadImg} alt={"expanded-thread"} size={ImageSize.large} />
+<Image src={expandedThreadImg} alt="A thread that uses the whole width of the page" size={ImageSize.large} />
 
 ### Profile Pictures
 
