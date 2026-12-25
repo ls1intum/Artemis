@@ -357,7 +357,9 @@ describe('classes of the pages', () => {
     /** The classes that a stylesheet defines. */
     const definedClasses = (css) => {
         const names = [];
-        postcss.parse(css).walkRules(({ selector }) => names.push(...[...selector.matchAll(/\.((?:\\.|[\w-])+)/g)].map(([, name]) => name.replace(/\\(.)/g, '$1'))));
+        // Tailwind writes a leading digit as a hexadecimal escape with a space behind it: `2xl:text-sm` becomes `.\32 xl\:text-sm`.
+        const decode = (name) => name.replace(/\\(?:([\da-f]{1,6})\s?|(.))/gi, (_, code, character) => character ?? String.fromCodePoint(parseInt(code, 16)));
+        postcss.parse(css).walkRules(({ selector }) => names.push(...[...selector.matchAll(/\.((?:\\[\da-f]{1,6}\s?|\\.|[\w-])+)/gi)].map(([, name]) => decode(name))));
         return names;
     };
 
@@ -377,6 +379,7 @@ describe('classes of the pages', () => {
         expect(classes(template)).toEqual(['one', 'three', 'four', 'five', 'six', 'hover:bg-[#fff]']);
         expect(['hover:bg-one', '[&>a]:!bg-one', 'sm:hover:bg-one'].map(utility)).toEqual(['bg-one', 'bg-one', 'bg-one']);
         expect(definedClasses('.one, a.hover\\:bg-two:hover { color: red } @media print { .three > .four { color: red } }')).toEqual(['one', 'hover:bg-two', 'three', 'four']);
+        expect(definedClasses(String.raw`.\32 xl\:text-sm { color: red } .\32 xl\:bg-primary .five { color: red }`)).toEqual(['2xl:text-sm', '2xl:bg-primary', 'five']);
         expect(inlineStylesOf("@Component({ styles: ['.text-note { color: red }', `.w { width: ${WIDTH}px }`] })").flatMap(definedClasses)).toEqual(['text-note', 'w']);
     });
 });
