@@ -64,7 +64,7 @@ to the overall score and allows configuration of code quality issue penalties.
 
 ### General Actions
 
-<Image src={configureGradingUpdateInformation} alt="Configure Grading Update Information" size={ImageSize.large} caption="Grading Configuration Update Information" />
+<Image src={configureGradingUpdateInformation} alt="How Save, Reset and Trigger all change the two status labels of the grading page" size={ImageSize.large} caption="Grading Configuration Update Information" />
 
 - **Save**: Save current grading configuration
 - **Reset**: Reset the current grading configuration of the open tab to the default values. For Test Case Tab, all test cases are set to weight 1, bonus multiplier 1, bonus points 0, and their visibility back to the exercise default — which is <strong>Always</strong> for a course exercise but <strong>After Due Date</strong> for an exam exercise, so a reset in exam mode also changes when students see feedback. For the Code Analysis Tab, the default configuration depends on the selected programming language.
@@ -148,7 +148,7 @@ The right side displays statistics:
 
 Configure visibility and grading of code quality issues by category.
 
-<Image src={configureGradingCodeAnalysis} alt="Configure Grading Code Analysis" size={ImageSize.large} caption="Code Analysis Grading Configuration" />
+<Image src={configureGradingCodeAnalysis} alt="Configure Grading page on the Code Analysis tab, with the state and penalty of each category and the charts" size={ImageSize.large} caption="Code Analysis Grading Configuration" />
 
 <Callout variant={CalloutVariant.info}>
 
@@ -318,11 +318,11 @@ Below the build panels, **Tests** and any auxiliary repositories appear once wit
 The **Template/Solution Comparison** follows them. Review the differences between the template and solution
 repositories to verify the changes expected from students.
 
-<Image src={courseManagementTemplateSolutionDiff} alt="Template Solution Diff" size={ImageSize.large} caption="Template/Solution Comparison in Exercise Management" />
+<Image src={courseManagementTemplateSolutionDiff} alt="Template/Solution Comparison with the number of changed lines and the Review Changes button" size={ImageSize.large} caption="Template/Solution Comparison in Exercise Management" />
 
 **Review Changes** opens the comparison view.
 
-<Image src={courseManagementTemplateSolutionDiffExample} alt="Template Solution Diff Example" size={ImageSize.large} caption="Template/Solution Comparison View" />
+<Image src={courseManagementTemplateSolutionDiffExample} alt="Comparison of BubbleSort.java, with the template on the left and the solution on the right" size={ImageSize.large} caption="Template/Solution Comparison View" />
 
 ### Verify Problem Statement Integration
 
@@ -364,7 +364,7 @@ After verifying the exercise configuration, the **Feedback Analysis** feature he
 3. Go to the grading section
 4. Click the **Feedback Analysis** tab
 
-<Image src={feedbackAnalysisOverview} alt="Feedback Analysis Overview" size={ImageSize.large} caption="Feedback Analysis Overview" />
+<Image src={feedbackAnalysisOverview} alt="Feedback Analysis tab listing each feedback with its occurrence, task, test case and error category" size={ImageSize.large} caption="Feedback Analysis Overview" />
 
 **Key Features:**
 
@@ -372,13 +372,13 @@ After verifying the exercise configuration, the **Feedback Analysis** feature he
 
    Filter by tasks, test cases, error categories, and occurrence frequency. Sort based on count or relevance.
 
-   <Image src={feedbackAnalysisFilters} alt="Feedback Analysis Filters" size={ImageSize.large} caption="Filtering Options" />
+   <Image src={feedbackAnalysisFilters} alt="Filter Options dialog with tasks, test cases, error categories and an occurrence range" size={ImageSize.large} caption="Filtering Options" />
 
 2. **Affected Students Overview**
 
    View students affected by specific feedback and access their repositories for review.
 
-   <Image src={feedbackAnalysisAffectedStudents} alt="Feedback Analysis Affected Students" size={ImageSize.large} caption="Affected Students View" />
+   <Image src={feedbackAnalysisAffectedStudents} alt="Dialog with four affected students and a Code button for each repository" size={ImageSize.large} caption="Affected Students View" />
 
 3. **Aggregated Feedback**
 
@@ -389,13 +389,13 @@ After verifying the exercise configuration, the **Feedback Analysis** feature he
 
    Click feedback entries to view full details in a modal window.
 
-   <Image src={feedbackAnalysisDetail} alt="Feedback Analysis Detail" size={ImageSize.large} caption="Detailed Feedback View" />
+   <Image src={feedbackAnalysisDetail} alt="Error Details dialog with the task, occurrence, test case, error category and full feedback" size={ImageSize.large} caption="Detailed Feedback View" />
 
 5. **Communication & Collaboration**
 
    Create discussion channels directly from the feedback analysis view for collaborative grading.
 
-   <Image src={feedbackAnalysisChannel} alt="Feedback Analysis Channel" size={ImageSize.large} caption="Creating a Feedback Discussion Channel" />
+   <Image src={feedbackAnalysisChannel} alt="Dialog for a feedback discussion channel, with name, description and visibility" size={ImageSize.large} caption="Creating a Feedback Discussion Channel" />
 
 ## Manual Assessment
 

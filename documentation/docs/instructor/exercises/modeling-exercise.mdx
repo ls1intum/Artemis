@@ -181,7 +181,7 @@ to be marked; opening the modeling exercise there shows its own queue.
 feedback; the dialog also steps through the other assessable elements, so a diagram can be worked through without
 returning to the canvas each time.
 
-<Image src={assessmentModal} alt="Assessment dialog on a diagram element" size={ImageSize.large} caption="Assessing a diagram element" />
+<Image src={assessmentModal} alt="Assessment dialog of the class Library with three points and a comment" size={ImageSize.large} caption="Assessing a diagram element" />
 
 Dragging an assessment instruction from the **Assessment Instructions** panel onto an element applies its points
 and feedback in one go, which is what keeps several assessors marking the same way.
@@ -207,11 +207,11 @@ Where the course has **Grading feedback suggestions** enabled on the Athena sett
 
 Opening **Assess** on one of the entries loads the suggestions for that submission, which takes a moment:
 
-<Image src={assessmentSuggestionsLoadingIndicator} alt="Assessment Suggestions Loading Indicator" size={ImageSize.medium} caption="Loading Assessment Suggestions" />
+<Image src={assessmentSuggestionsLoadingIndicator} alt="Assessment page with the label Generating AI feedback suggestions" size={ImageSize.medium} caption="Loading Assessment Suggestions" />
 
 Once assessment suggestions have been retrieved, a notice on top of the page indicates that the current submission contains assessment suggestions created via generative AI.
 
-<Image src={assessmentSuggestionsNotice} alt="Assessment Suggestions Notice" size={ImageSize.large} caption="Assessment Suggestions Notice" />
+<Image src={assessmentSuggestionsNotice} alt="Assessment page with the notice that AI generated the feedback suggestions, and marked diagram elements" size={ImageSize.large} caption="Assessment Suggestions Notice" />
 
 The suggestions themselves are shown as follows. If a suggestion directly references a diagram element, a dialog showing the suggested grading score for this specific suggestion as well as a suggestion on what could be improved is attached to the corresponding element.
 In this example, a remark is made that an element is present in the evaluated BPMN diagram without being mentioned in the problem statement.
@@ -305,27 +305,27 @@ When the course has **Formative feedback requests** switched on in its Athena se
    - 1.2. Create a diagram in the modeling editor and submit it
    - 1.3. Feedback may be requested either from the exercise overview page or directly within the modeling editor
 
-    <Image src={automaticFeedbackRequestEditor} alt="Automatic Feedback Request Editor" size={ImageSize.large} caption="Request Feedback Button in Exercise Overview and Modeling Editor" />
+    <Image src={automaticFeedbackRequestEditor} alt="Modeling editor with the AI Feedback box and its Request AI feedback button" size={ImageSize.large} caption="Requesting AI Feedback in the Modeling Editor" />
 
 2. **Viewing Feedback**
    - 2.1. After a feedback request is made, the system processes the diagram and generates preliminary feedback
    - 2.2. An alert appears at the top of the page to indicate that the feedback is ready
 
-    <Image src={automaticFeedbackRequestAlert} alt="Automatic Feedback Request Alert" size={ImageSize.large} caption="Notification Alert When AI Feedback is Ready" />
+    <Image src={automaticFeedbackRequestAlert} alt="Alert saying that AI feedback was successfully generated" size={ImageSize.large} caption="Notification Alert When AI Feedback is Ready" />
 
-   - 2.3. A preliminary score is displayed in the top-right corner of the screen
+   - 2.3. A preliminary score is displayed under **Status** at the top of the exercise
 
-    <Image src={automaticFeedbackRequestScore} alt="Automatic Feedback Request Score" size={ImageSize.large} caption="Preliminary Score in Modeling Editor" />
+    <Image src={automaticFeedbackRequestScore} alt="Status with a preliminary score of 50% in the exercise header" size={ImageSize.large} caption="Preliminary Score in Modeling Editor" />
 
    - 2.4. Clicking on the score reveals detailed, inline feedback that highlights specific issues and provides suggestions directly within the diagram
 
-    <Image src={automaticFeedbackViewDetailed} alt="Automatic Feedback View Detailed" size={ImageSize.large} caption="Detailed AI Feedback" />
+    <Image src={automaticFeedbackViewDetailed} alt="Class diagram with marked elements and the list of feedback beside it" size={ImageSize.large} caption="Detailed AI Feedback" />
 
 3. **Submission History**
-   - Feedback can be requested multiple times before the submission due date. All feedback requests are recorded in the submission history
-   - To review previous feedback, access the submission history section and click on an entry to display its detailed feedback
+   - Feedback can be requested multiple times before the submission due date. All results are recorded in the **Result history**
+   - To review previous feedback, select the arrow beside the score under **Status** and click an entry
 
-    <Image src={automaticFeedbackHistory} alt="Automatic Feedback History" size={ImageSize.large} caption="Submission History Section in Modeling Editor" />
+    <Image src={automaticFeedbackHistory} alt="Result history with two preliminary AI results" size={ImageSize.large} caption="Result History in the Modeling Editor" />
 
 ### Demo
 

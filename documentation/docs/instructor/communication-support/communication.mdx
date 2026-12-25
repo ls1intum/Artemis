@@ -43,7 +43,7 @@ Tutor Suggestions appear in the thread view whenever a tutor opens a discussion 
 
 Exemplary thread view with tutor suggestions:
 
-<Image src={tutorSuggestionsViewImg} alt={"tutor-suggestions-view"} size={ImageSize.medium} />
+<Image src={tutorSuggestionsViewImg} alt={"Thread view with the field for a reply and Iris preparing its suggestions below"} size={ImageSize.medium} />
 
 If tutors require more detailed clarification or want to refine the Tutor Suggestions, they can initiate a direct conversation with Iris in the integrated chat window. This chat appears directly below the suggestions in the thread view.
 Tutors can ask questions such as:
@@ -55,13 +55,13 @@ Iris will respond based on available context, such as exercise content, example 
 
 Example tutor–Iris conversation:
 
-<Image src={irisChatViewImg} alt={"iris-chat-view"} size={ImageSize.medium} />
+<Image src={irisChatViewImg} alt={"Iris suggestion for a tutor, followed by a chat in which Iris answers a question of the tutor"} size={ImageSize.medium} />
 
 If the tutor's question leads to a refined understanding of the discussion, Iris may automatically regenerate and update the Tutor Suggestions. Additionally, tutors can trigger an automated regeneration.
-A “View history” button lets them inspect previously generated suggestions.
+The arrow buttons beside a suggestion let them inspect previously generated suggestions.
 Viewing previous suggestions:
 
-<Image src={tutorSuggestionsHistoryImg} alt={"tutor-suggestions-history"} size={ImageSize.large} />
+<Image src={tutorSuggestionsHistoryImg} alt={"Earlier Iris suggestion with arrow buttons to move between suggestions"} size={ImageSize.large} />
 
 Tutor Suggestions are only available to users with the tutor role. The feature is disabled by default and must be explicitly enabled by the administrators. Students' messages are processed and stored locally within Artemis to generate suggestions. No external services are contacted, and no content is sent to GPT models.
 
