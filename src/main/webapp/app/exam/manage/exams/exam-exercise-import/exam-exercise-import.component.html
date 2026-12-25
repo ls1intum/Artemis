@@ -16,7 +16,7 @@
     <tbody>
         <!-- Exercise Group as rows -->
         @for (exerciseGroup of exam().exerciseGroups; track exerciseGroup.id ?? exerciseGroup; let groupIndex = $index) {
-            <tr [class]="exerciseGroupContainsExercises(exerciseGroup) ? '' : 'bg-(--hover-slightly-darker-body-bg)'">
+            <tr [class]="exerciseGroupContainsExercises(exerciseGroup) ? '' : 'bg-(--raised-bg)'">
                 <td>
                     <!-- Display general exercise group settings (name, mandatory) to the left -->
                     <div class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-2">

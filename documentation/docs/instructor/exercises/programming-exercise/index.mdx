@@ -2,7 +2,7 @@
 id: index
 title: Programming Exercise
 sidebar_label: Programming Exercise
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -11,7 +11,9 @@ import Image, {ImageSize} from "../../../../src/components/Image/Image";
 
 import exerciseWorkflow from '../assets/programming/ExerciseWorkflow.png';
 
-In a programming exercise, students write code in a Git repository of their own and Artemis grades it automatically by running your test cases against every push. You provide three repositories — a template students start from, a solution, and the tests — and Artemis takes care of handing out repositories, running builds, and turning test results into scores and feedback.
+Start with [Your First Programming Exercise](/instructor/exercises/programming-exercise/first-programming-exercise) for a Java example
+or [reuse a previous exercise](/instructor/exercises/programming-exercise/reuse-an-exercise). Students work in their own copies of the
+template. Artemis runs the tests according to your build settings and returns scores and feedback.
 
 Artemis supports a wide range of programming languages. It hosts the repositories and, with Local CI, runs the builds itself ([Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle), Local Version Control and Local CI). Instances that have not migrated yet still run the builds in Jenkins. Jenkins is deprecated and Artemis 11 (planned for March 2027) removes it, so the **Jenkins** columns below only matter for instances that have not yet [migrated to Local CI](/admin/jenkins-to-localci-migration).
 
@@ -42,8 +44,14 @@ Setting up a programming exercise takes you through these pages, roughly in this
 
 | Page | What it covers |
 |------|----------------|
-| [Create a Programming Exercise](/instructor/exercises/programming-exercise/create-an-exercise) | The creation form section by section, simple versus advanced mode, and importing an existing exercise instead |
-| [Write the Exercise Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests) | Filling the template, solution and test repositories, writing the problem statement, and writing test cases that survive contact with students |
+| [Your First Programming Exercise](/instructor/exercises/programming-exercise/first-programming-exercise) | Create, verify and release a Java exercise |
+| [Reuse Programming Exercises](/instructor/exercises/programming-exercise/reuse-an-exercise) | Import an exercise or edit several schedules at once |
+| [Create a Programming Exercise](/instructor/exercises/programming-exercise/create-an-exercise) | Creation settings and the differences between simple and advanced mode |
+| [Problem Statements](/instructor/exercises/programming-exercise/problem-statements) | Try a Java task, a formula and a test-linked diagram, then check the preview and exam PDF |
+| [Write the Exercise Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests) | Edit the repositories and link problem statement tasks to tests |
+| [Testing Frameworks](/instructor/exercises/programming-exercise/testing-frameworks) | Choose a framework for the programming language |
+| [Write Test Cases](/instructor/exercises/programming-exercise/writing-test-cases) | Check behavior and give students useful feedback |
+| [Maven Mirrors](/instructor/exercises/programming-exercise/maven-mirror) | Avoid dependency download failures in Java and Kotlin builds |
 | [Configure the Build](/instructor/exercises/programming-exercise/configure-the-build) | Build phases, checkout paths, build duration, the containers the build runs in, and static code analysis |
 | [Security Framework](/instructor/exercises/programming-exercise/security-framework) | The Ares 2 sandbox of Java exercises: activating, deactivating and repairing it, and choosing its version |
 | [Configure Grading and Verify the Exercise](/instructor/exercises/programming-exercise/grade-and-verify) | Test case weights and visibility, code quality penalties, submission policies, checking the exercise works, and reviewing results afterwards |
@@ -180,7 +188,7 @@ Each has a name, a checkout directory and a description. If a checkout directory
 
 Java and Kotlin builds can fail with **HTTP 429 (Too Many Requests)** when Maven Central rate-limits your Artemis instance, most often during exams when many students submit at once. Artemis emails the affected course's instructors when it detects such a build, and the fix is to configure a Maven repository mirror in the exercise's test repository.
 
-The full instructions are on [Write the Exercise Code and Tests](/instructor/exercises/programming-exercise/write-code-and-tests#prevent-maven-central-rate-limits-java-and-kotlin).
+See [Maven Mirrors](/instructor/exercises/programming-exercise/maven-mirror).
 
 ## Related Pages
 

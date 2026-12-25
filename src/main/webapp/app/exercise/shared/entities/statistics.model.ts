@@ -39,17 +39,16 @@ export enum StatisticsView {
 /**
  * Graph colors using CSS variables.
  * See the theme files (content/css/themes) for exact colors.
- * Color names refer to the default theme; might not return what you expect in other themes
- * to account for background colors etc.
+ * The names describe the role in a chart and not the exact color, which depends on the theme.
  */
 export enum GraphColors {
-    LIGHT_GREY = 'var(--graph-light-grey)',
-    GREY = 'var(--graph-grey)',
-    DARK_BLUE = 'var(--graph-dark-blue)',
-    BLUE = 'var(--graph-blue)',
-    LIGHT_BLUE = 'var(--graph-light-blue)',
-    GREEN = 'var(--graph-green)',
-    RED = 'var(--graph-red)',
-    YELLOW = 'var(--graph-yellow)',
-    BLACK = 'var(--graph-black)',
+    LIGHT_GREY = 'var(--border-color)',
+    GREY = 'var(--category-slate)',
+    DARK_BLUE = 'var(--primary)',
+    BLUE = 'var(--category-indigo)',
+    LIGHT_BLUE = 'var(--category-sky)',
+    GREEN = 'var(--success)',
+    RED = 'var(--danger)',
+    YELLOW = 'var(--warning)',
+    BLACK = 'var(--body-color)',
 }

@@ -514,4 +514,50 @@ describe('Exercise Update Plagiarism Component', () => {
             expect(element.querySelector('small.text-state-danger')?.getAttribute('jhiTranslate')).toBe('artemisApp.plagiarism.validation.mustBeInteger');
         });
     });
+
+    describe('team exercise', () => {
+        const enabledConfig = {
+            ...DEFAULT_PLAGIARISM_DETECTION_CONFIG,
+            continuousPlagiarismControlEnabled: true,
+            continuousPlagiarismControlPostDueDateChecksEnabled: true,
+        };
+
+        it('switches continuous plagiarism control off and shows the hint instead of the settings', () => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.plagiarismDetectionConfig = { ...enabledConfig };
+            fixture.componentRef.setInput('exercise', exercise);
+            fixture.componentRef.setInput('teamMode', true);
+            let emitted: Exercise | undefined;
+            comp.exerciseChange.subscribe((changed) => (emitted = changed));
+
+            // the first change detection runs ngOnInit and then the effects, as in the application
+            fixture.detectChanges();
+
+            const element = fixture.nativeElement as HTMLElement;
+            expect(comp.form.get('continuousPlagiarismControlEnabled')?.value).toBe(false);
+            expect(comp.form.get('similarityThreshold')?.disabled).toBe(true);
+            expect(comp.isFormValid()).toBe(true);
+            expect(emitted?.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled).toBe(false);
+            expect(element.querySelector('[data-testid="plagiarism-control-team-hint"]')?.getAttribute('jhiTranslate')).toBe(
+                'artemisApp.plagiarism.continuousPlagiarismControlTeamExercise',
+            );
+            expect(element.querySelector('input#continuous_plagiarism_control_enabled')).toBeNull();
+        });
+
+        it('switches continuous plagiarism control off when the exercise becomes a team exercise', () => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.plagiarismDetectionConfig = { ...enabledConfig };
+            fixture.componentRef.setInput('exercise', exercise);
+            // the first change detection runs ngOnInit and then the effects, as in the application
+            fixture.detectChanges();
+            expect(comp.form.get('continuousPlagiarismControlEnabled')?.value).toBe(true);
+            expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="plagiarism-control-team-hint"]')).toBeNull();
+
+            fixture.componentRef.setInput('teamMode', true);
+            fixture.detectChanges();
+
+            expect(comp.form.get('continuousPlagiarismControlEnabled')?.value).toBe(false);
+            expect(exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled).toBe(false);
+        });
+    });
 });

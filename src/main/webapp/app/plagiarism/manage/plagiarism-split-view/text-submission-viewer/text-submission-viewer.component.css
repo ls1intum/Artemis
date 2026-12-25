@@ -25,7 +25,7 @@
 }
 
 .plagiarism-match {
-    color: dodgerblue;
+    color: var(--primary);
     font-weight: bold;
 }
 

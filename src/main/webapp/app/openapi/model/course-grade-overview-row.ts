@@ -10,8 +10,8 @@
 
 
 export interface CourseGradeOverviewRow {
-    userId?: number;
-    exerciseId?: number;
-    score?: number;
+    userId: number;
+    exerciseId: number;
+    score: number;
     presentationScore?: number;
 }

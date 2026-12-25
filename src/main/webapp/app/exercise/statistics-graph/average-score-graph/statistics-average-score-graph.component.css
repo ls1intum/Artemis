@@ -14,7 +14,7 @@
 }
 
 .legend-container {
-    background: var(--stat-av-sc-legend-background);
+    background: var(--raised-bg);
     padding: 5px;
     border-radius: 5px;
     max-width: 300px;
@@ -34,15 +34,15 @@
 }
 
 .critical-color {
-    background: var(--stat-av-sc-legend-critical);
+    background: var(--danger);
 }
 
 .median-color {
-    background: var(--stat-av-sc-legend-median);
+    background: var(--category-slate);
 }
 
 .best-color {
-    background: var(--stat-av-sc-legend-best);
+    background: var(--success);
 }
 
 .chart-container {

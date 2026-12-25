@@ -195,7 +195,7 @@
                         severity="secondary"
                         class="invalid-button w-auto! ms-auto"
                         [hidden]="shortAnswerQuestion.invalid"
-                        (click)="shortAnswerQuestion.invalid = true"
+                        (click)="shortAnswerQuestion.invalid = true; questionUpdated.emit()"
                         jhiTranslate="artemisApp.quizExercise.re-evaluate.setQuestionInvalid"
                     ></button>
                     <button
@@ -349,7 +349,8 @@
                                                                 title="Set invalid"
                                                                 (click)="
                                                                     shortAnswerQuestionUtil.getSpot(shortAnswerQuestionUtil.getSpotNr(element || ''), shortAnswerQuestion).invalid =
-                                                                        true
+                                                                        true;
+                                                                    questionUpdated.emit()
                                                                 "
                                                                 #keyboardAction329
                                                                 role="button"

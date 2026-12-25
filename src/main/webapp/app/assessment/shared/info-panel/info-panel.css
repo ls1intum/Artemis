@@ -10,7 +10,7 @@
     border-left: 1px solid var(--tumaet-ui-border-color);
     border-top: 1px solid var(--tumaet-ui-border-color);
     border-right: 1px solid var(--tumaet-ui-border-color);
-    font-size: 16px;
+    font-size: var(--text-sm);
 }
 
 .panel-wrapper .panel-body {

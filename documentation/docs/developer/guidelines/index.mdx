@@ -2,53 +2,43 @@
 id: index
 title: Coding and Design Guidelines
 sidebar_label: Coding and Design Guidelines
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-24
 ---
 
-import Callout from '../../../src/components/Callout/Callout';
-import { CalloutVariant } from '../../../src/components/Callout/Callout.types';
+Choose the change you are making. If it crosses the API, check the contract and access rules on the server
+as well as the behavior in the client. When [working with an agent](/developer/work-with-ai#the-skills),
+give it the relevant section, the affected files and the behavior to verify.
 
-Welcome to the Artemis Coding and Design Guidelines. These guidelines help maintain code quality, consistency, and best practices across the project.
+## Client guidelines
 
-<Callout variant={CalloutVariant.warning}>
-**UI/UX Guidelines**
+Follow the [AET UI/UX Guidelines](https://ls1intum.github.io/ui-ux-guidelines/docs/intro) for all UI changes.
 
-For all UI-related development work, you must follow the **[AET UI/UX Guidelines](https://ls1intum.github.io/ui-ux-guidelines/docs/intro)**. These external guidelines cover design principles (simplicity, consistency, feedback, accessibility, learnability), general conventions, accessibility standards, and component styling (buttons, headings, spacing, colors).
+| Change | Where to start |
+| --- | --- |
+| Build an Angular feature | [Client development](/developer/guidelines/client-development) covers component state, templates and checks. |
+| Edit a form | Check [form controls](/developer/guidelines/client-development#forms) for labels, points, dates and exercise validation. |
+| Change a route | [Routing](/developer/guidelines/client-development#defining-routes-and-breadcrumbs) covers breadcrumbs and redirects. |
+| Choose or extend a control | Try the [TUM AET UI component reference](/developer/tum-aet-ui-reference), then check [TUM AET UI ownership](/developer/guidelines/tum-aet-ui-kit#ownership-boundary). |
+| Style a page | Check [layout and tables](/developer/guidelines/client-development#uiux--layout) and [theme tokens and button intent](/developer/guidelines/client-theming). |
+| Verify a change | Start with [focused checks](/developer/guidelines/client-development#formatting-linting-and-type-checks) and use [client tests](/developer/guidelines/client-tests) for isolation and mocks. |
 
-The Artemis-specific guidelines below focus on **implementation details** for Angular/TypeScript development, while the AET UI/UX Guidelines define the **design standards** you must follow.
+## Server guidelines
 
-</Callout>
+| Change | Where to start |
+| --- | --- |
+| Add server logic | [Server development](/developer/guidelines/server-development) covers module boundaries, services and repositories. |
+| Add or change an endpoint | Define the [REST contract and DTOs](/developer/guidelines/rest-api). Check [authorization, input and refusal cases](/developer/guidelines/security). |
+| Send live updates | Check [WebSocket topics](/developer/guidelines/websocket) for declarations, access rules and delivery. |
+| Change an entity | Check [entity ownership](/developer/guidelines/entity-ownership) before choosing [relationships, fetching and cascades](/developer/guidelines/database). |
+| Consolidate a release's changelogs | Follow [migration consolidation](/developer/guidelines/database-migration-consolidation) for a major release. |
+| Optimize a query | Check [paging and data volume](/developer/guidelines/performance). Use [Criteria Builder](/developer/guidelines/criteria-builder) for dynamic filters. |
+| Reuse or share data | Check when [caching](/developer/guidelines/caching) is justified and how to evict entries. Use [distributed data](/developer/guidelines/distributed-data) for shared state across nodes. |
+| Test a server change | Use [server tests](/developer/guidelines/server-tests) for setup, architecture checks and performance. |
 
-## Client Guidelines
+## General guidelines
 
-Guidelines for Angular and TypeScript client development:
-
-- **[Client Development](/developer/guidelines/client-development)** - Angular development practices, naming conventions, components, and advanced topics
-- **[Client Theming](/developer/guidelines/client-theming)** - Theme management, color usage, and styling guidelines
-- **[Client Tests](/developer/guidelines/client-tests)** - Testing practices, mocking strategies, and coverage standards
-- **[TUM AET UI package](/developer/guidelines/tum-aet-ui-kit)** - How Artemis consumes the design system, and how a change of it is requested, contributed and adopted
-- **[TUM AET UI component reference](/developer/tum-aet-ui-reference)** - Where to find the interactive component states, controls, accessibility checks, and APIs
-
-## Server Guidelines
-
-Guidelines for Spring Boot and Java server development:
-
-- **[Server Development](/developer/guidelines/server-development)** - Java best practices, project structure, REST APIs, and authorization
-- **[REST API](/developer/guidelines/rest-api)** - REST API design, Data Transfer Objects (DTOs), and API best practices
-- **[Security](/developer/guidelines/security)** - Checklist for authorization, input handling and tests of every endpoint
-- **[WebSocket Topics](/developer/guidelines/websocket)** - Declared topics, access rules, and sending and receiving messages
-- **[Server Tests](/developer/guidelines/server-tests)** - Server testing strategies, ArchUnit, and performance tips
-- **[Database](/developer/guidelines/database)** - Database design, relationships, cascade types, and dynamic fetching
-- **[Entity Ownership](/developer/guidelines/entity-ownership)** - What every entity belongs to, and where the schema still permits an orphan
-- **[Migration Consolidation](/developer/guidelines/database-migration-consolidation)** - Folding a release cycle's Liquibase changelogs into the initial schema, done once per major version
-- **[Caching](/developer/guidelines/caching)** - When a cache is justified, what it may hold, and how it is evicted across nodes
-- **[Distributed Data](/developer/guidelines/distributed-data)** - Cross-node state through the `DistributedDataProvider`, and the Local and Redis providers
-- **[Performance](/developer/guidelines/performance)** - Performance optimization, data economy, paging, and query optimization
-- **[Criteria Builder](/developer/guidelines/criteria-builder)** - Type-safe dynamic queries using JPA Criteria API
-
-## General Guidelines
-
-- **[Dead Code](/developer/guidelines/dead-code)** - The dead-code gates for the server and the client, and how to resolve a finding
-- **[Documentation](/developer/guidelines/documentation)** - Structuring a documentation page, naming what the reader sees on screen, and keeping screenshots and screencasts current
-- **[Language](/developer/guidelines/language)** - Inclusive, diversity-sensitive, and appreciative language guidelines
-- **[Terminology](/developer/guidelines/terminology)** - Naming components precisely, and the two vague layer words Artemis does not use
+| Task | Where to start |
+| --- | --- |
+| Name a feature or write user-facing text | Use [Artemis terminology](/developer/guidelines/terminology) and [inclusive language](/developer/guidelines/language). |
+| Explain a change | Follow the [documentation guide](/developer/guidelines/documentation) for page structure, links and screenshots. |
+| Prepare for review | Resolve [dead code findings](/developer/guidelines/dead-code) and check [pull request readiness](/developer/development-process#pull-request-readiness). |

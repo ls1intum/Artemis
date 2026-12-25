@@ -8,10 +8,10 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
-import type { Feedback } from './feedback';
 import type { SubmissionWithParticipation } from './submission-with-participation';
 import type { AssessmentType } from './assessment-type';
 import type { UserPublicInfo } from './user-public-info';
+import type { ComplaintFeedback } from './complaint-feedback';
 
 export interface ResultSimple {
     id?: number;
@@ -22,6 +22,6 @@ export interface ResultSimple {
     assessmentType?: AssessmentType;
     submission?: SubmissionWithParticipation;
     assessor?: UserPublicInfo;
-    feedbacks?: Array<Feedback>;
+    feedbacks?: Array<ComplaintFeedback>;
     exerciseTitle?: string;
 }
