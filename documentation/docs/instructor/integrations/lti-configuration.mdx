@@ -63,7 +63,7 @@ Recordings from March 2024 show earlier versions of the interfaces. Use the fiel
 In Artemis, open **Administration → LTI Configuration → Platform Registration** and copy the
 **Dynamic Registration URL**. The person completing registration needs administrator access to both systems.
 
-<Image src={serverLtiConfigurationImg} alt={"Server LTI 1.3 Configuration"} size={ImageSize.large} />
+<Image src={serverLtiConfigurationImg} alt="Platform Registration tab with the dynamic registration URL and a table of two configured platforms, Moodle and Open edX" size={ImageSize.large} />
 
 #### Dynamically Register Artemis and Moodle
 
@@ -90,7 +90,7 @@ In Artemis, open **Administration → LTI Configuration → Service URLs**. Shar
 the platform administrator. After saving the platform in Artemis, copy its **Registration ID**
 to complete the login URL in the platform.
 
-<Image src={serverLtiConfigServiceUrlsImg} alt={"Server LTI 1.3 Configuration - Service URLs"} size={ImageSize.large} />
+<Image src={serverLtiConfigServiceUrlsImg} alt="Service URLs tab with the deep linking URL, tool URL, keyset URL, initiate login URL and redirect URI" size={ImageSize.large} />
 
 Follow the steps for [Moodle](#manually-register-artemis-and-moodle) or [Open edX](#manually-register-artemis-and-edx).
 
@@ -232,10 +232,10 @@ This video describes how to manually configure Artemis and edX in practice:
 ## Sharing access to a course
 
 Open the online course in course management. Under **LTI Configuration**, choose **Edit**.
-Select the registered platform under **External Tool Settings** and save. If the platform is unavailable,
+Select the registered platform under **External Tool Settings** and save. Only administrators see this setting. If the platform is unavailable,
 ask the administrator to check the registration and your access.
 
-<Image src={courseEditLtiConfigurationImg} alt={"Edit Course-wise LTI Configuration"} size={ImageSize.large} />
+<Image src={courseEditLtiConfigurationImg} alt="LTI configuration of a course with the user prefix, the option Require existing user and Moodle selected under External Tool Settings" size={ImageSize.large} />
 
 ## Artemis user account provisioning
 
