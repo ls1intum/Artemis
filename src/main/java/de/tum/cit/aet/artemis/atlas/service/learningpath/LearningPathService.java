@@ -187,17 +187,6 @@ public class LearningPathService {
     }
 
     /**
-     * Updates progress of the learning path specified by course and user id.
-     *
-     * @param courseId id of the course the learning path is linked to
-     * @param userId   id of the user the learning path is linked to
-     */
-    public void updateLearningPathProgress(long courseId, long userId) {
-        final var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(courseId, userId);
-        learningPath.ifPresent(this::updateLearningPathProgress);
-    }
-
-    /**
      * Updates progress of the given learning path. Competencies of the learning path must be loaded eagerly.
      *
      * @param learningPath learning path that is updated
@@ -209,13 +198,9 @@ public class LearningPathService {
 
         final float completed = competencyProgresses.stream().filter(CompetencyProgressService::isMastered).count();
         final var numberOfCompetencies = learningPath.getCompetencies().size();
-        if (numberOfCompetencies == 0) {
-            learningPath.setProgress(0);
-        }
-        else {
-            learningPath.setProgress(Math.round(completed * 100 / numberOfCompetencies));
-        }
-        learningPathRepository.save(learningPath);
+        int progress = numberOfCompetencies == 0 ? 0 : Math.round(completed * 100 / numberOfCompetencies);
+        learningPathRepository.updateProgress(learningPath.getId(), progress);
+        learningPath.setProgress(progress);
         log.debug("Updated LearningPath (id={}) for user (id={})", learningPath.getId(), userId);
     }
 
@@ -270,11 +255,9 @@ public class LearningPathService {
         if (!learningPath.getUser().equals(currentUser)) {
             throw new AccessForbiddenException("You are not allowed to start this learning path.");
         }
-        else if (learningPath.isStartedByStudent()) {
+        if (learningPathRepository.startForUser(learningPathId, currentUser.getId()) == 0) {
             throw new ConflictException("Learning path already started.", "LearningPath", "learningPathAlreadyStarted");
         }
-        learningPath.setStartedByStudent(true);
-        learningPathRepository.save(learningPath);
     }
 
     /**

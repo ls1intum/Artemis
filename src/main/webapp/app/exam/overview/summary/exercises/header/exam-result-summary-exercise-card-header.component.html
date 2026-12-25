@@ -1,5 +1,5 @@
 <div class="flex min-w-0 items-center">
-    <h5 class="m-0 flex min-w-0 items-center gap-2 text-base leading-tight font-semibold" [id]="'exercise-group-title-' + exercise().id">
+    <h5 class="m-0 flex min-w-0 items-center gap-2 text-sm leading-tight font-semibold" [id]="'exercise-group-title-' + exercise().id">
         <span class="shrink-0">#{{ index() + 1 }}</span>
         @if (exercise()?.type && exerciseInfo()?.icon) {
             <fa-icon class="shrink-0" [icon]="exerciseInfo()!.icon" [fixedWidth]="true" />

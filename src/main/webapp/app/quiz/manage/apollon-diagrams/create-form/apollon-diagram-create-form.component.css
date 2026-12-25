@@ -7,14 +7,14 @@
 }
 
 .apollon-diagram-create-form__title {
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
     font-weight: 600;
 }
 
 .apollon-diagram-create-form__label {
     margin-bottom: 0;
     color: var(--text-body-secondary);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 /*

@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 157 features, 1247 REST endpoints in 32 modules, and 82 interaction overrides.
+Currently 20 product areas, 157 features, 1252 REST endpoints in 32 modules, and 84 interaction overrides.
 
 ## Courses
 
@@ -144,7 +144,7 @@ Currently 20 product areas, 157 features, 1247 REST endpoints in 32 modules, and
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| assessment | `ParticipantScoreResource` | 0 | 3 | 0 | 0 |
+| assessment | `ParticipantScoreResource` | 0 | 4 | 0 | 0 |
 | plagiarism | `PlagiarismCaseResource` | 0 | 1 | 0 | 0 |
 
 ### Course archive and cleanup
@@ -727,7 +727,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | assessment | `ParticipantScoreResource` | 0 | 1 | 0 | 0 |
-| exam | `ExamResource` | 0 | 3 | 1 | 0 |
+| exam | `ExamResource` | 0 | 4 | 1 | 0 |
 
 ### Exam archive, reset and deletion
 
@@ -1286,6 +1286,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 |--------|----------|--------:|------:|----------:|-------:|
 | account | `AccountResource` | 6 | 1 | 0 | 0 |
 | account | `UserResource` | 2 | 0 | 0 | 0 |
+| account | `UserSessionResource` | 2 | 1 | 0 | 0 |
 | core | `FileResource` | 0 | 0 | 1 | 0 |
 | core | `PublicAccountResource` | 1 | 0 | 1 | 0 |
 | core | `PublicEmailChangeResource` | 1 | 0 | 0 | 0 |
@@ -1553,6 +1554,8 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 ### Counted as views
 
 * `POST api/account/admin/users/deletion-impact` (`USER_MANAGEMENT`)
+* `POST api/assessment/courses/{courseId}/grade-scores/page` (`COURSE_SCORES`)
+* `POST api/exam/courses/{courseId}/exams/{examId}/scores/page` (`EXAM_SCORES`)
 * `POST api/exercise/problem-statement/render` (`EXERCISE_DETAILS`)
 * `POST api/iris/lecture-search` (`GLOBAL_SEARCH`)
 * `POST api/localci/programming-exercises/timeline/automatic-after-due-date-preview` (`PROGRAMMING_AUTHORING`)

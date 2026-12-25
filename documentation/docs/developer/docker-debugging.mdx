@@ -2,90 +2,103 @@
 id: docker-debugging
 title: Debugging Artemis in Docker
 sidebar_label: Docker Debugging
-last_reviewed: 2026-11-03
+description: Attach IntelliJ to a local Artemis container, select a PR image and diagnose startup failures without losing data.
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
+The Artemis development setups already start the JVM with a Java Debug Wire Protocol (JDWP) listener on container port `5005`.
+Use the [local Compose sandbox](/developer/docker-compose#check-the-configuration) to publish it on `127.0.0.1`.
+The following commands use the `artemis_sandbox` function from that page in the same shell.
 
-Sometimes it is useful to debug Artemis while it is running in a Docker container as some bugs can be most easily reproduced in a Docker setup (e.g., for multi-node setups).
+## Choose a host port {/* #adjust-the-docker-setup */}
 
-Follow these steps to set up debugging:
-
-## Adjust the Docker Setup
-
-Adjust the docker setup to start the JVM with the correct arguments and to expose a debug port.
-
-This can be done by adding the following lines to the relevant docker compose file and setting the debug port for each `artemis` service:
-
-```yaml
-environment:
-  - JAVA_TOOL_OPTIONS=-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:<debug-port>
-ports:
-  - "<debug-port>:<host-port>"
-```
-
-This will start the JVM with the Java Debug Wire Protocol (JDWP) agent, allowing you to connect a debugger to port `<host-port>`.
-
-<Callout variant={CalloutVariant.info}>
-    If you use a multi-node setup, you need to add this to all nodes that you want to debug. Make sure that all use different host ports.
-</Callout>
-
-## Use Your Own PR Image (Optional)
-
-If you want to debug your own PR, replace the image name with your own PR image
-```bash
-ghcr.io/ls1intum/artemis:pr-<pr-number>
-```
-
-## Configure IntelliJ Remote Debugging
-
-Use the `Remote Java Debugging for Docker` run configuration:
-
-- This configuration is set up to connect to port 5005 as the default debug port.
-- If you used another port for the debugger port on the host, you need to change the port in the run configuration accordingly.
-- You can find the run configuration in the `Run/Debug Configurations` dialog in IntelliJ under `Remote JVM Debug -> Remote Java Debugging for Docker`.
-- For each Artemis node you want to debug, you need to create a separate run configuration with the correct port.
-
-## Start the Docker Compose File
-
-Start the relevant docker compose file with:
+Keep the default if host ports `8080` and `5005` are free. To move only the debugger, set the host port before starting.
 
 ```bash
-docker compose -f <docker compose file name> up -d
+export ARTEMIS_SANDBOX_DEBUG_PORT=15005
 ```
 
-## Handle Liquibase Errors (If Necessary)
+The result is `127.0.0.1:15005:5005`. The host port comes first, and the JVM still listens on `5005`.
+For multiple JVMs, give each a different host port. Keep the debugger on loopback.
+Adding a second JDWP option to the development configuration can prevent JVM startup.
 
-If the server fails to start with Liquibase errors, you can run the following command to reset the database:
+## Use a PR image {/* #use-your-own-pr-image-optional */}
 
-<Callout variant={CalloutVariant.danger}>
-    This command **deletes all data** in the `Artemis` database by dropping it. Make sure you have a backup if you need to preserve existing data.
-</Callout>
+For a local build, see [building from the checkout](/developer/docker-compose#artemis-base-service).
+For an internal PR, check the image build for the commit being investigated.
+The [CI workflow reference](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/README.md)
+explains which runs publish images. A moving `pr-<number>` tag can change during review.
 
-1. Stop the Artemis server, because PostgreSQL refuses to drop a database while a session is connected to it. Keep the PostgreSQL container running:
+From a checkout of the PR, compare the remote head with the local commit before selecting the image.
+The following commands require the GitHub CLI.
 
-   ```bash
-   docker stop artemis-app
-   ```
+```bash
+gh pr view --json url,headRefOid
+git rev-parse HEAD
+git status --short
+```
 
-2. Drop the database and create it again. The PostgreSQL connection URL of Artemis does not create the database, and restarting the PostgreSQL container with its existing data volume does not run the initialization again:
+If the commits match and the build published the universal image, select it by commit.
 
-   ```bash
-   docker exec -i artemis-postgres psql -U Artemis -d postgres -c 'DROP DATABASE "Artemis";'
-   docker exec -i artemis-postgres psql -U Artemis -d postgres -c 'CREATE DATABASE "Artemis" OWNER "Artemis";'
-   ```
+```bash
+export ARTEMIS_SANDBOX_IMAGE="ghcr.io/ls1intum/artemis:sha-$(git rev-parse HEAD)"
+artemis_sandbox config --images
+artemis_sandbox pull artemis-app
+```
 
-3. Start the Artemis server again, for example with `docker start artemis-app`, or with the same command as under
-   [Start the Docker Compose File](#start-the-docker-compose-file). Liquibase then creates the schema from scratch.
+PR images target `amd64`. Check the image platform if the pull fails on an Arm host.
+If the requested image is unavailable, build the checkout locally and report the revision you actually ran.
+A published image cannot include uncommitted changes. Use `unset ARTEMIS_SANDBOX_IMAGE` to return to the default image.
 
-For a MySQL setup (deprecated, removed in Artemis 11), stop the server and use `docker exec -i artemis-mysql mysql -u root -p'' -e "DROP DATABASE Artemis;"` instead.
-The MySQL connection URL contains `createDatabaseIfNotExist=true`, so the next start of the server creates the database again.
+## Start and check the container {/* #start-the-docker-compose-file */}
 
-## Start the Remote Debugger
+For a published image, run the commands below. Reapply `up` after changing an image or port.
+If you are using [Mailpit](/developer/mailpit-setup), use `artemis_mail` in place of `artemis_sandbox` throughout.
 
-Start the Remote JVM Debug configuration in IntelliJ.
+```bash
+artemis_sandbox up -d --wait --no-build --pull missing
+artemis_sandbox ps
+artemis_sandbox images
+artemis_sandbox port artemis-app 5005
+artemis_sandbox logs artemis-app | grep 'Listening for transport dt_socket'
+```
 
-## Set Breakpoints
+With the optional override, expect `127.0.0.1:15005` from Compose and `5005` in the JVM log.
+The listener uses `suspend=n`, so Artemis can finish starting before a debugger connects.
 
-Set breakpoints in the code you want to debug and start debugging!
+## Configure IntelliJ {/* #configure-intellij-remote-debugging */}
+
+Open **Run → Edit Configurations → Remote JVM Debug → Remote Java Debugging for Docker**.
+The checked-in configuration defaults to `localhost:5005`.
+For another port, duplicate the configuration and enter the **host** address and port reported by Compose.
+
+### Attach the debugger {/* #start-the-remote-debugger */}
+
+Start the selected configuration with **Debug**. Wait for IntelliJ to confirm the connection.
+If the connection is refused, compare the port mapping with the listener log and check that another debugger is not already attached.
+
+### Set a breakpoint {/* #set-breakpoints */}
+
+Set a breakpoint in the server method that handles the action you want to inspect. Trigger that action in the local client.
+If the breakpoint stays inactive, compare the source revision with the image and confirm that the request reaches this process.
+For a multi-node reproduction, check which node handled the request.
+
+Disconnect the debugger after the test. Use `artemis_sandbox stop` to stop the sandbox.
+Run `unset ARTEMIS_SANDBOX_DEBUG_PORT` before returning to the default host port.
+
+## Diagnose startup and Liquibase errors {/* #handle-liquibase-errors-if-necessary */}
+
+If `up --wait` fails, check whether the database accepted connections before the application started.
+
+```bash
+artemis_sandbox ps -a
+artemis_sandbox exec -T postgres pg_isready -h 127.0.0.1 -U Artemis -d Artemis
+artemis_sandbox logs --tail=150 postgres artemis-app
+```
+
+- If PostgreSQL is unavailable, inspect its startup error first. A debugger connection cannot establish database readiness.
+- For a failed migration, record the first failing changeset, underlying database error and application revision.
+  Remove credentials and personal information before sharing logs.
+- To compare against a fresh database, stop your sandbox, choose an unused project name in the
+  [Compose function](/developer/docker-compose#check-the-configuration) and repeat the run with the same image.
+  Keep the original database to reproduce the upgrade path. A clean install alone cannot verify a migration.

@@ -2,7 +2,7 @@
 id: add-exercises
 title: Add Exercises to an Exam
 sidebar_label: Add Exercises
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -19,14 +19,14 @@ each slot can hold several alternatives, so that students do not all receive the
 
 ## Exercise Groups
 
-When Artemis generates the [individual exams](/instructor/exams/prepare-and-test#generate-the-individual-exams) it
-draws one exercise at random from every group. Three groups holding two exercises each therefore produce a
-three-exercise exam in eight possible combinations.
+When Artemis [generates individual exams](/instructor/exams/prepare-and-test#generate-the-individual-exams),
+it includes every **Mandatory** group and draws enough **Optional** groups to reach the
+[configured number of exercises](/instructor/exams/create-an-exam#exercises). It picks one exercise
+from each selected group. Each group needs at least one exercise.
 
-A group is either **Mandatory** or **Optional**. Every mandatory group appears in every individual exam. Optional
-groups are only drawn on if there are more groups than the **Number of exercises in exam** set in the
-[exam configuration](/instructor/exams/create-an-exam#exercises) — which is how you offer a choice of topics
-without lengthening the exam. Groups are mandatory by default; **Edit group** changes it later.
+For example, with two mandatory groups, three optional groups and a target of three
+exercises, each student gets both mandatory groups and one of the three optional groups.
+Groups are mandatory by default. Use **Edit group** to change this.
 
 <Image src={exerciseVariants} alt="Exercise groups, each holding several exercise variants" size={ImageSize.large} caption="Exercise groups with alternative exercises" />
 
@@ -79,10 +79,14 @@ worth.
 
 ### Programming Exercises
 
-Two settings on a programming exercise need attention in an exam.
+In **Grading**, decide how students can get a human review.
 
-**Tutors assess submissions manually after the exam**, in the **Grading** section of the form, decides whether your assessors can grade the submissions by hand at all. Leave it off
-and the [assessment](/instructor/exams/assess-an-exam) is whatever the tests produced.
+- Enable **Tutors assess submissions manually after the exam** for assessors to
+  [review and adjust the test results](/instructor/exams/assess-an-exam#assess-student-exams).
+- For automatic grading, leave manual assessment off. In advanced mode, enable
+  **Students can complain about automatic assessments** if students should be able
+  to dispute an individual result during [student review](/instructor/exams/review-and-complaints).
+  Otherwise the automatic result has no complaint option.
 
 Test visibility decides what a student learns while writing. **Configure Grading** on the exercise lets you set the
 **Weight**, **Bonus multiplier** and **Bonus points** of each test case, and its **Visibility**. In an exam the

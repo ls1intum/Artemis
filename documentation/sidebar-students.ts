@@ -11,6 +11,7 @@ const sidebars: SidebarsConfig = {
                 'getting-started/general',
                 'getting-started/courses',
                 'getting-started/account',
+                'getting-started/ai-experience',
                 'getting-started/user-experience',
                 'getting-started/mobile-applications',
             ],

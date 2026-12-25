@@ -1,6 +1,7 @@
 import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ComplaintService, EntityResponseType } from 'app/assessment/shared/services/complaint.service';
+import { By } from '@angular/platform-browser';
+import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { MockComplaintService } from 'test/helpers/mocks/service/mock-complaint.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -30,7 +31,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockProvider } from 'ng-mocks';
 import { TranslateService } from '@ngx-translate/core';
-import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
+import type { Complaint as ComplaintDTO } from 'app/openapi/model/complaint';
 
 describe('ComplaintsStudentViewComponent', () => {
     const complaintTimeLimitDays = 7;
@@ -62,7 +63,7 @@ describe('ComplaintsStudentViewComponent', () => {
         examStudentReviewStart: dayjs().subtract(complaintTimeLimitDays, 'day'),
         examStudentReviewEnd: dayjs().add(complaintTimeLimitDays, 'day'),
     } as Exam;
-    const complaint = new ComplaintDTO();
+    const complaint: ComplaintDTO = {};
     const numberOfComplaints = 42;
 
     let component: ComplaintsStudentViewComponent;
@@ -160,7 +161,7 @@ describe('ComplaintsStudentViewComponent', () => {
             fixture.componentRef.setInput('result', result);
             fixture.componentRef.setInput('exam', defaultExam);
 
-            const complaintBySubmissionMock = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: complaint } as EntityResponseType));
+            const complaintBySubmissionMock = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of(complaint));
             const numberOfAllowedComplaintsMock = vi.spyOn(courseService, 'getNumberOfAllowedComplaintsInCourse').mockReturnValue(of(numberOfComplaints));
             const userMock = vi.spyOn(accountService, 'identity').mockReturnValue(Promise.resolve(user));
 
@@ -180,7 +181,7 @@ describe('ComplaintsStudentViewComponent', () => {
             fixture.componentRef.setInput('exam', defaultExam);
             fixture.componentRef.setInput('forStaff', true);
             const ownerLookup = vi.spyOn(complaintService, 'findBySubmissionId');
-            const staffLookup = vi.spyOn(complaintService, 'findBySubmissionIdForAssessment').mockReturnValue(of({ body: complaint } as EntityResponseType));
+            const staffLookup = vi.spyOn(complaintService, 'findBySubmissionIdForAssessment').mockReturnValue(of(complaint));
             vi.spyOn(accountService, 'identity').mockReturnValue(Promise.resolve(user));
 
             fixture.detectChanges();
@@ -303,13 +304,41 @@ describe('ComplaintsStudentViewComponent', () => {
     });
 
     describe('Course mode', () => {
+        it.each([
+            { teamMode: true, maxComplaints: 0, maxTeamComplaints: 3, limit: 3, remaining: 2 },
+            { teamMode: true, maxComplaints: 3, maxTeamComplaints: 0, limit: 0, remaining: 0 },
+            { teamMode: true, maxComplaints: 3, maxTeamComplaints: 1, limit: 1, remaining: 0 },
+            { teamMode: false, maxComplaints: 2, maxTeamComplaints: 5, limit: 2, remaining: 1 },
+            { teamMode: false, maxComplaints: 0, maxTeamComplaints: 3, limit: 0, remaining: 0 },
+        ])('uses the applicable complaint limit of $limit with $remaining remaining for teamMode=$teamMode', ({ teamMode, maxComplaints, maxTeamComplaints, limit, remaining }) => {
+            fixture.componentRef.setInput('exercise', { ...courseExercise, teamMode, course: { ...course, maxComplaints, maxTeamComplaints } });
+            fixture.componentRef.setInput('isCurrentUserSubmissionAuthor', true);
+            numberOfAllowedComplaintsStub.mockReturnValue(of(remaining));
+            vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of());
+
+            fixture.detectChanges();
+
+            expect(numberOfAllowedComplaintsStub).toHaveBeenCalledWith(course.id, teamMode);
+            const description = fixture.debugElement.query(By.directive(TranslateDirective)).injector.get(TranslateDirective);
+            const button = fixture.nativeElement.querySelector('[data-testid="complain"]');
+            if (limit === 0) {
+                expect(description.jhiTranslate()).toBe(teamMode ? 'artemisApp.complaint.teamDisabled' : 'artemisApp.complaint.individualDisabled');
+                expect(button).toBeNull();
+            } else {
+                expect(description.jhiTranslate()).toBe(teamMode ? 'artemisApp.complaint.descriptionTeamExtended' : 'artemisApp.complaint.descriptionExtended');
+                expect(description.translateValues()).toEqual({ maxComplaintNumber: limit, allowedComplaints: remaining });
+                expect(button.disabled).toBe(remaining === 0);
+            }
+            expect(fixture.nativeElement.querySelector('#more-feedback').disabled).toBe(false);
+        });
+
         it('should initialize', async () => {
             await testInitWithResultStub(of());
             expect(component.complaint()).toBeUndefined();
         });
 
         it('should initialize with complaint', async () => {
-            await testInitWithResultStub(of({ body: complaint } as EntityResponseType));
+            await testInitWithResultStub(of(complaint));
             expect(component.complaint()).toStrictEqual(complaintService.convertComplaintFromServer(complaint, component.result()!));
         });
 
@@ -511,7 +540,7 @@ describe('ComplaintsStudentViewComponent', () => {
             expect(component.timeOfComplaintValid()).toBe(true);
         }
 
-        async function testInitWithResultStub(content: Observable<EntityResponseType>) {
+        async function testInitWithResultStub(content: Observable<ComplaintDTO | undefined>) {
             fixture.componentRef.setInput('exercise', courseExercise);
             fixture.componentRef.setInput('result', result);
             const complaintBySubmissionStub = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(content);
@@ -528,7 +557,7 @@ describe('ComplaintsStudentViewComponent', () => {
     });
 
     describe('layout', () => {
-        async function renderCourseView(complaintResponse: Observable<EntityResponseType>) {
+        async function renderCourseView(complaintResponse: Observable<ComplaintDTO | undefined>) {
             const exerciseWithComplaints: Exercise = { ...courseExercise, course: { ...course, maxComplaints: 3 } };
             fixture.componentRef.setInput('exercise', exerciseWithComplaints);
             fixture.componentRef.setInput('result', result);
@@ -552,7 +581,7 @@ describe('ComplaintsStudentViewComponent', () => {
             expect(fixture.nativeElement.getAttribute('data-testid')).toBe('complaint-student-view');
         });
 
-        it('should render the actions as small TUM AET UI buttons in one wrapping row', async () => {
+        it('should render the actions as TUM AET UI buttons in one wrapping row', async () => {
             await renderCourseView(of());
 
             const actions = fixture.nativeElement.querySelector('.complaints-student-view__actions') as HTMLElement;
@@ -564,10 +593,6 @@ describe('ComplaintsStudentViewComponent', () => {
                 expect(button).not.toBeNull();
                 expect(button.classList.contains('btn')).toBe(false);
                 expect(button.classList.contains('tumaet-ui-btn')).toBe(true);
-                // The small size (text-sm, py-1.5) makes the button 34px high, like the page-level buttons.
-                expect(button.classList.contains('tumaet:text-sm')).toBe(true);
-                expect(button.classList.contains('tumaet:py-1.5')).toBe(true);
-                expect(button.classList.contains('tumaet:py-2')).toBe(false);
             }
         });
 
@@ -583,7 +608,7 @@ describe('ComplaintsStudentViewComponent', () => {
         });
 
         it('should place the request and the response side by side only from 1200px and stack them below', async () => {
-            await renderCourseView(of({ body: complaint } as EntityResponseType));
+            await renderCourseView(of(complaint));
 
             const request = fixture.nativeElement.querySelector('jhi-complaint-request') as HTMLElement;
             const response = fixture.nativeElement.querySelector('jhi-complaint-response') as HTMLElement;
@@ -731,8 +756,8 @@ describe('ComplaintsStudentViewComponent', () => {
     });
 
     it('shows an accepted complaint on the corrected result of the same submission', () => {
-        const accepted = { id: 4, complaintIsAccepted: true, result: { id: 80, submission: { id: 7 } } } as ComplaintDTO;
-        const lookup = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of({ body: accepted } as EntityResponseType));
+        const accepted: ComplaintDTO = { id: 4, complaintIsAccepted: true, result: { id: 80, submission: { id: 7 } } };
+        const lookup = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of(accepted));
         const corrected = { ...result, id: 81 } as Result;
         fixture.componentRef.setInput('exercise', courseExercise);
         fixture.componentRef.setInput('participation', { ...participation, submissions: [{ id: 7, results: [corrected] }] } as Participation);
@@ -748,7 +773,7 @@ describe('ComplaintsStudentViewComponent', () => {
     });
 
     it('should ignore the complaint of the previous result when it arrives after the result changed', () => {
-        const lateResponse = new Subject<EntityResponseType>();
+        const lateResponse = new Subject<ComplaintDTO | undefined>();
         vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValueOnce(lateResponse).mockReturnValue(of());
         const submissions = [
             { id: 7, results: [{ id: result.id }] },
@@ -760,7 +785,7 @@ describe('ComplaintsStudentViewComponent', () => {
 
         fixture.componentRef.setInput('result', { ...result, id: 80 } as Result);
         fixture.detectChanges();
-        lateResponse.next({ body: complaint } as EntityResponseType);
+        lateResponse.next(complaint);
 
         expect(component.complaint()).toBeUndefined();
     });

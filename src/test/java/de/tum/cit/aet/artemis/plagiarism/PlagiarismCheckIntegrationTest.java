@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -76,6 +78,16 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
             }
         }
         checkLockService.claimCourse(courseId).unlock();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "-10, 0, 0", "150, 0, 0", "50, -5, 0", "50, 500, 0", "50, 0, -1" })
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testCheckPlagiarismRejectsParametersOutOfRange(int similarityThreshold, int minimumScore, int minimumSize) throws Exception {
+        var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
+        var plagiarismOptions = plagiarismUtilService.getPlagiarismOptions(similarityThreshold, minimumScore, minimumSize);
+
+        request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, plagiarismOptions);
     }
 
     /***

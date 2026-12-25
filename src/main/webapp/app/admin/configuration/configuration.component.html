@@ -61,7 +61,7 @@
         </tumaet-ui-table-layout>
         @for (propertySource of propertySources(); track propertySource; let i = $index) {
             <div class="mt-6" data-testid="property-source-section">
-                <h4 [id]="'property-source-' + i">
+                <h4 class="text-lg" [id]="'property-source-' + i">
                     <span>{{ propertySource.name }}</span>
                 </h4>
                 <table tumAetUiTable size="small" [striped]="true" [attr.aria-describedby]="'property-source-' + i">

@@ -2,7 +2,7 @@
 id: after-the-exam
 title: After the Exam
 sidebar_label: After the Exam
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -58,14 +58,16 @@ institution does not offer the export.
 
 ## Results and Complaints
 
-When results are published, your score appears in the same summary.
+When results are published, open your exam **Summary**. Review the feedback on each exercise.
+If you think a score is wrong, use **Complain** during the student review period set by your
+instructor. Identify the part of your answer and the grading criterion you want reviewed.
 
-If you think a manually assessed exercise was marked wrongly, and you are inside the review window your instructor
-set, **Complain** lets you say why. A different assessor from the one who marked your work reviews the complaint and
-answers it, and the answer appears in your summary. A successful complaint updates your result automatically.
+You can dispute a manual assessment. A programming exercise can also offer **Complain** for
+an automatic result if your instructor enabled it. For a faulty quiz question, use the reporting
+channel your instructor announced.
 
-Automatically assessed exercises cannot be complained about, unless an assessor has reviewed the automatic result by
-hand — then that review is open to complaint like any other.
+Check the summary again for the response and any revised score. The exam review period is
+separate from the [course complaint deadlines](/student/assessment-grades/assessment#complaints).
 
 <Image src={complaint} alt="Complaining about the assessment of a text exercise" size={ImageSize.large} caption="Filing a complaint" />
 
@@ -152,9 +154,14 @@ Where a bonus is configured, your final grade with the bonus applied appears bel
 
 <Image src={studentGradeWithBonus} alt="Exam grade with a bonus applied" size={ImageSize.large} caption="A grade with a bonus applied" />
 
-**Grading Key** shows every grade step with its exact boundaries. The brackets say whether a boundary belongs to
-the step: a square bracket includes it, a parenthesis excludes it. So a step written `[80 - 85)` means 80% earns
-that grade and 85% earns the next one up.
+**Grading Key** shows the boundaries of each grade step. A square bracket includes
+a boundary and a parenthesis excludes it. For example, `[80 - 85)` includes 80% and excludes 85%.
+
+If your grade is close to a boundary, check your points and the exam maximum.
+Artemis uses the percentage calculated from your rounded points to determine your grade.
+The summary rounds that percentage for display. For example, **124.9 of 250 points**
+is **49.96%**. You may see **50%** in the summary and still fall below a 50% pass mark.
+The difference of 0.04 percentage points exceeds the grading tolerance of 0.01 percentage points.
 
 <Image
     src={studentGradeKey}
