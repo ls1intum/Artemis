@@ -102,6 +102,12 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     default List<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
         var studentExam = getValueElseThrow(findWithStudentParticipationsById(studentExamId), studentExamId);
         var linked = studentExam.getStudentParticipations();
+        if (!linked.isEmpty()) {
+            // Replace superseded links on this attempt only. Other attempts keep their own history.
+            Set<Long> replaced = new HashSet<>();
+            generated.forEach(participation -> replaced.add(participation.getExercise().getId()));
+            linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
+        }
         linked.addAll(generated);
         return new ArrayList<>(linked);
     }

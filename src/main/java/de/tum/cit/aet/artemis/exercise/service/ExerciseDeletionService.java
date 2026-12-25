@@ -425,7 +425,7 @@ public class ExerciseDeletionService {
         }
         var exerciseIds = exercises.stream().map(Exercise::getId).toList();
         var participationIds = participationDeletionService.findExamParticipationIdsByExercise(exerciseIds);
-        var withResults = plagiarismResultApi.map(api -> api.findExerciseIdsWithResults(exerciseIds)).orElseGet(Set::of);
+        var withResults = participationIds.isEmpty() ? Set.<Long>of() : plagiarismResultApi.map(api -> api.findExerciseIdsWithResults(exerciseIds)).orElseGet(Set::of);
         // A build plan deletion can fail. Leave comparisons for exercises we have not reached intact.
         for (var exercise : exercises) {
             if (withResults.contains(exercise.getId())) {
@@ -433,5 +433,8 @@ public class ExerciseDeletionService {
             }
             participationDeletionService.deleteExamParticipations(exercise, participationIds.getOrDefault(exercise.getId(), List.of()));
         }
+        // Detection can finish during slow build-plan cleanup. Only sweep all exercises after the loop succeeds.
+        // On first generation there are no participations, so this is the only lookup.
+        plagiarismResultApi.ifPresent(api -> api.findExerciseIdsWithResults(exerciseIds).forEach(api::deletePlagiarismResultsByExerciseId));
     }
 }

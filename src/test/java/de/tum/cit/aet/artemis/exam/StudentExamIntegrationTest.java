@@ -122,6 +122,7 @@ import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamQuizService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
+import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamLiveEventTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
@@ -208,6 +209,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Autowired
     private StudentExamTestRepository studentExamRepository;
+
+    @Autowired
+    private StudentExamService studentExamService;
 
     @Autowired
     private ExamSessionRepository examSessionRepository;
@@ -4893,6 +4897,37 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                     .setInitializationDate(ZonedDateTime.ofInstant(studentParticipation.getInitializationDate().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC")));
             assertThat(studentParticipation.getInitializationDate()).isCloseTo(studentExamForConduction.getStartedDate(), within(1, ChronoUnit.SECONDS));
         }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void retryAfterAnotherPracticeAttemptUsesTheSameTextParticipationForConductionAndAutosave() throws Exception {
+        var practice = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var text = practice.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).filter(TextExercise.class::isInstance).findFirst().orElseThrow();
+        var first = studentExamForPracticeExam1;
+        first.setExercises(List.of(text));
+        studentExamRepository.save(first);
+        studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(first);
+        var originalId = first.getStudentParticipations().getFirst().getId();
+
+        // Simulate a later setup failure. Another attempt starts before the first one retries.
+        var second = examUtilService.addStudentExamForPracticeExam(practice, student1);
+        second.setExercises(List.of(text));
+        studentExamRepository.save(second);
+        studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(second);
+        var otherId = second.getStudentParticipations().getFirst().getId();
+
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practice.getId() + "/student-exams/" + first.getId() + "/conduction", HttpStatus.OK,
+                StudentExam.class);
+
+        var target = studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(text.getId(), student1.getId()).orElseThrow();
+        assertThat(target.id()).isNotIn(originalId, otherId);
+        assertThat(ExerciseUtilService.getFirstExerciseWithType(response, TextExercise.class).getStudentParticipations()).extracting("id").containsExactly(target.id());
+        assertThat(studentExamRepository.findWithStudentParticipationsById(first.getId()).orElseThrow().getStudentParticipations()).extracting(StudentParticipation::getId)
+                .containsExactly(target.id());
+        assertThat(studentExamRepository.findWithStudentParticipationsById(second.getId()).orElseThrow().getStudentParticipations()).extracting(StudentParticipation::getId)
+                .containsExactly(otherId);
     }
 
     @Test

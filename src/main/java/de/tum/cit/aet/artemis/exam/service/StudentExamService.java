@@ -684,10 +684,9 @@ public class StudentExamService {
         Map<Long, List<Long>> attempts = practiceIds.isEmpty() ? Map.of()
                 : studentParticipationRepository.findPracticeExamAttemptIds(practiceIds, student.getId()).stream().collect(Collectors.groupingBy(ExerciseAttemptIdDTO::exerciseId,
                         Collectors.mapping(ExerciseAttemptIdDTO::participationId, Collectors.toCollection(ArrayList::new))));
-        // A retake creates fresh participations. A retry of the same unstarted exam reuses only its own links.
-        var linked = practiceExam && !testRun && !attempts.isEmpty()
-                ? studentParticipationRepository.findInitializedExerciseIdsForAttempt(studentExamId, InitializationState.statesThatCompleted(InitializationState.INITIALIZED))
-                : Set.<Long>of();
+        // A retry may reuse a link only while autosave still targets it. Another attempt can have started in between.
+        var linked = practiceExam && !testRun && !attempts.isEmpty() ? studentParticipationRepository.findInitializedExerciseIdsForAttempt(studentExamId,
+                InitializationState.statesThatCompleted(InitializationState.INITIALIZED), attempts.values().stream().map(List::getFirst).toList()) : Set.<Long>of();
         for (Exercise exercise : exercises) {
             // Stands in only if no caller context reached this thread; a real user's identity is kept.
             SecurityUtils.setAuthorizationObject();

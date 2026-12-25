@@ -953,6 +953,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             FROM StudentParticipation p
             WHERE p.exercise.id IN :exerciseIds
                 AND p.student.id = :studentId
+            ORDER BY p.initializationDate DESC, p.id DESC
             """)
     List<ExerciseAttemptIdDTO> findPracticeExamAttemptIds(Collection<Long> exerciseIds, long studentId);
 
@@ -961,6 +962,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      *
      * @param studentExamId the attempt being started
      * @param states        states that have completed initialization
+     * @param latestIds     the current submission target for each exercise
      * @return the exercise IDs already initialized for this attempt
      */
     @Query("""
@@ -969,8 +971,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN se.studentParticipations p
             WHERE se.id = :studentExamId
                 AND p.initializationState IN :states
+                AND p.id IN :latestIds
             """)
-    Set<Long> findInitializedExerciseIdsForAttempt(long studentExamId, Collection<InitializationState> states);
+    Set<Long> findInitializedExerciseIdsForAttempt(long studentExamId, Collection<InitializationState> states, Collection<Long> latestIds);
 
     @Modifying
     @Transactional // ok because of modifying query

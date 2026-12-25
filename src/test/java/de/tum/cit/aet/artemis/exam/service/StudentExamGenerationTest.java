@@ -164,8 +164,8 @@ class StudentExamGenerationTest {
                 remaining.setExercise(second);
                 remaining.setInitializationState(InitializationState.INITIALIZED);
                 when(studentParticipationRepository.findPracticeExamAttemptIds(List.of(3L, 4L), 2L)).thenReturn(List.of(new ExerciseAttemptIdDTO(3L, 10L)));
-                when(studentParticipationRepository.findInitializedExerciseIdsForAttempt(5L, InitializationState.statesThatCompleted(InitializationState.INITIALIZED)))
-                        .thenReturn(Set.of(3L));
+                when(studentParticipationRepository.findInitializedExerciseIdsForAttempt(5L, InitializationState.statesThatCompleted(InitializationState.INITIALIZED),
+                        List.of(10L))).thenReturn(Set.of(3L));
                 org.mockito.Mockito.doReturn(remaining).when(participationService).startExercise(second, student, true, false, List.of());
                 studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt);
                 verify(participationService).startExercise(first, student, true, false, List.of());

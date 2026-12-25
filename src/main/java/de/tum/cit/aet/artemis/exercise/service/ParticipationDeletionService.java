@@ -154,8 +154,11 @@ public class ParticipationDeletionService {
             String buildPlanId = programmingExerciseParticipation.getBuildPlanId();
 
             if (buildPlanId != null) {
-                final var projectKey = programmingExerciseParticipation.getProgrammingExercise().getProjectKey();
-                continuousIntegrationService.orElseThrow().deleteBuildPlan(projectKey, buildPlanId);
+                var exercise = programmingExerciseParticipation.getProgrammingExercise();
+                if (exercise == null) {
+                    throw new IllegalStateException("Cannot delete the build plan for participation " + participationId + " without a programming exercise");
+                }
+                continuousIntegrationService.orElseThrow().deleteBuildPlan(exercise.getProjectKey(), buildPlanId);
             }
             if (programmingExerciseParticipation.getRepositoryUri() != null) {
                 try {
