@@ -190,12 +190,16 @@ model/competency-progress-confidence-reason.ts
 model/competency-taxonomy.ts
 model/competency.ts
 model/complaint-action.ts
-model/complaint-get-complaint-by-submission-id200response.ts
+model/complaint-by-submission-query.ts
+model/complaint-feedback.ts
+model/complaint-get-complaints200response.ts
 model/complaint-request.ts
 model/complaint-response-update.ts
 model/complaint-response.ts
 model/complaint-type.ts
 model/complaint.ts
+model/complaints-for-tutor-query.ts
+model/complaints-query.ts
 model/completion-status.ts
 model/consistency-check-response.ts
 model/consistency-issue-category.ts
@@ -204,6 +208,8 @@ model/conversation-user.ts
 model/costs.ts
 model/course-browser-data.ts
 model/course-competency.ts
+model/course-complaints-for-tutor-query.ts
+model/course-complaints-query.ts
 model/course-for-active-exam.ts
 model/course-for-assessment-dashboard.ts
 model/course-for-bonus.ts
@@ -213,11 +219,14 @@ model/course-for-quiz-exercise.ts
 model/course-for-search-filter.ts
 model/course-for-student-exam.ts
 model/course-for-upcoming-exam.ts
+model/course-grade-information-student.ts
 model/course-grade-information.ts
 model/course-grade-overview-row.ts
 model/course-grade-overview.ts
 model/course-grade-score.ts
 model/course-information-sharing-configuration.ts
+model/course-score-row.ts
+model/course-score-summary.ts
 model/course-with-id.ts
 model/course.ts
 model/create-exercise-variant-group.ts
@@ -263,6 +272,7 @@ model/entity-id-ref.ts
 model/exam-attendance-check-event.ts
 model/exam-attendance-update.ts
 model/exam-checklist.ts
+model/exam-complaints-query.ts
 model/exam-conduction-counts.ts
 model/exam-deletion-summary.ts
 model/exam-distribution-capacity.ts
@@ -270,6 +280,7 @@ model/exam-exercise-deletion-counts.ts
 model/exam-exercise-for-conduction.ts
 model/exam-exercise-group-assignment.ts
 model/exam-exercise-start-preparation-status.ts
+model/exam-exercise-totals.ts
 model/exam-exercise.ts
 model/exam-for-assessment-dashboard.ts
 model/exam-for-bonus.ts
@@ -299,6 +310,8 @@ model/exam-room-layout-strategy.ts
 model/exam-room-overview.ts
 model/exam-room-upload-information.ts
 model/exam-room.ts
+model/exam-score-bucket.ts
+model/exam-score-summary.ts
 model/exam-scores-exercise-group.ts
 model/exam-scores.ts
 model/exam-seat.ts
@@ -322,6 +335,8 @@ model/example-submission-detail.ts
 model/example-submission-for-assessment-dashboard.ts
 model/example-submission-request.ts
 model/example-submission.ts
+model/exercise-complaints-for-tutor-query.ts
+model/exercise-complaints-query.ts
 model/exercise-for-assessment-dashboard.ts
 model/exercise-for-exercise-group.ts
 model/exercise-for-plagiarism-cases-overview.ts
@@ -394,6 +409,7 @@ model/grading-criterion.ts
 model/grading-instruction.ts
 model/grading-scale-for-bonus.ts
 model/grading-scale-id.ts
+model/grading-scale-update-grade-step.ts
 model/grading-scale-update.ts
 model/grading-scale.ts
 model/hidden-page-info.ts
@@ -504,9 +520,9 @@ model/plagiarism-case-exercise.ts
 model/plagiarism-case-info.ts
 model/plagiarism-case-overview.ts
 model/plagiarism-case-post-summary.ts
+model/plagiarism-case-score.ts
 model/plagiarism-case-user.ts
 model/plagiarism-case-verdict-response.ts
-model/plagiarism-case.ts
 model/plagiarism-comparison-side.ts
 model/plagiarism-comparison-status.ts
 model/plagiarism-comparison-summary.ts
@@ -644,6 +660,9 @@ model/sandbox-policy-file.ts
 model/sandbox-status.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
+model/score-page-dto-course-score-row-dto-course-score-summary.ts
+model/score-page-dto-student-result-dto-exam-score-summary.ts
+model/score-page-request.ts
 model/score.ts
 model/scoring-type.ts
 model/search-result-page-dto-exam-for-import-list.ts
@@ -689,6 +708,7 @@ model/sorting-order.ts
 model/stats-for-dashboard.ts
 model/status.ts
 model/step-output.ts
+model/student-course-points.ts
 model/student-exam-for-conduction.ts
 model/student-exam-for-detail.ts
 model/student-exam-for-summary.ts
@@ -728,6 +748,7 @@ model/suspicious-session-reason.ts
 model/team.ts
 model/termination-reason.ts
 model/test-case.ts
+model/test-run-complaints-query.ts
 model/text-block-type.ts
 model/text-block.ts
 model/text-exam-submission.ts

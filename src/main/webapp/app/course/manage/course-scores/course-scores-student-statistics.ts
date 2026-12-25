@@ -1,11 +1,11 @@
-import { GradeScoreDTO, StudentGradeDTO } from 'app/course/manage/services/course-management.service';
+import type { CourseGradeInformationStudent } from 'app/openapi/model/course-grade-information-student';
+import type { CourseGradeOverviewRow } from 'app/openapi/model/course-grade-overview-row';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
 
 export class CourseScoresStudentStatistics {
-    student: StudentGradeDTO;
-    readonly gradeScoresByExerciseId = new Map<number, GradeScoreDTO>();
+    student: CourseGradeInformationStudent;
+    readonly gradeScoresByExerciseId = new Map<number, CourseGradeOverviewRow>();
     presentationScore = 0;
     presentationPoints = 0;
     numberOfParticipatedExercises = 0;
@@ -26,9 +26,9 @@ export class CourseScoresStudentStatistics {
     scorePerExerciseType = new Map<ExerciseType, number>();
     // the points for all exercises of a specific type
     pointsPerExerciseType = new ExerciseTypeStatisticsMap();
-    gradeStep?: GradeStep;
+    gradeName?: string;
 
-    constructor(student: StudentGradeDTO) {
+    constructor(student: CourseGradeInformationStudent) {
         this.student = student;
         // initialize with 0 or empty string
         for (const exerciseType of Object.values(ExerciseType)) {

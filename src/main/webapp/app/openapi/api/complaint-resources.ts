@@ -15,47 +15,13 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
-import { ComplaintGetComplaintBySubmissionId200Response } from '../model/complaint-get-complaint-by-submission-id200response';
-import { ComplaintType } from '../model/complaint-type';
 import { Complaint } from '../model/complaint';
+import { ComplaintsQuery } from '../model/complaints-query';
+import { ComplaintGetComplaints200Response } from '../model/complaint-get-complaints200response';
+import { ComplaintsForTutorQuery } from '../model/complaints-for-tutor-query';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
-
-/**
- * Query parameters for getComplaintBySubmissionId
- */
-export interface GetComplaintBySubmissionIdParams {
-    submissionId: number;
-    exerciseId: number;
-    complaintType: ComplaintType;
-    tutorId?: number;
-    allComplaintsForTutor?: boolean;
-    courseId: number;
-    examId: number;
-}
-
-/**
- *
- *
- * Creates a reactive HTTP resource that automatically refetches when signals change.
- * @param params Optional signal containing query parameters
- */
-export function getComplaintBySubmissionIdResource(params: Signal<GetComplaintBySubmissionIdParams>): HttpResourceRef<ComplaintGetComplaintBySubmissionId200Response | undefined> {
-    return httpResource<ComplaintGetComplaintBySubmissionId200Response>(() => {
-        const queryParams = params();
-        const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'submissionId', queryParams.submissionId);
-        appendQueryParam(searchParams, 'exerciseId', queryParams.exerciseId);
-        appendQueryParam(searchParams, 'complaintType', queryParams.complaintType);
-        appendQueryParam(searchParams, 'tutorId', queryParams.tutorId);
-        appendQueryParam(searchParams, 'allComplaintsForTutor', queryParams.allComplaintsForTutor);
-        appendQueryParam(searchParams, 'courseId', queryParams.courseId);
-        appendQueryParam(searchParams, 'examId', queryParams.examId);
-        const query = searchParams.toString();
-        return `${BASE_PATH}/api/assessment/complaints${query ? `?${query}` : ''}`;
-    });
-}
 
 /**
  * Query parameters for getComplaintBySubmissionIdForAssessment
@@ -81,13 +47,10 @@ export function getComplaintBySubmissionIdForAssessmentResource(params: Signal<G
 }
 
 /**
- * Query parameters for getComplaintsForTutorByExerciseId
+ * Query parameters for getComplaints
  */
-export interface GetComplaintsForTutorByExerciseIdParams {
-    exerciseId: number;
-    complaintType: ComplaintType;
-    allComplaintsForTutor?: boolean;
-    courseId: number;
+export interface GetComplaintsParams {
+    query: ComplaintsQuery;
 }
 
 /**
@@ -96,14 +59,34 @@ export interface GetComplaintsForTutorByExerciseIdParams {
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param params Optional signal containing query parameters
  */
-export function getComplaintsForTutorByExerciseIdResource(params: Signal<GetComplaintsForTutorByExerciseIdParams>): HttpResourceRef<Array<Complaint> | undefined> {
+export function getComplaintsResource(params: Signal<GetComplaintsParams>): HttpResourceRef<ComplaintGetComplaints200Response | undefined> {
+    return httpResource<ComplaintGetComplaints200Response>(() => {
+        const queryParams = params();
+        const searchParams = new URLSearchParams();
+        appendQueryParam(searchParams, 'query', queryParams.query);
+        const query = searchParams.toString();
+        return `${BASE_PATH}/api/assessment/complaints${query ? `?${query}` : ''}`;
+    });
+}
+
+/**
+ * Query parameters for getComplaintsForTutor
+ */
+export interface GetComplaintsForTutorParams {
+    query: ComplaintsForTutorQuery;
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param params Optional signal containing query parameters
+ */
+export function getComplaintsForTutorResource(params: Signal<GetComplaintsForTutorParams>): HttpResourceRef<Array<Complaint> | undefined> {
     return httpResource<Array<Complaint>>(() => {
         const queryParams = params();
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'exerciseId', queryParams.exerciseId);
-        appendQueryParam(searchParams, 'complaintType', queryParams.complaintType);
-        appendQueryParam(searchParams, 'allComplaintsForTutor', queryParams.allComplaintsForTutor);
-        appendQueryParam(searchParams, 'courseId', queryParams.courseId);
+        appendQueryParam(searchParams, 'query', queryParams.query);
         const query = searchParams.toString();
         return `${BASE_PATH}/api/assessment/complaints/for-tutor${query ? `?${query}` : ''}`;
     });

@@ -18,7 +18,7 @@ import { Signal } from '@angular/core';
 import { PlagiarismCaseInfo } from '../model/plagiarism-case-info';
 import { PlagiarismCaseDetail } from '../model/plagiarism-case-detail';
 import { PlagiarismCaseOverview } from '../model/plagiarism-case-overview';
-import { PlagiarismCase } from '../model/plagiarism-case';
+import { PlagiarismCaseScore } from '../model/plagiarism-case-score';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -129,8 +129,8 @@ export function getPlagiarismCasesForCourseForInstructorResource(courseId: Signa
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
-export function getPlagiarismCasesForCourseScoresResource(courseId: Signal<number | undefined> | number): HttpResourceRef<Array<PlagiarismCase> | undefined> {
-    return httpResource<Array<PlagiarismCase>>(() => {
+export function getPlagiarismCasesForCourseScoresResource(courseId: Signal<number | undefined> | number): HttpResourceRef<Array<PlagiarismCaseScore> | undefined> {
+    return httpResource<Array<PlagiarismCaseScore>>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;

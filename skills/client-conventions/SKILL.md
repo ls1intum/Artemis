@@ -5,13 +5,23 @@ description: Apply Artemis conventions when changing Angular application code or
 
 # Artemis client conventions
 
-Use `reference/migration-recipes.md` for migration examples. Check changes with `pnpm run lint`
-and `pnpm run prettier:check`. Prefer standalone components.
+Start with the component, its template and its co-located spec. Prefer standalone components.
+For the relevant rules, open the matching section of the [client guide](../../documentation/docs/developer/guidelines/client-development.mdx).
 
-## Signals are mandatory for new code
+- For a stale view, trace the write to the [signal the template reads](../../documentation/docs/developer/guidelines/client-development.mdx#zoneless-change-detection--signal-based-state).
+- For a form, check [the control, validation and who owns the write](../../documentation/docs/developer/guidelines/client-development.mdx#forms).
+- For a redirect, identify whether a [guard or resolver](../../documentation/docs/developer/guidelines/client-development.mdx#redirecting-from-guards-and-resolvers) makes the decision.
+- For a migration, use the [before and after examples](reference/migration-recipes.md).
+
+Run the [focused checks](../../documentation/docs/developer/guidelines/client-development.mdx#formatting-linting-and-type-checks)
+for the affected files. Run `pnpm run lint` and `pnpm run prettier:check` for the full client.
+Report the commands run and any browser behavior still unverified.
+
+## Signal APIs in new and existing components
 
 Use `input()` / `input.required()`, `output()`, `viewChild()` / `viewChild.required()`,
-`viewChildren()`, `signal()`, `computed()`, `effect()`, and `inject()` for dependency injection.
+`viewChildren()`, `contentChild()` and `contentChildren()`. Use `signal()` and `computed()` for state,
+`effect()` for external side effects and `inject()` for dependency injection.
 
 The legacy decorators `@Input`, `@Output`, `@ViewChild`, `@ViewChildren`, `@ContentChild`, and
 `@ContentChildren` are banned throughout the application, including co-located specs and test
@@ -176,9 +186,13 @@ the element choice or group names, in TUM AET UI and the client template areas l
 ## Points inputs
 
 Enter points, bonus points and credits only with `jhi-points-input` (`PointsInputComponent`,
-`app/shared-ui/tum-aet-ui-integration/points-input`), not with `<input type="number">`. It fixes
-the setup (three fraction digits, `.` and `,` accepted, no grouping) on `tumaet-ui-input-number` and works with
-`ngModel`, `formControlName` and `formControl`. Bind `[min]`/`[max]` on it (a native attribute does not validate
+`app/shared-ui/tum-aet-ui-integration/points-input`), not with `<input type="number">`. It accepts `.` and `,` without grouping
+and works with `ngModel`, `formControlName` and `formControl`. By default it accepts up to three decimal places.
+For course precision, bind `[scoreAccuracy]` to the course's `accuracyOfScores` and handle `scorePrecision`.
+Use `[previousValue]` only when the unchanged stored value may keep its precision. `[maxFractionDigits]`
+limits typing without adding the validator. See [Points inputs](../../documentation/docs/developer/guidelines/client-development.mdx#points-inputs).
+
+Bind `[min]` and `[max]` on the component (a native attribute does not validate
 a custom control) and pass `inputId` for labels and E2E locators. In specs, type with `typeIntoInputNumber` from
 `src/test/javascript/spec/helpers/input-number-test-helpers.ts`; the adapter writes a model value to its inner input
 one microtask late, so await `fixture.whenStable()` before reading it. Percentages, durations and counts are not points.
@@ -202,7 +216,7 @@ child-input identity boundary, read the cloning section of `reference/migration-
 
 ## Exercise update forms
 
-The text, modeling and file upload exercise forms keep the exercise in an `ExerciseFormState`
+The text, modeling, file upload, programming and quiz forms keep the exercise in an `ExerciseFormState`
 (`src/main/webapp/app/exercise/util/exercise-form-state.ts`). It notifies on every write and keeps
 the object, so what the form derives (footer reasons, status bar sections) is a `computed()`.
 
@@ -236,11 +250,11 @@ rewrites it. The build maps the import to an ES module that `pnpm run prebuild` 
 
 Choose button severity by the established action family and its context, following
 [Button intent and hierarchy](../../documentation/docs/developer/guidelines/client-theming.mdx#button-intent-and-hierarchy).
-Across the client, preserve blue workflow/navigation/Create/Save, yellow authoring/configuration, cyan
-analytics/assessment, green preview/reference and positive execution/activation, red destructive/stop
+Across the client, preserve blue workflow/navigation/Create/Save, yellow authoring/configuration, blue
+(`info`) analytics/assessment, green preview/reference and positive execution/activation, red destructive/stop
 or consequential bulk actions, and neutral utilities consistently across course lists, exam lists
 and details. Use variants and grouping for
-emphasis rather than changing an action's category. Equivalent utilities share a size and severity;
+emphasis rather than changing an action's category. Equivalent utilities share a severity;
 an exercise toolbar may contain several action families. Data transfer is a distinct functional
 category: standalone import/export/download buttons, including report exports and dialog launchers,
 use gray `secondary`; menu entries retain menu styling. Neutral `secondary` is an
@@ -251,15 +265,15 @@ Let TUM AET UI choose the contrasting foreground; do not override button text or
 Button colors have one light/dark source: the Button palette blocks of the TUM AET UI theme, using
 `--tumaet-ui-button-<severity>-background`, `-contrast` and `-foreground`; Artemis overrides a few of them in
 `src/main/webapp/tailwind.css`. Keep button-only adjustments separate from status colors. Prefer native
-`tumAetUiButton` and give adjacent action groups the same size, typography and spacing. Attribute-selector components that already own a native button
+`tumAetUiButton`; all buttons have the same size (see below). Attribute-selector components that already own a native button
 host use `tumAetUiButtonClasses()` rather than attaching a second component to that element.
 Trace reset/cancel/retry handlers: saved-work deletion/overrides stay danger, ordinary view refresh
 is secondary, and persisted grading resets are danger. Conditional Create/Edit uses primary/warn;
 ordinary Save stays primary. Selected-state colors are separate; use a solid semantic variant on a
 colored selected row when text/outlined contrast would be insufficient. Remove local color
 hover/foreground overrides when migrating. Run `pnpm run test:rules` after changing an Artemis token
-override (`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks which tokens Artemis overrides and the
-contrast of its state colours) and retain
+override (`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks which tokens Artemis overrides,
+`central-colors.spec.mjs` the contrast of its state colours) and retain
 permission/feature/disabled/loading/submit behavior.
 
 The client lint gate enforces `localRules/enforce-button-intent` in external and inline application
@@ -274,7 +288,20 @@ selection controls and a provably disabled green completion state remain distinc
 Do not use a generic lint suppression. Unknown dynamic labels/severities still need behavioral
 tests and review. Run `pnpm run test:rules` and `pnpm run lint` after changing this policy.
 
-Colours use semantic tokens. Use TUM AET UI component variants, or `text-state-danger`,
+There are three text sizes and one size of buttons, following
+[Text and button sizes](../../documentation/docs/developer/guidelines/client-theming.mdx#text-and-button-sizes): `text-lg` (18px) for
+`h1` to `h3`, `text-sm` (14px) for text and `h4` to `h6`, `text-xs` (12px) for secondary details. In a stylesheet use
+`var(--text-lg)`, `var(--text-sm)` or `var(--text-xs)`. The other sizes of Tailwind are removed, so `text-base` or `text-xl` does nothing.
+Buttons, inputs and selects are 32px high everywhere: never set a height, a vertical padding or a text size on a button, and leave its
+`size` input out. A button that is lower on purpose, such as a link inside a sentence, needs `min-height: 0`. Give an icon its size with
+the `size` input of `fa-icon`, and an element with a rendered document the class `markdown-preview`. `localRules/enforce-text-and-button-sizes`
+checks templates, the `styles` of components and the classes of a button in the stylesheet beside its template (exception for a button:
+`data-button-size-reason`), stylelint checks the `font-size` of component stylesheets (exception: a disable comment with a reason).
+
+Colours are defined only in `content/css/themes/light.css` and `dark.css`: 17 central colours and eight `--category-*` colours, listed in
+[client theming](../../documentation/docs/developer/guidelines/client-theming.mdx#colors). Never write a colour value in a stylesheet, a
+template or TypeScript; mix lighter variants with `color-mix()`. `config/eslint/rules/central-colors.spec.mjs` (`pnpm run test:rules`) checks
+this, that the variables exist, and the contrast. Use TUM AET UI component variants, or `text-state-danger`,
 `text-state-success`, `text-state-warning`, `text-state-info` for plain markup. Never `--p-<color>-N`
 primitives, never `text-red-500`, never `text-danger`, never the superseded arbitrary
 `text-(--danger)` form.
@@ -323,7 +350,7 @@ prereleases and `file:` or `workspace:` specifiers), and a translation for every
 A table that is the main content of a page or a large dialog sits in `tumaet-ui-table-layout`: a toolbar of at most
 40px that never wraps, a body that is the only part that scrolls under a sticky 30px column header, and a footer of at
 most 40px with `tumaet-ui-paginator`. Slot nodes (`tumAetUiTableToolbar`, `tumAetUiTableFooter`) must not sit directly
-in an `@if` (NG8011): use `[hidden]`. Use `tumAetUiInputSize="small"`, not `size`, on toolbar inputs. See
+in an `@if` (NG8011): use `[hidden]`. See
 [Data tables](../../documentation/docs/developer/guidelines/client-development.mdx#data-tables).
 
 ## Duplicate dependencies
@@ -336,8 +363,8 @@ as the duplicate is gone. Do not add a direct dependency that overlaps one we al
 
 ## Tools fetched on demand
 
-publint, AreTheTypesWrong, knip and Lighthouse are not dependencies: the script that runs them fetches an exact version
-with `pnpm dlx` and declares it as a constant under a `// renovate:` comment. Follow that pattern for a tool that only a
+The scripts for knip and Lighthouse fetch an exact version with `pnpm dlx`.
+Each declares its version as a constant under a `// renovate:` comment. Follow that pattern for a tool that only a
 script uses instead of adding a dependency. Details:
 [Tools fetched on demand](../../documentation/docs/developer/guidelines/client-development.mdx#tools-fetched-on-demand).
 

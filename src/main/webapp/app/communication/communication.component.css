@@ -1,27 +1,30 @@
 .post-result-information {
-    font-size: small;
+    font-size: var(--text-xs);
     font-style: italic;
 }
 
 .post-separation-line {
     height: 1px;
-    background: var(--communication-light-gray);
+    background: var(--border-color);
 }
 
 .bold-line {
     height: 2px;
-    background: var(--communication-light-gray);
+    background: var(--border-color);
 }
 
 .icon {
-    color: var(--communication-gray);
+    color: var(--text-body-secondary);
 }
 
 .resolved {
-    color: var(--communication-green);
+    color: var(--success);
 }
 
-.post-header-author-date {
+/* Name, role and date are close together, so that more messages fit on the page. */
+.post-header-author-date,
+.post-header-author-date .text-sm,
+.post-header-author-date .text-xs {
     line-height: 1.1;
 }
 
@@ -73,7 +76,7 @@
 
     .post-header-date span {
         color: var(--tumaet-ui-muted-color);
-        font-size: 0.75rem !important;
+        font-size: var(--text-xs) !important;
     }
 }
 

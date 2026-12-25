@@ -1,122 +1,126 @@
 <form [formGroup]="form">
-    <div class="plagiarism-option flex items-center gap-2 py-1">
-        <tumaet-ui-checkbox inputId="continuous_plagiarism_control_enabled" formControlName="continuousPlagiarismControlEnabled" />
-        <label
-            for="continuous_plagiarism_control_enabled"
-            class="plagiarism-option-label mb-0 cursor-pointer"
-            jhiTranslate="artemisApp.plagiarism.continuousPlagiarismControlEnabled"
-        ></label>
-        <jhi-help-icon placement="bottom auto" text="artemisApp.plagiarism.continuousPlagiarismControlTooltip" />
-        <tumaet-ui-tag severity="warn" rounded value="BETA" />
-    </div>
-
-    <div class="plagiarism-option flex items-center gap-2 py-1">
-        <tumaet-ui-checkbox inputId="continuous_plagiarism_control_post_due_date_checks_enabled" formControlName="continuousPlagiarismControlPostDueDateChecksEnabled" />
-        <label
-            for="continuous_plagiarism_control_post_due_date_checks_enabled"
-            class="plagiarism-option-label mb-0 cursor-pointer"
-            jhiTranslate="artemisApp.plagiarism.continuousPlagiarismControlPostDueDateChecksEnabled"
-        ></label>
-    </div>
-
-    <div class="form-fields mt-2">
-        <div class="flex min-w-0 flex-col">
-            <div class="flex items-start gap-1.5">
-                <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-similarity-threshold" jhiTranslate="artemisApp.plagiarism.similarityThreshold"></label>
-                <jhi-help-icon class="shrink-0" placement="bottom auto" text="artemisApp.plagiarism.similarityThresholdTooltip" />
-            </div>
-            <input
-                tumAetUiInput
-                type="number"
-                [tumAetUiInputInvalid]="!!form.get('similarityThreshold')?.invalid && !!form.get('similarityThreshold')?.touched"
-                min="0"
-                max="100"
-                step="1"
-                id="plagiarism-similarity-threshold"
-                formControlName="similarityThreshold"
-                required
-            />
-            @if (form.get('similarityThreshold')?.hasError('notInteger') && form.get('similarityThreshold')?.touched) {
-                <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
-            }
+    @if (teamMode()) {
+        <p class="mb-0 mt-2" data-testid="plagiarism-control-team-hint" jhiTranslate="artemisApp.plagiarism.continuousPlagiarismControlTeamExercise"></p>
+    } @else {
+        <div class="plagiarism-option flex items-center gap-2 py-1">
+            <tumaet-ui-checkbox inputId="continuous_plagiarism_control_enabled" formControlName="continuousPlagiarismControlEnabled" />
+            <label
+                for="continuous_plagiarism_control_enabled"
+                class="plagiarism-option-label mb-0 cursor-pointer"
+                jhiTranslate="artemisApp.plagiarism.continuousPlagiarismControlEnabled"
+            ></label>
+            <jhi-help-icon placement="bottom auto" text="artemisApp.plagiarism.continuousPlagiarismControlTooltip" />
+            <tumaet-ui-tag severity="warn" rounded value="BETA" />
         </div>
 
-        <div class="flex min-w-0 flex-col">
-            <div class="flex items-start gap-1.5">
-                <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-minimum-score" jhiTranslate="artemisApp.plagiarism.minimumScore"></label>
-                <jhi-help-icon class="shrink-0" placement="bottom auto" text="artemisApp.plagiarism.minimumScoreTooltip" />
-            </div>
-            <input
-                tumAetUiInput
-                type="number"
-                [tumAetUiInputInvalid]="!!form.get('minimumScore')?.invalid && !!form.get('minimumScore')?.touched"
-                min="0"
-                max="100"
-                step="1"
-                id="plagiarism-minimum-score"
-                formControlName="minimumScore"
-                required
-            />
-            @if (form.get('minimumScore')?.hasError('notInteger') && form.get('minimumScore')?.touched) {
-                <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
-            }
+        <div class="plagiarism-option flex items-center gap-2 py-1">
+            <tumaet-ui-checkbox inputId="continuous_plagiarism_control_post_due_date_checks_enabled" formControlName="continuousPlagiarismControlPostDueDateChecksEnabled" />
+            <label
+                for="continuous_plagiarism_control_post_due_date_checks_enabled"
+                class="plagiarism-option-label mb-0 cursor-pointer"
+                jhiTranslate="artemisApp.plagiarism.continuousPlagiarismControlPostDueDateChecksEnabled"
+            ></label>
         </div>
 
-        <div class="flex min-w-0 flex-col">
-            <div class="flex items-start gap-1.5">
-                <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-minimum-size" [jhiTranslate]="getMinimumSizeLabel()"></label>
-                <jhi-help-icon class="shrink-0" placement="bottom auto" [text]="getMinimumSizeTooltip()" />
-            </div>
-            <input
-                tumAetUiInput
-                type="number"
-                [tumAetUiInputInvalid]="!!form.get('minimumSize')?.invalid && !!form.get('minimumSize')?.touched"
-                min="0"
-                step="1"
-                id="plagiarism-minimum-size"
-                formControlName="minimumSize"
-                required
-            />
-            @if (form.get('minimumSize')?.hasError('notInteger') && form.get('minimumSize')?.touched) {
-                <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
-            }
-        </div>
-
-        <div class="flex min-w-0 flex-col" data-testid="plagiarism-response-period-field">
-            <div class="flex items-start gap-1.5" data-testid="plagiarism-response-period-label-row">
-                <label
-                    class="min-w-0 [overflow-wrap:anywhere]"
-                    for="plagiarism-case-response-period"
-                    data-testid="plagiarism-response-period-label"
-                    jhiTranslate="artemisApp.plagiarism.plagiarismCaseResponsePeriod"
-                ></label>
-                <jhi-help-icon
-                    class="shrink-0"
-                    data-testid="plagiarism-response-period-help"
-                    placement="bottom auto"
-                    text="artemisApp.plagiarism.plagiarismCaseResponsePeriodTooltip"
+        <div class="form-fields mt-2">
+            <div class="flex min-w-0 flex-col">
+                <div class="flex items-start gap-1.5">
+                    <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-similarity-threshold" jhiTranslate="artemisApp.plagiarism.similarityThreshold"></label>
+                    <jhi-help-icon class="shrink-0" placement="bottom auto" text="artemisApp.plagiarism.similarityThresholdTooltip" />
+                </div>
+                <input
+                    tumAetUiInput
+                    type="number"
+                    [tumAetUiInputInvalid]="!!form.get('similarityThreshold')?.invalid && !!form.get('similarityThreshold')?.touched"
+                    min="0"
+                    max="100"
+                    step="1"
+                    id="plagiarism-similarity-threshold"
+                    formControlName="similarityThreshold"
+                    required
                 />
+                @if (form.get('similarityThreshold')?.hasError('notInteger') && form.get('similarityThreshold')?.touched) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
+                }
             </div>
-            <input
-                tumAetUiInput
-                type="number"
-                [tumAetUiInputInvalid]="
-                    !!form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.invalid &&
-                    !!form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.touched
-                "
-                min="7"
-                max="31"
-                step="1"
-                id="plagiarism-case-response-period"
-                formControlName="continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod"
-                required
-            />
-            @if (
-                form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.hasError('notInteger') &&
-                form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.touched
-            ) {
-                <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
-            }
+
+            <div class="flex min-w-0 flex-col">
+                <div class="flex items-start gap-1.5">
+                    <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-minimum-score" jhiTranslate="artemisApp.plagiarism.minimumScore"></label>
+                    <jhi-help-icon class="shrink-0" placement="bottom auto" text="artemisApp.plagiarism.minimumScoreTooltip" />
+                </div>
+                <input
+                    tumAetUiInput
+                    type="number"
+                    [tumAetUiInputInvalid]="!!form.get('minimumScore')?.invalid && !!form.get('minimumScore')?.touched"
+                    min="0"
+                    max="100"
+                    step="1"
+                    id="plagiarism-minimum-score"
+                    formControlName="minimumScore"
+                    required
+                />
+                @if (form.get('minimumScore')?.hasError('notInteger') && form.get('minimumScore')?.touched) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
+                }
+            </div>
+
+            <div class="flex min-w-0 flex-col">
+                <div class="flex items-start gap-1.5">
+                    <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-minimum-size" [jhiTranslate]="getMinimumSizeLabel()"></label>
+                    <jhi-help-icon class="shrink-0" placement="bottom auto" [text]="getMinimumSizeTooltip()" />
+                </div>
+                <input
+                    tumAetUiInput
+                    type="number"
+                    [tumAetUiInputInvalid]="!!form.get('minimumSize')?.invalid && !!form.get('minimumSize')?.touched"
+                    min="0"
+                    step="1"
+                    id="plagiarism-minimum-size"
+                    formControlName="minimumSize"
+                    required
+                />
+                @if (form.get('minimumSize')?.hasError('notInteger') && form.get('minimumSize')?.touched) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
+                }
+            </div>
+
+            <div class="flex min-w-0 flex-col" data-testid="plagiarism-response-period-field">
+                <div class="flex items-start gap-1.5" data-testid="plagiarism-response-period-label-row">
+                    <label
+                        class="min-w-0 [overflow-wrap:anywhere]"
+                        for="plagiarism-case-response-period"
+                        data-testid="plagiarism-response-period-label"
+                        jhiTranslate="artemisApp.plagiarism.plagiarismCaseResponsePeriod"
+                    ></label>
+                    <jhi-help-icon
+                        class="shrink-0"
+                        data-testid="plagiarism-response-period-help"
+                        placement="bottom auto"
+                        text="artemisApp.plagiarism.plagiarismCaseResponsePeriodTooltip"
+                    />
+                </div>
+                <input
+                    tumAetUiInput
+                    type="number"
+                    [tumAetUiInputInvalid]="
+                        !!form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.invalid &&
+                        !!form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.touched
+                    "
+                    min="7"
+                    max="31"
+                    step="1"
+                    id="plagiarism-case-response-period"
+                    formControlName="continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod"
+                    required
+                />
+                @if (
+                    form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.hasError('notInteger') &&
+                    form.get('continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod')?.touched
+                ) {
+                    <small class="mt-1 text-state-danger" jhiTranslate="artemisApp.plagiarism.validation.mustBeInteger"></small>
+                }
+            </div>
         </div>
-    </div>
+    }
 </form>

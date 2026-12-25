@@ -55,9 +55,9 @@ import { FAQ_ITEMS } from 'app/core/landing/landing-data';
             --tumaet-ui-accordion-icon-size: 14px;
             --tumaet-ui-accordion-icon-color: var(--text-body-secondary);
 
-            border: 0.75px solid var(--iris-accent-background);
+            border: 0.75px solid var(--border-color);
             border-radius: 8px;
-            background: var(--iris-secondary-background);
+            background: var(--raised-bg);
             font-size: 18px;
             font-weight: 500;
             line-height: 1.5;
@@ -127,7 +127,7 @@ export class LandingFaqComponent {
         }
         return translatedAnswer.replace(
             /docs\.artemis(?:\.cit)?\.tum\.de/,
-            '<a class="text-primary font-semibold" href="https://docs.artemis.tum.de" target="_blank" rel="noopener noreferrer">docs.artemis.tum.de</a>',
+            '<a class="font-semibold" href="https://docs.artemis.tum.de" target="_blank" rel="noopener noreferrer">docs.artemis.tum.de</a>',
         );
     }
 }

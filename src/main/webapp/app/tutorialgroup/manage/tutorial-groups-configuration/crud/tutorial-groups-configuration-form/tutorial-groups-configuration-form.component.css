@@ -22,6 +22,7 @@
     width: 44px;
     height: 44px;
     border-radius: 0.5rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.2rem;
 
     /* Framed like the empty-state icon: the section icon on a surface tile, not a solid primary button. */
@@ -32,13 +33,13 @@
 
 .config-hero-title {
     margin: 0 0 0.15rem;
-    font-size: 1.05rem;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
 .config-hero-desc {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--tumaet-ui-muted-color);
 }
 
@@ -79,13 +80,13 @@
 
 .config-field-hint {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--tumaet-ui-muted-color);
 }
 
 .config-field-error {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--tumaet-ui-state-danger);
 }
 
