@@ -8,7 +8,7 @@
             @if (mode() === 'preview' || mode() === 'solution') {
                 <div id="quiz-header" #quizHeader class="bg-(--module-bg) -mx-3">
                     <div class="bg-(--module-bg) flex items-center justify-between gap-2 px-3 pt-2">
-                        <h5 class="mb-0 flex items-center gap-2">
+                        <h5 class="mb-0 flex items-center gap-2 text-lg">
                             <!-- Show the title only in preview and solution modes. In live and practice modes it is rendered by a dedicated exercise header component above this view. -->
                             @if (mode() === 'preview' || mode() === 'solution') {
                                 {{ quizExercise().course?.title ? quizExercise().course?.title : quizExercise().exerciseGroup?.exam?.course?.title }}
@@ -24,7 +24,7 @@
                                 @default {}
                             }
                             <ng-template #modeBadge let-modeTranslation>
-                                <span class="text-[0.875em]">
+                                <span class="text-xs">
                                     <tumaet-ui-tag severity="secondary"><span [jhiTranslate]="'artemisApp.quizExercise.' + modeTranslation"></span></tumaet-ui-tag>
                                 </span>
                             </ng-template>
@@ -238,7 +238,7 @@
             <div class="sticky bottom-0 z-[1020] mt-auto -mx-3">
                 @if (mode() === 'live') {
                     <!-- The status row below sits on the card's own surface at its bottom edge, so it needs no rule above it. -->
-                    <div class="text-[0.875rem] bg-(--module-bg) -mb-4 flex w-full items-center justify-between px-3 py-2">
+                    <div class="text-sm bg-(--module-bg) -mb-4 flex w-full items-center justify-between px-3 py-2">
                         @if (!showingResult()) {
                             @if (!waitingForQuizStart()) {
                                 <div>

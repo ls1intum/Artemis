@@ -43,11 +43,11 @@ svg .mastery-ring {
 }
 
 svg .mastery-ring .background {
-    stroke: var(--competency-rings-red-bg);
+    stroke: color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 svg .mastery-ring .progressbar {
-    stroke: var(--competency-rings-red);
+    stroke: var(--danger);
 }
 
 svg .mastery-ring .progressbar-anim {
@@ -60,11 +60,11 @@ svg .progress-ring {
 }
 
 svg .progress-ring .background {
-    stroke: var(--competency-rings-green-bg);
+    stroke: color-mix(in srgb, var(--success) 20%, transparent);
 }
 
 svg .progress-ring .progressbar {
-    stroke: var(--competency-rings-green);
+    stroke: var(--success);
 }
 
 svg .progress-ring .progressbar-anim {

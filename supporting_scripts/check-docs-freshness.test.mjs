@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import {
+    affectedScreenshots,
     byPath,
     changedFiles,
     globProblems,
@@ -202,6 +203,20 @@ describe('select', () => {
         assert.deepEqual(Object.keys(JSON.parse(json)), ['changed', 'max_pages', 'over_cap', 'pages', 'unmatched']);
         const accented = selectionJson(select(['src/main/caf\u{e9}.ts'], 8, {}, {}), 8);
         assert.deepEqual(JSON.parse(accented).unmatched, ['src/main/caf\u{e9}.ts']);
+    });
+});
+
+describe('affectedScreenshots', () => {
+    const shots = [{ image: 'student/a.png', source: ['app/editor', 'en/course.json'] }];
+
+    it('lists an image whose source file or directory changed', () => {
+        assert.deepEqual(affectedScreenshots(['app/editor/form/view.html'], [...shots, { image: 'manual.png' }]), shots);
+        assert.deepEqual(affectedScreenshots(['en/course.json'], shots), shots);
+    });
+
+    it('ignores test files, similar directory names and images that changed too', () => {
+        assert.deepEqual(affectedScreenshots(['app/editors/test.ts', 'app/editor/view.spec.ts'], shots), []);
+        assert.deepEqual(affectedScreenshots(['en/course.json', 'documentation/docs/student/a.png'], shots), []);
     });
 });
 

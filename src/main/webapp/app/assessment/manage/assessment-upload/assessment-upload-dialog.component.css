@@ -36,6 +36,7 @@
 }
 
 .assessment-upload .upload-drop-zone .upload-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 2rem;
     color: var(--primary);
 }
@@ -52,12 +53,12 @@
 }
 
 .assessment-upload .upload-drop-zone .drop-zone-hint {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--tumaet-ui-muted-color);
 }
 
 .assessment-upload .selected-file {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .assessment-upload .error-table {

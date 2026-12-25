@@ -13,7 +13,9 @@
  *     The table names the owner of each page from .github/CODEOWNERS, so that the review has an addressee.
  *   * `--impact` lists the pages that mention a file or a class that the change touched, which is how a
  *     pull request finds out which pages it may have made wrong. A page is listed when an inline code span names a
- *     changed repository path or the class of a changed Java file. It is advice: the pages it lists never fail the run.
+ *     changed repository path or the class of a changed Java file. It also lists the screenshots of
+ *     documentation/screenshots/manifest.json that have a changed `source` but no changed image; test files do not count.
+ *     Both lists are advice: what they name never fails the run.
  *   * `--unreviewed` lists the pages that the change touched without updating `last_reviewed`, because whoever
  *     edits a page has compared it with the code. It is advice as well.
  *   * A page may carry `globs: [src/main/webapp/app/lecture/manage/**, 'src/main/java/.../lecture/dto/**']` in its
@@ -235,6 +237,15 @@ export function impact(changed, pageTexts = readPages()) {
     return result;
 }
 
+/** Whether a `source` of the screenshot manifest, which is a file or a directory, covers a path. */
+const covers = (source, path) => path === source || path.startsWith(source.replace(/\/+$/, '') + '/');
+
+/** The entries of the screenshot manifest that have a changed source and an unchanged image. */
+export function affectedScreenshots(changed, screenshots) {
+    const paths = changed.filter((path) => !path.endsWith('.spec.ts'));
+    return screenshots.filter(({ image, source = [] }) => !paths.includes(`${DOCS_ROOT}/${image}`) && source.some((entry) => paths.some((path) => covers(entry, path))));
+}
+
 /** Splits a flow list on the commas that are not inside a quoted item. */
 export function splitOutsideQuotes(text) {
     const items = [''];
@@ -328,8 +339,7 @@ export function globProblems(text, tracked) {
 // the inline code span, or the page itself. The order is the order of the output.
 const MATCHERS = {
     globs: (page, changed) => page.globs.flatMap((pattern) => changed.filter((path) => globRegex(pattern).test(path)).map((path) => [path, pattern])),
-    manifest: (page, changed) =>
-        page.sources.flatMap((source) => changed.filter((path) => path === source || path.startsWith(source.replace(/\/+$/, '') + '/')).map((path) => [path, source])),
+    manifest: (page, changed) => page.sources.flatMap((source) => changed.filter((path) => covers(source, path)).map((path) => [path, source])),
     mentions: (page, changed) => {
         const spans = referencesOf(page.text);
         return [...namesOf(changed)].filter(([name]) => spans.has(name)).flatMap(([name, paths]) => paths.map((path) => [path, name]));
@@ -479,7 +489,9 @@ function main(argv) {
             }
         }
     } else if (args.impact) {
-        const found = Object.entries(impact(change()));
+        const changed = change();
+        const found = Object.entries(impact(changed));
+        const shots = affectedScreenshots(changed, readManifest().screenshots ?? []);
         out.push(
             found.length
                 ? 'These pages mention files or classes that this change touches. Check that they are still correct:\n'
@@ -487,6 +499,10 @@ function main(argv) {
         );
         for (const [page, hits] of found) {
             out.push(`* ${code(page)} mentions ${hits.slice(0, 5).map(code).join(', ')}${hits.length > 5 ? ' and more' : ''}`);
+        }
+        if (shots.length) {
+            out.push('\nCheck these screenshots against the changed screens or labels. Recapture only if the image is outdated.\n');
+            out.push(...shots.map(({ id, pages }) => `* ${code(id)} on ${pages.map(code).join(', ')}`));
         }
     } else if (args.select) {
         const selection = select(change(), maxPages);

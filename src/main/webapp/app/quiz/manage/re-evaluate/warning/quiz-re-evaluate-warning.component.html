@@ -1,7 +1,7 @@
 <div class="p-5">
-    <h2 class="text-xl font-medium!"><span jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.warning"></span></h2>
+    <h2 class="text-lg font-medium!"><span jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.warning"></span></h2>
     <div class="p-2.5">
-        <h4 class="text-base font-medium!"><span jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.problems"></span></h4>
+        <h4 class="text-sm font-medium!"><span jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.problems"></span></h4>
         <ul>
             @if (questionElementDeleted()) {
                 <li class="pt-1">
@@ -81,7 +81,7 @@
         </ul>
     </div>
     <div class="edit-quiz-footer-content">
-        <h4 class="text-base font-medium!">
+        <h4 class="text-sm font-medium!">
             @if (!successful() && !failed() && !busy()) {
                 <span jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.confirmtext"></span>
             }

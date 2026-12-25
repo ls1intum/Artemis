@@ -1,4 +1,4 @@
-import { Component, computed, input, linkedSignal, viewChild } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
@@ -38,6 +38,7 @@ export class ProgrammingExerciseParticipationComponent {
     protected readonly faQuestionCircle = faQuestionCircle;
 
     readonly programmingExercise = input.required<ProgrammingExercise>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
     readonly programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     /** Not required, because the navigation of the form reads {@link isDisplayed} before this section has its inputs. */
     readonly isEditFieldDisplayedRecord = input<Partial<Record<ProgrammingExerciseInputField, boolean>>>({});

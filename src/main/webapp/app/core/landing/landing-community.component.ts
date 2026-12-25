@@ -69,8 +69,8 @@ import { COMMUNITY_LINKS } from 'app/core/landing/landing-data';
             height: 100%;
             padding: 24px;
             border-radius: 16px;
-            border: 0.75px solid var(--iris-accent-background);
-            background: var(--iris-secondary-background);
+            border: 0.75px solid var(--border-color);
+            background: var(--raised-bg);
             text-decoration: none;
             transition: border-color 0.2s;
         }
@@ -81,7 +81,7 @@ import { COMMUNITY_LINKS } from 'app/core/landing/landing-data';
         }
 
         .community-card:focus-visible {
-            outline: 2px solid var(--primary-dark, var(--primary));
+            outline: 2px solid var(--primary);
             outline-offset: 2px;
         }
 

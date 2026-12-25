@@ -154,9 +154,14 @@ Where a bonus is configured, your final grade with the bonus applied appears bel
 
 <Image src={studentGradeWithBonus} alt="Exam grade with a bonus applied" size={ImageSize.large} caption="A grade with a bonus applied" />
 
-**Grading Key** shows every grade step with its exact boundaries. The brackets say whether a boundary belongs to
-the step: a square bracket includes it, a parenthesis excludes it. So a step written `[80 - 85)` means 80% earns
-that grade and 85% earns the next one up.
+**Grading Key** shows the boundaries of each grade step. A square bracket includes
+a boundary and a parenthesis excludes it. For example, `[80 - 85)` includes 80% and excludes 85%.
+
+If your grade is close to a boundary, check your points and the exam maximum.
+Artemis uses the percentage calculated from your rounded points to determine your grade.
+The summary rounds that percentage for display. For example, **124.9 of 250 points**
+is **49.96%**. You may see **50%** in the summary and still fall below a 50% pass mark.
+The difference of 0.04 percentage points exceeds the grading tolerance of 0.01 percentage points.
 
 <Image
     src={studentGradeKey}
