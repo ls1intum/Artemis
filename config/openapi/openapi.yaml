@@ -4581,10 +4581,12 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The plagiarism case the student was notified about.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PlagiarismCaseInfo'}
+        '204': {description: The student was not notified about a plagiarism case
+            in this exercise.}
   /api/plagiarism/courses/{courseId}/exams/{examId}/plagiarism-cases/for-instructor:
     get:
       tags: [plagiarism-case]
