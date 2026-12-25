@@ -458,7 +458,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN s.results r
             WHERE ex.exerciseGroup.exam.id = :examId
                 AND p.testRun = FALSE
-                AND p.student.id = :studentId
+                AND p.student.id IN :studentIds
                 AND r.rated = TRUE
                 AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.completionDate IS NOT NULL
@@ -467,7 +467,16 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
                 AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r2.submission.participation.exercise) <> ProgrammingExercise AND r2.successful = TRUE)))
             """)
-    Set<ExamGradeScoreDTO> findGradesByExamIdAndStudentId(@Param("examId") long examId, @Param("studentId") long studentId);
+    Set<ExamGradeScoreDTO> findGradesByExamIdAndStudentIds(long examId, Set<Long> studentIds);
+
+    /**
+     * @param examId the exam to score
+     * @param studentId the student whose grades to read
+     * @return the student's awarded grades
+     */
+    default Set<ExamGradeScoreDTO> findGradesByExamIdAndStudentId(long examId, long studentId) {
+        return findGradesByExamIdAndStudentIds(examId, Set.of(studentId));
+    }
 
     @Query("""
             SELECT DISTINCT NEW de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO(p.id, u.id, ex.id, r.score, ex.maxPoints, ex.includedInOverallScore)
@@ -2332,6 +2341,10 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     long countPresentationScoresForParticipant(@Param("courseId") long courseId, @Param("participantId") long participantId,
             @Param("excludedParticipationId") long excludedParticipationId);
 
+    // Explicit Character.isWhitespace ranges keep String.isBlank semantics on both PostgreSQL and MySQL,
+    // where the built-in whitespace classes disagree (for example on non-breaking space).
+    String NON_BLANK = "[^\t\n\013\f\r\034-\040\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]";
+
     /**
      * Reads the highest-id submission and its highest-id result per participation, as used for the displayed score,
      * submission status and correction rounds. Apply the rated filter after selecting the result so an unrated latest
@@ -2341,14 +2354,19 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @param exerciseIds exercises assigned in the exam
      * @return submission details without the student, exercise, submission or result entities
      */
+    default List<ExamSubmissionScoreDTO> findLatestExamSubmissionScores(Collection<Long> studentIds, Collection<Long> exerciseIds) {
+        return findLatestExamSubmissionScores(studentIds, exerciseIds, NON_BLANK);
+    }
+
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO(
                 p.student.id, p.exercise.id, p.id, s.id,
                 CASE WHEN r.completionDate IS NOT NULL AND (r.assessmentType IS NULL
                     OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                     OR (TYPE(s) <> ProgrammingSubmission AND r.successful = TRUE)) THEN r.score ELSE NULL END,
-                s.type, s.text, s.filePath,
-                s.model, s.explanationText)
+                s.type, REGEXP_LIKE(s.text, :nonBlank) IS TRUE, COALESCE(LENGTH(s.filePath), 0) > 0,
+                CASE WHEN REGEXP_LIKE(s.explanationText, :nonBlank) THEN NULL ELSE s.model END,
+                REGEXP_LIKE(s.explanationText, :nonBlank) IS TRUE)
             FROM StudentParticipation p
                 JOIN p.submissions s
                 JOIN s.results r
@@ -2359,7 +2377,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND r.id = (SELECT MAX(r2.id) FROM s.results r2)
                 AND r.rated = TRUE
             """)
-    List<ExamSubmissionScoreDTO> findLatestExamSubmissionScores(@Param("studentIds") Collection<Long> studentIds, @Param("exerciseIds") Collection<Long> exerciseIds);
+    List<ExamSubmissionScoreDTO> findLatestExamSubmissionScores(Collection<Long> studentIds, Collection<Long> exerciseIds, String nonBlank);
 
     /**
      * Keep attempts separate even when the student practises the same exercise repeatedly.
@@ -2368,8 +2386,15 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @param attemptIds practice exam attempts included in this score calculation
      * @return one row per participation, including those still missing a submission
      */
+    default List<PracticeExamSubmissionDTO> findPracticeExamSubmissionScores(Collection<Long> attemptIds) {
+        return findPracticeExamSubmissionScores(attemptIds, true, NON_BLANK);
+    }
+
     @Query("""
-            SELECT se.id, p.id, p.exercise.id, s.id, s.type, s.text, s.filePath, s.model, s.explanationText,
+            SELECT se.id, p.id, p.exercise.id, s.id, s.type,
+                   (:withContent = TRUE AND REGEXP_LIKE(s.text, :nonBlank) IS TRUE), COALESCE(LENGTH(s.filePath), 0) > 0,
+                   CASE WHEN :withContent = FALSE OR REGEXP_LIKE(s.explanationText, :nonBlank) THEN NULL ELSE s.model END,
+                   (:withContent = TRUE AND REGEXP_LIKE(s.explanationText, :nonBlank) IS TRUE),
                    s.submissionDate IS NOT NULL, s.submitted IS TRUE, s.buildFailed IS TRUE,
                    r.id IS NOT NULL, r.rated IS TRUE, r.score
             FROM StudentExam se
@@ -2384,7 +2409,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             WHERE se.id IN :attemptIds
                 AND p.testRun = FALSE
             """)
-    List<PracticeExamSubmissionDTO> findPracticeExamSubmissionScores(Collection<Long> attemptIds);
+    List<PracticeExamSubmissionDTO> findPracticeExamSubmissionScores(Collection<Long> attemptIds, boolean withContent, String nonBlank);
 
     /**
      * Load participations by their IDs with the latest submission (individual mode).

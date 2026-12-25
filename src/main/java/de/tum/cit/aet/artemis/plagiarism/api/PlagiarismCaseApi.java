@@ -83,13 +83,12 @@ public class PlagiarismCaseApi extends AbstractPlagiarismApi {
         return plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPostAndAnswerPost(userId, exerciseId);
     }
 
-    public PlagiarismMapping getPlagiarismMappingForExam(Long examId) {
-        var plagiarismCasesForStudent = plagiarismCaseRepository.findByExamId(examId);
-        return PlagiarismMapping.createFromPlagiarismCases(plagiarismCasesForStudent);
+    public PlagiarismMapping getPlagiarismMappingForExam(long examId) {
+        return PlagiarismMapping.fromScores(plagiarismCaseRepository.findExamScoreInformation(examId, true, Set.of()));
     }
 
-    public List<PlagiarismCase> findByExamIdAndStudentId(Long examId, Long studentId) {
-        return plagiarismCaseRepository.findByExamIdAndStudentId(examId, studentId);
+    public PlagiarismMapping getPlagiarismMappingForExamStudents(long examId, Set<Long> studentIds) {
+        return PlagiarismMapping.fromScores(plagiarismCaseRepository.findExamScoreInformation(examId, false, studentIds));
     }
 
     /**

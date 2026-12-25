@@ -34,8 +34,10 @@ import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
+import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -71,6 +73,9 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Autowired
     private StudentParticipationTestRepository participationRepository;
 
+    @Autowired
+    private SubmissionTestRepository submissionRepository;
+
     private Course course1;
 
     private Course course2;
@@ -90,8 +95,12 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
         var attempts = new ArrayList<Long>();
         var participations = new ArrayList<Long>();
-        for (int i = 0; i < 4; i++) {
+        var answers = List.of("", "\t\n\u2003", "\u00a0", "answer");
+        for (int i = 0; i < answers.size(); i++) {
             var participation = participationService.startExercise(exercise, student1, true, false);
+            var text = (TextSubmission) participation.findLatestSubmission().orElseThrow();
+            text.setText(answers.get(i));
+            submissionRepository.save(text);
             var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
             attempt.setExercises(List.of(exercise));
             attempt.setStudentParticipations(List.of(participation));
@@ -103,6 +112,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(rows).hasSize(4).allSatisfy(row -> {
             assertThat(row.participationId()).isEqualTo(participations.get(attempts.indexOf(row.attemptId())));
             assertThat(row.submissionId()).isNotNull();
+            assertThat(row.hasText()).isEqualTo(!answers.get(attempts.indexOf(row.attemptId())).isBlank());
         });
         queryInterceptor.startQueryCount();
         assertThat(examService.calculateExamScores(exam.getId()).studentResults()).hasSizeGreaterThanOrEqualTo(4);

@@ -3943,6 +3943,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(refresh).usingRecursiveComparison().ignoringFields("studentExam").isEqualTo(studentExamGradeInfoFromServer);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") || sql.contains(" from submitted_answer "));
 
+        // A bonus needs raw points, without another grading scale or the source exam's submission graph.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ")).hasSize(3);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from plagiarism_case ")).hasSize(2)
+                .allSatisfy(sql -> assertThat(sql).doesNotContain(" join post "));
+
         assertThat(studentExamGradeInfoFromServer.maxPoints()).isEqualTo(29.0);
         assertThat(studentExamGradeInfoFromServer.maxBonusPoints()).isEqualTo(5.0);
         assertThat(studentExamGradeInfoFromServer.gradeType()).isEqualTo(GradeType.GRADE);

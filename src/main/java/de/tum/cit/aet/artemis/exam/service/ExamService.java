@@ -108,8 +108,8 @@ import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateServi
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
+import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismMapping;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -446,10 +446,6 @@ public class ExamService {
      * @return return ExamScoresDTO with students, scores, exerciseGroups, bonus and related plagiarism verdicts for the exam
      */
     public ExamScoresDTO calculateExamScores(Long examId) {
-        return calculateExamScores(examId, false);
-    }
-
-    private ExamScoresDTO calculateExamScores(Long examId, boolean latestSubmittedPracticeAttemptsOnly) {
         Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
         var examGrades = studentParticipationRepository.findGradesByExamId(examId);
         Set<Long> answeredQuizzes = studentParticipationRepository.findParticipationIdsWithQuizAnswersInExam(examId);
@@ -461,9 +457,6 @@ public class ExamService {
 
         // Adding registered student information to DTO
         Set<StudentExam> studentExams = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(examId);
-        if (latestSubmittedPracticeAttemptsOnly && !exam.getExamMode().isReal()) {
-            studentExams = new HashSet<>(latestSubmittedPracticeAttempts(studentExams).values());
-        }
         Optional<GradingScale> gradingScale = gradingScaleRepository.findByExamIdWithBonusFrom(examId);
         List<Long> studentIds = studentExams.stream().map(studentExam -> studentExam.getUser().getId()).toList();
         ExamBonusCalculator examBonusCalculator = createExamBonusCalculator(gradingScale, studentIds);
@@ -530,9 +523,9 @@ public class ExamService {
     private boolean hasNonEmptyAnswer(ExamSubmissionScoreDTO row, Exercise exercise, Set<Long> answeredQuizzes) {
         return switch (exercise) {
             case ProgrammingExercise ignored -> row.type() == SubmissionType.MANUAL;
-            case FileUploadExercise ignored -> row.filePath() != null && !row.filePath().isEmpty();
-            case TextExercise ignored -> row.text() != null && !row.text().isBlank();
-            case ModelingExercise ignored -> !ModelingSubmission.isEmpty(row.model(), row.explanationText(), defaultObjectMapper);
+            case FileUploadExercise ignored -> row.hasFile();
+            case TextExercise ignored -> row.hasText();
+            case ModelingExercise ignored -> row.hasExplanation() || !ModelingSubmission.isEmpty(row.model(), null, defaultObjectMapper);
             case QuizExercise ignored -> answeredQuizzes.contains(row.participationId());
             default -> throw new IllegalArgumentException("Unsupported exercise " + exercise.getId());
         };
@@ -545,7 +538,7 @@ public class ExamService {
             var exercise = exercises.get(row.exerciseId());
             if (exercise != null && row.submissionId() != null) {
                 var metadata = new ExamSubmissionScoreDTO(attempt.getUser().getId(), row.exerciseId(), row.participationId(), row.submissionId(), row.score(), row.type(),
-                        row.text(), row.filePath(), row.model(), row.explanationText());
+                        row.hasText(), row.hasFile(), row.model(), row.hasExplanation());
                 submissions.putIfAbsent(row.exerciseId(),
                         new ScoredSubmission(row.submissionId(), Objects.requireNonNullElse(row.score(), 0.0), hasNonEmptyAnswer(metadata, exercise, answeredQuizzes)));
             }
@@ -599,8 +592,7 @@ public class ExamService {
         var exam = examRepository.findByIdElseThrow(studentExam.getExam().getId());
         var gradingScale = gradingScaleRepository.findByExamIdWithBonusFrom(exam.getId());
         Long studentId = studentExam.getUser().getId();
-        List<PlagiarismCase> plagiarismCasesForStudent = plagiarismCaseApi.map(api -> api.findByExamIdAndStudentId(exam.getId(), studentId)).orElse(List.of());
-        var plagiarismMapping = PlagiarismMapping.createFromPlagiarismCases(plagiarismCasesForStudent);
+        var plagiarismMapping = plagiarismCaseApi.map(api -> api.getPlagiarismMappingForExamStudents(exam.getId(), Set.of(studentId))).orElse(PlagiarismMapping.empty());
         ExamBonusCalculator examBonusCalculator = createExamBonusCalculator(gradingScale, List.of(studentId));
         var participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
         var rows = studentExam.getExamMode().isReal() ? List.<PracticeExamSubmissionDTO>of()
@@ -621,11 +613,13 @@ public class ExamService {
         var submission = participation.findLatestSubmission().orElse(null);
         var result = submission == null ? null : submission.getLatestCompletedResult();
         return new PracticeExamSubmissionDTO(attempt.getId(), participation.getId(), participation.getExercise().getId(), submission == null ? null : submission.getId(),
-                submission == null ? null : submission.getType(), submission instanceof TextSubmission text ? text.getText() : null,
-                submission instanceof FileUploadSubmission file ? file.getFilePath() : null, submission instanceof ModelingSubmission model ? model.getModel() : null,
-                submission instanceof ModelingSubmission model ? model.getExplanationText() : null, submission != null && submission.getSubmissionDate() != null,
-                submission != null && Boolean.TRUE.equals(submission.isSubmitted()), submission instanceof ProgrammingSubmission programming && programming.isBuildFailed(),
-                result != null, result != null && Boolean.TRUE.equals(result.isRated()), result == null ? null : result.getScore());
+                submission == null ? null : submission.getType(), submission instanceof TextSubmission text && text.getText() != null && !text.getText().isBlank(),
+                submission instanceof FileUploadSubmission file && file.getFilePath() != null && !file.getFilePath().isEmpty(),
+                submission instanceof ModelingSubmission model ? model.getModel() : null,
+                submission instanceof ModelingSubmission model && model.getExplanationText() != null && !model.getExplanationText().isBlank(),
+                submission != null && submission.getSubmissionDate() != null, submission != null && Boolean.TRUE.equals(submission.isSubmitted()),
+                submission instanceof ProgrammingSubmission programming && programming.isBuildFailed(), result != null, result != null && Boolean.TRUE.equals(result.isRated()),
+                result == null ? null : result.getScore());
     }
 
     /** Selects exactly the automatically assessed exercises and participations of a practice-exam attempt for every score audience. */
@@ -743,7 +737,11 @@ public class ExamService {
 
     private Map<Long, BonusSourceScore> calculateExamScoresAsBonusSource(Exam sourceExam, Collection<Long> studentIds) {
         Long examId = sourceExam.getId();
-        if (studentIds.size() == 1) {  // Optimize single student case by filtering in the database.
+        if (studentIds.isEmpty()) {
+            return Map.of();
+        }
+        Collection<StudentExam> attempts;
+        if (studentIds.size() == 1) {
             Long studentId = studentIds.iterator().next();
             User targetUser = userRepository.findByIdWithAuthoritiesElseThrow(studentId);
             StudentExam studentExam;
@@ -759,22 +757,43 @@ public class ExamService {
                         .orElseThrow(() -> new EntityNotFoundException("No student exam found for examId " + examId + " and userId " + studentId));
             }
 
-            StudentExamWithGradeDTO studentExamWithGradeDTO = getStudentExamGradesForBonus(studentExam,
-                    authorizationCheckService.isAtLeastInstructorInCourse(sourceExam.getCourse(), targetUser));
-            var studentResult = studentExamWithGradeDTO.studentResult();
-            return Map.of(studentId, new BonusSourceScore(new BonusSourceResultDTO(studentResult.overallPointsAchieved(), studentResult.mostSeverePlagiarismVerdict(), null, null,
-                    Boolean.TRUE.equals(studentResult.submitted())), studentResult.maxPoints()));
+            checkGradePublication(studentExam, authorizationCheckService.isAtLeastInstructorInCourse(sourceExam.getCourse(), targetUser));
+            attempts = List.of(studentExam);
         }
-        var scores = calculateExamScores(examId, true);
-        var studentIdSet = new HashSet<>(studentIds);
-        return scores.studentResults().stream().filter(studentResult -> studentIdSet.contains(studentResult.userId()))
-                .collect(
-                        Collectors
-                                .toMap(ExamScoresDTO.StudentResultDTO::userId,
-                                        studentResult -> new BonusSourceScore(new BonusSourceResultDTO(studentResult.overallPointsAchieved(),
-                                                studentResult.mostSeverePlagiarismVerdict(), null, null, Boolean.TRUE.equals(studentResult.submitted())),
-                                                studentResult.maxPoints())));
+        else {
+            var selected = studentExamRepository.findAttemptsForScores(examId, false, Set.copyOf(studentIds));
+            attempts = sourceExam.getExamMode().isReal() ? selected : latestSubmittedPracticeAttempts(selected).values();
+        }
+        if (attempts.isEmpty()) {
+            return Map.of();
+        }
 
+        // A bonus uses raw points before any bonus earned by the source itself. Skip correction rounds, grade steps,
+        // per-exercise display scores and answer content. Practice programming builds still need their readiness snapshot.
+        var ids = attempts.stream().map(attempt -> attempt.getUser().getId()).collect(Collectors.toSet());
+        var grades = studentParticipationRepository.findGradesByExamIdAndStudentIds(examId, ids).stream()
+                .collect(Collectors.groupingBy(ExamGradeScoreDTO::userId, Collectors.toSet()));
+        var cases = plagiarismCaseApi.map(api -> api.getPlagiarismMappingForExamStudents(examId, ids)).orElse(PlagiarismMapping.empty());
+        var context = new ExamGradingContext(sourceExam, Optional.empty(), false, cases, null, Map.of());
+        Map<Long, List<PracticeExamSubmissionDTO>> practice = sourceExam.getExamMode().isReal() ? Map.of()
+                : studentParticipationRepository
+                        .findPracticeExamSubmissionScores(attempts.stream().map(StudentExam::getId).toList(), false, StudentParticipationRepository.NON_BLANK).stream()
+                        .collect(Collectors.groupingBy(PracticeExamSubmissionDTO::attemptId));
+        Map<Long, BonusSourceScore> scores = new HashMap<>();
+        for (var attempt : attempts) {
+            long id = attempt.getUser().getId();
+            var inputs = selectExamResultInputs(attempt, grades.getOrDefault(id, Set.of()), practice.getOrDefault(attempt.getId(), List.of()));
+            boolean submitted = Boolean.TRUE.equals(attempt.isSubmitted());
+            var studentCases = cases.getPlagiarismCasesForStudent(id);
+            var verdict = submitted ? PlagiarismVerdict.findMostSevereVerdict(studentCases.values().stream().map(PlagiarismCaseScoreDTO::verdict).toList()) : null;
+            Double points = 0.0;
+            if (submitted && verdict != PlagiarismVerdict.PLAGIARISM) {
+                points = inputs.pendingExerciseIds().isEmpty() ? calculateExamPointTotals(inputs, Map.of(), studentCases, null, context, false).achievedPoints() : null;
+            }
+            Double maximum = attempt.getExamMode().isReal() ? null : calculateMaxPointsSum(inputs.exercises(), sourceExam.getCourse());
+            scores.put(id, new BonusSourceScore(new BonusSourceResultDTO(points, verdict, null, null, submitted), maximum));
+        }
+        return scores;
     }
 
     /** The optional attempt maximum keeps raw source points in their own units while applying the configured percentage-based grading key. */
@@ -786,12 +805,6 @@ public class ExamService {
         Comparator<StudentExam> recency = Comparator.comparing(StudentExam::getCreatedDate, Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(StudentExam::getId);
         return attempts.stream().filter(attempt -> Boolean.TRUE.equals(attempt.isSubmitted()) && !attempt.isTestRun())
                 .collect(Collectors.toMap(attempt -> attempt.getUser().getId(), Function.identity(), (first, second) -> recency.compare(first, second) >= 0 ? first : second));
-    }
-
-    /** A bonus uses just the result of the source exam, subject to the same publication checks. */
-    StudentExamWithGradeDTO getStudentExamGradesForBonus(StudentExam studentExam, boolean instructor) {
-        checkGradePublication(studentExam, instructor);
-        return loadGrades(studentExam, false);
     }
 
     /**
@@ -833,7 +846,7 @@ public class ExamService {
         return loadDetailedGrades(studentExam, ExamReadAudience.INSTRUCTOR, true);
     }
 
-    private void checkGradePublication(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor) {
+    void checkGradePublication(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor) {
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
         if (!Boolean.TRUE.equals(studentExam.isSubmitted()) && !accessToSummaryAlwaysAllowed) {
@@ -1040,7 +1053,7 @@ public class ExamService {
         var grade = calculateExamGrade(studentExam, inputs, points, context);
         PlagiarismVerdict verdict = null;
         if (!plagiarismCases.isEmpty()) {
-            verdict = PlagiarismVerdict.findMostSevereVerdict(plagiarismCases.values().stream().map(PlagiarismCase::getVerdict).toList());
+            verdict = PlagiarismVerdict.findMostSevereVerdict(plagiarismCases.values().stream().map(PlagiarismCaseScoreDTO::verdict).toList());
         }
         boolean resultsReady = inputs.pendingExerciseIds().isEmpty();
         return new ExamScoresDTO.StudentResultDTO(user.getId(), user.getName(), user.getEmail(), user.getLogin(), user.getRegistrationNumber(), studentExam.isSubmitted(),
@@ -1055,8 +1068,8 @@ public class ExamService {
                 grade, grade, false, 0.0, null, !studentExam.getExamMode().isReal() ? exerciseResults : null, verdict, attemptMaxPoints);
     }
 
-    private ExamPointTotals calculateExamPointTotals(ExamResultInputs inputs, Map<Long, ScoredSubmission> submissions, Map<Long, PlagiarismCase> plagiarismCases,
-            Map<Long, ExamScoresDTO.ExerciseResultDTO> exerciseResults, ExamGradingContext context, boolean testRun) {
+    private ExamPointTotals calculateExamPointTotals(ExamResultInputs inputs, Map<Long, ScoredSubmission> submissions, Map<Long, PlagiarismCaseScoreDTO> plagiarismCases,
+            @Nullable Map<Long, ExamScoresDTO.ExerciseResultDTO> exerciseResults, ExamGradingContext context, boolean testRun) {
         double achievedPoints = 0.0;
         double firstCorrectionPoints = 0.0;
         var exercises = inputs.exercises().stream().collect(Collectors.toMap(Exercise::getId, Function.identity(), (first, _) -> first));
@@ -1067,8 +1080,8 @@ public class ExamService {
                 continue;
             }
             var submission = submissions.get(exerciseId);
-            PlagiarismCase plagiarismCase = plagiarismCases.get(exerciseId);
-            double deduction = plagiarismCase != null ? plagiarismCase.pointDeductionOfVerdict() : 0.0;
+            PlagiarismCaseScoreDTO plagiarismCase = plagiarismCases.get(exerciseId);
+            double deduction = plagiarismCase != null ? plagiarismCase.pointDeduction() : 0.0;
             if (grade.score() == null) {
                 grade = new ExamGradeScoreDTO(grade.participationId(), grade.userId(), grade.exerciseId(), 0.0, grade.maxPoints(), grade.includedInOverallScore());
             }
@@ -1079,11 +1092,15 @@ public class ExamService {
             if (context.calculateFirstCorrectionPoints()) {
                 firstCorrectionPoints += calculateFirstCorrectionPoints(submission, context.exam(), grade, deduction, context.manualResultsBySubmissionId());
             }
+            if (exerciseResults == null) {
+                continue;
+            }
             double displayScore = testRun ? grade.score() : submission == null ? 0.0 : submission.score();
             exerciseResults.put(exercise.getExerciseGroup().getId(), new ExamScoresDTO.ExerciseResultDTO(exerciseId, exercise.getTitle(), exercise.getMaxPoints(), displayScore,
                     points, submission != null && submission.nonEmpty()));
         }
-        return new ExamPointTotals(roundScoreSpecifiedByCourseSettings(achievedPoints, context.exam().getCourse()), firstCorrectionPoints, exerciseResults);
+        return new ExamPointTotals(roundScoreSpecifiedByCourseSettings(achievedPoints, context.exam().getCourse()), firstCorrectionPoints,
+                exerciseResults == null ? Map.of() : exerciseResults);
     }
 
     private ExamGradeOutcome calculateExamGrade(StudentExam studentExam, ExamResultInputs inputs, ExamPointTotals points, ExamGradingContext context) {
@@ -1237,8 +1254,8 @@ public class ExamService {
 
     private Map<Long, Double> calculatePointsStudentAchievedInExercises(Set<ExamGradeScoreDTO> studentExamGrades, Course course, PlagiarismMapping plagiarismMapping) {
         return studentExamGrades.stream().collect(Collectors.toMap(ExamGradeScoreDTO::exerciseId, grade -> {
-            PlagiarismCase plagiarismCase = plagiarismMapping.getPlagiarismCase(grade.userId(), grade.exerciseId());
-            double plagiarismPointDeductionPercentage = plagiarismCase != null ? plagiarismCase.pointDeductionOfVerdict() : 0.0;
+            PlagiarismCaseScoreDTO plagiarismCase = plagiarismMapping.getPlagiarismCase(grade.userId(), grade.exerciseId());
+            double plagiarismPointDeductionPercentage = plagiarismCase != null ? plagiarismCase.pointDeduction() : 0.0;
             if (grade.score() == null) {
                 grade = new ExamGradeScoreDTO(grade.participationId(), grade.userId(), grade.exerciseId(), 0.0, grade.maxPoints(), grade.includedInOverallScore());
             }

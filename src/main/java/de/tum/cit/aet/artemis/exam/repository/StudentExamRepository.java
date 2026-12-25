@@ -129,6 +129,11 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
+                LEFT JOIN FETCH e.exerciseGroup eg
+                LEFT JOIN FETCH eg.exam
+                JOIN FETCH se.exam ex
+                JOIN FETCH ex.course
+                JOIN FETCH se.user
             WHERE (se.testRun = :isTestRun
                 OR (:isTestRun = FALSE AND se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
                 AND se.exam.id = :examId
@@ -306,8 +311,17 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 LEFT JOIN FETCH e.exerciseGroup
             WHERE se.exam.id = :examId
                 AND se.testRun IS NOT TRUE
+                AND (:allStudents = TRUE OR se.user.id IN :studentIds)
             """)
-    Set<StudentExam> findAllWithoutTestRunsWithExercisesByExamId(@Param("examId") long examId);
+    Set<StudentExam> findAttemptsForScores(long examId, boolean allStudents, Set<Long> studentIds);
+
+    /**
+     * @param examId the exam to score
+     * @return all regular attempts including their users and exercises
+     */
+    default Set<StudentExam> findAllWithoutTestRunsWithExercisesByExamId(long examId) {
+        return findAttemptsForScores(examId, true, Set.of());
+    }
 
     /**
      * Bulk unregistration also removes attempts without a student. Unlike grading, it must not require an owner.

@@ -213,19 +213,15 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     Optional<PlagiarismCase> findByStudentIdAndExerciseIdWithPostAndAnswerPost(@Param("userId") Long userId, @Param("exerciseId") Long exerciseId);
 
     @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-            WHERE plagiarismCase.exercise.exerciseGroup.exam.id = :examId
+            SELECT DISTINCT NEW de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO(
+                COALESCE(pc.student.id, teamStudent.id), pc.exercise.id, pc.verdict, pc.verdictPointDeduction)
+            FROM PlagiarismCase pc
+                LEFT JOIN pc.team.students teamStudent
+            WHERE pc.exercise.exerciseGroup.exam.id = :examId
+                AND (pc.student IS NOT NULL OR teamStudent.id IS NOT NULL)
+                AND (:allStudents = TRUE OR COALESCE(pc.student.id, teamStudent.id) IN :studentIds)
             """)
-    List<PlagiarismCase> findByExamId(@Param("examId") Long examId);
-
-    @Query("""
-            SELECT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-            WHERE plagiarismCase.exercise.exerciseGroup.exam.id = :examId
-                AND plagiarismCase.student.id = :studentId
-            """)
-    List<PlagiarismCase> findByExamIdAndStudentId(@Param("examId") Long examId, @Param("studentId") Long studentId);
+    List<PlagiarismCaseScoreDTO> findExamScoreInformation(long examId, boolean allStudents, Set<Long> studentIds);
 
     /**
      * Projects the plagiarism fields that affect the course scores of all students in a course, like {@link #findScoreInformationByStudentIdAndExerciseIds} for one student.
