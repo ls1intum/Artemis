@@ -171,7 +171,7 @@ function classesOfStyledElements(selector) {
     return element.includes('::') ? [] : elements.filter((names) => names.length);
 }
 
-/** The CSS of the component that a template belongs to: its stylesheets, and the `styles` in its TypeScript file. */
+/** The CSS of the component that a template belongs to, with the file it is from: its stylesheets, and the `styles` in its TypeScript file. */
 function stylesOfComponent(file) {
     const folder = path.dirname(file);
     const name = path.basename(file);
@@ -187,16 +187,16 @@ function stylesOfComponent(file) {
     return [
         ...Array.from(urls.matchAll(/'([^']+)'/g), ([, url]) => path.join(folder, url))
             .filter((stylesheet) => fs.existsSync(stylesheet))
-            .map((stylesheet) => fs.readFileSync(stylesheet, 'utf8')),
-        ...Array.from(styles.matchAll(/`([^`]*)`|'([^']*)'/g), ([, long, short]) => long ?? short),
+            .map((stylesheet) => ({ css: fs.readFileSync(stylesheet, 'utf8'), from: stylesheet })),
+        ...Array.from(styles.matchAll(/`([^`]*)`|'([^']*)'/g), ([, long, short]) => ({ css: long ?? short, from: file })),
     ];
 }
 
 /** The rules in the CSS of a component, each with the classes that an element needs for it. */
 function rulesOfComponent(file) {
     const rules = [];
-    for (const css of fs.existsSync(file) ? stylesOfComponent(file) : []) {
-        postcss.parse(css).walkRules((rule) => {
+    for (const { css, from } of fs.existsSync(file) ? stylesOfComponent(file) : []) {
+        postcss.parse(css, { from }).walkRules((rule) => {
             const declarations = [];
             rule.walkDecls((declaration) => declarations.push(declaration));
             rules.push(...rule.selectors.flatMap(classesOfStyledElements).map((names) => ({ names, declarations })));

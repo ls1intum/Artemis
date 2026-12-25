@@ -179,7 +179,9 @@ without a reason fails the check as well.
 }
 ```
 
-Do not switch a rule off for a whole file or folder.
+Do not switch a rule off for a whole file or folder. A page that needs sizes of its own as a whole, for example because it is shown on a
+projector, is a [decision about the design](#change-a-color-or-a-size). Its folder then gets an entry in `eslint.config.mjs` and
+`oxlint.config.mts`, beside the one of the landing page, and in `config/stylelint/stylelint.config.json`.
 
 ## What CI checks
 
