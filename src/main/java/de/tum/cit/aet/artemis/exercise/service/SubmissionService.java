@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.AssessmentCandidateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithComplaintDTO;
@@ -63,7 +64,6 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -163,7 +163,17 @@ public class SubmissionService {
      * @param courseId the id of the course
      */
     public void checkSubmissionLockLimit(long courseId) {
-        long numberOfLockedSubmissions = submissionRepository.countLockedSubmissionsByUserIdAndCourseId(userRepository.getUserIdElseThrow(), courseId);
+        checkSubmissionLockLimit(courseId, userRepository.getUserIdElseThrow());
+    }
+
+    /**
+     * Check the lock limit with the authenticated assessor already loaded for this request.
+     *
+     * @param courseId   course containing the submission
+     * @param assessorId current assessor
+     */
+    public void checkSubmissionLockLimit(long courseId, long assessorId) {
+        long numberOfLockedSubmissions = submissionRepository.countLockedSubmissionsByUserIdAndCourseId(assessorId, courseId);
         if (numberOfLockedSubmissions >= MAX_NUMBER_OF_LOCKED_SUBMISSIONS_PER_TUTOR) {
             throw new BadRequestAlertException("The limit of locked submissions has been reached", "submission", "lockedSubmissionsLimitReached");
         }
@@ -206,43 +216,18 @@ public class SubmissionService {
         return submissions;
     }
 
-    protected List<Submission> getAssessableSubmissions(Exercise exercise, boolean examMode, int correctionRound) {
-        // TODO: it really does not make sense to fetch these submissions with all related data from the database just to select one submission afterwards
-        // it would be better to fetch them with minimal related data (so we can select one) and then afterwards fetch the selected one with all related data
-
-        final List<StudentParticipation> participations;
+    private List<Long> assessableSubmissionIds(Exercise exercise, boolean examMode, int correctionRound) {
         if (examMode) {
-            // Get all participations of submissions that are submitted and do not already have a manual result or belong to test run submissions.
-            // No manual result means that no tutor has started an assessment for the corresponding submission yet.
-            participations = studentParticipationRepository.findByExerciseIdWithLatestSubmissionWithoutManualResultsAndIgnoreTestRunParticipation(exercise.getId(),
-                    correctionRound);
+            long assessorId = correctionRound > 0 ? userRepository.getUserIdElseThrow() : 0L;
+            return studentParticipationRepository.findExamAssessmentCandidateIds(exercise.getId(), correctionRound, assessorId);
         }
-        else {
-            // Get all participations of submissions that are submitted and do not already have a manual result.
-            // No manual result means that no user has started an assessment for the corresponding submission yet.
-            // Does not fetch participations for which the due date has not yet passed.
-            participations = studentParticipationRepository.findByExerciseIdWithLatestSubmissionWithoutManualResultsWithPassedIndividualDueDateIgnoreTestRuns(exercise.getId(),
-                    ZonedDateTime.now());
-        }
-
-        var submissionsWithoutResult = participations.stream().map(Participation::findLatestSubmission).filter(Optional::isPresent).map(Optional::get).toList();
-
+        // Course exercises only support a single correction round.
         if (correctionRound > 0) {
-            // remove submission if user already assessed first correction round
-            // if disabled, please switch tutorAssessUnique within the tests
-            // TODO: we could move this check into the database call of the if clause above (examMode == true) to avoid fetching all results and assessors
-            final var user = userRepository.getUser();
-            submissionsWithoutResult = submissionsWithoutResult.stream().filter(submission -> {
-                final var resultForCorrectionRound = submission.getResultForCorrectionRound(correctionRound - 1);
-                return resultForCorrectionRound != null && !resultForCorrectionRound.getAssessor().equals(user);
-            }).toList();
+            return List.of();
         }
-
-        if (!examMode && exercise.getDueDate() != null) {
-            submissionsWithoutResult = selectOnlySubmissionsBeforeDueDate(submissionsWithoutResult);
-        }
-
-        return submissionsWithoutResult;
+        var candidates = studentParticipationRepository.findCourseAssessmentCandidates(exercise.getId(), ZonedDateTime.now());
+        var onTime = candidates.stream().filter(AssessmentCandidateDTO::onTime).map(AssessmentCandidateDTO::submissionId).toList();
+        return onTime.isEmpty() ? candidates.stream().map(AssessmentCandidateDTO::submissionId).toList() : onTime;
     }
 
     /**
@@ -259,8 +244,8 @@ public class SubmissionService {
     public <S extends Submission> Optional<S> getAthenaSubmissionToAssess(Exercise exercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound,
             Function<Long, Optional<S>> findSubmissionById) {
         if (exercise.areFeedbackSuggestionsEnabled() && athenaApi.isPresent() && !skipAssessmentQueue && correctionRound == 0) {
-            var assessableSubmissions = getAssessableSubmissions(exercise, examMode, correctionRound);
-            var athenaSubmissionId = athenaApi.get().getProposedSubmissionId(exercise, assessableSubmissions.stream().map(Submission::getId).toList());
+            var assessableSubmissions = assessableSubmissionIds(exercise, examMode, correctionRound);
+            var athenaSubmissionId = athenaApi.get().getProposedSubmissionId(exercise, assessableSubmissions);
             if (athenaSubmissionId.isPresent()) {
                 var submission = findSubmissionById.apply(athenaSubmissionId.get());
                 // Test again if it is still assessable (Athena might have taken some time to respond and another assessment might have started in the meantime):
@@ -308,18 +293,12 @@ public class SubmissionService {
      * @return a submission without any manual result or an empty Optional if no submission without manual result could be found
      */
     public Optional<Submission> getRandomAssessableSubmission(Exercise exercise, boolean examMode, int correctionRound) {
-        var assessableSubmissions = getAssessableSubmissions(exercise, examMode, correctionRound);
-        return getRandomAssessableSubmission(assessableSubmissions);
+        return getRandomAssessableSubmissionId(exercise, examMode, correctionRound).flatMap(submissionRepository::findWithEagerResultsAndAssessorById);
     }
 
-    /**
-     * Given a list of submissions, find a random one.
-     *
-     * @param assessableSubmissions the list of submissions to choose from
-     * @return a random submission or an empty Optional if no submission was passed
-     */
-    public Optional<Submission> getRandomAssessableSubmission(List<Submission> assessableSubmissions) {
-        return assessableSubmissions.isEmpty() ? Optional.empty() : Optional.of(assessableSubmissions.get(ThreadLocalRandom.current().nextInt(assessableSubmissions.size())));
+    protected Optional<Long> getRandomAssessableSubmissionId(Exercise exercise, boolean examMode, int correctionRound) {
+        var ids = assessableSubmissionIds(exercise, examMode, correctionRound);
+        return ids.isEmpty() ? Optional.empty() : Optional.of(ids.get(ThreadLocalRandom.current().nextInt(ids.size())));
     }
 
     /**
@@ -694,35 +673,6 @@ public class SubmissionService {
                 participation.setSubmissions(Set.of());
             }
         });
-    }
-
-    /**
-     * Filters the submissions to contain only in-time submissions if there are any.
-     * If not, the original list is returned.
-     *
-     * @param submissions The submissions to filter
-     * @param <T>         Placeholder for subclass of {@link Submission} e.g. {@link TextSubmission}
-     * @return The filtered list of submissions
-     */
-    protected <T extends Submission> List<T> selectOnlySubmissionsBeforeDueDate(List<T> submissions) {
-        final List<T> submissionsBeforeDueDate = submissions.stream().filter(this::isBeforeDueDate).toList();
-        if (!submissionsBeforeDueDate.isEmpty()) {
-            return submissionsBeforeDueDate;
-        }
-        else {
-            return submissions;
-        }
-    }
-
-    /**
-     * Checks if the submission was created before the due date of the exercise.
-     *
-     * @param submission a student’s submission
-     * @return true, if the submission date was before the due date or the exercise has no due date.
-     */
-    private boolean isBeforeDueDate(Submission submission) {
-        return ExerciseDateService.getDueDate(submission.getParticipation())
-                .map(dueDate -> submission.getSubmissionDate() != null && submission.getSubmissionDate().isBefore(dueDate)).orElse(true);
     }
 
     /**

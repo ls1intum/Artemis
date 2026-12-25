@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.ParticipationFilter;
 import de.tum.cit.aet.artemis.exercise.domain.participation.IdToPresentationScoreSum;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.AssessmentCandidateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
@@ -470,7 +471,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     Set<ExamGradeScoreDTO> findGradesByExamIdAndStudentIds(long examId, Set<Long> studentIds);
 
     /**
-     * @param examId the exam to score
+     * @param examId    the exam to score
      * @param studentId the student whose grades to read
      * @return the student's awarded grades
      */
@@ -1123,24 +1124,27 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     Optional<StudentParticipation> findByExerciseIdAndStudentIdAndTestRunWithLatestResult(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);
 
-    /**
-     * Find all participations of submissions that are submitted and do not already have a manual result and do not belong to test runs.
-     * No manual result means that no user has started an assessment for the corresponding submission yet.
-     * <p>
-     *
-     * @param correctionRound the correction round the fetched results should belong to
-     * @param exerciseId      the exercise id the participations should belong to
-     * @return a list of participations including their submitted submissions that do not have a manual result
-     */
-    // NOTE: we should not fetch too elements here so we leave out feedback and test cases, otherwise the query will be very slow
+    // As in Submission.getResultForCorrectionRound, the lowest result id wins when a round has duplicates.
     @Query("""
-            SELECT DISTINCT p
+            SELECT submission.id
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions submission
-                LEFT JOIN FETCH submission.results result
-                LEFT JOIN FETCH result.assessor
+                JOIN p.submissions submission
             WHERE p.exercise.id = :exerciseId
                 AND p.testRun = FALSE
+                AND (:correctionRound = 0 OR EXISTS (
+                    SELECT previous.id
+                    FROM Result previous
+                    WHERE previous.id = (
+                        SELECT MIN(candidate.id)
+                        FROM submission.results candidate
+                        WHERE candidate.correctionRound = :correctionRound - 1
+                            AND (candidate.assessmentType IS NULL OR candidate.assessmentType NOT IN (
+                                de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC,
+                                de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                            ))
+                    )
+                        AND previous.assessor.id <> :assessorId
+                ))
                 AND 0L = (
                     SELECT COUNT(r2)
                     FROM Result r2
@@ -1173,17 +1177,14 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND submission.submitted = TRUE
                 AND submission.id = (SELECT MAX(s3.id) FROM p.submissions s3)
             """)
-    List<StudentParticipation> findByExerciseIdWithLatestSubmissionWithoutManualResultsAndIgnoreTestRunParticipation(@Param("exerciseId") long exerciseId,
-            @Param("correctionRound") long correctionRound);
+    List<Long> findExamAssessmentCandidateIds(long exerciseId, int correctionRound, long assessorId);
 
     Set<StudentParticipation> findDistinctAllByExerciseIdInAndStudentId(Set<Long> exerciseIds, Long studentId);
 
-    // NOTE: we should not fetch too elements here so we leave out feedback and test cases, otherwise the query will be very slow
     @Query("""
-            SELECT DISTINCT p
+            SELECT s.id, (p.exercise.dueDate IS NULL OR s.submissionDate IS NOT NULL AND s.submissionDate < COALESCE(p.individualDueDate, p.exercise.dueDate))
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
+                JOIN p.submissions s
             WHERE p.exercise.id = :exerciseId
                 AND (p.individualDueDate IS NULL OR p.individualDueDate <= :now)
                 AND p.testRun = FALSE
@@ -1199,8 +1200,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND s.submitted = TRUE
                 AND s.id = (SELECT MAX(s3.id) FROM p.submissions s3)
             """)
-    List<StudentParticipation> findByExerciseIdWithLatestSubmissionWithoutManualResultsWithPassedIndividualDueDateIgnoreTestRuns(@Param("exerciseId") long exerciseId,
-            @Param("now") ZonedDateTime now);
+    List<AssessmentCandidateDTO> findCourseAssessmentCandidates(long exerciseId, ZonedDateTime now);
 
     @Query("""
             SELECT p
