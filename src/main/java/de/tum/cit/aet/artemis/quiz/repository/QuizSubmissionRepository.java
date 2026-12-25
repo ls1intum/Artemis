@@ -32,7 +32,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
-import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.StoredSubmittedAnswerIdDTO;
 import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.exception.QuizSubmissionException;
 
@@ -170,19 +169,31 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
         return save(submission);
     }
 
+    @EntityGraph(attributePaths = { "submittedAnswers.quizQuestion" })
+    Optional<QuizSubmission> findWithAnswersForExamSaveById(long id);
+
     /**
-     * The ids of the answers stored for a submission, with the id of the question each of them answers. Reads no entities,
-     * so a save can give the answers it writes the ids of the rows they replace for the price of one statement.
+     * Update existing answers in the same persistence context without merging question and participation graphs. Each attempt has
+     * its own transaction so that a retry sees the winning save, even after a constraint violation.
      *
-     * @param submissionId the id of the submission
-     * @return the stored answers, empty if there are none
+     * @param submission incoming submission, already checked against its participation
+     * @param knownIds   answer ids already loaded for the final hand-in, if available
+     * @return the stored submission
      */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.quiz.dto.submittedanswer.StoredSubmittedAnswerIdDTO(answer.quizQuestion.id, answer.id)
-            FROM SubmittedAnswer answer
-            WHERE answer.submission.id = :submissionId
-            """)
-    List<StoredSubmittedAnswerIdDTO> findStoredAnswerIdsBySubmissionId(@Param("submissionId") long submissionId);
+    @Transactional
+    default QuizSubmission saveExamAnswerAttempt(QuizSubmission submission, @Nullable Map<Long, Long> knownIds) {
+        if (knownIds == null && submission.getId() != null) {
+            var stored = findWithAnswersForExamSaveById(submission.getId());
+            if (stored.isPresent()) {
+                var target = stored.get();
+                target.updateExamAnswers(submission);
+                return target;
+            }
+        }
+        // New submissions and final hand-ins with already resolved answer ids use the normal cascade.
+        submission.adoptIdsOfStoredAnswers(knownIds == null ? Map.of() : knownIds);
+        return save(submission);
+    }
 
     /**
      * Save the submission of an exam, writing its answers to the rows of the stored answers to the same questions.
@@ -205,18 +216,8 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
     default QuizSubmission saveUpdatingStoredAnswers(QuizSubmission submission, @Nullable Map<Long, Long> knownStoredAnswerIds) {
         final int maximumAttempts = 3;
         for (int attempt = 1;; attempt++) {
-            Map<Long, Long> storedAnswerIdByQuestionId = new HashMap<>();
-            if (attempt == 1 && knownStoredAnswerIds != null) {
-                storedAnswerIdByQuestionId.putAll(knownStoredAnswerIds);
-            }
-            else if (submission.getId() != null) {
-                // several stored answers to one question can only come from before the unique index: the latest one is updated, the others are removed by the save
-                findStoredAnswerIdsBySubmissionId(submission.getId())
-                        .forEach(storedAnswer -> storedAnswerIdByQuestionId.merge(storedAnswer.questionId(), storedAnswer.answerId(), Math::max));
-            }
-            submission.adoptIdsOfStoredAnswers(storedAnswerIdByQuestionId);
             try {
-                return save(submission);
+                return saveExamAnswerAttempt(submission, attempt == 1 ? knownStoredAnswerIds : null);
             }
             catch (DataIntegrityViolationException e) {
                 if (attempt == maximumAttempts || !isUniqueConstraintViolation(e)) {

@@ -571,8 +571,12 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             userUtilService.changeUser(TEST_PREFIX + "student" + i);
 
             QuizSubmissionFromStudentDTO quizSubmissionDTO = QuizSubmissionFromStudentDTO.of(quizSubmission);
+            queryInterceptor.startQueryCount();
             Result receivedResult = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/practice", quizSubmissionDTO, Result.class,
                     HttpStatus.OK);
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from assessment_note ") || sql.contains(" from feedback "));
+            assertThat(receivedResult.getId()).isNotNull();
+            assertThat(receivedResult.isRated()).isFalse();
             assertThat(((QuizSubmission) receivedResult.getSubmission()).getSubmittedAnswers()).hasSameSizeAs(quizSubmission.getSubmittedAnswers());
         }
 
@@ -1673,6 +1677,22 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             var answers = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst().getSubmittedAnswers();
             assertThat(answers).hasSize(3);
             assertThat(answers.stream().map(answer -> answer.getQuizQuestion().getId())).doesNotHaveDuplicates();
+
+            // A later autosave updates one existing selection and clears the other two, without replacing the retained row.
+            var before = storedAnswerIdByQuestionId(exerciseId);
+            var freshQuiz = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(exerciseId);
+            var changed = QuizExerciseFactory.generateSubmissionForThreeQuestions(freshQuiz, 2, true, ZonedDateTime.now());
+            changed.setId(storedSubmissionId);
+            changed.getSubmittedAnswers().removeIf(answer -> !(answer instanceof MultipleChoiceSubmittedAnswer));
+            var selection = (MultipleChoiceSubmittedAnswer) changed.getSubmittedAnswers().iterator().next();
+            queryInterceptor.startQueryCount();
+            quizSubmissionService.saveSubmissionForExamMode(freshQuiz, changed, student, null);
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("insert into submitted_answer ") || sql.contains(" from quiz_question "));
+            var persisted = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst().getSubmittedAnswers();
+            assertThat(persisted).singleElement().isInstanceOfSatisfying(MultipleChoiceSubmittedAnswer.class, answer -> {
+                assertThat(answer.getId()).isEqualTo(before.get(selection.getQuizQuestion().getId()));
+                assertThat(answer.toSelectedIds()).isEqualTo(selection.toSelectedIds());
+            });
         }
 
         /**

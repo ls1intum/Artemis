@@ -149,8 +149,7 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         quizSubmission.setSubmissionDate(ZonedDateTime.now());
         // calculate scores
         quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
-        // save parent submission object
-        quizSubmission = quizSubmissionRepository.save(quizSubmission);
+        quizSubmission.setParticipation(participation);
 
         // create result
         Result result = new Result();
@@ -158,17 +157,10 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         result.setRated(false);
         result.setAssessmentType(AssessmentType.AUTOMATIC);
         result.setCompletionDate(ZonedDateTime.now());
-        // The result owns the foreign key to its submission, so it is set before the result is written. This used to
-        // save the result first and attach the submission afterwards, which stored a result without a submission.
-        result.setSubmission(quizSubmission);
-        // calculate score and update result accordingly
-        result.evaluateQuizSubmission(quizExercise);
+        // Persist the new submission, its answers and the unrated result together. The participation
+        // has already been saved by startPracticeMode and is unchanged by scoring.
         quizSubmission.addResult(result);
-        quizSubmission.setParticipation(participation);
-
-        // Save the result before the submission. The submission holds it in a collection that cascades, so saving the
-        // submission while the result is still unsaved would let the cascade write one row and this save another.
-        result = resultRepository.save(result);
+        result.evaluateQuizSubmission(quizExercise);
         quizSubmissionRepository.save(quizSubmission);
 
         // Statistics are calculated on demand. Notify open instructor pages after the result and its score are durable.

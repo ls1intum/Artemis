@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
@@ -40,7 +41,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
     @BeforeEach
     void setUp() {
         repository = mock(QuizSubmissionTestRepository.class, CALLS_REAL_METHODS);
-        doReturn(List.of()).when(repository).findStoredAnswerIdsBySubmissionId(anyLong());
+        doReturn(Optional.empty()).when(repository).findWithAnswersForExamSaveById(anyLong());
         submission = new QuizSubmission();
         submission.setId(1L);
     }
@@ -74,7 +75,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
     void doesNotRepeatAViolationOfAnotherConstraint() {
         for (ConstraintKind kind : List.of(ConstraintKind.FOREIGN_KEY, ConstraintKind.NOT_NULL, ConstraintKind.CHECK, ConstraintKind.OTHER)) {
             var mockedRepository = mock(QuizSubmissionTestRepository.class, CALLS_REAL_METHODS);
-            doReturn(List.of()).when(mockedRepository).findStoredAnswerIdsBySubmissionId(anyLong());
+            doReturn(Optional.empty()).when(mockedRepository).findWithAnswersForExamSaveById(anyLong());
             var violation = violationOf(kind);
             doThrow(violation).when(mockedRepository).save(any());
 
@@ -119,7 +120,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
         repository.saveUpdatingStoredAnswers(submission, Map.of(5L, 50L));
 
         // the repeat has to see what the competing save stored, so it reads the stored answers, and the first attempt did not
-        verify(repository, times(1)).findStoredAnswerIdsBySubmissionId(1L);
+        verify(repository, times(1)).findWithAnswersForExamSaveById(1L);
     }
 
     @Test
@@ -128,7 +129,7 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
 
         repository.saveUpdatingStoredAnswers(submission, null);
 
-        verify(repository, times(1)).findStoredAnswerIdsBySubmissionId(1L);
+        verify(repository, times(1)).findWithAnswersForExamSaveById(1L);
     }
 
     @Test
@@ -137,6 +138,6 @@ class QuizSubmissionRepositorySaveUpdatingStoredAnswersTest {
 
         repository.saveUpdatingStoredAnswers(submission, Map.of());
 
-        verify(repository, never()).findStoredAnswerIdsBySubmissionId(anyLong());
+        verify(repository, never()).findWithAnswersForExamSaveById(anyLong());
     }
 }
