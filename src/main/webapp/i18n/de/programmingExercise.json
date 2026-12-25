@@ -41,7 +41,7 @@
                     "expired": "Build-Auftrag nicht mehr verfügbar"
                 },
                 "requestedRevision": "Angeforderte Testversion",
-                "checkout": "Testversion des Ergebnisses",
+                "checkout": "Ausgecheckte Testversion",
                 "unknown": "Ausgecheckter Test-Commit unbekannt",
                 "failedTests": "Ergebnis nicht erfolgreich",
                 "mismatch": "Für den Build wurde eine andere Testversion ausgecheckt",

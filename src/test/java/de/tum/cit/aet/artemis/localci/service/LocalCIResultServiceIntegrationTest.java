@@ -125,42 +125,6 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void recordsOnlyTheTestsRevisionCheckedOutForThisResult() throws Exception {
-        var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        participation.setProgrammingExercise(programmingExercise);
-        String assignment = "a".repeat(40);
-        String tests = "b".repeat(40);
-        ProgrammingSubmission submission = new ProgrammingSubmission();
-        submission.setCommitHash(assignment);
-        submission.setSubmissionDate(ZonedDateTime.now());
-        submission.setType(SubmissionType.MANUAL);
-        submission.setSubmitted(true);
-        submission.setParticipation(participation);
-        programmingSubmissionRepository.save(submission);
-
-        var report = new BuildResult(null, assignment, tests, false, ZonedDateTime.now(), List.of(), null, null, false, 1);
-        Result first = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, report, true, tests);
-        Result second = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, report, true);
-        assertThat(resultRepository.findByIdElseThrow(first.getId()).getCheckedOutTestsCommitHash()).isEqualTo(tests);
-        assertThat(resultRepository.findByIdElseThrow(second.getId()).getCheckedOutTestsCommitHash()).isNull();
-        assertThat(first.getSubmission().getId()).isEqualTo(second.getSubmission().getId());
-        var assessment = new Result();
-        assessment.setExerciseId(first.getExerciseId());
-        assessment.copyProgrammingExerciseBuildOutcome(first);
-        assertThat(assessment.getCheckedOutTestsCommitHash()).isEqualTo(tests);
-        assessment.setExerciseId(first.getExerciseId() + 1);
-        assessment.copyProgrammingExerciseBuildOutcome(first);
-        assertThat(assessment.getCheckedOutTestsCommitHash()).isNull();
-
-        Result exposed = new Result();
-        exposed.setCheckedOutTestsCommitHash(tests);
-        var mapper = new tools.jackson.databind.json.JsonMapper();
-        assertThat(mapper.writeValueAsString(exposed)).doesNotContain("checkedOutTestsCommitHash", tests);
-        assertThat(mapper.readValue("{\"checkedOutTestsCommitHash\":\"" + tests + "\"}", Result.class).getCheckedOutTestsCommitHash()).isNull();
-    }
-
-    @Test
     void testThrowsExceptionWhenResultIsNotLocalCIBuildResult() {
         var wrongBuildResult = ProgrammingExerciseFactory.generateTestResultDTO("some-name", "some-repository", ZonedDateTime.now().minusSeconds(10),
                 programmingExercise.getProgrammingLanguage(), false, List.of(), List.of(), null, null, null);
@@ -198,8 +162,8 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         buildJobRepository.save(new BuildJob(buildJobFor("merge-0", "merge", participation, commitHash, "container_a"), BuildStatus.SUCCESSFUL, aggregatedResult));
 
         BuildResult resultB = new BuildResult(null, commitHash, commitHash, true, ZonedDateTime.now(), List.of(), null, null, false, 0);
-        Result aggregatedResultAgain = programmingExerciseGradingService
-                .appendContainerResult(participation, resultB, false, "container_b", aggregatedResult.getId(), null, commitHash).result();
+        Result aggregatedResultAgain = programmingExerciseGradingService.appendContainerResult(participation, resultB, false, "container_b", aggregatedResult.getId(), null)
+                .result();
         assertThat(aggregatedResultAgain.getId()).as("all containers of one submission share a single result").isEqualTo(aggregatedResult.getId());
         buildJobRepository.save(new BuildJob(buildJobFor("merge-1", "merge", participation, commitHash, "container_b"), BuildStatus.SUCCESSFUL, aggregatedResultAgain));
 
@@ -211,7 +175,6 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
 
         // no container reported a test case, so the result is not successful
         Result finalizedResult = programmingExerciseGradingService.finalizeContainerResult(aggregatedResultAgain.getId(), participation, true, false, ZonedDateTime.now(), null);
-        assertThat(resultRepository.findByIdElseThrow(finalizedResult.getId()).getCheckedOutTestsCommitHash()).isEqualTo(commitHash);
         assertThat(finalizedResult.getCompletionDate()).isNotNull();
         assertThat(finalizedResult.isSuccessful()).isFalse();
     }

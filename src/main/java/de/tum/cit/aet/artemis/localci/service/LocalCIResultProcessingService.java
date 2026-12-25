@@ -267,7 +267,7 @@ public class LocalCIResultProcessingService {
      * <p>
      * The processing list of the build agents is deliberately not consulted: an agent removes a job from it before it delivers the result.
      */
-    private boolean isConsistentWithDatabase(BuildJobQueueItem buildJob, Optional<Participation> participation) {
+    private boolean isConsistentWithDatabase(BuildJobQueueItem buildJob, Optional<Participation> participation, Optional<BuildJob> recordedJob) {
         if (participation.isPresent()) {
             if (!(participation.get() instanceof ProgrammingExerciseParticipation programmingParticipation)) {
                 return false;
@@ -281,11 +281,9 @@ public class LocalCIResultProcessingService {
                 return false;
             }
         }
-        return buildJobRepository.findByBuildJobId(buildJob.id())
-                .map(existing -> (existing.getParticipationId() == null || Objects.equals(existing.getParticipationId(), buildJob.participationId()))
-                        && (existing.getExerciseId() == null || Objects.equals(existing.getExerciseId(), buildJob.exerciseId()))
-                        && (existing.getCourseId() == null || Objects.equals(existing.getCourseId(), buildJob.courseId())))
-                .orElse(true);
+        return recordedJob.map(existing -> (existing.getParticipationId() == null || Objects.equals(existing.getParticipationId(), buildJob.participationId()))
+                && (existing.getExerciseId() == null || Objects.equals(existing.getExerciseId(), buildJob.exerciseId()))
+                && (existing.getCourseId() == null || Objects.equals(existing.getCourseId(), buildJob.courseId()))).orElse(true);
     }
 
     private void processResultLocked(ResultQueueItem resultQueueItem) {
@@ -314,9 +312,11 @@ public class LocalCIResultProcessingService {
 
         SecurityUtils.setSystemAuthorizationObject();
         Optional<Participation> participationOptional;
+        Optional<BuildJob> recordedJob;
         try {
             participationOptional = participationRepository.findWithProgrammingExerciseById(buildJob.participationId());
-            if (!isConsistentWithDatabase(buildJob, participationOptional)) {
+            recordedJob = buildJobRepository.findByBuildJobId(buildJob.id());
+            if (!isConsistentWithDatabase(buildJob, participationOptional, recordedJob)) {
                 // The ids of the item come from the queue, so a result is processed only for the participation, exercise and course that the database holds together.
                 // A job whose result is dropped here is recorded as missing and is retried by the LocalCIMissingJobService.
                 log.error("Dropping the result of build job {}: its participation {}, exercise {} and course {} do not belong together", buildJob.id(), buildJob.participationId(),
@@ -341,6 +341,14 @@ public class LocalCIResultProcessingService {
                     participation.setProgrammingExercise(programmingExerciseRepository.getProgrammingExerciseFromParticipation(participation));
                 }
 
+                // Record the checkout before grading merges sibling containers into one result.
+                if (recordedJob.isPresent() && recordedJob.get().getTriggeredByPushTo() == RepositoryType.TESTS) {
+                    String revision = buildResult.checkedOutTestsCommitHash(buildJob);
+                    if (revision != null) {
+                        testPushService.recordCheckout(recordedJob.get(), revision);
+                    }
+                }
+
                 boolean testsExpected = buildJob.buildConfig().areTestsExpected();
                 if (buildJob.buildGroup() != null) {
                     LocalCIBuildGroupService.ContainerOutcome outcome = buildGroupService.processContainerResult(participation, buildJob, buildResult, buildLogs, buildStatus,
@@ -353,9 +361,7 @@ public class LocalCIResultProcessingService {
                     }
                 }
                 else {
-                    String revision = buildResult.checkedOutTestsCommitHash(buildJob);
-                    result = revision == null ? programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, buildResult, testsExpected)
-                            : programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, buildResult, testsExpected, revision);
+                    result = programmingExerciseGradingService.processNewProgrammingExerciseResult(participation, buildResult, testsExpected);
                 }
             }
             else {

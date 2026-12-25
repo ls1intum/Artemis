@@ -32,7 +32,6 @@ public record TestRepositoryPushPageDTO(List<EntryDTO> entries, @Nullable Long n
 
         public BuildDTO {
             if (attributionConflict) {
-                checkedOutTestsCommitHash = null;
                 resultSuccessful = null;
             }
         }

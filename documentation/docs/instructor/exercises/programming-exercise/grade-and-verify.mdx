@@ -75,8 +75,10 @@ still start a build without adding an entry.
 The commit at the top is the pushed revision. For changes from the online editor, LocalCI
 selects the latest tests commit when preparing the solution build. If the branch has
 advanced, **Requested tests revision** shows the commit LocalCI selected for that job.
-**Tests revision on the result** shows the checkout shared by the jobs that contributed
-to the result. Artemis flags a checkout that differs from the request.
+**Checked-out tests revision** shows the revision verified for that individual job.
+A container without the tests repository has no verified checkout, even if it shares a
+result with a container that ran the tests. The push history keeps verified revisions
+after job cleanup. Artemis flags a checkout that differs from the request.
 Compilation can fail before any test runs, so check the result feedback to see which tests ran.
 
 An unknown checkout means Artemis could not verify the revision. Older entries distinguish

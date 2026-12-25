@@ -215,21 +215,6 @@ public class ProgrammingExerciseGradingService {
      */
     @Nullable
     public Result processNewProgrammingExerciseResult(@NonNull ProgrammingExerciseParticipation participation, @NonNull Object requestBody, boolean testsExpected) {
-        return processNewProgrammingExerciseResult(participation, requestBody, testsExpected, null);
-    }
-
-    /**
-     * LocalCI can also establish which pinned tests revision the runner received.
-     *
-     * @param participation             participation that was built
-     * @param requestBody               build result and feedback
-     * @param testsExpected             whether this build runs tests
-     * @param checkedOutTestsCommitHash verified tests revision, or null if unavailable
-     * @return the graded result, or null if processing failed
-     */
-    @Nullable
-    public Result processNewProgrammingExerciseResult(@NonNull ProgrammingExerciseParticipation participation, @NonNull Object requestBody, boolean testsExpected,
-            @Nullable String checkedOutTestsCommitHash) {
         log.debug("Received new build result (NEW) for participation {}", participation.getId());
 
         try {
@@ -237,7 +222,6 @@ public class ProgrammingExerciseGradingService {
             ParsedBuildResult parsed = parseBuildResult(participation, requestBody, testsExpected, true, null);
             var buildResult = parsed.buildResult();
             Result newResult = parsed.result();
-            newResult.setCheckedOutTestsCommitHash(checkedOutTestsCommitHash);
             var latestSubmission = parsed.submission();
             final boolean buildFailed = parsed.buildFailed();
             List<BuildLogEntry> failedBuildLogs = null;
@@ -361,23 +345,6 @@ public class ProgrammingExerciseGradingService {
      */
     public AppendedContainerResult appendContainerResult(@NonNull ProgrammingExerciseParticipation participation, @NonNull Object requestBody, boolean testsExpected,
             @Nullable String containerName, @Nullable Long aggregatedResultId, @Nullable ZonedDateTime buildTriggeredAt) {
-        return appendContainerResult(participation, requestBody, testsExpected, containerName, aggregatedResultId, buildTriggeredAt, null);
-    }
-
-    /**
-     * Only containers that received the tests repository contribute the group's pinned checkout.
-     *
-     * @param participation             participation that was built
-     * @param requestBody               build result and feedback
-     * @param testsExpected             whether this build runs tests
-     * @param containerName             label for the build logs
-     * @param aggregatedResultId        existing aggregate, or null for the first container
-     * @param buildTriggeredAt          original trigger time, if known
-     * @param checkedOutTestsCommitHash verified tests revision, or null if unavailable
-     * @return the aggregate and container failure state, or null if processing failed
-     */
-    public AppendedContainerResult appendContainerResult(@NonNull ProgrammingExerciseParticipation participation, @NonNull Object requestBody, boolean testsExpected,
-            @Nullable String containerName, @Nullable Long aggregatedResultId, @Nullable ZonedDateTime buildTriggeredAt, @Nullable String checkedOutTestsCommitHash) {
         try {
             ProgrammingExercise exercise = participation.getProgrammingExercise();
             ParsedBuildResult parsed = parseBuildResult(participation, requestBody, testsExpected, false, buildTriggeredAt);
@@ -388,7 +355,7 @@ public class ProgrammingExerciseGradingService {
 
             ProgrammingSubmission submission = parsed.submission();
 
-            Result aggregatedResult = getOrCreateAggregatedResult(submission, exercise, aggregatedResultId, checkedOutTestsCommitHash);
+            Result aggregatedResult = getOrCreateAggregatedResult(submission, exercise, aggregatedResultId);
             // as on the single-container path, only the logs of a failed build are kept
             if (containerFailed && buildResult.hasLogs()) {
                 var containerLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
@@ -509,19 +476,11 @@ public class ProgrammingExerciseGradingService {
         return Optional.empty();
     }
 
-    private Result getOrCreateAggregatedResult(ProgrammingSubmission submission, ProgrammingExercise exercise, @Nullable Long aggregatedResultId,
-            @Nullable String checkedOutTestsCommitHash) {
+    private Result getOrCreateAggregatedResult(ProgrammingSubmission submission, ProgrammingExercise exercise, @Nullable Long aggregatedResultId) {
         if (aggregatedResultId != null) {
-            Result existing = resultRepository.findByIdElseThrow(aggregatedResultId);
-            // The first container can be a compile-only step without access to the tests.
-            if (checkedOutTestsCommitHash != null && existing.getCheckedOutTestsCommitHash() == null) {
-                existing.setCheckedOutTestsCommitHash(checkedOutTestsCommitHash);
-                return resultRepository.save(existing);
-            }
-            return existing;
+            return resultRepository.findByIdElseThrow(aggregatedResultId);
         }
         Result result = new Result();
-        result.setCheckedOutTestsCommitHash(checkedOutTestsCommitHash);
         result.setAssessmentType(AssessmentType.AUTOMATIC);
         // stays null until every container has finished, which marks the result as still in progress
         result.setCompletionDate(null);

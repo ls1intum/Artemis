@@ -55,15 +55,18 @@ class TestRepositoryPushServiceTest {
         when(builds.save(any())).thenThrow(failure);
         doThrow(failure).when(builds).attachJob(1L, job);
         doThrow(failure).when(builds).setDispatch(1L, Dispatch.SUBMITTED);
+        doThrow(failure).when(builds).recordCheckout(job, SHA);
         when(builds.findContext(2L, "job")).thenThrow(failure);
 
         assertThat(history.recordPush(push)).isNull();
         assertThat(history.request(new TestPushBuildContext(7, 3L), RepositoryType.SOLUTION, 0, SHA)).isNull();
         assertThatCode(() -> history.link(1L, job)).doesNotThrowAnyException();
         assertThatCode(() -> history.dispatched(1L, Dispatch.SUBMITTED)).doesNotThrowAnyException();
+        assertThatCode(() -> history.recordCheckout(job, SHA)).doesNotThrowAnyException();
         assertThat(history.context(2L, "job")).isNull();
         verify(builds).attachJob(1L, job);
         verify(builds).setDispatch(1L, Dispatch.SUBMITTED);
+        verify(builds).recordCheckout(job, SHA);
         verify(builds).findContext(2L, "job");
         verify(builds).save(any());
         verifyNoMoreInteractions(builds);
@@ -100,10 +103,10 @@ class TestRepositoryPushServiceTest {
     }
 
     @Test
-    void conflictingSubmissionDoesNotExposeAnotherResultsCheckoutOrOutcome() {
+    void conflictingSubmissionHidesOnlyTheResultOutcome() {
         var outcome = new BuildDTO(1, 2, RepositoryType.SOLUTION, ZonedDateTime.now(), Dispatch.SUBMITTED, BuildStatus.SUCCESSFUL, 0, SHA, SHA, true, true);
         assertThat(outcome.requestedTestsCommitHash()).isEqualTo(SHA);
-        assertThat(outcome.checkedOutTestsCommitHash()).isNull();
+        assertThat(outcome.checkedOutTestsCommitHash()).isEqualTo(SHA);
         assertThat(outcome.resultSuccessful()).isNull();
         assertThat(outcome.status()).isEqualTo(BuildStatus.SUCCESSFUL);
         assertThat(outcome.attributionConflict()).isTrue();

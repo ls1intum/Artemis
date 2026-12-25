@@ -59,6 +59,10 @@ public class TestRepositoryPushBuild extends DomainObject {
     @Column(name = "requested_tests_commit_hash", length = 40)
     private String requestedTestsCommitHash;
 
+    // Only the container that received the tests repository can confirm its checkout.
+    @Column(name = "checked_out_tests_commit_hash", length = 40)
+    private String checkedOutTestsCommitHash;
+
     @Column(name = "requested_at", nullable = false)
     private ZonedDateTime requestedAt;
 

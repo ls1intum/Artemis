@@ -37,7 +37,7 @@
                     "expired": "Job no longer available"
                 },
                 "requestedRevision": "Requested tests revision",
-                "checkout": "Tests revision on the result",
+                "checkout": "Checked-out tests revision",
                 "unknown": "Tests checkout unknown",
                 "failedTests": "Unsuccessful result",
                 "mismatch": "Build checked out a different tests revision",

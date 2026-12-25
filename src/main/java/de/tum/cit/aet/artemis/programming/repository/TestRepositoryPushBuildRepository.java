@@ -43,6 +43,16 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
             """)
     void setDispatch(@Param("id") long id, @Param("dispatch") Dispatch dispatch);
 
+    // A replay of a result cannot overwrite a verified checkout. Imported links have no live dispatch.
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE TestRepositoryPushBuild link
+            SET link.checkedOutTestsCommitHash = :revision
+            WHERE link.job = :job AND link.dispatch IS NOT NULL AND link.checkedOutTestsCommitHash IS NULL
+            """)
+    void recordCheckout(BuildJob job, String revision);
+
     // Retries and template follow-ups belong to the whole build group. A surviving sibling link is sufficient,
     // but revision-only matches from the backfill must never become live triggers.
     @Query("""
@@ -68,7 +78,7 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO$BuildDTO(
                 link.id, link.push.id, link.target, link.requestedAt, link.dispatch, j.buildStatus, link.attempt,
-                link.requestedTestsCommitHash, r.checkedOutTestsCommitHash, r.successful,
+                link.requestedTestsCommitHash, link.checkedOutTestsCommitHash, r.successful,
                 CASE WHEN link.submissionId IS NOT NULL AND r.submission.id <> link.submissionId THEN TRUE ELSE FALSE END)
             FROM TestRepositoryPushBuild link
                 LEFT JOIN link.job j

@@ -178,6 +178,21 @@ public class TestRepositoryPushService {
     }
 
     /**
+     * Keep the verified checkout on this job's history entry, independent of the lifetime of the job and its result.
+     *
+     * @param job      persisted job that produced the report
+     * @param revision verified tests revision for this job
+     */
+    public void recordCheckout(BuildJob job, String revision) {
+        try {
+            builds.recordCheckout(job, revision);
+        }
+        catch (RuntimeException ex) {
+            log.warn("Could not record the tests checkout of build job {}", job.getBuildJobId(), ex);
+        }
+    }
+
+    /**
      * Resolve a retry or a template follow-up by its source job. The same SHA can have many independent builds.
      *
      * @param exerciseId exercise owning the build

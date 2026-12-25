@@ -31,6 +31,23 @@ describe('TestRepositoryPushHistoryComponent', () => {
         await fixture.whenStable();
     });
 
+    it('shows the verified checkout after the linked job expires', async () => {
+        history.mockReturnValueOnce(of({ entries: [{ ...entry, builds: [{ id: 1, target: 'SOLUTION', checkedOutTestsCommitHash: 'fedcba9876' }] }] }));
+        await click('toggle-tests-history');
+        expect(text()).toContain('status.expired');
+        expect(text()).toContain('fedcba98');
+        expect(text()).not.toContain('unknown');
+    });
+
+    it('shows the verified job checkout even if the result belongs to another submission', async () => {
+        const build = { id: 1, target: 'SOLUTION', status: 'SUCCESSFUL', attributionConflict: true, checkedOutTestsCommitHash: 'fedcba9876' };
+        history.mockReturnValueOnce(of({ entries: [{ ...entry, builds: [build] }] }));
+        await click('toggle-tests-history');
+        expect(text()).toContain('conflict');
+        expect(text()).toContain('fedcba98');
+        expect(text()).not.toContain('failedTests');
+    });
+
     it('shows a newer requested revision even without a result and compares the checkout with the request', async () => {
         history.mockReturnValueOnce(
             of({

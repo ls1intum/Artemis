@@ -72,7 +72,8 @@ class TestRepositoryPushMigrationTest {
                 assertThat(count(sql, "test_repository_push_build")).isEqualTo(4);
                 assertThat(count(sql, "test_repository_push_build WHERE job_id IN (1, 2, 3, 6)")).isEqualTo(4);
                 assertThat(count(sql, "test_repository_push_build WHERE submission_id = 4")).isEqualTo(2);
-                assertThat(count(sql, "result WHERE checked_out_tests_commit_hash IS NOT NULL")).isZero();
+                assertThat(count(sql, "information_schema.columns WHERE table_name = 'result' AND column_name = 'checked_out_tests_commit_hash'")).isZero();
+                assertThat(count(sql, "test_repository_push_build WHERE checked_out_tests_commit_hash IS NOT NULL")).isZero();
                 // A later Git push returns to revision a. Its access log and live history have different timestamps.
                 sql.execute("INSERT INTO vcs_staff_repository_access_log VALUES (1, 3, '2026-12-24 10:00:00', 'TESTS', 5, repeat('a',40))");
                 sql.execute("""

@@ -51,20 +51,18 @@
                         }
                         @if (build.attributionConflict) {
                             <strong>{{ prefix + 'conflict' | artemisTranslate }}</strong>
-                        } @else {
-                            @if (build.status === 'SUCCESSFUL' && build.resultSuccessful === false) {
-                                <strong>{{ prefix + 'failedTests' | artemisTranslate }}</strong>
+                        } @else if (build.status === 'SUCCESSFUL' && build.resultSuccessful === false) {
+                            <strong>{{ prefix + 'failedTests' | artemisTranslate }}</strong>
+                        }
+                        @if (build.checkedOutTestsCommitHash; as sha) {
+                            <span
+                                >{{ prefix + 'checkout' | artemisTranslate }} <code [title]="sha">{{ sha.slice(0, 8) }}</code></span
+                            >
+                            @if (build.requestedTestsCommitHash && sha !== build.requestedTestsCommitHash) {
+                                <strong>{{ prefix + 'mismatch' | artemisTranslate }}</strong>
                             }
-                            @if (build.checkedOutTestsCommitHash; as sha) {
-                                <span
-                                    >{{ prefix + 'checkout' | artemisTranslate }} <code [title]="sha">{{ sha.slice(0, 8) }}</code></span
-                                >
-                                @if (build.requestedTestsCommitHash && sha !== build.requestedTestsCommitHash) {
-                                    <strong>{{ prefix + 'mismatch' | artemisTranslate }}</strong>
-                                }
-                            } @else if (build.status && build.status !== 'BUILDING' && build.status !== 'QUEUED') {
-                                <span>{{ prefix + 'unknown' | artemisTranslate }}</span>
-                            }
+                        } @else if (build.status && build.status !== 'BUILDING' && build.status !== 'QUEUED') {
+                            <span>{{ prefix + 'unknown' | artemisTranslate }}</span>
                         }
                     </div>
                 } @empty {

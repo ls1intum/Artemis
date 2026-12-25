@@ -3,12 +3,6 @@
     xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <!-- Only the pinned checkout of a completed runner is evidence for a result. Historical trigger hashes stay separate. -->
-    <changeSet id="20261223092453-01-tests-checkout" author="krusche">
-        <addColumn tableName="result">
-            <column name="checked_out_tests_commit_hash" type="varchar(40)"/>
-        </addColumn>
-    </changeSet>
     <changeSet id="20261223092453-02-test-repository-push" author="krusche">
         <createTable tableName="test_repository_push">
             <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
@@ -46,6 +40,7 @@
             <column name="attempt" type="integer"/>
             <column name="dispatch" type="varchar(16)"/>
             <column name="requested_tests_commit_hash" type="varchar(40)"/>
+            <column name="checked_out_tests_commit_hash" type="varchar(40)"/>
             <column name="requested_at" type="datetime(3)"><constraints nullable="false"/></column>
         </createTable>
         <addForeignKeyConstraint baseTableName="test_repository_push_build" baseColumnNames="push_id" constraintName="fk_test_push_build_push"
@@ -92,7 +87,7 @@
             GROUP BY j.exercise_id, j.commit_hash
         </sql>
         <!-- Link only an unambiguous revision and one original build group per target. The result FK gives
-             the submission when it still exists. Do not populate result.checked_out_tests_commit_hash. -->
+             the submission when it still exists. Historical jobs provide no verified checkout. -->
         <sql>
             INSERT INTO test_repository_push_build (push_id, job_id, submission_id, target, requested_at, requested_tests_commit_hash)
             SELECT p.id, j.id, r.submission_id, j.repository_type, j.build_submission_date, j.commit_hash

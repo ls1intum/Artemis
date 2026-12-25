@@ -346,9 +346,18 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
                 assertThat(build.dispatch()).isEqualTo(Dispatch.SUBMITTED);
                 assertThat(build.attributionConflict()).isFalse();
                 assertThat(build.requestedTestsCommitHash()).isEqualTo(testsCommitHash);
-                assertThat(build.checkedOutTestsCommitHash()).isEqualTo(testsCommitHash);
             });
+            // Only the instructor container of each build receives the tests, even though its sibling shares the result.
+            for (var target : List.of(RepositoryType.SOLUTION, RepositoryType.TEMPLATE)) {
+                assertThat(push.builds()).filteredOn(build -> build.target() == target).extracting(build -> build.checkedOutTestsCommitHash())
+                        .containsExactlyInAnyOrder(testsCommitHash, null);
+            }
         });
+
+        buildJobRepository.deleteAll(templateJobs);
+        var retained = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst().builds();
+        assertThat(retained).filteredOn(build -> build.target() == RepositoryType.TEMPLATE).allSatisfy(build -> assertThat(build.status()).isNull())
+                .extracting(build -> build.checkedOutTestsCommitHash()).containsExactlyInAnyOrder(testsCommitHash, null);
     }
 
     @Test
@@ -371,6 +380,10 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
                 assertThat(build.checkedOutTestsCommitHash()).isNull();
             });
         });
+        testPushService.recordCheckout(first, first.getCommitHash());
+        testPushService.recordCheckout(first, "2".repeat(40));
+        assertThat(testPushService.history(exerciseId, null, 20).entries()).filteredOn(entry -> entry.id() == expected.pushId()).singleElement()
+                .satisfies(entry -> assertThat(entry.builds().getFirst().checkedOutTestsCommitHash()).isEqualTo(first.getCommitHash()));
         assertThat(testPushService.context(exerciseId, sibling.getBuildJobId())).isEqualTo(expected);
         assertThat(testPushService.context(exerciseId, testsJob("independent", "other-group").getBuildJobId())).isNull();
         assertThat(testPushService.context(exerciseId + 1, sibling.getBuildJobId())).isNull();
