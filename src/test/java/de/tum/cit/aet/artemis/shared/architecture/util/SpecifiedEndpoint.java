@@ -40,8 +40,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
  */
 public record SpecifiedEndpoint(String operation, Class<?> controller, Method handler) {
 
-    /** The commands that bring the committed specification and the generated client up to date. */
-    public static final String REGENERATE = "./gradlew generateOpenApiDocs pruneOpenApiSpec -x webapp && ./gradlew openApiGenerate -x webapp";
+    /** Tells the reader of a failure how to bring the committed specification and the generated client up to date. */
+    public static final String REGENERATE = "Regenerate the specification and the client as described in documentation/docs/developer/openapi.mdx.";
 
     private static final Path SPECIFICATION = Path.of("config", "openapi", "openapi.yaml");
 
@@ -121,7 +121,8 @@ public record SpecifiedEndpoint(String operation, Class<?> controller, Method ha
         return codes;
     }
 
+    /** The range {@code 2XX} does not say which codes are returned. It is no number, so it fails here. */
     private static SortedSet<Integer> successCodes(Stream<String> responseCodes) {
-        return responseCodes.filter(code -> code.matches("2\\d\\d")).map(Integer::valueOf).collect(Collectors.toCollection(TreeSet::new));
+        return responseCodes.filter(code -> code.startsWith("2")).map(Integer::valueOf).collect(Collectors.toCollection(TreeSet::new));
     }
 }

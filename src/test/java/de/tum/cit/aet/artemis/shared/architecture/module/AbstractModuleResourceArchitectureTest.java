@@ -563,8 +563,8 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
             }
             else if (!returned.successCodes().equals(endpoint.documentedSuccessCodes())) {
                 String annotations = returned.successCodes().stream().map("@ApiResponse(responseCode = \"%d\", description = \"...\")"::formatted).collect(Collectors.joining(" "));
-                violations.put(endpoint.name(), "%s: returns %s but documents %s. Declare exactly these success codes: %s. Then regenerate the specification and the client: %s"
-                        .formatted(endpoint.name(), returned.successCodes(), endpoint.documentedSuccessCodes(), annotations, SpecifiedEndpoint.REGENERATE));
+                violations.put(endpoint.name(), "%s: returns %s but documents %s. Declare exactly these success codes: %s. %s".formatted(endpoint.name(), returned.successCodes(),
+                        endpoint.documentedSuccessCodes(), annotations, SpecifiedEndpoint.REGENERATE));
             }
         }
 

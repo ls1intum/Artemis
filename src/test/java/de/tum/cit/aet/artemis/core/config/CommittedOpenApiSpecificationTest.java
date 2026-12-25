@@ -70,8 +70,7 @@ class CommittedOpenApiSpecificationTest extends AbstractArchitectureTest {
             }
         });
         assertThat(SpecifiedEndpoint.successCodesByOperation()).isNotEmpty();
-        assertThat(differences).as("operations of %s that differ from their handler. Regenerate the specification and the client: %s", SPECIFICATION, SpecifiedEndpoint.REGENERATE)
-                .isEmpty();
+        assertThat(differences).as("operations of %s that differ from their handler. %s", SPECIFICATION, SpecifiedEndpoint.REGENERATE).isEmpty();
     }
 
     /**

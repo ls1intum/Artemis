@@ -26,10 +26,10 @@ import java.lang.constant.MethodTypeDesc;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.AccessFlag;
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +43,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -53,8 +54,9 @@ import com.tngtech.archunit.core.domain.JavaClasses;
  * <p>
  * ArchUnit lists the calls and field reads of a method, but not which constant feeds which call, so it cannot tell {@code status(HttpStatus.CREATED)} from a comparison with
  * {@code HttpStatus.CREATED}. This class reads the instructions instead. It collects the status of every {@link ResponseEntity} that is built in the handler, in its lambdas and
- * method references, and in the Artemis methods it gets a {@link ResponseEntity} from. What it cannot read is reported in {@link Result#unreadable()}, never guessed. Every branch
- * counts, also one that cannot be reached.
+ * method references, and in the Artemis methods it gets a {@link ResponseEntity} from. The factory methods of {@link ResponseEntity} are read the same way, down to
+ * {@code ResponseEntity.status} and the constructors. What it cannot read is reported in {@link Result#unreadable()}, never guessed. Every branch counts, also one that cannot be
+ * reached.
  */
 public final class ReturnedStatusCodes {
 
@@ -64,11 +66,10 @@ public final class ReturnedStatusCodes {
 
     private static final ClassDesc HTTP_STATUS = describe(HttpStatus.class);
 
-    /** The status that the factory methods of {@link ResponseEntity} set; {@code ofNullable} can also answer 404, which is no success code. */
-    private static final Map<String, Integer> STATUS_OF_FACTORY = Map.of("ok", 200, "ofNullable", 200, "created", 201, "accepted", 202, "noContent", 204, "badRequest", 400,
-            "notFound", 404, "unprocessableEntity", 422, "unprocessableContent", 422, "internalServerError", 500);
+    private static final ClassDesc HTTP_STATUS_CODE = describe(HttpStatusCode.class);
 
-    private static final Set<String> RESPONSE_GETTERS = Set.of("getStatusCode", "getHeaders", "getBody");
+    /** The class file with the factory methods, such as {@code ok} and {@code noContent}. */
+    private static final URI SPRING_FACTORIES = URI.create(ResponseEntity.class.getResource("ResponseEntity.class").toString());
 
     private final JavaClasses classes;
 
@@ -78,7 +79,7 @@ public final class ReturnedStatusCodes {
 
     private final SortedSet<String> unreadable = new TreeSet<>();
 
-    private boolean readsOtherResponse;
+    private boolean readsOtherStatus;
 
     private final Set<String> visitedMethods = new HashSet<>();
 
@@ -123,8 +124,8 @@ public final class ReturnedStatusCodes {
             reader.codes.add(declaredStatus(controller, handler).orElse(HttpStatus.OK.value()));
         }
         reader.codes.removeIf(code -> !HttpStatusCode.valueOf(code).is2xxSuccessful());
-        if (reader.readsOtherResponse && reader.codes.size() > 1) {
-            reader.unreadable.add("a response is built from another one, and they can differ in status");
+        if (reader.readsOtherStatus && reader.codes.size() > 1) {
+            reader.unreadable.add("the status of another response is read, and the responses can differ in status");
         }
         return new Result(reader.codes, reader.unreadable);
     }
@@ -190,7 +191,7 @@ public final class ReturnedStatusCodes {
             case FieldInstruction field when field.owner().asSymbol().equals(HTTP_STATUS) -> Optional.of(Set.of(HttpStatus.valueOf(field.name().stringValue()).value()));
             case ConstantInstruction constant when constant.constantValue() instanceof Integer value -> Optional.of(Set.of(value));
             case InvokeInstruction call when call.owner().asSymbol().equals(HTTP_STATUS) && call.name().equalsString("value") -> statusAt(code, index - 1);
-            case InvokeInstruction call when call.owner().asSymbol().equals(RESPONSE_ENTITY) && call.name().equalsString("getStatusCode") -> Optional.of(Set.of());
+            case InvokeInstruction call when call.owner().asSymbol().equals(RESPONSE_ENTITY) && call.typeSymbol().returnType().equals(HTTP_STATUS_CODE) -> Optional.of(Set.of());
             case null, default -> Optional.empty();
         };
     }
@@ -204,18 +205,16 @@ public final class ReturnedStatusCodes {
             if (name.equals("status") || name.equals(ConstantDescs.INIT_NAME)) {
                 status.ifPresentOrElse(codes::addAll, () -> unreadable.add("a ResponseEntity gets a computed status"));
             }
-            else if (name.equals("of") && type.parameterType(0).equals(describe(Optional.class))) {
-                codes.add(HttpStatus.OK.value());
+            else if (isResponse(type.returnType())) {
+                declaredMethod(SPRING_FACTORIES, name, type).ifPresentOrElse(method -> readOnce(owner, method),
+                        () -> unreadable.add("ResponseEntity.%s cannot be found".formatted(name)));
             }
-            else if (STATUS_OF_FACTORY.containsKey(name)) {
-                codes.add(STATUS_OF_FACTORY.get(name));
+            else if (type.returnType().equals(HTTP_STATUS_CODE)) {
+                readsOtherStatus = true;
             }
-            else if (RESPONSE_GETTERS.contains(name)) {
-                readsOtherResponse = true;
-            }
-            else {
-                unreadable.add("ResponseEntity.%s is called".formatted(name));
-            }
+        }
+        else if (name.equals(ConstantDescs.INIT_NAME) && isResponseSubclass(owner)) {
+            unreadable.add("%s is built, and its status cannot be read".formatted(owner.displayName()));
         }
         else if (classes.contain(binaryName(owner))) {
             follow(owner, name, type, exactOwner);
@@ -249,8 +248,14 @@ public final class ReturnedStatusCodes {
         if (returnsResponse && implementations.size() != 1) {
             unreadable.add("%s.%s has %d implementations".formatted(owner.displayName(), name, implementations.size()));
         }
-        else if (returnsResponse && visitedMethods.add(binaryName(owner) + "#" + name + type.descriptorString())) {
-            read(implementations.getFirst());
+        else if (returnsResponse) {
+            readOnce(owner, implementations.getFirst());
+        }
+    }
+
+    private void readOnce(ClassDesc owner, MethodModel method) {
+        if (visitedMethods.add(binaryName(owner) + "#" + method.methodName().stringValue() + method.methodTypeSymbol().descriptorString())) {
+            read(method);
         }
     }
 
@@ -259,11 +264,18 @@ public final class ReturnedStatusCodes {
                 .map(signature -> signature.asMethodSignature().result().signatureString().contains("L" + binaryName(RESPONSE_ENTITY).replace('.', '/') + "<")).orElse(false);
     }
 
+    /** The constructor of a subclass takes its status in its own way, as the one that {@code ResponseEntity.of(ProblemDetail)} calls. */
+    private static boolean isResponseSubclass(ClassDesc type) {
+        Class<?> built = ClassUtils.resolveClassName(binaryName(type), null);
+        return ResponseEntity.class.isAssignableFrom(built) || ResponseEntity.HeadersBuilder.class.isAssignableFrom(built);
+    }
+
     private static Optional<MethodModel> declaredMethod(JavaClass owner, String name, MethodTypeDesc type) {
-        if (owner.getSource().isEmpty()) {
-            return Optional.empty();
-        }
-        try (InputStream classFile = owner.getSource().get().getUri().toURL().openStream()) {
+        return owner.getSource().flatMap(source -> declaredMethod(source.getUri(), name, type));
+    }
+
+    private static Optional<MethodModel> declaredMethod(URI source, String name, MethodTypeDesc type) {
+        try (InputStream classFile = source.toURL().openStream()) {
             return ClassFile.of().parse(classFile.readAllBytes()).methods().stream()
                     .filter(method -> method.methodName().equalsString(name) && method.methodTypeSymbol().equals(type)).findFirst();
         }
