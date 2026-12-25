@@ -17,6 +17,7 @@ import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
 import java.lang.classfile.instruction.ReturnInstruction;
 import java.lang.classfile.instruction.StackInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDesc;
 import java.lang.constant.ConstantDescs;
@@ -151,6 +152,7 @@ public final class ReturnedStatusCodes {
     private void read(MethodModel method) {
         List<CodeElement> code = method.code().stream().flatMap(CompoundElement::elementStream).filter(element -> element instanceof Instruction || element instanceof LabelTarget)
                 .toList();
+        boolean responseFromFunction = code.stream().anyMatch(ReturnedStatusCodes::passesResponseFunction);
         for (int index = 0; index < code.size(); index++) {
             CodeElement next = index + 1 < code.size() ? code.get(index + 1) : null;
             switch (code.get(index)) {
@@ -173,11 +175,19 @@ public final class ReturnedStatusCodes {
                 case ConstantInstruction constant when constant.opcode() == Opcode.ACONST_NULL && isResponse(method.methodTypeSymbol().returnType())
                         && next instanceof ReturnInstruction ->
                     unreadable.add("null is returned instead of a response");
+                case TypeCheckInstruction cast when cast.opcode() == Opcode.CHECKCAST && cast.type().asSymbol().equals(RESPONSE_ENTITY) && !responseFromFunction ->
+                    unreadable.add("a response comes from a generic method such as Map.get");
                 case FieldInstruction field when isResponse(field.typeSymbol()) -> unreadable.add("the field " + field.name().stringValue() + " holds a response");
                 default -> {
                 }
             }
         }
+    }
+
+    /** A generic method such as {@code Optional.map} can return the response of a function it gets, which is read where it is written. */
+    private static boolean passesResponseFunction(CodeElement element) {
+        return element instanceof InvokeDynamicInstruction lambda
+                && lambda.bootstrapArgs().stream().anyMatch(argument -> argument instanceof DirectMethodHandleDesc target && isResponse(target.invocationType().returnType()));
     }
 
     /**

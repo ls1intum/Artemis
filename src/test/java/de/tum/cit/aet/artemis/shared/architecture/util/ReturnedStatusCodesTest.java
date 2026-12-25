@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.shared.architecture.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -32,7 +33,7 @@ class ReturnedStatusCodesTest extends AbstractArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "ofProblemDetail", "computedStatus" })
+    @ValueSource(strings = { "ofProblemDetail", "computedStatus", "cachedResponse" })
     void reportsAStatusThatIsNotAConstant(String handler) {
         assertThat(read(handler).unreadable()).isNotEmpty();
     }
@@ -64,6 +65,10 @@ class ReturnedStatusCodesTest extends AbstractArchitectureTest {
 
         static ResponseEntity<String> ofProblemDetail(ProblemDetail problem) {
             return problem == null ? ResponseEntity.ok().build() : ResponseEntity.of(problem).build();
+        }
+
+        static ResponseEntity<String> cachedResponse(Map<String, ResponseEntity<String>> cache) {
+            return cache.containsKey("key") ? cache.get("key") : ResponseEntity.ok("ok");
         }
 
         static ResponseEntity<String> computedStatus(boolean created) {
