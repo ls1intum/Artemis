@@ -11,7 +11,7 @@ hr {
 
 .unread-count {
     background-color: var(--primary);
-    color: var(--white);
+    color: var(--text-on-dark);
     border-radius: 999px;
     font-size: var(--text-xs);
     min-width: 1.1rem;

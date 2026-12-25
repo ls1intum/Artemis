@@ -1,5 +1,5 @@
 .edit-dnd-question .drag-items {
-    background: white !important;
+    background: var(--paper-bg) !important;
 }
 
 .edit-dnd-question .drag-items .drag-item:has(.drag-item-text-limit) {
@@ -36,7 +36,7 @@
     position: absolute;
     width: 6px;
     height: 6px;
-    background: mediumpurple;
+    background: var(--category-violet);
 }
 
 .edit-dnd-question .resize.top {
@@ -117,21 +117,21 @@
     height: 100%;
 }
 
-/* medium-purple dotted drop-location */
+/* violet dotted drop-location */
 .edit-dnd-question .background-area .click-layer .drop-location {
     align-items: center;
-    border: 1px dashed mediumpurple;
+    border: 1px dashed var(--category-violet);
     cursor: move;
     display: flex;
     flex-direction: row;
     justify-content: center;
     position: absolute;
-    background: var(--edit-quiz-q-dnd-drop-location-background);
-    color: var(--edit-quiz-q-dnd-drop-location-color);
+    background: var(--paper-bg);
+    color: var(--navbar-bg);
 }
 
 .edit-dnd-question .background-area .click-layer .drop-location:hover {
-    background: var(--edit-quiz-q-dnd-drop-location-hover-bg);
+    background: color-mix(in srgb, var(--paper-bg) 80%, transparent);
 }
 
 .edit-dnd-question .background-area .click-layer.disabled {

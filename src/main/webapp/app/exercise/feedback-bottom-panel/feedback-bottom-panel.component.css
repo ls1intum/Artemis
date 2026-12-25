@@ -26,7 +26,7 @@ jhi-collapsed-panel-rail {
     overflow: hidden;
     border: 1px solid var(--border-color);
     border-radius: 0.375rem;
-    background-color: var(--card-bg);
+    background-color: var(--module-bg);
     color: var(--body-color);
 }
 
@@ -53,7 +53,7 @@ jhi-collapsed-panel-rail {
     /* A page whose tabs run down to the line draws the line inside the header instead (border width 0, line width 1px): the tabs are then
      above it by paint order, with no negative margin whose result depends on how the sizes round */
     box-shadow: inset 0 calc(-1 * var(--feedback-panel-header-line-width, 0px)) 0 var(--feedback-panel-header-border, var(--border-color));
-    background-color: var(--feedback-panel-header-background, var(--hover-slightly-darker-body-bg));
+    background-color: var(--feedback-panel-header-background, var(--raised-bg));
     color: inherit;
 }
 
@@ -110,7 +110,7 @@ jhi-collapsed-panel-rail {
 .feedback-bottom-panel__collapse:hover,
 .feedback-bottom-panel__collapse:focus-visible {
     color: var(--primary);
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
 }
 
 /* Only the content scrolls, so the header stays in reach. It has the colour of the panels around it, so the room below short

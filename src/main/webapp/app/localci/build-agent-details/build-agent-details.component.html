@@ -86,7 +86,7 @@
                     <span jhiTranslate="artemisApp.buildAgents.runningBuildJobs"></span>
                     <tumaet-ui-tag severity="info" [value]="runningBuildJobs().length.toString()" />
                 </h4>
-                <div class="border-b border-surface-200 dark:border-surface-700 pb-2 mb-4"></div>
+                <div class="border-b border-border pb-2 mb-4"></div>
                 <jhi-running-jobs-table
                     [buildJobs]="runningBuildJobs()"
                     [showCourseId]="true"

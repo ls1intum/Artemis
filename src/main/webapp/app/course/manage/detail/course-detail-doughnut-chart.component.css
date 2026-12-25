@@ -1,8 +1,14 @@
+/* Title, ring and note take three rows of the grid around the charts, so all rings of a row stay level. */
+:host {
+    display: grid;
+    grid-row: span 3;
+    grid-template: subgrid / 100%;
+    row-gap: 0;
+    justify-items: center;
+}
+
 .doughnut {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    height: 100%;
+    display: contents;
 }
 
 .doughnut-title {
@@ -12,9 +18,7 @@
     text-align: center;
 }
 
-/* The rings of a row stay level when one of the titles takes two lines. */
 .doughnut .doughnut-chart-container {
-    margin-top: auto;
     display: flex;
     align-items: center;
     justify-content: center;

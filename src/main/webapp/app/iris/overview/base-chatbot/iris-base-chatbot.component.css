@@ -150,7 +150,7 @@
 }
 
 .iris-chat__menu-group-label {
-    color: var(--iris-label-color);
+    color: var(--text-body-secondary);
 }
 
 .rate-limit {
@@ -179,9 +179,6 @@
 :host .bubble-left,
 :host .bubble-right {
     color: var(--body-color);
-
-    /* prettier-ignore */
-    -webkit-mask: radial-gradient(var(--t) at var(--_d) 0, transparent 98%, black 102%) var(--_d) 100%/calc(100% - var(--r)) var(--t) no-repeat, conic-gradient(at var(--r) var(--r), black 75%, transparent 0) calc(var(--r) / -2) calc(var(--r) / -2) padding-box, radial-gradient(50% 50%, black 98%, transparent 101%) 0 0/var(--r) var(--r) space padding-box;
     overflow-wrap: break-word;
 }
 
@@ -220,8 +217,6 @@ jhi-iris-mcq-question {
 }
 
 .bubble-left {
-    --_d: 0%;
-
     margin-bottom: 8px;
     place-self: center;
     max-width: 100%;
@@ -240,7 +235,7 @@ jhi-iris-mcq-question {
 }
 
 .streaming-draft-meta {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     font-size: var(--text-xs);
 }
 
@@ -253,7 +248,7 @@ jhi-iris-mcq-question {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    color: var(--iris-label-color);
+    color: var(--text-body-secondary);
     font-size: var(--text-sm);
 }
 
@@ -262,11 +257,9 @@ jhi-iris-mcq-question {
 }
 
 .bubble-right {
-    --_d: 100%;
-
     place-self: end;
     float: right;
-    background-color: var(--iris-tertiary-background);
+    background-color: var(--raised-bg);
     border-radius: 0.5rem;
     padding: 16px;
     max-width: 90%;
@@ -280,10 +273,10 @@ jhi-iris-mcq-question {
 }
 
 .client-chat-error {
-    background-color: var(--artemis-alert-danger-background);
+    background-color: var(--danger-bg);
     color: var(--body-color);
     padding: 4px;
-    border-top: 1px solid var(--artemis-alert-danger-border);
+    border-top: 1px solid var(--danger);
     border-radius: 0.25rem;
     display: flex;
     align-content: center;
@@ -319,7 +312,7 @@ pre {
 }
 
 .chat-container .chat-header {
-    background-color: var(--iris-primary-background);
+    background-color: var(--module-bg);
     border-radius: 0.25rem 0.25rem 0 0;
     position: relative;
     display: flex;
@@ -333,7 +326,7 @@ pre {
 }
 
 .chat-container .chat-header.has-content {
-    box-shadow: 0 10px 10px -15px color-mix(in srgb, var(--iris-shadow-color) 30%, transparent);
+    box-shadow: 0 10px 10px -15px color-mix(in srgb, var(--shadow-color) 30%, transparent);
     border-bottom: 1px solid var(--border-color);
 }
 
@@ -494,7 +487,7 @@ pre {
     flex: 1;
     min-width: 0;
     position: relative;
-    background-color: var(--artemis-control-background);
+    background-color: var(--module-bg);
     border: 1px solid var(--border-color);
     border-radius: 0.5rem;
 }
@@ -651,7 +644,7 @@ pre {
 }
 
 .chat-history-label p {
-    color: var(--iris-label-color);
+    color: var(--text-body-secondary);
     font-size: var(--text-xs);
     margin: 0.5rem 0;
     padding-left: 1rem;
@@ -678,7 +671,7 @@ pre {
 }
 
 .chat-history.chat-history-open {
-    background-color: var(--iris-secondary-background);
+    background-color: var(--module-bg);
     width: 17rem;
 }
 
@@ -687,7 +680,7 @@ pre {
 }
 
 .iris-chat-panel {
-    background-color: var(--iris-tertiary-background);
+    background-color: var(--raised-bg);
     color: var(--body-color);
     border-radius: 0.25rem;
     display: flex;
@@ -705,7 +698,7 @@ pre {
 
 .disclaimer-message {
     font-size: var(--text-xs);
-    color: var(--iris-label-color);
+    color: var(--text-body-secondary);
     text-align: center;
     padding: 8px;
 }

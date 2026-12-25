@@ -25,7 +25,7 @@
     font-size: var(--text-sm);
     line-height: 1.6;
     margin: 0 auto;
-    color: var(--ai-modal-subtitle);
+    color: var(--body-color);
     max-width: 800px;
 }
 
@@ -35,7 +35,7 @@
     margin-top: 20px;
     font-size: var(--text-sm);
     line-height: 1.5;
-    color: var(--ai-modal-subtitle);
+    color: var(--body-color);
 }
 
 .learn-more-link {

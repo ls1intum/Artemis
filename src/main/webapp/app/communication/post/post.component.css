@@ -1,7 +1,7 @@
 .linked-context-information,
 .context-information {
     font-weight: 600;
-    color: var(--communication-blue);
+    color: var(--primary);
 }
 
 .post-title {
@@ -11,7 +11,7 @@
 }
 
 .announcement-icon {
-    color: var(--communication-blue);
+    color: var(--primary);
 }
 
 .hover-actions {
@@ -25,10 +25,10 @@
     transition:
         opacity 0.2s ease-in-out,
         visibility 0.2s ease-in-out;
-    background: var(--communication-selection-option-background);
+    background: var(--module-bg);
     padding: 5px;
     border-radius: 5px;
-    border: 0.01rem solid var(--communication-gray);
+    border: 0.01rem solid var(--text-body-secondary);
 }
 
 .hover-container {
@@ -40,7 +40,7 @@
 }
 
 .hover-container:hover {
-    background: var(--communication-selection-option-hover-background);
+    background: color-mix(in srgb, var(--body-bg) 40%, transparent);
     transition: background-color 0.2s ease-in-out;
 }
 
@@ -86,7 +86,7 @@
 }
 
 .pinned-message {
-    background-color: var(--artemis-alert-warning-background);
+    background-color: var(--warning-bg);
 }
 
 .post-time {
@@ -100,7 +100,7 @@
         visibility 0.2s ease-in-out,
         opacity 0.2s ease-in-out;
     font-size: var(--text-xs);
-    color: var(--communication-gray-dark);
+    color: var(--text-body-secondary);
 }
 
 .hover-container:hover .post-time {

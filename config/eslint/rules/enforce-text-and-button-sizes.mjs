@@ -3,14 +3,17 @@
  *   1. any other font size: a class (`text-base`, `text-3xl`, `text-[0.9rem]`, `[font-size:13px]`), a `style` attribute, a binding
  *      (`[style.font-size.px]`, `[style]="{ fontSize: … }"`) and a declaration in the `styles` of a component. Tailwind does not
  *      generate the named classes (`--text-*` in tailwind.css), so such a class would silently do nothing;
- *   2. a TUM AET UI button that sets its own height, vertical padding, text size or line height. `size-8` with `p-0` stays
- *      allowed, for a square button with only an icon: it is as high as every other button.
+ *   2. a TUM AET UI button that sets its own height, vertical padding, text size or line height, with a class of Tailwind, a style
+ *      or a class from the stylesheet of its component. `size-8` with `p-0` stays allowed, for a square button with only an icon:
+ *      it is as high as every other button. In a stylesheet, `min-height: 0` says that a button is lower on purpose.
  *
  * A control that is not a button in the usual sense, such as a drop zone for files, explains itself with a static
  * `data-button-size-reason`. The stylesheets of components are checked by stylelint (config/stylelint/stylelint.config.json).
  * A declaration in `styles` is allowed with the same comment as there.
  * See documentation/docs/developer/guidelines/client-theming.mdx (## Text and button sizes).
  */
+import fs from 'node:fs';
+import postcss from 'postcss';
 import { classTokensInBindingExpression, classTokensInInterpolatedList, isClassListAttribute } from './class-list.mjs';
 
 const VARIANT = /^((?:\[(?:[^[\]]|\[[^\]]*\])*\]|\([^)]*\)|[^:[\]()])+):/;
@@ -27,6 +30,8 @@ const BUTTON_COMPONENTS = new Set(['tumaet-ui-button', 'jhi-button']);
 
 const FONT_PROPERTY = /^font(?:-size|Size)?$/;
 const BUTTON_SIZE_PROPERTY = /^(?:(?:min-|max-)?(?:height|block-size)|(?:min|max)Height|padding(?:-(?:top|bottom|block.*)|Top|Bottom|Block.*)?|line-height|lineHeight)$/;
+/** Values in a stylesheet that keep the height of a button. */
+const KEEPS_BUTTON_HEIGHT = /^(?:0(?: \S+)?|var\(--control-height\)|100%|auto)$/;
 const ALLOWED_FONT_VALUE = /^(?:var\(--text-(?:xs|sm|lg)\)|inherit|1em|100%|0)(?:\s*!important)?$/;
 
 /** A string that is only compared is no class, for example the one in `size() === 'text-lg'`. */
@@ -91,6 +96,35 @@ function stylesOf(element) {
     return [...fixed, ...bound];
 }
 
+/** Whether a declaration in a stylesheet changes the size of a button. stylelint reports the font sizes that are not listed here. */
+function changesButtonSize({ prop, value }) {
+    return FONT_PROPERTY.test(prop) ? /^var\(--text-(?:xs|lg)\)$/.test(value) : BUTTON_SIZE_PROPERTY.test(prop) && !KEEPS_BUTTON_HEIGHT.test(value);
+}
+
+/** The classes of the element that a selector styles, which is the last one in it. */
+function classesOfStyledElement(selector) {
+    const element = selector
+        .replace(/:(?:not|has)\([^)]*\)/g, '')
+        .split(/[\s>+~]+/)
+        .at(-1);
+    return element.includes('::') ? [] : Array.from(element.matchAll(/\.([\w-]+)/g), ([, name]) => name);
+}
+
+/** The classes in the stylesheet beside a template that change the size of a button, each with the declaration that does it. */
+function buttonSizesInStylesheet(template) {
+    const sizes = new Map();
+    const stylesheet = [/\.html$/, /\.component\.html$/].map((ending) => template.replace(ending, '.css')).find((file) => file !== template && fs.existsSync(file));
+    if (stylesheet) {
+        postcss.parse(fs.readFileSync(stylesheet, 'utf8')).walkRules((rule) => {
+            const size = rule.nodes.find(changesButtonSize);
+            if (size && !rule.nodes.some(({ prop, value }) => prop === 'min-height' && value === '0')) {
+                rule.selectors.flatMap(classesOfStyledElement).forEach((name) => sizes.set(name, `.${name} { ${size.prop}: ${size.value} }`));
+            }
+        });
+    }
+    return sizes;
+}
+
 /** The strings in the `styles` of a component: one string, a template literal or a list of them. */
 function inlineStylesOf(decorator) {
     const metadata = decorator.expression.type === 'CallExpression' && decorator.expression.callee.name === 'Component' ? decorator.expression.arguments[0] : undefined;
@@ -118,6 +152,7 @@ export default {
         schema: [],
     },
     create(context) {
+        let sizesInStylesheet;
         return {
             // Angular templates, linted by ESLint
             Element(element) {
@@ -128,6 +163,11 @@ export default {
                         context.report({ node, messageId: 'fontSize', data: { cls: token } });
                     } else if (checkButton && BUTTON_SIZE.test(utility) && !ALLOWED_ON_BUTTON.has(utility) && !variants.some(selectsAnotherElement)) {
                         context.report({ node, messageId: 'buttonSize', data: { cls: token } });
+                    } else if (checkButton) {
+                        sizesInStylesheet ??= buttonSizesInStylesheet(context.filename);
+                        if (sizesInStylesheet.has(token)) {
+                            context.report({ node, messageId: 'buttonSize', data: { cls: sizesInStylesheet.get(token) } });
+                        }
                     }
                 }
                 for (const { property, value, node } of stylesOf(element)) {

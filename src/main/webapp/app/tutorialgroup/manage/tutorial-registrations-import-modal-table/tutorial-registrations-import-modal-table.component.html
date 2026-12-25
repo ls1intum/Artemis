@@ -10,8 +10,16 @@
         <tbody>
             @for (row of rows(); track row.login ?? row.registrationNumber) {
                 <tr>
-                    <td [class.danger]="row.login && row.markFilledCells" [class.bg-state-danger]="row.login && row.markFilledCells">{{ row.login }}</td>
-                    <td [class.danger]="row.registrationNumber && row.markFilledCells" [class.bg-state-danger]="row.registrationNumber && row.markFilledCells">
+                    <td
+                        [class.danger]="row.login && row.markFilledCells"
+                        [class]="row.login && row.markFilledCells ? 'bg-state-danger text-(--tumaet-ui-state-danger-contrast)' : ''"
+                    >
+                        {{ row.login }}
+                    </td>
+                    <td
+                        [class.danger]="row.registrationNumber && row.markFilledCells"
+                        [class]="row.registrationNumber && row.markFilledCells ? 'bg-state-danger text-(--tumaet-ui-state-danger-contrast)' : ''"
+                    >
                         {{ row.registrationNumber }}
                     </td>
                 </tr>

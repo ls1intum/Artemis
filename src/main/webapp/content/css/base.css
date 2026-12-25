@@ -35,7 +35,7 @@
         color: var(--body-color);
         background-color: var(--body-bg);
         -webkit-text-size-adjust: 100%;
-        -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+        -webkit-tap-highlight-color: transparent;
     }
 
     hr {
@@ -138,7 +138,7 @@
     mark {
         padding: 0.1875em;
         color: var(--body-color);
-        background-color: color-mix(in srgb, white 80%, var(--yellow));
+        background-color: var(--warning-bg);
     }
 
     sub,
@@ -158,7 +158,7 @@
     }
 
     a {
-        color: var(--link-color);
+        color: var(--tumaet-ui-accent-color);
         text-decoration: underline;
         cursor: pointer; /* also for anchors without `href` */
     }
@@ -186,9 +186,9 @@
         line-height: 1.4268;
         white-space: pre-wrap;
         overflow-wrap: break-word;
-        color: var(--artemis-pre-color);
-        background-color: var(--artemis-pre-background);
-        border: 1px solid var(--artemis-pre-border);
+        color: var(--body-color);
+        background-color: var(--raised-bg);
+        border: 1px solid var(--border-color);
         border-radius: 4px;
     }
 
@@ -200,8 +200,14 @@
 
     code {
         font-size: 0.875em;
-        color: var(--code-color);
+        color: var(--body-color);
         overflow-wrap: break-word;
+    }
+
+    :not(pre) > code {
+        padding: 0.125rem 0.25rem;
+        background-color: var(--raised-bg);
+        border-radius: 4px;
     }
 
     a > code {
@@ -282,7 +288,7 @@
     }
 
     textarea {
-        background-color: var(--form-control-focus-background);
+        background-color: var(--module-bg);
         resize: vertical;
     }
 
@@ -468,6 +474,11 @@ a:not(.tumaet-ui-btn, .tumaet-ui-list-item-action, .tumaet-ui-menu-item, .tab-li
     text-decoration: underline !important;
 }
 
+/* The text of an information message has the colour of a link, so only the underline shows the links in it. */
+tumaet-ui-message a:not(.tumaet-ui-btn) {
+    text-decoration: underline !important;
+}
+
 a.disabled {
     pointer-events: none;
     cursor: default;
@@ -475,7 +486,7 @@ a.disabled {
 
 /* Important and outside the cascade layers: it also sets the text colour of TUM AET UI text areas, whose own colour would win otherwise. */
 textarea {
-    color: var(--form-control-color) !important;
+    color: var(--body-color) !important;
 }
 
 /*
@@ -490,7 +501,7 @@ textarea {
  */
 .ng-valid[required]:not([class*='tumaet-ui-']),
 .ng-valid.required:not([class*='tumaet-ui-']) {
-    border-left: 5px solid var(--ng-valid-border);
+    border-left: 5px solid var(--success);
 }
 
 /*
@@ -503,7 +514,7 @@ textarea {
  */
 .ng-invalid.ng-dirty:not(form):not(:has(.ng-invalid)):not([class*='tumaet-ui-']),
 .ng-invalid.ng-touched:not(form):not(:has(.ng-invalid)):not([class*='tumaet-ui-']) {
-    border-left: 5px solid var(--ng-invalid-border);
+    border-left: 5px solid var(--danger);
 }
 
 body.transparent-background {

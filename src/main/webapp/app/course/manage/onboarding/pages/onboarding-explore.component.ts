@@ -54,7 +54,7 @@ interface ExploreArea {
                 text-decoration: none;
                 color: inherit;
                 cursor: pointer;
-                background: var(--overview-card-nested-bg);
+                background: var(--raised-bg);
             }
 
             .explore-card::before {
@@ -71,7 +71,7 @@ interface ExploreArea {
 
             .explore-card:hover {
                 text-decoration: none !important;
-                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+                box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-color) 8%, transparent);
                 transform: translateY(-1px);
                 border-color: transparent;
             }
@@ -86,7 +86,7 @@ interface ExploreArea {
             }
 
             .explore-card p {
-                color: var(--body-secondary-color);
+                color: var(--text-body-secondary);
                 font-size: var(--text-sm);
                 margin-bottom: 1rem;
                 line-height: 1.45;
@@ -94,27 +94,27 @@ interface ExploreArea {
             }
 
             .explore-card--exercises {
-                --card-accent: #6366f1;
+                --card-accent: var(--category-indigo);
             }
 
             .explore-card--lectures {
-                --card-accent: #0ea5e9;
+                --card-accent: var(--category-sky);
             }
 
             .explore-card--tutorialGroups {
-                --card-accent: #8b5cf6;
+                --card-accent: var(--category-violet);
             }
 
             .explore-card--exams {
-                --card-accent: #f59e0b;
+                --card-accent: var(--category-amber);
             }
 
             .explore-card--competencies {
-                --card-accent: #10b981;
+                --card-accent: var(--category-green);
             }
 
             .explore-card--faqs {
-                --card-accent: #ec4899;
+                --card-accent: var(--category-pink);
             }
 
             .explore-icon-wrapper {
@@ -125,9 +125,9 @@ interface ExploreArea {
                 align-items: center;
                 justify-content: center;
                 margin-bottom: 1rem;
-                color: var(--white);
+                color: var(--text-on-dark);
                 background: var(--card-accent, var(--primary));
-                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+                box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow-color) 10%, transparent);
                 /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
                 font-size: 1.25rem;
             }
@@ -139,7 +139,7 @@ interface ExploreArea {
                 display: inline-flex;
                 align-items: center;
                 gap: 0.35rem;
-                color: var(--card-accent, var(--primary));
+                color: color-mix(in srgb, var(--card-accent, var(--primary)) 60%, var(--body-color));
                 transition: gap 0.2s ease;
             }
 

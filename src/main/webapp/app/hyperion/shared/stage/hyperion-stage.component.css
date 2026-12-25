@@ -44,13 +44,13 @@
 }
 
 :host([data-state='complete']) {
-    --hyperion-stage-edge-color: var(--artemis-alert-success-color);
-    --hyperion-stage-ink-color: var(--artemis-alert-success-color);
+    --hyperion-stage-edge-color: var(--success);
+    --hyperion-stage-ink-color: var(--success);
 }
 
 :host([data-state='failed']) {
-    --hyperion-stage-edge-color: var(--artemis-alert-danger-color);
-    --hyperion-stage-ink-color: var(--artemis-alert-danger-color);
+    --hyperion-stage-edge-color: var(--danger);
+    --hyperion-stage-ink-color: var(--danger);
 }
 
 /*
@@ -75,11 +75,11 @@
 }
 
 :host(:has(+ jhi-hyperion-stage[data-state='complete'])) {
-    --hyperion-stage-connector-color: var(--artemis-alert-success-color);
+    --hyperion-stage-connector-color: var(--success);
 }
 
 :host(:has(+ jhi-hyperion-stage[data-state='failed'])) {
-    --hyperion-stage-connector-color: var(--artemis-alert-danger-color);
+    --hyperion-stage-connector-color: var(--danger);
 }
 
 :host(:has(+ jhi-hyperion-stage[data-state='skipped'])) {

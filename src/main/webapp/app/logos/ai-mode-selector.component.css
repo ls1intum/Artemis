@@ -18,7 +18,7 @@
 }
 
 .option-card {
-    background: var(--ai-modal-card-bg);
+    background: var(--raised-bg);
     border-radius: 16px;
     padding: 20px;
     cursor: pointer;
@@ -45,8 +45,8 @@
 
 .option-card:hover {
     transform: translateY(-4px);
-    box-shadow: 0 12px 24px var(--ai-modal-shadow-hover);
-    background: var(--ai-modal-no-ai-bg-hover);
+    box-shadow: 0 12px 24px color-mix(in srgb, var(--shadow-color) 30%, transparent);
+    background: var(--primary-bg);
 }
 
 .option-card:focus-visible {
@@ -55,30 +55,30 @@
 }
 
 .cloud-card {
-    background: var(--ai-modal-cloud-bg);
+    background: var(--raised-bg);
 }
 
 .cloud-card:hover {
     border-color: var(--primary);
-    background: var(--ai-modal-cloud-bg-hover);
+    background: var(--primary-bg);
 }
 
 .local-card {
-    background: var(--ai-modal-local-bg);
+    background: var(--raised-bg);
 }
 
 .local-card:hover {
     border-color: var(--success);
-    background: var(--ai-modal-local-bg-hover);
+    background: var(--primary-bg);
 }
 
 .no-ai-card {
-    background: var(--ai-modal-no-ai-bg);
+    background: var(--raised-bg);
 }
 
 .no-ai-card:hover {
-    border-color: var(--secondary);
-    background: var(--ai-modal-no-ai-bg-hover);
+    border-color: var(--text-body-secondary);
+    background: var(--primary-bg);
 }
 
 /* --- ICONS --- */
@@ -86,7 +86,7 @@
     display: flex;
     justify-content: center;
     padding: 16px;
-    background: var(--ai-modal-icons-bg);
+    background: var(--module-bg);
     border-radius: 12px;
     min-height: 120px;
     align-items: center;
@@ -175,17 +175,17 @@
     border-radius: 20px;
     font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--white);
+    color: var(--text-on-dark);
     white-space: nowrap;
 }
 
 .badge-recommended {
-    background: var(--info);
+    background: var(--primary);
 }
 
 .description {
     font-size: var(--text-sm);
-    color: var(--ai-modal-description-color);
+    color: var(--text-body-secondary);
     line-height: 1.5;
     margin: 0;
     text-align: center;

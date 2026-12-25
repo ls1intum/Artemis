@@ -20,7 +20,7 @@
 
 .forwarded-message-container .forwarded-message-missing-label {
     padding-top: 0.3rem;
-    color: var(--communication-gray);
+    color: var(--text-body-secondary);
 }
 
 .forwarded-message-container .forwarded-message-channel {
@@ -47,7 +47,7 @@
 }
 
 .left-border-line {
-    background-color: var(--communication-gray);
+    background-color: var(--text-body-secondary);
     width: 4px;
     flex-shrink: 0;
     border-radius: 3px;

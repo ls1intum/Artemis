@@ -1,7 +1,7 @@
 .feedback-item__code-reference {
     --feedback-code-reference-bg: color-mix(in srgb, var(--tumaet-ui-text-color) 6%, transparent);
     --feedback-code-reference-chrome-bg: color-mix(in srgb, var(--tumaet-ui-text-color) 12%, transparent);
-    --feedback-code-reference-border-color: var(--surface-border);
+    --feedback-code-reference-border-color: var(--border-color);
     --feedback-code-reference-muted-color: var(--tumaet-ui-muted-color);
     --feedback-code-reference-highlight-bg: color-mix(in srgb, var(--tumaet-ui-primary-color) 18%, transparent);
     --feedback-code-reference-highlight-chrome-bg: color-mix(in srgb, var(--tumaet-ui-primary-color) 14%, var(--feedback-code-reference-chrome-bg));

@@ -62,13 +62,13 @@
     min-height: var(--exam-footer-height); /* It only gets taller if the message needs more than two lines, for example on a phone. */
     padding-inline: 0.75rem;
     border-top: 1px solid var(--border-color);
-    background: var(--update-footer-background);
+    background: var(--module-bg);
     font-size: var(--text-sm);
     line-height: 1.2;
 }
 
 .exam-status-bar.disconnected {
-    background-color: var(--exam-participation-footer-disconnected-background);
+    background-color: color-mix(in srgb, var(--warning) 40%, var(--module-bg));
 }
 
 @media (max-width: 767.98px) {

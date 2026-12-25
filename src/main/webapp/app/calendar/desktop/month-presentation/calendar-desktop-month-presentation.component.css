@@ -47,7 +47,7 @@
     border-radius: 0.25rem;
     padding: 0.125rem 0.35rem;
     font-size: var(--text-xs);
-    color: var(--black);
+    color: var(--text-on-dark);
 }
 
 .week-row .day-cell .event-cell:hover {

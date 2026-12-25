@@ -51,7 +51,7 @@ jhi-quiz-question-list-edit {
 
 button.global-refinement-fab {
     border-radius: 50%;
-    box-shadow: 0 4px 16px color-mix(in srgb, black 20%, transparent);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow-color) 20%, transparent);
     height: 3rem;
     width: 3rem;
 }
@@ -62,8 +62,8 @@ button.global-refinement-fab {
     border: 1px solid var(--border-color);
     border-radius: 2rem;
     box-shadow:
-        0 4px 24px color-mix(in srgb, black 35%, transparent),
-        0 1px 6px color-mix(in srgb, black 20%, transparent);
+        0 4px 24px color-mix(in srgb, var(--shadow-color) 35%, transparent),
+        0 1px 6px color-mix(in srgb, var(--shadow-color) 20%, transparent);
     display: flex;
     gap: 0.4rem;
     padding: 0.4rem;

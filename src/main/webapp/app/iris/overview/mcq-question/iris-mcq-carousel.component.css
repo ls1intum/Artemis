@@ -26,8 +26,8 @@
 }
 
 .nav-btn {
-    width: 2rem;
-    height: 2rem;
+    width: var(--control-height);
+    height: var(--control-height);
     padding: 0;
     flex-shrink: 0;
 }
@@ -83,13 +83,13 @@
 }
 
 .dot.correct .dot-indicator {
-    background: var(--artemis-alert-success-background);
-    color: var(--artemis-alert-success-color);
+    background: var(--success-bg);
+    color: var(--success);
 }
 
 .dot.incorrect .dot-indicator {
-    background: var(--artemis-alert-danger-background);
-    color: var(--artemis-alert-danger-color);
+    background: var(--danger-bg);
+    color: var(--danger);
 }
 
 .view-score-btn {

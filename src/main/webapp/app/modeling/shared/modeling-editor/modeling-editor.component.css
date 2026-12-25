@@ -147,7 +147,7 @@
 }
 
 .modeling-editor__status-island--unsaved {
-    color: var(--artemis-alert-warning-color);
+    color: var(--warning-text);
 }
 
 .modeling-editor__status-island--saving {

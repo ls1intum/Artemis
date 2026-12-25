@@ -1,12 +1,12 @@
 jhi-iris-citation-text {
     /* Base z-index for citation layering */
-    --iris-citation-bg: var(--iris-tertiary-background);
-    --iris-citation-summary-bg: var(--iris-tertiary-background);
-    --iris-citation-agg-bg: color-mix(in srgb, var(--iris-accent-background) 60%, var(--iris-accent-border-color));
-    --iris-citation-agg-text: var(--iris-primary-background);
-    --iris-citation-icon-bg: var(--iris-label-color);
-    --iris-citation-source-color: var(--iris-label-color);
-    --iris-citation-lecture-color: var(--iris-label-color);
+    --iris-citation-bg: var(--raised-bg);
+    --iris-citation-summary-bg: var(--raised-bg);
+    --iris-citation-agg-bg: var(--text-body-secondary);
+    --iris-citation-agg-text: var(--module-bg);
+    --iris-citation-icon-bg: var(--text-body-secondary);
+    --iris-citation-source-color: var(--text-body-secondary);
+    --iris-citation-lecture-color: var(--text-body-secondary);
 }
 
 jhi-iris-citation-text .iris-citation-group,

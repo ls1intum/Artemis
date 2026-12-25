@@ -326,6 +326,7 @@
                                     severity="warn"
                                     size="small"
                                     class="global-refinement-fab"
+                                    data-button-size-reason="A round button that floats above the page"
                                     (click)="isRefinementFabOpen.set(true)"
                                     [attr.aria-label]="'artemisApp.quizExercise.aiGeneration.refinement.globalRefineFabLabel' | artemisTranslate"
                                 >
@@ -340,6 +341,7 @@
                                         size="small"
                                         [attr.aria-label]="'entity.action.close' | artemisTranslate"
                                         class="global-refinement-fab-action-button global-refinement-fab-close-button"
+                                        data-button-size-reason="As high as the floating text field beside it"
                                         data-testid="global-refinement-close"
                                         (click)="closeRefinementFab()"
                                     >
@@ -364,6 +366,7 @@
                                         [attr.aria-label]="'entity.action.submit' | artemisTranslate"
                                         [attr.aria-busy]="isGlobalRefining()"
                                         class="global-refinement-fab-action-button"
+                                        data-button-size-reason="As high as the floating text field beside it"
                                         [disabled]="!globalRefinementPrompt().trim() || isGlobalRefining()"
                                         (click)="submitGlobalRefinement()"
                                     >

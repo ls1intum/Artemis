@@ -3,7 +3,7 @@
 }
 
 .iris-suggestion-field {
-    background: var(--tutor-suggestion-background);
+    background: var(--raised-bg);
     border-radius: 5px;
     width: 100%;
     padding: 10px;
@@ -27,7 +27,7 @@
 
 .iris-tutor-suggestion-chat-container {
     max-height: 300px;
-    background: var(--iris-secondary-background);
+    background: var(--module-bg);
     display: flex;
 }
 

@@ -22,7 +22,7 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    border: 1px solid var(--quiz-participation-btn-circle-light-border-color);
+    border: 1px solid var(--module-bg);
     border-radius: 15px;
     color: var(--tumaet-ui-text-color);
     font-family: Arial, Helvetica, sans-serif;
@@ -53,19 +53,27 @@
     }
 }
 
+/* The fills are darkened, so that the small white number can be read. */
+.draganddropcolor-question,
+.multiplechoicecolor-question,
+.shortanswercolor-question,
+.changed-question {
+    color: var(--text-on-dark);
+}
+
 .draganddropcolor-question {
-    background-color: var(--quiz-participation-footer-dnd-background);
+    background-color: color-mix(in srgb, var(--category-teal) 90%, var(--shadow-color));
 }
 
 .multiplechoicecolor-question {
-    background-color: var(--quiz-participation-footer-mc-background);
+    background-color: color-mix(in srgb, var(--category-amber) 90%, var(--shadow-color));
 }
 
 .shortanswercolor-question {
-    background-color: var(--quiz-participation-footer-sa-background);
+    background-color: color-mix(in srgb, var(--category-pink) 90%, var(--shadow-color));
 }
 
 /* Declared last, so that it wins over the color of the question type. */
 .changed-question {
-    background-color: var(--quiz-participation-footer-changed-background);
+    background-color: color-mix(in srgb, var(--primary) 85%, var(--shadow-color));
 }

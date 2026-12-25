@@ -49,21 +49,21 @@
 }
 
 .team-list-item--teams.has-success {
-    color: var(--artemis-alert-success-color);
-    background-color: var(--artemis-alert-success-background);
+    color: var(--success);
+    background-color: var(--success-bg);
 }
 
 .team-list-item--teams.has-warning {
-    color: var(--artemis-alert-warning-color);
-    background-color: var(--artemis-alert-warning-background);
+    color: var(--warning-text);
+    background-color: var(--warning-bg);
 }
 
 .team-list-item--teams.has-error {
-    background-color: var(--artemis-alert-danger-background);
+    background-color: var(--danger-bg);
 }
 
 .team-list-item--teams.has-error .team-name {
-    color: var(--artemis-alert-danger-color);
+    color: var(--danger);
 }
 
 .source-teams-legend-container {

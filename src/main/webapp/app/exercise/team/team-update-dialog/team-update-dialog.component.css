@@ -43,7 +43,7 @@
 }
 
 .team-list--students .team-list-item.has-error {
-    background-color: var(--artemis-alert-danger-background);
+    background-color: var(--danger-bg);
 }
 
 .team-list--students .team-list-item-error {

@@ -14,6 +14,6 @@
 }
 
 .hyperion-fact-qualifier[data-band='over'] {
-    color: var(--artemis-alert-warning-color);
+    color: var(--warning-text);
     font-weight: 500;
 }

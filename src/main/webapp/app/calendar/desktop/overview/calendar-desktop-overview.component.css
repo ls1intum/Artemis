@@ -110,19 +110,19 @@
 }
 
 .exam-chip {
-    background-color: var(--pastel-teal);
+    background-color: var(--category-amber);
 }
 
 .lecture-chip {
-    background-color: var(--pastel-blue);
+    background-color: var(--category-sky);
 }
 
 .tutorial-chip {
-    background-color: var(--pastel-purple);
+    background-color: var(--category-teal);
 }
 
 .exercise-chip {
-    background-color: var(--pastel-cyan);
+    background-color: var(--category-indigo);
 }
 
 .frame {
@@ -138,7 +138,7 @@
 .frame .calendar-presentation-container .loading-overlay {
     position: absolute;
     inset: 0;
-    background-color: var(--calendar-loading-overlay-background);
+    background-color: color-mix(in srgb, var(--module-bg) 50%, transparent);
     z-index: 1;
     display: flex;
     justify-content: center;

@@ -1,11 +1,6 @@
-/*
- * Theme-bound custom colors for the editor surface. These map to per-theme CSS variables
- * (--md-wrapper-color / --md-editor-background, light + dark) that have no semantic-token
- * equivalent, so they stay as a scoped class rather than a Tailwind color utility.
- */
 .markdown-editor-wrapper {
-    color: var(--md-wrapper-color);
-    background-color: var(--md-editor-background);
+    color: var(--body-color);
+    background-color: var(--module-bg);
 }
 
 /* Fullscreen mode fix for Safari (cannot be expressed as a Tailwind utility — pseudo-class selector). */
@@ -14,14 +9,12 @@
     height: 100%;
 }
 
-/* Theme-bound resize handle color (--md-resize-icon-color, light + dark); no semantic-token equivalent. */
 .md-resize-icon {
-    color: var(--md-resize-icon-color);
+    color: var(--text-body-secondary);
 }
 
-/* Theme-bound toolbar background (--md-tab-list-bg, light + dark); no semantic-token equivalent. */
 .md-action-palette {
-    background: var(--md-tab-list-bg);
+    background: var(--module-bg);
 }
 
 /*
@@ -84,14 +77,14 @@
 /* The editor as a field of a form. The frame replaces the borders of its parts, and lines divide the toolbar and the last row from the text. */
 .md-frame {
     overflow: hidden;
-    background-color: var(--md-editor-background);
+    background-color: var(--module-bg);
     border: 1px solid var(--tumaet-ui-border-color);
     border-radius: var(--tumaet-ui-radius-md);
 }
 
 .md-frame .md-action-palette,
 .md-frame-footer {
-    --md-frame-bar-background: color-mix(in srgb, var(--body-color) 3%, var(--md-editor-background));
+    --md-frame-bar-background: color-mix(in srgb, var(--body-color) 3%, var(--module-bg));
 
     padding: 4px 6px;
     background-color: var(--md-frame-bar-background);

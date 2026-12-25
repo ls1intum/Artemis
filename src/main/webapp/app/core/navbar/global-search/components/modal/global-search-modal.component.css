@@ -1,8 +1,8 @@
 /* Footer with keyboard shortcuts */
 .search-footer {
     padding: 0.75rem 1rem;
-    background: var(--global-search-modal-footer-bg);
-    border-top: 1px solid var(--global-search-border-color);
+    background: var(--raised-bg);
+    border-top: 1px solid var(--border-color);
 }
 
 .keyboard-hints {
@@ -14,8 +14,8 @@
 
 .key-hint-small {
     padding: 0.25rem 0.35rem;
-    background: var(--global-search-kbd-bg);
-    border: 1px solid var(--global-search-kbd-border);
+    background: var(--module-bg);
+    border: 1px solid var(--border-color);
     border-radius: 0.25rem;
     font-size: var(--text-xs);
 

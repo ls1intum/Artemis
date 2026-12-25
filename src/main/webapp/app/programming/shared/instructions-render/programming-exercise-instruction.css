@@ -35,7 +35,7 @@
     height: 100%;
     min-height: 300px;
     padding: 2rem;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 2%, transparent) 0%, color-mix(in srgb, var(--info) 2%, transparent) 100%);
+    background: color-mix(in srgb, var(--primary) 2%, transparent);
     border-radius: 8px;
     margin: 1rem;
 }
@@ -54,7 +54,7 @@
 }
 
 .empty-state-icon {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     opacity: 0.5;
     margin-bottom: 1.5rem;
     animation: pulse 2s ease-in-out infinite;
@@ -68,7 +68,7 @@
 }
 
 .empty-state-description {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     font-size: var(--text-sm);
     line-height: 1.6;
     margin-bottom: 0;

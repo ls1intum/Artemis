@@ -4,9 +4,9 @@ jhi-message-editor {
 }
 
 jhi-message-editor .message-composer {
-    border: 1px solid var(--artemis-control-border);
-    background: var(--artemis-control-background);
-    color: var(--artemis-control-color);
+    border: 1px solid var(--border-color);
+    background: var(--module-bg);
+    color: var(--body-color);
 }
 
 /*
@@ -15,7 +15,7 @@ jhi-message-editor .message-composer {
  */
 jhi-message-editor .message-editor-advanced-toolbar {
     border-color: var(--border-color);
-    background: var(--popover-bg);
+    background: var(--module-bg);
     color: var(--body-color);
 }
 
@@ -35,7 +35,7 @@ jhi-message-editor .message-editor-divider {
 }
 
 .message-editor-muted {
-    color: var(--artemis-control-muted);
+    color: var(--text-body-secondary);
 }
 
 /* The hint of the empty editor sits where the first line of text starts, and never takes the pointer from the editor below it. */
@@ -77,9 +77,9 @@ jhi-message-editor .message-editor-content ol {
 
 jhi-message-editor .message-editor-content [data-message-reference] {
     border-radius: 0.25rem;
-    background: color-mix(in srgb, var(--primary) 24%, var(--artemis-control-background));
-    outline: 1px solid color-mix(in srgb, var(--primary) 60%, var(--artemis-control-border));
-    color: var(--artemis-control-color);
+    background: color-mix(in srgb, var(--primary) 24%, var(--module-bg));
+    outline: 1px solid color-mix(in srgb, var(--primary) 60%, var(--border-color));
+    color: var(--body-color);
     padding-inline: 0.2rem;
     box-decoration-break: clone;
 }
@@ -101,7 +101,7 @@ jhi-message-editor .message-editor-content [data-reference-type='image'] img {
 }
 
 jhi-message-editor .message-editor-content a {
-    color: color-mix(in srgb, var(--primary) 70%, var(--artemis-control-color));
+    color: color-mix(in srgb, var(--primary) 70%, var(--body-color));
     text-decoration: underline;
     text-underline-offset: 0.15em;
     cursor: text;
@@ -110,17 +110,17 @@ jhi-message-editor .message-editor-content a {
 jhi-message-editor .message-editor-content blockquote {
     border-inline-start: 1px solid var(--border-color);
     padding-inline-start: 0.75rem;
-    color: var(--artemis-control-muted);
+    color: var(--text-body-secondary);
 }
 
 jhi-message-editor .message-editor-content code {
     font-family: monospace;
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
 }
 
 jhi-message-editor .message-editor-content pre {
     padding: 0.5rem;
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
     white-space: pre-wrap;
 }
 
@@ -131,7 +131,7 @@ jhi-message-editor .message-editor-content pre > code {
 }
 
 jhi-message-editor .message-editor-content ::selection {
-    background: color-mix(in srgb, var(--primary) 25%, var(--artemis-control-background));
+    background: color-mix(in srgb, var(--primary) 25%, var(--module-bg));
 }
 
 /*
@@ -145,7 +145,7 @@ jhi-message-editor .message-editor-content:has([data-message-selected]) ::select
 }
 
 jhi-message-editor .message-editor-content [data-message-selected] {
-    background: color-mix(in srgb, var(--primary) 25%, var(--artemis-control-background));
+    background: color-mix(in srgb, var(--primary) 25%, var(--module-bg));
     outline: 2px solid var(--primary);
     outline-offset: 1px;
     border-radius: 0.25rem;
@@ -153,7 +153,7 @@ jhi-message-editor .message-editor-content [data-message-selected] {
 
 .message-suggestions {
     border: 1px solid var(--border-color);
-    background: var(--popover-bg);
+    background: var(--module-bg);
     color: var(--body-color);
     width: min(28rem, 100vw - 2rem);
     max-height: 18rem;
@@ -161,7 +161,7 @@ jhi-message-editor .message-editor-content [data-message-selected] {
 }
 
 .message-suggestion[aria-selected='true'] {
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
 }
 
 .message-resource-picker {
@@ -242,6 +242,6 @@ jhi-message-editor .message-editor-content [data-message-selected] {
 
 /* Keep keyboard and pointer formatting state visible using the existing theme accent. */
 jhi-message-editor .message-editor-divider button[aria-pressed='true'] {
-    background: color-mix(in srgb, var(--primary) 15%, var(--artemis-control-background));
-    color: var(--artemis-control-color);
+    background: color-mix(in srgb, var(--primary) 15%, var(--module-bg));
+    color: var(--body-color);
 }

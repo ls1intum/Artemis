@@ -4,7 +4,7 @@
         <fieldset>
             <legend class="mb-1 flex w-auto flex-wrap items-baseline gap-x-2 p-0 text-sm">
                 <span class="inline-flex items-baseline gap-2">
-                    <fa-icon [icon]="faBullseye" class="text-(--competency-icon-color)" aria-hidden="true" />
+                    <fa-icon [icon]="faBullseye" class="text-(--category-green)" aria-hidden="true" />
                     {{ labelName() }}
                 </span>
                 <span class="text-sm font-normal text-muted-color" data-testid="competency-linked-total" aria-live="polite" aria-atomic="true">
@@ -26,7 +26,7 @@
                 @for (option of relevanceOptions; track option.key) {
                     @if (option.key !== 'notLinked') {
                         <span class="inline-flex flex-wrap items-baseline gap-1">
-                            <strong class="inline-flex items-baseline gap-1" [style.color]="option.color">
+                            <strong class="inline-flex items-baseline gap-1" [style.color]="option.textColor">
                                 <ng-container [ngTemplateOutlet]="relevanceBars" [ngTemplateOutletContext]="{ $implicit: option.bars }" />
                                 {{ 'artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate }}
                             </strong>
@@ -109,7 +109,7 @@
                                         <th scope="col" class="px-0.5! @md:px-2!">
                                             <span
                                                 class="flex flex-col items-center justify-center gap-0.5 py-1 text-center text-xs whitespace-normal @md:flex-row @md:gap-1 @md:text-sm"
-                                                [style.color]="option.key === 'notLinked' ? null : option.color"
+                                                [style.color]="option.textColor"
                                             >
                                                 @if (option.bars.length) {
                                                     <ng-container [ngTemplateOutlet]="relevanceBars" [ngTemplateOutletContext]="{ $implicit: option.bars }" />

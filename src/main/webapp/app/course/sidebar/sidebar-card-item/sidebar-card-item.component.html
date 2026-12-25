@@ -113,13 +113,14 @@
                 @let attendanceText = item.attendanceText;
                 @let attendanceChipColor = item.attendanceChipColor;
                 @if (attendanceText && attendanceChipColor) {
-                    <div class="attendance-chip" data-testid="sidebar-attendance-chip" [style.background-color]="attendanceChipColor">
+                    <div class="attendance-chip" data-testid="sidebar-attendance-chip" [style.--attendance-chip-color]="attendanceChipColor">
                         {{ attendanceText }}
                     </div>
                 }
             </div>
             <div class="flex justify-between items-baseline text-xs" [ngClass]="{ 'mt-1': item.subtitleLeft }">
-                <small class="me-2 truncate" [ngClass]="item.subtitleLeftClass" [title]="item.subtitleLeftTooltip">
+                <!-- The date gets shorter first, so that the result of an exercise is complete. -->
+                <small class="me-2 shrink-[100] truncate" [ngClass]="item.subtitleLeftClass" [title]="item.subtitleLeftTooltip">
                     @if (item.subtitleLeftIcon) {
                         <fa-icon [icon]="item.subtitleLeftIcon" />
                     }

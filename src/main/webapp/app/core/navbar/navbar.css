@@ -29,7 +29,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     flex-direction: row;
     gap: 30px;
     justify-content: flex-end;
-    color: var(--navbar-dark-color);
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
     align-items: center;
     transition: color 0.2s;
     padding: 0 10px 0 20px;
@@ -42,23 +42,23 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     gap: 0.5rem;
     font-size: var(--text-xs);
     line-height: 1;
-    color: var(--white);
+    color: var(--text-on-dark);
 }
 
 #navbar-icon-menu .perspective-switch a {
-    color: var(--navbar-dark-color);
+    color: color-mix(in srgb, var(--text-on-dark) 60%, transparent);
 }
 
 #navbar-icon-menu .perspective-switch a.accented {
-    color: var(--white);
+    color: var(--text-on-dark);
 }
 
 #navbar-icon-menu .perspective-switch .disabled {
-    color: var(--white);
+    color: var(--text-on-dark);
 }
 
 #navbar-icon-menu .perspective-switch .perspective-switch-divider {
-    color: var(--navbar-dark-color);
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
 }
 
 #navbar-icon-menu > *:hover {
@@ -85,12 +85,12 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     background: none;
     font: inherit;
     font-weight: 400;
-    color: var(--navbar-dark-color);
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
     cursor: pointer;
 }
 
 .jh-menu-toggle:hover {
-    color: var(--link-color);
+    color: var(--text-on-dark);
 }
 
 .jh-menu-toggle::after {
@@ -123,8 +123,8 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 
 .jh-menu-item.active,
 .jh-menu-item.active:hover {
-    color: var(--white);
-    background-color: var(--navbar-bg);
+    color: var(--body-color);
+    background-color: var(--primary-bg);
 }
 
 .jh-menu-item:focus-visible {
@@ -149,9 +149,9 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     align-items: center;
     justify-content: space-between;
     padding: 0.2em 1rem;
-    background-color: var(--artemis-dark);
+    background-color: var(--navbar-bg);
     white-space: nowrap;
-    color: var(--navbar-dark-color);
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
 }
 
 .jh-navbar .profile-image {
@@ -172,7 +172,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 .jh-navbar .jh-logo-container .jh-brand {
     display: flex;
     font-size: var(--text-lg);
-    color: var(--link-color);
+    color: var(--text-on-dark);
     text-decoration: none;
     gap: 0.5rem;
     padding: 0.75rem 0;
@@ -193,7 +193,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- a label smaller than text */
     font-size: 10px;
     font-weight: 700;
-    color: var(--navbar-foreground);
+    color: var(--text-on-dark);
 }
 
 .jh-navbar .jh-logo-container .jh-brand .jh-brand-title {
@@ -201,17 +201,17 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-navbar .jh-logo-container .jh-brand:hover {
-    color: var(--navbar-foreground);
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent);
 }
 
 .jh-navbar .jh-logo-container .jh-course-link {
     min-width: 0;
     max-width: min(28rem, 35vw);
-    color: var(--white);
+    color: var(--text-on-dark);
 }
 
 .jh-navbar .jh-logo-container .jh-course-link:hover {
-    color: var(--navbar-foreground) !important;
+    color: color-mix(in srgb, var(--text-on-dark) 75%, transparent) !important;
 }
 
 .jh-navbar .jh-logo-container .jh-course-link .jh-course-title {
@@ -227,7 +227,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-navbar .jh-logo-container .course-circle {
-    background-color: var(--course-image-bg);
+    background-color: var(--body-bg);
     border-radius: 50%;
     color: var(--body-color);
 }
@@ -257,14 +257,10 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-navbar .jh-logo-container .toggler-wrapper .toggler {
-    color: var(--navbar-foreground);
+    color: var(--text-on-dark);
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.5em;
     padding: 10px;
-}
-
-.jh-navbar .jh-logo-container .toggler-wrapper .toggler:hover {
-    color: var(--navbar-foreground);
 }
 
 .jh-navbar.expanded {
@@ -289,7 +285,7 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-breadcrumb-container {
-    background-color: var(--navbar-breadcrumb-background);
+    background-color: var(--body-bg);
     overflow: auto;
     margin-left: -15px;
     min-height: 0.5rem;
@@ -306,8 +302,8 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     justify-content: start;
     align-items: baseline;
     list-style: none;
-    color: var(--navbar-breadcrumb-color);
-    background-color: var(--navbar-breadcrumb-background);
+    color: var(--primary);
+    background-color: var(--body-bg);
     margin-left: 1rem;
     margin-bottom: 0;
     padding: 0.25rem 1rem;

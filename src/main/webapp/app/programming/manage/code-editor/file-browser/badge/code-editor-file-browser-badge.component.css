@@ -16,12 +16,6 @@
     vertical-align: baseline;
     border-radius: 0.15rem;
     user-select: none;
-    background-color: var(--code-editor-file-browser-badge-background);
+    background-color: var(--raised-bg);
     color: var(--body-color);
-}
-
-.file-badge.on-colored-background {
-    /* Only slightly darken the background and always use white text */
-    background-color: color-mix(in srgb, black 15%, transparent);
-    color: var(--colored-btn-font);
 }

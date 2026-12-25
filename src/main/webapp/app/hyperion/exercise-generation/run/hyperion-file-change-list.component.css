@@ -19,5 +19,5 @@
 }
 
 .hyperion-artifact-row[data-recent] {
-    border-inline-start-color: var(--primary-dark);
+    border-inline-start-color: var(--primary);
 }

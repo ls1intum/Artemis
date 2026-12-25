@@ -7,7 +7,7 @@
 }
 
 .iris-activity-group {
-    color: var(--iris-label-color);
+    color: var(--text-body-secondary);
     font-size: var(--text-sm);
 
     /* A long tool name or detail must wrap instead of widening the message. */

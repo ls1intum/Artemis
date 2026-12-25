@@ -23,8 +23,8 @@
     line-height: 1;
     white-space: nowrap;
     vertical-align: middle;
-    background-color: var(--feedback-suggestions-primary);
-    color: var(--white);
+    background-color: var(--category-violet);
+    color: var(--text-on-dark);
     cursor: default;
 }
 
@@ -36,5 +36,5 @@
     width: 100%;
     padding: 0;
     background-color: transparent;
-    color: var(--feedback-suggestions-primary);
+    color: color-mix(in srgb, var(--category-violet) 80%, var(--body-color));
 }

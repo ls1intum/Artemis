@@ -55,7 +55,7 @@
     line-height: 1;
     border-radius: 15px;
     border-width: 2px;
-    border-color: var(--gray-600);
+    border-color: var(--text-body-secondary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -80,7 +80,7 @@
 .stepwizard-step .stepwizard-step--no-result.stepwizard-button,
 .stepwizard-step .stepwizard-button.not-done,
 .stepwizard-step .stepwizard-step--not-executed.stepwizard-button {
-    color: var(--gray-600);
+    color: var(--text-body-secondary);
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.4rem;
 }
@@ -90,7 +90,7 @@
 }
 
 .test-passing:hover {
-    background-color: var(--programming-exercise-instruction-step-wizard-test-passing-hover-color);
+    background-color: var(--raised-bg);
 }
 
 .stepwizard-row-line {
@@ -99,5 +99,6 @@
     left: 0;
     right: 0;
     margin: 0;
-    border-top: 3px solid var(--gray-500);
+    border-top: 3px solid var(--border-color);
+    opacity: 1;
 }

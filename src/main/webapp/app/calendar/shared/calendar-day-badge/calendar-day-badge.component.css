@@ -12,7 +12,7 @@
 
 .day-badge.today-normal {
     background-color: var(--primary);
-    color: var(--white);
+    color: var(--text-on-dark);
 }
 
 .day-badge.today-minimal {
@@ -21,8 +21,8 @@
 }
 
 .day-badge.today-minimal.selected-day {
-    background-color: var(--calendar-day-badge-selected);
-    color: var(--primary);
+    background-color: var(--primary);
+    color: var(--text-on-dark);
 }
 
 .day-badge.not-today {
@@ -30,6 +30,6 @@
 }
 
 .day-badge.selected-day {
-    background-color: var(--calendar-day-badge-selected);
-    color: var(--black);
+    background-color: var(--border-color);
+    color: var(--body-color);
 }

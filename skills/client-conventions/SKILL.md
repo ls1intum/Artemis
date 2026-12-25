@@ -239,8 +239,8 @@ rewrites it. The build maps the import to an ES module that `pnpm run prebuild` 
 
 Choose button severity by the established action family and its context, following
 [Button intent and hierarchy](../../documentation/docs/developer/guidelines/client-theming.mdx#button-intent-and-hierarchy).
-Across the client, preserve blue workflow/navigation/Create/Save, yellow authoring/configuration, cyan
-analytics/assessment, green preview/reference and positive execution/activation, red destructive/stop
+Across the client, preserve blue workflow/navigation/Create/Save, yellow authoring/configuration, blue
+(`info`) analytics/assessment, green preview/reference and positive execution/activation, red destructive/stop
 or consequential bulk actions, and neutral utilities consistently across course lists, exam lists
 and details. Use variants and grouping for
 emphasis rather than changing an action's category. Equivalent utilities share a severity;
@@ -261,8 +261,8 @@ is secondary, and persisted grading resets are danger. Conditional Create/Edit u
 ordinary Save stays primary. Selected-state colors are separate; use a solid semantic variant on a
 colored selected row when text/outlined contrast would be insufficient. Remove local color
 hover/foreground overrides when migrating. Run `pnpm run test:rules` after changing an Artemis token
-override (`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks which tokens Artemis overrides and the
-contrast of its state colours) and retain
+override (`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks which tokens Artemis overrides,
+`central-colors.spec.mjs` the contrast of its state colours) and retain
 permission/feature/disabled/loading/submit behavior.
 
 The client lint gate enforces `localRules/enforce-button-intent` in external and inline application
@@ -284,10 +284,13 @@ There are three text sizes and one size of buttons, following
 Buttons, inputs and selects are 32px high everywhere: never set a height, a vertical padding or a text size on a button, and leave its
 `size` input out. A button that is lower on purpose, such as a link inside a sentence, needs `min-height: 0`. Give an icon its size with
 the `size` input of `fa-icon`, and an element with a rendered document the class `markdown-preview`. `localRules/enforce-text-and-button-sizes`
-checks templates and the `styles` of components (exception for a button: `data-button-size-reason`), stylelint checks the `font-size` of
-component stylesheets (exception: a disable comment with a reason).
+checks templates, the `styles` of components and the classes of a button in the stylesheet beside its template (exception for a button:
+`data-button-size-reason`), stylelint checks the `font-size` of component stylesheets (exception: a disable comment with a reason).
 
-Colours use semantic tokens. Use TUM AET UI component variants, or `text-state-danger`,
+Colours are defined only in `content/css/themes/light.css` and `dark.css`: 17 central colours and eight `--category-*` colours, listed in
+[client theming](../../documentation/docs/developer/guidelines/client-theming.mdx#colors). Never write a colour value in a stylesheet, a
+template or TypeScript; mix lighter variants with `color-mix()`. `config/eslint/rules/central-colors.spec.mjs` (`pnpm run test:rules`) checks
+this, that the variables exist, and the contrast. Use TUM AET UI component variants, or `text-state-danger`,
 `text-state-success`, `text-state-warning`, `text-state-info` for plain markup. Never `--p-<color>-N`
 primitives, never `text-red-500`, never `text-danger`, never the superseded arbitrary
 `text-(--danger)` form.

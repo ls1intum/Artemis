@@ -28,12 +28,12 @@
      * The child's scoped rule is .markdown-editor-wrapper[_ngcontent-*] (0,2,0) and loads after this stylesheet.
      * The element selector raises this rule to (0,2,1), so it wins whatever the insertion order.
      */
-    background-color: var(--markdown-preview-editor-background);
+    background-color: var(--module-bg);
 }
 
 .editable-instruction-container .instructions__content__markdown,
 .editable-instruction-container .editor-panel-second-header {
-    background-color: var(--markdown-preview-editor-background);
+    background-color: var(--module-bg);
 }
 
 .editable-instruction-container .editor-panel-second-header {

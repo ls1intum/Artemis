@@ -4,8 +4,3 @@
     padding: 1rem;
     font-size: var(--text-sm);
 }
-
-/*
- * Let global pre styles handle color/background for proper theme support
- * See base.css which uses --artemis-pre-color, --artemis-pre-background, --artemis-pre-border
- */

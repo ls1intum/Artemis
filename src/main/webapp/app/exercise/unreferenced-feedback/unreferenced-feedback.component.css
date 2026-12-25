@@ -43,7 +43,7 @@
 
 .unreferenced-feedback__summary-item dt {
     font-weight: 400;
-    color: var(--secondary);
+    color: var(--text-body-secondary);
 }
 
 .unreferenced-feedback__summary-item dd {

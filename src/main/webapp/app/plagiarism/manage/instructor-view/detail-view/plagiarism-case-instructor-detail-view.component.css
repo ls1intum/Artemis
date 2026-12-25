@@ -7,8 +7,8 @@
 }
 
 .plagiarism-case .case-header {
-    background-color: var(--artemis-dark);
-    color: white;
+    background-color: var(--navbar-bg);
+    color: var(--text-on-dark);
     flex-shrink: 0;
     padding: 1.5rem;
 }
@@ -34,5 +34,5 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    background-color: var(--plagiarism-verdict-disabled-overlay-color);
+    background-color: color-mix(in srgb, var(--module-bg) 90%, transparent);
 }

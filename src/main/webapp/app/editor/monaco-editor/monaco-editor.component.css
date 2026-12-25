@@ -52,8 +52,8 @@
     font-family: codicon, monospace;
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.1em;
-    background-color: var(--link-color);
-    color: var(--white);
+    background-color: var(--primary);
+    color: var(--text-on-dark);
     border-radius: 35%;
 
     /* Cosmetic adjustment: create a small gap between the button and the line number */
@@ -90,5 +90,5 @@
 }
 
 .yRemoteSelection {
-    background-color: color-mix(in srgb, var(--link-color) 20%, transparent);
+    background-color: color-mix(in srgb, var(--primary) 20%, transparent);
 }

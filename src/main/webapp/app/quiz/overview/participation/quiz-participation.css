@@ -1,14 +1,14 @@
 .dnd-question.disabled,
 .mc-question.disabled,
 .sa-question.disabled {
-    color: var(--quiz-participation-question-disabled-color);
-    background: var(--quiz-participation-question-disabled-background);
+    color: var(--text-body-secondary);
+    background: var(--raised-bg);
 }
 
 .dnd-question.result,
 .mc-question.result,
 .sa-question.result {
-    border-color: var(--quiz-participation-question-result-border-color);
+    border-color: var(--success);
 }
 
 .dnd-question.result .show-explanation,
@@ -20,7 +20,7 @@
 .dnd-question.result.incorrect,
 .mc-question.result.incorrect,
 .sa-question.result.incorrect {
-    border-color: var(--quiz-participation-question-result-incorrect-border-color);
+    border-color: var(--warning);
 }
 
 .dnd-question h2,
@@ -32,7 +32,7 @@
 .dnd-question h2 span,
 .mc-question h2 span,
 .sa-question h2 span {
-    color: var(--quiz-participation-question-h2-span-color);
+    color: var(--text-body-secondary);
 }
 
 .dnd-question p,
@@ -72,13 +72,13 @@
 .mc-question .question-score.result,
 .sa-question .question-score.result {
     font-weight: bold;
-    color: var(--quiz-participation-question-score-result);
+    color: var(--success);
 }
 
 .dnd-question .question-score.result.incorrect,
 .mc-question .question-score.result.incorrect,
 .sa-question .question-score.result.incorrect {
-    color: var(--quiz-participation-question-score-incorrect-result);
+    color: var(--warning-text);
 }
 
 .dnd-question .label,

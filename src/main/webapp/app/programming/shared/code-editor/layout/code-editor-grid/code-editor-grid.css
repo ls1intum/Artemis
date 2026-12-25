@@ -165,7 +165,7 @@
     min-width: 0;
     color: var(--body-color);
     overflow-wrap: break-word;
-    background-color: var(--card-bg);
+    background-color: var(--module-bg);
     background-clip: border-box;
     border: 1px solid var(--border-color);
     border-radius: 0.15rem;
@@ -198,9 +198,9 @@
     box-sizing: border-box;
     min-height: var(--code-editor-bar-height);
     padding: 0 0.75rem;
-    background-color: var(--code-editor-panel-header-background);
-    color: var(--code-editor-panel-header-color);
-    border-bottom: 1px solid var(--code-editor-panel-header-border);
+    background-color: var(--module-bg);
+    color: var(--body-color);
+    border-bottom: 1px solid var(--border-color);
     cursor: pointer;
 }
 
@@ -228,8 +228,8 @@
     box-sizing: border-box;
     min-height: var(--code-editor-bar-height);
     padding: 0 0.25rem;
-    background-color: var(--code-editor-file-browser-header-background);
-    border-bottom: 1px solid var(--code-editor-file-browser-header-border);
+    background-color: var(--raised-bg);
+    border-bottom: 1px solid var(--border-color);
 }
 
 /* Normalize heading elements used as panel titles so all secondary headers fit the bar */

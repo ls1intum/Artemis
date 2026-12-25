@@ -3,7 +3,7 @@
     position: fixed;
     left: 0;
     bottom: 0;
-    background-color: var(--footer-bg);
+    background-color: var(--module-bg);
     padding: 0.25rem 1rem;
     width: 100%;
     z-index: 20;

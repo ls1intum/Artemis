@@ -6,19 +6,19 @@
 #quiz-score {
     text-align: center;
     font-weight: bold;
-    color: var(--quiz-participation-footer-content-quiz-score-color);
+    color: var(--success);
 }
 
 #quiz-score.incorrect {
-    color: var(--quiz-participation-footer-content-quiz-score-incorrect-color);
+    color: var(--body-color);
 }
 
 .time-warning {
-    color: var(--quiz-participation-footer-content-time-warning-color);
+    color: var(--warning-text);
 }
 
 .time-critical {
-    color: var(--quiz-participation-footer-content-time-critical-color);
+    color: var(--danger);
 }
 
 /*
@@ -43,20 +43,28 @@
     z-index: 1030;
 }
 
+/* The fills are darkened, so that the small white number can be read. */
+.draganddropcolor-question,
+.multiplechoicecolor-question,
+.shortanswercolor-question,
+.changed-question {
+    color: var(--text-on-dark) !important;
+}
+
 .draganddropcolor-question {
-    background-color: var(--quiz-participation-footer-dnd-background) !important;
+    background-color: color-mix(in srgb, var(--category-teal) 90%, var(--shadow-color)) !important;
 }
 
 .multiplechoicecolor-question {
-    background-color: var(--quiz-participation-footer-mc-background) !important;
+    background-color: color-mix(in srgb, var(--category-amber) 90%, var(--shadow-color)) !important;
 }
 
 .shortanswercolor-question {
-    background-color: var(--quiz-participation-footer-sa-background) !important;
+    background-color: color-mix(in srgb, var(--category-pink) 90%, var(--shadow-color)) !important;
 }
 
 .changed-question {
-    background-color: var(--quiz-participation-footer-changed-background) !important;
+    background-color: color-mix(in srgb, var(--primary) 85%, var(--shadow-color)) !important;
 }
 
 .stepwizardquiz {
@@ -77,7 +85,7 @@
 }
 
 .quiz-refresh-overlay.active {
-    background-color: var(--quiz-participation-refresh-overlay-active-background);
+    background-color: color-mix(in srgb, var(--module-bg) 60%, transparent);
     opacity: 1;
     pointer-events: none;
     transition: 0.2s ease-in opacity;
@@ -99,7 +107,7 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    border: 1px solid var(--quiz-participation-btn-circle-light-border-color);
+    border: 1px solid var(--module-bg);
     border-radius: 15px;
     color: var(--tumaet-ui-text-color);
     font-family: Arial, Helvetica, sans-serif;

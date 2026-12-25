@@ -46,7 +46,7 @@
 }
 
 .left-border-line {
-    background-color: var(--communication-gray);
+    background-color: var(--text-body-secondary);
     width: 0.3rem;
     border-radius: 3px;
     margin-right: 0.5rem;

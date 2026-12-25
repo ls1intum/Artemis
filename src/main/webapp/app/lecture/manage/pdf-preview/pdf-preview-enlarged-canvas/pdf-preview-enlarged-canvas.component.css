@@ -5,7 +5,7 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    background-color: var(--pdf-preview-enlarged-container-overlay);
+    background-color: color-mix(in srgb, var(--shadow-color) 60%, transparent);
     z-index: 5;
 }
 
@@ -56,9 +56,9 @@
     bottom: 10px;
     right: calc(5% + 10px);
     font-size: var(--text-lg);
-    color: var(--body-color);
+    color: var(--text-on-dark);
     z-index: 2;
-    text-shadow: 0 1px 3px color-mix(in srgb, var(--lecture-scrim-color) 30%, transparent);
+    text-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
 @media (max-width: 1200px) {

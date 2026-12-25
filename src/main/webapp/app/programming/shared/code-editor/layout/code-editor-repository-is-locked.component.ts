@@ -10,7 +10,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     template: `
         <span
             id="repository-locked-warning"
-            class="locked-container flex items-center rounded-[0.15rem] bg-state-warning px-[0.65em] py-[0.35em] text-sm leading-none font-bold whitespace-nowrap text-white"
+            class="locked-container flex items-center rounded-[0.15rem] bg-state-warning px-[0.65em] py-[0.35em] text-sm leading-none font-bold whitespace-nowrap text-(--tumaet-ui-state-warning-contrast)"
         >
             <fa-icon [icon]="faInfoCircle" size="lg" />
             <span

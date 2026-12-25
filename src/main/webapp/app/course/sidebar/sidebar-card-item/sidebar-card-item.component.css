@@ -1,14 +1,14 @@
 .small-title-color {
-    color: var(--gray-600);
+    color: var(--text-body-secondary);
 }
 
 .muted {
-    color: var(--communication-conversation-sidebar-muted);
+    color: var(--text-body-secondary);
 }
 
 .unread-count {
     background-color: var(--primary);
-    color: var(--white);
+    color: var(--text-on-dark);
     border-radius: 999px;
     font-size: var(--text-xs);
     min-width: 1.1rem;
@@ -31,6 +31,8 @@
 .attendance-chip {
     /* Fixed width so every chip is the same size; a rare long value (e.g. 100 / 100) clips with an ellipsis instead of widening it. */
     flex-shrink: 0;
+    color: var(--body-color);
+    background-color: color-mix(in srgb, var(--attendance-chip-color) 25%, transparent);
     width: 3.25rem;
     padding-block: 0.2rem;
     border-radius: 0.625rem;
