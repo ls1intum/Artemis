@@ -48,28 +48,49 @@ public class QuizResultService {
         log.info("Starting quiz evaluation for quiz {}", quizExerciseId);
         QuizExercise quizExercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(quizExerciseId);
         var ids = quizSubmissionRepository.findEvaluationCandidates(quizExerciseId);
-        int created = 0;
-        for (int startIndex = 0; startIndex < ids.size(); startIndex += EVALUATION_BATCH_SIZE) {
-            created += evaluateBatch(quizExercise, ids.subList(startIndex, Math.min(startIndex + EVALUATION_BATCH_SIZE, ids.size())));
-        }
-        log.info("Quiz evaluation for quiz {} finished after {} with {} created results", quizExerciseId, TimeLogUtil.formatDurationFrom(start), created);
-        if (created > 0) {
-            quizStatisticsService.notifyStatisticsChanged(quizExerciseId);
+        try (var evaluation = new QuizEvaluation(quizExercise)) {
+            for (int startIndex = 0; startIndex < ids.size(); startIndex += EVALUATION_BATCH_SIZE) {
+                evaluation.evaluateBatch(ids.subList(startIndex, Math.min(startIndex + EVALUATION_BATCH_SIZE, ids.size())));
+            }
+            log.info("Quiz evaluation for quiz {} finished after {} with {} created results", quizExerciseId, TimeLogUtil.formatDurationFrom(start), evaluation.created);
         }
     }
 
-    private int evaluateBatch(QuizExercise quiz, List<Long> submissionIds) {
-        try {
-            return quizSubmissionRepository.evaluateBatch(quiz, submissionIds);
+    /**
+     * Each repository call commits independently. Record successful returns immediately, including the first half of a split.
+     * Closing the evaluation notifies once even if a later commit fails and preserves that failure if notification also fails.
+     */
+    private final class QuizEvaluation implements AutoCloseable {
+
+        private final QuizExercise quiz;
+
+        private int created;
+
+        private QuizEvaluation(QuizExercise quiz) {
+            this.quiz = quiz;
         }
-        catch (QuizEvaluationException failure) {
-            // Only split a rolled-back batch for a scoring failure. Database and transaction failures must propagate.
-            if (submissionIds.size() == 1) {
-                log.error("Failed to evaluate submission {} of quiz {}", submissionIds.getFirst(), quiz.getId(), failure);
-                return 0;
+
+        private void evaluateBatch(List<Long> submissionIds) {
+            try {
+                created += quizSubmissionRepository.evaluateBatch(quiz, submissionIds);
             }
-            int middle = submissionIds.size() / 2;
-            return evaluateBatch(quiz, submissionIds.subList(0, middle)) + evaluateBatch(quiz, submissionIds.subList(middle, submissionIds.size()));
+            catch (QuizEvaluationException failure) {
+                // Only split a rolled-back batch for a scoring failure. Database and transaction failures must propagate.
+                if (submissionIds.size() == 1) {
+                    log.error("Failed to evaluate submission {} of quiz {}", submissionIds.getFirst(), quiz.getId(), failure);
+                    return;
+                }
+                int middle = submissionIds.size() / 2;
+                evaluateBatch(submissionIds.subList(0, middle));
+                evaluateBatch(submissionIds.subList(middle, submissionIds.size()));
+            }
+        }
+
+        @Override
+        public void close() {
+            if (created > 0) {
+                quizStatisticsService.notifyStatisticsChanged(quiz.getId());
+            }
         }
     }
 }
