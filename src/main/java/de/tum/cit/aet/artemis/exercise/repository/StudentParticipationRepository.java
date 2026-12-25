@@ -1512,6 +1512,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             FROM StudentParticipation p
                 LEFT JOIN FETCH p.submissions s
                 LEFT JOIN FETCH s.results r
+                JOIN FETCH p.exercise ex
+                LEFT JOIN FETCH ex.exerciseGroup eg
+                LEFT JOIN FETCH eg.exam exam
+                LEFT JOIN FETCH exam.course
+                LEFT JOIN FETCH p.student
                 LEFT JOIN FETCH r.assessor
             WHERE p.testRun = FALSE
                 AND p.student.id = :studentId

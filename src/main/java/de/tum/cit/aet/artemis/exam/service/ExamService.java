@@ -587,19 +587,31 @@ public class ExamService {
         return calculateStudentResultWithGradeAndPoints(studentExam, studentExamGrades, true);
     }
 
+    record SubmissionSnapshot(List<PracticeExamSubmissionDTO> practiceRows, Map<Long, ScoredSubmission> scores) {
+    }
+
+    SubmissionSnapshot submissionSnapshot(StudentExam studentExam, List<StudentParticipation> participations) {
+        var rows = studentExam.getExamMode().isReal() ? List.<PracticeExamSubmissionDTO>of()
+                : participations.stream().map(participation -> practiceSubmission(studentExam, participation)).toList();
+        return new SubmissionSnapshot(rows, indexSubmissions(participations));
+    }
+
     private StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, boolean includeStudentExam) {
+        var participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
+        return calculateStudentResultWithGradeAndPoints(studentExam, studentExamGrades, includeStudentExam, submissionSnapshot(studentExam, participations));
+    }
+
+    StudentExamWithGradeDTO calculateStudentResultWithGradeAndPoints(StudentExam studentExam, Set<ExamGradeScoreDTO> studentExamGrades, boolean includeStudentExam,
+            SubmissionSnapshot snapshot) {
         // load again from the database because the exam object of the student exam might not have all the properties we need
         var exam = examRepository.findByIdElseThrow(studentExam.getExam().getId());
         var gradingScale = gradingScaleRepository.findByExamIdWithBonusFrom(exam.getId());
         Long studentId = studentExam.getUser().getId();
         var plagiarismMapping = plagiarismCaseApi.map(api -> api.getPlagiarismMappingForExamStudents(exam.getId(), Set.of(studentId))).orElse(PlagiarismMapping.empty());
         ExamBonusCalculator examBonusCalculator = createExamBonusCalculator(gradingScale, List.of(studentId));
-        var participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
-        var rows = studentExam.getExamMode().isReal() ? List.<PracticeExamSubmissionDTO>of()
-                : participations.stream().map(participation -> practiceSubmission(studentExam, participation)).toList();
-        var inputs = selectExamResultInputs(studentExam, studentExamGrades, rows);
+        var inputs = selectExamResultInputs(studentExam, studentExamGrades, snapshot.practiceRows());
         var gradingContext = new ExamGradingContext(exam, gradingScale, false, plagiarismMapping, examBonusCalculator, Map.of());
-        var studentResult = calculateStudentResultWithGrade(studentExam, inputs, indexSubmissions(participations), gradingContext);
+        var studentResult = calculateStudentResultWithGrade(studentExam, inputs, snapshot.scores(), gradingContext);
         var maxPoints = calculateMaxPointsSum(inputs.exercises(), exam.getCourse());
         var maxBonusPoints = calculateMaxBonusPointsSum(inputs.exercises(), exam.getCourse());
         var gradingType = gradingScale.map(GradingScale::getGradeType).orElse(null);

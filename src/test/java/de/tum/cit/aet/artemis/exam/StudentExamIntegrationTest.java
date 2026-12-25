@@ -3857,10 +3857,16 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             userUtilService.changeUser(finalStudentExam.getUser().getLogin());
         }
 
+        queryInterceptor.startQueryCount();
         var studentExamGradeInfoFromServer = request.get(
                 "/api/exam/courses/" + finalExam.getCourse().getId() + "/exams/" + finalExam.getId() + "/student-exams/" + finalStudentExam.getId() + summarySuffix, HttpStatus.OK,
                 StudentExamWithGradeDTO.class);
 
+        if (!asStudent) {
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("initialization_state")).hasSize(1);
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from exercise_group ")).hasSizeLessThanOrEqualTo(1);
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" join student_exam_participation "));
+        }
         assertThat(studentExamGradeInfoFromServer.maxPoints()).isEqualTo(29.0);
         assertThat(studentExamGradeInfoFromServer.maxBonusPoints()).isEqualTo(5.0);
         assertThat(studentExamGradeInfoFromServer.gradeType()).isEqualTo(GradeType.GRADE);

@@ -414,9 +414,21 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void examCourseCheckReadsOnlyTheCourseIdAndDistinguishesMissingExams() {
+        queryInterceptor.startQueryCount();
+        examAccessService.checkExamBelongsToCourseElseThrow(course1.getId(), exam1.getId());
+        assertThat(queryInterceptor.getStatements()).singleElement().asString().contains("course_id").doesNotContain("title", " join course ");
+        assertThatThrownBy(() -> examAccessService.checkExamBelongsToCourseElseThrow(course2.getId(), exam1.getId())).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> examAccessService.checkExamBelongsToCourseElseThrow(course1.getId(), -1L)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCheckAndGetCourseAndExamAccessForConduction_registeredUser_studentExamPresent() {
+        queryInterceptor.startQueryCount();
         StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), exam1.getId());
-        assertThat(studentExam.equals(studentExam1)).isEqualTo(true);
+        assertThat(studentExam).isEqualTo(studentExam1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" exercise_group ") || sql.contains(" from user_course_role "));
     }
 
     @Test
