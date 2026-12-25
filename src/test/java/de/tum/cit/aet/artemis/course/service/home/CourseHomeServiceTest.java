@@ -71,13 +71,12 @@ class CourseHomeServiceTest {
     @BeforeEach
     void setup() {
         user.setId(7L);
-        var header = mock(CourseHomeRepository.Header.class);
+        var header = mock(CourseConfigurationRepository.HomeHeader.class);
         when(header.getId()).thenReturn(COURSE);
         when(header.getTitle()).thenReturn("Course");
         user.setLogin("student");
-        when(courses.findHeaderById(COURSE)).thenReturn(Optional.of(header));
+        when(configurations.findHomeHeaderByCourseId(COURSE)).thenReturn(Optional.of(header));
         when(authorization.isAtLeastStudentInCourse(COURSE)).thenReturn(true);
-        when(configurations.findStudentWelcomeContextByCourseId(COURSE)).thenReturn(Optional.empty());
         when(visits.read(COURSE, user.getId())).thenReturn(new CourseHomeVisitService.VisitState(null, null, 0));
         when(learning.load(anyLong(), any(), any(), any())).thenReturn(new CourseHomeLearningDTO(new CourseHomeDTO.ProgressDTO(0, 0, 0, 0), List.of(), List.of()));
         when(team.load(COURSE, 0, 3)).thenReturn(new CourseHomeTeachingTeamDTO(List.of(), false, 0));
@@ -227,7 +226,7 @@ class CourseHomeServiceTest {
 
     @Test
     void fingerprintFramesEachCourseFieldSeparately() {
-        var header = courses.findHeaderById(COURSE).orElseThrow();
+        var header = configurations.findHomeHeaderByCourseId(COURSE).orElseThrow();
         when(header.getTitle()).thenReturn("Alpha, description=Beta");
         when(header.getDescription()).thenReturn("Gamma");
         var home = service(Optional.empty());
@@ -240,7 +239,7 @@ class CourseHomeServiceTest {
 
     @Test
     void missingCoursesHaveADefinedNotFoundResponse() {
-        when(courses.findHeaderById(COURSE)).thenReturn(Optional.empty());
+        when(configurations.findHomeHeaderByCourseId(COURSE)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service(Optional.empty()).load(COURSE, user, new CourseHomeQueryDTO(null), NOW))
                 .isInstanceOf(de.tum.cit.aet.artemis.core.exception.EntityNotFoundException.class);
     }

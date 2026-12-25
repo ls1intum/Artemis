@@ -92,11 +92,11 @@ public class CourseHomeService {
         }
     }
 
-    private CourseHomeRepository.Header header(long courseId) {
+    private CourseConfigurationRepository.HomeHeader header(long courseId) {
         if (!authorization.isAtLeastStudentInCourse(courseId)) {
             throw new AccessForbiddenException("course", courseId);
         }
-        return courses.findHeaderById(courseId).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        return configurations.findHomeHeaderByCourseId(courseId).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
     }
 
     /**
@@ -154,7 +154,7 @@ public class CourseHomeService {
         }
         var info = new CourseHomeDTO.CourseInfoDTO(header.getId(), header.getTitle(), header.getDescription(),
                 header.getLanguage() == null ? null : header.getLanguage().getShortName(), instant(header.getStartDate()), instant(header.getEndDate()),
-                configurations.findStudentWelcomeContextByCourseId(courseId).orElse(null));
+                header.getStudentWelcomeContext());
         var work = learning.load(courseId, user, snapshot, since);
         var lectures = optionalSections.lectures(courseId, user, snapshot, since, includePageData);
         var exams = optionalSections.exams(courseId, user, snapshot, since, includePageData);

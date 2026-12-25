@@ -73,7 +73,8 @@ class CourseHomeWelcomeResourceTest extends AbstractSpringIntegrationIndependent
         queryInterceptor.startQueryCount();
         var result = generate(snapshot.welcome().contextFingerprint());
         var sql = queryInterceptor.getStatements().stream().filter(statement -> !statement.contains(" from lti_platform_configuration ")).toList();
-        assertThat(sql).hasSizeLessThanOrEqualTo(19);
+        assertThat(sql).hasSizeLessThanOrEqualTo(18);
+        assertThat(sql).noneMatch(statement -> statement.contains(" from course_configuration "));
         assertThat(sql).noneMatch(statement -> statement.contains(" from iris_session "));
         assertThat(sql).filteredOn(statement -> statement.contains(" from jhi_user ") && statement.startsWith("select exists(")).hasSizeLessThanOrEqualTo(1);
         assertThat(result.source()).isEqualTo(CourseHomeWelcomeSource.AI);

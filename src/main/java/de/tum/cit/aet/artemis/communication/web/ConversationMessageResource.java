@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.CreatedConversationMessage;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
@@ -47,7 +46,7 @@ import de.tum.cit.aet.artemis.communication.service.PostingService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.core.security.Role;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -75,8 +74,6 @@ public class ConversationMessageResource {
 
     private final ConversationMessagingService conversationMessagingService;
 
-    private final UserRepository userRepository;
-
     private final AuthorizationCheckService authorizationCheckService;
 
     private final CourseRepository courseRepository;
@@ -85,12 +82,10 @@ public class ConversationMessageResource {
 
     private final ChannelService channelService;
 
-    public ConversationMessageResource(ConversationMessagingService conversationMessagingService, UserRepository userRepository,
-            AuthorizationCheckService authorizationCheckService, CourseRepository courseRepository, ForwardedMessageService forwardedMessageService,
-            ChannelService channelService) {
+    public ConversationMessageResource(ConversationMessagingService conversationMessagingService, AuthorizationCheckService authorizationCheckService,
+            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService) {
         this.channelService = channelService;
         this.conversationMessagingService = conversationMessagingService;
-        this.userRepository = userRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.courseRepository = courseRepository;
         this.forwardedMessageService = forwardedMessageService;
@@ -162,18 +157,20 @@ public class ConversationMessageResource {
         long timeNanoStart = System.nanoTime();
         Page<Post> posts;
 
-        final var requestingUser = userRepository.getUserWithAuthorities();
-        final var course = courseRepository.findByIdElseThrow(postContextFilter.courseId());
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, requestingUser);
+        long courseId = postContextFilter.courseId();
+        if (!courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
 
         if (postContextFilter.conversationIds() != null && postContextFilter.conversationIds().length > 0) {
-            posts = conversationMessagingService.getMessages(pageable, postContextFilter, requestingUser, course.getId());
+            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer);
         }
         else {
             throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");
         }
 
-        conversationMessagingService.setSavedFlags(posts.getContent(), requestingUser);
+        conversationMessagingService.setSavedFlags(posts.getContent(), viewer.userId());
         final var headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), posts);
         logDuration(posts.getContent(), principal, timeNanoStart);
         List<PostResponseDTO> body = posts.getContent().stream().map(PostResponseDTO::from).toList();

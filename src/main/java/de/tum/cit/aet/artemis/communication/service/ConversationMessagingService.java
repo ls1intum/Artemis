@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
@@ -272,19 +273,19 @@ public class ConversationMessagingService extends PostingService {
      *
      * @param pageable          requested page and page size
      * @param postContextFilter request object to fetch posts
-     * @param requestingUser    the user requesting messages in course-wide channels
-     * @param courseId          the id of the course the post belongs to
+     * @param viewer            authenticated user and verified staff status for this course
      * @return page of posts that match the given context
      */
-    public Page<Post> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, User requestingUser, Long courseId) {
+    public Page<Post> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer) {
+        long courseId = postContextFilter.courseId();
         List<Long> conversationIds = Arrays.stream(postContextFilter.conversationIds()).boxed().collect(Collectors.toCollection(ArrayList::new));
-        boolean requesterIsAtLeastTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId);
-        conversationParticipantRepository.userHasAccessToAllConversationsElseThrow(conversationIds, requestingUser.getId(), courseId, requesterIsAtLeastTutor);
+        boolean requesterIsAtLeastTutor = viewer.staff();
+        conversationParticipantRepository.userHasAccessToAllConversationsElseThrow(conversationIds, viewer.userId(), courseId, requesterIsAtLeastTutor);
         if (Boolean.TRUE.equals(postContextFilter.filterToUnverifiedIris()) && !requesterIsAtLeastTutor) {
             throw new AccessForbiddenException("Only tutors and above may filter for unverified Iris replies");
         }
 
-        Page<Post> conversationPosts = conversationMessageRepository.findMessages(postContextFilter, pageable, requestingUser.getId(), requesterIsAtLeastTutor);
+        Page<Post> conversationPosts = conversationMessageRepository.findMessages(postContextFilter, pageable, viewer.userId(), requesterIsAtLeastTutor);
         setAuthorRoleOfPostings(conversationPosts.getContent(), courseId);
 
         // students must never see unverified Iris replies, even if a previous fetch included them in the in-memory answers
@@ -294,10 +295,10 @@ public class ConversationMessagingService extends PostingService {
         if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
             Long conversationId = conversationIds.getFirst();
             var now = ZonedDateTime.now();
-            if (conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, now) == 0
-                    && !conversationParticipantRepository.createIfAbsent(conversationId, requestingUser.getId(), false, now, 0L)) {
+            if (conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now) == 0
+                    && !conversationParticipantRepository.createIfAbsent(conversationId, viewer.userId(), false, now, 0L)) {
                 // A concurrent first visit inserted the participant while we waited for the conversation lock.
-                conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, now);
+                conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now);
             }
         }
 
