@@ -1,6 +1,6 @@
 @if (showResultOverview()) {
     <div>
-        <h3 class="mt-6 mb-[12px] text-base font-semibold" data-testid="exam-summary-heading" jhiTranslate="artemisApp.exam.examSummary.points.overview"></h3>
+        <h3 class="mt-6 mb-[12px] text-sm font-semibold" data-testid="exam-summary-heading" jhiTranslate="artemisApp.exam.examSummary.points.overview"></h3>
 
         @if (hasManuallyAssessedExercises()) {
             <p class="mb-3 text-sm" data-testid="practice-exam-partial-result" jhiTranslate="artemisApp.exam.examSummary.partialPracticeExamResult"></p>
@@ -12,7 +12,7 @@
             <p class="mb-3 text-sm" data-testid="practice-exam-bonus-pending" jhiTranslate="artemisApp.exam.examSummary.bonusResultPending"></p>
         }
         <jhi-collapsible-card [isCardContentCollapsed]="isCollapsed['grading-table']" [toggleCollapse]="toggleCollapse('grading-table')">
-            <div class="header truncate text-base font-semibold" jhiTranslate="artemisApp.exam.examSummary.resultTable"></div>
+            <div class="header truncate text-sm font-semibold" jhiTranslate="artemisApp.exam.examSummary.resultTable"></div>
 
             <div class="exam-points-summary-container collapsible-content">
                 <div class="overflow-x-auto" data-testid="result-overview-table-scroll">
@@ -167,7 +167,7 @@
                             </p>
                         }
                         @if (studentExamWithGrade()?.studentResult?.gradeWithBonus?.finalGrade) {
-                            <p class="m-0 text-base font-semibold" data-testid="exam-result-grade-before-bonus">
+                            <p class="m-0 text-sm font-semibold" data-testid="exam-result-grade-before-bonus">
                                 @if (isPracticeExam()) {
                                     <span jhiTranslate="artemisApp.exam.examSummary.theoreticalGradeBeforeBonus"></span>
                                 } @else {
@@ -175,7 +175,7 @@
                                 }
                                 {{ studentExamWithGrade().studentResult.overallGrade }}
                             </p>
-                            <p class="m-0 text-base font-semibold" data-testid="exam-result-grade-after-bonus">
+                            <p class="m-0 text-sm font-semibold" data-testid="exam-result-grade-after-bonus">
                                 @if (isPracticeExam()) {
                                     <span jhiTranslate="artemisApp.exam.examSummary.theoreticalGradeAfterBonus"></span>
                                 } @else {
@@ -184,7 +184,7 @@
                                 {{ studentExamWithGrade().studentResult.gradeWithBonus?.finalGrade }}
                             </p>
                         } @else if (gradingScaleExists()) {
-                            <p class="m-0 text-base font-semibold" data-testid="exam-result-grade">
+                            <p class="m-0 text-sm font-semibold" data-testid="exam-result-grade">
                                 @if (isPracticeExam()) {
                                     <span jhiTranslate="artemisApp.exam.examSummary.theoreticalGrade"></span>
                                 } @else {
@@ -200,7 +200,7 @@
 
         @if (gradingScaleExists()) {
             <jhi-collapsible-card [isCardContentCollapsed]="isCollapsed['grading-key']" [toggleCollapse]="toggleCollapse('grading-key')">
-                <div class="header flex items-center gap-2 text-base font-semibold">
+                <div class="header flex items-center gap-2 text-sm font-semibold">
                     <fa-icon class="shrink-0" [icon]="faClipboard" />
                     <span class="min-w-0 truncate" jhiTranslate="artemisApp.exam.examSummary.gradeKey"></span>
                 </div>
@@ -212,7 +212,7 @@
 
             @if (isBonusGradingKeyDisplayed()) {
                 <jhi-collapsible-card [isCardContentCollapsed]="isCollapsed['bonus-grading-key']" [toggleCollapse]="toggleCollapse('bonus-grading-key')">
-                    <div class="header flex items-center gap-2 text-base font-semibold">
+                    <div class="header flex items-center gap-2 text-sm font-semibold">
                         <fa-icon class="shrink-0" [icon]="faAward" />
                         <span class="min-w-0 truncate" jhiTranslate="artemisApp.exam.examSummary.bonusGradeKey"></span>
                     </div>

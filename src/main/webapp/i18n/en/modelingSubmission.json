@@ -18,7 +18,7 @@
             "model": "Model",
             "explanationText": "Explanation",
             "resizeExplanation": "Resize explanation",
-            "explanationPlaceholder": "Add context that helps explain your model...",
+            "explanationPlaceholder": "Explain your model...",
             "problemStatement": "Problem Statement",
             "resizePanel": "Resize {{ panel }}",
             "maxScore": "<strong>Max. Points: {{maxScore}}</strong>",

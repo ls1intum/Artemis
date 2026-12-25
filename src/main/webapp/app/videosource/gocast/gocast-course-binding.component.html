@@ -27,7 +27,7 @@
                 <span jhiTranslate="artemisApp.gocast.loading"></span>
             </p>
         } @else if (binding(); as current) {
-            <div class="rounded-xl border border-(--border-color) border-default bg-surface p-6">
+            <div class="rounded-xl border border-(--border-color) border-default bg-surface-raised p-6">
                 <div class="flex flex-wrap items-center justify-between gap-4">
                     <span class="text-sm font-medium text-(--text-body-secondary)" jhiTranslate="artemisApp.gocast.status.label"></span>
                     <tumaet-ui-tag [severity]="statusSeverity()" [value]="'artemisApp.gocast.status.' + current.status.toLowerCase() | artemisTranslate" />

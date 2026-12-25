@@ -119,6 +119,9 @@ jobs:
       - name: TypeScript Code Style
         run: pnpm run lint
         if: ${{ !cancelled() }}
+      - name: Stylesheet Code Style
+        run: pnpm run stylelint
+        if: ${{ !cancelled() }}
       # `--include files` only. knip also reports unused exports, exported types and enum members,
       # of which Artemis still has a large backlog (117 / 221 / 26 at the time this gate was added),
       # so gating on those would red every pull request from day one. Files are the tier that is

@@ -10,8 +10,8 @@
 
 
 export interface StudentCoursePoints {
-    overallPoints?: number;
-    uncappedPoints?: number;
-    presentationPoints?: number;
+    overallPoints: number;
+    uncappedPoints: number;
+    presentationPoints: number;
     pointsByType?: { [key: string]: number; };
 }

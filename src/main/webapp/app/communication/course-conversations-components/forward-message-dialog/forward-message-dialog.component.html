@@ -1,6 +1,6 @@
 <div class="flex flex-col gap-4">
     <div class="flex items-start justify-between gap-2 pt-4">
-        <h4 class="m-0 text-xl font-medium" jhiTranslate="artemisApp.communication.forward.forwardMessage">Forward this message</h4>
+        <h4 class="m-0 text-lg font-medium" jhiTranslate="artemisApp.communication.forward.forwardMessage">Forward this message</h4>
         <button
             type="button"
             tumAetUiButton
@@ -85,7 +85,7 @@
     </div>
 
     <div class="flex flex-col gap-2">
-        <h5 class="m-0 text-base font-medium" jhiTranslate="artemisApp.communication.forward.addMessage">Add a message</h5>
+        <h5 class="m-0 text-sm font-medium" jhiTranslate="artemisApp.communication.forward.addMessage">Add a message</h5>
         @if (courseId(); as currentCourseId) {
             <jhi-message-editor [content]="newPost.content ?? ''" (contentChange)="updateField($event)" [courseId]="currentCourseId" [suppressNewlineOnEnter]="false" />
         }
