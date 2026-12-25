@@ -1152,11 +1152,7 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {type: integer, format: int64}
+        '200': {description: OK}
   /api/assessment/results/{resultId}/rating/{ratingValue}:
     put:
       tags: [rating]

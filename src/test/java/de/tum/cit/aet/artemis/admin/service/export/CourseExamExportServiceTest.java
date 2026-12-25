@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.admin.service.export;
 
-import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.EXAM_ARCHIVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
@@ -52,8 +51,7 @@ class CourseExamExportServiceTest extends AbstractSpringIntegrationIndependentBa
         var course = courseUtilService.createEnrolledCourseWithExamExercisesAndSubmissions(TEST_PREFIX);
         var exam = examRepository.findByCourseId(course.getId()).stream().findFirst().orElseThrow();
         List<String> exportErrors = new ArrayList<>();
-        assertThatNoException().isThrownBy(
-                () -> courseExamExportService.exportExam(exam, submissionExportPath, exportErrors, courseExamExportService.startProgress(EXAM_ARCHIVE.at(exam.getId()))));
+        assertThatNoException().isThrownBy(() -> courseExamExportService.exportExam(exam, submissionExportPath, exportErrors));
 
         assertThat(exportErrors).isEmpty();
     }

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.core.util;
 
-import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.EXAM_ARCHIVE;
 import static de.tum.cit.aet.artemis.core.config.ArtemisConstants.SPRING_PROFILE_TEST;
 import static de.tum.cit.aet.artemis.core.config.Constants.ARTEMIS_FILE_PATH_PREFIX;
 import static de.tum.cit.aet.artemis.core.util.QueryCountAssert.assertThatDb;
@@ -2899,8 +2898,7 @@ public class CourseTestService {
 
         MockedStatic<Files> mockedFiles = mockStatic(Files.class);
         mockedFiles.when(() -> Files.createDirectories(argThat(path -> path.toString().contains("exports")))).thenThrow(IOException.class);
-        Optional<Path> exportedCourse = courseExamExportService.exportExam(exam.get(), courseArchivesDirPath, exportErrors,
-                courseExamExportService.startProgress(EXAM_ARCHIVE.at(exam.get().getId())));
+        Optional<Path> exportedCourse = courseExamExportService.exportExam(exam.get(), courseArchivesDirPath, exportErrors);
         mockedFiles.close();
 
         assertThat(exportedCourse).isEmpty();

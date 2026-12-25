@@ -63,7 +63,6 @@
         "exerciseGroupCannotChange": "The exercise group cannot be changed here.",
         "noCourseIdOrExerciseGroupId": "Either courseId or exerciseGroupId must be set for an import.",
         "concurrencyFailure": "Another user modified this data at the same time as you. Your changes were rejected.",
-        "examArchiveInProgress": "This exam is already being archived or cleaned up. Wait for it to finish before trying again.",
         "courseOperationInProgress": "Another reset, deletion, or archive is already in progress for this course. Wait for it to finish before starting another operation.",
         "deletionInProgress": "Another deletion is already in progress for this exercise, exam or exercise group of the same exam. Wait for it to finish before starting another one.",
         "validation": "Validation error on the server.",
