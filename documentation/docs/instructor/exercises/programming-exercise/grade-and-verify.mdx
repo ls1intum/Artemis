@@ -163,13 +163,13 @@ Issues are grouped into categories. The following table shows the category mappi
 | **Bad Practice**    | Code that violates recommended and essential coding practices                                                            | Spotbugs BAD_PRACTICE<br/>Spotbugs I18N<br/>PMD Best Practices                                        |                       | GCC BadPractice |
 | **Code Style**      | Code that is confusing and hard to maintain                                                                              | Spotbugs STYLE<br/>Checkstyle blocks<br/>Checkstyle coding<br/>Checkstyle modifier<br/>PMD Code Style | Swiftlint (all rules) |                 |
 | **Potential Bugs**  | Coding mistakes, error-prone code or threading errors                                                                    | Spotbugs CORRECTNESS<br/>Spotbugs MT_CORRECTNESS<br/>PMD Error Prone<br/>PMD Multithreading           |                       | GCC Memory      |
-| **Duplicated Code** | Code clones                                                                                                              | PMD CPD                                                                                               |                       |                 |
+| **Copy/Paste Detection** | Code clones                                                                                                              | PMD CPD                                                                                               |                       |                 |
 | **Security**        | Vulnerable code, unchecked inputs and security flaws                                                                     | Spotbugs MALICIOUS_CODE<br/>Spotbugs SECURITY<br/>PMD Security                                        |                       | GCC Security    |
 | **Performance**     | Inefficient code                                                                                                         | Spotbugs PERFORMANCE<br/>PMD Performance                                                              |                       |                 |
 | **Design**          | Program structure/architecture and object design                                                                         | Checkstyle design<br/>PMD Design                                                                      |                       |                 |
 | **Code Metrics**    | Violations of code complexity metrics or size limitations                                                                | Checkstyle metrics<br/>Checkstyle sizes                                                               |                       |                 |
 | **Documentation**   | Code with missing or flawed documentation                                                                                | Checkstyle javadoc<br/>Checkstyle annotation<br/>PMD Documentation                                    |                       |                 |
-| **Naming & Format** | Rules that ensure the readability of the source code (name conventions, imports, indentation, annotations, white spaces) | Checkstyle imports<br/>Checkstyle indentation<br/>Checkstyle naming<br/>Checkstyle whitespace         |                       |                 |
+| **Naming & Formatting** | Rules that ensure the readability of the source code (name conventions, imports, indentation, annotations, white spaces) | Checkstyle imports<br/>Checkstyle indentation<br/>Checkstyle naming<br/>Checkstyle whitespace         |                       |                 |
 | **Miscellaneous**   | Uncategorized rules                                                                                                      | Checkstyle miscellaneous                                                                              |                       | GCC Misc        |
 
 <Callout variant={CalloutVariant.info}>
@@ -370,7 +370,7 @@ After verifying the exercise configuration, the **Feedback Analysis** feature he
 
 1. **Filtering and Sorting**
 
-   Filter by tasks, test cases, error categories, and occurrence frequency. Sort based on count or relevance.
+   Filter by tasks, test cases, error categories, and occurrence frequency. Sort by occurrence, feedback, task or test case.
 
    <Image src={feedbackAnalysisFilters} alt="Filter Options dialog with tasks, test cases, error categories and an occurrence range" size={ImageSize.large} caption="Filtering Options" />
 
@@ -382,12 +382,12 @@ After verifying the exercise configuration, the **Feedback Analysis** feature he
 
 3. **Aggregated Feedback**
 
-   - To avoid many single entries in case of testcases using random values and generating similar feedback, **Groups similar feedback** messages together all feedback to highlight frequently occurring errors.
+   - Switch on **Group Feedback** to combine similar feedback of the same test case into one entry. This avoids many single entries when test cases use random values.
    - Displays grouped **occurrence counts** and **relative frequencies** to help instructors prioritize common issues.
 
 4. **Detailed Inspection**
 
-   Click feedback entries to view full details in a modal window.
+   Select the first icon under **Actions** to view the full details of an entry in a dialog.
 
    <Image src={feedbackAnalysisDetail} alt="Error Details dialog with the task, occurrence, test case, error category and full feedback" size={ImageSize.large} caption="Detailed Feedback View" />
 
