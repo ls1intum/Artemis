@@ -330,7 +330,7 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
     /**
      * Trigger the server-side plagiarism detection and fetch its result.
      */
-    checkPlagiarismJPlag(options?: PlagiarismOptions) {
+    checkPlagiarismJPlag(options: PlagiarismOptions) {
         this.detectionInProgress.set(true);
 
         if (this.exercise().type === ExerciseType.TEXT) {
@@ -350,7 +350,7 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
         this.detectionInProgress.set(false);
     }
 
-    handlePlagiarismResult(result: PlagiarismResultDTO) {
+    handlePlagiarismResult(result: PlagiarismResultDTO | undefined) {
         this.detectionInProgress.set(false);
 
         if (result?.plagiarismResult?.comparisons) {

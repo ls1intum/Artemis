@@ -20,7 +20,7 @@ import { setLatestSubmissionResult } from 'app/exercise/shared/entities/submissi
 import { TextAssessmentBaseComponent } from 'app/text/manage/assess/assessment-base/text-assessment-base.component';
 import { notUndefined } from 'app/foundation/util/string-pure.utils';
 import { AssessButtonStates, Context, State, SubmissionButtonStates, UIStates } from 'app/text/manage/example-text-submission/example-text-submission-state.model';
-import { filter, mergeMap, switchMap, tap } from 'rxjs/operators';
+import { mergeMap, switchMap, tap } from 'rxjs/operators';
 import { ExampleSubmissionAssessCommand, FeedbackMarker } from 'app/exercise/example-submission/example-submission-assess-command';
 import { getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { getTotalMaxPoints } from 'app/exercise/util/exercise.utils';
@@ -234,7 +234,6 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
             this.assessmentsService
                 // eslint-disable-next-line @typescript-eslint/no-non-null-asserted-optional-chain
                 .getExampleResult(this.exerciseId, this.submission?.id!, this.exampleResultPurpose())
-                .pipe(filter(notUndefined))
                 .subscribe((result) => {
                     if (result && result.id) {
                         this.result.set(result);
@@ -348,8 +347,8 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
         this.saveSubmissionIfNeeded()
             .pipe(switchMap(() => this.assessmentsService.saveExampleAssessment(this.exerciseId, this.exampleSubmission.id!, this.assessments, this.textBlocksWithFeedback)))
             .subscribe({
-                next: (response) => {
-                    this.result.set(response.body!);
+                next: (result) => {
+                    this.result.set(result);
                     this.areNewAssessments = false;
                     this.state.assess();
                     this.alertService.success('artemisApp.textAssessment.saveSuccessful');

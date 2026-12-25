@@ -40,12 +40,13 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseImportService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.dto.ImportTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
+import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.service.TextExerciseImportService;
 import de.tum.cit.aet.artemis.text.service.TextExerciseWithSubmissionsExportService;
 import de.tum.cit.aet.artemis.text.service.TextSubmissionExportService;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing TextExercise.
@@ -102,14 +103,15 @@ public class TextExerciseExportImportResource {
      * @param sourceExerciseId  The ID of the original exercise which should get imported
      * @param importExerciseDTO The new exercise containing values that should get overwritten in the
      *                              imported exercise, s.a. the title or difficulty
-     * @return The imported exercise (200), a not found error (404) if the template does not exist,
+     * @return The imported exercise (201), a not found error (404) if the template does not exist,
      *         or a forbidden error (403) if the user is not at least an instructor in the target course.
      * @throws URISyntaxException When the URI of the response entity is invalid
      */
     @PostMapping("text-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<TextExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody ImportTextExerciseDTO importExerciseDTO)
+    @ApiResponse(responseCode = "201", description = "The text exercise was imported.")
+    public ResponseEntity<TextExerciseResponseDTO> importTextExercise(@RequestParam long sourceExerciseId, @RequestBody UpdateTextExerciseDTO importExerciseDTO)
             throws URISyntaxException {
         // Build a transient entity from the dumb DTO, attaching managed Course/ExerciseGroup loaded by id.
         final TextExercise importedExercise = toExercise(importExerciseDTO);
@@ -140,7 +142,7 @@ public class TextExerciseExportImportResource {
      * @param dto the import payload
      * @return a transient TextExercise carrying the values to overwrite in the imported exercise
      */
-    private TextExercise toExercise(ImportTextExerciseDTO dto) {
+    private TextExercise toExercise(UpdateTextExerciseDTO dto) {
         if (dto == null) {
             throw new BadRequestAlertException("No text exercise was provided.", ENTITY_NAME, "isNull");
         }
@@ -169,7 +171,7 @@ public class TextExerciseExportImportResource {
     @PostMapping("text-exercises/{exerciseId}/export-submissions")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Resource> exportSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
+    public ResponseEntity<Resource> exportTextSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
         Path zipFilePath = textSubmissionExportService.exportStudentSubmissionsElseThrow(exerciseId, submissionExportOptions);
         return ResponseUtil.ok(zipFilePath);
     }
@@ -183,7 +185,7 @@ public class TextExerciseExportImportResource {
     @GetMapping("text-exercises/{exerciseId}/export")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Resource> exportExercise(@PathVariable long exerciseId) {
+    public ResponseEntity<Resource> exportTextExercise(@PathVariable long exerciseId) {
         TextExercise textExercise = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
             return ResponseUtil.ok(textExerciseWithSubmissionsExportService.exportExerciseForDownload(textExercise));

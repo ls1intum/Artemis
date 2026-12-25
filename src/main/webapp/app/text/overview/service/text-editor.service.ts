@@ -1,10 +1,12 @@
 import { EditorViewingPurpose } from 'app/exercise/shared/exercise-submission.interface';
 import { Service, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { Language } from 'app/course/shared/entities/course.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { hydrate } from 'app/foundation/util/deep-clone.util';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
+import type { TextParticipation } from 'app/openapi/model/text-participation';
 
 /**
  * Common English function words for the lightweight English-vs-German language heuristic in
@@ -189,7 +191,7 @@ const GERMAN_STOP_WORDS = new Set([
 
 @Service()
 export class TextEditorService {
-    private http = inject(HttpClient);
+    private textExerciseApi = inject(TextExerciseApi);
 
     /**
      * Retrieves the participation data for the text editor.
@@ -198,10 +200,18 @@ export class TextEditorService {
      * @returns Observable of the student participation with exercise data
      */
     get(participationId: number, resultId?: number, purpose: EditorViewingPurpose = 'owner'): Observable<StudentParticipation> {
-        const params = resultId ? { resultId: resultId.toString() } : undefined;
-        return this.http
-            .get<StudentParticipation>(`api/text/participations/${participationId}/text-editor${purpose === 'staff-preview' ? '/for-staff' : ''}`, { params })
-            .pipe(tap((participation: StudentParticipation) => ExerciseService.convertExerciseDatesFromServer(participation.exercise)));
+        const sentResultId = resultId || undefined;
+        const request =
+            purpose === 'staff-preview'
+                ? this.textExerciseApi.getDataForTextEditorForStaff(participationId, sentResultId)
+                : this.textExerciseApi.getDataForTextEditor(participationId, sentResultId);
+        return request.pipe(
+            map((response) => {
+                const participation = toStudentParticipation(response);
+                ExerciseService.convertExerciseDatesFromServer(participation.exercise);
+                return participation;
+            }),
+        );
     }
 
     /**
@@ -243,4 +253,8 @@ export class TextEditorService {
         }
         return undefined;
     }
+}
+
+function toStudentParticipation(response: TextParticipation): StudentParticipation {
+    return hydrate(new StudentParticipation(), response);
 }

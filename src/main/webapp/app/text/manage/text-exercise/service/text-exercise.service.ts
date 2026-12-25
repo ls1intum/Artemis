@@ -1,34 +1,60 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
-import { createRequestOption } from 'app/foundation/util/request.util';
 import { ExerciseServicable, ExerciseService, ExerciseUpdateRequestOptions } from 'app/exercise/services/exercise.service';
-import { toImportTextExerciseDTO, toUpdateTextExerciseDTO } from 'app/text/manage/text-exercise/service/update-text-exercise-dto.model';
+import { toUpdateTextExerciseDTO } from 'app/text/manage/text-exercise/service/update-text-exercise-dto.model';
 import { PlagiarismOptions } from 'app/plagiarism/shared/entities/PlagiarismOptions';
+import { PlagiarismResult } from 'app/plagiarism/shared/entities/PlagiarismResult';
 import { PlagiarismResultDTO } from 'app/plagiarism/shared/entities/PlagiarismResultDTO';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { hydrate } from 'app/foundation/util/deep-clone.util';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
+import { TextExerciseCreationUpdateApi } from 'app/openapi/api/text-exercise-creation-update-api';
+import { TextExerciseExportImportApi } from 'app/openapi/api/text-exercise-export-import-api';
+import { TextExercisePlagiarismApi } from 'app/openapi/api/text-exercise-plagiarism-api';
+import type { PlagiarismResult as PlagiarismResultResponse } from 'app/openapi/model/plagiarism-result';
+import type { TextExerciseResponse } from 'app/openapi/model/text-exercise-response';
 
-export type EntityResponseType = HttpResponse<TextExercise>;
-export type EntityArrayResponseType = HttpResponse<TextExercise[]>;
+type EntityResponseType = HttpResponse<TextExercise>;
 
+/**
+ * Optional fields the exercise classes fill in for a new exercise; an exercise loaded from the server keeps only what the
+ * server sent. Two client-only fields keep their defaults, because their types declare them always present:
+ * numberOfAssessmentsOfCorrectionRounds and studentAssignedTeamIdComputed.
+ */
+const CONSTRUCTOR_DEFAULTS = [
+    'mode',
+    'includedInOverallScore',
+    'plagiarismDetectionConfig',
+    'bonusPoints',
+    'isAtLeastTutor',
+    'isAtLeastEditor',
+    'isAtLeastInstructor',
+    'teamMode',
+    'assessmentDueDateError',
+    'dueDateError',
+    'startDateError',
+    'exampleSolutionPublicationDateError',
+    'presentationScoreEnabled',
+    'assessmentType',
+] as const satisfies readonly (keyof TextExercise)[];
+
+/**
+ * The ExerciseServicable of Text, over the generated client. The exercise editor's save command reads an HttpResponse
+ * for every exercise type, so the adapter wraps the exercise in one; it turns the answer into a TextExercise with dayjs
+ * dates, parsed categories and the access rights of the user, as the other exercise types do.
+ */
 @Service()
 export class TextExerciseService implements ExerciseServicable<TextExercise> {
-    private http = inject(HttpClient);
+    private textExerciseApi = inject(TextExerciseApi);
+    private textExerciseCreationUpdateApi = inject(TextExerciseCreationUpdateApi);
+    private textExerciseExportImportApi = inject(TextExerciseExportImportApi);
+    private textExercisePlagiarismApi = inject(TextExercisePlagiarismApi);
     private exerciseService = inject(ExerciseService);
 
-    private resourceUrl = 'api/text/text-exercises';
-
-    /**
-     * Store a new text exercise on the server.
-     * @param textExercise that should be stored of type {TextExercise}
-     */
     create(textExercise: TextExercise): Observable<EntityResponseType> {
-        return this.http
-            .post<TextExercise>(this.resourceUrl, toUpdateTextExerciseDTO(textExercise), { observe: 'response' })
-            .pipe(map((res: EntityResponseType) => this.exerciseService.processExerciseEntityResponse(res)));
+        return this.textExerciseCreationUpdateApi.createTextExercise(toUpdateTextExerciseDTO(textExercise)).pipe(map((response) => this.fromServer(response)));
     }
 
     /**
@@ -38,25 +64,16 @@ export class TextExerciseService implements ExerciseServicable<TextExercise> {
      * new exercise. E.g. with another title than the original exercise. Old values that should get discarded
      * (like the old ID) will be handled by the server.
      */
-    import(adaptedSourceTextExercise: TextExercise) {
-        return this.http
-            .post<TextExercise>(`${this.resourceUrl}/import?sourceExerciseId=${adaptedSourceTextExercise.id}`, toImportTextExerciseDTO(adaptedSourceTextExercise), {
-                observe: 'response',
-            })
-            .pipe(map((res: EntityResponseType) => this.exerciseService.processExerciseEntityResponse(res)));
+    import(adaptedSourceTextExercise: TextExercise): Observable<EntityResponseType> {
+        return this.textExerciseExportImportApi
+            .importTextExercise(adaptedSourceTextExercise.id!, toUpdateTextExerciseDTO(adaptedSourceTextExercise))
+            .pipe(map((response) => this.fromServer(response)));
     }
 
-    /**
-     * Updates an existing text exercise.
-     * @param textExercise that should be updated of type {TextExercise}
-     * @param req optional request options
-     */
     update(textExercise: TextExercise, req?: ExerciseUpdateRequestOptions): Observable<EntityResponseType> {
-        const options = createRequestOption(req);
-        const dto = toUpdateTextExerciseDTO(textExercise);
-        return this.http
-            .put<TextExercise>(this.resourceUrl, dto, { params: options, observe: 'response' })
-            .pipe(map((res: EntityResponseType) => this.exerciseService.processExerciseEntityResponse(res)));
+        return this.textExerciseCreationUpdateApi
+            .updateTextExercise(toUpdateTextExerciseDTO(textExercise), req?.notificationText)
+            .pipe(map((response) => this.fromServer(response)));
     }
 
     /**
@@ -64,41 +81,13 @@ export class TextExerciseService implements ExerciseServicable<TextExercise> {
      * @param exerciseId of text exercise of type {number}
      * @param withPlagiarismDetectionConfig true if plagiarism detection context should be fetched with the exercise
      */
-    find(exerciseId: number, withPlagiarismDetectionConfig: boolean = false): Observable<EntityResponseType> {
-        return this.findDetails(exerciseId, false, withPlagiarismDetectionConfig);
+    find(exerciseId: number, withPlagiarismDetectionConfig = false): Observable<EntityResponseType> {
+        return this.textExerciseApi.getTextExercise(exerciseId, withPlagiarismDetectionConfig).pipe(map((response) => this.fromServer(response)));
     }
 
     /** Loads management details of an exam exercise with the same options and conversion as course details. */
-    findForExam(exerciseId: number, withPlagiarismDetectionConfig: boolean = false): Observable<EntityResponseType> {
-        return this.findDetails(exerciseId, true, withPlagiarismDetectionConfig);
-    }
-
-    private findDetails(exerciseId: number, exam: boolean, withPlagiarismDetectionConfig: boolean = false): Observable<EntityResponseType> {
-        return this.http
-            .get<TextExercise>(`${this.resourceUrl}/${exerciseId}${exam ? '/for-exam' : ''}`, {
-                observe: 'response',
-                params: { withPlagiarismDetectionConfig: withPlagiarismDetectionConfig },
-            })
-            .pipe(map((res: EntityResponseType) => this.exerciseService.processExerciseEntityResponse(res)));
-    }
-
-    /**
-     * Queries all text exercises for the given request options.
-     * @param req optional request options
-     */
-    query(req?: Record<string, unknown>): Observable<EntityArrayResponseType> {
-        const options = createRequestOption(req);
-        return this.http
-            .get<TextExercise[]>(this.resourceUrl, { params: options, observe: 'response' })
-            .pipe(map((res: EntityArrayResponseType) => this.exerciseService.processExerciseEntityArrayResponse(res)));
-    }
-
-    /**
-     * Deletes the text exercise with the given id.
-     * @param exerciseId of the text exercise of type {number}
-     */
-    delete(exerciseId: number): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.resourceUrl}/${exerciseId}`, { observe: 'response' });
+    findForExam(exerciseId: number, withPlagiarismDetectionConfig = false): Observable<EntityResponseType> {
+        return this.textExerciseApi.getTextExerciseForExam(exerciseId, withPlagiarismDetectionConfig).pipe(map((response) => this.fromServer(response)));
     }
 
     /**
@@ -107,26 +96,18 @@ export class TextExerciseService implements ExerciseServicable<TextExercise> {
      * @param exerciseId
      * @param options
      */
-    checkPlagiarism(exerciseId: number, options?: PlagiarismOptions): Observable<PlagiarismResultDTO> {
-        return this.http
-            .get<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/check-plagiarism`, {
-                observe: 'response',
-                params: deepClone(options?.toParams()),
-            })
-            .pipe(map((response: HttpResponse<PlagiarismResultDTO>) => response.body!));
+    checkPlagiarism(exerciseId: number, options: PlagiarismOptions): Observable<PlagiarismResultDTO | undefined> {
+        return this.textExercisePlagiarismApi.checkPlagiarism(exerciseId, options.similarityThreshold, options.minimumScore, options.minimumSize).pipe(map(toPlagiarismResult));
     }
 
     /**
      * Get the latest plagiarism result for the exercise with the given ID.
      *
      * @param exerciseId
+     * @returns the result, or undefined if plagiarism was never checked
      */
-    getLatestPlagiarismResult(exerciseId: number): Observable<PlagiarismResultDTO> {
-        return this.http
-            .get<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/plagiarism-result`, {
-                observe: 'response',
-            })
-            .pipe(map((response: HttpResponse<PlagiarismResultDTO>) => response.body!));
+    getLatestPlagiarismResult(exerciseId: number): Observable<PlagiarismResultDTO | undefined> {
+        return this.textExercisePlagiarismApi.getPlagiarismResult(exerciseId).pipe(map(toPlagiarismResult));
     }
 
     /**
@@ -136,10 +117,33 @@ export class TextExerciseService implements ExerciseServicable<TextExercise> {
      * @param req optional request options
      */
     reevaluateAndUpdate(textExercise: TextExercise, req?: ExerciseUpdateRequestOptions): Observable<EntityResponseType> {
-        const options = createRequestOption(req);
-        const dto = toUpdateTextExerciseDTO(textExercise);
-        return this.http
-            .put<TextExercise>(`${this.resourceUrl}/${textExercise.id}/re-evaluate`, dto, { params: options, observe: 'response' })
-            .pipe(map((res: EntityResponseType) => this.exerciseService.processExerciseEntityResponse(res)));
+        return this.textExerciseCreationUpdateApi
+            .reEvaluateAndUpdateTextExercise(textExercise.id!, toUpdateTextExerciseDTO(textExercise), req?.deleteFeedback)
+            .pipe(map((response) => this.fromServer(response)));
     }
+
+    private fromServer(response: TextExerciseResponse): EntityResponseType {
+        return this.exerciseService.processExerciseEntityResponse(new HttpResponse({ body: toTextExercise(response) }));
+    }
+}
+
+function toTextExercise(response: TextExerciseResponse): TextExercise {
+    const exercise: TextExercise = hydrate(new TextExercise(undefined, undefined), response);
+    for (const key of CONSTRUCTOR_DEFAULTS) {
+        if (!(key in response)) {
+            exercise[key] = undefined;
+        }
+    }
+    return exercise;
+}
+
+/** The server answers with an empty body when the exercise has no plagiarism result, which the generated type does not say. */
+function toPlagiarismResult(response: PlagiarismResultResponse | null): PlagiarismResultDTO | undefined {
+    if (!response) {
+        return undefined;
+    }
+    return {
+        plagiarismResult: response.plagiarismResult && hydrate(new PlagiarismResult(), response.plagiarismResult),
+        plagiarismResultStats: response.plagiarismResultStats,
+    };
 }

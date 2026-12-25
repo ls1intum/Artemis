@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { TextBlock, TextBlockType } from 'app/text/shared/entities/text-block.model';
@@ -86,7 +86,7 @@ export abstract class TextAssessmentBaseComponent implements OnInit {
         return getPositiveAndCappedTotalScore(totalScore, maxPoints);
     }
 
-    protected handleSaveOrSubmitSuccessWithAlert(_response: HttpResponse<Result>, translationKey: string): void {
+    protected handleSaveOrSubmitSuccessWithAlert(_result: Result, translationKey: string): void {
         this.alertService.success(translationKey);
     }
 

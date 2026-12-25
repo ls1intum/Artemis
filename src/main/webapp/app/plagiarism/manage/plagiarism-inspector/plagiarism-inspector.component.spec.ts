@@ -450,7 +450,7 @@ describe('Plagiarism Inspector Component', () => {
 
         expect(comp.plagiarismResult()).toBe(textPlagiarismResultDTO.plagiarismResult);
         expect(comp.plagiarismResultStats()).toBe(textPlagiarismResultDTO.plagiarismResultStats);
-        expect(comp.visibleComparisons()).toBe(textPlagiarismResultDTO.plagiarismResult.comparisons);
+        expect(comp.visibleComparisons()).toBe(textPlagiarismResult.comparisons);
         expect(sortComparisonsForResultSpy).toHaveBeenCalledWith(textPlagiarismResultDTO.plagiarismResult);
     });
 

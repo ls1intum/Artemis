@@ -7,7 +7,7 @@ import { exerciseDeletionTarget, isDeletionCompleted, isDeletionOutcomeUnknown }
 import { ActionItem } from 'app/exercise/exercise-action-bar/exercise-action-bar.model';
 import { ExerciseActionBarComponent } from 'app/exercise/exercise-action-bar/exercise-action-bar.component';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -56,7 +56,7 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1;
     imports: [ExerciseActionBarComponent, FaIconComponent, TumAetUiTooltipDirective, ArtemisTranslatePipe, ExerciseVariantAiModalWizardComponent],
 })
 export class ExamExerciseRowButtonsComponent {
-    private textExerciseService = inject(TextExerciseService);
+    private textExerciseApi = inject(TextExerciseApi);
     private fileUploadExerciseService = inject(FileUploadExerciseService);
     private programmingExerciseService = inject(ProgrammingExerciseService);
     private modelingExerciseApi = inject(ModelingExerciseApi);
@@ -340,7 +340,7 @@ export class ExamExerciseRowButtonsComponent {
     }
 
     private deleteTextExercise() {
-        this.runDeletion(this.textExerciseService.delete(this.exercise().id!), 'textExerciseListModification', 'Deleted a textExercise');
+        this.runDeletion(this.textExerciseApi.deleteTextExercise(this.exercise().id!), 'textExerciseListModification', 'Deleted a textExercise');
     }
 
     private deleteModelingExercise() {

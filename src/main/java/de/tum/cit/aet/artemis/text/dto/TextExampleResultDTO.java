@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for the example-result endpoint used in the example-assessment tutorial. It carries the (possibly masked)
@@ -18,7 +19,8 @@ import de.tum.cit.aet.artemis.core.domain.Language;
  * @param submission the example text submission with its text and blocks
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextExampleResultDTO(Long id, List<FeedbackDTO> feedbacks, ExampleTextSubmissionDTO submission) implements Serializable {
+public record TextExampleResultDTO(Long id, List<FeedbackDTO> feedbacks, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExampleTextSubmissionDTO submission)
+        implements Serializable {
 
     /**
      * The example text submission carrying the text and the text blocks the client renders.
@@ -29,6 +31,7 @@ public record TextExampleResultDTO(Long id, List<FeedbackDTO> feedbacks, Example
      * @param blocks   the text blocks
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ExampleTextSubmissionDTO(Long id, String text, Language language, List<TextBlockDTO> blocks) implements Serializable {
+    public record ExampleTextSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String text, Language language, List<TextBlockDTO> blocks)
+            implements Serializable {
     }
 }

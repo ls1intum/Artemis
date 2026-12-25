@@ -57,7 +57,6 @@ import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.dto.ImportTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
@@ -194,7 +193,7 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         source.setTitle("Imported text variant");
         source.setChannelName("text-variant-import");
 
-        var imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(ImportTextExerciseDTO.of(source)),
+        var imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(UpdateTextExerciseDTO.of(source)),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(imported.id());

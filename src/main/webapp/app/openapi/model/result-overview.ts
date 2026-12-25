@@ -13,11 +13,11 @@ import type { AssessmentType } from './assessment-type';
 export interface ResultOverview {
     id?: number;
     completionDate?: string;
+    successful?: boolean;
     score?: number;
     rated?: boolean;
-    successful?: boolean;
     assessmentType?: AssessmentType;
-    codeIssueCount?: number;
     testCaseCount?: number;
     passedTestCaseCount?: number;
+    codeIssueCount?: number;
 }

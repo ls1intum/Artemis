@@ -30,7 +30,7 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { GenerationCapabilityRequestsService } from 'app/hyperion/exercise-generation/generation-capability-requests.service';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -60,7 +60,7 @@ export class ExerciseActionsComponent {
     private readonly destroyRef = inject(DestroyRef);
     private readonly alertService = inject(AlertService);
     private readonly capabilityRequests = inject(GenerationCapabilityRequestsService);
-    private readonly textExerciseService = inject(TextExerciseService);
+    private readonly textExerciseApi = inject(TextExerciseApi);
     private readonly fileUploadExerciseService = inject(FileUploadExerciseService);
     private readonly quizExerciseService = inject(QuizExerciseService);
     private readonly quizExerciseDeletionApi = inject(QuizExerciseDeletionApi);
@@ -487,7 +487,7 @@ export class ExerciseActionsComponent {
 
         switch (exercise.type) {
             case ExerciseType.TEXT:
-                finish(this.textExerciseService.delete(exerciseId), 'textExerciseListModification');
+                finish(this.textExerciseApi.deleteTextExercise(exerciseId), 'textExerciseListModification');
                 break;
             case ExerciseType.FILE_UPLOAD:
                 finish(this.fileUploadExerciseService.delete(exerciseId), 'fileUploadExerciseListModification');

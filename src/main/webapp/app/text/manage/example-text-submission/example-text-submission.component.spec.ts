@@ -251,8 +251,7 @@ describe('ExampleTextSubmissionComponent', () => {
         // @ts-ignore
         activatedRouteSnapshot.paramMap.params = { toComplete: 'true' };
         vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
-        // @ts-ignore
-        vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(null));
+        vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(undefined));
 
         // WHEN
         await comp['initializeExampleTextSubmissionComponent']();
@@ -375,7 +374,7 @@ describe('ExampleTextSubmissionComponent', () => {
         comp.state.assess();
         comp['prepareTextBlocksAndFeedbacks']();
         comp.validateFeedback();
-        vi.spyOn(assessmentsService, 'saveExampleAssessment').mockReturnValue(httpResponse(result));
+        vi.spyOn(assessmentsService, 'saveExampleAssessment').mockReturnValue(of(result));
 
         // WHEN
         fixture.detectChanges();

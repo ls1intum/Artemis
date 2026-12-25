@@ -153,7 +153,7 @@ public class TextExerciseCreationUpdateResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Create a text exercise", description = """
-            Creates a text exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a \
+            Creates a text exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with an \
             agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
             so the instructor must review it before that date and can move the date in the Artemis web interface. \
             title, maxPoints, includedInOverallScore and courseId are required.""")
@@ -225,7 +225,8 @@ public class TextExerciseCreationUpdateResource {
      * @param notificationText      about the text exercise update that should be
      *                                  displayed for the students
      * @return the ResponseEntity with status 200 (OK) and with body the updated
-     *         textExercise, or with status 400 (Bad Request) if the textExercise is not valid, or
+     *         textExercise, or with status 201 (Created) and with body the new textExercise if the request has no id,
+     *         or with status 400 (Bad Request) if the textExercise is not valid, or
      *         with status 500 (Internal Server Error) if the textExercise couldn't be updated
      */
     @PutMapping("text-exercises")
@@ -235,6 +236,8 @@ public class TextExerciseCreationUpdateResource {
     @Operation(summary = "Update a text exercise", description = """
             Replaces the editable fields of an existing text exercise, so send the whole exercise. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
             keep releaseDate in the future. Published exercises can be changed only in the Artemis web interface.""")
+    @ApiResponse(responseCode = "200", description = "The exercise was updated.")
+    @ApiResponse(responseCode = "201", description = "The request had no exercise id, so a new exercise was created.")
     public ResponseEntity<TextExerciseResponseDTO> updateTextExercise(@RequestBody UpdateTextExerciseDTO updateTextExerciseDTO,
             @RequestParam(value = "notificationText", required = false) String notificationText) {
         log.debug("REST request to update TextExercise : {}", updateTextExerciseDTO);

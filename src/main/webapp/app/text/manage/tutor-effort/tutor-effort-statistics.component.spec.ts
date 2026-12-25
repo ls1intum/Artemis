@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TutorEffortStatisticsComponent } from 'app/text/manage/tutor-effort/tutor-effort-statistics.component';
 import { TutorEffort } from 'app/openapi/model/tutor-effort';
-import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -18,12 +17,11 @@ import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 
 describe('TutorEffortStatisticsComponent', () => {
+    const TUTORS_INVOLVED_URL = '/api/text/event-insights/text-assessment/courses/1/text-exercises/2/tutors-involved';
     let fixture: ComponentFixture<TutorEffortStatisticsComponent>;
     let component: TutorEffortStatisticsComponent;
     let compiled: any;
     let http: HttpTestingController;
-    let textAssessmentService: TextAssessmentService;
-    let getNumberOfTutorsInvolvedInAssessmentStub: any;
     let router: Router;
     const tutorEffortsMocked: TutorEffort[] = [
         {
@@ -51,7 +49,7 @@ describe('TutorEffortStatisticsComponent', () => {
             providers: [
                 {
                     provide: ActivatedRoute,
-                    useValue: new MockActivatedRoute({ courseId: 1, exerciseId: 1 }),
+                    useValue: new MockActivatedRoute({ courseId: 1, exerciseId: 2 }),
                 },
                 { provide: Router, useClass: MockRouter },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -62,20 +60,18 @@ describe('TutorEffortStatisticsComponent', () => {
         }).compileComponents();
 
         http = TestBed.inject(HttpTestingController);
-        textAssessmentService = TestBed.inject(TextAssessmentService);
         router = TestBed.inject(Router);
-        // Create the spy before detectChanges to capture the call made during ngOnInit
-        getNumberOfTutorsInvolvedInAssessmentStub = vi.spyOn(textAssessmentService, 'getNumberOfTutorsInvolvedInAssessment');
 
         fixture = TestBed.createComponent(TutorEffortStatisticsComponent);
         component = fixture.componentInstance;
         compiled = fixture.debugElement.nativeElement;
         fixture.detectChanges();
-        http.expectOne('/api/assessment/courses/1/exercises/1/tutor-effort').flush([]);
+        http.expectOne('/api/assessment/courses/1/exercises/2/tutor-effort').flush([]);
+        http.expectOne(TUTORS_INVOLVED_URL).flush(0);
     });
 
     const flushTutorEfforts = (tutorEfforts: TutorEffort[]) => {
-        const request = http.expectOne('/api/assessment/courses/1/exercises/1/tutor-effort');
+        const request = http.expectOne('/api/assessment/courses/1/exercises/2/tutor-effort');
         expect(request.request.method).toBe('GET');
         request.flush(tutorEfforts);
     };
@@ -84,7 +80,8 @@ describe('TutorEffortStatisticsComponent', () => {
         component.ngOnInit();
         flushTutorEfforts(tutorEffortsMocked);
         expect(component.tutorEfforts()).toEqual(tutorEffortsMocked);
-        expect(getNumberOfTutorsInvolvedInAssessmentStub).toHaveBeenCalledWith(1, 1);
+        http.expectOne(TUTORS_INVOLVED_URL).flush(4);
+        expect(component.numberOfTutorsInvolvedInCourse()).toBe(4);
     });
 
     it('should reload the tutor efforts', () => {
@@ -115,7 +112,10 @@ describe('TutorEffortStatisticsComponent', () => {
 
     it('should call loadNumberOfTutorsInvolved', () => {
         component.loadNumberOfTutorsInvolved();
-        expect(getNumberOfTutorsInvolvedInAssessmentStub).toHaveBeenCalledWith(1, 1);
+        const request = http.expectOne(TUTORS_INVOLVED_URL);
+        expect(request.request.method).toBe('GET');
+        request.flush(2);
+        expect(component.numberOfTutorsInvolvedInCourse()).toBe(2);
     });
 
     it('should call distributeEffortToSets', () => {
