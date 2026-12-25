@@ -27,9 +27,9 @@ const PSEUDO_ELEMENT_OR_CHILDREN = /^(?:before|after|first-letter|first-line|mar
 const RELATED_ELEMENT = /&.*(?:[_>+~]|::)([^_>+~]*)\]$/;
 
 const OTHER_FONT_SIZE =
-    /^(?:text-(?:base|md|\d*xl|\((?:length|percentage):.*\)|\[(?:length|percentage):.*\]|\[[\d.]+[a-z%]+\]|\[(?:calc|clamp|min|max|round)\(.*\]|\[(?:(?:xx?-)?(?:small|large)|medium|smaller|larger)\])(?:\/\S+)?|\[(?:font|[\w-]*font-size[\w-]*):.*\])$/;
+    /^(?:text-(?:base|md|\d*xl|\((?:length|percentage):.*\)|\[(?:length|percentage):.*\]|\[[\d.]+[a-z%]+\]|\[(?:calc|clamp|min|max|round)\(.*\]|\[(?:(?:xx?-)?(?:small|large)|medium|smaller|larger)\])(?:\/\S+)?|\[(?:font|[\w-]*font-size[\w-]*):(?!(?:inherit|1em|100%)\]).*\])$/;
 const BUTTON_SIZE =
-    /^(?:(?:(?:min-|max-)?(?:h|block)|size|p|py|pt|pb|pbs|pbe|leading|aspect|scale)-\S+|text-(?:xs|sm|lg)(?:\/\S+)?|\[(?:(?:min-|max-)?(?:height|block-size)|padding(?:-(?:top|bottom|block\S*))?|line-height):.*\])$/;
+    /^(?:(?:(?:min-|max-)?(?:h|block)|size|p|py|pt|pb|pbs|pbe|leading|aspect|scale)-\S+|text-(?:xs|sm|lg)(?:\/\S+)?|\[(?:(?:min-|max-)?(?:height|block-size)|padding(?:-(?:top|bottom|block\S*))?|line-height|font(?:-size)?):.*\])$/;
 /** They keep the height of a button. A square button for an icon has `size-8 p-0`. */
 const ALLOWED_ON_BUTTON = new Set(['size-8', 'h-8', 'min-h-8', 'h-(--control-height)', 'h-auto', 'h-full', 'max-h-full', 'p-0', 'py-0', 'text-sm']);
 /** The components that render a button of TUM AET UI, and the attributes that turn an element into one. */
