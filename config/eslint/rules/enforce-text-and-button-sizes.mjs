@@ -180,8 +180,10 @@ function classesOfStyledElements(selector) {
 /** The stylesheets in the `styles` of a component. An expression such as `${WIDTH}` is no CSS and left out. */
 export function inlineStylesOf(source) {
     const code = source.replace(/^\s*\/\/.*$/gm, '');
-    const [styles] = /\bstyles:\s*\[?(?:\s*(?:`[^`]*`|'[^']*'|"[^"]*")\s*,?)+/.exec(code) ?? [''];
-    return Array.from(styles.matchAll(/`[^`]*`|'[^']*'|"[^"]*"/g), ([text]) => text.slice(1, -1).replace(/\$\{.*?\}/g, ''));
+    const [styles] = /\bstyles:\s*\[?(?:\s*(?:`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")\s*,?)+/.exec(code) ?? [''];
+    return Array.from(styles.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g), ([, , text]) =>
+        text.replace(/\$\{.*?\}/g, '').replace(/\\(.)/g, (_, character) => (character === 'n' ? '\n' : character)),
+    );
 }
 
 /** The CSS of the component that a template belongs to, with the file it is from: its stylesheets, and the `styles` in its TypeScript file. */

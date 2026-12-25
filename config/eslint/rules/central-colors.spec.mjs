@@ -118,7 +118,7 @@ const BEFORE_COLOR_NAME = [
     /['"`][^'"`]*(?:\b\d+(?:px|r?em|%)|\b(?:solid|dashed|dotted|double)|(?:gradient|color-mix|shadow)\()[^'"`]*$/i,
 ];
 /** The CSS in a template or in TypeScript: `style="…"`, `styles: '…'` and `styles: [\`…\`]` */
-const CSS_IN_CODE = /\sstyle="([^"]*)"|\bstyles:\s*\[?((?:\s*(?:`[^`]*`|'[^']*')\s*,?)+)/g;
+const CSS_IN_CODE = /\sstyle="([^"]*)"|\bstyles:\s*\[?((?:\s*(?:`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*')\s*,?)+)/g;
 
 const files = (pattern) => globSync(pattern, { cwd: webapp }).filter((file) => !file.endsWith('.spec.ts') && !file.startsWith('app/openapi/'));
 const stylesheets = [...files('app/**/*.css'), ...files('content/css/**/*.css'), 'tailwind.css'];
@@ -180,6 +180,9 @@ function ownColorsOfCode(file, source) {
     return [...stylesheet, ...colors.map(({ index }) => `${file}:${lineOf(index)}: ${text.split('\n')[lineOf(index) - 1].trim()}`)];
 }
 
+/** Whether every colour in a declaration is one of these values. */
+const hasOnly = (values, declaration) => [...declaration.matchAll(COLOR_VALUE), ...declaration.matchAll(NAMED_COLOR)].every(([color]) => values.has(color));
+
 const ownColors = (file) => (file.endsWith('.css') ? ownColorsOfStylesheet : ownColorsOfCode)(file, read(file));
 
 describe('central colours', () => {
@@ -214,8 +217,8 @@ describe('central colours', () => {
     it('are used in the pages without the stylesheet of the application', () => {
         const values = new Set([...light.values(), ...dark.values()]);
         const styles = STATIC_PAGES.flatMap((file) => [...read(file).matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => [file, css]));
-        const own = styles.flatMap(([file, css]) => ownColorsOfStylesheet(file, css)).filter((declaration) => ![...values].some((value) => declaration.includes(value)));
-        expect(own).toEqual([]);
+        expect(styles.flatMap(([file, css]) => ownColorsOfStylesheet(file, css)).filter((declaration) => !hasOnly(values, declaration))).toEqual([]);
+        expect(['a: #fff', 'a: #ffff00', 'a: linear-gradient(#fff, #123456)', 'a: red'].filter((declaration) => hasOnly(new Set(['#fff']), declaration))).toEqual(['a: #fff']);
     });
 
     it('are the only ones that Tailwind offers', () => {
@@ -280,6 +283,7 @@ describe('central colours', () => {
         ["host: { class: 'bg-red-500' }", 1],
         ['styles: `.a { border: 1px solid red; }`', 1],
         ["styles: ['.a { width: 1px }', '.b { background: linear-gradient(red, var(--x, blue)) }'],", 2],
+        [String.raw`styles: ['.a::before { content: \'x\'; color: red }'],`, 1],
         ["renderer.setStyle(element, 'border', '1px solid red');", 1],
         ["return 'linear-gradient(white, var(--primary))';", 1],
         ["shadow = '0 0 0 3px lightblue'; mix = 'color-mix(in srgb, var(--primary) 12%, white)';", 2],
@@ -380,6 +384,10 @@ describe('classes of the pages', () => {
         expect(['hover:bg-one', '[&>a]:!bg-one', 'sm:hover:bg-one'].map(utility)).toEqual(['bg-one', 'bg-one', 'bg-one']);
         expect(definedClasses('.one, a.hover\\:bg-two:hover { color: red } @media print { .three > .four { color: red } }')).toEqual(['one', 'hover:bg-two', 'three', 'four']);
         expect(definedClasses(String.raw`.\32 xl\:text-sm { color: red } .\32 xl\:bg-primary .five { color: red }`)).toEqual(['2xl:text-sm', '2xl:bg-primary', 'five']);
+        expect(inlineStylesOf(String.raw`styles: ['.a::before { content: \'x\'; }', ".b { content: '\\201c' }"]`)).toEqual([
+            ".a::before { content: 'x'; }",
+            String.raw`.b { content: '\201c' }`,
+        ]);
         expect(inlineStylesOf("@Component({ styles: ['.text-note { color: red }', `.w { width: ${WIDTH}px }`] })").flatMap(definedClasses)).toEqual(['text-note', 'w']);
     });
 });
