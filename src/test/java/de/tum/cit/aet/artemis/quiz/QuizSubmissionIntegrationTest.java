@@ -29,7 +29,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -57,6 +56,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -2233,9 +2233,11 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         @Test
         @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
         void testQuizExamModeSave_handInWaitsForRunningAutosave() throws Exception {
+            // the wait for the lock is observed through a system function of PostgreSQL
+            assumePostgres();
             QuizExercise quizExercise = startQuiz(createActiveQuiz());
             long submissionId = storedSubmission(quizExercise).getId();
-            quizSubmissionTestRepository.saveUpdatingStoredAnswers(examSubmission(quizExercise, submissionId, Set.of()), null);
+            quizSubmissionTestRepository.saveUpdatingStoredAnswers(examSubmission(quizExercise, submissionId, Set.of()));
             // compared to the stored answers, the autosave changes only the short answer and the hand-in only the multiple choice answer
             QuizSubmission autosave = examSubmission(quizExercise, submissionId, Set.of(ShortAnswerQuestion.class));
             QuizSubmission handIn = examSubmission(quizExercise, submissionId, Set.of(MultipleChoiceQuestion.class));
@@ -2243,16 +2245,30 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
             try (var executor = Executors.newSingleThreadExecutor()) {
                 Future<?> runningHandIn = new TransactionTemplate(transactionManager).execute(status -> {
-                    quizSubmissionTestRepository.saveUpdatingStoredAnswers(autosave, null);
+                    quizSubmissionTestRepository.saveUpdatingStoredAnswers(autosave);
                     quizSubmissionTestRepository.flush();
-                    Future<?> future = executor.submit(() -> quizSubmissionTestRepository.saveUpdatingStoredAnswers(handIn, null));
-                    assertThatThrownBy(() -> future.get(2, TimeUnit.SECONDS)).as("the hand-in waits for the autosave").isInstanceOf(TimeoutException.class);
+                    int autosaveSession = new JdbcTemplate(dataSource).queryForObject("SELECT pg_backend_pid()", Integer.class);
+                    Future<?> future = executor.submit(() -> quizSubmissionTestRepository.saveUpdatingStoredAnswers(handIn));
+                    await("the hand-in waits for the autosave").until(() -> isBlockingAnotherSession(autosaveSession));
                     return future;
                 });
                 runningHandIn.get(30, TimeUnit.SECONDS);
             }
 
             assertThat(contentByQuestionId(storedSubmission(quizExercise))).isEqualTo(expectedContent);
+        }
+
+        /**
+         * Uses a connection of its own, because PostgreSQL shows a transaction the same list of sessions on every read.
+         */
+        private boolean isBlockingAnotherSession(int session) throws SQLException {
+            try (Connection connection = dataSource.getConnection();
+                    var statement = connection.prepareStatement("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))")) {
+                statement.setInt(1, session);
+                try (var result = statement.executeQuery()) {
+                    return result.next() && result.getBoolean(1);
+                }
+            }
         }
 
         private QuizSubmission examSubmission(QuizExercise quizExercise, long submissionId, Set<Class<? extends QuizQuestion>> changedQuestionTypes) {
