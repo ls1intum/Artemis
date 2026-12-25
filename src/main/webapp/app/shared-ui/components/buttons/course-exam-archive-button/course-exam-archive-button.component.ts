@@ -38,6 +38,7 @@ export type CourseExamArchiveState = {
     exportState: 'COMPLETED' | 'RUNNING' | 'COMPLETED_WITH_WARNINGS' | 'COMPLETED_WITH_ERRORS';
     message: string;
     subMessage?: string;
+    run?: number;
     sequence?: number;
 };
 
@@ -57,6 +58,8 @@ export class CourseExamArchiveButtonComponent implements OnInit, OnDestroy {
     private dialogService = inject(TumAetUiDialogService);
     private accountService = inject(AccountService);
     private websocketRegistered = false;
+    private requestingExamArchive = signal(false);
+    private bufferedUpdate?: CourseExamArchiveState;
     private dialogRef?: TumAetUiDialogRef<CourseExamArchiveDialogResult>;
 
     ButtonSize = ButtonSize;
@@ -73,14 +76,14 @@ export class CourseExamArchiveButtonComponent implements OnInit, OnDestroy {
     archiveState = signal<CourseExamArchiveState | null>(null);
 
     // Derived State / Computed
-    isBeingArchived = computed(() => this.archiveState()?.exportState === 'RUNNING');
+    isBeingArchived = computed(() => this.requestingExamArchive() || this.archiveState()?.exportState === 'RUNNING');
     archiveStateMessage = computed(() => this.archiveState()?.message ?? '');
     archiveWarnings = computed(() => (this.archiveState()?.exportState === 'COMPLETED_WITH_WARNINGS' ? (this.archiveState()?.message ?? '').split('\n') : []));
     displayDownloadArchiveButton = computed(() => this.canDownloadArchive());
     archiveButtonText = computed(() => {
         // recompute whenever language changes
         this.currentLang();
-        if (this.isBeingArchived()) {
+        if (this.archiveState()?.exportState === 'RUNNING' && this.archiveStateMessage()) {
             // show the websocket-provided message while running
             return this.archiveStateMessage();
         }
@@ -223,8 +226,15 @@ export class CourseExamArchiveButtonComponent implements OnInit, OnDestroy {
 
     handleArchiveStateChanges(courseArchiveState: CourseExamArchiveState) {
         // WebSocket sends run on independent workers and can arrive out of order.
-        const previous = this.archiveState()?.sequence;
-        if (previous !== undefined && (courseArchiveState.sequence === undefined || courseArchiveState.sequence <= previous)) {
+        const previous = this.bufferedUpdate ?? this.archiveState();
+        const previousRun = previous?.run ?? 0;
+        const run = courseArchiveState.run ?? 0;
+        if (run < previousRun || (run === previousRun && previous?.sequence !== undefined && (courseArchiveState.sequence ?? 0) <= previous.sequence)) {
+            return;
+        }
+        // The socket may beat the HTTP response, even for the new run's completion.
+        if (this.requestingExamArchive()) {
+            this.bufferedUpdate = courseArchiveState;
             return;
         }
         this.archiveState.set(courseArchiveState);
@@ -332,9 +342,25 @@ export class CourseExamArchiveButtonComponent implements OnInit, OnDestroy {
             return;
         }
         if (this.archiveMode() === 'Exam' && exam) {
-            this.examApi.archiveExam(course.id, exam.id!).subscribe();
+            this.requestingExamArchive.set(true);
+            this.examApi.archiveExam(course.id, exam.id!).subscribe({
+                next: (run) => this.finishArchiveRequest(run),
+                error: () => this.finishArchiveRequest(),
+            });
         } else {
             this.courseService.archiveCourse(course.id).subscribe();
+        }
+    }
+
+    private finishArchiveRequest(run?: number) {
+        this.requestingExamArchive.set(false);
+        if (run !== undefined) {
+            this.archiveState.set({ exportState: 'RUNNING', run, sequence: 0, message: '' });
+        }
+        if (this.bufferedUpdate) {
+            const update = this.bufferedUpdate;
+            this.bufferedUpdate = undefined;
+            this.handleArchiveStateChanges(update);
         }
     }
 

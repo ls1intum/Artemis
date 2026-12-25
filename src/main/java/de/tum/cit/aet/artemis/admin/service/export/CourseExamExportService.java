@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.admin.service.export;
 
 import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.COURSE_ARCHIVE;
-import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.EXAM_ARCHIVE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.course.service.CourseArchiveService.TOTAL_ARCHIVE_STEPS;
 
@@ -22,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -137,7 +137,8 @@ public class CourseExamExportService {
         ZonedDateTime startedAt = ZonedDateTime.now();
         CourseOperationClaim operationClaim = progressService.startOperation(course.getId(), CourseOperationType.ARCHIVE, "Creating directories", TOTAL_ARCHIVE_STEPS, startedAt);
         try {
-            Optional<Path> archivedCourse = exportCourseForArchive(course, outputDir, exportErrors, examScoresData, operationClaim);
+            Optional<Path> archivedCourse = exportCourseForArchive(course, outputDir, exportErrors, examScoresData, operationClaim,
+                    startProgress(COURSE_ARCHIVE.at(course.getId())));
             if (archivedCourse.isPresent()) {
                 progressService.completeOperation(operationClaim, TOTAL_ARCHIVE_STEPS, exportErrors.size());
             }
@@ -158,19 +159,18 @@ public class CourseExamExportService {
     /**
      * Exports the course using an operation claim acquired before an asynchronous handoff.
      *
-     * @param course         The course to export
-     * @param outputDir      The directory where the exported course is saved
-     * @param exportErrors   List of failures that occurred during the export
-     * @param examScoresData Map of exam ID to ExamScoresDTO containing comprehensive exam score data
-     * @param operationClaim the claim that owns the archive operation
+     * @param course            The course to export
+     * @param outputDir         The directory where the exported course is saved
+     * @param exportErrors      List of failures that occurred during the export
+     * @param examScoresData    Map of exam ID to ExamScoresDTO containing comprehensive exam score data
+     * @param operationClaim    the claim that owns the archive operation
+     * @param notificationTopic ordered notifications for this archive run
      * @return Path to the zip file
      */
     public Optional<Path> exportCourseForArchive(Course course, Path outputDir, List<String> exportErrors, Map<Long, ExamScoresDTO> examScoresData,
-            CourseOperationClaim operationClaim) {
+            CourseOperationClaim operationClaim, ArchiveProgress notificationTopic) {
         int stepsCompleted = 0;
 
-        // Used for sending export progress notifications to instructors
-        var notificationTopic = COURSE_ARCHIVE.at(course.getId());
         notifyUserAboutExerciseExportState(notificationTopic, CourseExamExportState.RUNNING, List.of("Creating temporary directories..."), null);
 
         var timestamp = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-Hmss"));
@@ -261,7 +261,7 @@ public class CourseExamExportService {
         return (double) stepsCompleted / TOTAL_ARCHIVE_STEPS * 100.0;
     }
 
-    private Optional<Path> zipExportedExercises(Path outputDir, List<String> exportErrors, WebsocketDestination notificationTopic, Path tmpDir) {
+    private Optional<Path> zipExportedExercises(Path outputDir, List<String> exportErrors, ArchiveProgress notificationTopic, Path tmpDir) {
         // Zip all exported exercises into a single zip file.
         notifyUserAboutExerciseExportState(notificationTopic, CourseExamExportState.RUNNING, List.of("Done exporting exercises. Creating course zip..."), null);
         Path courseZip = outputDir.resolve(tmpDir.getFileName() + ".zip");
@@ -283,7 +283,7 @@ public class CourseExamExportService {
      * @param savePath     saves the new download path in the owning repository
      * @param exportErrors any warnings collected while creating the archive
      */
-    public void publishArchive(WebsocketDestination topic, Runnable savePath, List<String> exportErrors) {
+    public void publishArchive(ArchiveProgress topic, Runnable savePath, List<String> exportErrors) {
         try {
             savePath.run();
         }
@@ -299,16 +299,15 @@ public class CourseExamExportService {
      * Exports an exam into a single zip file that is saved in the directory specified
      * by outputDir.
      *
-     * @param exam         The exam to export
-     * @param outputDir    The directory where the exported exam is saved
-     * @param exportErrors List of failures that occurred during the export
+     * @param exam              The exam to export
+     * @param outputDir         The directory where the exported exam is saved
+     * @param exportErrors      List of failures that occurred during the export
+     * @param notificationTopic ordered notifications for this archive run
      * @return Path to the zip file
      */
-    public Optional<Path> exportExam(Exam exam, Path outputDir, List<String> exportErrors) {
+    public Optional<Path> exportExam(Exam exam, Path outputDir, List<String> exportErrors, ArchiveProgress notificationTopic) {
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
 
-        // Used for sending export progress notifications to instructors
-        var notificationTopic = EXAM_ARCHIVE.at(exam.getId());
         notifyUserAboutExerciseExportState(notificationTopic, CourseExamExportState.RUNNING, List.of("Creating temporary directories..."), null);
 
         var timestamp = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-Hmss"));
@@ -346,7 +345,7 @@ public class CourseExamExportService {
 
         Optional<Path> exportedExamPath = zipExportedExercises(outputDir, exportErrors, notificationTopic, tempExamsDir);
 
-        log.info("Successfully exported exam {}. The zip file is located at: {}", exam.getId(), exportedExamPath.orElse(null));
+        exportedExamPath.ifPresent(path -> log.info("Successfully exported exam {}. The zip file is located at: {}", exam.getId(), path));
         return exportedExamPath;
     }
 
@@ -360,7 +359,7 @@ public class CourseExamExportService {
      * @param reportData        list of all exercises and their statistics
      * @return list of zip files
      */
-    private List<Path> exportCourseAndExamExercises(WebsocketDestination notificationTopic, Course course, String outputDir, List<String> exportErrors,
+    private List<Path> exportCourseAndExamExercises(ArchiveProgress notificationTopic, Course course, String outputDir, List<String> exportErrors,
             List<ArchivalReportEntry> reportData) {
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
 
@@ -407,8 +406,8 @@ public class CourseExamExportService {
      * @param reportData         List of all exercises and their statistics
      * @return List of paths for the exported exercises
      */
-    private List<Path> exportCourseExercises(WebsocketDestination notificationTopic, Course course, String outputDir, int progress, int totalExerciseCount,
-            List<String> exportErrors, List<ArchivalReportEntry> reportData) {
+    private List<Path> exportCourseExercises(ArchiveProgress notificationTopic, Course course, String outputDir, int progress, int totalExerciseCount, List<String> exportErrors,
+            List<ArchivalReportEntry> reportData) {
         log.info("Exporting course exercises for course {} and title {}", course.getId(), course.getTitle());
 
         Path exercisesDir = Path.of(outputDir, "course-exercises");
@@ -435,7 +434,7 @@ public class CourseExamExportService {
      * @param reportData         list of all exercises and their statistics
      * @return List of paths
      */
-    private List<Path> exportExams(WebsocketDestination notificationTopic, List<Exam> exams, String outputDir, int progress, int totalExerciseCount, List<String> exportErrors,
+    private List<Path> exportExams(ArchiveProgress notificationTopic, List<Exam> exams, String outputDir, int progress, int totalExerciseCount, List<String> exportErrors,
             List<ArchivalReportEntry> reportData) {
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
 
@@ -484,7 +483,7 @@ public class CourseExamExportService {
      * @param reportData         List of all exercises and their statistics
      * @return List of paths
      */
-    private List<Path> exportExam(WebsocketDestination notificationTopic, Exam exam, Set<Exercise> examExercises, String outputDir, int progress, int totalExerciseCount,
+    private List<Path> exportExam(ArchiveProgress notificationTopic, Exam exam, Set<Exercise> examExercises, String outputDir, int progress, int totalExerciseCount,
             List<String> exportErrors, List<ArchivalReportEntry> reportData) {
         log.info("Export course exam {}", exam.getId());
 
@@ -507,7 +506,7 @@ public class CourseExamExportService {
     }
 
     /** Adds the summaries of the student exams as PDFs to the directory of the exam, if this server has an exam PDF renderer. */
-    private void exportStudentExamSummaries(WebsocketDestination notificationTopic, Exam exam, Path examDir, List<String> exportErrors) {
+    private void exportStudentExamSummaries(ArchiveProgress notificationTopic, Exam exam, Path examDir, List<String> exportErrors) {
         examSummaryPdfApi.ifPresent(api -> api.writeSummaries(exam, examDir, exportErrors,
                 message -> notifyUserAboutExerciseExportState(notificationTopic, CourseExamExportState.RUNNING, List.of(message), null)));
     }
@@ -526,8 +525,8 @@ public class CourseExamExportService {
      * @param reportData         List of all exercises and their statistics
      * @return List of paths of the exported exercises
      */
-    private List<Path> exportExercises(WebsocketDestination notificationTopic, Set<Exercise> exercises, Path outputDir, int progress, int totalExerciseCount,
-            List<String> exportErrors, List<ArchivalReportEntry> reportData) {
+    private List<Path> exportExercises(ArchiveProgress notificationTopic, Set<Exercise> exercises, Path outputDir, int progress, int totalExerciseCount, List<String> exportErrors,
+            List<ArchivalReportEntry> reportData) {
         List<Path> exportedExercises = new ArrayList<>();
         int currentProgress = progress;
 
@@ -612,31 +611,64 @@ public class CourseExamExportService {
         messageList.add(message);
     }
 
-    /***
-     * Sends a message notifying the user about the current state of the exercise export
+    /** A run on one archive topic. Only allocating the run number needs the shared store. */
+    public static final class ArchiveProgress {
+
+        private final WebsocketDestination topic;
+
+        private final long run;
+
+        private final AtomicInteger sequence = new AtomicInteger();
+
+        private ArchiveProgress(WebsocketDestination topic, long run) {
+            this.topic = topic;
+            this.run = run;
+        }
+
+        /** @return the run number the requester can use to ignore delayed notifications from previous archives */
+        public long run() {
+            return run;
+        }
+    }
+
+    /**
+     * Allocate the run number before any progress is sent. Terminal messages remain deliverable during a sequence store outage.
      *
-     * @param topic       The topic to send the notification to
-     * @param exportState The export state
-     * @param messages    optional messages to send
+     * @param topic the course or exam archive topic
+     * @return the ordering information shared by all notifications for this run
      */
-    private void notifyUserAboutExerciseExportState(WebsocketDestination topic, CourseExamExportState exportState, List<String> messages, String subMessage) {
-        Map<String, Object> payload = new HashMap<>();
+    public ArchiveProgress startProgress(WebsocketDestination topic) {
         try {
-            payload.put("sequence", nextSequence(topic.value()));
+            return new ArchiveProgress(topic, nextSequence(topic.value()));
         }
         catch (RuntimeException e) {
-            // Progress reporting must not abort an export or invalidate a saved archive.
-            log.warn("Could not sequence archive notification for {}", topic, e);
-            return;
+            log.warn("Could not allocate an archive run number for {}, using the local time", topic, e);
+            return new ArchiveProgress(topic, System.currentTimeMillis());
         }
+    }
+
+    /**
+     * End an archive request that failed before export could start.
+     *
+     * @param progress the original request's progress
+     * @param cause    the reason the archive could not start
+     */
+    public void failArchive(ArchiveProgress progress, CourseExamExportErrorCause cause) {
+        notifyUserAboutExerciseExportState(progress, CourseExamExportState.COMPLETED_WITH_ERRORS, List.of(), cause.toString());
+    }
+
+    private void notifyUserAboutExerciseExportState(ArchiveProgress progress, CourseExamExportState exportState, List<String> messages, String subMessage) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("run", progress.run);
+        payload.put("sequence", progress.sequence.incrementAndGet());
         payload.put("exportState", exportState.toString());
         payload.put("message", String.join("\n", messages));
         payload.put("subMessage", subMessage);
 
-        websocketMessagingService.sendMessage(topic, payload);
+        websocketMessagingService.sendMessage(progress.topic, payload);
     }
 
-    // Number messages before dispatch. A retry can run on a different node, and the shared WebSocket executor can reorder sends.
+    // A retry can start on a different node or in the same millisecond.
     private long nextSequence(String topic) {
         while (true) {
             long now = System.currentTimeMillis();

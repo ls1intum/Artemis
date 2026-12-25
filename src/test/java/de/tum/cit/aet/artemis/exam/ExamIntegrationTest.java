@@ -70,6 +70,7 @@ import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.StudentDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -177,6 +178,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Autowired
     private FileUploadExerciseRepository fileUploadExerciseRepository;
+
+    @Autowired
+    private DistributedDataProvider dataProvider;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -2775,7 +2779,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         var course = courseUtilService.createEnrolledCourseWithExamExercisesAndSubmissions(TEST_PREFIX);
         var exam = examRepository.findByCourseId(course.getId()).stream().findFirst().orElseThrow();
 
-        request.put("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/archive", null, HttpStatus.OK);
+        Long run = request.putWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/archive", null, Long.class, HttpStatus.OK);
+        assertThat(run).isPositive();
 
         final var examId = exam.getId();
         await().atMost(Duration.ofSeconds(30)).until(() -> examRepository.findById(examId).orElseThrow().getExamArchivePath() != null);
@@ -2783,6 +2788,19 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         var updatedExam = examRepository.findById(examId).orElseThrow();
         assertThat(updatedExam.getExamArchivePath()).isNotEmpty();
         return course;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDownloadExamArchiveWhileReplacementIsQueued() throws Exception {
+        var tickets = dataProvider.<Long, String>getExpiringMap("queued-exam-archives", Duration.ofHours(1));
+        tickets.put(exam1.getId(), "pending");
+        try {
+            request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/download-archive", HttpStatus.CONFLICT, String.class);
+        }
+        finally {
+            tickets.remove(exam1.getId(), "pending");
+        }
     }
 
     @Test

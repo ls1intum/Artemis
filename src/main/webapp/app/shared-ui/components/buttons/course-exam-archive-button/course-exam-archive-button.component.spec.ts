@@ -217,6 +217,18 @@ describe('Course Exam Archive Button Component', () => {
             expect(comp.archiveStateMessage()).toBe('new');
         });
 
+        it('starts a new run at sequence one and ignores a late completion from the preceding run', () => {
+            const reload = vi.spyOn(comp, 'reloadCourseOrExam').mockImplementation(() => {});
+            comp.handleArchiveStateChanges({ exportState: 'COMPLETED', message: '', run: 1, sequence: 10 });
+            comp.handleArchiveStateChanges({ exportState: 'RUNNING', message: 'new', run: 2, sequence: 1 });
+            comp.handleArchiveStateChanges({ exportState: 'COMPLETED', message: '', run: 1, sequence: 11 });
+            expect(comp.isBeingArchived()).toBe(true);
+            expect(reload).toHaveBeenCalledOnce();
+            comp.handleArchiveStateChanges({ exportState: 'COMPLETED', message: '', run: 2, sequence: 2 });
+            expect(comp.isBeingArchived()).toBe(false);
+            expect(reload).toHaveBeenCalledTimes(2);
+        });
+
         it('should reload course on archive complete', () => {
             const alertService = TestBed.inject(AlertService);
             const alertServiceSpy = vi.spyOn(alertService, 'success');
@@ -296,8 +308,39 @@ describe('Course Exam Archive Button Component', () => {
             expect(downloadStub).toHaveBeenCalledOnce();
         });
 
+        it.each([true, false])('only acknowledges the requested exam archive when completion beats the response (%s)', (early) => {
+            const response = new Subject<number>();
+            vi.spyOn(TestBed.inject(ExamApi), 'archiveExam').mockReturnValue(response);
+            const reload = vi.spyOn(comp, 'reloadCourseOrExam').mockImplementation(() => {});
+            comp.archive();
+            expect(comp.isBeingArchived()).toBe(true);
+            const complete = (run: number) => comp.handleArchiveStateChanges({ exportState: 'COMPLETED', message: '', run, sequence: 3 });
+            complete(41);
+            if (early) {
+                complete(42);
+            }
+            expect(reload).not.toHaveBeenCalled();
+            response.next(42);
+            complete(41);
+            if (!early) {
+                expect(comp.isBeingArchived()).toBe(true);
+                expect(reload).not.toHaveBeenCalled();
+                complete(42);
+            }
+            expect(comp.isBeingArchived()).toBe(false);
+            expect(reload).toHaveBeenCalledOnce();
+        });
+
+        it('releases the controls after a rejected exam archive request', () => {
+            const response = new Subject<number>();
+            vi.spyOn(TestBed.inject(ExamApi), 'archiveExam').mockReturnValue(response);
+            comp.archive();
+            response.error(new Error('Rejected'));
+            expect(comp.isBeingArchived()).toBe(false);
+        });
+
         it('should archive exam', () => {
-            const downloadStub = vi.spyOn(TestBed.inject(ExamApi), 'archiveExam').mockReturnValue(of(undefined));
+            const downloadStub = vi.spyOn(TestBed.inject(ExamApi), 'archiveExam').mockReturnValue(of(42));
 
             comp.archive();
 

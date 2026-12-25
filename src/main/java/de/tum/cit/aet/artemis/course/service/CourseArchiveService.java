@@ -156,13 +156,14 @@ public class CourseArchiveService {
             Map<Long, ExamScoresDTO> examScoresData = fetchExamScoresForCourse(course.getId(), exportErrors);
 
             // Export the course to the archives' directory.
-            var archivedCoursePath = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, exportErrors, examScoresData, operationClaim);
+            var notifications = courseExamExportService.startProgress(COURSE_ARCHIVE.at(course.getId()));
+            var archivedCoursePath = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, exportErrors, examScoresData, operationClaim, notifications);
 
             // Attach the path to the archive to the course and save it in the database
             if (archivedCoursePath.isPresent()) {
                 progressService.verifyOperationClaim(operationClaim);
                 course.setCourseArchivePath(archivedCoursePath.get().getFileName().toString());
-                courseExamExportService.publishArchive(COURSE_ARCHIVE.at(course.getId()), () -> courseRepository.saveAndFlush(course), exportErrors);
+                courseExamExportService.publishArchive(notifications, () -> courseRepository.saveAndFlush(course), exportErrors);
                 progressService.completeOperation(operationClaim, TOTAL_ARCHIVE_STEPS, exportErrors.size());
             }
             else {

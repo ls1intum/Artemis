@@ -1618,14 +1618,14 @@ public class ExamResource {
      *
      * @param courseId the id of the course
      * @param examId   the id of the exam to archive
-     * @return the ResponseEntity with status 200 (OK) if the archiving process has been started successfully
+     * @return the accepted run number used in archive progress notifications
      */
     @FeatureUsage(UserFeature.EXAM_ARCHIVE)
     @PutMapping("courses/{courseId}/exams/{examId}/archive")
     @EnforceAtLeastStudent
     @ManualConfig
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Void> archiveExam(@PathVariable Long courseId, @PathVariable Long examId) {
+    public ResponseEntity<Long> archiveExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.info("REST request to archive exam : {}", examId);
 
         final Exam exam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(examId);
@@ -1640,8 +1640,7 @@ public class ExamResource {
             throw new BadRequestAlertException("You cannot archive an exam that is not over.", ENTITY_NAME, "examNotOver", true);
         }
 
-        examArchiveService.archiveExam(exam);
-        return ResponseEntity.ok().build();
+        return ResponseEntity.ok(examArchiveService.archiveExam(exam));
     }
 
     /**
@@ -1657,9 +1656,8 @@ public class ExamResource {
     @ManualConfig
     public ResponseEntity<Resource> downloadExamArchive(@PathVariable Long courseId, @PathVariable Long examId) throws IOException {
         log.info("REST request to download archive of exam : {}", examId);
-        final Exam exam = examRepository.findByIdElseThrow(examId);
-
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
+        final Exam exam = examArchiveService.runIfIdle(examId, () -> examRepository.findByIdElseThrow(examId));
 
         if (!exam.hasExamArchive()) {
             throw new EntityNotFoundException("exam", examId);
