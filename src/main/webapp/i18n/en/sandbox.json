@@ -496,7 +496,7 @@
                     "readOnly": "Shown read-only",
                     "openRepository": "Open Repository",
                     "discarded": "All unsaved changes were discarded.",
-                    "conflict": "The policy changed in the repository",
+                    "conflict": "The tests repository changed",
                     "reloadFailed": "The newer version could not be loaded. Your unsaved changes are kept; reload again.",
                     "reloaded": "Reloaded the version saved as commit {{ hash }}. Your unsaved changes are kept — save again when ready.",
                     "conflictText": "{{ author }} saved commit {{ hash }} to the tests repository after you opened the editor. Reload to continue from it.",

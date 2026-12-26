@@ -496,7 +496,7 @@
                     "readOnly": "Schreibgeschützt angezeigt",
                     "openRepository": "Repository öffnen",
                     "discarded": "Alle ungespeicherten Änderungen wurden verworfen.",
-                    "conflict": "Die Richtlinie hat sich im Repository geändert",
+                    "conflict": "Das Test-Repository wurde geändert",
                     "reloadFailed": "Die neuere Version konnte nicht geladen werden. Deine ungespeicherten Änderungen bleiben erhalten; lade erneut.",
                     "reloaded": "Die als Commit {{ hash }} gespeicherte Fassung wurde neu geladen. Deine ungespeicherten Änderungen bleiben erhalten — speichere erneut, wenn du so weit bist.",
                     "conflictText": "{{ author }} hat nach dem Öffnen des Editors den Commit {{ hash }} im Test-Repository gespeichert. Lade neu, um darauf aufzubauen.",
