@@ -146,8 +146,19 @@ class Ares2ConventionsTest {
 
         String derived = AresSecurityPolicy.derive(seed.get(AresSecurityPolicy.PATH), tests, SOLUTION_WITH_STUDENT_TESTS, SPEC_ASSIGNING_STUDENT_TESTS);
 
-        assertThat(derived).contains(
-                "    regardingPackageImports:\n      - importTheFollowingPackage: \"org.junit.jupiter\"\n" + "      - importTheFollowingPackage: \"org.apache.commons.lang3\"\n");
+        assertThat(derived).contains("""
+                    regardingPackageImports:
+                      - importTheFollowingPackage: "org.junit.jupiter"
+                      - importTheFollowingPackage: "java.text.ParseException"
+                      - importTheFollowingPackage: "java.text.SimpleDateFormat"
+                      - importTheFollowingPackage: "java.util.ArrayList"
+                      - importTheFollowingPackage: "java.util.Date"
+                      - importTheFollowingPackage: "java.util.Iterator"
+                      - importTheFollowingPackage: "java.util.List"
+                      - importTheFollowingPackage: "java.util.concurrent.ThreadLocalRandom"
+                      - importTheFollowingPackage: "org.apache.commons.lang3"
+                    regardingTimeouts: [ ]
+                """);
         assertThat(derived.replace("      - importTheFollowingPackage: \"org.junit.jupiter\"\n", "")).isEqualTo(tests.get(AresSecurityPolicy.PATH));
         assertThat(AresSecurityPolicy.derive(derived, tests, SOLUTION_WITH_STUDENT_TESTS, SPEC_ASSIGNING_STUDENT_TESTS)).isEqualTo(derived);
         assertThat(AresSecurityPolicy.registerTestClasses(Map.of(AresSecurityPolicy.PATH, derived, TEST_PATH, TEST))).isEqualTo(derived);

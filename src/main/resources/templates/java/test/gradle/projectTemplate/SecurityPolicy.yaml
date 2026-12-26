@@ -20,6 +20,15 @@ regardingTheSupervisedCode:
     regardingThreadCreations:
       - createTheFollowingNumberOfThreads: 1
         ofThisClass: "java.util.concurrent.ThreadLocalRandom"
+    # The classes the sorting exercise uses; a for loop over a list compiles to java.util.Iterator.
+    # Ares 2.2.1 permits all of java.* anyway, Ares 2.2.2 permits only whole packages, newer releases also single classes.
     regardingPackageImports:
+      - importTheFollowingPackage: "java.text.ParseException"
+      - importTheFollowingPackage: "java.text.SimpleDateFormat"
+      - importTheFollowingPackage: "java.util.ArrayList"
+      - importTheFollowingPackage: "java.util.Date"
+      - importTheFollowingPackage: "java.util.Iterator"
+      - importTheFollowingPackage: "java.util.List"
+      - importTheFollowingPackage: "java.util.concurrent.ThreadLocalRandom"
       - importTheFollowingPackage: "org.apache.commons.lang3"
     regardingTimeouts: [ ]
