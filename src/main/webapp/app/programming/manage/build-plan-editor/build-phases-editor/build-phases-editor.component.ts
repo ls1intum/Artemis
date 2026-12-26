@@ -22,6 +22,12 @@ export class BuildPhasesEditorComponent {
     readonly phases = model.required<BuildPhase[]>();
     readonly readonly = input(false);
     readonly isExamMode = input(false);
+    /** Keeps the ids of the controls unique when several phase lists share a page, as the containers of a build plan do. */
+    readonly idPrefix = input('');
+
+    // Track the original phase across immutable edits, moves and removal of a sibling.
+    private readonly phaseKeys = new WeakMap<BuildPhase, BuildPhase>();
+    protected readonly phaseRows = computed(() => this.phases().map((phase) => ({ phase, key: this.phaseKeys.get(phase) ?? phase })));
 
     readonly phaseCount = computed(() => this.phases().length);
     readonly phaseNames = computed(() => this.phases().map((phase) => phase.name));
@@ -58,7 +64,8 @@ export class BuildPhasesEditorComponent {
      * @param updated the updated phase content
      */
     updatePhase(index: number, updated: BuildPhase) {
-        this.phases.update((phases) => phases.map((p, i) => (i === index ? updated : p)));
+        this.phaseKeys.set(updated, this.phaseRows()[index].key);
+        this.phases.update((phases) => phases.with(index, updated));
     }
 
     /**

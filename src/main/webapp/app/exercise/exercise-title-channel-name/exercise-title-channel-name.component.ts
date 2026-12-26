@@ -12,9 +12,14 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 // accesses (title, channelName, id, type) stay safe. Assigned via a variable so it is not an object-literal assertion.
 const emptyExercisePlaceholder: Partial<Exercise> = {};
 
+/**
+ * The title and the channel name of an exercise as items of the grid of fields (`form-fields`) around this component. Its content is placed
+ * between them.
+ */
 @Component({
     selector: 'jhi-exercise-title-channel-name',
     templateUrl: './exercise-title-channel-name.component.html',
+    host: { class: 'contents' },
     imports: [TitleChannelNameComponent],
 })
 export class ExerciseTitleChannelNameComponent {

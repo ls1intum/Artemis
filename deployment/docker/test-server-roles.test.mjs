@@ -56,6 +56,10 @@ test('test servers render role-specific images and profiles with Ansible overrid
             const cores = Object.entries(services).filter(([, service]) => service.image === 'ghcr.io/ls1intum/artemis-core:' + tag);
             assert.equal(cores.length, multi ? 2 : 1, stack);
             assert.equal('artemis-app-aiworker' in services, false);
+            // the renderer receives complete exams, so it is reachable for the cores only
+            assert.equal(services['artemis-app-exam-pdf'].image, 'ghcr.io/ls1intum/artemis-exam-pdf:' + tag);
+            assert.deepEqual(Object.keys(services['artemis-app-exam-pdf'].networks), ['documents']);
+            assert.equal(services['artemis-app-exam-pdf'].ports, undefined);
             const agent = services['artemis-app-buildagent'];
             assert.equal(Boolean(agent), localci);
             for (const [serviceName, core] of cores) {
@@ -67,6 +71,8 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 assert(!core.volumes.some(({ target }) => target.includes('docker.sock')));
                 assert(core.healthcheck.test.join(' ').includes('/management/health/readiness'));
                 assert(services.nginx.depends_on[serviceName]);
+                assert.equal(core.environment.ARTEMIS_EXAMPDF_URL, 'http://exam-pdf:8080');
+                assert(Object.hasOwn(core.networks, 'artemis') && Object.hasOwn(core.networks, 'documents'));
                 if (localci) {
                     const expected = multi
                         ? serviceName.endsWith('1')
@@ -79,6 +85,12 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 }
             }
             if (localci) {
+                const worker = services['artemis-app-jplag'];
+                assert.equal(worker.environment.JPLAG_REDIS_USERNAME, 'jplag');
+                assert.match(worker.environment.JPLAG_REDIS_PASSWORD, /^[a-f0-9]{64}$/);
+                assert.equal(worker.environment.JPLAG_REDIS_PASSWORD, services.redis.environment.JPLAG_REDIS_PASSWORD);
+                assert(!JSON.stringify(worker).includes(env.REDIS_PASSWORD));
+                assert(services.redis.entrypoint.join(' ').includes('~artemis:jplag:*'));
                 const participants = [...cores.map(([, service]) => service), agent];
                 assert.equal(services.redis.environment.REDISCLI_AUTH, env.REDIS_PASSWORD);
                 assert(services.redis.command.includes('>' + env.REDIS_PASSWORD));
@@ -147,13 +159,22 @@ test('topology detection uses complete active profile names and ignores trailing
 });
 
 test('worker host mounts its own configuration and daemon', () => {
-    const env = { AI_WORKER_DOCKER_GID: '1022', AI_WORKER_CONFIG: '/etc/worker.yml', AI_WORKER_DOCKER_SOCKET: '/run/worker/docker.sock' };
+    const env = {
+        AI_WORKER_DOCKER_GID: '1022',
+        AI_WORKER_CONFIG: '/etc/worker.yml',
+        AI_WORKER_DOCKER_SOCKET: '/run/worker/docker.sock',
+        ARTEMIS_PLANTUML_URL: '',
+    };
     const services = render('test-server-aiworker', env);
-    assert.deepEqual(Object.keys(services), ['artemis-app-aiworker']);
+    assert.deepEqual(Object.keys(services).sort(), ['artemis-app-aiworker', 'artemis-app-plantuml']);
     const worker = services['artemis-app-aiworker'];
     assert.equal(worker.image, 'ghcr.io/ls1intum/artemis-aiworker:' + tag);
     assert.equal(worker.environment.SPRING_PROFILES_ACTIVE, 'prod,aiworker');
     assert.equal(worker.healthcheck.disable, true);
+    assert.equal(worker.environment.ARTEMIS_PLANTUML_URL, 'http://plantuml:8080');
+    assert.equal(worker.depends_on['artemis-app-plantuml'].condition, 'service_healthy');
+    assert.equal(services['artemis-app-plantuml'].image, 'ghcr.io/ls1intum/artemis-plantuml:' + tag);
+    assert.ok(Object.hasOwn(worker.networks, 'diagrams'));
     assert.equal(worker.volumes.find(({ source }) => source === env.AI_WORKER_CONFIG).read_only, true);
     assert.equal(worker.volumes.find(({ target }) => target === '/var/run/docker.sock').source, env.AI_WORKER_DOCKER_SOCKET);
     assert.equal(worker.ports, undefined);

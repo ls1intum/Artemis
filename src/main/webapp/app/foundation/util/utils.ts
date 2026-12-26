@@ -94,6 +94,9 @@ export const roundScorePercentSpecifiedByCourseSettings = (relativeScore: number
     return round(relativeScore * 100, course?.accuracyOfScores ?? 1);
 };
 
+/** The largest number of decimal places a course can specify for scores. */
+export const MAX_SCORE_ACCURACY = 5;
+
 /**
  * Rounds the given value to the accuracy defined by the course.
  * @param value The value that should be rounded.

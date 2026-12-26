@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.course.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashSet;
@@ -23,8 +24,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
-
-import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
@@ -54,6 +53,7 @@ import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseExercisesForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
@@ -76,6 +76,7 @@ import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
+import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository.UnseenCount;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupsConfiguration;
 import io.swagger.v3.oas.annotations.Operation;
@@ -170,10 +171,8 @@ public class CourseOverviewResource {
         if (!authCheckService.isAtLeastStudentInCourse(courseId)) {
             denyAccessOrOfferEnrollment(courseId);
         }
-        long userId = userRepository.getUserIdElseThrow();
-        long notificationCount = userCourseNotificationStatusRepository.countUnseenCourseNotificationsForUserInCourse(userId, courseId);
-        CourseForOverviewDTO overview = courseRepository.findForOverview(courseId).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
-        return ResponseEntity.ok(overview.withNotificationCount(notificationCount));
+        var overview = courseRepository.findForOverview(courseId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        return ResponseEntity.ok(overview);
     }
 
     /**
@@ -235,15 +234,13 @@ public class CourseOverviewResource {
     @EnforceAtLeastStudent
     public ResponseEntity<CourseAvailableTabsDTO> getCourseAvailableTabs(@PathVariable long courseId) {
         log.debug("REST request to get the available course tabs for course {}", courseId);
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        Course course = courseRepository.findByIdElseThrow(courseId);
         // Refused the same way as for-overview, which the container requests in parallel. A plain access error here
         // would surface as a danger toast next to that request's silent one and bury the enrollment offer, so a user
         // following a shared link to a course they may still join would see "not authorized" and an empty page.
-        if (!authCheckService.isAtLeastStudentInCourse(course, user)) {
+        if (!authCheckService.isAtLeastStudentInCourse(courseId)) {
             denyAccessOrOfferEnrollment(courseId);
         }
-        return ResponseEntity.ok(courseAvailableTabsService.getAvailableTabs(course, user));
+        return ResponseEntity.ok(courseAvailableTabsService.getAvailableTabs(courseId, userRepository.getCurrentUserLogin()));
     }
 
     /**
@@ -257,11 +254,10 @@ public class CourseOverviewResource {
     @Operation(summary = "List your courses", description = "Returns the id, title and icon of every active course the caller belongs to. Use the ids in the paths of the other operations.")
     public ResponseEntity<Set<CourseDropdownDTO>> getCoursesForDropdown() {
         long start = System.nanoTime();
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        final var courses = courseService.findAllActiveForUser(user);
-        final var response = courses.stream().map(course -> new CourseDropdownDTO(course.getId(), course.getTitle(), course.getCourseIcon())).collect(Collectors.toSet());
-        log.info("GET /courses/for-dropdown took {} for {} courses for user {}", TimeLogUtil.formatDurationFrom(start), courses.size(), user.getLogin());
-        return ResponseEntity.ok(response);
+        long userId = userRepository.getUserIdElseThrow();
+        var courses = courseService.getCoursesForDropdown(userId);
+        log.info("GET /courses/for-dropdown took {} for {} courses for user {}", TimeLogUtil.formatDurationFrom(start), courses.size(), userId);
+        return ResponseEntity.ok(courses);
     }
 
     /**
@@ -286,22 +282,26 @@ public class CourseOverviewResource {
 
         log.debug("courseService.fetchParticipationsWithSubmissionsAndResultsForCourses done");
 
-        // we explicitly add 1 hour here to compensate for potential write extensions. Calculating it exactly is not feasible here
+        var courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
         Set<Exam> activeExams;
         if (examRepositoryApi.isPresent()) {
-            activeExams = examRepositoryApi.get().findActiveExams(courses.stream().map(Course::getId).collect(Collectors.toSet()), user.getId(), ZonedDateTime.now(),
-                    ZonedDateTime.now().plusHours(1));
+            // Allow one extra hour for individual writing time extensions.
+            var now = ZonedDateTime.now(ZoneId.systemDefault());
+            activeExams = examRepositoryApi.get().findActiveExams(courseIds, user.getId(), now, now.plusHours(1));
         }
         else {
             activeExams = Set.of();
         }
+        Map<Long, Long> unseenCounts = courseIds.isEmpty() ? Map.of()
+                : userCourseNotificationStatusRepository.countUnseenByCourse(user.getId(), courseIds).stream().collect(Collectors.toMap(UnseenCount::courseId, UnseenCount::count));
         Set<CourseForDashboardDTO> coursesForDashboard = new HashSet<>();
         for (Course course : courses) {
             // Passing null here for the grading scale is fine. This only leads to presentation scores not being considered which doesn't matter for the dashboard.
             // Not fetching plagiarism cases before the calculation also affects calculation as plagiarism cases are not considered in the scores, but this is fine for the
             // dashboard.
             // We prefer to have better performance for 99.9% of the users without plagiarism cases over accurate scores for the 0.1% of users with plagiarism cases.
-            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId());
+            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId(),
+                    unseenCounts.getOrDefault(course.getId(), 0L));
             coursesForDashboard.add(courseForDashboardDTO);
         }
         logDuration(courses, user, timeNanoStart, "courses/for-dashboard (multiple courses)");
@@ -331,8 +331,7 @@ public class CourseOverviewResource {
     @EnforceAtLeastStudent
     public ResponseEntity<Set<CourseWithIdDTO>> getCoursesForNotifications() {
         log.debug("REST request to get all Courses the user has access to");
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        return ResponseEntity.ok(courseService.findAllActiveForUser(user).stream().map(course -> new CourseWithIdDTO(course.getId())).collect(Collectors.toSet()));
+        return ResponseEntity.ok(courseService.getCoursesForNotifications(userRepository.getUserIdElseThrow()));
     }
 
     /**
@@ -437,7 +436,4 @@ public class CourseOverviewResource {
         return ResponseEntity.ok(Math.max(complaintService.getMaxComplaintsPerParticipant(course, participant) - unacceptedComplaints, 0));
     }
 
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record CourseDropdownDTO(Long id, String title, String courseIcon) {
-    }
 }

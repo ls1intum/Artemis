@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
@@ -122,12 +123,13 @@ public class ConversationMessagingService extends PostingService {
         // the path courseId is authoritative: reject messages targeting a conversation that belongs to a different course.
         // this must happen before isMemberOrCreateForCourseWideElseThrow, which would otherwise persist a course-wide auto-join for a mismatching course.
         ensureConversationBelongsToCourseElseThrow(conversation, courseId);
-        conversationService.isMemberOrCreateForCourseWideElseThrow(conversationId, author, Optional.empty());
+        conversationService.isMemberOrCreateForCourseWideElseThrow(conversation, author, Optional.empty());
         log.debug("      createMessage:conversationService.isMemberOrCreateForCourseWideElseThrow DONE");
 
         newMessage.setConversation(conversation);
 
-        var course = preCheckUserAndCourseForMessaging(author, courseId);
+        var course = conversation.getCourse();
+        preCheckUserAndCourseForCommunicationOrMessaging(author, course);
 
         // extra checks for channels
         if (conversation instanceof Channel channel) {
@@ -271,41 +273,32 @@ public class ConversationMessagingService extends PostingService {
      *
      * @param pageable          requested page and page size
      * @param postContextFilter request object to fetch posts
-     * @param requestingUser    the user requesting messages in course-wide channels
-     * @param courseId          the id of the course the post belongs to
+     * @param viewer            authenticated user and verified staff status for this course
      * @return page of posts that match the given context
      */
-    public Page<Post> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, User requestingUser, Long courseId) {
+    public Page<Post> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer) {
+        long courseId = postContextFilter.courseId();
         List<Long> conversationIds = Arrays.stream(postContextFilter.conversationIds()).boxed().collect(Collectors.toCollection(ArrayList::new));
-        boolean requesterIsAtLeastTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId);
-        conversationParticipantRepository.userHasAccessToAllConversationsElseThrow(conversationIds, requestingUser.getId(), courseId, requesterIsAtLeastTutor);
+        boolean requesterIsAtLeastTutor = viewer.staff();
+        conversationParticipantRepository.userHasAccessToAllConversationsElseThrow(conversationIds, viewer.userId(), courseId, requesterIsAtLeastTutor);
         if (Boolean.TRUE.equals(postContextFilter.filterToUnverifiedIris()) && !requesterIsAtLeastTutor) {
             throw new AccessForbiddenException("Only tutors and above may filter for unverified Iris replies");
         }
 
-        Page<Post> conversationPosts = conversationMessageRepository.findMessages(postContextFilter, pageable, requestingUser.getId(), requesterIsAtLeastTutor);
+        Page<Post> conversationPosts = conversationMessageRepository.findMessages(postContextFilter, pageable, viewer.userId(), requesterIsAtLeastTutor);
         setAuthorRoleOfPostings(conversationPosts.getContent(), courseId);
 
         // students must never see unverified Iris replies, even if a previous fetch included them in the in-memory answers
-        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), courseId);
+        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), requesterIsAtLeastTutor);
 
         // This check is needed to avoid resetting the unread count when searching
         if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
             Long conversationId = conversationIds.getFirst();
-            var participantSet = conversationParticipantRepository.findConversationParticipantsByConversationIdAndUserIds(conversationId, Set.of(requestingUser.getId()));
-
-            // If there is no entry yet (e.g. for course-wide channels in which the user did not write a post yet,
-            // we create the entry to be able to track the unread count)
-            if (participantSet.isEmpty()) {
-                // The client loads the messages of a channel in several requests at once, so the first time a student opens a course-wide channel several requests get here
-                // together. Only one of them creates the participant. The others find it created and update the last read date, as they would have for an existing one.
-                var now = ZonedDateTime.now();
-                if (!conversationParticipantRepository.createIfAbsent(conversationId, requestingUser.getId(), false, now, 0L)) {
-                    conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, now);
-                }
-            }
-            else {
-                conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now());
+            var now = ZonedDateTime.now();
+            if (conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now) == 0
+                    && !conversationParticipantRepository.createIfAbsent(conversationId, viewer.userId(), false, now, 0L)) {
+                // A concurrent first visit inserted the participant while we waited for the conversation lock.
+                conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now);
             }
         }
 
@@ -408,7 +401,7 @@ public class ConversationMessagingService extends PostingService {
         Conversation conversation = conversationService.isMemberOrCreateForCourseWideElseThrow(message.getConversation().getId(), user, Optional.empty())
                 .orElse(message.getConversation());
 
-        if (conversation instanceof Channel && !channelAuthorizationService.hasChannelModerationRights(conversation.getId(), user)
+        if (conversation instanceof Channel channel && !channelAuthorizationService.hasChannelModerationRights(channel, user)
                 || conversation instanceof GroupChat && !user.getId().equals(conversation.getCreator().getId())) {
             throw new AccessForbiddenException("You are not allowed to change the display priority of messages in this conversation");
         }

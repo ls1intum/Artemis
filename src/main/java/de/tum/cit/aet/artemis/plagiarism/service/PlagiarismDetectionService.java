@@ -37,15 +37,19 @@ public class PlagiarismDetectionService {
 
     private final PlagiarismResultRepository plagiarismResultRepository;
 
+    private final PlagiarismService plagiarismService;
+
     @Value("${artemis.plagiarism-checks.plagiarism-results-limit:100}")
     private int plagiarismResultsLimit;
 
     public PlagiarismDetectionService(TextPlagiarismDetectionService textPlagiarismDetectionService, Optional<ProgrammingLanguageFeatureService> programmingLanguageFeatureService,
-            ProgrammingPlagiarismDetectionService programmingPlagiarismDetectionService, PlagiarismResultRepository plagiarismResultRepository) {
+            ProgrammingPlagiarismDetectionService programmingPlagiarismDetectionService, PlagiarismResultRepository plagiarismResultRepository,
+            PlagiarismService plagiarismService) {
         this.textPlagiarismDetectionService = textPlagiarismDetectionService;
         this.programmingLanguageFeatureService = programmingLanguageFeatureService;
         this.programmingPlagiarismDetectionService = programmingPlagiarismDetectionService;
         this.plagiarismResultRepository = plagiarismResultRepository;
+        this.plagiarismService = plagiarismService;
     }
 
     /**
@@ -59,7 +63,7 @@ public class PlagiarismDetectionService {
                 exercise.getPlagiarismDetectionConfig().getMinimumScore(), exercise.getPlagiarismDetectionConfig().getMinimumSize());
         log.info("Finished textPlagiarismDetectionService.checkPlagiarism for exercise {} with {} comparisons,", exercise.getId(), plagiarismResult.getComparisons().size());
 
-        trimAndSavePlagiarismResult(plagiarismResult);
+        trimAndSavePlagiarismResult(plagiarismResult, exercise.getId());
         return plagiarismResult;
     }
 
@@ -78,7 +82,7 @@ public class PlagiarismDetectionService {
 
         // make sure that participation is included in the exercise
         plagiarismResult.setExercise(exercise);
-        trimAndSavePlagiarismResult(plagiarismResult);
+        trimAndSavePlagiarismResult(plagiarismResult, exercise.getId());
         return plagiarismResult;
     }
 
@@ -94,10 +98,13 @@ public class PlagiarismDetectionService {
                 exercise.getPlagiarismDetectionConfig().getMinimumScore(), exercise.getPlagiarismDetectionConfig().getMinimumSize());
     }
 
-    private void trimAndSavePlagiarismResult(PlagiarismResult plagiarismResult) {
+    private void trimAndSavePlagiarismResult(PlagiarismResult plagiarismResult, long exerciseId) {
         // Limit the amount temporarily because of database issues
         plagiarismResult.sortAndLimit(plagiarismResultsLimit);
-        plagiarismResultRepository.savePlagiarismResultAndRemovePrevious(plagiarismResult);
+        var previousResult = plagiarismResultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(exerciseId);
+        plagiarismResultRepository.save(plagiarismResult);
+        // the previous result keeps the comparisons that are the evidence for verdicts
+        previousResult.ifPresent(result -> plagiarismService.deletePlagiarismResultKeepingEvidenceOfVerdicts(result.getId()));
 
         plagiarismResultRepository.prepareResultForClient(plagiarismResult);
     }

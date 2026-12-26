@@ -5,6 +5,7 @@
     (instructionUnlinked)="didChange()"
     [readOnly]="readOnly()"
     [feedback]="feedback()"
+    [scoreAccuracy]="course()?.accuracyOfScores"
     [showReference]="false"
     [highlightDifferences]="highlightDifferences()"
     [(feedbackTitle)]="feedback().text"

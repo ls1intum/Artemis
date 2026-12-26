@@ -1,7 +1,7 @@
 <jhi-code-editor-grid #grid [isTutorAssessment]="isTutorAssessment()" [showEditorNavbar]="showNavbar()" [showEditorSidebarRight]="showEditorInstructions()">
     <div #navbar editorNavbar class="flex flex-wrap items-center" data-testid="programming-toolbar">
         <span>
-            <h4 class="editor-title"><ng-content select="[editorTitle]" /></h4>
+            <h4 class="editor-title text-lg"><ng-content select="[editorTitle]" /></h4>
         </span>
         <ng-content select="[editorTitleActions]" />
         <p class="editor-title">
@@ -72,6 +72,7 @@
             [gradingCriteria]="gradingCriteria()"
             [feedbacks]="feedbackForSubmission()"
             [readOnlyManualFeedback]="readOnlyManualFeedback()"
+            [containWheelEvents]="containWheelEvents()"
             [disableActions]="!editable()"
             [isTutorAssessment]="isTutorAssessment()"
             [commitId]="commitId()"

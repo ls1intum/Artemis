@@ -1,4 +1,4 @@
-import { PresentationAssessmentGradingMethodEnum } from 'app/openapi/model/presentation-assessment';
+import { PresentationGradingMethod } from 'app/openapi/model/presentation-grading-method';
 import { StudentPresentationAssessment } from 'app/openapi/model/student-presentation-assessment';
 import { isSet } from 'app/presentation/shared/presentation.util';
 
@@ -6,12 +6,12 @@ import { isSet } from 'app/presentation/shared/presentation.util';
 export function presentationResultText(presentation: StudentPresentationAssessment, translate: (key: string) => string): string {
     const pending = translate('artemisApp.presentationAssessment.pending');
     switch (presentation.presentationAssessment?.gradingMethod) {
-        case PresentationAssessmentGradingMethodEnum.PassFail:
+        case PresentationGradingMethod.PassFail:
             if (!isSet(presentation.passed)) {
                 return pending;
             }
             return translate(presentation.passed ? 'artemisApp.presentationAssessment.result.passed' : 'artemisApp.presentationAssessment.result.failed');
-        case PresentationAssessmentGradingMethodEnum.Rubric:
+        case PresentationGradingMethod.Rubric:
             return isSet(presentation.rubricScore) ? `${presentation.rubricScore} %` : pending;
         default:
             if (!isSet(presentation.resultPoints)) {

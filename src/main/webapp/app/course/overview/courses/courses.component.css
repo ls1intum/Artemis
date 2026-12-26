@@ -1,5 +1,5 @@
 .courses-title {
-    font-size: clamp(1.125rem, 2.5vw, 1.75rem);
+    font-size: var(--text-lg);
 }
 
 .courses-actions {
@@ -26,17 +26,17 @@
     .course-search {
         max-width: none;
     }
+}
 
-    .course-section-title {
-        font-size: clamp(1rem, 4vw, 1.25rem);
-    }
+.course-section-title {
+    font-size: var(--text-lg);
 }
 
 .exam-container {
     cursor: pointer;
     transition: box-shadow 0.1s linear;
-    border: 1px solid var(--overview-blue-border-color);
-    background-color: var(--overview-light-background-color);
+    border: 1px solid var(--primary);
+    background-color: var(--raised-bg);
     border-radius: 3px;
 }
 

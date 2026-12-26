@@ -38,14 +38,14 @@ export class DifficultyBadgeComponent {
     readonly badgeClass = computed<string | undefined>(() => {
         switch (this.exercise().difficulty) {
             case DifficultyLevel.EASY:
-                return 'bg-state-success';
+                return 'bg-state-success text-(--tumaet-ui-state-success-contrast)';
             case DifficultyLevel.MEDIUM:
-                return 'bg-state-warning';
+                return 'bg-state-warning text-(--tumaet-ui-state-warning-contrast)';
             case DifficultyLevel.HARD:
-                return 'bg-state-danger';
+                return 'bg-state-danger text-(--tumaet-ui-state-danger-contrast)';
             default:
                 if (this.showNoLevel()) {
-                    return 'bg-state-info';
+                    return 'bg-state-info text-(--tumaet-ui-state-info-contrast)';
                 }
                 return undefined;
         }

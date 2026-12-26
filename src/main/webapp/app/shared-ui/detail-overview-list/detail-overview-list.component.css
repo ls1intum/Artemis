@@ -10,7 +10,7 @@
 
 .section-headline {
     margin: 0;
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
     scroll-margin-top: 70px;
 }
 
@@ -38,6 +38,7 @@
 .details-default-profile-picture {
     width: 3rem;
     height: 3rem;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- letters that fill a picture */
     font-size: 1.5rem;
     display: inline-flex;
     align-items: center;

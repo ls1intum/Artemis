@@ -7,7 +7,7 @@ services:
         container_name: artemis-app
         # look in the docs for more information about how to build your Artemis code with Docker
         # https://docs.artemis.tum.de/developer/docker-compose
-        image: ghcr.io/ls1intum/artemis
+        image: ghcr.io/ls1intum/artemis:${ARTEMIS_DOCKER_TAG:-latest}
         build:
             context: ../..
             dockerfile: deployment/docker/artemis/Dockerfile
@@ -17,6 +17,8 @@ services:
             - artemis-data:/opt/artemis/data
         # system environments are the default way for custom configuration overrides in the containerized artemis setups
         # either add them in the environments or env_file section (alternative to application-local.yml)
+        environment:
+            ARTEMIS_PLANTUML_URL: ${ARTEMIS_PLANTUML_URL:-http://plantuml:8080}
         env_file:
             - ./artemis/config/prod.env
         # if you need to use another port than 8080 or one fixed port for all artemis-app containers in the future
@@ -32,9 +34,12 @@ services:
             - "8080"
             - "7921" # Git SSH
         networks:
+            - diagrams
             - artemis
 
 networks:
+    diagrams:
+        internal: true
     artemis:
         driver: "bridge"
         name: artemis

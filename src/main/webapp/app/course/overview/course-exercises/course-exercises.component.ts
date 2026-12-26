@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, Signal, afterNextRender, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ActivatedRoute, Router, RouterOutlet } from '@angular/router';
 import { ProgrammingSubmissionService } from 'app/programming/shared/services/programming-submission.service';
@@ -97,6 +98,7 @@ export class CourseExercisesComponent implements SidebarView {
     private courseOverviewExercisesService = inject(CourseOverviewExercisesService);
     private courseTabRefreshService = inject(CourseTabRefreshService);
 
+    private readonly phone = toSignal(inject(BreakpointObserver).observe('(max-width: 576px)'));
     private readonly listWrapper = viewChild<ElementRef<HTMLElement>>('listWrapper');
     private readonly contentArea = viewChild<ElementRef<HTMLElement>>('contentArea');
 
@@ -178,7 +180,8 @@ export class CourseExercisesComponent implements SidebarView {
             const details = this._activeExerciseDetails();
             // Opening a quiz swaps the page for a new instance within one tick, before it has loaded. Such a page has no
             // answer yet and must not restore the list, which the loaded page would collapse again one round trip later.
-            const focused = details ? (details.focusMode ? details.focusMode() : false) : false;
+            // On a phone the list would leave almost no room for the submission. Its toggle stays available.
+            const focused = details ? this.phone()?.matches || (details.focusMode ? details.focusMode() : false) : false;
             if (focused === undefined) {
                 return;
             }

@@ -8,14 +8,11 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
-import jakarta.persistence.Persistence;
-
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,7 +29,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.domain.User_;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.ConductAgreementService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -42,10 +38,9 @@ import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService.ConversationMemberSearchFilters;
-import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
+import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService.Preference;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
-import de.tum.cit.aet.artemis.core.dto.UserPublicInfoDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -73,20 +68,16 @@ public class ConversationResource extends ConversationManagementResource {
 
     private final ConversationService conversationService;
 
-    private final ChannelAuthorizationService channelAuthorizationService;
-
     private final AuthorizationCheckService authorizationCheckService;
 
     private final UserRepository userRepository;
 
     private final ConductAgreementService conductAgreementService;
 
-    public ConversationResource(ConversationService conversationService, ChannelAuthorizationService channelAuthorizationService,
-            AuthorizationCheckService authorizationCheckService, UserRepository userRepository, CourseRepository courseRepository,
-            ConductAgreementService conductAgreementService) {
+    public ConversationResource(ConversationService conversationService, AuthorizationCheckService authorizationCheckService, UserRepository userRepository,
+            CourseRepository courseRepository, ConductAgreementService conductAgreementService) {
         super(courseRepository);
         this.conversationService = conversationService;
-        this.channelAuthorizationService = channelAuthorizationService;
         this.authorizationCheckService = authorizationCheckService;
         this.userRepository = userRepository;
         this.conductAgreementService = conductAgreementService;
@@ -124,11 +115,7 @@ public class ConversationResource extends ConversationManagementResource {
     @PostMapping("{courseId}/conversations/{conversationId}/favorite")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsFavorite(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isFavorite) {
-        checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = this.userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkEntityIdMatchesPathIds(conversationService.getConversationById(conversationId), Optional.of(courseId), Optional.of(conversationId));
-        conversationService.setIsFavorite(conversationId, requestingUser, isFavorite);
+        updatePreference(courseId, conversationId, Preference.FAVORITE, isFavorite);
         return ResponseEntity.ok().build();
     }
 
@@ -143,11 +130,7 @@ public class ConversationResource extends ConversationManagementResource {
     @PostMapping("{courseId}/conversations/{conversationId}/hidden")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsHidden(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isHidden) {
-        checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = this.userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkEntityIdMatchesPathIds(conversationService.getConversationById(conversationId), Optional.of(courseId), Optional.of(conversationId));
-        conversationService.setIsHidden(conversationId, requestingUser, isHidden);
+        updatePreference(courseId, conversationId, Preference.HIDDEN, isHidden);
         return ResponseEntity.ok().build();
     }
 
@@ -162,12 +145,16 @@ public class ConversationResource extends ConversationManagementResource {
     @PostMapping("{courseId}/conversations/{conversationId}/muted")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsMuted(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isMuted) {
-        checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkEntityIdMatchesPathIds(conversationService.getConversationById(conversationId), Optional.of(courseId), Optional.of(conversationId));
-        conversationService.setIsMuted(conversationId, requestingUser, isMuted);
+        updatePreference(courseId, conversationId, Preference.MUTED, isMuted);
         return ResponseEntity.ok().build();
+    }
+
+    private void updatePreference(long courseId, long conversationId, Preference preference, boolean enabled) {
+        checkCommunicationEnabledElseThrow(courseId);
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
+        var conversation = conversationService.getConversationById(conversationId);
+        checkEntityIdMatchesPathIds(conversation, Optional.of(courseId), Optional.of(conversationId));
+        conversationService.updatePreference(conversation, viewer, preference, enabled);
     }
 
     /**
@@ -182,9 +169,8 @@ public class ConversationResource extends ConversationManagementResource {
     public ResponseEntity<Boolean> hasUnreadMessages(@PathVariable Long courseId) {
         checkCommunicationEnabledElseThrow(courseId);
 
-        var requestingUser = userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        return ResponseEntity.ok(conversationService.userHasUnreadMessages(courseId, requestingUser));
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
+        return ResponseEntity.ok(conversationService.userHasUnreadMessages(courseId, viewer));
     }
 
     /**
@@ -326,22 +312,8 @@ public class ConversationResource extends ConversationManagementResource {
             }
         }
         var searchTerm = loginOrName != null ? loginOrName.toLowerCase(Locale.ROOT).trim() : "";
-        var originalPage = conversationService.searchMembersOfConversation(course, conversationFromDatabase, pageable, searchTerm, Optional.ofNullable(filter));
-
-        var resultDTO = new ArrayList<ConversationUserDTO>();
-        for (var user : originalPage) {
-            var dto = new ConversationUserDTO(user);
-            var courseRolesInitialized = Persistence.getPersistenceUtil().isLoaded(user, User_.COURSE_ROLES) && user.getCourseRoles() != null;
-            if (!courseRolesInitialized) {
-                user = userRepository.findByIdWithCourseRolesAndAuthoritiesElseThrow(user.getId());
-            }
-            UserPublicInfoDTO.assignRoleProperties(course, user, dto);
-            if (conversationFromDatabase instanceof Channel channel) {
-                dto.setIsChannelModerator(channelAuthorizationService.isChannelModerator(channel.getId(), user.getId()));
-            }
-            resultDTO.add(dto);
-        }
-        var dtoPage = new PageImpl<>(resultDTO, originalPage.getPageable(), originalPage.getTotalElements());
+        var dtoPage = conversationService.searchMembersOfConversation(course, conversationFromDatabase, pageable, searchTerm, Optional.ofNullable(filter))
+                .map(member -> new ConversationUserDTO(member, conversationFromDatabase instanceof Channel));
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), dtoPage);
         return new ResponseEntity<>(dtoPage.getContent(), headers, HttpStatus.OK);
     }

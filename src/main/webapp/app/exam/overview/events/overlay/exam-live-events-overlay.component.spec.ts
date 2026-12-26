@@ -8,6 +8,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import dayjs from 'dayjs/esm';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TranslateService } from '@ngx-translate/core';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('ExamLiveEventsOverlayComponent', () => {
     let component: ExamLiveEventsOverlayComponent;
@@ -20,7 +22,7 @@ describe('ExamLiveEventsOverlayComponent', () => {
         closedSpy = vi.fn<() => void>();
 
         await TestBed.configureTestingModule({
-            providers: [SessionStorageService, provideHttpClient(), provideHttpClientTesting()],
+            providers: [{ provide: TranslateService, useClass: MockTranslateService }, SessionStorageService, provideHttpClient(), provideHttpClientTesting()],
         }).compileComponents();
     });
 

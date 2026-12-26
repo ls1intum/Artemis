@@ -124,6 +124,8 @@
                 "generalInformation": "General Information",
                 "youAreViewingAnUnsubmittedExam": "You are viewing an unsubmitted exam",
                 "exportPDF": "Export PDF",
+                "exportPDFBusy": "The PDF export is very busy at the moment. Please try again in a moment.",
+                "exportPDFFailed": "The PDF could not be created. Please try again later.",
                 "requestAIFeedback": "Request AI Feedback",
                 "feedbackRequested": "AI Feedback Requested",
                 "feedbackRequestSent": "AI feedback has been requested for all text and modeling exercises. Results will appear shortly.",
@@ -507,20 +509,19 @@
             }
         },
         "examManagement": {
-            "reviewDatesInvalidWarning": "End of Student Review is set incorrect or missing",
             "reviewDatesInvalidExplanation": "If the Begin of Student Review is set, the End of Student Review has to be set as well. Furthermore, the End of Student Review has to be chronologically after its Begin.",
             "titleMissingOrNotValid": "'Title' is missing/invalid",
             "sections": {
-                "configuration": "Exam Configuration",
-                "conduction": "Exam Conduction",
-                "assessment": "Exam Assessment and Student Review",
-                "assessmentEmptyDates": "If you leave a date blank, this exam step will not take place",
-                "exercises": "Exam Exercises",
-                "text": "Exam Texts",
-                "examSolutions": "Exam Solutions"
+                "exercises": "Exercises",
+                "results": "Results",
+                "review": "Student review",
+                "text": "Texts",
+                "emptyDates": "If you leave a date empty, this step of the exam does not take place."
             },
             "title": "Exams",
             "createExam": "Create a new exam",
+            "create": "Create exam",
+            "dateInvalid": "Enter a valid date.",
             "importExam": "Import an exam",
             "empty": {
                 "title": "No exams yet",

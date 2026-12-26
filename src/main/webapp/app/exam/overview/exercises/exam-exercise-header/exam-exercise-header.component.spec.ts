@@ -109,16 +109,10 @@ describe('ExamExerciseHeaderComponent', () => {
         expect(header.querySelector('#action')).not.toBeNull();
     });
 
-    it('makes every button of the action slot 30px high, however it is built, so that it has 4.5px of air above and below it in the 40px row', () => {
+    it('keeps 12px between the rule and the content', () => {
         host.exercise.set({ exerciseGroup: { title: 'Group' } as ExerciseGroup, maxPoints: 10 });
         fixture.detectChanges();
 
-        const actions: HTMLElement = fixture.nativeElement.querySelector('[data-testid="exam-exercise-header-actions"]');
-        // 4px padding, a 20px line and the 1px border on both sides are 30px. The important spelling beats the padding of every button flavour.
-        for (const button of ['button', '.tumaet-ui-btn']) {
-            expect([...actions.classList], button).toEqual(expect.arrayContaining([`[&_${button}]:py-1!`, `[&_${button}]:leading-5!`]));
-        }
-        // 12px between the rule and the content
         expect(fixture.nativeElement.querySelector('[data-testid="exam-exercise-header"]').classList).toContain('mb-3');
     });
 

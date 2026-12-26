@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository.SavedKey;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.PostingService;
 import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
@@ -103,7 +103,7 @@ class PostingServiceUnitTest {
         savedAnswer2 = new SavedPost();
         savedAnswer2.setPostId(testAnswer2.getId());
 
-        when(userRepository.getUser()).thenReturn(testUser);
+        when(userRepository.getUserIdElseThrow()).thenReturn(testUser.getId());
     }
 
     @AfterEach
@@ -265,9 +265,9 @@ class PostingServiceUnitTest {
 
     @Test
     void shouldSetCorrectFlagsWhenPostsAreSaved() {
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.POST)).thenReturn(List.of(savedPost.getPostId()));
-
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.ANSWER)).thenReturn(List.of(savedAnswer.getPostId(), savedAnswer2.getPostId()));
+        when(savedPostRepository.findSavedOnPage(testUser.getId(), Set.of(savedPost.getPostId()), Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId())))
+                .thenReturn(Set.of(new SavedKey(savedPost.getPostId(), PostingType.POST), new SavedKey(savedAnswer.getPostId(), PostingType.ANSWER),
+                        new SavedKey(savedAnswer2.getPostId(), PostingType.ANSWER)));
 
         postingService.preparePostForBroadcast(testPost);
 
@@ -277,9 +277,7 @@ class PostingServiceUnitTest {
 
     @Test
     void shouldSetCorrectFlagsWhenPostsAreNotSaved() {
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.POST)).thenReturn(List.of());
-
-        when(savedPostRepository.findSavedPostIdsByUserIdAndPostType(testUser.getId(), PostingType.ANSWER)).thenReturn(List.of());
+        when(savedPostRepository.findSavedOnPage(testUser.getId(), Set.of(savedPost.getPostId()), Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId()))).thenReturn(Set.of());
 
         postingService.preparePostForBroadcast(testPost);
 

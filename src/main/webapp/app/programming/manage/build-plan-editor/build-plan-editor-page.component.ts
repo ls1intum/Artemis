@@ -1,4 +1,9 @@
 import { Component, inject, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExerciseBuildWarningComponent } from 'app/programming/manage/build-plan-editor/programming-exercise-build-warning.component';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
@@ -13,17 +18,20 @@ import { LocalCIBuildPlanEditorComponent } from 'app/programming/manage/build-pl
 @Component({
     selector: 'jhi-build-plan-editor-page',
     template: `
+        <jhi-programming-exercise-build-warning [exercise]="exercise()" />
         @if (isLocalCIActive()) {
             <jhi-localci-build-plan-editor />
         } @else {
             <jhi-build-plan-editor />
         }
     `,
-    imports: [BuildPlanEditorComponent, LocalCIBuildPlanEditorComponent],
+    imports: [BuildPlanEditorComponent, LocalCIBuildPlanEditorComponent, ProgrammingExerciseBuildWarningComponent],
 })
 export class BuildPlanEditorPageComponent implements ComponentCanDeactivate {
-    private profileService = inject(ProfileService);
+    private readonly profileService = inject(ProfileService);
+    private readonly route = inject(ActivatedRoute);
 
+    protected readonly exercise = toSignal(this.route.data.pipe(map(({ exercise }) => exercise as ProgrammingExercise)));
     readonly isLocalCIActive = signal(this.profileService.isProfileActive(PROFILE_LOCALCI));
 
     private readonly localCIEditor = viewChild(LocalCIBuildPlanEditorComponent);

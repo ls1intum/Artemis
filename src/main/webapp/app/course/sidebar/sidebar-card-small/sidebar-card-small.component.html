@@ -4,7 +4,7 @@
     id="test-sidebar-card-small"
     class="flex justify-between rounded-sm item-border highlight-card bg-module items-end py-1"
     [ngClass]="sidebarItem().conversation?.hasUnreadMessage && !sidebarItem().conversation?.isMuted ? 'border-(--primary)' : 'border-module'"
-    [routerLinkActive]="'bg-selected border-selected'"
+    [routerLinkActive]="'bg-selected'"
 >
     <a
         class="min-w-0 flex-1 self-center text-inherit no-underline! focus-visible:outline-2 focus-visible:outline-offset-2"

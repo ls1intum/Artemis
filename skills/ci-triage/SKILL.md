@@ -14,15 +14,32 @@ Relevant style, lint, architecture and type checks still run on public runners. 
 compilation runs in **Quality / Client Style and Compilation** for drafts; the WAR and draft test-server image builds
 remain available. Integration-test feedback arrives after ready-for-review or a manual full run.
 Pending or failing CI, reviews and test-server validation do not by themselves require draft status.
-Keep unverified checklist items open and require passing checks and approvals before merge; follow
+Keep unverified checklist items open and require passing checks and the required reviews before merge; follow
 [PR readiness](../../documentation/docs/developer/development-process.mdx#pull-request-readiness).
 
 ## Identify the failing check
 
+Replace `15189` with the number from the Artemis pull request URL.
+Run these GitHub CLI commands from the PR checkout. They query the upstream repository even when `origin` is a fork.
+
 ```bash
-gh pr checks <pr-number>
-gh run view <run-id> --log-failed
+pr=15189
+gh pr view "$pr" -R ls1intum/Artemis --json url,baseRefName,headRefName,headRefOid,isDraft
+head_sha=$(gh pr view "$pr" -R ls1intum/Artemis --json headRefOid --jq '.headRefOid // empty') &&
+  [ -n "$head_sha" ] &&
+  gh run list -R ls1intum/Artemis --workflow ci.yml --commit "$head_sha" --limit 5 \
+    --json databaseId,displayTitle,event,status,conclusion,headBranch,headSha,url
+gh pr checks "$pr" -R ls1intum/Artemis --json name,bucket,link,workflow
 ```
+
+Inspect the check buckets even if the command exits nonzero. Exit 8 means checks are pending.
+Check the run title, PR, SHA and event. A metadata-only edit can have the same SHA as the run that tested it.
+Open `gh run view RUN_ID -R ls1intum/Artemis`, then `gh run view RUN_ID -R ls1intum/Artemis --log-failed` for a completed failure.
+For scheduled monitors use [the nightly workflow lookup](../../documentation/docs/developer/nightly-ci.mdx#current-status).
+
+Report the head, run URL, event, selected scope, first failing job and step, evidence and untested scope.
+Separate an omitted job from a pending, cancelled, superseded or failed one. Recheck the PR head before
+reporting. For a diagnosis request, leave reruns, workflow dispatches and issue updates to the maintainer.
 
 The aggregate **All required CI Passed** is defined in `.github/workflows/ci.yml`.
 Trace the failing check through its called workflow; job names are prefixed by the caller
