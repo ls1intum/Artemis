@@ -72,7 +72,10 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     private static final String INSTRUCTOR_LOGIN = TEST_PREFIX + "instructor1";
 
-    private static final int NUMBER_OF_STUDENTS = 200;
+    private static final int NUMBER_OF_STUDENTS = 15;
+
+    /** Enough students to need several rooms or an alternative layout. Only for the tests that are about this, because creating and registering them takes most of their time. */
+    private static final int NUMBER_OF_STUDENTS_FILLING_ROOMS = 200;
 
     private Course course1;
 
@@ -128,7 +131,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testDistributeRegisteredStudentsTooFewSeats() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
 
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001"));
@@ -187,7 +190,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testDistributeRegisteredStudentsEnoughSeats() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
 
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001", "0101.02.179"));
@@ -201,7 +204,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testDistributeRegisteredStudentsAllowAlternativeLayouts() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
 
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("5602.EG.001"));
@@ -218,7 +221,7 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     void testDistributeRegisteredStudentsAllowAlternativeLayoutsButStillTooFewSeats() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 200);
+        registerStudentsFillingRooms(exam);
 
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         var ids = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("0101.02.179"));
@@ -424,9 +427,18 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
 
     private void uploadFourRoomsAndDistributeStudentsInExam1(int numberOfStudents) {
         examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, numberOfStudents);
+        uploadFourRoomsAndDistributeRegisteredStudentsInExam1();
+    }
+
+    private void uploadFourRoomsAndDistributeRegisteredStudentsInExam1() {
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         List<Long> ids = examRoomRepository.findAllNewestExamRoomVersions().stream().map(ExamRoom::getId).toList();
         examRoomDistributionService.distributeRegisteredStudents(exam1.getId(), ids, true, 0.1);
+    }
+
+    private void registerStudentsFillingRooms(Exam exam) {
+        userUtilService.addStudents(TEST_PREFIX, NUMBER_OF_STUDENTS + 1, NUMBER_OF_STUDENTS_FILLING_ROOMS);
+        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, NUMBER_OF_STUDENTS_FILLING_ROOMS);
     }
 
     private void reloadExam1WithExamUsers() {
@@ -436,7 +448,8 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testGetUsedRoomsOfExam() throws Exception {
-        uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
+        registerStudentsFillingRooms(exam1);
+        uploadFourRoomsAndDistributeRegisteredStudentsInExam1();
 
         queryInterceptor.startQueryCount();
         Set<ExamRoomForDistributionDTO> usedRooms = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/rooms-used", HttpStatus.OK,
@@ -627,7 +640,8 @@ class ExamRoomDistributionIntegrationTest extends AbstractSpringIntegrationIndep
     @Test
     @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
     void testReseatStudentAsInstructorDynamicSeat() throws Exception {
-        uploadFourRoomsAndDistributeStudentsInExam1(NUMBER_OF_STUDENTS);
+        registerStudentsFillingRooms(exam1);
+        uploadFourRoomsAndDistributeRegisteredStudentsInExam1();
         reloadExam1WithExamUsers();
 
         ExamUser anyExamUser = exam1.getExamUsers().stream().findAny().orElseThrow();

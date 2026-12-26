@@ -118,7 +118,6 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildCon
 import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
-import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
@@ -175,9 +174,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
     @Autowired
     private QuizBatchService quizBatchService;
-
-    @Autowired
-    private ProgrammingExerciseTestService programmingExerciseTestService;
 
     @Autowired
     private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
@@ -275,8 +271,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         doReturn("Success").when(continuousIntegrationService).copyBuildPlan(any(), any(), any(), any(), any(), anyBoolean());
 
         doNothing().when(continuousIntegrationService).configureBuildPlan(any());
-
-        programmingExerciseTestService.setup(this, versionControlService);
     }
 
     @AfterEach
@@ -284,7 +278,6 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         Mockito.reset(programmingMessagingService);
 
         featureToggleService.enableFeature(Feature.ProgrammingExercises);
-        programmingExerciseTestService.tearDown();
         RepositoryExportTestUtil.cleanupTrackedRepositories();
     }
 
