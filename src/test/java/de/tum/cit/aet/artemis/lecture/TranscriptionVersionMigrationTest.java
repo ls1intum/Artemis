@@ -7,6 +7,7 @@ import java.sql.DriverManager;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.core.util.MigrationTestDatabases;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -16,9 +17,8 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 
 class TranscriptionVersionMigrationTest {
 
-    // MySQL may perform many fsyncs when it first initializes its data directory, which can slow startup on a busy CI runner, so it lives in memory
     @ParameterizedTest
-    @ValueSource(strings = { "jdbc:tc:postgresql:18.4-alpine:///iris_version_upgrade", "jdbc:tc:mysql:8.4:///iris_version_upgrade?TC_TMPFS=/var/lib/mysql:rw" })
+    @ValueSource(strings = { MigrationTestDatabases.POSTGRESQL, MigrationTestDatabases.MYSQL })
     void initializesOnlyExistingCompletedTranscriptionsWithoutChangingKnownVersions(String url) throws Exception {
         try (var connection = DriverManager.getConnection(url); var statement = connection.createStatement()) {
             statement.execute("CREATE TABLE lecture_unit_processing_state (lecture_unit_id BIGINT PRIMARY KEY, transcription_version INT, transcription_content_hash VARCHAR(64))");
