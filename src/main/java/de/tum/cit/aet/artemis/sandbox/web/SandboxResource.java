@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxFrameworkVersionDTO;
@@ -53,12 +54,15 @@ public class SandboxResource {
 
     private final UserRepository userRepository;
 
+    private final ProgrammingExerciseMutationGuardService mutationGuard;
+
     public SandboxResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxConfigurationService configurationService,
-            SandboxActivationService activationService, UserRepository userRepository) {
+            SandboxActivationService activationService, UserRepository userRepository, ProgrammingExerciseMutationGuardService mutationGuard) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.configurationService = configurationService;
         this.activationService = activationService;
         this.userRepository = userRepository;
+        this.mutationGuard = mutationGuard;
     }
 
     /**
@@ -107,8 +111,10 @@ public class SandboxResource {
         log.debug("REST request to activate the sandbox of programming exercise {} with Ares {}", exerciseId, request.frameworkVersion());
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
-        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
-        return ResponseEntity.ok(activationService.activate(exercise, request.frameworkVersion(), user));
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(activationService.activate(exercise, request.frameworkVersion(), user));
+        }
     }
 
     /**
@@ -123,8 +129,10 @@ public class SandboxResource {
         log.debug("REST request to deactivate the sandbox of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
-        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
-        return ResponseEntity.ok(activationService.deactivate(exercise, user));
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(activationService.deactivate(exercise, user));
+        }
     }
 
     /**
@@ -140,8 +148,9 @@ public class SandboxResource {
         log.debug("REST request to resume the processing of a sandbox change of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
-        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
-        return ResponseEntity.ok(activationService.resumeProcessing(exercise, user));
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(activationService.resumeProcessing(exercise, user));
+        }
     }
 
     /**
@@ -157,8 +166,10 @@ public class SandboxResource {
         log.debug("REST request to pin Ares {} for the sandbox of programming exercise {}", request.frameworkVersion(), exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
-        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
-        return ResponseEntity.ok(activationService.updateFrameworkVersion(exercise, request.frameworkVersion(), user));
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(activationService.updateFrameworkVersion(exercise, request.frameworkVersion(), user));
+        }
     }
 
     /**
@@ -173,7 +184,9 @@ public class SandboxResource {
         log.debug("REST request to add the missing test classes to the security policy of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
-        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
-        return ResponseEntity.ok(activationService.addMissingTestClasses(exercise, user));
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(activationService.addMissingTestClasses(exercise, user));
+        }
     }
 }

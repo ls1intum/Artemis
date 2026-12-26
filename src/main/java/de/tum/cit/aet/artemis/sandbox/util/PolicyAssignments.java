@@ -15,8 +15,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -157,21 +155,6 @@ public final class PolicyAssignments {
 
     /**
      * @param javaSources the Java sources of the repository by their path relative to its root
-     * @return the policy files that an active annotation names, also the one of a class annotation that every test method overrides, which no entry shows
-     */
-    public static Set<String> namedPolicyPaths(Map<String, String> javaSources) {
-        Set<String> paths = new TreeSet<>();
-        read(javaSources).values().stream().filter(TestClass::active).forEach(testClass -> {
-            if (testClass.classPolicyPath() != null) {
-                paths.add(testClass.classPolicyPath());
-            }
-            paths.addAll(testClass.methodPolicyPaths().values());
-        });
-        return paths;
-    }
-
-    /**
-     * @param javaSources the Java sources of the repository by their path relative to its root
      * @return the tests that use each policy file, by the path of the file: a test class for all of its test cases, or {@code Class#method} for a single test
      *         case, sorted
      */
@@ -294,62 +277,6 @@ public final class PolicyAssignments {
         testClasses.forEach(testClass -> testClass.entries().forEach((entry, path) -> entries.computeIfAbsent(path, _ -> new ArrayList<>()).add(entry)));
         entries.values().forEach(list -> list.sort(String::compareTo));
         return entries;
-    }
-
-    /**
-     * @param entries   entries of a policy, see {@link PolicyAssignments}
-     * @param structure the test classes of the repository
-     * @return the test cases the entries name, each as {@code Class#method}, a class standing for its test cases and the test methods it inherits, or for
-     *         itself if it lists none, e.g. one whose tests all lie in nested classes
-     */
-    public static Set<String> testCasesOf(List<String> entries, SandboxTestStructureDTO structure) {
-        Map<String, SandboxTestStructureDTO.TestClassDTO> classes = structure.testClasses().stream()
-                .collect(Collectors.toMap(SandboxTestStructureDTO.TestClassDTO::qualifiedName, Function.identity()));
-        Set<String> testCases = new TreeSet<>();
-        for (String entry : entries) {
-            SandboxTestStructureDTO.TestClassDTO testClass = entry.indexOf(METHOD_SEPARATOR) < 0 ? classes.get(entry) : null;
-            // A class whose test cases are known stands for them only, so that it equals the same test cases listed one by one, as the save may write them.
-            if (testClass == null || testClass.testCases().isEmpty() && testClass.inheritedCases().isEmpty()) {
-                testCases.add(entry);
-            }
-            if (testClass != null) {
-                testClass.testCases().stream().filter(testCase -> !testClass.fixedCases().contains(testCase))
-                        .forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
-                testClass.inheritedCases().forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
-            }
-        }
-        return testCases;
-    }
-
-    /**
-     * Whether the class annotations of the sources assign whole test classes like a save of the requested entries does, so that a test method added later uses
-     * the same policy: the class annotation of a class requested as a whole names its policy, and one of a class whose test cases are requested one by one
-     * gives its policy to the whole class only if one of them follows the class annotation, see {@link TestClass#isClassBound(String)}, which the save then
-     * writes as the class annotation. The test cases themselves are compared with {@link #testCasesOf}.
-     *
-     * @param javaSources the Java sources of the repository by their path relative to its root
-     * @param requested   the requested entries of each policy of a change, by the path of its file
-     * @return whether the sources keep the whole-class assignments of the requested entries
-     */
-    public static boolean assignsWholeClassesAsRequested(Map<String, String> javaSources, Map<String, List<String>> requested) {
-        Map<String, TestClass> testClasses = read(javaSources);
-        for (Map.Entry<String, List<String>> policy : requested.entrySet()) {
-            Map<String, List<String>> entriesByClass = policy.getValue().stream().collect(Collectors.groupingBy(PolicyAssignments::testClassOf));
-            for (Map.Entry<String, List<String>> classEntries : entriesByClass.entrySet()) {
-                String name = classEntries.getKey();
-                TestClass testClass = testClasses.get(name);
-                if (testClass == null) {
-                    return false;
-                }
-                boolean wholeRequested = classEntries.getValue().contains(name);
-                boolean kept = wholeRequested ? policy.getKey().equals(testClass.classPolicyPath())
-                        : !testClass.entries().containsKey(name) || classEntries.getValue().stream().anyMatch(entry -> testClass.isClassBound(entry.substring(name.length() + 1)));
-                if (!kept) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     /**
