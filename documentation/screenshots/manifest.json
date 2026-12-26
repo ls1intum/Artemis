@@ -29,6 +29,25 @@
             "source": ["src/main/webapp/app/calendar", "src/main/webapp/i18n/en/calendar.json"]
         },
         {
+            "id": "student-course-enrollment",
+            "image": "student/assets/courses/course-enrollment.png",
+            "pages": ["student/getting-started/courses.mdx"],
+            "user": "student",
+            "route": "/courses/enroll",
+            "viewport": {
+                "width": 1250,
+                "height": 840
+            },
+            "selector": "jhi-course-registration-selector",
+            "waitFor": "jhi-course-registration-button button",
+            "source": [
+                "src/main/webapp/app/course/overview/course-registration",
+                "src/main/webapp/i18n/en/student-dashboard.json",
+                "src/main/webapp/i18n/en/course.json"
+            ],
+            "note": "The screenshot runner creates three courses with open enrollment in its disposable database."
+        },
+        {
             "id": "student-faq",
             "image": "student/assets/faq/student-view.png",
             "pages": ["student/communication-support/faq.mdx"],
@@ -1943,7 +1962,7 @@
         {
             "id": "programming-import-options",
             "image": "instructor/exercises/assets/programming/programming-import-options.png",
-            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "pages": ["instructor/exercises/programming-exercise/reuse-an-exercise.mdx"],
             "user": "instructor",
             "route": "/course-management/{courseId}/programming-exercises/import/{exercise:Sorting Algorithms in Java}",
             "viewport": {
@@ -2090,7 +2109,7 @@
         {
             "id": "import-programming-exercise-dialog",
             "image": "instructor/exercises/assets/programming/import-programming-exercise-modal.png",
-            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "pages": ["instructor/exercises/programming-exercise/reuse-an-exercise.mdx"],
             "user": "instructor",
             "route": "/course-management/{courseId}/exercises",
             "steps": [
@@ -2394,6 +2413,27 @@
             "source": ["src/main/webapp/app/course/overview/course-statistics"]
         },
         {
+            "id": "student-point-breakdown",
+            "image": "student/assets/grading/point-breakdown.png",
+            "pages": ["student/assessment-grades/grading.mdx"],
+            "user": "student",
+            "route": "/courses/{courseId}/statistics",
+            "viewport": {
+                "width": 1180,
+                "height": 940
+            },
+            "steps": [
+                {
+                    "click": "jhi-course-statistics summary:has-text('Point breakdown')"
+                },
+                {
+                    "waitFor": "#reachable-course-score"
+                }
+            ],
+            "selector": "jhi-course-statistics details:has(#reachable-course-score)",
+            "source": ["src/main/webapp/app/course/overview/course-statistics", "src/main/webapp/i18n/en/student-dashboard.json"]
+        },
+        {
             "id": "student-statistics-results",
             "image": "student/assets/learning-analytics/student-statistics-results.png",
             "pages": ["student/progress-analytics/learning-analytics.mdx"],
@@ -2508,7 +2548,7 @@
             "user": "student",
             "route": "/courses/{courseId}/exercises/{exercise:Essay: The Value of Code Reviews}",
             "viewport": {
-                "width": 1440,
+                "width": 2080,
                 "height": 1400
             },
             "steps": [
@@ -2523,7 +2563,7 @@
                 }
             ],
             "selector": "jhi-complaint-student-view",
-            "source": ["src/main/webapp/app/assessment/overview"]
+            "source": ["src/main/webapp/app/assessment/overview", "src/main/webapp/i18n/en/complaint.json"]
         },
         {
             "id": "student-more-feedback-form",
@@ -2532,7 +2572,7 @@
             "user": "student",
             "route": "/courses/{courseId}/exercises/{exercise:Essay: The Value of Code Reviews}",
             "viewport": {
-                "width": 1440,
+                "width": 2080,
                 "height": 1400
             },
             "steps": [
@@ -2547,7 +2587,7 @@
                 }
             ],
             "selector": "jhi-complaint-student-view",
-            "source": ["src/main/webapp/app/assessment/overview"]
+            "source": ["src/main/webapp/app/assessment/overview", "src/main/webapp/i18n/en/complaint.json"]
         },
         {
             "id": "student-feedback-rating",

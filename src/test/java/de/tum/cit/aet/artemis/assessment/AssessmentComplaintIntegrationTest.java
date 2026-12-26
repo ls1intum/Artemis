@@ -438,8 +438,11 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
 
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         feedbacks.forEach(feedback -> feedback.setType(FeedbackType.MANUAL));
+        queryInterceptor.startQueryCount();
         Result resultAfterComplaint = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint",
                 modelingAssessmentUpdate(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text ") || sql.contains(" from feedback ") && sql.contains(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into result ")).hasSize(1);
 
         // Accepting a complaint adds a further result rather than replacing the one complained about, and it takes the
         // round after the last one. The client relies on that: it opens the round after the one with the complaint.

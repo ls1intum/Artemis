@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
@@ -19,7 +20,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
@@ -367,4 +370,69 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             WHERE p.id IN :participationIds
             """)
     Set<ProgrammingExerciseStudentParticipation> findByIds(@Param("participationIds") Collection<Long> participationIds);
+
+    @Query("""
+            SELECT s
+            FROM Submission s
+            WHERE s.participation.id = :participationId
+            ORDER BY s.id DESC
+            LIMIT 1
+            """)
+    Optional<Submission> findLatestEditorSubmission(long participationId);
+
+    @Query("""
+            SELECT r
+            FROM Submission s
+                JOIN s.results r
+                LEFT JOIN FETCH r.feedbacks
+            WHERE s.id = :submissionId
+                AND r.id IN (
+                    SELECT MAX(r2.id)
+                    FROM Submission s2
+                        JOIN s2.results r2
+                    WHERE s2.id = :submissionId
+                        AND (
+                            (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
+                            OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                            OR (
+                                r2.completionDate IS NOT NULL
+                                AND (
+                                    s2.participation.exercise.assessmentDueDate IS NULL
+                                    OR s2.participation.exercise.assessmentDueDate < :dateTime
+                                )
+                            )
+                        )
+                    GROUP BY CASE WHEN r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
+                )
+            ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
+            """)
+    List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(long submissionId, ZonedDateTime dateTime);
+
+    record EditorParticipation(ProgrammingExerciseStudentParticipation participation, Optional<Submission> submission, List<Result> results) {
+    }
+
+    /**
+     * Load the editor data in one persistence context. The submission and results reuse the participation
+     * and submission already loaded, including when feedback filtering walks back to the exercise.
+     *
+     * @param participationId the requested participation
+     * @param now             the time at which to check assessment visibility
+     * @return the participation, its latest submission if present, and the visible results in official-first order
+     */
+    @Transactional(readOnly = true) // ok because all three reads share the same participation and submission
+    default EditorParticipation findEditorParticipationElseThrow(long participationId, ZonedDateTime now) {
+        var participation = findByIdElseThrow(participationId);
+        var submission = findLatestEditorSubmission(participationId);
+        var results = submission.map(latest -> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(latest.getId(), now)).orElseGet(List::of);
+        return new EditorParticipation(participation, submission, results);
+    }
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ProgrammingExerciseStudentParticipation p
+            SET p.repositoryUri = :repositoryUri, p.branch = :branch, p.buildPlanId = :buildPlanId, p.initializationState = :state
+            WHERE p.id = :id
+            """)
+    int updatePracticeProvisioning(long id, @Nullable String repositoryUri, @Nullable String branch, @Nullable String buildPlanId, InitializationState state);
 }

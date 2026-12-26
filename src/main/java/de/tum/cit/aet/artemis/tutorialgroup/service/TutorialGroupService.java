@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -224,13 +223,7 @@ public class TutorialGroupService {
         tutorialGroupChannelManagementService.removeUsersFromTutorialGroupChannel(tutorialGroup, Set.of(student));
     }
 
-    private void deregisterStudentsFromAllTutorialGroupInCourse(Set<User> students, Course course, TutorialGroupRegistrationType registrationType) {
-        tutorialGroupRegistrationRepository.deleteAllByStudentIsInAndTypeAndTutorialGroupCourse(students, registrationType, course);
-        tutorialGroupChannelManagementService.removeUsersFromAllTutorialGroupChannelsInCourse(course, students);
-    }
-
-    private void registerMultipleStudentsToTutorialGroup(Set<User> students, TutorialGroup tutorialGroup, TutorialGroupRegistrationType registrationType, User responsibleUser,
-            boolean sendNotification) {
+    private void registerMultipleStudentsToTutorialGroup(Set<User> students, TutorialGroup tutorialGroup, TutorialGroupRegistrationType registrationType, User responsibleUser) {
         // Any registration of the student counts, whatever its type, because a student is registered at most once for a tutorial group. Filtering by the requested type
         // would let a student that holds a registration of the other type through, and the insert would then run into the unique constraint on the group and the student.
         Set<User> registeredStudents = tutorialGroupRegistrationRepository.findAllByTutorialGroup(tutorialGroup).stream().map(TutorialGroupRegistration::getStudent)
@@ -240,7 +233,7 @@ public class TutorialGroupService {
                 .collect(Collectors.toSet());
         tutorialGroupRegistrationRepository.saveAll(newRegistrations);
 
-        if (sendNotification && responsibleUser != null) {
+        if (responsibleUser != null) {
             for (User student : studentsToRegister) {
                 notifyStudentAboutRegistration(tutorialGroup, responsibleUser, student);
             }
@@ -279,7 +272,7 @@ public class TutorialGroupService {
         for (var studentDto : studentDTOs) {
             findStudent(studentDto.login(), tutorialGroup.getCourse().getId()).ifPresentOrElse(foundStudents::add, () -> notFoundStudentDTOs.add(studentDto));
         }
-        registerMultipleStudentsToTutorialGroup(foundStudents, tutorialGroup, registrationType, responsibleUser, true);
+        registerMultipleStudentsToTutorialGroup(foundStudents, tutorialGroup, registrationType, responsibleUser);
         return notFoundStudentDTOs;
     }
 
@@ -297,7 +290,7 @@ public class TutorialGroupService {
             var student = findStudent(login, tutorialGroup.getCourse().getId()).orElseThrow(() -> new BadRequestException("Some students do not exist!"));
             students.add(student);
         }
-        registerMultipleStudentsToTutorialGroup(students, tutorialGroup, registrationType, responsibleUser, true);
+        registerMultipleStudentsToTutorialGroup(students, tutorialGroup, registrationType, responsibleUser);
     }
 
     /**
@@ -327,21 +320,18 @@ public class TutorialGroupService {
 
         // === Step 1: Try to find all tutorial groups with the mentioned title. Create them if they do not exist yet ===
         Set<TutorialGroupImportDataDTO> registrationsWithTitle = filterOutWithoutTitle(registrations, failedRegistrations);
-        // Add registrations to failedRegistrations if the tutorial group already exists
-        var titlesMentionedInRegistrations = registrations.stream().map(TutorialGroupImportDataDTO::title).filter(Objects::nonNull).map(String::trim).collect(Collectors.toSet());
-
-        var foundTutorialGroups = tutorialGroupRepository.findAllByCourseId(course.getId()).stream()
-                .filter(tutorialGroup -> titlesMentionedInRegistrations.contains(tutorialGroup.getTitle())).collect(Collectors.toSet());
-
-        registrationsWithTitle.forEach(registration -> {
-            if (foundTutorialGroups.stream().anyMatch(tutorialGroup -> tutorialGroup.getTitle().equals(registration.title().trim()))) {
-                if (registration.student() != null && !StringUtils.hasText(registration.student().registrationNumber()) && !StringUtils.hasText(registration.student().login())) {
-                    failedRegistrations.add(registration);
-                }
-            }
-        });
-        Map<String, TutorialGroup> tutorialGroupTitleToTutorialGroup = findOrCreateTutorialGroups(course, registrationsWithTitle).stream()
+        var titles = registrationsWithTitle.stream().map(registration -> registration.title().trim()).collect(Collectors.toSet());
+        var tutorialGroupTitleToTutorialGroup = tutorialGroupRepository.findForImportByCourseIdAndTitleIn(course.getId(), titles).stream()
                 .collect(Collectors.toMap(TutorialGroup::getTitle, Function.identity()));
+        for (var registration : registrationsWithTitle) {
+            if (tutorialGroupTitleToTutorialGroup.containsKey(registration.title().trim()) && registration.student() != null
+                    && !StringUtils.hasText(registration.student().registrationNumber()) && !StringUtils.hasText(registration.student().login())) {
+                failedRegistrations.add(registration);
+            }
+        }
+        titles.removeAll(tutorialGroupTitleToTutorialGroup.keySet());
+        createMissingTutorialGroups(course, registrationsWithTitle, titles).forEach(group -> tutorialGroupTitleToTutorialGroup.put(group.getTitle(), group));
+        tutorialGroupChannelManagementService.createChannelsForImportedGroups(course, tutorialGroupTitleToTutorialGroup.values());
 
         // === Step 2: If the registration contains a student, try to find a user in the database with the mentioned registration number ===
         Set<TutorialGroupImportDataDTO> registrationWithUserIdentifier = registrationsWithTitle.stream().filter(registration -> {
@@ -365,12 +355,22 @@ public class TutorialGroupService {
             tutorialGroupToRegisteredUsers.computeIfAbsent(tutorialGroup, key -> new HashSet<>()).add(user);
         }
 
-        // deregister all students that should be registered to a new tutorial group from their old tutorial groups
-        deregisterStudentsFromAllTutorialGroupInCourse(new HashSet<>(uniqueRegistrationsWithMatchingUsers.values()), course, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION);
-
-        for (var tutorialGroupAndRegisteredUsers : tutorialGroupToRegisteredUsers.entrySet()) {
-            registerMultipleStudentsToTutorialGroup(tutorialGroupAndRegisteredUsers.getValue(), tutorialGroupAndRegisteredUsers.getKey(),
-                    TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, null, false);
+        // All instructor registrations for these students are replaced. No per-group registration lookup
+        // is needed after the delete. Student registrations of other types remain untouched.
+        if (!tutorialGroupToRegisteredUsers.isEmpty()) {
+            var students = new HashSet<>(uniqueRegistrationsWithMatchingUsers.values());
+            tutorialGroupRegistrationRepository.deleteImportedRegistrations(students, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION, course);
+            tutorialGroupChannelManagementService.removeUsersFromAllTutorialGroupChannelsInCourse(course, students);
+            // A student that still holds a registration for the target group stays registered through it, because the unique constraint allows only one per group and student.
+            var remainingStudents = tutorialGroupRegistrationRepository.findAllByTutorialGroupIn(tutorialGroupToRegisteredUsers.keySet()).stream().collect(
+                    Collectors.groupingBy(registration -> registration.getTutorialGroup().getId(), Collectors.mapping(TutorialGroupRegistration::getStudent, Collectors.toSet())));
+            var replacements = tutorialGroupToRegisteredUsers.entrySet().stream()
+                    .flatMap(entry -> entry.getValue().stream().filter(student -> !remainingStudents.getOrDefault(entry.getKey().getId(), Set.of()).contains(student))
+                            .map(student -> new TutorialGroupRegistration(student, entry.getKey(), TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION)))
+                    .toList();
+            tutorialGroupRegistrationRepository.saveAll(replacements);
+            tutorialGroupToRegisteredUsers
+                    .forEach((group, members) -> tutorialGroupChannelManagementService.registerUsers(group, members, Optional.ofNullable(group.getTutorialGroupChannel())));
         }
 
         // === Step 4: Create the result for the successful and failed imports ===
@@ -410,52 +410,45 @@ public class TutorialGroupService {
         return uniqueRegistrationsWithMatchingUsers;
     }
 
-    private Set<TutorialGroup> findOrCreateTutorialGroups(Course course, Set<TutorialGroupImportDataDTO> registrations) {
-        var titlesMentionedInRegistrations = registrations.stream().map(TutorialGroupImportDataDTO::title).filter(Objects::nonNull).map(String::trim).collect(Collectors.toSet());
+    private List<TutorialGroup> createMissingTutorialGroups(Course course, Set<TutorialGroupImportDataDTO> registrations, Set<String> missingTitles) {
+        if (missingTitles.isEmpty()) {
+            return List.of();
+        }
         var requestingUser = userRepository.getUserWithAuthorities();
+        var tutorialGroupsToCreate = missingTitles.stream().map(title -> {
+            var tutorialGroup = new TutorialGroup();
+            tutorialGroup.setTitle(title);
+            tutorialGroup.setCourse(course);
+            // default values for the tutorial group
+            tutorialGroup.setLanguage(Language.GERMAN.name());
+            tutorialGroup.setCapacity(1);
+            tutorialGroup.setTeachingAssistant(requestingUser);
+            tutorialGroup.setIsOnline(false);
+            tutorialGroup.setCampus("Campus");
 
-        var foundTutorialGroups = tutorialGroupRepository.findAllByCourseId(course.getId()).stream()
-                .filter(tutorialGroup -> titlesMentionedInRegistrations.contains(tutorialGroup.getTitle())).collect(Collectors.toSet());
-        var tutorialGroupsToCreate = titlesMentionedInRegistrations.stream()
-                .filter(title -> foundTutorialGroups.stream().noneMatch(tutorialGroup -> tutorialGroup.getTitle().equals(title))).map(title -> {
-                    var tutorialGroup = new TutorialGroup();
-                    tutorialGroup.setTitle(title);
-                    tutorialGroup.setCourse(course);
-                    // default values for the tutorial group
-                    tutorialGroup.setLanguage(Language.GERMAN.name());
-                    tutorialGroup.setCapacity(1);
-                    tutorialGroup.setTeachingAssistant(requestingUser);
-                    tutorialGroup.setIsOnline(false);
-                    tutorialGroup.setCampus("Campus");
+            // Set additional fields from registrations
+            Optional<TutorialGroupImportDataDTO> registrationOpt = registrations.stream().filter(r -> title.equals(r.title())).findFirst();
+            registrationOpt.ifPresent(registration -> {
+                if (registration.campus() != null && !registration.campus().isEmpty()) {
+                    tutorialGroup.setCampus(registration.campus());
+                }
+                if (registration.capacity() != null) {
+                    tutorialGroup.setCapacity(registration.capacity());
+                }
+                if (registration.language() != null && !registration.language().isEmpty()) {
+                    tutorialGroup.setLanguage(registration.language());
+                }
+                if (registration.additionalInformation() != null && !registration.additionalInformation().isEmpty()) {
+                    tutorialGroup.setAdditionalInformation(registration.additionalInformation());
+                }
+                if (registration.isOnline() != null) {
+                    tutorialGroup.setIsOnline(registration.isOnline());
+                }
+            });
+            return tutorialGroup;
+        }).collect(Collectors.toSet());
 
-                    // Set additional fields from registrations
-                    Optional<TutorialGroupImportDataDTO> registrationOpt = registrations.stream().filter(r -> title.equals(r.title())).findFirst();
-                    registrationOpt.ifPresent(registration -> {
-                        if (registration.campus() != null && !registration.campus().isEmpty()) {
-                            tutorialGroup.setCampus(registration.campus());
-                        }
-                        if (registration.capacity() != null) {
-                            tutorialGroup.setCapacity(registration.capacity());
-                        }
-                        if (registration.language() != null && !registration.language().isEmpty()) {
-                            tutorialGroup.setLanguage(registration.language());
-                        }
-                        if (registration.additionalInformation() != null && !registration.additionalInformation().isEmpty()) {
-                            tutorialGroup.setAdditionalInformation(registration.additionalInformation());
-                        }
-                        if (registration.isOnline() != null) {
-                            tutorialGroup.setIsOnline(registration.isOnline());
-                        }
-                    });
-                    return tutorialGroup;
-                }).collect(Collectors.toSet());
-
-        var tutorialGroupsMentionedInRegistrations = new HashSet<>(foundTutorialGroups);
-        tutorialGroupsMentionedInRegistrations.addAll(tutorialGroupRepository.saveAll(tutorialGroupsToCreate));
-
-        tutorialGroupChannelManagementService.createChannelsForImportedGroups(course, tutorialGroupsMentionedInRegistrations);
-
-        return tutorialGroupsMentionedInRegistrations;
+        return tutorialGroupRepository.saveAll(tutorialGroupsToCreate);
     }
 
     private Set<TutorialGroupImportDataDTO> filterOutWithoutTitle(Set<TutorialGroupImportDataDTO> registrations, Set<TutorialGroupImportDataDTO> failedRegistrations) {

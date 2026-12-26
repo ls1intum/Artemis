@@ -21,7 +21,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
+import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
@@ -42,6 +43,8 @@ import de.tum.cit.aet.artemis.course.service.home.CourseHomeVisitService;
 @RequestMapping("api/course/")
 public class CourseHomeResource {
 
+    private final AuthorizationCheckService authorization;
+
     private final UserRepository users;
 
     private final CourseHomeService home;
@@ -52,8 +55,9 @@ public class CourseHomeResource {
 
     private final de.tum.cit.aet.artemis.course.service.home.CourseHomeWelcomeService welcomes;
 
-    public CourseHomeResource(UserRepository users, CourseHomeService home, CourseHomeTeachingTeamService team, CourseHomeVisitService visits,
-            de.tum.cit.aet.artemis.course.service.home.CourseHomeWelcomeService welcomes) {
+    public CourseHomeResource(AuthorizationCheckService authorization, UserRepository users, CourseHomeService home, CourseHomeTeachingTeamService team,
+            CourseHomeVisitService visits, de.tum.cit.aet.artemis.course.service.home.CourseHomeWelcomeService welcomes) {
+        this.authorization = authorization;
         this.users = users;
         this.home = home;
         this.team = team;
@@ -62,26 +66,38 @@ public class CourseHomeResource {
     }
 
     @GetMapping("courses/{courseId}/home")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<CourseHomeDTO> get(@PathVariable long courseId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable Instant since) {
         Instant asOf = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        return ResponseEntity.ok(home.load(courseId, users.getUserWithAuthorities(), new CourseHomeQueryDTO(since), asOf));
+        return ResponseEntity.ok(authorization.readWithCourseMembership(courseId, () -> home.load(courseId, users.getUserWithAuthorities(), new CourseHomeQueryDTO(since), asOf)));
     }
 
     @GetMapping("courses/{courseId}/home/teaching-team")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<CourseHomeTeachingTeamDTO> teachingTeam(@PathVariable long courseId, @RequestParam(defaultValue = "0") int page) {
-        home.checkAccess(courseId);
-        return ResponseEntity.ok(team.load(courseId, page, 6));
+        return ResponseEntity.ok(authorization.readWithCourseMembership(courseId, () -> {
+            home.requireExistingCourse(courseId);
+            return team.load(courseId, page, 6);
+        }));
     }
 
+    /**
+     * Records the snapshot that the current viewer successfully rendered.
+     *
+     * @param courseId the course shown on Home
+     * @param request  the snapshot time and variant cursor displayed to the viewer
+     * @return no content once the visit has been acknowledged
+     */
     @PostMapping("courses/{courseId}/home/visits")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<Void> acknowledge(@PathVariable long courseId, @Valid @RequestBody CourseHomeVisitAcknowledgmentDTO request) {
-        home.checkAccess(courseId);
-        var user = users.getUserWithAuthorities();
-        visits.acknowledge(courseId, user.getId(), request.snapshotAt(), request.observedVariantCursor(), Instant.now());
+        var viewer = authorization.getCurrentCourseViewerElseThrow(courseId);
+        if (!viewer.member()) {
+            // A course role already implies the course exists. An elevated administrator can visit without one.
+            home.requireExistingCourse(courseId);
+        }
+        visits.acknowledge(courseId, viewer.userId(), request.snapshotAt(), request.observedVariantCursor(), Instant.now());
         return ResponseEntity.noContent().build();
     }
 
@@ -93,8 +109,9 @@ public class CourseHomeResource {
      * @return generated encouragement or the deterministic fallback marker
      */
     @PostMapping("courses/{courseId}/home/welcome")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<CourseHomeGeneratedWelcomeDTO> welcome(@PathVariable long courseId, @Valid @RequestBody CourseHomeWelcomeRequestDTO request) {
-        return ResponseEntity.ok(welcomes.generateBounded(courseId, users.getUserWithAuthorities(), request, Instant.now().truncatedTo(ChronoUnit.MILLIS)));
+        return ResponseEntity.ok(authorization.readWithCourseMembership(courseId,
+                () -> welcomes.generateBounded(courseId, users.getUserWithAuthorities(), request, Instant.now().truncatedTo(ChronoUnit.MILLIS))));
     }
 }

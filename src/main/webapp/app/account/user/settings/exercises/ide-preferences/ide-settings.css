@@ -3,5 +3,5 @@
 }
 
 .ide-preferences-description span {
-    color: var(--artemis-control-muted);
+    color: var(--text-body-secondary);
 }

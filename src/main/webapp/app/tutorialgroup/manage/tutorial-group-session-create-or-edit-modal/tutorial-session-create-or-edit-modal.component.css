@@ -30,7 +30,7 @@
 }
 
 .frame .inputs-grid .label-and-input .field-error {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--tumaet-ui-state-danger);
 }
 

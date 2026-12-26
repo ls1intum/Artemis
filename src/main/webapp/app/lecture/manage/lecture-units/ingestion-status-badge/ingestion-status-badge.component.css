@@ -8,6 +8,7 @@
  * label rather than matching it, so the pill reads as text with a marker instead of icon-plus-text.
  */
 .ingestion-status-badge fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.9em;
     line-height: 1;
 }

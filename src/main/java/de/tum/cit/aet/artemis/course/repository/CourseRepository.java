@@ -140,7 +140,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * would need database-specific JSON extraction and would duplicate that default. It is a primary-key lookup anyway.
      *
      * @param courseId      the course to inspect
-     * @param userId        the user asking, for the user-scoped exam visibility check
+     * @param login         the user asking, for the user-scoped exam visibility check
      * @param acceptedState the FAQ state that counts as visible to students
      * @param now           the current time, used for quiz due dates and exam visibility
      * @return which kinds of content the course has
@@ -159,16 +159,18 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                         AND e.visibleDate <= :now
                         AND (
                             e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                            OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = :userId)
-                            OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
+                            OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = viewer.id)
+                            OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = viewer.id AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
                         )
                 ) THEN TRUE ELSE FALSE END,
-                CASE WHEN EXISTS (SELECT 1 FROM HyperionCourseSettingsEntity h WHERE h.courseId = :courseId AND h.studentPracticeEnabled = TRUE) THEN TRUE ELSE FALSE END
+                CASE WHEN EXISTS (SELECT 1 FROM HyperionCourseSettingsEntity h WHERE h.courseId = :courseId AND h.studentPracticeEnabled = TRUE) THEN TRUE ELSE FALSE END,
+                c.courseInformationSharingConfiguration, c.learningPathsEnabled
             )
             FROM Course c
+                JOIN User viewer ON viewer.login = :login
             WHERE c.id = :courseId
             """)
-    CourseContentAvailabilityDTO findContentAvailability(@Param("courseId") long courseId, @Param("userId") long userId, @Param("acceptedState") FaqState acceptedState,
+    Optional<CourseContentAvailabilityDTO> findContentAvailability(@Param("courseId") long courseId, @Param("login") String login, @Param("acceptedState") FaqState acceptedState,
             @Param("now") ZonedDateTime now);
 
     @Query("""
@@ -904,9 +906,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * means the successful path materialises no entity at all, so nothing can lazily initialise on the way out and the
      * response cannot drift as the entity gains fields.
      * <p>
-     * The unread notification count lives outside this table, so the caller fills it in with
-     * {@link CourseForOverviewDTO#withNotificationCount(long)}.
+     * Count only this viewer's unseen notifications in the same statement.
      *
+     * @param login    the authenticated viewer
      * @param courseId the course to project
      * @return the projected course, or empty when it does not exist
      */
@@ -935,10 +937,12 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                 course.maxComplaintResponseTextLimit,
                 course.maxRequestMoreFeedbackTimeDays,
                 COALESCE(athenaConfig.gradingFeedbackEnabled, false),
-                COALESCE(athenaConfig.formativeFeedbackEnabled, false))
+                COALESCE(athenaConfig.formativeFeedbackEnabled, false),
+                (SELECT COUNT(status) FROM UserCourseNotificationStatus status
+                    WHERE status.user.login = :login AND status.courseNotification.course.id = :courseId AND status.status = 0))
             FROM Course course
                 LEFT JOIN CourseAthenaConfig athenaConfig ON athenaConfig.course = course
             WHERE course.id = :courseId
             """)
-    Optional<CourseForOverviewDTO> findForOverview(@Param("courseId") long courseId);
+    Optional<CourseForOverviewDTO> findForOverview(long courseId, String login);
 }

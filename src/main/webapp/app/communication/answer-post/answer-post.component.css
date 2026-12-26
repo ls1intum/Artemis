@@ -74,7 +74,7 @@
 }
 
 .answer-post.resolves-post .resolving-answer-marker {
-    color: var(--artemis-alert-success-color);
+    color: var(--success);
     padding-left: 3.67rem;
 }
 
@@ -107,10 +107,10 @@
     transition:
         opacity 0.2s ease-in-out,
         visibility 0.2s ease-in-out;
-    background: var(--communication-selection-option-background);
+    background: var(--module-bg);
     padding: 5px;
     border-radius: 5px;
-    border: 0.01rem solid var(--communication-gray);
+    border: 0.01rem solid var(--text-body-secondary);
 }
 
 .message-container {
@@ -146,17 +146,13 @@
 }
 
 .hover-container:hover {
-    background: var(--communication-selection-option-hover-background);
+    background: color-mix(in srgb, var(--body-bg) 40%, transparent);
     transition: background-color 0.2s ease-in-out;
 }
 
 .hover-container:hover .hover-actions {
     visibility: visible;
     opacity: 1;
-}
-
-.message-content:hover {
-    background: var(--communication-selection-option-hover-background);
 }
 
 .message-container:hover .hover-actions {
@@ -184,8 +180,8 @@
     transition:
         visibility 0.2s ease-in-out,
         opacity 0.2s ease-in-out;
-    font-size: 0.75rem;
-    color: var(--communication-gray-dark);
+    font-size: var(--text-xs);
+    color: var(--text-body-secondary);
 }
 
 .hover-container:hover .post-time {

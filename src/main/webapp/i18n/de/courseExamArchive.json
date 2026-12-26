@@ -9,6 +9,7 @@
             "archiveCourseError": {
                 "NOTHING_TO_EXPORT": "Der Kurs '{{ courseName }}' wurde nicht archiviert, da er leer ist.",
                 "DIR_NOT_CREATED": "Der Kurs '{{ courseName }}' konnte nicht archiviert werden: Der Ordner konnte nicht erstellt werden",
+                "PATH_NOT_SAVED": "Das Archiv für '{{ courseName }}' wurde erstellt, aber der Downloadpfad konnte nicht gespeichert werden.",
                 "ZIP_NOT_CREATED": "Der Kurs '{{ courseName }}' konnte nicht archiviert werden: Die ZIP-Datei konnte nicht erstellt werden."
             },
             "archiveExamError": "Die Prüfung '{{ examName }}' konnte nicht archiviert werden.",

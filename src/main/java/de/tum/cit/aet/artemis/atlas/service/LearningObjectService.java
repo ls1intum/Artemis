@@ -121,7 +121,7 @@ public class LearningObjectService {
      * @param user         the user for which to set the completions
      */
     public void setLectureUnitCompletions(Set<LectureUnit> lectureUnits, User user) {
-        if (lectureUnitRepositoryApi.isEmpty()) {
+        if (lectureUnits.isEmpty() || lectureUnitRepositoryApi.isEmpty()) {
             return;
         }
 

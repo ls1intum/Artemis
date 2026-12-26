@@ -1319,6 +1319,30 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         }
 
         /**
+         * The import replaces only the instructor registrations, so a self registration for the target group survives
+         * the delete. The student stays registered through that row, a second one would run into the unique constraint
+         * and fail the whole import.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void importTutorialGroups_withASelfRegisteredStudent_shouldKeepTheExistingRegistration() throws Exception {
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION));
+            var selfRegistered = new TutorialGroupImportDataDTO(firstCourseTutorialGroup1.getTitle(), new StudentDTO(firstCourseStudent3), null, null, null, null, null);
+            var unregistered = new TutorialGroupImportDataDTO(firstCourseTutorialGroup1.getTitle(), new StudentDTO(firstCourseStudent4), null, null, null, null, null);
+
+            var importResult = request.postListWithResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/import", List.of(selfRegistered, unregistered),
+                    TutorialGroupImportDataDTO.class, HttpStatus.OK);
+
+            assertThat(importResult).hasSize(2).allMatch(TutorialGroupImportDataDTO::importSuccessful);
+            var registrations = tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1);
+            assertThat(registrations).filteredOn(registration -> registration.getStudent().equals(firstCourseStudent3)).singleElement()
+                    .extracting(TutorialGroupRegistration::getType).isEqualTo(TutorialGroupRegistrationType.SELF_REGISTRATION);
+            assertThat(registrations).filteredOn(registration -> registration.getStudent().equals(firstCourseStudent4)).singleElement()
+                    .extracting(TutorialGroupRegistration::getType).isEqualTo(TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION);
+        }
+
+        /**
          * The database is what keeps a student from holding two registrations for one group: the service reads the
          * registrations before it writes, so two requests at the same time both consider the student unregistered and
          * both insert a row. The constraint spans both types, which is why the second row carries the other one.
@@ -1647,9 +1671,16 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             // from existing group to fresh group
             var fourthImport = new TutorialGroupImportDataDTO(freshTitle, new StudentDTO(firstCourseStudent2), null, null, null, null, null);
 
+            queryInterceptor.startQueryCount();
             var importResult = request.postListWithResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/import",
                     List.of(firstImport, secondImport, thirdImport, fourthImport), TutorialGroupImportDataDTO.class, HttpStatus.OK);
 
+            var statements = queryInterceptor.getStatements();
+            assertThat(statements).filteredOn(sql -> !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(90);
+            // Membership broadcasts also fetch the group's title. Only the initial lookup should load group entities.
+            assertThat(statements).filteredOn(sql -> sql.contains(" from tutorial_group ") && sql.contains(".additional_information")).hasSize(1);
+            assertThat(statements).filteredOn(sql -> sql.contains(" from tutorial_group_schedule ")).hasSizeLessThanOrEqualTo(2);
+            assertThat(statements).noneMatch(sql -> sql.contains(" from tutorial_group_registration ") && sql.contains(".tutorial_group_id=?"));
             assertThat(importResult).hasSize(4);
             assertThat(importResult.stream().map(TutorialGroupImportDataDTO::importSuccessful)).allMatch(Boolean.TRUE::equals);
             assertThat(importResult.stream().map(TutorialGroupImportDataDTO::error)).allMatch(Objects::isNull);

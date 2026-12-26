@@ -220,7 +220,7 @@ export class MultipleChoiceQuestionEditComponent implements QuizQuestionEdit, On
      *   (question text, explanation, hint, answerOption (correct/wrong)
      * 2. The tuple order is the same as the order of the actions in the markdown text inserted by the user
      * 3. resetMultipleChoicePreview() is triggered to notify the parent component
-     *    about the changes within the question and to cacheValidation() since the assigned values have changed
+     *    about the changed question
      * @param textWithDomainActions The parsed text segments with their corresponding domain actions.
      */
     domainActionsFound(textWithDomainActions: TextWithDomainAction[]): void {

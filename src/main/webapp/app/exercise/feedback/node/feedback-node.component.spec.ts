@@ -124,7 +124,7 @@ describe('FeedbackNodeComponent', () => {
         const createGroup = (members: FeedbackItem[], overrides: Partial<FeedbackGroup> = {}): FeedbackGroup =>
             ({ name: 'wrong', color: 'danger', members, credits: 4, open: true, ...overrides }) as unknown as FeedbackGroup;
 
-        it('should render the group header as a compact bar with a 16px semibold title', () => {
+        it('should render the group header as a compact bar with a semibold title', () => {
             fixture.componentRef.setInput('feedbackItemNode', createGroup([createItem()]));
             fixture.detectChanges();
 
@@ -139,7 +139,7 @@ describe('FeedbackNodeComponent', () => {
 
             const title: HTMLElement = bar.querySelector('h4')!;
             expect(title.classList).toContain('m-0');
-            expect(title.classList).toContain('text-base');
+            expect(title.classList).toContain('text-sm');
             expect(title.classList).toContain('font-semibold');
         });
 
@@ -164,13 +164,13 @@ describe('FeedbackNodeComponent', () => {
             expect(members).toHaveLength(2);
         });
 
-        it('should render the title of a feedback item with the 16px semibold heading style and keep the credits hook', () => {
+        it('should render the title of a feedback item with the semibold heading style and keep the credits hook', () => {
             fixture.componentRef.setInput('feedbackItemNode', createItem({ title: 'passed' }));
             fixture.detectChanges();
 
             const title: HTMLElement = fixture.nativeElement.querySelector('.feedback-item h4.feedback-item__category');
             expect(title.classList).toContain('m-0');
-            expect(title.classList).toContain('text-base');
+            expect(title.classList).toContain('text-sm');
             expect(title.classList).toContain('font-semibold');
             // used by the Playwright page object ScaFeedbackModal
             expect(fixture.nativeElement.querySelector('.feedback-item__credits')?.textContent).toContain('1P');

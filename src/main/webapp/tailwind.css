@@ -16,6 +16,21 @@
 }
 
 /*
+ * The three text sizes of the application: `text-lg` for headings, `text-sm` for text and `text-xs` for secondary details.
+ * The other sizes of Tailwind are removed, so a class such as `text-xl` has no effect.
+ * A stylesheet uses the same sizes as `var(--text-sm)`. `static` keeps the variables even if no class uses them.
+ */
+@theme static {
+    --text-*: initial;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+}
+
+/*
  * The remaining shell metrics. They live here, next to the divider, because they are theme-independent: the theme
  * files carry colours, and the shell metrics are kept together here.
  *
@@ -23,15 +38,18 @@
  * sync with the rendered elements from then on. `--header-height` is deliberately not among them — exam mode owns that
  * variable for the exam navigation bar.
  *
+ * `--control-height` is the height of every button, input and select (content/css/controls.css).
+ *
  * The title bar renders `--title-bar-content-height` of content plus `--title-bar-padding-block` above and below,
  * i.e. `--title-bar-height` in total, identically across the student overview, course management and admin shells.
  */
 :root {
     color-scheme: light;
 
+    --control-height: 32px;
     --title-bar-height: 40px;
-    --title-bar-content-height: 28px;
-    --title-bar-padding-block: 6px;
+    --title-bar-content-height: var(--control-height);
+    --title-bar-padding-block: 4px;
     --navbar-height: 68px;
     --footer-height: 32px;
 
@@ -48,48 +66,71 @@
     --sidebar-nav-width: 164px;
     --sidebar-nav-width-collapsed: 64px;
 
-    /* The roles of TUM AET UI, mapped to the tokens of the Artemis themes. The dark theme overrides some of them below. */
+    /* The roles of TUM AET UI, mapped to the central colours of Artemis (content/css/themes). They follow the theme on their own. */
     --tumaet-ui-font-family: var(--font-family-sans-serif);
-    --tumaet-ui-primary-color: color-mix(in srgb, var(--primary) 88%, black);
-    --tumaet-ui-primary-contrast-color: var(--colored-btn-font);
-    --tumaet-ui-accent-color: var(--primary-dark);
+    --tumaet-ui-font-size-base: var(--text-sm);
+    --tumaet-ui-font-size-xl: var(--text-lg);
+    --tumaet-ui-line-height-base: var(--text-sm--line-height);
+    --tumaet-ui-line-height-xl: var(--text-lg--line-height);
+    --tumaet-ui-primary-color: var(--primary);
+    --tumaet-ui-primary-contrast-color: var(--text-on-dark);
+
+    /* A colour used as text on a tint is mixed with the text colour, so that it can be read in both themes. */
+    --tumaet-ui-accent-color: color-mix(in srgb, var(--primary) 75%, var(--body-color));
+
+    /* The kit fills primary buttons with a darker blue in the dark theme, so that the white label can be read. Info buttons look the same. */
+    --tumaet-ui-button-info-background: var(--tumaet-ui-button-primary-background);
+    --tumaet-ui-button-info-contrast: var(--tumaet-ui-button-primary-contrast);
     --tumaet-ui-focus-color: var(--primary);
     --tumaet-ui-content-background: var(--module-bg);
-    --tumaet-ui-control-background: var(--artemis-control-background);
-    --tumaet-ui-control-border-color: var(--artemis-control-border);
-    --tumaet-ui-control-border-hover-color: var(--artemis-control-border-hover);
-    --tumaet-ui-text-color: var(--artemis-control-color);
-    --tumaet-ui-muted-color: var(--artemis-control-muted);
-    --tumaet-ui-disabled-background: var(--artemis-control-disabled-background);
-    --tumaet-ui-disabled-color: var(--artemis-control-disabled-color);
-    --tumaet-ui-contrast-color: var(--module-bg);
     --tumaet-ui-overlay-background: var(--module-bg);
+    --tumaet-ui-contrast-background: var(--body-color);
+    --tumaet-ui-contrast-color: var(--module-bg);
+    --tumaet-ui-hover-background: var(--raised-bg);
+    --tumaet-ui-highlight-background: var(--primary-bg);
+    --tumaet-ui-highlight-focus-background: color-mix(in srgb, var(--primary) 30%, var(--module-bg));
+    --tumaet-ui-highlight-color: var(--body-color);
+    --tumaet-ui-table-header-background: var(--raised-bg);
+    --tumaet-ui-table-header-hover-background: var(--border-color);
+    --tumaet-ui-table-striped-background: color-mix(in srgb, var(--raised-bg) 50%, transparent);
+    --tumaet-ui-border-color: var(--border-color);
+    --tumaet-ui-control-background: var(--module-bg);
+    --tumaet-ui-control-border-color: var(--border-color);
+    --tumaet-ui-control-border-hover-color: var(--text-body-secondary);
+    --tumaet-ui-text-color: var(--body-color);
+    --tumaet-ui-text-hover-color: var(--body-color);
+    --tumaet-ui-muted-color: var(--text-body-secondary);
+    --tumaet-ui-disabled-background: var(--raised-bg);
+    --tumaet-ui-disabled-color: var(--text-body-secondary);
     --tumaet-ui-state-danger: var(--danger);
-    --tumaet-ui-state-danger-contrast: var(--white);
-    --tumaet-ui-state-danger-foreground: var(--artemis-alert-danger-color);
+    --tumaet-ui-state-danger-contrast: var(--module-bg);
+    --tumaet-ui-state-danger-foreground: color-mix(in srgb, var(--danger) 75%, var(--body-color));
     --tumaet-ui-state-success: var(--success);
-    --tumaet-ui-state-success-contrast: var(--black);
-    --tumaet-ui-state-success-foreground: var(--artemis-alert-success-color);
+    --tumaet-ui-state-success-contrast: var(--module-bg);
+    --tumaet-ui-state-success-foreground: color-mix(in srgb, var(--success) 75%, var(--body-color));
     --tumaet-ui-state-warning: var(--warning);
-    --tumaet-ui-state-warning-contrast: var(--black);
-    --tumaet-ui-state-warning-foreground: var(--artemis-alert-warning-color);
-    --tumaet-ui-state-info: var(--info);
-    --tumaet-ui-state-info-contrast: var(--black);
-    --tumaet-ui-state-info-foreground: var(--artemis-alert-info-color);
-
-    /* A solid success button shows a white label on a slightly darker green: black text on the plain green was hard to read, and white on the plain green would fall
-       below AA. Only the button roles change, so the success status colour that messages, tags and badges use stays as it is. */
-    --tumaet-ui-button-success-background: color-mix(in srgb, var(--success) 80%, black);
-    --tumaet-ui-button-success-contrast: var(--white);
-    --tumaet-ui-tooltip-background: var(--artemis-dark);
-    --tumaet-ui-tooltip-color: var(--tooltip-color);
+    --tumaet-ui-state-warning-contrast: var(--navbar-bg);
+    --tumaet-ui-state-warning-foreground: var(--warning-text);
+    --tumaet-ui-state-info: var(--primary);
+    --tumaet-ui-state-info-contrast: var(--module-bg);
+    --tumaet-ui-state-info-foreground: color-mix(in srgb, var(--primary) 75%, var(--body-color));
+    --tumaet-ui-tooltip-background: var(--navbar-bg);
+    --tumaet-ui-tooltip-color: var(--text-on-dark);
 }
 
+/*
+ * The colours of Tailwind such as `red-500` do not exist here, so a class with one of them has no effect. The colours of a
+ * class are the ones below and the variables of the theme, `bg-(--raised-bg)`. `text-state-warning` uses the readable text
+ * colour, every other utility the yellow itself.
+ */
 @theme inline {
+    --color-*: initial;
+    --color-white: var(--text-on-dark);
     --color-state-danger: var(--danger);
     --color-state-success: var(--success);
     --color-state-warning: var(--warning);
-    --color-state-info: var(--info);
+    --color-state-info: var(--primary);
+    --text-color-state-warning: var(--warning-text);
 }
 
 /* Test prose can contain class-shaped words and does not contribute runtime utilities. */
@@ -105,33 +146,13 @@
 
 [data-theme='dark'] {
     color-scheme: dark;
-
-    /* A solid blue with a white label, matching the primary button of the light theme, rather than a
-       pale tint with near-black text that reads as washed-out on a dark page. */
-    --tumaet-ui-primary-color: var(--primary);
-    --tumaet-ui-primary-contrast-color: var(--colored-btn-font);
-    --tumaet-ui-accent-color: color-mix(in srgb, var(--primary) 80%, white);
-    --tumaet-ui-focus-color: color-mix(in srgb, var(--primary) 80%, white);
-    --tumaet-ui-state-danger: var(--artemis-alert-danger-color);
-    --tumaet-ui-state-danger-contrast: var(--artemis-alert-danger-background);
-    --tumaet-ui-state-danger-foreground: var(--artemis-alert-danger-color);
-    --tumaet-ui-state-success: var(--artemis-alert-success-color);
-    --tumaet-ui-state-success-contrast: var(--artemis-alert-success-background);
-    --tumaet-ui-state-warning: var(--artemis-alert-warning-color);
-    --tumaet-ui-state-warning-contrast: var(--artemis-alert-warning-background);
-    --tumaet-ui-state-info: var(--artemis-alert-info-color);
-    --tumaet-ui-state-info-contrast: var(--artemis-alert-info-background);
-
-    /* The dark theme keeps the success button of the kit, which follows the status colour. The light override above must not reach it. */
-    --tumaet-ui-button-success-background: var(--tumaet-ui-state-success);
-    --tumaet-ui-button-success-contrast: var(--tumaet-ui-state-success-contrast);
 }
 
 /* Keep navbar trigger colors local; portalled content retains the body theme. */
 .jh-navbar jhi-hyperion-activity-tray > button {
-    --tumaet-ui-button-contrast-foreground: var(--navbar-light-active-color);
-    --tumaet-ui-text-color: var(--navbar-light-color);
-    --tumaet-ui-button-focus-color: var(--navbar-light-active-color);
+    --tumaet-ui-button-contrast-foreground: var(--text-on-dark);
+    --tumaet-ui-text-color: var(--text-on-dark);
+    --tumaet-ui-button-focus-color: var(--text-on-dark);
 }
 
 /* Preflight is disabled, so provide its semantic default for bare Tailwind border utilities. */
@@ -139,48 +160,32 @@
     *,
     ::before,
     ::after {
-        border-color: var(--ui-border-color);
+        border-color: var(--border-color);
     }
 }
 
-/*
- * The brand colour and the neutral surface ramp as Tailwind colours (`text-primary`, `bg-primary/10`,
- * `border-surface-200`). Their values are theme variables, see "Tailwind colour utilities" in
- * content/css/themes/light.css and dark.css.
- */
+/* The brand colour as a Tailwind colour (`text-primary`, `bg-primary/10`). */
 @theme inline {
-    --color-primary: var(--ui-primary);
-    --color-primary-contrast: var(--ui-primary-contrast);
-    --color-surface-0: var(--ui-surface-0);
-    --color-surface-50: var(--ui-surface-50);
-    --color-surface-100: var(--ui-surface-100);
-    --color-surface-200: var(--ui-surface-200);
-    --color-surface-300: var(--ui-surface-300);
-    --color-surface-400: var(--ui-surface-400);
-    --color-surface-500: var(--ui-surface-500);
-    --color-surface-600: var(--ui-surface-600);
-    --color-surface-700: var(--ui-surface-700);
-    --color-surface-800: var(--ui-surface-800);
-    --color-surface-900: var(--ui-surface-900);
-    --color-surface-950: var(--ui-surface-950);
+    --color-primary: var(--primary);
+    --color-primary-contrast: var(--text-on-dark);
 }
 
 @utility border-surface {
-    border-color: var(--ui-border-color);
+    border-color: var(--border-color);
 }
 
 @utility bg-emphasis {
-    background: var(--ui-emphasis-background);
-    color: var(--ui-emphasis-color);
+    background: var(--raised-bg);
+    color: var(--body-color);
 }
 
 @utility bg-highlight {
-    background: var(--ui-highlight-background);
-    color: var(--ui-highlight-color);
+    background: var(--primary-bg);
+    color: var(--body-color);
 }
 
 @utility text-color {
-    color: var(--ui-text-color);
+    color: var(--body-color);
 }
 
 /* A colon after a label, for example in front of a value in the same line. */
@@ -190,8 +195,13 @@
     }
 }
 
+/* The primary colour as text on an area, such as a selected entry or a badge. It is mixed with the text colour, so that it can be read in both themes. */
+@utility text-accent {
+    color: var(--tumaet-ui-accent-color);
+}
+
 @utility text-muted-color {
-    color: var(--ui-text-muted-color);
+    color: var(--text-body-secondary);
 }
 
 /*
@@ -200,16 +210,16 @@
  */
 @theme {
     --radius: 0.15rem;
-    --shadow-sm: 0 0.125rem 0.25rem rgb(0 0 0 / 0.075);
-    --shadow: 0 0.5rem 1rem rgb(0 0 0 / 0.15);
-    --shadow-lg: 0 1rem 3rem rgb(0 0 0 / 0.175);
+    --shadow-sm: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 7.5%, transparent);
+    --shadow: 0 0.5rem 1rem color-mix(in srgb, var(--shadow-color) 15%, transparent);
+    --shadow-lg: 0 1rem 3rem color-mix(in srgb, var(--shadow-color) 17.5%, transparent);
 }
 
 @theme inline {
-    --color-border: var(--tumaet-ui-border-color);
-    --color-surface-sunken: var(--tumaet-ui-control-background);
-    --color-surface-raised: var(--tumaet-ui-content-background);
-    --color-surface-hover: var(--tumaet-ui-hover-background);
+    --color-border: var(--border-color);
+    --color-surface-sunken: var(--raised-bg);
+    --color-surface-raised: var(--module-bg);
+    --color-surface-hover: var(--raised-bg);
 }
 
 /* The migrated modules and components: Tailwind scans every template and component in them. config/eslint/client-lint-settings.mjs and stylelint.config.json lock the same list. */
