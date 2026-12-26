@@ -45,6 +45,11 @@ public class CommunicationWebsocketTopics implements WebsocketTopicProvider {
      */
     public static final WebsocketUserTopic CONVERSATION_MEMBERSHIP = WebsocketUserTopic.of("/topic/communication/courses/{courseId}/conversations/user/{userId}");
 
+    /**
+     * The ids of the conversations a user has just marked as read, so that the other sessions of the same user, e.g. on another device, can clear their unread state.
+     */
+    public static final WebsocketUserTopic CONVERSATION_READ = WebsocketUserTopic.of("/topic/communication/courses/{courseId}/conversations/user/{userId}/read");
+
     private final Optional<PlagiarismCaseApi> plagiarismCaseApi;
 
     public CommunicationWebsocketTopics(Optional<PlagiarismCaseApi> plagiarismCaseApi) {

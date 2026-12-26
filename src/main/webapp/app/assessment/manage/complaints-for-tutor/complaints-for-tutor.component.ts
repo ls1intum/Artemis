@@ -57,7 +57,6 @@ export class ComplaintsForTutorComponent implements OnInit {
     // Indicates that the assessment should be updated after a complaint. Includes the corresponding complaint
     // that should be sent to the server along with the assessment update.
     readonly updateAssessmentAfterComplaint = output<AssessmentAfterComplaint>();
-    complaintText?: string;
     readonly handled = signal(false);
     // Deep [(ngModel)]="complaintResponse.responseText" two-way target → getter/setter facade over a signal so template reads stay reactive.
     private readonly _complaintResponse = signal<ComplaintResponse>(new ComplaintResponse());
@@ -86,7 +85,6 @@ export class ComplaintsForTutorComponent implements OnInit {
         }
 
         if (this.complaint()) {
-            this.complaintText = this.complaint().complaintText;
             this.handled.set(this.complaint().accepted !== undefined);
             if (this.handled()) {
                 // Keep the already-initialized (non-undefined) complaint response if the complaint carries none.
