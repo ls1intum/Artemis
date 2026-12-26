@@ -113,6 +113,16 @@ describe('CourseRequestComponent', () => {
         expect(blockingFields()).toEqual([]);
     });
 
+    it('should name the end date in the footer until the course ends after it starts', () => {
+        component.form.patchValue({ title: 'New Course', shortName: 'ABC', reason: 'A valid reason', startDate: dayjs('2025-01-10'), endDate: dayjs('2025-01-05') });
+
+        expect(component['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['endDate-input']);
+
+        component.form.patchValue({ endDate: dayjs('2025-02-01') });
+
+        expect(component['invalidReasons']()).toEqual([]);
+    });
+
     it('should go back to the courses on cancel', () => {
         const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 

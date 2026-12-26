@@ -52,7 +52,6 @@ export class CourseRequestComponent {
     protected readonly semesters = getCurrentAndFutureSemesters();
 
     readonly isSubmitting = signal(false);
-    readonly dateRangeInvalid = signal(false);
 
     private readonly defaultSemester = getDefaultSemester();
     private readonly defaultRange = getSemesterDateRange(this.defaultSemester);
@@ -73,10 +72,21 @@ export class CourseRequestComponent {
 
     private readonly formEvent = toSignal(this.form.events);
 
+    /** Whether both dates are set and the course would not end after it starts. */
+    readonly dateRangeInvalid = computed(() => {
+        this.formEvent();
+        const { startDate, endDate } = this.form.getRawValue();
+        return !!startDate && !!endDate && !startDate.isBefore(endDate);
+    });
+
     /** The fields that keep the request from being submitted, for the footer. */
     protected readonly invalidReasons = computed<ValidationReason[]>(() => {
         this.formEvent();
-        return VALIDATED_FIELDS.filter(({ control }) => this.form.get(control)?.invalid).map((field) => ({ translateKey: field.labelKey, translateValues: {}, field }));
+        return VALIDATED_FIELDS.filter(({ control }) => this.form.get(control)?.invalid || (control === 'endDate' && this.dateRangeInvalid())).map((field) => ({
+            translateKey: field.labelKey,
+            translateValues: {},
+            field,
+        }));
     });
 
     /** The courses the user can continue with the requested course: those the user is at least an editor of. */
@@ -188,17 +198,15 @@ export class CourseRequestComponent {
     }
 
     submit() {
-        this.dateRangeInvalid.set(false);
         if (this.form.invalid) {
             this.form.markAllAsTouched();
             return;
         }
-        const startDate = this.form.get('startDate')!.value!;
-        const endDate = this.form.get('endDate')!.value!;
-        if (!startDate.isBefore(endDate)) {
-            this.dateRangeInvalid.set(true);
+        if (this.dateRangeInvalid()) {
             return;
         }
+        const startDate = this.form.get('startDate')!.value!;
+        const endDate = this.form.get('endDate')!.value!;
 
         const testCourse = this.form.get('testCourse')!.value ?? false;
         const payload: BaseCourseRequest = {
@@ -234,7 +242,6 @@ export class CourseRequestComponent {
                     reason: '',
                 });
                 this.previousSemester = this.defaultSemester;
-                this.dateRangeInvalid.set(false);
                 this.isSubmitting.set(false);
             },
             error: (error: HttpErrorResponse) => {

@@ -251,7 +251,8 @@ describe('CourseRequestFormComponent', () => {
             expect(fixture.nativeElement.querySelector('#endDate-missing')).toBeNull();
             expect(pickerInput('startDate-input').getAttribute('aria-invalid')).toBe('true');
             const description = document.getElementById(pickerInput('startDate-input').getAttribute('aria-describedby')!);
-            expect(description?.querySelector('#startDate-missing')).not.toBeNull();
+            expect(description).not.toBeNull();
+            expect(description!.querySelector('#startDate-missing')).not.toBeNull();
             expect(pickerInput('startDate-input').getAttribute('aria-required')).toBe('true');
         });
 
