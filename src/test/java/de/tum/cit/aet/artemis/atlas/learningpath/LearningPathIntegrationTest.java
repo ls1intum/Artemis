@@ -701,6 +701,10 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         queryInterceptor.startQueryCount();
         final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation", HttpStatus.OK, LearningPathNavigationDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from jhi_user ") || sql.contains(" from lecture ") || sql.contains(" from course "));
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("competency_exercise") && sql.contains("competency_lecture_unit"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join competency_exercise ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_lecture_unit ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("competency_relation") || sql.contains("transitive_closure")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from lecture_unit_user ")).hasSize(1);
