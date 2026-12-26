@@ -1174,8 +1174,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<Long> findExamAssessmentCandidateIds(long exerciseId, int correctionRound, long assessorId);
 
-    Set<StudentParticipation> findDistinctAllByExerciseIdInAndStudentId(Set<Long> exerciseIds, Long studentId);
-
     @Query("""
             SELECT s.id, (p.exercise.dueDate IS NULL OR s.submissionDate IS NOT NULL AND s.submissionDate < COALESCE(p.individualDueDate, p.exercise.dueDate))
             FROM StudentParticipation p
