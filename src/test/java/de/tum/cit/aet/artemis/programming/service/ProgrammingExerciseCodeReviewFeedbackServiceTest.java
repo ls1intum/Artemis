@@ -146,6 +146,7 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         automaticResult.setId(91L);
         when(submissionService.saveNewEmptyResult(submission)).thenReturn(automaticResult);
         lenient().when(resultRepository.save(automaticResult)).thenReturn(automaticResult);
+        lenient().when(resultService.storeFeedbackInResult(eq(automaticResult), any(), eq(true))).thenReturn(automaticResult);
         return automaticResult;
     }
 
@@ -176,6 +177,33 @@ class ProgrammingExerciseCodeReviewFeedbackServiceTest {
         // runs; the date is captured at the moment it is published because the finished result overwrites it.
         assertThat(completionDateWhenFirstPublished).isNotNull().isAfter(publishedAt);
         verify(programmingMessagingService, org.mockito.Mockito.atLeastOnce()).notifyUserAboutNewResult(automaticResult, participation);
+    }
+
+    @Test
+    void completionBroadcastIncludesPersistedFeedbackIdsForLongSuggestions() throws Exception {
+        var placeholder = withAnEmptyResultForTheLatestSubmission();
+        var description = "Long suggestion ".repeat(200);
+        when(athenaFeedbackApi.getProgrammingFeedbackSuggestions(eq(exercise), eq(submission), anyBoolean(), eq(requestingUser)))
+                .thenReturn(List.of(suggestion("src/Main.java", description, 1, null, 6.0)));
+
+        // Merging an existing result assigns generated IDs to the managed copy, not the placeholder.
+        var saved = new Result();
+        saved.setId(placeholder.getId());
+        var persisted = new Feedback();
+        persisted.setId(123L);
+        persisted.setDetailText(description);
+        saved.addFeedback(persisted);
+        when(resultService.storeFeedbackInResult(eq(placeholder), any(), eq(true))).thenReturn(saved);
+
+        serviceWithAthena(Optional.of(athenaFeedbackApi)).generateAutomaticNonGradedFeedback(participation, exercise, requestingUser);
+
+        ArgumentCaptor<Result> messages = ArgumentCaptor.captor();
+        verify(programmingMessagingService, org.mockito.Mockito.times(2)).notifyUserAboutNewResult(messages.capture(), eq(participation));
+        assertThat(messages.getAllValues().getFirst()).isSameAs(placeholder);
+        assertThat(messages.getValue().getFeedbacks()).singleElement().satisfies(feedback -> {
+            assertThat(feedback.getId()).isEqualTo(persisted.getId());
+            assertThat(feedback.getHasLongFeedbackText()).isTrue();
+        });
     }
 
     @Test

@@ -23,38 +23,38 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.2rem;
-    color: var(--white);
+    color: var(--text-on-dark);
     background: var(--step-hero-color, var(--primary));
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--black) 12%, transparent);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow-color) 12%, transparent);
 }
 
 .step-hero .step-hero-text h4 {
     margin: 0 0 0.15rem;
-    font-weight: 600;
-    font-size: 1.05rem;
+    font-size: var(--text-lg);
 }
 
 .step-hero .step-hero-text p {
     margin: 0;
     color: var(--text-body-secondary);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     line-height: 1.4;
 }
 
 /* Step-specific hero colors */
 .step-hero--general {
-    --step-hero-color: var(--indigo);
+    --step-hero-color: var(--category-indigo);
     --step-hero-bg-start: color-mix(in srgb, var(--step-hero-color) 6%, transparent);
 }
 
 .step-hero--enrollment {
-    --step-hero-color: var(--info);
+    --step-hero-color: var(--primary);
     --step-hero-bg-start: color-mix(in srgb, var(--step-hero-color) 6%, transparent);
 }
 
 .step-hero--communication {
-    --step-hero-color: var(--purple);
+    --step-hero-color: var(--category-violet);
     --step-hero-bg-start: color-mix(in srgb, var(--step-hero-color) 6%, transparent);
 }
 
@@ -63,8 +63,12 @@
     --step-hero-bg-start: color-mix(in srgb, var(--step-hero-color) 6%, transparent);
 }
 
+.step-hero--assessment .step-hero-icon {
+    color: var(--navbar-bg);
+}
+
 .step-hero--explore {
-    --step-hero-color: var(--teal);
+    --step-hero-color: var(--category-teal);
     --step-hero-bg-start: color-mix(in srgb, var(--step-hero-color) 6%, transparent);
 }
 
@@ -80,21 +84,18 @@
 /* ── Step page form body ─────────────────────────────── */
 .step-body {
     padding: 1.5rem 2rem 2rem;
-
-    /* Override markdown editor CSS variables so they cascade into child components */
-    --md-editor-background: var(--onboarding-input-bg, var(--white));
-    --md-tab-list-bg: var(--onboarding-input-bg, var(--white));
 }
 
 .step-body ::ng-deep .markdown-preview,
 .step-body ::ng-deep .background-editor-high {
-    background-color: var(--onboarding-input-bg, var(--white));
+    background-color: var(--module-bg);
 }
 
 /* ── Feature toggle buttons (green/red with icons) ──── */
 .feature-toggle {
     display: inline-flex;
-    border-radius: 0.5rem;
+    height: var(--control-height);
+    border-radius: var(--tumaet-ui-radius-md);
     overflow: hidden;
     border: 1px solid var(--border-color);
 }
@@ -103,11 +104,11 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.45rem 1.1rem;
+    padding: 0 1.1rem;
     font-weight: 500;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     border: none;
-    background: var(--overview-card-nested-bg, var(--body-bg));
+    background: var(--raised-bg);
     color: var(--text-body-secondary);
     cursor: pointer;
     transition:
@@ -122,13 +123,13 @@
 
 .feature-toggle .toggle-btn.active-enabled {
     background: var(--success);
-    color: var(--white);
+    color: var(--module-bg);
     border-color: var(--success);
 }
 
 .feature-toggle .toggle-btn.active-disabled {
     background: var(--danger);
-    color: var(--white);
+    color: var(--module-bg);
     border-color: var(--danger);
 }
 
@@ -142,7 +143,7 @@
 
 /* ── Learn more link ────────────────────────────────── */
 .iris-learn-more {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 400;
     cursor: pointer;
     color: var(--primary);
@@ -165,6 +166,7 @@
     .step-hero .step-hero-icon {
         width: 36px;
         height: 36px;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
         font-size: 1rem;
     }
 

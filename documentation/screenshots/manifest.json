@@ -1962,7 +1962,7 @@
         {
             "id": "programming-import-options",
             "image": "instructor/exercises/assets/programming/programming-import-options.png",
-            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "pages": ["instructor/exercises/programming-exercise/reuse-an-exercise.mdx"],
             "user": "instructor",
             "route": "/course-management/{courseId}/programming-exercises/import/{exercise:Sorting Algorithms in Java}",
             "viewport": {
@@ -2109,7 +2109,7 @@
         {
             "id": "import-programming-exercise-dialog",
             "image": "instructor/exercises/assets/programming/import-programming-exercise-modal.png",
-            "pages": ["instructor/exercises/programming-exercise/create-an-exercise.mdx"],
+            "pages": ["instructor/exercises/programming-exercise/reuse-an-exercise.mdx"],
             "user": "instructor",
             "route": "/course-management/{courseId}/exercises",
             "steps": [
@@ -2563,7 +2563,7 @@
                 }
             ],
             "selector": "jhi-complaint-student-view",
-            "source": ["src/main/webapp/app/assessment/overview"]
+            "source": ["src/main/webapp/app/assessment/overview", "src/main/webapp/i18n/en/complaint.json"]
         },
         {
             "id": "student-more-feedback-form",
@@ -2587,7 +2587,7 @@
                 }
             ],
             "selector": "jhi-complaint-student-view",
-            "source": ["src/main/webapp/app/assessment/overview"]
+            "source": ["src/main/webapp/app/assessment/overview", "src/main/webapp/i18n/en/complaint.json"]
         },
         {
             "id": "student-feedback-rating",

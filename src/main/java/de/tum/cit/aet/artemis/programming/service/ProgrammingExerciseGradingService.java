@@ -89,7 +89,7 @@ import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExercise
 @Service
 public class ProgrammingExerciseGradingService {
 
-    private static final String NOT_EXECUTED_MESSAGE = "Test was not executed.";
+    private static final String NOT_EXECUTED_MESSAGE = "The build reported no result for this test, so it does not count as passed. The test may have been skipped, or the build may have stopped before running it.";
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingExerciseGradingService.class);
 

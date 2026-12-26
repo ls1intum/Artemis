@@ -18,7 +18,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Component, HostListener, OnInit, inject, signal, viewChild } from '@angular/core';
 import { onError } from 'app/foundation/util/global.utils';
 import { KnowledgeAreaTreeComponent } from 'app/atlas/shared/standardized-competencies/knowledge-area-tree.component';
-import { forkJoin, map } from 'rxjs';
+import { finalize, forkJoin, map } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
@@ -86,7 +86,8 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
         this.isLoading.set(true);
         const getKnowledgeAreasObservable = this.standardizedCompetencyService.getAllForTreeView();
         const getSourcesObservable = this.standardizedCompetencyService.getSources();
-        forkJoin([getKnowledgeAreasObservable, getSourcesObservable]).subscribe({
+        const catalog = forkJoin([getKnowledgeAreasObservable, getSourcesObservable]);
+        catalog.pipe(finalize(() => this.isLoading.set(false))).subscribe({
             next: ([knowledgeAreasResponse, sourcesResponse]) => {
                 const knowledgeAreas = knowledgeAreasResponse.body!;
                 const knowledgeAreasForImport = knowledgeAreas.map((knowledgeArea) => this.convertToKnowledgeAreaForImport(knowledgeArea));
@@ -98,9 +99,10 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
 
                 this.sources = sourcesResponse.body!;
             },
-            error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
-            complete: () => {
-                this.isLoading.set(false);
+            error: (error: HttpErrorResponse) => {
+                if (!this.alertService.showsHttpErrorAlert(error)) {
+                    onError(this.alertService, error);
+                }
             },
         });
         this.courseId = Number(this.activatedRoute.snapshot.paramMap.get('courseId'));
@@ -143,7 +145,10 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
         this.isLoading.set(true);
         service
             .importStandardizedCompetencies(idsToImport, this.courseId)
-            .pipe(map((response) => response.body!.length))
+            .pipe(
+                map((response) => response.body!.length),
+                finalize(() => this.isLoading.set(false)),
+            )
             .subscribe({
                 next: (countImportedCompetencies) => {
                     this.isSubmitted = true;
@@ -151,9 +156,6 @@ export abstract class CourseImportStandardizedCourseCompetenciesComponent extend
                     void this.router.navigate(['../'], { relativeTo: this.activatedRoute });
                 },
                 error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
-                complete: () => {
-                    this.isLoading.set(false);
-                },
             });
     }
 

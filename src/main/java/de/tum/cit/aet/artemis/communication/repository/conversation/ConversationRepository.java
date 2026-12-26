@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.communication.repository.conversation;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -32,7 +31,7 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
     @Modifying
     void deleteAllByCourseId(long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "conversationParticipants" })
+    @EntityGraph(attributePaths = { "conversationParticipants.user", "course", "creator" })
     Optional<Conversation> findWithParticipantsById(long conversationId);
 
     /**

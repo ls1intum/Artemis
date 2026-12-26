@@ -900,8 +900,18 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
         TextSubmission existing = textExerciseUtilService.saveTextSubmission(exercise, notSubmittedTextSubmission, TEST_PREFIX + "student1");
         var autosave = new TextSubmissionRequestDTO(existing.getId(), "Updated exam answer", Language.ENGLISH, false);
+        queryInterceptor.startQueryCount();
         var saved = request.putWithResponseBody("/api/text/exercises/" + exercise.getId() + "/text-submissions", autosave, TextSubmissionResponseDTO.class, HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into submission_version ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from submission ") && sql.contains(" join participation "));
+        var version = submissionVersionRepository.findLatestVersion(existing.getId()).orElseThrow();
+        assertThat(version.getContent()).contains(autosave.text());
+        assertThat(version.getAuthor().getId()).isEqualTo(userTestRepository.getUser().getId());
+        assertThat(version.getCreatedDate()).isNotNull();
+        assertThat(version.getLastModifiedDate()).isCloseTo(version.getCreatedDate(), org.assertj.core.api.Assertions.within(1, ChronoUnit.MILLIS));
+        assertThat(submissionVersionRepository.insertVersion(existing.getId(), -1L, "missing author", version.getCreatedDate())).isZero();
+        assertThat(submissionVersionRepository.insertVersion(-1L, version.getAuthor().getId(), "missing submission", version.getCreatedDate())).isZero();
         assertThat(saved.id()).isEqualTo(existing.getId());
         assertThat(testSubmissionTestRepository.findByIdElseThrow(existing.getId()).getText()).isEqualTo(autosave.text());
     }

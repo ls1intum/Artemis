@@ -816,9 +816,8 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // Includes the four fixed queries used to reload and enrich the response DTO, the one insert that queues the
                 // global search update in the Weaviate outbox, the lookup of the exercise's channel for the same update and the four reads
                 // of the team assignment and the plagiarism detection configuration that the response and the version snapshot report (an
-                // exercise does not carry them by itself). The ceiling is the number this flow actually performs; it guards against new
-                // N+1 queries rather than describing an optimum.
-                .hasBeenCalledAtMostTimes(57);
+                // exercise does not carry them by itself). The response header can independently refresh the LTI origin cache.
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(57);
         FileUploadExercise updatedFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(updatedFileUploadExerciseDTO.id());
         List<Result> updatedResults = participationUtilService.getResultsForExercise(updatedFileUploadExercise);
         assertThat(GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getId().equals(usedInstruction.getId())).orElseThrow().getCredits())

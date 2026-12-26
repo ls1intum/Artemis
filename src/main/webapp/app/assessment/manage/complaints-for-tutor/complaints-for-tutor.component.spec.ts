@@ -133,7 +133,7 @@ describe('ComplaintsForTutorComponent', () => {
         expect(fixture.nativeElement.querySelectorAll('h3')).toHaveLength(1);
 
         for (const heading of [sectionHeading, ...columnHeadings]) {
-            expect(['mb-2', 'text-base', 'leading-tight', 'font-semibold'].every((utility) => heading.classList.contains(utility))).toBe(true);
+            expect(['mb-2', 'text-sm', 'leading-tight', 'font-semibold'].every((utility) => heading.classList.contains(utility))).toBe(true);
         }
         expect(columnHeadings[0].className).toBe(columnHeadings[1].className);
         // The textareas follow their heading directly in both columns.

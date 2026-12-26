@@ -38,13 +38,14 @@
 }
 
 .search-panel .no-results fa-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 2rem;
     margin-bottom: 0.5rem;
     opacity: 0.75;
 }
 
 .search-panel .no-results span {
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
 }
 
 .search-panel .search-viewport {
