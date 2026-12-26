@@ -63,6 +63,21 @@ class ExceptionTranslatorTest {
     }
 
     /**
+     * A registration that lost the race against another request for the same student and tutorial group is an ordinary
+     * conflict, not a server error. The two names are again the PostgreSQL and the MySQL spelling.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "uq_tutorial_group_registration_student", "tutorial_group_registration.uq_tutorial_group_registration_student" })
+    void shouldAnswerADuplicateTutorialGroupRegistrationWithAConflict(String constraintName) {
+        ResponseEntity<ProblemDetail> response = translator.handleDataIntegrityViolationException(violation(constraintName), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getProperties()).containsEntry("X-Artemis-error", "error.studentAlreadyRegisteredInTutorialGroup").containsEntry("X-Artemis-params",
+                "tutorialGroup");
+    }
+
+    /**
      * Anything else stays a server error. Mapping every integrity violation to a client error would report a genuine
      * bug as the caller's fault.
      */
