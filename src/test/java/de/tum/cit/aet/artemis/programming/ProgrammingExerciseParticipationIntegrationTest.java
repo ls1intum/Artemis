@@ -1739,8 +1739,11 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         ProgrammingSubmission notPendingSubmission = (ProgrammingSubmission) new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusSeconds(55L));
         programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise, notPendingSubmission, TEST_PREFIX + "student3");
 
+        queryInterceptor.startQueryCount();
         List<PendingProgrammingSubmissionDTO> returnedSubmissions = request.getList(exercisesBaseUrl + programmingExercise.getId() + "/latest-pending-submissions", HttpStatus.OK,
                 PendingProgrammingSubmissionDTO.class);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSize(2);
 
         // There is one entry per student participation; the two pending submissions carry their submission id, the
         // participation whose latest submission already has a result carries a null submission.

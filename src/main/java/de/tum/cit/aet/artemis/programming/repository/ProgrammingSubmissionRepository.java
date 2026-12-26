@@ -290,33 +290,25 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @EntityGraph(type = LOAD, attributePaths = { "results" })
     List<ProgrammingSubmission> findSubmissionsWithResultsByIdIn(List<Long> ids);
 
-    /**
-     * Returns the id of the latest submission (by submission date) for every student participation of the given
-     * programming exercise. This allows callers to fetch only the latest submission per participation (e.g. via
-     * {@link #findSubmissionsWithResultsByIdIn}) instead of loading the exercise's entire submission and result history,
-     * which for large exercises meant transferring tens of thousands of rows.
-     * <p>
-     * Ordering is by {@code submissionDate} (not by id) to match the previous behavior: a submission created out of
-     * order (e.g. a delayed fallback submission) can have the newest id but an older submission date, and must not be
-     * treated as the latest. Ties on the same latest date are broken by the higher id.
-     * <p>
-     * Implemented as a {@code LEFT JOIN} anti-join (select the submission for which no strictly later submission of the
-     * same participation exists) rather than a correlated subquery, following the project's "avoid subqueries" rule.
-     * This returns exactly one id per participation.
-     *
-     * @param exerciseId the id of the programming exercise
-     * @return the latest submission id per participation
-     */
+    record ParticipationBuild(long participationId, Long submissionId, String commitHash, ZonedDateTime submissionDate, boolean pending) {
+    }
+
+    // Keep participations without a submission so the client can subscribe to their first build.
+    // A delayed submission may have a newer ID but an older submission date.
     @Query("""
-            SELECT s.id
-            FROM ProgrammingSubmission s
-                LEFT JOIN ProgrammingSubmission s2
-                    ON s2.participation.id = s.participation.id
-                AND (s2.submissionDate > s.submissionDate OR (s2.submissionDate = s.submissionDate AND s2.id > s.id))
-            WHERE s.participation.exercise.id = :exerciseId
-                AND s2.id IS NULL
+            SELECT p.id, s.id, s.commitHash, s.submissionDate,
+                (s.id IS NOT NULL AND (r.id IS NULL OR (r.assessmentType IS NOT NULL AND r.assessmentType = AUTOMATIC AND r.completionDate IS NULL)))
+            FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN ProgrammingSubmission s ON s.id = (
+                    SELECT candidate.id FROM ProgrammingSubmission candidate
+                    WHERE candidate.participation = p
+                    ORDER BY candidate.submissionDate DESC, candidate.id DESC
+                    LIMIT 1
+                )
+                LEFT JOIN s.results r ON r.id = (SELECT MAX(last.id) FROM Result last WHERE last.submission = s)
+            WHERE p.exercise.id = :exerciseId
             """)
-    List<Long> findLatestSubmissionIdsByExerciseId(@Param("exerciseId") long exerciseId);
+    List<ParticipationBuild> findLatestBuildsByExerciseId(long exerciseId);
 
     /**
      * Provide a list of graded submissions. To be graded a submission must:

@@ -2482,6 +2482,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
         return convertListOfCountsIntoMap(countSubmissionsPerParticipationByIds(ids));
     }
 
+    record ManagementId(Long id) {
+    }
+
     /**
      * Returns participation IDs for the management page using validated filters and the requested search and ordering.
      *
@@ -2502,7 +2505,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 .and(StudentParticipationSpecs.managementFilters(filters, stuckBuildCutoff, scoreRangeLower, scoreRangeUpper)).and(StudentParticipationSpecs
                         .orderedForManagement(search.sortedColumn(), search.sortingOrder() != null ? search.sortingOrder() : SortingOrder.ASCENDING, teamMode));
         Pageable unsortedPageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.unsorted());
-        return findAll(spec, unsortedPageable).map(StudentParticipation::getId);
+        return findBy(spec, query -> query.as(ManagementId.class).page(unsortedPageable)).map(ManagementId::id);
     }
 
     /**

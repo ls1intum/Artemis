@@ -6,11 +6,9 @@ import static de.tum.cit.aet.artemis.core.config.Constants.SETUP_COMMIT_MESSAGE;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -307,25 +305,8 @@ public class ProgrammingSubmissionService extends SubmissionService {
      *         submission is populated if the participation's latest submission is still pending, and {@code null} otherwise.
      */
     public List<PendingProgrammingSubmissionDTO> getLatestPendingSubmissionsForProgrammingExercise(Long programmingExerciseId) {
-        // Only the latest submission per participation is fetched (with its results), instead of the exercise's entire
-        // submission and result history. For large exercises the previous approach transferred tens of thousands of
-        // rows from the database just to inspect one submission per participation.
-        List<Long> participationIds = programmingExerciseStudentParticipationRepository.findStudentParticipationIdsByExerciseId(programmingExerciseId);
-        List<Long> latestSubmissionIds = programmingSubmissionRepository.findLatestSubmissionIdsByExerciseId(programmingExerciseId);
-        // findLatestSubmissionIdsByExerciseId returns exactly one (latest) submission per participation.
-        Map<Long, ProgrammingSubmission> latestSubmissionByParticipationId = programmingSubmissionRepository.findSubmissionsWithResultsByIdIn(latestSubmissionIds).stream()
-                .collect(Collectors.toMap(submission -> submission.getParticipation().getId(), Function.identity()));
-
-        List<PendingProgrammingSubmissionDTO> pendingSubmissions = new ArrayList<>();
-        for (Long participationId : participationIds) {
-            ProgrammingSubmission latestSubmission = latestSubmissionByParticipationId.get(participationId);
-            // A pending submission is the latest submission of a participation whose build has not finished yet. There is
-            // one entry per participation; a participation without a pending submission has a null submission (which the
-            // client uses to prime its per-participation build-state cache), and is not an error case.
-            boolean isPending = latestSubmission != null && isPending(latestSubmission);
-            pendingSubmissions.add(new PendingProgrammingSubmissionDTO(participationId, isPending ? ProgrammingSubmissionInfoDTO.of(latestSubmission) : null));
-        }
-        return pendingSubmissions;
+        return programmingSubmissionRepository.findLatestBuildsByExerciseId(programmingExerciseId).stream().map(row -> new PendingProgrammingSubmissionDTO(row.participationId(),
+                row.pending() ? new ProgrammingSubmissionInfoDTO(row.submissionId(), row.commitHash(), row.submissionDate()) : null)).toList();
     }
 
     private Optional<ProgrammingSubmission> findLatestPendingSubmissionForParticipation(final long participationId, final boolean isGraded) {

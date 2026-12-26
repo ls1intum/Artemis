@@ -1079,6 +1079,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return getValueElseThrow(findByIdWithEagerFeedbacks(resultId), resultId);
     }
 
+    record ManagementResult(long submissionId, long id, Double score, Boolean successful, ZonedDateTime completionDate, AssessmentType assessmentType, String note,
+            Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
+    }
+
     /**
      * Finds the latest completed results for the given submission IDs, including the assessment note. Results still being built or assessed have no completion date yet.
      *
@@ -1086,9 +1090,9 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return a set of latest completed results with assessment notes
      */
     @Query("""
-            SELECT r
+            SELECT r.submission.id, r.id, r.score, r.successful, r.completionDate, r.assessmentType, note.note, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
             FROM Result r
-                LEFT JOIN FETCH r.assessmentNote
+                LEFT JOIN r.assessmentNote note
             WHERE r.submission.id IN :submissionIds
                 AND r.id = (
                     SELECT MAX(r2.id)
@@ -1097,5 +1101,5 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     AND r2.completionDate IS NOT NULL AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
                )
             """)
-    Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
+    Set<ManagementResult> findLatestResultsWithAssessmentNoteBySubmissionIds(Set<Long> submissionIds);
 }
