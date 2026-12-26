@@ -122,19 +122,24 @@ class CommittedOpenApiSpecificationTest extends AbstractArchitectureTest {
      */
     @Test
     void endpointsDocumentTheSuccessCodesTheyUse() {
-        List<String> problems = new ArrayList<>();
+        Map<String, SortedSet<Integer>> undocumentedCodes = new TreeMap<>();
         for (SpecifiedEndpoint endpoint : SpecifiedEndpoint.in(productionClasses)) {
-            SortedSet<Integer> undocumentedCodes = usedSuccessCodes(endpoint.handler());
-            undocumentedCodes.removeAll(endpoint.documentedSuccessCodes());
-            boolean isKnown = UNDOCUMENTED_SUCCESS_CODES_BASELINE.contains(endpoint.name());
-            if (!undocumentedCodes.isEmpty() && !isKnown) {
-                problems.add("%s uses %s without documenting it. Declare every success code with @ApiResponse(responseCode = \"...\", description = \"...\"). %s"
-                        .formatted(endpoint.name(), undocumentedCodes, SpecifiedEndpoint.REGENERATE));
-            }
-            else if (undocumentedCodes.isEmpty() && isKnown) {
-                problems.add("%s documents its success codes now. Remove it from UNDOCUMENTED_SUCCESS_CODES_BASELINE.".formatted(endpoint.name()));
+            SortedSet<Integer> codes = usedSuccessCodes(endpoint.handler());
+            codes.removeAll(endpoint.documentedSuccessCodes());
+            if (!codes.isEmpty()) {
+                undocumentedCodes.put(endpoint.name(), codes);
             }
         }
+
+        List<String> problems = new ArrayList<>();
+        undocumentedCodes.forEach((endpoint, codes) -> {
+            if (!UNDOCUMENTED_SUCCESS_CODES_BASELINE.contains(endpoint)) {
+                problems.add("%s uses %s without documenting it. Declare every success code with @ApiResponse(responseCode = \"...\", description = \"...\"). %s"
+                        .formatted(endpoint, codes, SpecifiedEndpoint.REGENERATE));
+            }
+        });
+        UNDOCUMENTED_SUCCESS_CODES_BASELINE.stream().filter(endpoint -> !undocumentedCodes.containsKey(endpoint)).sorted()
+                .forEach(endpoint -> problems.add("%s no longer violates the rule. Remove it from UNDOCUMENTED_SUCCESS_CODES_BASELINE.".formatted(endpoint)));
         assertThat(problems).as("success codes of the endpoints in the OpenAPI specification").isEmpty();
     }
 
