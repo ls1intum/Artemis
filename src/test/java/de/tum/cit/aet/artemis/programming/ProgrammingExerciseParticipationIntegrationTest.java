@@ -2732,6 +2732,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             participationUtilService.addFeedbackToResult(feedback, visible);
         }
         participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, saved);
+        // Asking for AI feedback after the build must leave the official grade on the commit.
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, null, saved);
         var url = participationsBaseUrl + participation.getId() + "/commit-history-with-results";
         var history = assertThatDb(() -> request.get(url, HttpStatus.OK, CommitHistoryDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
         assertThat(history.commits()).extracting(CommitInfoDTO::hash).contains(commit.getName());

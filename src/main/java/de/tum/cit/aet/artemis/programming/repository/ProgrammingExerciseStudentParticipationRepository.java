@@ -44,7 +44,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             Integer codeIssueCount) {
     }
 
-    // Only completed builds, Athena feedback and released assessments can supply a badge. Prefer the newest visible result for a rebuilt commit.
+    // Only completed builds, Athena feedback and released assessments can supply a badge. Use Athena only when the commit has no released grade or completed build.
     @Query("""
             SELECT s.commitHash, s.id, s.type, s.submitted, s.submissionDate, s.buildFailed,
                 r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
@@ -52,7 +52,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
                 JOIN s.results r
             WHERE s.participation.id = :participationId AND s.commitHash IS NOT NULL
                 AND (r.assessmentType = AUTOMATIC_ATHENA OR (r.completionDate IS NOT NULL AND (r.assessmentType = AUTOMATIC OR :assessmentReleased = TRUE)))
-            ORDER BY r.id DESC
+            ORDER BY CASE WHEN r.assessmentType = AUTOMATIC_ATHENA THEN 1 ELSE 0 END, r.id DESC
             """)
     List<CommitResult> findCommitResults(long participationId, boolean assessmentReleased);
 
