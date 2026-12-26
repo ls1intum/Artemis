@@ -85,7 +85,7 @@ describe('FileUploadExerciseManagementResolve', () => {
         it('never exposes a source exercise on a failed or superseded exam group lookup', () => {
             const source = createExercise(createCourse(1));
             const groups = new Subject<ExerciseGroup>();
-            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(new HttpResponse({ body: source })));
+            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(source));
             vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groups);
             const snapshot = new ActivatedRouteSnapshot();
             snapshot.params = { courseId: 2, examId: 3, exerciseGroupId: 4, exerciseId: 456 };
@@ -110,7 +110,7 @@ describe('FileUploadExerciseManagementResolve', () => {
 
         it('should resolve existing exercise by ID', async () => {
             const exercise = createExercise(createCourse());
-            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(exercise));
 
             const snapshot = { params: { exerciseId: 456 }, pathFromRoot: [{ params: {} }] } as unknown as ActivatedRouteSnapshot;
 
@@ -122,7 +122,7 @@ describe('FileUploadExerciseManagementResolve', () => {
 
         it('should not call course or exercise group service when exerciseId is present', async () => {
             const exercise = createExercise(createCourse());
-            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(exercise));
 
             const snapshot = { params: { exerciseId: 456 }, pathFromRoot: [{ params: {} }] } as unknown as ActivatedRouteSnapshot;
 
@@ -260,7 +260,7 @@ describe('FileUploadExerciseManagementResolve', () => {
     describe('service calls verification', () => {
         it('should call find with correct exercise ID', async () => {
             const exercise = createExercise();
-            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(exercise));
 
             const snapshot = { params: { exerciseId: 999 }, pathFromRoot: [{ params: {} }] } as unknown as ActivatedRouteSnapshot;
 
@@ -297,8 +297,8 @@ describe('FileUploadExerciseManagementResolve', () => {
     it('should resolve exam details from an ancestor with the same options', () => {
         const detailService = TestBed.inject(FileUploadExerciseService);
         const exercise = new FileUploadExercise(undefined, undefined);
-        const examFind = vi.spyOn(detailService, 'findForExam').mockReturnValue(of(new HttpResponse({ body: exercise })));
-        vi.spyOn(detailService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
+        const examFind = vi.spyOn(detailService, 'findForExam').mockReturnValue(of(exercise));
+        vi.spyOn(detailService, 'find').mockReturnValue(of(exercise));
         const snapshot = new ActivatedRouteSnapshot();
         snapshot.params = { exerciseId: 123 };
         const ancestor = new ActivatedRouteSnapshot();
@@ -316,8 +316,8 @@ describe('FileUploadExerciseManagementResolve', () => {
     ])('uses import source flag %s before target exam context %s after reload', (sourceFlag, targetIsExam) => {
         const detailService = TestBed.inject(FileUploadExerciseService);
         const exercise = new FileUploadExercise(undefined, undefined);
-        const courseFind = vi.spyOn(detailService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
-        const examFind = vi.spyOn(detailService, 'findForExam').mockReturnValue(of(new HttpResponse({ body: exercise })));
+        const courseFind = vi.spyOn(detailService, 'find').mockReturnValue(of(exercise));
+        const examFind = vi.spyOn(detailService, 'findForExam').mockReturnValue(of(exercise));
         const snapshot = new ActivatedRouteSnapshot();
         const targetCourse = { id: 8 } as Course;
         const targetGroup = { id: 9 } as ExerciseGroup;

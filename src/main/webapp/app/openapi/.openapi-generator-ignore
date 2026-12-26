@@ -41,6 +41,7 @@ api/lecture-resources.ts
 api/hyperion-programming-variant-resources.ts
 api/exercise-group-resources.ts
 api/course-notification-resources.ts
+api/file-upload-assessment-resources.ts
 api/hyperion-exercise-generation-resources.ts
 api/quiz-exercise-deletion-resources.ts
 api/plagiarism-resources.ts
@@ -61,6 +62,7 @@ api/athena-resources.ts
 api/admin-exam-room-management-resources.ts
 api/tum-live-upload-resources.ts
 api/exam-resources.ts
+api/file-upload-exercise-resources.ts
 api/admin-hyperion-generation-monitoring-resources.ts
 api/quiz-exercise-resources.ts
 api/metis-question-review-resources.ts
@@ -109,4 +111,5 @@ api/hyperion-faq-resources.ts
 api/exam-room-management-resources.ts
 api/tutor-effort-resources.ts
 api/complaint-response-resources.ts
+api/file-upload-submission-resources.ts
 api/attachment-video-unit-playlist-resources.ts
