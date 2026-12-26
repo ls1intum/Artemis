@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.quiz.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +26,14 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.StoredSubmittedAnswerIdDTO;
+import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.exception.QuizSubmissionException;
 
 /**
@@ -38,6 +43,84 @@ import de.tum.cit.aet.artemis.quiz.exception.QuizSubmissionException;
 @Lazy
 @Repository
 public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmission, Long> {
+
+    /**
+     * As before, a sole submission is eligible regardless of its date. With multiple submissions only the
+     * highest id submitted by the deadline is eligible. A rated result on any submission excludes the participation.
+     *
+     * @param exerciseId quiz being evaluated
+     * @return submission ids in a stable order for bounded evaluation transactions
+     */
+    @Query("""
+            SELECT s.id
+            FROM StudentParticipation p
+                JOIN p.exercise exercise
+                JOIN p.submissions s
+            WHERE exercise.id = :exerciseId
+                AND p.testRun IS NOT TRUE
+                AND NOT EXISTS (SELECT r.id FROM Result r WHERE r.submission.participation = p AND r.rated = TRUE)
+                AND (NOT EXISTS (SELECT other.id FROM p.submissions other WHERE other.id <> s.id)
+                    OR s.id = (SELECT MAX(candidate.id) FROM p.submissions candidate
+                        WHERE exercise.dueDate IS NULL OR candidate.submissionDate <= exercise.dueDate))
+            ORDER BY s.id
+            """)
+    List<Long> findEvaluationCandidates(long exerciseId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s.id
+            FROM QuizSubmission s
+            WHERE s.id IN :ids
+            ORDER BY s.id
+            """)
+    List<Long> lockForEvaluation(List<Long> ids);
+
+    @Query("""
+            SELECT s.id
+            FROM QuizSubmission s
+            WHERE s.id IN :ids
+                AND s.participation.exercise.id = :exerciseId
+                AND s.participation.testRun IS NOT TRUE
+                AND NOT EXISTS (SELECT r.id FROM Result r WHERE r.submission.participation = s.participation AND r.rated = TRUE)
+            """)
+    List<Long> findUnratedIdsForEvaluation(long exerciseId, List<Long> ids);
+
+    @EntityGraph(attributePaths = { "submittedAnswers.quizQuestion", "results" })
+    List<QuizSubmission> findForEvaluationByIdIn(List<Long> ids);
+
+    /**
+     * Recheck eligibility after acquiring the submission rows in id order. A competing evaluation can have
+     * finished since candidate selection. Managed answer scores and new results are flushed together.
+     *
+     * @param quiz quiz with questions
+     * @param ids  bounded batch of candidate submission ids
+     * @return number of new results
+     */
+    @Transactional
+    default int evaluateBatch(QuizExercise quiz, List<Long> ids) {
+        var locked = lockForEvaluation(ids);
+        if (locked.isEmpty()) {
+            return 0;
+        }
+        var unrated = findUnratedIdsForEvaluation(quiz.getId(), locked);
+        if (unrated.isEmpty()) {
+            return 0;
+        }
+        var submissions = findForEvaluationByIdIn(unrated);
+        for (var submission : submissions) {
+            var result = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC).completionDate(ZonedDateTime.now());
+            result.setExerciseId(quiz.getId());
+            submission.addResult(result);
+            try {
+                submission.calculateAndUpdateScores(quiz.getQuizQuestions());
+                result.evaluateQuizSubmission(quiz);
+            }
+            catch (RuntimeException failure) {
+                throw new QuizEvaluationException(submission.getId(), failure);
+            }
+        }
+        return submissions.size();
+    }
 
     /**
      * Take a write lock on the submission row, so that the requests which replace its answers run one after the other.

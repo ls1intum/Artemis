@@ -68,7 +68,7 @@ public class CourseHomeWelcomeService {
             return CompletableFuture.completedFuture(fallback(request, "ineligible"));
         }
         // Authorization is intentionally outside the provider-failure boundary.
-        var current = home.loadWelcome(courseId, user, asOf);
+        var current = home.loadWelcome(courseId, user, asOf, request.contextFingerprint());
         if (!current.welcome().aiEligible() || !current.welcome().contextFingerprint().equals(request.contextFingerprint())) {
             return CompletableFuture.completedFuture(fallback(request, "changed_context"));
         }

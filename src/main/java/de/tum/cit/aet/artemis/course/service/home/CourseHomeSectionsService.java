@@ -49,18 +49,20 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded lectures metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
+     * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
-    public LectureCourseHomeDTO lectures(long courseId, User user, Instant now, Instant since) {
+    public LectureCourseHomeDTO lectures(long courseId, User user, Instant now, Instant since, boolean includePageData) {
         if (lectureApi.isEmpty()) {
             return new LectureCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of());
         }
         try {
-            return lectureApi.get().load(courseId, user, now, since);
+            var api = lectureApi.get();
+            return includePageData ? api.load(courseId, user, now, since) : api.loadForWelcome(courseId, user, now, since);
         }
         catch (DataAccessException ex) {
             return new LectureCourseHomeDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of());
@@ -70,18 +72,20 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded exams metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
+     * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
-    public ExamCourseHomeDTO exams(long courseId, User user, Instant now, Instant since) {
+    public ExamCourseHomeDTO exams(long courseId, User user, Instant now, Instant since, boolean includePageData) {
         if (examApi.isEmpty()) {
             return new ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of());
         }
         try {
-            return examApi.get().load(courseId, user, now, since);
+            var api = examApi.get();
+            return includePageData ? api.load(courseId, user, now, since) : api.loadForWelcome(courseId, user, now, since);
         }
         catch (DataAccessException ex) {
             return new ExamCourseHomeDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of());
@@ -109,18 +113,20 @@ public class CourseHomeSectionsService {
     /**
      * Loads bounded chats metadata, keeping database outages local to this section.
      *
-     * @param courseId the authorized course identifier
-     * @param user     the authenticated student
-     * @param now      the snapshot timestamp
-     * @param since    the preserved publication baseline
+     * @param courseId        the authorized course identifier
+     * @param user            the authenticated student
+     * @param now             the snapshot timestamp
+     * @param since           the preserved publication baseline
+     * @param includePageData whether the page needs refresh times or chat history
      * @return the section summary with an explicit availability state
      */
-    public IrisCourseHomeDTO chats(long courseId, User user, Instant now, Instant since) {
+    public IrisCourseHomeDTO chats(long courseId, User user, Instant now, Instant since, boolean includePageData) {
         if (irisApi.isEmpty()) {
             return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         }
         try {
-            return irisApi.get().load(courseId, user, now, since);
+            var api = irisApi.get();
+            return includePageData ? api.load(courseId, user, now, since) : api.loadForWelcome(courseId, user, now, since);
         }
         catch (DataAccessException ex) {
             return new IrisCourseHomeDTO(false, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of()));

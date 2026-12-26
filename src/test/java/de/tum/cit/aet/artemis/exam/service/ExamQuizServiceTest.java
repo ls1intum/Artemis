@@ -1,11 +1,19 @@
 package de.tum.cit.aet.artemis.exam.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.spy;
 
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +38,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.service.QuizExerciseService;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
@@ -163,36 +172,17 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void evaluateQuiz() throws Exception {
-        exam = examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, NUMBER_OF_STUDENTS);
+        prepareQuizSubmissions();
 
-        exerciseGroup.setExam(exam);
-        exerciseGroup = exerciseGroupRepository.save(exerciseGroup);
-        exam.setExerciseGroups(List.of(exerciseGroup));
-        quizExercise.setExerciseGroup(exerciseGroup);
-        quizExercise = quizExerciseService.save(quizExercise);
-        exerciseGroup.setExercises(Set.of(quizExercise));
-
-        assertThat(studentExamService.generateStudentExams(exam)).hasSize(NUMBER_OF_STUDENTS);
-        assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(NUMBER_OF_STUDENTS);
-        assertThat(studentExamService.startExercises(exam.getId()).join()).isEqualTo(NUMBER_OF_STUDENTS);
-
-        for (int i = 0; i < NUMBER_OF_STUDENTS; i++) {
-            userUtilService.changeUser(TEST_PREFIX + "student" + (i + 1));
-            QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, i + 1, true, ZonedDateTime.now());
-            request.put("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/exam", quizSubmission, HttpStatus.OK);
-        }
-
-        userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        // All exams should be over before evaluation
-        for (StudentExam studentExam : studentExamRepository.findByExamId(exam.getId())) {
-            studentExam.setWorkingTime(0);
-            studentExamRepository.save(studentExam);
-        }
-
+        queryInterceptor.startQueryCount();
         Integer numberOfEvaluatedExercises = request.postWithResponseBody(
                 "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
 
         assertThat(numberOfEvaluatedExercises).isEqualTo(1);
+
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") && sql.endsWith(".id=?"));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && sql.contains(" from submission ") && sql.contains("submitted_answer"))
+                .hasSizeLessThanOrEqualTo(1);
 
         checkEvaluationResults(quizExercise);
 
@@ -308,6 +298,68 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void evaluateQuiz_twice() throws Exception {
+        prepareQuizSubmissions();
+
+        Integer numberOfEvaluatedExercises = request.postWithResponseBody(
+                "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
+
+        assertThat(numberOfEvaluatedExercises).isEqualTo(1);
+
+        // Evaluate quiz twice
+        numberOfEvaluatedExercises = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises",
+                Optional.empty(), Integer.class, HttpStatus.OK);
+
+        assertThat(numberOfEvaluatedExercises).isEqualTo(1);
+
+        checkEvaluationResults(quizExercise);
+
+        studentExamRepository.deleteAllInBatch(studentExamRepository.findByExamId(exam.getId()));
+
+        // Make sure delete also works if so many objects have been created before
+        request.delete("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.ACCEPTED);
+        asyncDeletionTestUtilService.awaitExamDeletion(exam.getId());
+        assertThat(examRepository.findById(exam.getId())).isEmpty();
+        assertThat(quizExerciseTestRepository.findById(quizExercise.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void concurrentEvaluationsOfTheSameBatchCreateOneResultPerSubmission() throws Exception {
+        prepareQuizSubmissions();
+        var ids = quizSubmissionRepository.findEvaluationCandidates(quizExercise.getId());
+        assertThat(ids).hasSize(NUMBER_OF_STUDENTS);
+        var ready = new CyclicBarrier(2);
+        Callable<Integer> evaluate = () -> {
+            var quiz = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quizExercise.getId());
+            ready.await(30, TimeUnit.SECONDS);
+            return quizSubmissionRepository.evaluateBatch(quiz, ids);
+        };
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(evaluate);
+            var second = executor.submit(evaluate);
+            assertThat(List.of(first.get(60, TimeUnit.SECONDS), second.get(60, TimeUnit.SECONDS))).containsExactlyInAnyOrder(NUMBER_OF_STUDENTS, 0);
+        }
+        checkEvaluationResults(quizExercise);
+        assertThat(quizSubmissionRepository.findEvaluationCandidates(quizExercise.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void scoringFailureRollsBackTheEntireBatchBeforeRetry() throws Exception {
+        prepareQuizSubmissions();
+        var ids = quizSubmissionRepository.findEvaluationCandidates(quizExercise.getId());
+        var quiz = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quizExercise.getId());
+        var failingQuiz = spy(quiz);
+        doCallRealMethod().doThrow(new IllegalArgumentException("Invalid answer")).when(failingQuiz).getScoreForSubmission(any(QuizSubmission.class));
+
+        assertThatThrownBy(() -> quizSubmissionRepository.evaluateBatch(failingQuiz, ids)).isInstanceOf(QuizEvaluationException.class)
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+        assertThat(quizSubmissionRepository.findEvaluationCandidates(quiz.getId())).containsExactlyElementsOf(ids);
+        assertThat(quizSubmissionRepository.evaluateBatch(quiz, ids)).isEqualTo(NUMBER_OF_STUDENTS);
+        checkEvaluationResults(quiz);
+    }
+
+    private void prepareQuizSubmissions() throws Exception {
         exam = examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, NUMBER_OF_STUDENTS);
 
         exerciseGroup.setExam(exam);
@@ -333,27 +385,6 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
             studentExam.setWorkingTime(0);
             studentExamRepository.save(studentExam);
         }
-
-        Integer numberOfEvaluatedExercises = request.postWithResponseBody(
-                "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), Integer.class, HttpStatus.OK);
-
-        assertThat(numberOfEvaluatedExercises).isEqualTo(1);
-
-        // Evaluate quiz twice
-        numberOfEvaluatedExercises = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/evaluate-quiz-exercises",
-                Optional.empty(), Integer.class, HttpStatus.OK);
-
-        assertThat(numberOfEvaluatedExercises).isEqualTo(1);
-
-        checkEvaluationResults(quizExercise);
-
-        studentExamRepository.deleteAllInBatch(studentExamRepository.findByExamId(exam.getId()));
-
-        // Make sure delete also works if so many objects have been created before
-        request.delete("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.ACCEPTED);
-        asyncDeletionTestUtilService.awaitExamDeletion(exam.getId());
-        assertThat(examRepository.findById(exam.getId())).isEmpty();
-        assertThat(quizExerciseTestRepository.findById(quizExercise.getId())).isEmpty();
     }
 
     private void checkEvaluationResults(QuizExercise quizExercise) {

@@ -99,14 +99,6 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
             SELECT DISTINCT conversationParticipant
             FROM ConversationParticipant conversationParticipant
             WHERE conversationParticipant.conversation.id = :conversationId
-                AND conversationParticipant.user.id IN :userIds
-            """)
-    Set<ConversationParticipant> findConversationParticipantsByConversationIdAndUserIds(@Param("conversationId") Long conversationId, @Param("userIds") Set<Long> userIds);
-
-    @Query("""
-            SELECT DISTINCT conversationParticipant
-            FROM ConversationParticipant conversationParticipant
-            WHERE conversationParticipant.conversation.id = :conversationId
             """)
     Set<ConversationParticipant> findConversationParticipantsByConversationId(@Param("conversationId") Long conversationId);
 
@@ -143,7 +135,7 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
             WHERE p.user.id = :userId
                 AND p.conversation.id = :conversationId
             """)
-    void updateLastRead(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("now") ZonedDateTime now);
+    int updateLastRead(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("now") ZonedDateTime now);
 
     /**
      * Mark a message and all subsequent messages as unread.

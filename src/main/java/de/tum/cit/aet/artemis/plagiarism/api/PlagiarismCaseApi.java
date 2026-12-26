@@ -67,8 +67,8 @@ public class PlagiarismCaseApi extends AbstractPlagiarismApi {
         return plagiarismCaseRepository.findScoreInformationByCourseId(courseId);
     }
 
-    public List<PlagiarismCase> findByCourseId(Long courseId) {
-        return plagiarismCaseRepository.findByCourseId(courseId);
+    public List<PlagiarismCaseScoreDTO> findScoreInformationByCourseAndStudents(long courseId, Set<Long> studentIds) {
+        return plagiarismCaseRepository.findCourseScoreInformation(courseId, false, studentIds);
     }
 
     public List<PlagiarismCase> findByStudentIdAndExerciseIds(Long userId, Set<Long> exerciseIds) {

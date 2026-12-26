@@ -3501,6 +3501,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/grade-summary", HttpStatus.OK,
                 StudentExamWithGradeDTO.class);
 
+        queryInterceptor.startQueryCount();
+        var refresh = request.get(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/grade-summary?includeStudentExam=false",
+                HttpStatus.OK, StudentExamWithGradeDTO.class);
+        assertThat(refresh.studentExam()).isNull();
+        assertThat(refresh).usingRecursiveComparison().ignoringFields("studentExam").isEqualTo(studentExamGradeInfoFromServer);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") || sql.contains(" from submitted_answer "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("initialization_state")).hasSize(1);
+
         assertThat(studentExamGradeInfoFromServer.maxPoints()).isEqualTo(29.0);
         assertThat(studentExamGradeInfoFromServer.maxBonusPoints()).isEqualTo(5.0);
         assertThat(studentExamGradeInfoFromServer.gradeType()).isNull();
@@ -3715,6 +3724,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 .filter(login -> !login.equals(studentExam.getUser().getLogin())).findFirst().orElseThrow();
         userUtilService.changeUser(otherStudentLogin);
         request.get(gradeSummaryUrl, HttpStatus.FORBIDDEN, StudentExamWithGradeDTO.class);
+        request.get(gradeSummaryUrl + "?includeStudentExam=false", HttpStatus.FORBIDDEN, StudentExamWithGradeDTO.class);
         request.get(gradeSummaryUrl + "?userId=" + studentExam.getUser().getId(), HttpStatus.FORBIDDEN, StudentExamWithGradeDTO.class);
     }
 
@@ -3925,6 +3935,13 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var studentExamGradeInfoFromServer = request.get(
                 "/api/exam/courses/" + finalExam.getCourse().getId() + "/exams/" + finalExam.getId() + "/student-exams/" + finalStudentExam.getId() + "/grade-summary",
                 HttpStatus.OK, StudentExamWithGradeDTO.class);
+
+        queryInterceptor.startQueryCount();
+        var refresh = request.get("/api/exam/courses/" + finalExam.getCourse().getId() + "/exams/" + finalExam.getId() + "/student-exams/" + finalStudentExam.getId()
+                + "/grade-summary?includeStudentExam=false", HttpStatus.OK, StudentExamWithGradeDTO.class);
+        assertThat(refresh.studentExam()).isNull();
+        assertThat(refresh).usingRecursiveComparison().ignoringFields("studentExam").isEqualTo(studentExamGradeInfoFromServer);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from quiz_question ") || sql.contains(" from submitted_answer "));
 
         assertThat(studentExamGradeInfoFromServer.maxPoints()).isEqualTo(29.0);
         assertThat(studentExamGradeInfoFromServer.maxBonusPoints()).isEqualTo(5.0);

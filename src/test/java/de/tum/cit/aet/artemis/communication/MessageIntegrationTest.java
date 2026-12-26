@@ -1054,7 +1054,11 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         params.add("conversationIds", createdPost1.conversation().id().toString());
         params.add("pagingEnabled", "true");
         params.add("size", String.valueOf(MAX_POSTS_PER_PAGE));
+        queryInterceptor.startQueryCount();
         Set<PostResponseDTO> returnedPosts = request.getSet("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+        assertThat(queryInterceptor.getStatements())
+                .noneMatch(sql -> sql.matches("select [^(]* from conversation_participant .*") || sql.startsWith("select count(") && sql.contains(" from post "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update conversation_participant ")).hasSize(1);
         assertThat(returnedPosts).hasSize(1);
 
         assertThat(getUnreadMessagesCount(createdPost1.conversation().id(), student2)).isZero();

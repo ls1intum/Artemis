@@ -609,7 +609,7 @@ public class SubmissionService {
             // original object instead of the merge result: the merge replaces the eagerly fetched test-case
             // and message associations of the copies with uninitialized proxies, which would break the
             // synthesized serialization of the draft.
-            resultRepository.save(draftAssessment);
+            resultRepository.saveAssessmentWithFeedback(draftAssessment);
         }
 
         return draftAssessment;
@@ -673,7 +673,7 @@ public class SubmissionService {
         // merge result: the set ignores re-adding an equal copy, so a caller that adds the returned result back
         // would keep the stale instance. Returning the original also avoids the assessor (and every other
         // association) turning into an uninitialized proxy, which the merge result does.
-        resultRepository.save(result);
+        resultRepository.saveAssessmentWithFeedback(result);
         return result;
     }
 

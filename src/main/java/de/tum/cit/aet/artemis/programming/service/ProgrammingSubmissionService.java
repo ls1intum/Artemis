@@ -630,7 +630,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
         // Deliberately keep (and return) the original object instead of the merge result: the merge would
         // replace the assessor and the eagerly fetched test-case/message associations of the typed copies
         // with uninitialized proxies, which would break the synthesized serialization of the locked result.
-        resultRepository.save(newResult);
+        resultRepository.saveAssessmentWithFeedback(newResult);
         log.debug("Assessment locked with result id: {} for assessor: {}", newResult.getId(), newResult.getAssessor().getName());
 
         // Make sure that submission is set back after saving

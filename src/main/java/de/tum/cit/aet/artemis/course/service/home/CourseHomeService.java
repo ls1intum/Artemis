@@ -109,7 +109,7 @@ public class CourseHomeService {
      * @return the authorized contextual Home snapshot
      */
     public CourseHomeDTO load(long courseId, User user, CourseHomeQueryDTO query, Instant asOf) {
-        var state = snapshot(courseId, user, query, asOf);
+        var state = snapshot(courseId, user, query, asOf, true);
         var welcome = state.welcome();
         var snapshot = state.visit().snapshotAt();
         var staff = team.load(courseId, 0, 3);
@@ -132,11 +132,18 @@ public class CourseHomeService {
     }
 
     // Recompute the authoritative fingerprint, but avoid the teaching team, tabs and page-only presentation work.
-    WelcomeContext loadWelcome(long courseId, User user, Instant asOf) {
-        return snapshot(courseId, user, new CourseHomeQueryDTO(null), asOf).welcome();
+    WelcomeContext loadWelcome(long courseId, User user, Instant asOf, String expectedFingerprint) {
+        var query = new CourseHomeQueryDTO(null);
+        var current = snapshot(courseId, user, query, asOf, false).welcome();
+        if (!current.welcome().aiEligible() || current.welcome().contextFingerprint().equals(expectedFingerprint)) {
+            return current;
+        }
+        // The lean read skips chat history and refresh schedules. An outage in one of those queries
+        // changes the page's section status. Reproduce the page reads once before rejecting a stale context.
+        return snapshot(courseId, user, query, asOf, true).welcome();
     }
 
-    private Snapshot snapshot(long courseId, User user, CourseHomeQueryDTO query, Instant asOf) {
+    private Snapshot snapshot(long courseId, User user, CourseHomeQueryDTO query, Instant asOf, boolean includePageData) {
         var header = header(courseId);
         Instant snapshot = asOf.truncatedTo(ChronoUnit.MILLIS);
         var visit = visits.read(courseId, user.getId());
@@ -149,10 +156,10 @@ public class CourseHomeService {
                 header.getLanguage() == null ? null : header.getLanguage().getShortName(), instant(header.getStartDate()), instant(header.getEndDate()),
                 configurations.findStudentWelcomeContextByCourseId(courseId).orElse(null));
         var work = learning.load(courseId, user, snapshot, since);
-        var lectures = optionalSections.lectures(courseId, user, snapshot, since);
-        var exams = optionalSections.exams(courseId, user, snapshot, since);
+        var lectures = optionalSections.lectures(courseId, user, snapshot, since, includePageData);
+        var exams = optionalSections.exams(courseId, user, snapshot, since, includePageData);
         var discussions = optionalSections.discussions(courseId, user, snapshot, since);
-        var iris = optionalSections.chats(courseId, user, snapshot, since);
+        var iris = optionalSections.chats(courseId, user, snapshot, since, includePageData);
         var chats = iris.sessions();
         List<CourseHomeContext.Candidate> candidates = new ArrayList<>();
         work.candidates().forEach(c -> candidates.add(candidate(c.welcomeCase(), c.item(), c.actionable())));

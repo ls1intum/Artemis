@@ -36,9 +36,13 @@ import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTeachingTeamDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseHomeRepository;
 import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
+import de.tum.cit.aet.artemis.exam.api.ExamCourseHomeApi;
+import de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO;
+import de.tum.cit.aet.artemis.iris.api.IrisCourseHomeApi;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 import de.tum.cit.aet.artemis.lecture.api.LectureCourseHomeApi;
+import de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO;
 
 class CourseHomeServiceTest {
 
@@ -122,16 +126,43 @@ class CourseHomeServiceTest {
     }
 
     @Test
+    void rechecksPageAvailabilityOnWelcomeMismatchAndRejectsChangedContext() {
+        var iris = mock(IrisCourseHomeApi.class);
+        var lectures = mock(LectureCourseHomeApi.class);
+        var exams = mock(ExamCourseHomeApi.class);
+        var policy = mock(CourseHomeAiPolicyService.class);
+        when(policy.canGenerate(user.getId())).thenReturn(true);
+        var sessions = new IrisCourseHomeDTO(true, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()));
+        var unavailable = new IrisCourseHomeDTO(true, new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.UNAVAILABLE, List.of()));
+        when(iris.loadForWelcome(anyLong(), any(), any(), any())).thenReturn(sessions);
+        when(iris.load(anyLong(), any(), any(), any())).thenReturn(unavailable, unavailable, sessions);
+        when(lectures.loadForWelcome(anyLong(), any(), any(), any())).thenReturn(new LectureCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE, List.of()));
+        when(lectures.load(anyLong(), any(), any(), any())).thenThrow(new DataAccessResourceFailureException("Lecture refresh unavailable"));
+        when(exams.loadForWelcome(anyLong(), any(), any(), any())).thenReturn(new ExamCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE, List.of()));
+        when(exams.load(anyLong(), any(), any(), any())).thenThrow(new DataAccessResourceFailureException("Exam refresh unavailable"));
+        var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization,
+                new CourseHomeSectionsService(communication, Optional.of(lectures), Optional.of(exams), Optional.of(iris)), policy);
+
+        var page = home.load(COURSE, user, new CourseHomeQueryDTO(null), NOW);
+        var fingerprint = page.welcome().contextFingerprint();
+        assertThat(page.irisSessions().status()).isEqualTo(CourseHomeSectionStatus.UNAVAILABLE);
+        assertThat(page.sections()).containsEntry("lectures", CourseHomeSectionStatus.UNAVAILABLE).containsEntry("exams", CourseHomeSectionStatus.UNAVAILABLE);
+        assertThat(home.loadWelcome(COURSE, user, NOW, fingerprint).welcome().contextFingerprint()).isEqualTo(fingerprint);
+        assertThat(home.loadWelcome(COURSE, user, NOW, fingerprint).welcome().contextFingerprint()).isNotEqualTo(fingerprint);
+    }
+
+    @Test
     void unrelatedChatHistoryIsNotPromotedToThePrimaryLearningStep() {
         var sections = mock(CourseHomeSectionsService.class);
-        when(sections.lectures(anyLong(), any(), any(), any()))
+        when(sections.lectures(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true)))
                 .thenReturn(new de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
-        when(sections.exams(anyLong(), any(), any(), any())).thenReturn(new de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
+        when(sections.exams(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(new de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         when(sections.discussions(anyLong(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
         var history = new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE,
                 List.of(new IrisCourseHomeSessionsDTO.ItemDTO(10L, "Weather question", "COURSE", COURSE, "Course", NOW.minusSeconds(3600))));
-        when(sections.chats(anyLong(), any(), any(), any())).thenReturn(new IrisCourseHomeDTO(true, history));
+        when(sections.chats(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true))).thenReturn(new IrisCourseHomeDTO(true, history));
         when(tabs.getAvailableTabs(COURSE, user.getLogin(), true)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false));
         var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization, sections,
                 mock(CourseHomeAiPolicyService.class));

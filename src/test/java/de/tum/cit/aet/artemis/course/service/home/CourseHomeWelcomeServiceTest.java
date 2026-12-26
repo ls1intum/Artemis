@@ -76,7 +76,7 @@ class CourseHomeWelcomeServiceTest {
         user.setEmail("private@example.org");
         prompts = new CourseHomeAiPromptBuilderService(JsonObjectMapper.get(), new ClassPathResource("prompts/course/home-welcome-system.st"));
         when(policy.selection(7)).thenReturn(LOCAL);
-        when(home.loadWelcome(anyLong(), any(), any())).thenReturn(fixture(false));
+        when(home.loadWelcome(anyLong(), any(), any(), any())).thenReturn(fixture(false));
         when(client.generate(any(), any())).thenReturn(CompletableFuture.completedFuture(Optional.of(GOOD)));
         service = new CourseHomeWelcomeService(home, policy, prompts, Optional.of(client), new SimpleMeterRegistry());
     }
@@ -138,7 +138,7 @@ class CourseHomeWelcomeServiceTest {
 
     @Test
     void changedMembershipStillFailsAuthorization() {
-        when(home.loadWelcome(anyLong(), any(), any())).thenThrow(new AccessForbiddenException("course", 42L));
+        when(home.loadWelcome(anyLong(), any(), any(), any())).thenThrow(new AccessForbiddenException("course", 42L));
         assertThatThrownBy(this::generate).isInstanceOf(AccessForbiddenException.class);
         verify(client, never()).generate(any(), any());
     }
@@ -200,7 +200,7 @@ class CourseHomeWelcomeServiceTest {
 
     @Test
     void aPrivatePrimaryTargetIsReplacedWithGenericGuidance() {
-        when(home.loadWelcome(anyLong(), any(), any())).thenReturn(fixture(true));
+        when(home.loadWelcome(anyLong(), any(), any(), any())).thenReturn(fixture(true));
         generate().join();
         var input = ArgumentCaptor.forClass(CourseHomeAiClient.Input.class);
         verify(client).generate(eq("local"), input.capture());

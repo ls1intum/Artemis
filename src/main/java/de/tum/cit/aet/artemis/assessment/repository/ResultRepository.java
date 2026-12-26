@@ -926,7 +926,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default Result submitResult(Result result, Exercise exercise) {
         prepareForSubmission(result, exercise);
-        Result savedResult = save(result);
+        Result savedResult = saveAssessmentWithFeedback(result);
         // Workaround to prevent the assessor or participant turning into a proxy object after saving
         savedResult.setAssessor(result.getAssessor());
         return savedResult;

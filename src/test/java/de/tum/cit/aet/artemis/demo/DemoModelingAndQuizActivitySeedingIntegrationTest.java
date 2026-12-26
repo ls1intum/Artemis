@@ -252,7 +252,7 @@ class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIn
     }
 
     private List<StudentParticipation> participations(Exercise exercise) {
-        return studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsByExerciseId(exercise.getId());
+        return studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseId(exercise.getId());
     }
 
     private static List<String> studentLogins() {

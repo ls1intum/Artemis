@@ -8,11 +8,14 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +55,7 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
@@ -135,6 +139,8 @@ class ExamPracticeGradeTest {
         participation.setExercise(quiz);
         org.mockito.Mockito.lenient().when(examRepository.findByIdElseThrow(1L)).thenReturn(exam);
         org.mockito.Mockito.lenient().when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(participation));
+        org.mockito.Mockito.lenient().when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(1L)))
+                .thenReturn(List.of(ExamService.practiceSubmission(attempt, participation)));
         org.mockito.Mockito.lenient().when(gradingScaleRepository.findByExamIdWithBonusFrom(1L)).thenReturn(Optional.empty());
     }
 
@@ -304,12 +310,11 @@ class ExamPracticeGradeTest {
             earlierGrades.add(new ExamGradeScoreDTO(programming.getId(), 1L, 2L, 20.0, 20.0, IncludedInOverallScore.INCLUDED_COMPLETELY));
         }
         // The result finishes after the grade projection, but before the exact-attempt participation reload.
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenAnswer(invocation -> {
-            submission.addResult(completedResult);
-            return List.of(quizParticipation, programming);
-        });
-
         if (instructorView) {
+            when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(1L))).thenAnswer(invocation -> {
+                submission.addResult(completedResult);
+                return List.of(ExamService.practiceSubmission(attempt, quizParticipation), ExamService.practiceSubmission(attempt, programming));
+            });
             exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
             exam.setNumberOfCorrectionRoundsInExam(1);
             when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
@@ -321,6 +326,10 @@ class ExamPracticeGradeTest {
             assertThat(result.maxPoints()).isEqualTo(30.0);
         }
         else {
+            when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenAnswer(invocation -> {
+                submission.addResult(completedResult);
+                return List.of(quizParticipation, programming);
+            });
             var result = examService.calculateStudentResultWithGradeAndPoints(attempt, earlierGrades);
             assertThat(result.pendingExerciseIds()).isEmpty();
             assertThat(result.studentResult().overallPointsAchieved()).isEqualTo(21.0);
@@ -384,9 +393,9 @@ class ExamPracticeGradeTest {
             submission.setSubmissionDate(ZonedDateTime.now());
             participation.addSubmission(submission);
         }
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(participation));
         de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO result;
         if (instructorView) {
+            when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(1L))).thenReturn(List.of(ExamService.practiceSubmission(attempt, participation)));
             exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
             exam.setNumberOfCorrectionRoundsInExam(1);
             when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
@@ -395,6 +404,7 @@ class ExamPracticeGradeTest {
             result = examService.calculateExamScores(1L).studentResults().getFirst();
         }
         else {
+            when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(participation));
             var summary = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of());
             assertThat(summary.achievedPointsPerExercise()).isEmpty();
             result = summary.studentResult();
@@ -428,7 +438,7 @@ class ExamPracticeGradeTest {
         scale.addBonusFrom(bonus);
         when(gradingScaleRepository.findByExamIdWithBonusFrom(1L)).thenReturn(Optional.of(scale));
         when(gradingScaleRepository.matchPercentageToGradeStep(anyDouble(), eq(scale))).thenReturn(passing);
-        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(sourceCourse, sourceScale, List.of(1L)))
+        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(eq(sourceCourse), eq(sourceScale), eq(List.of(1L)), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(Map.of(1L, new BonusSourceResultDTO(100.0, null, null, null, true)));
         when(courseScoreCalculationService.calculateReachablePoints(eq(sourceScale), org.mockito.ArgumentMatchers.any())).thenReturn(100.0);
         // The bonus calculator operates on the configured 100-point scale, while this attempt has 10 automatic points.
@@ -467,7 +477,7 @@ class ExamPracticeGradeTest {
         when(gradingScaleRepository.findByExamIdWithBonusFrom(1L)).thenReturn(Optional.of(scale));
         when(gradingScaleRepository.matchPercentageToGradeStep(anyDouble(), eq(scale))).thenReturn(passing);
         // This is the nullable source-result contract produced by an exam whose submitted programming build is pending.
-        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(sourceCourse, sourceScale, List.of(1L)))
+        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(eq(sourceCourse), eq(sourceScale), eq(List.of(1L)), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(Map.of(1L, new BonusSourceResultDTO(null, null, null, null, true)));
         when(courseScoreCalculationService.calculateReachablePoints(eq(sourceScale), org.mockito.ArgumentMatchers.any())).thenReturn(100.0);
         // Exercise the real arithmetic if the pending source is incorrectly forwarded to the bonus strategy.
@@ -530,7 +540,7 @@ class ExamPracticeGradeTest {
         org.mockito.Mockito.lenient().when(studentExamRepository.findWithExercisesByUserIdAndExamId(1L, 2L, false)).thenThrow(new IncorrectResultSizeDataAccessException(1, 4));
         org.mockito.Mockito.lenient().when(studentExamRepository.findSubmittedAttemptsForBonus(1L, 2L)).thenReturn(List.of(previous, latest, unsubmitted, testRun));
         org.mockito.Mockito.lenient().when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(latest));
-        org.mockito.Mockito.lenient().doReturn(sourceGrade).when(examService).getStudentExamGradesForSummary(attempt.getUser(), latest, false);
+        org.mockito.Mockito.lenient().doReturn(sourceGrade).when(examService).getStudentExamGradesForBonus(latest, false);
         if (!pending) {
             org.mockito.Mockito.lenient().when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), eq(16.0), eq(20.0)))
                     .thenReturn(new BonusExampleDTO(90.0, 16.0, "1.0", 1.0, 100.0, "1.0", false));
@@ -540,7 +550,7 @@ class ExamPracticeGradeTest {
 
         assertThat(target.studentResult().gradeWithBonus().pending()).isEqualTo(pending);
         assertThat(target.studentResult().gradeWithBonus().studentPointsOfBonusSource()).isEqualTo(pending ? null : 16.0);
-        org.mockito.Mockito.verify(examService).getStudentExamGradesForSummary(attempt.getUser(), latest, false);
+        org.mockito.Mockito.verify(examService).getStudentExamGradesForBonus(latest, false);
         org.mockito.Mockito.verify(studentExamRepository, org.mockito.Mockito.never()).findWithExercisesByUserIdAndExamId(1L, 2L, false);
     }
 
@@ -555,7 +565,11 @@ class ExamPracticeGradeTest {
         var secondParticipation = new StudentParticipation();
         secondParticipation.setId(2L);
         secondParticipation.setExercise(quiz);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(secondTarget, false)).thenReturn(List.of(secondParticipation));
+        var firstParticipation = new StudentParticipation();
+        firstParticipation.setId(1L);
+        firstParticipation.setExercise(quiz);
+        var targetRows = List.of(ExamService.practiceSubmission(attempt, firstParticipation), ExamService.practiceSubmission(secondTarget, secondParticipation));
+        var sourceRows = new ArrayList<PracticeExamSubmissionDTO>();
         exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
         exam.setNumberOfCorrectionRoundsInExam(1);
         when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
@@ -576,12 +590,16 @@ class ExamPracticeGradeTest {
             var participation = new StudentParticipation();
             participation.setId(id);
             participation.setExercise(sourceQuiz);
-            org.mockito.Mockito.lenient().when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(source, false)).thenReturn(List.of(participation));
+            sourceRows.add(ExamService.practiceSubmission(source, participation));
             sourceGrades.add(new ExamGradeScoreDTO(id, source.getUser().getId(), 2L, id == 11 ? 60.0 : id == 21 ? 80.0 : 100.0, 20.0, IncludedInOverallScore.INCLUDED_COMPLETELY));
         }
         when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(2L)).thenReturn(sourceExam);
         when(studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(2L)).thenReturn(sourceAttempts);
         when(studentParticipationRepository.findGradesByExamId(2L)).thenReturn(sourceGrades);
+        when(studentParticipationRepository.findPracticeExamSubmissionScores(org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(invocation -> {
+            Collection<Long> ids = invocation.getArgument(0);
+            return Stream.concat(targetRows.stream(), sourceRows.stream()).filter(row -> ids.contains(row.attemptId())).toList();
+        });
         var sourceScale = new GradingScale();
         sourceScale.setExam(sourceExam);
         var bonus = bonusFrom(sourceScale);
@@ -615,7 +633,7 @@ class ExamPracticeGradeTest {
         var sourceScale = new GradingScale();
         sourceScale.setCourse(course);
         var bonus = bonusFrom(sourceScale);
-        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(course, sourceScale, List.of(1L)))
+        when(courseScoreCalculationService.calculateCourseScoresForExamBonusSource(eq(course), eq(sourceScale), eq(List.of(1L)), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(Map.of(1L, new BonusSourceResultDTO(manualSource.studentResult().overallPointsAchieved(), null, null, null, true)));
         when(courseScoreCalculationService.calculateReachablePoints(eq(sourceScale), org.mockito.ArgumentMatchers.any())).thenReturn(100.0);
         when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), eq(0.0), eq(100.0))).thenReturn(new BonusExampleDTO(90.0, 0.0, "1.0", 0.0, 90.0, "1.0", false));
@@ -675,7 +693,7 @@ class ExamPracticeGradeTest {
         when(userRepository.findByIdWithAuthoritiesElseThrow(1L)).thenReturn(attempt.getUser());
         when(studentExamRepository.findSubmittedAttemptsForBonus(1L, 2L)).thenReturn(List.of(sourceAttempt));
         when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(sourceAttempt));
-        org.mockito.Mockito.doReturn(sourceGrade).when(examService).getStudentExamGradesForSummary(attempt.getUser(), sourceAttempt, false);
+        org.mockito.Mockito.doReturn(sourceGrade).when(examService).getStudentExamGradesForBonus(sourceAttempt, false);
         when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), anyDouble(), anyDouble())).thenAnswer(invocation -> new BonusService(null, gradingScaleRepository)
                 .calculateGradeWithBonus(bonus, invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
 
