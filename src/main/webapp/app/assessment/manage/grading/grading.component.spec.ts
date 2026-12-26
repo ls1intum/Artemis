@@ -1,7 +1,7 @@
-import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { GradeEditMode, GradingComponent, GradingViewMode } from 'app/assessment/manage/grading/grading.component';
-import { ActivatedRoute, Params } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -48,8 +48,6 @@ describe('GradingComponent', () => {
     let comp: GradingComponent;
     let gradingService: GradingService;
     let gradingScaleApi: GradingScaleApi;
-    let translateService: TranslateService;
-    let translateStub: MockInstance;
     let examService: ExamManagementService;
 
     const mockGradingScale = new GradingScale();
@@ -139,7 +137,6 @@ describe('GradingComponent', () => {
                 gradingService = TestBed.inject(GradingService);
                 gradingScaleApi = TestBed.inject(GradingScaleApi);
                 examService = TestBed.inject(ExamManagementService);
-                translateService = TestBed.inject(TranslateService);
 
                 vi.spyOn(examService, 'find').mockReturnValue(of(exam));
 
@@ -157,7 +154,6 @@ describe('GradingComponent', () => {
                 comp.courseId = courseId;
                 comp.examId = examId;
                 comp.firstPassingGrade.set('Pass');
-                translateStub = vi.spyOn(translateService, 'instant');
             });
     }
 
@@ -802,7 +798,7 @@ describe('GradingComponent', () => {
 
             comp.save();
 
-            expect(comp.maxPointsErrorMessage()).toBeDefined();
+            expect(comp.maxPointsReason()).toBeDefined();
             expect(createSpy).not.toHaveBeenCalled();
         });
 
@@ -816,36 +812,35 @@ describe('GradingComponent', () => {
 
             comp.save();
 
-            expect(comp.maxPointsErrorMessage()).toBeUndefined();
+            expect(comp.maxPointsReason()).toBeUndefined();
             expect(createSpy).toHaveBeenCalledTimes(1);
         });
 
         it('should reject presentation values above the limit and accept the boundary', () => {
             comp.course.set(course);
             comp.presentationsConfig.set({ presentationType: PresentationType.GRADED, presentationsNumber: 101, presentationsWeight: 50 });
-            expect(comp.validPresentationsConfig()).toBe(false);
-            expect(comp.presentationsConfigErrorMessage()).toBeDefined();
+            expect(comp.presentationsReason()).toBeDefined();
 
             comp.presentationsConfig.set({ presentationType: PresentationType.GRADED, presentationsNumber: 100, presentationsWeight: 50 });
-            expect(comp.validPresentationsConfig()).toBe(true);
+            expect(comp.presentationsReason()).toBeUndefined();
 
             const basicCourse = new Course();
             basicCourse.presentationScore = 101;
             comp.course.set(basicCourse);
             comp.presentationsConfig.set({ presentationType: PresentationType.BASIC });
-            expect(comp.validPresentationsConfig()).toBe(false);
+            expect(comp.presentationsReason()).toBeDefined();
         });
 
         it('should reject a decimal max points value', () => {
             comp.course.set(course);
             comp.maxPoints.set(10.5);
-            expect(comp.maxPointsErrorMessage()).toBeDefined();
+            expect(comp.maxPointsReason()).toBeDefined();
         });
 
         it('should reject a max points value below 1 with the too-low message', () => {
             comp.course.set(course);
             comp.maxPoints.set(0);
-            expect(comp.maxPointsErrorMessage()).toBe('artemisApp.gradingSystem.error.maxPointsTooLow');
+            expect(comp.maxPointsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.maxPointsTooLow');
         });
 
         it('should reject a decimal basic presentation score', () => {
@@ -853,8 +848,7 @@ describe('GradingComponent', () => {
             basicCourse.presentationScore = 2.5;
             comp.course.set(basicCourse);
             comp.presentationsConfig.set({ presentationType: PresentationType.BASIC });
-            expect(comp.validPresentationsConfig()).toBe(false);
-            expect(comp.presentationsConfigErrorMessage()).toBeDefined();
+            expect(comp.presentationsReason()).toBeDefined();
         });
 
         it('should create grading scale correctly for exam', () => {
@@ -923,41 +917,38 @@ describe('GradingComponent', () => {
 
         it('should validate valid grading scale correctly', () => {
             expect(comp.gradingForm().valid()).toBe(true);
-            expect(comp.validPresentationsConfig()).toBe(true);
-            expect(comp.invalidGradeStepsMessage()).toBeUndefined();
+            expect(comp.presentationsReason()).toBeUndefined();
+            expect(comp.gradeStepsReason()).toBeUndefined();
         });
 
         it('should validate invalid grading scale with empty grade steps correctly', () => {
             comp.gradeStepsModel.update((model) => ({ ...model, gradeSteps: [] }));
-            translateStub.mockReturnValue('empty set');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('empty set');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.empty');
         });
 
         it('should validate invalid grading scale with negative max points', () => {
             comp.course.set(course);
             comp.maxPoints.set(-10);
-            translateStub.mockReturnValue('negative max points');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('negative max points');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.negativeMaxPoints');
         });
 
         it('should validate invalid grading scale with empty grade step fields correctly', () => {
             patchStep(0, { gradeName: '' });
 
             expect(comp.gradingForm().valid()).toBe(false);
-            // The required() message is resolved once at form construction, so the raw key is asserted here.
-            expect(comp.invalidGradeStepsMessage()).toBe('artemisApp.gradingSystem.error.emptyFields');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.emptyFields');
         });
 
         it('should validate invalid grading scale with invalid percentages', () => {
-            patchStep(0, { lowerBoundPercentage: -10 });
-            translateStub.mockReturnValue('invalid percentage');
+            patchStep(1, { upperBoundPercentage: 40 });
+            patchStep(2, { lowerBoundPercentage: 40 });
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('invalid percentage');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidMinMaxPercentages');
         });
 
         it('should validate invalid grading scale with invalid points', () => {
@@ -968,37 +959,33 @@ describe('GradingComponent', () => {
             patchStep(1, { upperBoundPoints: 80 });
             patchStep(2, { lowerBoundPoints: 80 });
             patchStep(2, { upperBoundPoints: 100 });
-            translateStub.mockReturnValue('invalid points');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('invalid points');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidMinMaxPoints');
         });
 
         it('should validate invalid grading scale with non-unique grade names', () => {
             comp.gradeStepsModel.update((model) => ({ ...model, gradeType: GradeType.GRADE }));
             patchStep(1, { gradeName: 'Fail' });
-            translateStub.mockReturnValue('non-unique grade names');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('non-unique grade names');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.nonUniqueGradeNames');
         });
 
         it('should validate invalid grading scale with unset first passing grade', () => {
             comp.gradeStepsModel.update((model) => ({ ...model, gradeType: GradeType.GRADE }));
             comp.firstPassingGrade.set(undefined);
-            translateStub.mockReturnValue('unset first passing grade');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('unset first passing grade');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.unsetFirstPassingGrade');
         });
 
         it('should validate invalid grading scale with invalid bonus points', () => {
             patchStep(0, { gradeName: '-2' });
             comp.gradeStepsModel.update((model) => ({ ...model, gradeType: GradeType.BONUS }));
-            translateStub.mockReturnValue('invalid bonus points');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('invalid bonus points');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidBonusPoints');
         });
 
         it('should validate invalid grading scale without strictly ascending bonus points', () => {
@@ -1006,10 +993,9 @@ describe('GradingComponent', () => {
             patchStep(1, { gradeName: '2' });
             patchStep(2, { gradeName: '1' });
             comp.gradeStepsModel.update((model) => ({ ...model, gradeType: GradeType.BONUS }));
-            translateStub.mockReturnValue('descending bonus points');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('descending bonus points');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.nonStrictlyIncreasingBonusPoints');
         });
 
         it('should validate invalid grading scale with invalid adjacency', () => {
@@ -1021,11 +1007,10 @@ describe('GradingComponent', () => {
                 upperBoundInclusive: false,
                 upperBoundPercentage: 30,
             };
-            translateStub.mockReturnValue('invalid adjacency');
             vi.spyOn(gradingService, 'sortGradeSteps').mockReturnValue([invalidGradeStep, gradeStep2, gradeStep3]);
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('invalid adjacency');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidAdjacency');
         });
 
         it('should validate invalid grading scale with invalid first grade step', () => {
@@ -1039,35 +1024,59 @@ describe('GradingComponent', () => {
             };
             vi.spyOn(gradingService, 'sortGradeSteps').mockReturnValue([invalidFirstGradeStep, gradeStep2, gradeStep3]);
             patchStep(0, { lowerBoundPercentage: 10 });
-            translateStub.mockReturnValue('invalid first grade step');
 
             expect(comp.gradingForm().valid()).toBe(false);
-            expect(comp.invalidGradeStepsMessage()).toBe('invalid first grade step');
+            expect(comp.gradeStepsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidFirstAndLastStep');
         });
 
         it('should validate grading scale with basic presentations and invalid presentationScore', () => {
             comp.presentationsConfig.set({ presentationType: PresentationType.BASIC });
             comp.course.set({ presentationScore: 0 } as Course);
-            translateStub.mockReturnValue('invalid presentations number');
 
-            expect(comp.validPresentationsConfig()).toBe(false);
-            expect(comp.presentationsConfigErrorMessage()).toBe('invalid presentations number');
+            expect(comp.presentationsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidPresentationsNumber');
         });
 
         it('should validate grading scale with graded presentations and invalid presentationsWeight', () => {
             comp.presentationsConfig.set({ presentationType: PresentationType.GRADED, presentationsNumber: 2, presentationsWeight: 128 });
-            translateStub.mockReturnValue('invalid presentations weight');
 
-            expect(comp.validPresentationsConfig()).toBe(false);
-            expect(comp.presentationsConfigErrorMessage()).toBe('invalid presentations weight');
+            expect(comp.presentationsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidPresentationsWeight');
         });
 
         it('should validate grading scale with graded presentations and invalid presentationsNumber', () => {
             comp.presentationsConfig.set({ presentationType: PresentationType.GRADED, presentationsNumber: 0, presentationsWeight: 20 });
-            translateStub.mockReturnValue('invalid presentations number');
 
-            expect(comp.validPresentationsConfig()).toBe(false);
-            expect(comp.presentationsConfigErrorMessage()).toBe('invalid presentations number');
+            expect(comp.presentationsReason()?.translateKey).toBe('artemisApp.gradingSystem.error.invalidPresentationsNumber');
+        });
+
+        it('should name what keeps the grading key from being saved in the order of the page', () => {
+            comp.maxPoints.set(10.5);
+            comp.presentationsConfig.set({ presentationType: PresentationType.GRADED, presentationsNumber: 2, presentationsWeight: 128 });
+            comp.gradeStepsModel.update((model) => ({ ...model, gradeSteps: [] }));
+
+            expect(comp['invalidReasons']().map((reason) => reason.translateKey)).toEqual([
+                'artemisApp.gradingSystem.error.maxPointsWholeNumber',
+                'artemisApp.gradingSystem.error.invalidPresentationsWeight',
+                'artemisApp.gradingSystem.error.empty',
+            ]);
+            expect(comp['invalidReasons']()[0].field?.elementId).toBe('grading-max-points');
+            expect(comp['sections']().map((section) => section.valid)).toEqual([false, false]);
+        });
+
+        it('should lead to the first passing grade when it is missing', () => {
+            comp.firstPassingGrade.set(undefined);
+
+            expect(comp['invalidReasons']().map((reason) => reason.field?.elementId)).toEqual(['grading-first-passing-grade']);
+        });
+
+        it('should go back to the course or the exam on cancel', () => {
+            const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+            comp.isExam.set(false);
+            comp['cancel']();
+            expect(navigateSpy).toHaveBeenLastCalledWith(['/course-management', comp.courseId]);
+
+            comp.isExam.set(true);
+            comp['cancel']();
+            expect(navigateSpy).toHaveBeenLastCalledWith(['/course-management', comp.courseId, 'exams', comp.examId]);
         });
 
         it('should detect that max points are valid', () => {

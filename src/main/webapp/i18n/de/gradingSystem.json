@@ -2,9 +2,13 @@
     "artemisApp": {
         "gradingSystem": {
             "title": "Notenschlüssel",
-            "titleCourse": "Notenschlüssel für Kurs",
             "titleExam": "Notenschlüssel",
             "titleBonus": "Notenschlüssel für Bonus",
+            "sections": {
+                "general": "Allgemein",
+                "presentations": "Präsentationen",
+                "gradeSteps": "Notenstufen"
+            },
             "defaultButton": "Standard Notenschlüssel Setzen",
             "gradeType": {
                 "title": "Notentyp",
@@ -23,12 +27,7 @@
                 "basic": "Einfach",
                 "graded": "Benotet"
             },
-            "basicPresentation": {
-                "label": "Einfache Präsentationen",
-                "numberOfPresentations": "Präsentationen"
-            },
             "gradedPresentation": {
-                "label": "Benotete Präsentationen",
                 "number": "Anzahl",
                 "weight": "Gesamtgewichtung (%)"
             },
@@ -46,7 +45,6 @@
             "delete": "Löschen",
             "deleteQuestion": "Willst Du den Notenschlüssel wirklich löschen?",
             "add": "Notenstufe hinzufügen",
-            "save": "Speichern",
             "stickyGradeStep": "Der letzte Notenschritt ist immer offen, um Punkte zu verarbeiten, die das Maximum überschreiten. Es klebt am Boden.",
             "plagiarismGradeHelp": "Diese Note wird vergeben, wenn bei einem Studierenden in einer beliebigen Übung ein \"Unterschleif\" festgestellt wurde.",
             "noParticipationGradeHelp": "Diese besondere Note für Nichtbestehen wird vergeben, wenn ein Student nicht teilgenommen hat. Bei Kursen bedeutet dies, dass der Studierende keine Übung begonnen hat. Bei Prüfungen bedeutet dies, dass der Studierende nicht begonnen oder nicht abgegeben hat.",
@@ -112,7 +110,6 @@
             },
             "intervalTab": {
                 "title": "Intervall",
-                "mode": "Modus",
                 "pointsMode": "Punkte",
                 "percentageMode": "Prozentsatz"
             },

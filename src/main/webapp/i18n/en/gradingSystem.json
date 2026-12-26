@@ -2,9 +2,13 @@
     "artemisApp": {
         "gradingSystem": {
             "title": "Grading Key",
-            "titleCourse": "Grading Key for Course",
             "titleExam": "Grading Key",
             "titleBonus": "Grading Key for Bonus",
+            "sections": {
+                "general": "General",
+                "presentations": "Presentations",
+                "gradeSteps": "Grade Steps"
+            },
             "defaultButton": "Set Default Grading Key",
             "gradeType": {
                 "title": "Grade Type",
@@ -23,12 +27,7 @@
                 "basic": "Basic",
                 "graded": "Graded"
             },
-            "basicPresentation": {
-                "label": "Basic Presentations",
-                "numberOfPresentations": "Presentations"
-            },
             "gradedPresentation": {
-                "label": "Graded Presentations",
                 "number": "Number",
                 "weight": "Combined Weight (%)"
             },
@@ -46,7 +45,6 @@
             "delete": "Delete",
             "deleteQuestion": "Do you really wish to delete the grading key?",
             "add": "Add Grade Step",
-            "save": "Save",
             "stickyGradeStep": "The last grade step is always open-ended to handle scores exceeding the maximum. It is stuck to the bottom.",
             "plagiarismGradeHelp": "This special failing grade is assigned when a student has a confirmed \"Plagiarism\" verdict in any exercise.",
             "noParticipationGradeHelp": "This special failing grade is assigned when a student did not participate. For courses, this means the student did not start any exercise. For exams, this means the student did not start or did not submit.",
@@ -112,7 +110,6 @@
             },
             "intervalTab": {
                 "title": "Interval",
-                "mode": "Mode",
                 "pointsMode": "Points",
                 "percentageMode": "Percentage"
             },
