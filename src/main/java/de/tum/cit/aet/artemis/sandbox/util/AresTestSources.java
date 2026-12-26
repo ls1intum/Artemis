@@ -1,11 +1,8 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Deque;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,13 +48,6 @@ final class AresTestSources {
     private static final Pattern TYPE_DECLARATION = AresPolicyAnnotations.TYPE_DECLARATION;
 
     private static final String END_OF_IDENTIFIER = AresPolicyAnnotations.END_OF_IDENTIFIER;
-
-    /** The modifier {@code private}, which keeps a member type from being inherited. Masked comments and literals cannot contain it. */
-    private static final Pattern PRIVATE_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})private(?!\\p{javaJavaIdentifierPart})");
-
-    private static final Pattern PUBLIC_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})public(?!\\p{javaJavaIdentifierPart})");
-
-    private static final Pattern STATIC_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})static(?!\\p{javaJavaIdentifierPart})");
 
     private static final String JUNIT_API_PACKAGE = "org.junit.jupiter.api";
 
@@ -116,8 +106,6 @@ final class AresTestSources {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
-    private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s++");
-
     /**
      * The lower-case subpackages and then the type or the {@code *} after {@link #ARES_2_PACKAGE} in an {@link #ARES_2_REFERENCE}. The subpackages are read
      * possessively, which Java matches in a loop rather than by recursion, so a reference with very many of them cannot overflow the stack.
@@ -154,7 +142,6 @@ final class AresTestSources {
      * @param qualifiedName    the name including the package of the file
      * @param superclass       the fully qualified names the class it extends may have: the one its single-type import or qualified name gives, or else the
      *                             one in its own package and one per wildcard import; empty if it extends nothing
-     * @param supertypes       the fully qualified names each type it extends or implements may have, resolved like the superclass, which they include
      * @param policies         its own Ares {@code @Policy} annotations
      * @param methodPolicies   the Ares {@code @Policy} annotations of its methods, by the name of the method; Ares applies such an annotation instead of the
      *                             one of the class to that test case
@@ -164,13 +151,12 @@ final class AresTestSources {
      * @param testSignatures   the signatures of its test methods, in the order of the source, which a subclass may inherit
      * @param methodSignatures the signatures of all its methods, in the order of the source, which decide whether it overrides a test method it would
      *                             otherwise inherit, also without a test annotation of its own
-     * @param memberTypes      the types declared directly in its body that its subclasses may inherit as member types, i.e. that are not private
      * @param interfaceType    whether it is an interface, which the file reports as {@link UnsupportedReasonType#TEST_INTERFACE} once it declares a test or an
      *                             Ares annotation
      */
-    record TypeDeclaration(String simpleName, String qualifiedName, List<String> superclass, List<List<String>> supertypes, List<AresPolicyAnnotations.Annotation> policies,
+    record TypeDeclaration(String simpleName, String qualifiedName, List<String> superclass, List<AresPolicyAnnotations.Annotation> policies,
             Map<String, AresPolicyAnnotations.Annotation> methodPolicies, boolean registersSandbox, boolean containsTests, List<AresTestCases.TestSignature> testSignatures,
-            List<AresTestCases.TestSignature> methodSignatures, Set<MemberType> memberTypes, boolean interfaceType) {
+            List<AresTestCases.TestSignature> methodSignatures, boolean interfaceType) {
 
         /**
          * @return the package of the type; empty for the default package
@@ -197,24 +183,6 @@ final class AresTestSources {
      * @param aresApis      the other parts of Ares 2 the file uses, see {@link #aresApis(String)}
      */
     record Summary(String path, List<TypeDeclaration> topLevelTypes, List<UnsupportedReasonType> problems, boolean usesAres1, List<String> aresApis) {
-    }
-
-    /**
-     * A member type of a type, which is in scope in its body and, unless it is private, in the bodies of the subclasses that inherit it.
-     *
-     * @param simpleName             the name of the member type
-     * @param visibleInOtherPackages whether it is public or protected, or declared in an interface, so a subclass in another package inherits it, too
-     * @param privateType            whether it is private, so no subclass inherits it
-     * @param publicType             whether it is public, or declared in an interface, so a static import in another package provides it
-     * @param staticType             whether it is static, explicitly or as an interface, enum, record or annotation type or a member of an interface, so a
-     *                                   static import provides it
-     * @param binding                what decides which type a name reached through it means, e.g. {@code Value} in {@code Holder.Outer.Value}, see
-     *                                   {@link AresTestSources#nestedDeclarations}
-     * @param supertypes             the qualified names each supertype of it or of a type nested in it may have, see {@link TypeDeclaration#supertypes()},
-     *                                   whose own supertypes decide such a name as well
-     */
-    record MemberType(String simpleName, boolean visibleInOtherPackages, boolean privateType, boolean publicType, boolean staticType, String binding,
-            List<List<String>> supertypes) {
     }
 
     /**
@@ -533,9 +501,6 @@ final class AresTestSources {
         List<TypeDeclaration> types = new ArrayList<>();
         NavigableMap<Integer, AresTestCases.TestSignature> signatures = new TreeMap<>(AresTestCases.testSignatures(masked, sourceIndex, repositoryTypes));
         NavigableMap<Integer, AresTestCases.TestSignature> allSignatures = new TreeMap<>(AresTestCases.methodSignatures(masked, sourceIndex));
-        // Read once for all declarations, whose bodies then take only the types declared in them.
-        NavigableMap<Integer, MatchResult> typeDeclarations = new TreeMap<>();
-        AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().forEach(type -> typeDeclarations.put(type.start(), type));
         // Only the methods the type declares itself can override an inherited test, not those of a nested type, e.g. a jqwik group.
         int[] depth = braceDepths(masked);
         for (int index = 0; index < declarations.size(); index++) {
@@ -544,11 +509,9 @@ final class AresTestSources {
             List<String> superclass = declaration.superclass() == null ? List.of() : resolveTypeName(sourceIndex, packageName, declaration.superclass());
             List<AresTestCases.TestSignature> testSignatures = declaredInBody(signatures, declaration, depth);
             List<AresTestCases.TestSignature> methodSignatures = declaredInBody(allSignatures, declaration, depth);
-            Set<MemberType> memberTypes = declaredMemberTypes(masked, sourceIndex, typeDeclarations, declaration, depth, qualifiedName, packageName);
-            List<List<String>> supertypes = declaration.supertypes().stream().map(name -> resolveTypeName(sourceIndex, packageName, name)).toList();
-            types.add(new TypeDeclaration(declaration.simpleName(), qualifiedName, superclass, supertypes, List.copyOf(policiesByType.get(index)),
+            types.add(new TypeDeclaration(declaration.simpleName(), qualifiedName, superclass, List.copyOf(policiesByType.get(index)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(methodPoliciesByType.get(index))), registers[index], tests[index], testSignatures, methodSignatures,
-                    Set.copyOf(memberTypes), declaration.interfaceType()));
+                    declaration.interfaceType()));
         }
         return types;
     }
@@ -573,95 +536,6 @@ final class AresTestSources {
      */
     static boolean isDeclaredInBody(Declaration declaration, int offset, int[] depth) {
         return declaration.bodyStart() < offset && offset < declaration.bodyEnd() && depth[offset] == 1;
-    }
-
-    /**
-     * @param typeDeclarations the matches of {@link AresPolicyAnnotations#TYPE_DECLARATION} in the file, by their offsets
-     * @return the member types: a type declared directly in the body is a member type; a local type of a method or a type nested in a member type is none
-     */
-    private static Set<MemberType> declaredMemberTypes(String masked, JavaSourceIndex index, NavigableMap<Integer, MatchResult> typeDeclarations, Declaration declaration,
-            int[] depth, String qualifiedName, @Nullable String packageName) {
-        Set<MemberType> memberTypes = new HashSet<>();
-        for (MatchResult memberType : typeDeclarations.subMap(declaration.bodyStart(), false, declaration.bodyEnd(), false).values()) {
-            if (isDeclaredInBody(declaration, memberType.start(), depth)) {
-                String modifiers = masked.substring(AresTestCases.memberStart(masked, memberType.start()), memberType.start());
-                // A member type of an interface is implicitly public.
-                boolean privateType = !declaration.interfaceType() && !declaration.annotationType() && PRIVATE_MODIFIER.matcher(modifiers).find();
-                boolean inInterface = declaration.interfaceType() || declaration.annotationType();
-                boolean visible = inInterface || AresTestCases.VISIBLE_IN_OTHER_PACKAGES.matcher(modifiers).find();
-                boolean publicType = inInterface || PUBLIC_MODIFIER.matcher(modifiers).find();
-                // Only a member class can be an inner class; every other kind of member type is implicitly static (JLS 8.5.1).
-                boolean staticType = inInterface || !"class".equals(memberType.group(1)) || STATIC_MODIFIER.matcher(modifiers).find();
-                NestedDeclarations nested = nestedDeclarations(masked, index, typeDeclarations, memberType, qualifiedName, packageName);
-                memberTypes.add(new MemberType(memberType.group(2), visible, privateType, publicType, staticType, nested.binding(), nested.supertypes()));
-            }
-        }
-        return memberTypes;
-    }
-
-    /**
-     * The declarations of a member type and the types nested in it.
-     *
-     * @param binding    what decides which type a name reached through the member type means, e.g. {@code Value} in {@code Holder.Outer.Value}: the header
-     *                       of the member type and of each type nested in it, with its modifiers and supertypes, by its path, sorted, so that the order of the
-     *                       declarations does not matter, e.g. {@code Outer static extends First;Outer.Value public static implements Marker}
-     * @param supertypes the qualified names each of their supertypes may have, a member type of the top-level type around them first
-     */
-    private record NestedDeclarations(String binding, List<List<String>> supertypes) {
-    }
-
-    /**
-     * Reads the declarations of a member type and of the types nested in it, each once for the member type it is nested in, without recursion.
-     *
-     * @param memberType    the declaration of a member type of a top-level type
-     * @param enclosingType the qualified name of the top-level type
-     */
-    private static NestedDeclarations nestedDeclarations(String masked, JavaSourceIndex index, NavigableMap<Integer, MatchResult> typeDeclarations, MatchResult memberType,
-            String enclosingType, @Nullable String packageName) {
-        Integer next = typeDeclarations.higherKey(memberType.start());
-        int open = index.typeBodyBrace(masked, memberType.end(), next == null ? masked.length() : next);
-        int close = open < 0 ? -1 : index.closingBracket(open);
-        if (close < 0) {
-            return new NestedDeclarations(memberType.group(2), List.of());
-        }
-        List<String> entries = new ArrayList<>();
-        List<List<String>> supertypes = new ArrayList<>();
-        // The names and body ends of the types around the current one, the innermost first.
-        Deque<String> path = new ArrayDeque<>();
-        Deque<Integer> ends = new ArrayDeque<>();
-        for (MatchResult type : typeDeclarations.subMap(memberType.start(), true, close, false).values()) {
-            while (!ends.isEmpty() && ends.peekFirst() < type.start()) {
-                ends.pollFirst();
-                path.pollFirst();
-            }
-            Integer following = typeDeclarations.higherKey(type.start());
-            int body = index.typeBodyBrace(masked, type.end(), following == null ? masked.length() : following);
-            int end = body < 0 ? -1 : index.closingBracket(body);
-            String header = body < 0 ? "" : masked.substring(type.end(), body);
-            path.addFirst(type.group(2));
-            // The modifiers decide whether a nested type can be inherited at all, e.g. a private one cannot, so another type of the name is meant then.
-            String entry = String.join(".", path.reversed()) + " " + TypeModifiers.before(masked, type.start()) + WHITESPACE_RUN.matcher(header).replaceAll(" ").strip();
-            entries.add(entry);
-            supertypes.addAll(nestedSupertypes(index, header, enclosingType, packageName));
-            ends.addFirst(end < 0 ? masked.length() : end);
-        }
-        entries.sort(null);
-        return new NestedDeclarations(String.join(";", entries), List.copyOf(supertypes));
-    }
-
-    /**
-     * @param header the header of a type nested in a top-level type, between its name and its body
-     * @return the qualified names each of its supertypes may have; within the top-level type, a name such as Base may name a member type of it, e.g.
-     *         Holder.Base, which comes first
-     */
-    private static List<List<String>> nestedSupertypes(JavaSourceIndex index, String header, String enclosingType, @Nullable String packageName) {
-        List<List<String>> supertypes = new ArrayList<>();
-        for (String supertype : Supertypes.of(header).all()) {
-            List<String> candidates = new ArrayList<>(List.of(enclosingType + "." + supertype));
-            candidates.addAll(resolveTypeName(index, packageName, supertype));
-            supertypes.add(List.copyOf(candidates));
-        }
-        return supertypes;
     }
 
     /**

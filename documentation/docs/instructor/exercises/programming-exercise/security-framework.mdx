@@ -115,7 +115,6 @@ lists the reasons, which can be:
   the sandbox off.
 - A test class inherits a test method with its own `@Policy` annotation from another test class without overriding
   it, so the policy of that test does not follow the class.
-- A test class extends more than 32 test classes in a row, so Artemis cannot tell which inherited tests it runs.
 - A Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.
 - A Java file writes code or a comment with a Unicode escape such as `\u0054`, or its code holds an invisible character that Java ignores in names, so Java reads it differently than it is written.
 - A file declares several top-level types that are test classes or carry a `@Policy` annotation.

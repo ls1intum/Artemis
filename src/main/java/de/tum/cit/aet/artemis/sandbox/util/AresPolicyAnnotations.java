@@ -13,7 +13,6 @@ import java.util.StringJoiner;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -58,10 +57,6 @@ final class AresPolicyAnnotations {
 
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
-
-    /** A static-import-on-demand such as {@code import static example.Markers.*;}, whose first group is the type, see {@link #staticWildcardImports(String)}. */
-    private static final Pattern STATIC_WILDCARD_IMPORT = Pattern
-            .compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s++");
 
@@ -470,23 +465,6 @@ final class AresPolicyAnnotations {
      */
     static List<String> wildcardImports(String masked) {
         return WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
-    }
-
-    /**
-     * @param masked the masked content of a Java file
-     * @return the types whose static members, member types included, its static-imports-on-demand import, without the whitespace Java allows around their
-     *         dots
-     */
-    static List<String> staticWildcardImports(String masked) {
-        return STATIC_WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
-    }
-
-    /**
-     * @return the packages and types whose members the wildcard imports of the masked source import, sorted, each once: a static one with {@code static}
-     *         before it, e.g. {@code static example.Markers}, since it may import member types as well
-     */
-    static List<String> allWildcardImports(String masked) {
-        return Stream.concat(wildcardImports(masked).stream(), staticWildcardImports(masked).stream().map(type -> "static " + type)).distinct().sorted().toList();
     }
 
     private static int skipWhitespace(String text, int from) {

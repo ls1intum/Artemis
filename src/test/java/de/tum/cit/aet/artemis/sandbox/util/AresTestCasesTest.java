@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -143,69 +142,13 @@ class AresTestCasesTest {
                 }
                 """;
 
-        AresTestCases.TestSignature check = new AresTestCases.TestSignature("check", "check()", false, Set.of());
-        // java starts a package, which a member type named java in scope of a class would change, like an import.
-        AresTestCases.TestSignature overload = new AresTestCases.TestSignature("check", "check(java.util.Map,int[],?String[])", true, Set.of("java"));
-        // List is resolved only through its import, which a member type inherited by a subclass would shadow.
-        AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(java.util.List)", true, Set.of("List"), List.of(), "sorts(!List=java.util.List!)");
+        AresTestCases.TestSignature check = new AresTestCases.TestSignature("check", "check()", false);
+        // The types are compared as they are written, without annotations and type arguments.
+        AresTestCases.TestSignature overload = new AresTestCases.TestSignature("check", "check(java.util.Map,int[],String[])", true);
+        AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(List)", true);
         // The braces in the arguments of an annotation end no member, so the modifier before it still counts.
-        AresTestCases.TestSignature sizes = new AresTestCases.TestSignature("sizes", "sizes(int)", true, Set.of());
+        AresTestCases.TestSignature sizes = new AresTestCases.TestSignature("sizes", "sizes(int)", true);
         assertThat(signatures(source).values()).containsExactlyInAnyOrder(check, overload, sorts, sizes);
-    }
-
-    @Test
-    void aDottedNameWhoseFirstNameAnImportGivesATypeIsResolved() {
-        String source = """
-                import models.outer;
-
-                class SortingTest {
-
-                    @Test
-                    public void runs(outer.Inner value) {
-                    }
-
-                    @Test
-                    public void sorts(java.util.List<String> values) {
-                    }
-                }
-                """;
-
-        // outer is the imported type models.outer, although its name is in lower case like a package, so outer.Inner is models.outer.Inner.
-        AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(models.outer.Inner)", true, Set.of("outer"), List.of(),
-                "runs(!outer=models.outer!.Inner)");
-        AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(java.util.List)", true, Set.of("java"));
-        assertThat(signatures(source).values()).containsExactlyInAnyOrder(runs, sorts);
-    }
-
-    @Test
-    void aLowerCaseNameStartsAPackageOnlyIfNoTypeOfTheFileInScopeHasIt() {
-        String source = """
-                class SortingTest {
-
-                    @Test
-                    public void runs(a.Inner value) {
-                    }
-
-                    static class Nested {
-
-                        static class a {
-
-                            static class Inner {
-                            }
-                        }
-
-                        @Test
-                        public void runs(a.Inner value) {
-                        }
-                    }
-                }
-                """;
-
-        // In SortingTest, a.Inner is the type Inner of the package a, which an inherited member type a would change. In Nested, the member type a shadows the
-        // package, so a.Inner names a type of the file, not the package a.
-        AresTestCases.TestSignature inPackage = new AresTestCases.TestSignature("runs", "runs(a.Inner)", true, Set.of("a"));
-        AresTestCases.TestSignature memberType = new AresTestCases.TestSignature("runs", "runs(?a.Inner)", true, Set.of());
-        assertThat(signatures(source).values()).containsExactlyInAnyOrder(inPackage, memberType);
     }
 
     @Test
@@ -305,7 +248,7 @@ class AresTestCasesTest {
                 }
                 """;
 
-        AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(java.util.Date)", true, Set.of("Date"), List.of(), "runs(!Date=java.util.Date!)");
+        AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(Date)", true);
         assertThat(signatures(source).values()).containsExactly(runs);
     }
 
@@ -357,8 +300,8 @@ class AresTestCasesTest {
     void readsTheTypesOfParametersWrittenWithoutOptionalWhitespace() {
         String source = "class SortingTest<T > {\n\n    @Test\n    void runs(T value) {\n    }\n\n    @Test\n    void sorts(java.util.List<String>values) {\n    }\n}\n";
 
-        // The type parameter erases to Object also with whitespace before >, and the name may follow the type arguments directly.
-        assertThat(signatures(source).values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("runs(java.lang.Object)", "sorts(java.util.List)");
+        // The name may follow the type arguments directly.
+        assertThat(signatures(source).values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("runs(T)", "sorts(java.util.List)");
     }
 
     @Test
@@ -401,7 +344,7 @@ class AresTestCasesTest {
 
         Map<Integer, AresTestCases.TestSignature> signatures = methodSignatures(source);
 
-        assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("sorts()", "sorts(int)", "names(?String)", "values()",
+        assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("sorts()", "sorts(int)", "names(String)", "values()",
                 "first(java.util.List)");
     }
 
@@ -447,30 +390,6 @@ class AresTestCasesTest {
         // may follow its parameters, also with type annotations.
         assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("Check(int)", "names()", "checks()", "annotatedChecks()",
                 "qualifiedChecks()");
-    }
-
-    @Test
-    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void readsAMethodWithVeryManyUsesOfAComposedTestAnnotationQuickly() {
-        // Every use of the repeatable composed annotation leads to the same method, so the run of annotations is read once, not again for each of them.
-        String annotations = "@SortingCase ".repeat(35_000);
-        String source = "package de.example;\n\nclass SortingTest {\n\n" + annotations + "    void sorts() {\n    }\n\n" + annotations + "    class Nested {\n    }\n}\n";
-        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
-        String masked = AresPolicyAnnotations.mask(source);
-
-        assertThat(AresTestCases.testCases(source, "SortingTest", new AresTestSources.RepositoryTypes(Set.of(), Set.of("SortingCase")))).containsExactly("sorts");
-        assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked), new AresTestSources.RepositoryTypes(Set.of(), Set.of("SortingCase"))).values())
-                .extracting(AresTestCases.TestSignature::text).containsExactly("sorts()");
-    }
-
-    @Test
-    void aBoundIsReadInTheScopeThatDeclaresItsTypeVariable() {
-        // T of the class has the bound U of the class, which a type variable U of the method does not shadow, so runs(T) takes a Number.
-        String source = "package de.example;\n\nclass Parent<U extends Number, T extends U> {\n\n    @org.junit.jupiter.api.Test\n"
-                + "    <U extends java.util.Date> void runs(T value) {\n    }\n}\n";
-        String masked = AresPolicyAnnotations.mask(source);
-
-        assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked)).values()).extracting(AresTestCases.TestSignature::text).containsExactly("runs(?Number)");
     }
 
     @Test
