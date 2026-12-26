@@ -1,7 +1,6 @@
 import { Service, inject } from '@angular/core';
-import { HttpResponse } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
-import { finalize, map, shareReplay, tap } from 'rxjs/operators';
+import { finalize, shareReplay, tap } from 'rxjs/operators';
 import { IrisCourseSettingsDTO, IrisCourseSettingsWithRateLimitDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
 import { IrisSettingsApi } from 'app/openapi/api/iris-settings-api';
 
@@ -41,12 +40,9 @@ export class IrisSettingsService {
         }
 
         const request$ = this.api.getCourseSettings(courseId).pipe(
-            map((settings) => settings ?? undefined),
             tap((settings) => {
-                if (settings) {
-                    this.courseSettingsCache.set(courseId, settings);
-                    this.courseCacheTimestamps.set(courseId, Date.now());
-                }
+                this.courseSettingsCache.set(courseId, settings);
+                this.courseCacheTimestamps.set(courseId, Date.now());
             }),
             finalize(() => this.pendingCourseRequests.delete(courseId)),
             shareReplay(1),
@@ -63,7 +59,7 @@ export class IrisSettingsService {
      * @param courseId the id of the course
      * @param settings the settings to update
      */
-    updateCourseSettings(courseId: number, settings: IrisCourseSettingsDTO): Observable<HttpResponse<IrisCourseSettingsWithRateLimitDTO>> {
+    updateCourseSettings(courseId: number, settings: IrisCourseSettingsDTO): Observable<IrisCourseSettingsWithRateLimitDTO> {
         return this.api.updateCourseSettings(courseId, settings).pipe(
             tap(() => {
                 // Invalidate cache on successful update

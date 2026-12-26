@@ -25,7 +25,7 @@ describe('IrisSearchAnswerService', () => {
         wsSubject = new Subject<IrisSearchStatusUpdate>();
         mockWebsocketService.subscribe.mockReturnValue(
             defer(() => {
-                httpTesting.expectNone('api/iris/search-answer');
+                httpTesting.expectNone('/api/iris/search-answer');
                 return wsSubject;
             }),
         );
@@ -46,11 +46,11 @@ describe('IrisSearchAnswerService', () => {
         expect(service).toBeTruthy();
     });
 
-    it('should POST to api/iris/search-answer with query, default limit of 5, and client-generated runId', () => {
+    it('should POST to /api/iris/search-answer with query, default limit of 5, and client-generated runId', () => {
         const subscription = service.ask('what are signals?').subscribe();
         expect(wsSubject.observed).toBe(true);
 
-        const req = httpTesting.expectOne('api/iris/search-answer');
+        const req = httpTesting.expectOne('/api/iris/search-answer');
         expect(req.request.method).toBe('POST');
         expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         expect(JSON.parse(req.request.serializeBody()?.toString() ?? '')).toEqual({ query: 'what are signals?', limit: 5, runId: MOCK_RUN_ID });
@@ -64,7 +64,7 @@ describe('IrisSearchAnswerService', () => {
     it('should accept a custom limit', () => {
         service.ask('explain dependency injection', 3).subscribe();
 
-        const req = httpTesting.expectOne('api/iris/search-answer');
+        const req = httpTesting.expectOne('/api/iris/search-answer');
         expect(req.request.body).toEqual({ query: 'explain dependency injection', limit: 3, runId: MOCK_RUN_ID });
 
         req.flush(null, { status: 202, statusText: 'Accepted' });
@@ -74,7 +74,7 @@ describe('IrisSearchAnswerService', () => {
         const received: IrisSearchStatusUpdate[] = [];
         service.ask('what are signals?').subscribe((result) => received.push(result));
 
-        const req = httpTesting.expectOne('api/iris/search-answer');
+        const req = httpTesting.expectOne('/api/iris/search-answer');
         req.flush(null, { status: 202, statusText: 'Accepted' });
 
         wsSubject.next({ runId: MOCK_RUN_ID, isThinking: true });
@@ -112,7 +112,7 @@ describe('IrisSearchAnswerService', () => {
             actualResult = result;
         });
 
-        const req = httpTesting.expectOne('api/iris/search-answer');
+        const req = httpTesting.expectOne('/api/iris/search-answer');
         req.flush(null, { status: 202, statusText: 'Accepted' });
 
         wsSubject.next(mockResult);
@@ -126,7 +126,7 @@ describe('IrisSearchAnswerService', () => {
             let errorReceived: unknown;
             service.ask('timed out query').subscribe({ error: (e) => (errorReceived = e) });
 
-            const req = httpTesting.expectOne('api/iris/search-answer');
+            const req = httpTesting.expectOne('/api/iris/search-answer');
             req.flush(null, { status: 202, statusText: 'Accepted' });
 
             vi.advanceTimersByTime(IRIS_SEARCH_ANSWER_WS_TIMEOUT_MS + 1);

@@ -1,14 +1,14 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
-import { Observable, map } from 'rxjs';
-import { LectureSearchResult } from 'app/core/navbar/global-search/models/lecture-search-result.model';
+import { Observable } from 'rxjs';
+import { IrisGlobalSearchApi } from 'app/openapi/api/iris-global-search-api';
 import { GlobalSearchLectureRequest } from 'app/openapi/model/global-search-lecture-request';
 import { PyrisLectureSearchResult } from 'app/openapi/model/pyris-lecture-search-result';
 
 @Service()
 export class LectureSearchService {
-    private readonly http = inject(HttpClient);
+    private readonly irisGlobalSearchApi = inject(IrisGlobalSearchApi);
 
     /**
      * Searches lecture content (slides and video transcripts) through Iris.
@@ -20,7 +20,7 @@ export class LectureSearchService {
      * @param silent           true when the caller hides a failure itself, so no global error alert is shown for it
      * @return the matching content hits
      */
-    search(query: string, limit = 10, courseIds?: number[], excludeCourseIds?: number[], silent = false): Observable<LectureSearchResult[]> {
+    search(query: string, limit = 10, courseIds?: number[], excludeCourseIds?: number[], silent = false): Observable<PyrisLectureSearchResult[]> {
         const body: GlobalSearchLectureRequest = { query, limit };
         if (courseIds?.length) {
             body.courseIds = courseIds;
@@ -28,40 +28,6 @@ export class LectureSearchService {
         if (excludeCourseIds?.length) {
             body.excludeCourseIds = excludeCourseIds;
         }
-        // The pinned generator does not support per-call HttpContext.
-        return this.http
-            .post<PyrisLectureSearchResult[]>('api/iris/lecture-search', body, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, silent) })
-            .pipe(map((results) => results.map(mapLectureSearchHit)));
+        return this.irisGlobalSearchApi.search(body, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, silent) });
     }
-}
-
-function mapLectureSearchHit({ course, lecture, lectureUnit, snippet }: PyrisLectureSearchResult): LectureSearchResult {
-    if (
-        course?.id === undefined ||
-        course.name === undefined ||
-        lecture?.id === undefined ||
-        lecture.name === undefined ||
-        lectureUnit?.id === undefined ||
-        lectureUnit.name === undefined ||
-        lectureUnit.link === undefined ||
-        lectureUnit.pageNumber === undefined ||
-        lectureUnit.sourceType === undefined
-    ) {
-        throw new Error('Iris returned an incomplete lecture search hit');
-    }
-    return {
-        course: { id: course.id, name: course.name },
-        lecture: { id: lecture.id, name: lecture.name },
-        lectureUnit: {
-            id: lectureUnit.id,
-            name: lectureUnit.name,
-            link: lectureUnit.link,
-            pageNumber: lectureUnit.pageNumber,
-            sourceType: lectureUnit.sourceType,
-            // An empty map is omitted by Jackson. These parameters only contain navigation values.
-            queryParams: lectureUnit.queryParams ?? {},
-            displayMeta: lectureUnit.displayMeta,
-        },
-        snippet,
-    };
 }

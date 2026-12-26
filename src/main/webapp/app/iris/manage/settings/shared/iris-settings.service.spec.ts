@@ -135,28 +135,15 @@ describe('Iris Settings Service', () => {
 
             expect(result).toEqual(mockCourseSettings);
         });
-
-        it('should handle undefined response body', async () => {
-            let result: IrisCourseSettingsWithRateLimitDTO | undefined = mockCourseSettings; // Initialize to something to verify it becomes undefined
-            service
-                .getCourseSettingsWithRateLimit(1)
-                .pipe(take(1))
-                .subscribe((resp) => (result = resp));
-
-            const req = httpMock.expectOne({ method: 'GET' });
-            req.flush(null, { status: 200, statusText: 'Ok' });
-
-            expect(result).toBeUndefined();
-        });
     });
 
     describe('updateCourseSettings', () => {
         it('should update course settings', async () => {
-            let responseBody: IrisCourseSettingsWithRateLimitDTO | null | undefined;
+            let responseBody: IrisCourseSettingsWithRateLimitDTO | undefined;
             service
                 .updateCourseSettings(1, mockUpdateSettings)
                 .pipe(take(1))
-                .subscribe((resp) => (responseBody = resp.body));
+                .subscribe((resp) => (responseBody = resp));
 
             const req = httpMock.expectOne({ method: 'PUT', url: '/api/iris/courses/1/iris-settings' });
             expect(req.request.body).toEqual(mockUpdateSettings);

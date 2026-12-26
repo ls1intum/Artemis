@@ -1,11 +1,11 @@
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
 import { IrisMessageContentDTO } from 'app/iris/shared/entities/iris-message-content-dto.model';
-import { IrisMessageRequestDTO } from 'app/iris/shared/entities/iris-message-request-dto.model';
+import { IrisMessageRequest } from 'app/openapi/model/iris-message-request';
 import { IrisSender, IrisUserMessage } from 'app/iris/shared/entities/iris-message.model';
 import { ChatServiceMode } from 'app/iris/shared/entities/iris-session-context.model';
 import { IrisChatSessionResponse } from 'app/openapi/model/iris-chat-session-response';
@@ -34,8 +34,8 @@ describe('IrisChatHttpService', () => {
         return Object.fromEntries(new URL(req.request.urlWithParams, 'https://artemis.example').searchParams);
     }
 
-    it('sends message content, lecture context and uncommitted files and preserves the created response', async () => {
-        const body: IrisMessageRequestDTO = {
+    it('sends message content, lecture context and uncommitted files and returns the created message', async () => {
+        const body: IrisMessageRequest = {
             content: [IrisMessageContentDTO.text('Hello Iris')],
             pendingContext: { mode: ChatServiceMode.LECTURE, entityId: 7 },
             context: [
@@ -47,15 +47,9 @@ describe('IrisChatHttpService', () => {
         };
         const result = firstValueFrom(service.createMessage(2, body));
         const req = request('POST', '/sessions/2/messages');
-        const location = '/api/iris/sessions/2/messages/3';
         expect(req.request.body).toEqual(body);
-        req.flush(message, { status: 201, statusText: 'Created', headers: { Location: location } });
-
-        const response = await result;
-        expect(response).toBeInstanceOf(HttpResponse);
-        expect(response.status).toBe(201);
-        expect(response.headers.get('Location')).toBe(location);
-        expect(response.body).toMatchObject(message);
+        req.flush(message, { status: 201, statusText: 'Created' });
+        expect(await result).toEqual(message);
     });
 
     it('resends with the client ID and updates the original message', async () => {
@@ -66,7 +60,7 @@ describe('IrisChatHttpService', () => {
         expect(queryParams(req)).toEqual({ clientId: 'client + /' });
         expect(original.messageDifferentiator).toEqual(expect.any(Number));
         req.flush({ ...message, id: 9 });
-        expect((await result).body?.id).toBe(9);
+        expect((await result).id).toBe(9);
         expect(original.id).toBe(9);
     });
 
@@ -75,24 +69,24 @@ describe('IrisChatHttpService', () => {
         const req = request('PUT', '/sessions/2/messages/3/helpful');
         expect(req.request.body).toBe(helpful);
         req.flush({ ...message, helpful });
-        expect((await result).body?.helpful).toBe(helpful);
+        expect((await result).helpful).toBe(helpful);
     });
 
-    it('saves MCQ selection as an object and returns the bodyless HTTP response', async () => {
+    it('saves MCQ selection as an object', async () => {
         const body = { selectedIndex: 0, submitted: false, questionIndex: 1 };
         const result = firstValueFrom(service.saveMcqResponse(2, 3, body));
         const req = request('PUT', '/sessions/2/messages/3/mcq-response');
         expect(req.request.body).toEqual(body);
-        req.flush(null, { status: 200, statusText: 'OK' });
-        expect(await result).toMatchObject({ status: 200, body: null });
+        req.flush(null);
+        await result;
     });
 
-    it('requests a tutor suggestion with no body and returns the 201 response', async () => {
+    it('requests a tutor suggestion with no body', async () => {
         const result = firstValueFrom(service.createTutorSuggestion(2));
         const req = request('POST', '/sessions/2/tutor-suggestion');
         expect(req.request.body).toBeNull();
         req.flush(null, { status: 201, statusText: 'Created' });
-        expect(await result).toMatchObject({ status: 201, body: null });
+        await result;
     });
 
     it('creates a course session using the course query parameter', async () => {
@@ -101,7 +95,7 @@ describe('IrisChatHttpService', () => {
         expect(queryParams(req)).toEqual({ courseId: '7' });
         expect(req.request.body).toBeNull();
         req.flush(session, { status: 201, statusText: 'Created' });
-        expect(await result).toMatchObject({ status: 201, body: { id: 2, creationDate: session.creationDate } });
+        expect(await result).toEqual(session);
     });
 
     it('requests the current chat session using its mode and entity ID', async () => {
@@ -110,7 +104,7 @@ describe('IrisChatHttpService', () => {
         expect(queryParams(req)).toEqual({ mode: 'PROGRAMMING_EXERCISE_CHAT', entityId: '7' });
         expect(req.request.body).toBeNull();
         req.flush(session);
-        expect(await result).toMatchObject({ status: 200, body: { id: 2 } });
+        expect(await result).toEqual(session);
     });
 
     it('uses the tutor suggestion endpoint for tutor sessions', async () => {
@@ -118,7 +112,7 @@ describe('IrisChatHttpService', () => {
         const req = request('POST', '/tutor-suggestion/posts/7/sessions/current');
         expect(req.request.body).toBeNull();
         req.flush({ id: 2, userId: 4, entityId: 7, creationDate: session.creationDate }, { status: 201, statusText: 'Created' });
-        expect(await result).toMatchObject({ status: 201, body: { id: 2, mode: undefined } });
+        expect(await result).toMatchObject({ id: 2, entityId: 7 });
     });
 
     it('returns the handoff session body', async () => {
@@ -127,12 +121,6 @@ describe('IrisChatHttpService', () => {
         expect(req.request.body).toEqual(handoff);
         req.flush(session, { status: 201, statusText: 'Created' });
         expect(await result).toMatchObject(session);
-    });
-
-    it('reports a successful handoff response without a session', async () => {
-        const result = firstValueFrom(service.createSessionFromGlobalSearch(handoff));
-        request('POST', '/chat/sessions/global-search-handoff').flush(null, { status: 201, statusText: 'Created' });
-        await expect(result).rejects.toThrow('Iris global search handoff returned no session');
     });
 
     it('reads the canonical overview and session details', async () => {
@@ -152,15 +140,13 @@ describe('IrisChatHttpService', () => {
         expect(await result).toEqual({ sessions: 1, messages: 0 });
     });
 
-    it('returns bodyless 204 responses for single and bulk deletes', async () => {
+    it('deletes one session and all sessions', async () => {
         const single = firstValueFrom(service.deleteSession(2));
         request('DELETE', '/chat/sessions/2').flush(null, { status: 204, statusText: 'No Content' });
-        expect(await single).toBeInstanceOf(HttpResponse);
-        expect(await single).toMatchObject({ status: 204, body: null });
+        await single;
 
         const all = firstValueFrom(service.deleteAllSessions());
         request('DELETE', '/chat/sessions').flush(null, { status: 204, statusText: 'No Content' });
-        expect(await all).toBeInstanceOf(HttpResponse);
-        expect(await all).toMatchObject({ status: 204, body: null });
+        await all;
     });
 });

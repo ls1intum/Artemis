@@ -99,11 +99,8 @@ export class IrisStatusService implements OnDestroy {
     private checkHeartbeat(): void {
         if (!this.irisModuleActive || this.disconnected || !this.currentCourseId) return;
         void firstValueFrom(this.irisApi.getCourseStatus(this.currentCourseId)).then((status) => {
-            this.active = Boolean(status?.active);
-            if (status?.rateLimitInfo) {
-                const { currentMessageCount, rateLimit, rateLimitTimeframeHours } = status.rateLimitInfo;
-                this.currentRatelimitInfoSubject.next(new IrisRateLimitInformation(currentMessageCount, rateLimit, rateLimitTimeframeHours));
-            }
+            this.active = status.active;
+            this.currentRatelimitInfoSubject.next(status.rateLimitInfo);
             this.activeSubject.next(this.active);
         });
     }

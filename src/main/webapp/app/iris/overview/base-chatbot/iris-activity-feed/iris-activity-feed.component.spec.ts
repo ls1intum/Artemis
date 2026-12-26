@@ -4,7 +4,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { By } from '@angular/platform-browser';
 import { IrisActivityFeedComponent, prettifyActivityName } from 'app/iris/overview/base-chatbot/iris-activity-feed/iris-activity-feed.component';
-import { IrisActivityItem, IrisActivityKind, IrisActivityState } from 'app/iris/shared/entities/iris-activity.model';
+import { IrisActivityItem, IrisActivityState } from 'app/iris/shared/entities/iris-activity.model';
+import { PyrisActivityKind } from 'app/openapi/model/pyris-activity-kind';
 
 describe('IrisActivityFeedComponent', () => {
     let fixture: ComponentFixture<IrisActivityFeedComponent>;
@@ -18,7 +19,7 @@ describe('IrisActivityFeedComponent', () => {
 
     const activity = (state: IrisActivityState, id = state.toLowerCase(), name = 'lecture_content_retrieval'): IrisActivityItem => ({
         id,
-        kind: IrisActivityKind.TOOL,
+        kind: PyrisActivityKind.Tool,
         name,
         state,
         detail: 'Looking through lecture units',
@@ -188,7 +189,7 @@ describe('IrisActivityFeedComponent', () => {
 
     it('should hide the duration for sub-100ms tool runs', () => {
         fixture.componentRef.setInput('activities', [
-            { id: 'act-1', kind: IrisActivityKind.TOOL, name: 'get_course_details', state: IrisActivityState.FINISHED, durationMillis: 40 },
+            { id: 'act-1', kind: PyrisActivityKind.Tool, name: 'get_course_details', state: IrisActivityState.FINISHED, durationMillis: 40 },
         ]);
         fixture.detectChanges();
 

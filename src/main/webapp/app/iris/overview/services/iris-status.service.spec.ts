@@ -74,23 +74,13 @@ describe('IrisStatusService', () => {
             await expect(activePromise).resolves.toBe(false);
         });
 
-        it('publishes a quota instance from the status response', async () => {
+        it('publishes the quota of the status response', async () => {
             const quota = firstValueFrom(service.currentRatelimitInfo().pipe(skip(1)));
             service.setCurrentCourse(123);
-            httpMock.expectOne('/api/iris/courses/123/status').flush({
-                active: true,
-                rateLimitInfo: { currentMessageCount: 2, rateLimit: 5, rateLimitTimeframeHours: 1, rateLimitExceeded: false },
-            });
+            const rateLimitInfo = { currentMessageCount: 2, rateLimit: 5, rateLimitTimeframeHours: 1, rateLimitExceeded: false };
+            httpMock.expectOne('/api/iris/courses/123/status').flush({ active: true, rateLimitInfo });
 
-            await expect(quota).resolves.toBeInstanceOf(IrisRateLimitInformation);
-            await expect(quota).resolves.toEqual(new IrisRateLimitInformation(2, 5, 1));
-        });
-
-        it('publishes inactive for an empty response', async () => {
-            const active = firstValueFrom(service.getActiveStatus().pipe(skip(1)));
-            service.setCurrentCourse(123);
-            httpMock.expectOne('/api/iris/courses/123/status').flush(null, { status: 200, statusText: 'OK' });
-            await expect(active).resolves.toBe(false);
+            await expect(quota).resolves.toEqual(rateLimitInfo);
         });
 
         it('skips course changes while disconnected after a successful connection', () => {
