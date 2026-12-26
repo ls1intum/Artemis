@@ -3,12 +3,14 @@ package de.tum.cit.aet.artemis.atlas.service.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 
@@ -19,8 +21,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyInfoDTO;
-import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeExerciseScoreDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionInputType;
@@ -56,8 +59,11 @@ class PracticeCompetencyStateServiceTest {
     }
 
     private void mockScores() {
-        when(courseCompetencyRepository.findAllPracticeExerciseScoresByCourseIdAndUser(COURSE_ID, student))
-                .thenReturn(List.of(new PracticeExerciseScoreDTO(10L, 100L, 1, 40.0, NEWER), new PracticeExerciseScoreDTO(10L, 101L, 1, 90.0, OLDER)));
+        when(courseCompetencyRepository.findMasteryExercises(Set.of(10L, 20L)))
+                .thenReturn(List.of(new MasteryExerciseDTO(10L, 100L, 10, null, false, 1, 1), new MasteryExerciseDTO(10L, 101L, 10, null, false, 1, 1)));
+        when(courseCompetencyRepository.findMasteryResults(Set.of(100L, 101L), Set.of(student.getId())))
+                .thenReturn(List.of(new MasteryResultDTO(student.getId(), 100L, 40, NEWER, NEWER.atZone(ZoneOffset.UTC)),
+                        new MasteryResultDTO(student.getId(), 101L, 90, OLDER, OLDER.atZone(ZoneOffset.UTC))));
     }
 
     private PracticeCompetencyState stateOf(List<PracticeCompetencyState> states, long competencyId) {
@@ -65,7 +71,7 @@ class PracticeCompetencyStateServiceTest {
     }
 
     @Test
-    void testLastActivityIsTheLatestScoreChange() {
+    void testLastActivityIsTheLatestResult() {
         mockScores();
 
         List<PracticeCompetencyState> states = service.loadCompetencyStates(COURSE_ID, student, SignalSource.MASTERY, Set.of(SelectionInputType.LAST_ACTIVITY));
@@ -85,10 +91,10 @@ class PracticeCompetencyStateServiceTest {
         List<PracticeCompetencyState> states = service.loadCompetencyStates(COURSE_ID, student, SignalSource.RECENT_SCORE,
                 Set.of(SelectionInputType.COMPETENCY_SIGNALS, SelectionInputType.LAST_ACTIVITY));
 
-        // Ordered by modification date: 0.9, then 0.9 + 0.5 · (0.4 − 0.9) = 0.65
+        // Ordered by completion date: 0.9, then 0.9 + 0.5 · (0.4 − 0.9) = 0.65
         assertThat(stateOf(states, 10L).signal()).isCloseTo(0.65, within(1e-9));
         assertThat(stateOf(states, 10L).lastActivity()).isEqualTo(NEWER);
-        verify(courseCompetencyRepository, times(1)).findAllPracticeExerciseScoresByCourseIdAndUser(COURSE_ID, student);
+        verify(courseCompetencyRepository, times(1)).findMasteryResults(anySet(), anySet());
     }
 
     @Test
@@ -97,7 +103,7 @@ class PracticeCompetencyStateServiceTest {
 
         assertThat(states).extracting(PracticeCompetencyState::signal).containsOnly(0.0);
         assertThat(states).extracting(PracticeCompetencyState::lastActivity).containsOnlyNulls();
-        verify(courseCompetencyRepository, never()).findAllPracticeExerciseScoresByCourseIdAndUser(COURSE_ID, student);
+        verify(courseCompetencyRepository, never()).findMasteryResults(anySet(), anySet());
         verify(competencyProgressRepository, never()).findAllPracticeProgressByCourseIdAndUserId(anyLong(), anyLong());
     }
 
@@ -106,6 +112,6 @@ class PracticeCompetencyStateServiceTest {
         service.loadCompetencyStates(COURSE_ID, student, SignalSource.MASTERY, Set.of(SelectionInputType.COMPETENCY_SIGNALS));
 
         verify(competencyProgressRepository).findAllPracticeProgressByCourseIdAndUserId(COURSE_ID, student.getId());
-        verify(courseCompetencyRepository, never()).findAllPracticeExerciseScoresByCourseIdAndUser(COURSE_ID, student);
+        verify(courseCompetencyRepository, never()).findMasteryResults(anySet(), anySet());
     }
 }

@@ -9,7 +9,7 @@
     height: 2.25rem;
     display: flex;
     align-items: center;
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     border-bottom: 2px solid var(--border-color);
 }
@@ -17,7 +17,7 @@
 .header .day-name {
     flex: 1;
     text-align: center;
-    font-size: 1rem;
+    font-size: var(--text-sm);
     font-weight: 600;
 }
 
@@ -46,8 +46,8 @@
     background-color: var(--body-bg);
     border-radius: 0.25rem;
     padding: 0.125rem 0.35rem;
-    font-size: 0.75rem;
-    color: var(--black);
+    font-size: var(--text-xs);
+    color: var(--text-on-dark);
 }
 
 .week-row .day-cell .event-cell:hover {
@@ -63,8 +63,9 @@
 
 .week-row .day-cell .more-events-label {
     width: 100%;
+    min-height: 0;
     padding-block: 0;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-align: center;
 }
 

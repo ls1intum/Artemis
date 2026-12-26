@@ -108,17 +108,16 @@
                 "warning": "No competencies were found for course \"{{ courseTitle }}\"."
             },
             "create": {
-                "title": "Create a new competency",
+                "title": "Create competency",
                 "titlePlaceholder": "Give the competency a title",
                 "titleRequiredValidationError": "A competency needs to have a title",
                 "titleMaxLengthValidationError": "A competency title is limited to {{max}} characters",
                 "descriptionMaxLengthValidationError": "A competency description is limited to {{max}} characters",
                 "softDueDate": "Recommended date of completion",
-                "softDueDateHint": "Guide students by selecting when you expect them to have mastered this competency. This is not a hard deadline.",
-                "connectWithLectureUnits": "Link the competency with lecture content"
+                "softDueDateHint": "Guide students by selecting when you expect them to have mastered this competency. This is not a hard deadline."
             },
             "edit": {
-                "title": "Edit a competency"
+                "title": "Edit competency"
             },
             "link": {
                 "title": "Linked Competencies",
@@ -185,7 +184,7 @@
             "description": "Description",
             "taxonomy": "Taxonomy",
             "softDueDate": "Recommended until",
-            "masteryThreshold": "Mastery threshold",
+            "masteryThreshold": "Mastery threshold (%)",
             "manage": {
                 "importAllButton": "Import all of a course",
                 "editRelationsButton": "Edit relations",
@@ -224,23 +223,10 @@
             },
             "create": {
                 "titleUniqueValidationError": "There already exists a competency/prerequisite with this title in the course",
+                "softDueDateValidationError": "Enter a valid date.",
+                "masteryThresholdValidationError": "The mastery threshold must be between {{min}} and {{max}}.",
                 "suggestedTaxonomy": "Suggested",
-                "averageMastery": "Average competency mastery of students",
-                "averageStudentScore": "Average student mastery",
-                "selectLecture": "Select a Lecture",
-                "noLectures": "This course has no lectures",
-                "dropdown": "{{lectureTitle}} ({{ noOfConnectedUnits }} content linked)",
-                "lectureUnitTable": {
-                    "type": "Type",
-                    "name": "Lecture Unit",
-                    "releaseDate": "Release Date",
-                    "lecture": "Lecture",
-                    "scoreAchievedByStudent": "Your score",
-                    "averageScoreAchievedByStudent": "Average score of participant",
-                    "totalPointsAchievable": "Achievable points",
-                    "noOfParticipants": "Number of participants",
-                    "participationRate": "Participation Rate"
-                }
+                "averageMastery": "Average competency mastery of students"
             },
             "taxonomies": {
                 "REMEMBER": "Remember",
@@ -361,17 +347,16 @@
                 "selectedTableEmpty": "No competencies selected to import as prerequisites"
             },
             "create": {
-                "title": "Create a new prerequisite",
+                "title": "Create prerequisite",
                 "titlePlaceholder": "Give the prerequisite a title",
                 "titleRequiredValidationError": "A prerequisite needs to have a title",
                 "titleMaxLengthValidationError": "A prerequisite title is limited to {{max}} characters",
                 "descriptionMaxLengthValidationError": "A prerequisite description is limited to {{max}} characters",
                 "softDueDate": "Recommended date of completion",
-                "softDueDateHint": "Guide students by selecting when you expect them to have mastered this prerequisite. This is not a hard deadline.",
-                "connectWithLectureUnits": "Link the prerequisite with lecture content"
+                "softDueDateHint": "Guide students by selecting when you expect them to have mastered this prerequisite. This is not a hard deadline."
             },
             "edit": {
-                "title": "Edit a Prerequisite"
+                "title": "Edit prerequisite"
             },
             "importAll": {
                 "title": "Import all Prerequisites from another course",

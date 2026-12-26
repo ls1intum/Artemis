@@ -38,7 +38,7 @@ final class PracticeSignalCalculator {
         if (masteryThreshold <= 0) {
             return 1;
         }
-        double mastery = CompetencyProgressService.getMastery(progress, confidence != null ? confidence : 1);
+        double mastery = CompetencyProgressService.calculateMastery(progress, confidence != null ? confidence : 1);
         return clamp(mastery / masteryThreshold);
     }
 

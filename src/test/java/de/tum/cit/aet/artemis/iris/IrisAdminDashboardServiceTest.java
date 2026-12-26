@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,29 +12,35 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.iris.config.IrisDashboardAiSelection;
 import de.tum.cit.aet.artemis.iris.config.IrisDashboardBreakdownDimension;
 import de.tum.cit.aet.artemis.iris.config.IrisDashboardMetric;
 import de.tum.cit.aet.artemis.iris.config.IrisDashboardProperties;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardCourseSessionsDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardDailyCostDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardDailyMessagesDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardDailySessionsDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisDashboardDigestChatModeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisDashboardDigestCourseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisDashboardDigestDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardMessageStatsDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardModeResponsesDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardModeSessionsDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardResponseCountsDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisAdminDashboardService;
 
@@ -45,16 +50,13 @@ class IrisAdminDashboardServiceTest {
 
     private IrisDashboardProperties properties;
 
-    private CourseTestRepository courseRepository;
-
     private IrisAdminDashboardService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(IrisAdminDashboardRepository.class);
         properties = new IrisDashboardProperties();
-        courseRepository = mock(CourseTestRepository.class);
-        service = new IrisAdminDashboardService(repository, properties, courseRepository);
+        service = new IrisAdminDashboardService(repository, properties);
         TimeUtil.setClock(Clock.fixed(ZonedDateTime.of(2026, 5, 27, 12, 0, 0, 0, ZoneOffset.UTC).toInstant(), ZoneOffset.UTC));
     }
 
@@ -77,9 +79,7 @@ class IrisAdminDashboardServiceTest {
     void computeNoResponseRate_withResponses_computesCorrectly() {
         stubAllRepositoryMethods();
         // Two user messages: one with LLM response, one without (both within staleBefore)
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any()))
-                .thenReturn(List.of(new Object[] { 1L, 100L, Instant.parse("2026-05-26T10:00:00Z"), "LLM", Instant.parse("2026-05-26T10:00:05Z"), "CHAT", 1 },
-                        new Object[] { 2L, 101L, Instant.parse("2026-05-26T11:00:00Z"), null, null, "CHAT", 0 }));
+        when(repository.findResponseCounts(any(), any(), any())).thenReturn(new IrisDashboardResponseCountsDTO(2L, 2L, 1L, 1L));
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
         assertThat(overview.noResponseRate()).isEqualTo(50.0);
         assertThat(overview.noResponseMessageCount()).isEqualTo(1);
@@ -87,7 +87,7 @@ class IrisAdminDashboardServiceTest {
     }
 
     @Test
-    void mapResults_convertsNativeTemporalTypesFromBothDatabases() {
+    void responseTimes_convertNativeTemporalTypesFromBothDatabases() {
         // Native queries bypass JPA conversion and return raw JDBC temporal types that differ per DBMS:
         // PostgreSQL yields LocalDateTime (timestamp) / OffsetDateTime (timestamptz), MySQL yields java.sql.Timestamp.
         // All represent the same UTC instant and must map identically (regression test for the dashboard 500 on real data).
@@ -96,17 +96,13 @@ class IrisAdminDashboardServiceTest {
         Timestamp asTimestamp = Timestamp.from(expected);
         OffsetDateTime asOffsetDateTime = expected.atOffset(ZoneOffset.UTC);
 
-        var rows = List.<Object[]>of(new Object[] { 1L, 100L, asLocalDateTime, "LLM", asLocalDateTime, "CHAT", 1 }, new Object[] { 2L, 101L, asTimestamp, null, null, "CHAT", 0 },
-                new Object[] { 3L, 102L, asOffsetDateTime, "LLM", asOffsetDateTime, "CHAT", 1 }, new Object[] { 4L, 103L, expected, null, null, "CHAT", 0 });
-
-        var mapped = service.mapResults(rows);
-
-        assertThat(mapped).hasSize(4);
-        assertThat(mapped).allSatisfy(dto -> assertThat(dto.sentAt()).isEqualTo(expected));
-        assertThat(mapped.get(0).nextSentAt()).isEqualTo(expected);
-        assertThat(mapped.get(1).nextSentAt()).isNull();
-        assertThat(mapped.get(0).hasAssistantResponse()).isTrue();
-        assertThat(mapped.get(1).hasAssistantResponse()).isFalse();
+        stubAllRepositoryMethods();
+        when(repository.findResponseTimes(any(), any(), any()))
+                .thenReturn(List.of(new Object[] { asLocalDateTime, expected.plusSeconds(1) }, new Object[] { asTimestamp, expected.plusSeconds(2) },
+                        new Object[] { asOffsetDateTime, expected.plusSeconds(3) }, new Object[] { expected, expected.plusSeconds(4) }));
+        var result = service.computeOverview(expected, expected.plusSeconds(10), IrisDashboardAiSelection.ALL);
+        assertThat(result.avgResponseTimeSeconds()).isEqualTo(2.5);
+        assertThat(result.p50ResponseTimeSeconds()).isEqualTo(2.5);
     }
 
     @Test
@@ -115,9 +111,7 @@ class IrisAdminDashboardServiceTest {
         // Two consecutive USER messages with no assistant reply: the first message's immediate next is another USER message
         // (so the old nextSender==null check treated it as handled), but neither has a later assistant response, so both must
         // count as no-response. hasAssistantResponse is 0 for both.
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any()))
-                .thenReturn(List.of(new Object[] { 1L, 100L, Instant.parse("2026-05-26T10:00:00Z"), "USER", Instant.parse("2026-05-26T10:00:30Z"), "CHAT", 0 },
-                        new Object[] { 2L, 100L, Instant.parse("2026-05-26T10:00:30Z"), null, null, "CHAT", 0 }));
+        when(repository.findResponseCounts(any(), any(), any())).thenReturn(new IrisDashboardResponseCountsDTO(2L, 1L, 2L, 1L));
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
         assertThat(overview.noResponseMessageCount()).isEqualTo(2);
         assertThat(overview.noResponseRate()).isEqualTo(100.0);
@@ -135,7 +129,7 @@ class IrisAdminDashboardServiceTest {
     void engagementRate_withSessions_computesCorrectly() {
         stubAllRepositoryMethods();
         when(repository.countTotalSessions(any(), any(), any())).thenReturn(10L);
-        when(repository.countActiveSessions(any(), any(), any())).thenReturn(7L);
+        when(repository.findMessageStats(any(), any(), any())).thenReturn(new IrisDashboardMessageStatsDTO(0, 0, 7, 0, 0, 0, 0, 0));
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
         assertThat(overview.engagementRate()).isEqualTo(70.0);
     }
@@ -144,11 +138,7 @@ class IrisAdminDashboardServiceTest {
     void overview_thumbsRatios_computedCorrectly() {
         stubAllRepositoryMethods();
         when(repository.countTotalSessions(any(), any(), any())).thenReturn(100L);
-        when(repository.countThumbsUp(any(), any(), any())).thenReturn(20L);
-        when(repository.countThumbsDown(any(), any(), any())).thenReturn(5L);
-        when(repository.countTotalLlmMessages(any(), any(), any())).thenReturn(200L);
-        when(repository.countSessionsWithThumbsUp(any(), any(), any())).thenReturn(15L);
-        when(repository.countSessionsWithThumbsDown(any(), any(), any())).thenReturn(4L);
+        when(repository.findMessageStats(any(), any(), any())).thenReturn(new IrisDashboardMessageStatsDTO(200, 0, 0, 200, 20, 5, 15, 4));
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
         assertThat(overview.thumbsUpRatio()).isEqualTo(10.0);
         assertThat(overview.thumbsDownRatio()).isEqualTo(2.5);
@@ -160,9 +150,8 @@ class IrisAdminDashboardServiceTest {
     void overview_responseTime_computedCorrectly() {
         stubAllRepositoryMethods();
         // Two messages with LLM responses: 5s and 10s response times
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any()))
-                .thenReturn(List.of(new Object[] { 1L, 100L, Instant.parse("2026-05-26T10:00:00Z"), "LLM", Instant.parse("2026-05-26T10:00:05Z"), "CHAT", 1 },
-                        new Object[] { 2L, 101L, Instant.parse("2026-05-26T11:00:00Z"), "LLM", Instant.parse("2026-05-26T11:00:10Z"), "CHAT", 1 }));
+        when(repository.findResponseTimes(any(), any(), any())).thenReturn(List.of(new Object[] { Instant.parse("2026-05-26T10:00:00Z"), Instant.parse("2026-05-26T10:00:05Z") },
+                new Object[] { Instant.parse("2026-05-26T11:00:00Z"), Instant.parse("2026-05-26T11:00:10Z") }));
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
         assertThat(overview.avgResponseTimeSeconds()).isEqualTo(7.5);
         assertThat(overview.p50ResponseTimeSeconds()).isEqualTo(7.5);
@@ -171,9 +160,9 @@ class IrisAdminDashboardServiceTest {
     @Test
     void overview_responseTime_intermediatesAreSkippedAndFinalAnswerIsMeasured() {
         stubAllRepositoryMethods();
-        // Repository contract after skipping two LLM intermediate rows: nextSender/nextSentAt point at the final LLM answer.
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any()))
-                .thenReturn(List.<Object[]>of(new Object[] { 1L, 100L, Instant.parse("2026-05-26T10:00:00Z"), "LLM", Instant.parse("2026-05-26T10:00:14Z"), "CHAT", 1 }));
+        // The query skips intermediate output and returns the timestamp of the final answer.
+        when(repository.findResponseTimes(any(), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[] { Instant.parse("2026-05-26T10:00:00Z"), Instant.parse("2026-05-26T10:00:14Z") }));
 
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
 
@@ -185,9 +174,8 @@ class IrisAdminDashboardServiceTest {
     @Test
     void overview_responseTime_intermediateOnlyRunIsExcluded() {
         stubAllRepositoryMethods();
-        // Repository contract after skipping LLM intermediate rows: no final next message remains.
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any()))
-                .thenReturn(List.<Object[]>of(new Object[] { 1L, 100L, Instant.parse("2026-05-26T10:00:00Z"), null, null, "CHAT", 0 }));
+        // The query returns a null answer timestamp when only intermediate output exists.
+        when(repository.findResponseTimes(any(), any(), any())).thenReturn(List.<Object[]>of(new Object[] { Instant.parse("2026-05-26T10:00:00Z"), null }));
 
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
 
@@ -199,9 +187,8 @@ class IrisAdminDashboardServiceTest {
     @Test
     void overview_responseTime_legacyNullIntermediateRowsStayMeasured() {
         stubAllRepositoryMethods();
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any()))
-                .thenReturn(List.of(new Object[] { 1L, 100L, Instant.parse("2026-05-26T10:00:00Z"), "LLM", Instant.parse("2026-05-26T10:00:05Z"), "CHAT", 1 },
-                        new Object[] { 2L, 101L, Instant.parse("2026-05-26T11:00:00Z"), "LLM", Instant.parse("2026-05-26T11:00:10Z"), "CHAT", 1 }));
+        when(repository.findResponseTimes(any(), any(), any())).thenReturn(List.of(new Object[] { Instant.parse("2026-05-26T10:00:00Z"), Instant.parse("2026-05-26T10:00:05Z") },
+                new Object[] { Instant.parse("2026-05-26T11:00:00Z"), Instant.parse("2026-05-26T11:00:10Z") }));
 
         var overview = service.computeOverview(Instant.parse("2026-05-26T00:00:00Z"), Instant.parse("2026-05-27T00:00:00Z"), IrisDashboardAiSelection.ALL);
 
@@ -315,8 +302,8 @@ class IrisAdminDashboardServiceTest {
     void computeTimeSeries_sessions_returnsBucketedData() {
         Instant from = Instant.parse("2026-05-25T00:00:00Z");
         Instant to = Instant.parse("2026-05-27T00:00:00Z");
-        when(repository.findSessionsWithMode(any(), any(), any())).thenReturn(List.of(new Object[] { 1L, Instant.parse("2026-05-25T10:00:00Z"), "CHAT", 1 },
-                new Object[] { 2L, Instant.parse("2026-05-25T11:00:00Z"), "CHAT", 0 }, new Object[] { 3L, Instant.parse("2026-05-26T09:00:00Z"), "CHAT", 1 }));
+        when(repository.findDailySessions(any(), any(), any()))
+                .thenReturn(List.of(new IrisDashboardDailySessionsDTO(LocalDate.of(2026, 5, 25), 2, 1), new IrisDashboardDailySessionsDTO(LocalDate.of(2026, 5, 26), 1, 1)));
         var result = service.computeTimeSeries(from, to, "DAY", IrisDashboardMetric.SESSIONS, IrisDashboardAiSelection.ALL);
         assertThat(result.metric()).isEqualTo(IrisDashboardMetric.SESSIONS);
         assertThat(result.entries()).hasSize(2); // May 25, 26 (to is exclusive)
@@ -332,8 +319,7 @@ class IrisAdminDashboardServiceTest {
     void computeTimeSeries_messages_returnsBucketedData() {
         Instant from = Instant.parse("2026-05-25T00:00:00Z");
         Instant to = Instant.parse("2026-05-26T00:00:00Z");
-        when(repository.findMessagesInRange(any(), any(), any())).thenReturn(List.of(new Object[] { 1L, Instant.parse("2026-05-25T10:00:00Z"), "USER", 100L },
-                new Object[] { 2L, Instant.parse("2026-05-25T10:00:05Z"), "LLM", 100L }, new Object[] { 3L, Instant.parse("2026-05-25T11:00:00Z"), "USER", 101L }));
+        when(repository.findDailyMessages(any(), any(), any())).thenReturn(List.of(new IrisDashboardDailyMessagesDTO(LocalDate.of(2026, 5, 25), 2, 1)));
         var result = service.computeTimeSeries(from, to, "DAY", IrisDashboardMetric.MESSAGES, IrisDashboardAiSelection.ALL);
         assertThat(result.entries()).hasSize(1); // May 25 (to is exclusive)
         assertThat(result.entries().getFirst().series().get("user")).isEqualTo(2.0);
@@ -345,8 +331,7 @@ class IrisAdminDashboardServiceTest {
     void computeTimeSeries_tokenCost_returnsBucketedData() {
         Instant from = Instant.parse("2026-05-25T00:00:00Z");
         Instant to = Instant.parse("2026-05-26T00:00:00Z");
-        when(repository.findTokenCostWithTimestamps(any(), any(), any()))
-                .thenReturn(List.of(new Object[] { Instant.parse("2026-05-25T10:00:00Z"), 1, 0.50, 2L }, new Object[] { Instant.parse("2026-05-25T11:00:00Z"), 0, 0.25, 1L }));
+        when(repository.findDailyCost(any(), any(), any())).thenReturn(List.of(new IrisDashboardDailyCostDTO(LocalDate.of(2026, 5, 25), 0.50, 0.25, 3)));
         var result = service.computeTimeSeries(from, to, "DAY", IrisDashboardMetric.TOKEN_COST, IrisDashboardAiSelection.ALL);
         assertThat(result.entries().getFirst().series().get("chat")).isEqualTo(0.50);
         assertThat(result.entries().getFirst().series().get("other")).isEqualTo(0.25);
@@ -360,12 +345,10 @@ class IrisAdminDashboardServiceTest {
     void computeBreakdown_chatMode_groupsByMode() {
         Instant from = Instant.parse("2026-05-25T00:00:00Z");
         Instant to = Instant.parse("2026-05-27T00:00:00Z");
-        when(repository.findSessionsWithMode(any(), any(), any())).thenReturn(List.of(new Object[] { 1L, Instant.parse("2026-05-25T10:00:00Z"), "CHAT", 1 },
-                new Object[] { 2L, Instant.parse("2026-05-25T11:00:00Z"), "CHAT", 0 }, new Object[] { 3L, Instant.parse("2026-05-26T09:00:00Z"), "TUTOR_SUGGESTION", 1 }));
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any()))
-                .thenReturn(List.of(new Object[] { 10L, 1L, Instant.parse("2026-05-25T10:00:00Z"), "LLM", Instant.parse("2026-05-25T10:00:05Z"), "CHAT", 1 },
-                        new Object[] { 11L, 3L, Instant.parse("2026-05-26T09:00:00Z"), null, null, "TUTOR_SUGGESTION", 0 }));
-
+        when(repository.findSessionsByMode(from, to, "ALL", true))
+                .thenReturn(List.of(new IrisDashboardModeSessionsDTO("CHAT", 2, 1), new IrisDashboardModeSessionsDTO("TUTOR_SUGGESTION", 1, 1)));
+        when(repository.findResponsesByMode(from, to, "ALL"))
+                .thenReturn(List.of(new IrisDashboardModeResponsesDTO("CHAT", 1, 0), new IrisDashboardModeResponsesDTO("TUTOR_SUGGESTION", 1, 1)));
         var result = service.computeBreakdown(from, to, IrisDashboardBreakdownDimension.CHAT_MODE, IrisDashboardAiSelection.ALL);
         assertThat(result).hasSize(2);
     }
@@ -374,13 +357,8 @@ class IrisAdminDashboardServiceTest {
     void computeBreakdown_course_resolvesNames() {
         Instant from = Instant.parse("2026-05-25T00:00:00Z");
         Instant to = Instant.parse("2026-05-27T00:00:00Z");
-        when(repository.findTopCoursesBySessionCount(any(), any(), any(), anyInt())).thenReturn(List.of(new Object[] { 42L, 15L }, new Object[] { 99L, 8L }));
-
-        Course course42 = new Course();
-        course42.setId(42L);
-        course42.setTitle("Intro to Programming");
-        when(courseRepository.findAllById(List.of(42L, 99L))).thenReturn(List.of(course42));
-
+        when(repository.findTopCoursesBySessionCount(from, to, "ALL", 10))
+                .thenReturn(List.of(new IrisDashboardCourseSessionsDTO(42, 15, "Intro to Programming"), new IrisDashboardCourseSessionsDTO(99, 8, null)));
         var result = service.computeBreakdown(from, to, IrisDashboardBreakdownDimension.COURSE, IrisDashboardAiSelection.ALL);
         assertThat(result).hasSize(2);
         assertThat(result.getFirst().label()).isEqualTo("Intro to Programming");
@@ -407,25 +385,6 @@ class IrisAdminDashboardServiceTest {
     // -- mapResults test --------------------------------------------------------
 
     @Test
-    void mapResults_handlesInstantColumns() {
-        var rows = List.<Object[]>of(new Object[] { 1L, 100L, Instant.parse("2026-05-26T10:00:00Z"), "LLM", Instant.parse("2026-05-26T10:00:05Z"), "CHAT", 1 });
-        var results = service.mapResults(rows);
-        assertThat(results).hasSize(1);
-        assertThat(results.getFirst().userMsgId()).isEqualTo(1L);
-        assertThat(results.getFirst().sentAt()).isEqualTo(Instant.parse("2026-05-26T10:00:00Z"));
-        assertThat(results.getFirst().nextSender()).isEqualTo(de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.LLM);
-    }
-
-    @Test
-    void mapResults_handlesNullNextSender() {
-        var rows = List.<Object[]>of(new Object[] { 2L, 101L, Instant.parse("2026-05-26T11:00:00Z"), null, null, "CHAT", 0 });
-        var results = service.mapResults(rows);
-        assertThat(results).hasSize(1);
-        assertThat(results.getFirst().nextSender()).isNull();
-        assertThat(results.getFirst().nextSentAt()).isNull();
-    }
-
-    @Test
     void computeOverview_passesTheSelectedDecisionToEveryQuery() {
         stubAllRepositoryMethods();
         Instant from = Instant.parse("2026-05-26T00:00:00Z");
@@ -434,15 +393,9 @@ class IrisAdminDashboardServiceTest {
         service.computeOverview(from, to, IrisDashboardAiSelection.LOCAL);
 
         verify(repository).countTotalSessions(from, to, "LOCAL_AI");
-        verify(repository).countActiveSessions(from, to, "LOCAL_AI");
-        verify(repository).countTotalMessages(from, to, "LOCAL_AI");
-        verify(repository).countUniqueUsers(from, to, "LOCAL_AI");
-        verify(repository).findUserMessagesWithNextMessageFullRange(from, to, "LOCAL_AI");
-        verify(repository).countThumbsUp(from, to, "LOCAL_AI");
-        verify(repository).countThumbsDown(from, to, "LOCAL_AI");
-        verify(repository).countTotalLlmMessages(from, to, "LOCAL_AI");
-        verify(repository).countSessionsWithThumbsUp(from, to, "LOCAL_AI");
-        verify(repository).countSessionsWithThumbsDown(from, to, "LOCAL_AI");
+        verify(repository).findMessageStats(from, to, "LOCAL_AI");
+        verify(repository).findResponseTimes(from, to, "LOCAL_AI");
+        verify(repository).findResponseCounts(from, to, "LOCAL_AI");
         verify(repository).computeTokenCost(from, to, "LOCAL_AI");
     }
 
@@ -458,8 +411,8 @@ class IrisAdminDashboardServiceTest {
         service.computeDigestData(from, to, to);
 
         verify(repository).countTotalSessions(from, to, "ALL");
-        verify(repository).findUserMessagesWithNextMessageFullRange(from, to, "ALL");
-        verify(repository).findSessionsWithMode(from, to, "ALL");
+        verify(repository).findResponseTimes(from, to, "ALL");
+        verify(repository).findSessionsByMode(from, to, "ALL", false);
         verify(repository).findTopCoursesBySessionCount(from, to, "ALL", 5);
     }
 
@@ -469,18 +422,12 @@ class IrisAdminDashboardServiceTest {
         Instant from = Instant.parse("2026-05-26T00:00:00Z");
         Instant to = Instant.parse("2026-05-27T00:00:00Z");
         when(repository.countTotalSessions(from, to, "ALL")).thenReturn(23L);
-        when(repository.countActiveSessions(from, to, "ALL")).thenReturn(18L);
-        when(repository.countTotalMessages(from, to, "ALL")).thenReturn(70L);
-        when(repository.countUniqueUsers(from, to, "ALL")).thenReturn(14L);
+        when(repository.findMessageStats(from, to, "ALL")).thenReturn(new IrisDashboardMessageStatsDTO(70, 14, 18, 0, 0, 0, 0, 0));
         when(repository.computeTokenCost(from, to, "ALL")).thenReturn(List.of(new Object[] { 1, 0.75, 2L }, new Object[] { 0, 0.125, 1L }));
-        when(repository.findSessionsWithMode(from, to, "ALL")).thenReturn(IntStream.range(0, 23)
-                .mapToObj(index -> new Object[] { (long) index + 1, from.plusSeconds(60L * index), index < 15 ? "CHAT" : "TUTOR_SUGGESTION", index < 18 ? 1 : 0 }).toList());
-        when(repository.findTopCoursesBySessionCount(from, to, "ALL", 5)).thenReturn(List.of(new Object[] { 42L, 15L }, new Object[] { 99L, 8L }));
-        Course course = new Course();
-        course.setId(42L);
-        course.setTitle("Intro to Programming & AI");
-        when(courseRepository.findAllById(List.of(42L, 99L))).thenReturn(List.of(course));
-
+        when(repository.findSessionsByMode(from, to, "ALL", false))
+                .thenReturn(List.of(new IrisDashboardModeSessionsDTO("CHAT", 15, 0), new IrisDashboardModeSessionsDTO("TUTOR_SUGGESTION", 8, 0)));
+        when(repository.findTopCoursesBySessionCount(from, to, "ALL", 5))
+                .thenReturn(List.of(new IrisDashboardCourseSessionsDTO(42, 15, "Intro to Programming & AI"), new IrisDashboardCourseSessionsDTO(99, 8, null)));
         var digest = service.computeDigestData(from, to, to);
 
         assertThat(digest.windowStart()).isEqualTo(from);
@@ -502,22 +449,14 @@ class IrisAdminDashboardServiceTest {
         assertThat(json).contains("\"costUsd\":0.0", "\"totalTokenCostUsd\":0.875", "\"unpricedTokenCostRequests\":3").doesNotContain("costEur");
         assertThat(JsonObjectMapper.get().readValue(json, IrisDashboardDigestDTO.class)).isEqualTo(digest);
         verify(repository).findTopCoursesBySessionCount(from, to, "ALL", 5);
-        verify(courseRepository).findAllById(List.of(42L, 99L));
     }
 
     // -- Helpers ----------------------------------------------------------------
 
     private void stubAllRepositoryMethods() {
         when(repository.countTotalSessions(any(), any(), any())).thenReturn(0L);
-        when(repository.countActiveSessions(any(), any(), any())).thenReturn(0L);
-        when(repository.countTotalMessages(any(), any(), any())).thenReturn(0L);
-        when(repository.countUniqueUsers(any(), any(), any())).thenReturn(0L);
-        when(repository.countThumbsUp(any(), any(), any())).thenReturn(0L);
-        when(repository.countThumbsDown(any(), any(), any())).thenReturn(0L);
-        when(repository.countTotalLlmMessages(any(), any(), any())).thenReturn(0L);
-        when(repository.countSessionsWithThumbsUp(any(), any(), any())).thenReturn(0L);
-        when(repository.countSessionsWithThumbsDown(any(), any(), any())).thenReturn(0L);
-        when(repository.findUserMessagesWithNextMessageFullRange(any(), any(), any())).thenReturn(List.of());
+        when(repository.findMessageStats(any(), any(), any())).thenReturn(new IrisDashboardMessageStatsDTO(0, 0, 0, 0, 0, 0, 0, 0));
+        when(repository.findResponseCounts(any(), any(), any())).thenReturn(new IrisDashboardResponseCountsDTO(0L, 0, 0L, 0));
         when(repository.computeTokenCost(any(), any(), any())).thenReturn(List.of());
     }
 }

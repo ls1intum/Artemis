@@ -189,4 +189,54 @@ class MathFormulaExtractorTest {
     void shouldLeaveTextWithoutPlaceholdersUntouched() {
         assertThat(MathFormulaExtractor.restore("plain text", List.of())).isEqualTo("plain text");
     }
+
+    // --- Splitting and restoring as source ---
+
+    @Test
+    void shouldSplitATextAtItsFormulasInOrder() {
+        List<Formula> formulas = new ArrayList<>();
+        String extracted = MathFormulaExtractor.extract("a $x$ b $y$", formulas);
+
+        var segments = MathFormulaExtractor.splitAtFormulas(extracted, formulas);
+
+        assertThat(segments).containsExactly(new MathFormulaExtractor.Segment.Text("a "), new MathFormulaExtractor.Segment.FormulaAt(new Formula("x", false)),
+                new MathFormulaExtractor.Segment.Text(" b "), new MathFormulaExtractor.Segment.FormulaAt(new Formula("y", false)));
+    }
+
+    @Test
+    void shouldKeepAPlaceholderThatWasNotHandedOutAsText() {
+        List<Formula> formulas = new ArrayList<>();
+        MathFormulaExtractor.extract("$x$", formulas);
+
+        var segments = MathFormulaExtractor.splitAtFormulas("\u0000MATH_5\u0000 and \u0000MATH_x\u0000", formulas);
+
+        assertThat(segments).containsExactly(new MathFormulaExtractor.Segment.Text("\u0000MATH_5\u0000 and \u0000MATH_x\u0000"));
+    }
+
+    @Test
+    void shouldReturnNoSegmentsForAnEmptyText() {
+        assertThat(MathFormulaExtractor.splitAtFormulas("", new ArrayList<>())).isEmpty();
+    }
+
+    @Test
+    void shouldRestoreFormulasAsTheSourceTheyWereWrittenAs() {
+        List<Formula> formulas = new ArrayList<>();
+        String extracted = MathFormulaExtractor.extract("cost $5 + $6\n$$a_i$$\nend", formulas);
+
+        assertThat(MathFormulaExtractor.restoreAsSource(extracted, formulas)).isEqualTo("cost $5 + $6\n$$a_i$$\nend");
+    }
+
+    @Test
+    void extract_multilineAligned_preservesRows() {
+        String body = "\\begin{aligned}\r\na &= b+c \\\\\r\nd &= e\r\n\\end{aligned}";
+        assertThat(extract("before\r\n$$\r\n" + body + "\r\n$$\r\nafter")).containsExactly(new Formula(body, true));
+        assertThat(extract("$$" + body + "$$")).containsExactly(new Formula(body, true));
+        assertThat(extract("$$open\n\ntext\n$$y$$")).containsExactly(new Formula("y", true));
+    }
+
+    @Test
+    void extract_preservesLiteralDollarsAndInlineEscapes() {
+        assertThat(extract("Pay \\$5 and \\$6 for $\\text{\\$5} + x$.")).containsExactly(new Formula("\\text{\\$5} + x", false));
+        assertThat(extract("Pay $5 and $6 today.")).isEmpty();
+    }
 }

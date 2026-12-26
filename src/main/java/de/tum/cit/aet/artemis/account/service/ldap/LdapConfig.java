@@ -6,8 +6,8 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.ldap.repository.config.EnableLdapRepositories;
+import org.springframework.ldap.core.LdapTemplate;
 import org.springframework.ldap.core.support.LdapContextSource;
-import org.springframework.security.ldap.SpringSecurityLdapTemplate;
 
 import de.tum.cit.aet.artemis.account.config.LdapEnabled;
 
@@ -40,12 +40,12 @@ public class LdapConfig {
     }
 
     /**
-     * This template allows to perform LDAP operations using the configured context source, e.g. to compare the password of users that login on Artemis
+     * The template the LDAP repository reads the user details with. The repository looks it up by its name, so the bean has to be called {@code ldapTemplate}.
      *
-     * @return a SpringSecurityLdapTemplate that uses the configured context source
+     * @return a template that uses the configured context source
      */
-    @Bean
-    public SpringSecurityLdapTemplate ldapTemplate() {
-        return new SpringSecurityLdapTemplate(contextSource());
+    @Bean("ldapTemplate")
+    public LdapTemplate ldapTemplate() {
+        return new LdapTemplate(contextSource());
     }
 }

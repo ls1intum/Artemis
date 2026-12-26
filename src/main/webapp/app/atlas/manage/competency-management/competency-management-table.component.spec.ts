@@ -125,7 +125,7 @@ describe('CompetencyManagementTableComponent', () => {
             expect.objectContaining({
                 header: 'artemisApp.competency.importAll.title',
                 size: 'large',
-                data: { disabledIds: [1] },
+                data: { disabledIds: [1], courseId: 1 },
             }),
         );
     });

@@ -4,6 +4,7 @@ import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
 import { FeedbackService } from 'app/exercise/feedback/services/feedback.service';
 import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
+import { Course } from 'app/course/shared/entities/course.model';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 @Component({
@@ -21,6 +22,8 @@ export class UnreferencedFeedbackDetailComponent implements OnInit {
     readonly highlightDifferences = input<boolean>(false);
     readonly allFeedbacks = input<Feedback[]>([]);
     readonly capAutomaticTestSubtotal = input(false);
+    /** The course of the assessed exercise; its score accuracy decides to how many decimal places typed credits are rounded. */
+    readonly course = input<Course>();
 
     public readonly onFeedbackChange = output<Feedback>();
     public readonly onFeedbackDelete = output<Feedback>();
@@ -61,10 +64,24 @@ export class UnreferencedFeedbackDetailComponent implements OnInit {
         this.onFeedbackDelete.emit(this.feedback());
     }
 
+    applyArmedInstruction(): void {
+        if (!this.readOnly() && this.structuredGradingCriterionService.applyArmedInstructionToFeedback(this.feedback())) {
+            if (this.feedback().text) {
+                this.feedback().text = Feedback.markAdaptedIfAcceptedSuggestion(this.feedback().text!);
+            }
+            this.emitChanges();
+        }
+    }
+
     updateFeedbackOnDrop(event: Event) {
         event.stopPropagation();
+        if (this.readOnly()) {
+            return;
+        }
         const feedback = this.feedback();
-        this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event);
+        if (!this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event)) {
+            return;
+        }
         if (feedback.text) {
             feedback.text = Feedback.markAdaptedIfAcceptedSuggestion(feedback.text);
         }

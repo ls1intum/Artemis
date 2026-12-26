@@ -34,13 +34,26 @@ export class PlagiarismComparison {
     similarity!: number;
 
     /**
-     * Status of this submission comparison.
+     * Status of this submission comparison. Undefined when the server has no status stored for the comparison.
      */
-    status!: PlagiarismStatus;
+    status?: PlagiarismStatus;
+}
+
+/**
+ * Comparison as the split view loads it. The server sends a comparison without a submission it cannot read, so either side may be missing.
+ */
+export interface PlagiarismSplitViewComparison {
+    id: number;
+    submissionA?: PlagiarismSubmission;
+    submissionB?: PlagiarismSubmission;
+    matches?: PlagiarismMatch[];
+    similarity: number;
+    status?: PlagiarismStatus;
 }
 
 export interface PlagiarismComparisonSummary {
     id: number;
     similarity: number;
-    status: PlagiarismStatus;
+    /** Undefined when the server has no status stored for the comparison. */
+    status?: PlagiarismStatus;
 }

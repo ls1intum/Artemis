@@ -2,12 +2,12 @@ package de.tum.cit.aet.artemis.atlas.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -21,11 +21,10 @@ import org.springframework.security.test.context.support.WithMockUser;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.util.StudentScoreUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyProgressUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
-import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeQuestionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionDTO;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.hyperion.api.QuizQuestionPoolApi;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
@@ -115,7 +115,7 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
     private TextExerciseUtilService textExerciseUtilService;
 
     @Autowired
-    private StudentScoreUtilService studentScoreUtilService;
+    private ParticipationUtilService participationUtilService;
 
     @Autowired
     private PracticeSessionRepository practiceSessionRepository;
@@ -184,7 +184,7 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
     private void createPoolItem(Competency competency, TextUnit unit, int index) {
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setCourse(course);
-        item.setCompetencyId(competency.getId());
+        item.setCompetencyIds(Set.of(competency.getId()));
         item.setLectureUnitId(unit.getId());
         item.setLanguage(QuizQuestionGenerationLanguage.EN);
         item.setQuestionType(QuizQuestionGenerationType.MULTIPLE_CHOICE);
@@ -235,7 +235,10 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
     }
 
     private void updateMastery(User student, Competency competency, double progress) {
-        competencyProgressRepository.updateProgressAndConfidence(competency.getId(), student.getId(), progress, 1.0, CompetencyProgressConfidenceReason.NO_REASON, Instant.now());
+        CompetencyProgress competencyProgress = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(competency.getId(), student.getId());
+        competencyProgress.setProgress(progress);
+        competencyProgress.setConfidence(1.0);
+        competencyProgressRepository.save(competencyProgress);
     }
 
     @Test
@@ -332,11 +335,11 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
         assertThat(questionsPerCompetency(startWeakestFirst(student1, SignalSource.MASTERY, 2))).isEqualTo(expected(competencyA, 5, competencyD, 3, competencyB, 2));
     }
 
-    private void scoreExercise(Competency competency, double score) {
+    private void scoreExercise(Competency competency, long score) {
         Exercise exercise = textExerciseUtilService.createIndividualTextExercise(course, NOW.minusDays(3), NOW.minusDays(2), NOW.minusDays(1));
         competencyUtilService.linkExerciseToCompetency(competency, exercise);
-        studentScoreUtilService.createStudentScore(exercise, student1, score);
-        studentScoreUtilService.createStudentScore(exercise, student2, 100 - score);
+        participationUtilService.createParticipationSubmissionAndResult(exercise.getId(), student1, exercise.getMaxPoints(), exercise.getBonusPoints(), score, true);
+        participationUtilService.createParticipationSubmissionAndResult(exercise.getId(), student2, exercise.getMaxPoints(), exercise.getBonusPoints(), 100 - score, true);
     }
 
     @Test
@@ -367,10 +370,10 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
 
         // Uniform loads no student data
         assertThatDb(() -> uniform.startPracticeSession(student1, course)).hasBeenCalledTimes(UNIFORM_START_QUERIES);
-        // Weakest-first adds exactly one query for its signal, whatever the signal source
+        // Weakest-first adds one query for the progress, or two for the linked exercises and their latest results
         for (SignalSource signalSource : SignalSource.values()) {
             PracticeQuizService weakestFirst = service(PracticeSelectionStrategyType.WEAKEST_FIRST, signalSource, 2);
-            assertThatDb(() -> weakestFirst.startPracticeSession(student1, course)).hasBeenCalledTimes(UNIFORM_START_QUERIES + 1);
+            assertThatDb(() -> weakestFirst.startPracticeSession(student1, course)).hasBeenCalledTimes(UNIFORM_START_QUERIES + (signalSource == SignalSource.RECENT_SCORE ? 2 : 1));
         }
     }
 }

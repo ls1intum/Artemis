@@ -7,11 +7,30 @@
             "navigation": {
                 "profile": "Profile",
                 "credentials": "Credentials",
+                "sessions": "Sessions",
                 "learning": "Learning",
                 "aiExperience": "AI Experience",
                 "exercises": "Exercises",
                 "collapse": "Collapse settings menu",
                 "expand": "Expand settings menu"
+            },
+            "sessions": {
+                "title": "Where you are signed in",
+                "infoText": "These are the browsers and apps in which you are signed in to Artemis. If you do not recognise one of them, end its session and change your password.",
+                "client": "Browser or app",
+                "signedIn": "Signed in",
+                "unknownClient": "Unknown browser or app",
+                "current": "This session",
+                "end": "End",
+                "endLabel": "End session: {{client}}",
+                "endQuestion": "End this session? The browser or app loses access immediately. A page that is still open there stays visible until it is used again.",
+                "endAll": "End all sessions",
+                "endAllQuestion": "End all sessions? You are signed out everywhere, including in this browser. Only a sign-in from before this page existed can stay active until it expires.",
+                "endSuccess": "The session was ended.",
+                "endFailure": "The session could not be ended. Please try again.",
+                "endAllFailure": "Your sessions could not be ended. Please try again.",
+                "loadFailure": "Your sessions could not be loaded.",
+                "empty": "No sessions to show. A sign-in from before this page existed appears here after you sign in again."
             },
             "personalVcsTokenSettings": "Personal VCS Token (deprecated)",
             "gitTokenOverview": {
@@ -70,6 +89,16 @@
                 "revokeFailure": "The Agent Token could not be revoked.",
                 "loadTokensFailure": "Failed to load agent tokens. Please refresh the page.",
                 "loadScopesFailure": "Failed to load available scopes. Please refresh the page.",
+                "mcp": {
+                    "title": "Connect an agent through MCP",
+                    "description": "Agents that support the Model Context Protocol (MCP) can use Artemis as a remote MCP server. Add the address below and send an agent token in the Authorization header.",
+                    "urlLabel": "Server address",
+                    "commandLabel": "Example for Claude Code",
+                    "commandHint": "In bash or zsh, set <code>ARTEMIS_TOKEN</code> without leaving the token in your shell history, for example with <code>read -rs ARTEMIS_TOKEN; export ARTEMIS_TOKEN</code>, and paste the token when asked. Do not type the token into the command.",
+                    "copyUrl": "Copy server address",
+                    "copyCommand": "Copy command",
+                    "documentation": "Read the documentation on connecting an agent"
+                },
                 "scopes": {
                     "courses_read": "Read courses",
                     "competencies_read": "Read competencies",

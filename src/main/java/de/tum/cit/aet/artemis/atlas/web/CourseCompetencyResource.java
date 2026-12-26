@@ -324,10 +324,7 @@ public class CourseCompetencyResource {
     public ResponseEntity<Set<CompetencyRelationDTO>> getCompetencyRelations(@PathVariable long courseId) {
         log.debug("REST request to get relations for course: {}", courseId);
 
-        var relations = competencyRelationRepository.findAllWithHeadAndTailByCourseId(courseId);
-        var relationDTOs = relations.stream().map(CompetencyRelationDTO::of).collect(Collectors.toSet());
-
-        return ResponseEntity.ok(relationDTOs);
+        return ResponseEntity.ok(competencyRelationRepository.findRelationDTOsByCourseId(courseId));
     }
 
     /**

@@ -18,8 +18,8 @@ class ProblemStatementRenderingImageHostTest {
 
     private static String render(String allowedImageHosts) {
         var service = new ProblemStatementRenderingService(mock(PlantUmlService.class), JsonObjectMapper.get(), mock(MessageSource.class), mock(FileService.class),
-                "https://artemis.example.org", allowedImageHosts);
-        return service.render(MARKDOWN, null, null, Locale.ENGLISH, false, false, false, false).html();
+                "https://artemis.example.org", allowedImageHosts, mock(MathRenderingService.class), false);
+        return service.render(MARKDOWN, null, null, Locale.ENGLISH, false, false, false, false, null).html();
     }
 
     @Test

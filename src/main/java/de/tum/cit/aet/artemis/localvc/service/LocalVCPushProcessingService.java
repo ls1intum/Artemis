@@ -351,8 +351,12 @@ public class LocalVCPushProcessingService {
      */
     private void processNewPushToTestOrAuxRepository(ProgrammingExercise exercise, String commitHash, SolutionProgrammingExerciseParticipation solutionParticipation,
             RepositoryType repositoryType) throws VersionControlException {
-        // Create a new submission for the solution repository.
-        ProgrammingSubmission submission = getProgrammingSubmission(exercise, commitHash);
+        // Create a new submission for the solution repository. A push of the same tests commit whose processing saved the submission, but failed before its build
+        // had a result, e.g. while triggering it, is processed again with that submission rather than with a second one for the same commit.
+        Optional<ProgrammingSubmission> unbuilt = repositoryType == RepositoryType.TESTS && commitHash != null && solutionParticipation.getId() != null
+                ? programmingSubmissionService.findTestSubmissionWithoutResult(solutionParticipation.getId(), commitHash)
+                : Optional.empty();
+        ProgrammingSubmission submission = unbuilt.orElseGet(() -> getProgrammingSubmission(exercise, commitHash));
 
         programmingSubmissionMessagingService.notifyUserAboutSubmission(submission, exercise.getId());
 

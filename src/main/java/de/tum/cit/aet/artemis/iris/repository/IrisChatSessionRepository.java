@@ -2,9 +2,7 @@ package de.tum.cit.aet.artemis.iris.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
-import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -22,6 +20,7 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.dao.IrisChatSessionDAO;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
+import de.tum.cit.aet.artemis.iris.dto.export.IrisChatExportRowDTO;
 
 @Lazy
 @Repository
@@ -157,33 +156,19 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
     long countByCourseId(long courseId);
 
     /**
-     * Find all chat sessions with messages for a given course.
-     * <p>
-     * Note: This query does not use DISTINCT; the return type is {@code Set} to deduplicate results from the LEFT JOIN FETCH.
-     * Use {@link #findAllWithMessagesByCourseIdSortedByCreationDate(long)} for sorted results.
-     *
-     * @param courseId the id of the course
-     * @return set of chat sessions with their messages
+     * @param courseId course being archived
+     * @return sessions by creation time, preserving the stored message and content order within each session
      */
     @Query("""
-            SELECT s
+            SELECT s.id, s.userId, s.creationDate, m.id, m.sentAt, m.sender, m.helpful, part.id,
+                COALESCE(TREAT(part AS IrisTextMessageContent).textContent, TREAT(part AS IrisJsonMessageContent).jsonContent)
             FROM IrisChatSession s
-                LEFT JOIN FETCH s.messages
+                LEFT JOIN s.messages m
+                LEFT JOIN m.content part
             WHERE s.courseId = :courseId
+            ORDER BY s.creationDate ASC NULLS LAST, s.id, m.sentAt, m.id, part.sortOrder, part.id
             """)
-    Set<IrisChatSession> findAllWithMessagesByCourseId(@Param("courseId") long courseId);
-
-    /**
-     * Find all chat sessions with messages for a given course, sorted by creation date ascending.
-     * Sorting is done in Java because the query returns a {@code Set}.
-     *
-     * @param courseId the id of the course
-     * @return list of chat sessions with their messages, sorted by creation date ascending
-     */
-    default List<IrisChatSession> findAllWithMessagesByCourseIdSortedByCreationDate(long courseId) {
-        return findAllWithMessagesByCourseId(courseId).stream().sorted(Comparator.comparing(IrisChatSession::getCreationDate, Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
-    }
+    List<IrisChatExportRowDTO> findChatRowsForCourseExport(@Param("courseId") long courseId);
 
     /**
      * Deletes all chat sessions for a given course.

@@ -1,16 +1,9 @@
 #median_points.median {
     font-weight: bold;
-    color: var(--graph-light-blue); /* GraphColors.LIGHT_BLUE */
+    color: var(--category-sky); /* GraphColors.LIGHT_BLUE */
 }
 
 #average_points.average {
     font-weight: bold;
-    color: var(--graph-light-blue); /* GraphColors.LIGHT_BLUE */
-}
-
-.separator {
-    border-top: 2px solid;
-    width: 100%;
-    margin-bottom: 0.5em;
-    margin-top: 1rem;
+    color: var(--category-sky); /* GraphColors.LIGHT_BLUE */
 }

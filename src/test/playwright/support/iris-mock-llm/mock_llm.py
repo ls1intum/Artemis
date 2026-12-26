@@ -3,7 +3,7 @@
 Mock OpenAI-compatible LLM server for the Iris (real-Pyris) e2e stack.
 
 This is the ONLY mock in the high-fidelity Iris e2e setup: a real Pyris build
-(from ls1intum/edutelligence, the Iris microservice) runs unmodified, talks to a
+(from ls1intum/Pyris, the Iris microservice) runs unmodified, talks to a
 real Weaviate, and calls back to Artemis over the real wire contract. The LLM is
 the single thing replaced by this deterministic stub so tests never hit a real
 model and stay fast and reproducible.
@@ -188,7 +188,7 @@ def to_stream_chunks(response: dict) -> list:
     SSE chunks the openai-python streaming client (`stream=True`) expects.
 
     Pyris requests streaming for every course/lecture chat call (see
-    `_create_streamed_chat_completion` / `stream_handler` in edutelligence's
+    `_create_streamed_chat_completion` / `stream_handler` in Pyris's
     `openai_chat.py`) so it can forward partial deltas to Artemis while the answer
     generates. The SDK's streaming reader parses Server-Sent Events, not a single
     JSON body, so a response built for the non-streaming path must be re-shaped into

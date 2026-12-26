@@ -14,15 +14,11 @@ import de.tum.cit.aet.artemis.core.service.featureusage.ProductArea;
  * @param useCount          actions and views over the window
  * @param previousUseCount  actions and views over the equally long window before it, so the email can show a direction
  *                              rather than just a number. A weekly mail that looks identical every week stops being read.
- * @param actionCount       of those, the actions
- * @param errorCount        failed actions and views over the window
  * @param usedFeatures      features of this area that were used at least once
  * @param availableFeatures features of this area that this deployment offers
- * @param onlyAutomatic     features of this area that received automatic calls only
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record FeatureUsageAreaSummaryDTO(ProductArea area, long useCount, long previousUseCount, long actionCount, long errorCount, long usedFeatures, long availableFeatures,
-        long onlyAutomatic) {
+public record FeatureUsageAreaSummaryDTO(ProductArea area, long useCount, long previousUseCount, long usedFeatures, long availableFeatures) {
 
     /**
      * The change against the previous window, in percent, or {@code null} when there is nothing to compare against.
@@ -41,11 +37,11 @@ public record FeatureUsageAreaSummaryDTO(ProductArea area, long useCount, long p
     }
 
     /**
-     * The features of this area that were offered and not used, which is the actionable figure.
+     * The same area without the window before, for a deployment that did not record all of it.
      *
-     * @return offered features without an action or a view
+     * @return a copy that has nothing to compare against
      */
-    public long unusedFeatures() {
-        return availableFeatures - usedFeatures;
+    public FeatureUsageAreaSummaryDTO withoutPrevious() {
+        return new FeatureUsageAreaSummaryDTO(area, useCount, 0, usedFeatures, availableFeatures);
     }
 }

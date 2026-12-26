@@ -1,0 +1,27 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    // Core nodes pass their existing client. The version follows redisson_version in the server build.
+    api 'org.redisson:redisson:4.8.0'
+
+    constraints {
+        // Match the server until Redisson brings in Reactor Core 3.9.1 or newer.
+        api 'io.projectreactor:reactor-core:3.9.1'
+    }
+
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation platform('org.testcontainers:testcontainers-bom:2.0.5')
+    testImplementation 'org.testcontainers:testcontainers'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.20'
+}
+
+tasks.named('test') {
+    // The transport runs against the Valkey release that the deployment files pin.
+    def pins = rootProject.file('../../.env')
+    def pin = pins.exists() ? pins.readLines().find { it.startsWith('VALKEY_VERSION=') } : null
+    systemProperty 'valkey.version', pin ? pin.substring('VALKEY_VERSION='.length()) : '9'
+}

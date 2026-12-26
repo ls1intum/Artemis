@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -38,7 +37,6 @@ import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
-import de.tum.cit.aet.artemis.iris.dao.IrisSessionContextDAO;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveEpisode;
@@ -106,7 +104,7 @@ class IrisStruggleInterventionPrimitivesTest {
         episodeService = new IrisProactiveEpisodeService(irisProactiveEpisodeRepository, irisMessageRepository);
         // The confidence gate reads this bean, so the default 0.6 the tests assume comes from the bean's own default.
         var properties = new IrisProactiveProperties();
-        service = new IrisStruggleInterventionService(userRepository, irisChatSessionService, irisChatWebsocketService, irisSessionRepository, irisProactiveEpisodeRepository,
+        service = new IrisStruggleInterventionService(userRepository, irisChatSessionService, irisChatWebsocketService, irisMessageRepository, irisProactiveEpisodeRepository,
                 episodeService, llmTokenUsageService, properties);
     }
 
@@ -138,25 +136,13 @@ class IrisStruggleInterventionPrimitivesTest {
     /** The proactive message the append fragment built and cascaded, or {@code null} when nothing was appended. */
     private IrisMessage appendedMessage;
 
-    // The append seam: the write fragment locks the session, re-reads its context and inserts the row through the
-    // message repository, so a test stubs those three and inspects the message the fragment built.
     private void stubProactiveAppend(IrisChatSession session, @Nullable Long assignedId) {
-        when(irisSessionRepository.findByIdWithWriteLockElseThrow(session.getId())).thenReturn(session);
-        stubSessionContext(session);
-        when(irisMessageRepository.findHighestListIndexForUpdate(session.getId())).thenReturn(Optional.empty());
-        when(irisMessageRepository.saveAndFlush(any(IrisMessage.class))).thenAnswer(call -> {
+        when(irisSessionRepository.getReferenceById(session.getId())).thenReturn(session);
+        when(irisMessageRepository.save(any(IrisMessage.class))).thenAnswer(call -> {
             appendedMessage = call.getArgument(0);
-            // The index update names the id the insert assigned, so the stub always assigns one.
             appendedMessage.setId(assignedId == null ? 1L : assignedId);
             return appendedMessage;
         });
-        when(irisMessageRepository.setListIndex(anyLong(), anyInt())).thenReturn(1);
-    }
-
-    // What the binding re-check under the lock reads instead of the locked instance.
-    private void stubSessionContext(IrisChatSession session) {
-        lenient().when(irisSessionRepository.findContextById(session.getId()))
-                .thenReturn(Optional.of(new IrisSessionContextDAO(session.getMode(), session.getEntityId(), session.getCourseId())));
     }
 
     @Test
@@ -184,7 +170,7 @@ class IrisStruggleInterventionPrimitivesTest {
         var episode = offeredEpisode("ep-1", "Re-check the loop.");
         var session = exerciseSession(EXERCISE_ID);
         when(irisChatSessionService.getCurrentSessionOrCreateIfNotExists(eq(IrisChatMode.PROGRAMMING_EXERCISE_CHAT), eq(EXERCISE_ID), any())).thenReturn(session);
-        // Re-stubs the write-locked lookup for the same session id: under the lock it points at another exercise.
+        // The same session now points at another exercise.
         exerciseSession(EXERCISE_ID + 1000);
 
         assertThatThrownBy(() -> service.revealAmbient(user, EXERCISE_ID, "ep-1")).isInstanceOf(ConflictException.class);
@@ -310,8 +296,7 @@ class IrisStruggleInterventionPrimitivesTest {
 
     @Test
     void writeEpisodeOutcome_registered_mirrorSkipsARowDeletedUnderIt() {
-        // The mirror runs holding the EPISODE row locked, while deleteSupersededProactiveMessage holds the SESSION
-        // row, so a superseded-hint delete can take the row this projection aimed at between the read and the write.
+        // A superseded-hint delete can remove the first candidate between reading the IDs and writing the outcome.
         // Giving up on the zero-row update would leave a surviving message of the episode without its outcome, and a
         // dismissed hint replayed to Pyris without its dismissed tag is one the pipeline is free to repeat.
         when(irisProactiveEpisodeRepository.findForUpdate(USER_ID, EXERCISE_ID, "ep-race")).thenReturn(Optional.of(registeredEpisode("ep-race")));
@@ -462,45 +447,11 @@ class IrisStruggleInterventionPrimitivesTest {
         verify(irisMessageRepository).setProactiveOutcomeIfNull(700L, IrisProactiveOutcome.INTERRUPTED);
     }
 
-    // ---- deleteSupersededProactiveMessage ----
-    // The guards live in one atomic statement and are verified end-to-end in the integration test. What is worth
-    // asserting here is the sequence around it: the session lock, and the compaction that must follow a delete.
-
     @Test
-    void deleteSupersededProactiveMessage_compactsTheListUnderTheSessionLock() {
-        when(irisMessageRepository.findOwnedSessionId(77L, USER_ID)).thenReturn(Optional.of(99L));
-        when(irisMessageRepository.findListIndex(77L)).thenReturn(Optional.of(1));
-        when(irisMessageRepository.deleteSupersededProactiveMessage(77L, USER_ID)).thenReturn(1);
-
+    void deleteSupersededProactiveMessage_guardsByRequestingUser() {
         service.deleteSupersededProactiveMessage(user, 77L);
 
-        // The order is the point: the lock is taken before anything is read or written, and the list is only
-        // renumbered after the row is actually gone.
-        InOrder order = inOrder(irisSessionRepository, irisMessageRepository);
-        order.verify(irisSessionRepository).findByIdWithWriteLockElseThrow(99L);
-        order.verify(irisMessageRepository).deleteSupersededProactiveMessage(77L, USER_ID);
-        order.verify(irisMessageRepository).compactMessageOrderAfter(99L, 1);
-    }
-
-    @Test
-    void deleteSupersededProactiveMessage_rowFailedTheGuards_leavesTheOrderAlone() {
-        // The guards rejected the row, so it still holds its index and renumbering around it would corrupt.
-        when(irisMessageRepository.findOwnedSessionId(77L, USER_ID)).thenReturn(Optional.of(99L));
-        when(irisMessageRepository.findListIndex(77L)).thenReturn(Optional.of(1));
-        when(irisMessageRepository.deleteSupersededProactiveMessage(77L, USER_ID)).thenReturn(0);
-
-        service.deleteSupersededProactiveMessage(user, 77L);
-
-        verify(irisMessageRepository, never()).compactMessageOrderAfter(anyLong(), anyInt());
-    }
-
-    @Test
-    void deleteSupersededProactiveMessage_foreignOrMissingRow_locksNothing() {
-        // No session id means the row is missing or someone else's, and no lock may be taken.
-        service.deleteSupersededProactiveMessage(user, 77L);
-
-        verify(irisSessionRepository, never()).findByIdWithWriteLockElseThrow(anyLong());
-        verify(irisMessageRepository, never()).deleteSupersededProactiveMessage(anyLong(), anyLong());
+        verify(irisMessageRepository).deleteSupersededProactiveMessage(77L, USER_ID);
     }
 
     // ---- helpers ----
@@ -513,12 +464,8 @@ class IrisStruggleInterventionPrimitivesTest {
         exercise.setCourse(course);
         var session = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
         session.setId(99L);
-        // The append re-reads the session under a write lock, so hand the same instance back. Lenient because the
-        // paths that never persist do not reach it.
-        lenient().when(irisSessionRepository.findByIdWithWriteLockElseThrow(session.getId())).thenReturn(session);
-        // The projection has to move with the locked instance, so a test re-stubbing this helper for another
-        // exercise moves both.
-        stubSessionContext(session);
+        lenient().when(irisSessionRepository.findMatchingExerciseSession(eq(session.getId()), anyLong()))
+                .thenAnswer(call -> session.getEntityId() == (long) call.getArgument(1) ? Optional.of(session.getId()) : Optional.empty());
         return session;
     }
 }

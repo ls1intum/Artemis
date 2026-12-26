@@ -17,7 +17,7 @@ import { faFileUpload } from '@fortawesome/free-solid-svg-icons/faFileUpload';
 import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
 import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { faProjectDiagram } from '@fortawesome/free-solid-svg-icons/faProjectDiagram';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';

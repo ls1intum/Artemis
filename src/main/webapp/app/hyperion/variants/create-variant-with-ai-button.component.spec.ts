@@ -51,6 +51,17 @@ describe('CreateVariantWithAiButtonComponent', () => {
         fixture.detectChanges();
         return fixture;
     };
+    it('lets only a title bar shorten its label to the icon', () => {
+        const fixture = mount(programming());
+        const button = fixture.nativeElement.querySelector('[data-testid="create-variant-ai-button"]') as HTMLElement;
+        expect(button.querySelectorAll('.title-bar-collapsible-label')).toHaveLength(0);
+
+        fixture.componentRef.setInput('collapsibleLabel', true);
+        fixture.detectChanges();
+
+        expect(button.querySelectorAll('.title-bar-collapsible-label')).toHaveLength(1);
+    });
+
     it.each(['programming', 'quiz'])('keeps the compact warning action style for %s detail pages', (type) => {
         const source = type === 'programming' ? programming() : ({ id: 13, type: ExerciseType.QUIZ, isAtLeastEditor: true } as Exercise);
         const fixture = mount(source);

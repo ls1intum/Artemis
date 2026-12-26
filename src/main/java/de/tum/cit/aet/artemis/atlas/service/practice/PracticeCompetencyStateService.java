@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyInfoDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeExerciseScoreDTO;
@@ -58,7 +60,8 @@ public class PracticeCompetencyStateService {
         boolean withSignals = requestedInputs.contains(SelectionInputType.COMPETENCY_SIGNALS);
         boolean withLastActivity = requestedInputs.contains(SelectionInputType.LAST_ACTIVITY);
         // The exercise scores serve both the recent score signal and the last activity, so they are loaded at most once
-        Map<Long, List<PracticeExerciseScoreDTO>> scores = withLastActivity || (withSignals && signalSource == SignalSource.RECENT_SCORE) ? loadScores(courseId, user) : Map.of();
+        Map<Long, List<PracticeExerciseScoreDTO>> scores = withLastActivity || (withSignals && signalSource == SignalSource.RECENT_SCORE) ? loadExerciseScores(user, competencies)
+                : Map.of();
         ToDoubleFunction<PracticeCompetencyInfoDTO> signals = withSignals ? loadSignals(courseId, user, signalSource, scores) : _ -> 0.0;
         return competencies.stream().map(info -> new PracticeCompetencyState(info.competencyId(), signals.applyAsDouble(info), releaseDate(info),
                 withLastActivity ? lastActivity(scores.getOrDefault(info.competencyId(), List.of())) : null)).toList();
@@ -84,8 +87,18 @@ public class PracticeCompetencyStateService {
         };
     }
 
-    private Map<Long, List<PracticeExerciseScoreDTO>> loadScores(long courseId, User user) {
-        return courseCompetencyRepository.findAllPracticeExerciseScoresByCourseIdAndUser(courseId, user).stream()
+    /**
+     * Loads the latest released score of the student in each exercise linked to the competencies, with the same queries as the mastery calculation.
+     */
+    private Map<Long, List<PracticeExerciseScoreDTO>> loadExerciseScores(User user, List<PracticeCompetencyInfoDTO> competencies) {
+        Set<Long> competencyIds = competencies.stream().map(PracticeCompetencyInfoDTO::competencyId).collect(Collectors.toSet());
+        List<MasteryExerciseDTO> links = courseCompetencyRepository.findMasteryExercises(competencyIds);
+        Set<Long> exerciseIds = links.stream().map(MasteryExerciseDTO::exerciseId).collect(Collectors.toSet());
+        Map<Long, List<MasteryResultDTO>> results = courseCompetencyRepository.findMasteryResults(exerciseIds, Set.of(user.getId())).stream()
+                .collect(Collectors.groupingBy(MasteryResultDTO::exerciseId));
+        return links.stream()
+                .flatMap(link -> results.getOrDefault(link.exerciseId(), List.of()).stream()
+                        .map(result -> new PracticeExerciseScoreDTO(link.competencyId(), link.exerciseId(), link.weight(), result.score(), result.completed().toInstant())))
                 .collect(Collectors.groupingBy(PracticeExerciseScoreDTO::competencyId));
     }
 

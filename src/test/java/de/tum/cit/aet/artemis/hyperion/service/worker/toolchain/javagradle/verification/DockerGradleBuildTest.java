@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -171,7 +172,7 @@ class DockerGradleBuildTest {
         String session = sandbox.createSession();
         var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, probeSnapshot(), true);
 
-        var outcomes = new DifferentialVerifier(commands).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
+        var outcomes = new DifferentialVerifier(commands, _ -> true).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
                 List.of(HIGH_SCORE_WITNESS), candidateRestorer(session, seed));
 
         assertThat(outcomes).singleElement().satisfies(outcome -> {
@@ -196,7 +197,7 @@ class DockerGradleBuildTest {
         String session = sandbox.createSession();
         var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, new WorkspaceSnapshot(files), true);
 
-        var outcomes = new DifferentialVerifier(commands).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
+        var outcomes = new DifferentialVerifier(commands, _ -> true).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
                 List.of(HIGH_SCORE_WITNESS), candidateRestorer(session, seed));
 
         assertThat(outcomes).singleElement().satisfies(outcome -> {
@@ -219,7 +220,7 @@ class DockerGradleBuildTest {
         String original = seed.repositoryTextFiles().get(RepositoryRole.SOLUTION).get(path);
         var mutant = new SemanticMutant("R1", path, original, original.replace("score >= 50", "score >= 50 && score <= 100"), HIGH_SCORE_WITNESS);
 
-        var outcomes = new DifferentialVerifier(commands).evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(),
+        var outcomes = new DifferentialVerifier(commands, _ -> true).evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(),
                 seed.repositoryTextFiles().get(RepositoryRole.SOLUTION), SeededStructuralTests.EMPTY, List.of(mutant), candidateRestorer(session, seed));
 
         assertThat(outcomes).singleElement().satisfies(outcome -> {
@@ -543,13 +544,24 @@ class DockerGradleBuildTest {
         });
     }
 
+    /** A mirror ahead of the Plugin Portal and Maven Central must not block the readiness probe before authoring. */
+    @ParameterizedTest
+    @ValueSource(strings = { "artemisMavenCentralMirror", "anyOtherRepository" })
+    void readinessUsesCachedDependenciesWithAMavenCentralMirror(String mirrorName) throws IOException {
+        String session = sandbox.createSession();
+        workspace.seedWorkspace(sandbox, session, exercise, Mode.GENERATE, snapshot(mirrorName), false);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
+
+        assertThat(new DifferentialVerifier(commands, _ -> true).checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+    }
+
     /**
      * Learner-test probes executed once under the real Ares harness. The grader only counts the learner test's calls: removing the body is detected, suppressing its assertion is
      * not, and the survivor stays an open obligation once the starter already contains the learner work and it can no longer be re-executed.
      */
     @Test
     void learnerTestProbesRunUnderTheRealHarness() throws IOException {
-        var verifier = new DifferentialVerifier(commands);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
         String learner = """
                 package de.tum.cit.aet.reference;
                 public class LearnerCheck {
@@ -862,14 +874,24 @@ class DockerGradleBuildTest {
     }
 
     private WorkspaceSnapshot snapshot() throws IOException {
+        return snapshot(null);
+    }
+
+    private WorkspaceSnapshot snapshot(@Nullable String mirrorName) throws IOException {
         List<WorkspaceFile> files = new ArrayList<>();
         for (String path : List.of("build.gradle", "settings.gradle", "gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "gradle/AresReservedPackages.gradle")) {
             byte[] bytes = read("java/test/gradle/projectTemplate/" + path);
             if (path.endsWith(".gradle")) {
                 String text = new String(bytes, StandardCharsets.UTF_8);
-                for (String block : List.of("static-code-analysis", "sequential", "maven-central-mirror")) {
+                List<String> removedBlocks = mirrorName == null ? List.of("static-code-analysis", "sequential", "maven-central-mirror")
+                        : List.of("static-code-analysis", "sequential");
+                for (String block : removedBlocks) {
                     text = text.replaceAll("(?ms)^[^\\n]*// %" + block + "-start%[^\\n]*\\n.*?^[^\\n]*// %" + block + "-stop%[^\\n]*\\n?", "");
+                }
+                if (mirrorName != null && (path.equals("build.gradle") || path.equals("settings.gradle"))) {
+                    assertThat(text).contains("${mavenCentralMirrorUrl}", "'artemisMavenCentralMirror'");
+                    text = text.replace("${mavenCentralMirrorUrl}", "https://maven-central-mirror.invalid/releases").replace("'artemisMavenCentralMirror'", "'" + mirrorName + "'");
                 }
                 bytes = text.replace("${exerciseNamePomXml}", "hyperion-readiness").replace("${studentWorkingDirectoryNoSlash}", "assignment/src").getBytes(StandardCharsets.UTF_8);
             }

@@ -6,22 +6,17 @@ import static org.assertj.core.api.Assertions.within;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
-import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
@@ -46,9 +41,6 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     private User student;
 
     private User otherStudent;
-
-    @Autowired
-    private StudentScoreTestRepository studentScoreRepository;
 
     @BeforeEach
     void setUp() {
@@ -75,7 +67,7 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     }
 
     private Exercise createLinkedExercise(Competency competency) {
-        Exercise exercise = textExerciseUtilService.createIndividualTextExercise(course, NOW.minusDays(2), NOW.plusDays(2), NOW.plusDays(3));
+        Exercise exercise = textExerciseUtilService.createIndividualTextExercise(course, NOW.minusDays(20), NOW.minusDays(15), NOW.minusDays(12));
         return competencyUtilService.linkExerciseToCompetency(competency, exercise);
     }
 
@@ -108,7 +100,7 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     void testLoadsOnlyTheCompetencyInfoWithoutSignals() throws Exception {
         Competency competency = competencyUtilService.createCompetency(course, "with data");
         competencyProgressUtilService.createCompetencyProgress(competency, student, 90, 1);
-        studentScoreUtilService.createStudentScore(createLinkedExercise(competency), student, 80);
+        createScoreWithResult(createLinkedExercise(competency), student, 80, NOW.minusDays(1));
 
         for (SignalSource signalSource : SignalSource.values()) {
             assertThatDb(() -> loadStates(signalSource, false)).hasBeenCalledTimes(1);
@@ -116,15 +108,15 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     }
 
     @Test
-    void testLoadsOneQueryPerSignalSource() throws Exception {
+    void testLoadsFewQueriesPerSignalSource() throws Exception {
         Competency competency = competencyUtilService.createCompetency(course, "with data");
         competencyProgressUtilService.createCompetencyProgress(competency, student, 90, 1);
-        studentScoreUtilService.createStudentScore(createLinkedExercise(competency), student, 80);
+        createScoreWithResult(createLinkedExercise(competency), student, 80, NOW.minusDays(1));
 
-        // The competency info, then the progress or the exercise scores
-        for (SignalSource signalSource : SignalSource.values()) {
-            assertThatDb(() -> loadStates(signalSource, true)).hasBeenCalledTimes(2);
-        }
+        // The competency info, then the progress, or the linked exercises and their latest results
+        assertThatDb(() -> loadStates(SignalSource.MASTERY, true)).hasBeenCalledTimes(2);
+        assertThatDb(() -> loadStates(SignalSource.PROGRESS, true)).hasBeenCalledTimes(2);
+        assertThatDb(() -> loadStates(SignalSource.RECENT_SCORE, true)).hasBeenCalledTimes(3);
     }
 
     @Test
@@ -180,10 +172,10 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
         Exercise withoutStudentScore = createLinkedExercise(competency);
         createLinkedExercise(withoutScores);
 
-        studentScoreUtilService.createStudentScore(older, student, 40);
-        studentScoreUtilService.createStudentScore(newer, student, 90);
+        createScoreWithResult(older, student, 40, NOW.minusDays(5));
+        createScoreWithResult(newer, student, 90, NOW.minusDays(1));
         // Scores of other students do not count
-        studentScoreUtilService.createStudentScore(withoutStudentScore, otherStudent, 0);
+        createScoreWithResult(withoutStudentScore, otherStudent, 0, NOW.minusDays(1));
 
         Map<Long, PracticeCompetencyState> states = loadStates(SignalSource.RECENT_SCORE, true);
 
@@ -198,10 +190,10 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
         Exercise oldest = createLinkedExercise(competency);
         Exercise middle = createLinkedExercise(competency);
         Exercise newest = createLinkedExercise(competency);
-        // The scores are stored newest result first, so their modification dates run against the completion dates of their results
-        createScoreWithResult(newest, 0, NOW.minusDays(1));
-        createScoreWithResult(middle, 0, NOW.minusDays(5));
-        createScoreWithResult(oldest, 100, NOW.minusDays(10));
+        // The results are stored newest first, so their modification dates run against their completion dates
+        createScoreWithResult(newest, student, 0, NOW.minusDays(1));
+        createScoreWithResult(middle, student, 0, NOW.minusDays(5));
+        createScoreWithResult(oldest, student, 100, NOW.minusDays(10));
 
         Map<Long, PracticeCompetencyState> states = loadStates(SignalSource.RECENT_SCORE, true);
 
@@ -209,29 +201,26 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
         assertThat(states.get(competency.getId()).signal()).isCloseTo(0.25, within(1e-9));
     }
 
-    private void createScoreWithResult(Exercise exercise, long score, ZonedDateTime completionDate) {
-        Result result = participationUtilService.createParticipationSubmissionAndResult(exercise.getId(), student, exercise.getMaxPoints(), exercise.getBonusPoints(), score, true);
+    private void createScoreWithResult(Exercise exercise, User user, long score, ZonedDateTime completionDate) {
+        Result result = participationUtilService.createParticipationSubmissionAndResult(exercise.getId(), user, exercise.getMaxPoints(), exercise.getBonusPoints(), score, true);
         result.setCompletionDate(completionDate);
         resultRepository.save(result);
-        studentScoreUtilService.createStudentScore(exercise, student, result);
     }
 
     @Test
-    void testLastActivityIsTheLatestScoreChangeInLinkedExercises() {
+    void testLastActivityIsTheLatestResultInLinkedExercises() {
         Competency competency = competencyUtilService.createCompetency(course, "with scores");
         Competency withoutScores = competencyUtilService.createCompetency(course, "without scores");
         Exercise older = createLinkedExercise(competency);
         Exercise newer = createLinkedExercise(competency);
         Exercise ofOtherStudent = createLinkedExercise(withoutScores);
-        studentScoreUtilService.createStudentScore(older, student, 40);
-        studentScoreUtilService.createStudentScore(newer, student, 90);
-        studentScoreUtilService.createStudentScore(ofOtherStudent, otherStudent, 70);
-        Instant latestChange = Stream.of(older, newer).map(exercise -> studentScoreRepository.findByExercise_IdAndUser_Id(exercise.getId(), student.getId()).orElseThrow())
-                .map(StudentScore::getLastModifiedDate).max(Comparator.naturalOrder()).orElseThrow();
+        createScoreWithResult(older, student, 40, NOW.minusDays(5));
+        createScoreWithResult(newer, student, 90, NOW.minusDays(1));
+        createScoreWithResult(ofOtherStudent, otherStudent, 70, NOW.minusDays(1));
 
         Map<Long, PracticeCompetencyState> states = loadStates(SignalSource.MASTERY, Set.of(SelectionInputType.LAST_ACTIVITY));
 
-        assertThat(states.get(competency.getId()).lastActivity()).isEqualTo(latestChange);
+        assertThat(states.get(competency.getId()).lastActivity()).isEqualTo(NOW.minusDays(1).toInstant());
         assertThat(states.get(withoutScores.getId()).lastActivity()).isNull();
         assertThat(loadStates(SignalSource.MASTERY, true).get(competency.getId()).lastActivity()).isNull();
     }

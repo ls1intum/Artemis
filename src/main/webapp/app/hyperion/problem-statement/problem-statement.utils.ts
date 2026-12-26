@@ -22,13 +22,12 @@ export const MAX_PROBLEM_STATEMENT_LENGTH = 50_000;
 export const PROMPT_LENGTH_WARNING_THRESHOLD = 0.9;
 
 /**
- * Approximate pixel width of the expanded inline refinement prompt.
- * Derived from the `min-width: 20rem` rule in
- * `app/hyperion/editor/inline-refinement-button/inline-refinement-button.component.css`
- * (≈ 320 px at default font size) plus padding and action buttons.
- * Keep in sync with that CSS value.
+ * Pixel width that is kept free for the expanded inline refinement prompt, so that it stays inside the window.
+ * It is the `min-w-80` (320 px) of the input in
+ * `app/hyperion/editor/inline-refinement-button/inline-refinement-button.component.html`
+ * plus the character counter, the two buttons and the padding. Keep it in sync with that template.
  */
-export const INLINE_REFINEMENT_PROMPT_WIDTH_PX = 370;
+export const INLINE_REFINEMENT_PROMPT_WIDTH_PX = 460;
 
 /** Maximum allowed length for refinement instructions. Must match HyperionUtils.MAX_INSTRUCTION_LENGTH on the server. */
 export const MAX_INSTRUCTION_LENGTH = 500;

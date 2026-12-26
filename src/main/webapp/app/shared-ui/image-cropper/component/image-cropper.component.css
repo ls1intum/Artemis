@@ -24,7 +24,7 @@
     position: absolute;
     pointer-events: none;
     touch-action: none;
-    outline: var(--cropper-overlay-color) solid 100vw;
+    outline: transparent solid 100vw;
     top: 0;
     left: 0;
 }
@@ -34,7 +34,7 @@
     display: flex;
     color: var(--tumaet-ui-muted-color);
     background: transparent;
-    outline: var(--cropper-outline-color, color-mix(in srgb, white 30%, transparent)) solid 100vw;
+    outline: var(--cropper-outline-color, color-mix(in srgb, var(--paper-bg) 30%, transparent)) solid 100vw;
     touch-action: none;
 }
 
@@ -61,11 +61,11 @@
 :host .ngx-ic-cropper .ngx-ic-move {
     width: 100%;
     cursor: move;
-    border: 1px solid color-mix(in srgb, white 50%, transparent);
+    border: 1px solid color-mix(in srgb, var(--paper-bg) 50%, transparent);
 }
 
 :host .ngx-ic-cropper:focus .ngx-ic-move {
-    border-color: dodgerblue;
+    border-color: var(--primary);
     border-width: 2px;
 }
 
@@ -83,7 +83,7 @@
     background: var(--tumaet-ui-muted-color);
     width: 6px;
     height: 6px;
-    border: 1px solid color-mix(in srgb, white 50%, transparent);
+    border: 1px solid color-mix(in srgb, var(--paper-bg) 50%, transparent);
     box-sizing: content-box;
 }
 
@@ -178,12 +178,12 @@
 
 :host .ngx-ic-cropper.ngx-ic-round::after {
     border-radius: 100%;
-    box-shadow: 0 0 0 100vw var(--cropper-outline-color, color-mix(in srgb, white 30%, transparent));
+    box-shadow: 0 0 0 100vw var(--cropper-outline-color, color-mix(in srgb, var(--paper-bg) 30%, transparent));
 }
 
 @media (orientation: portrait) {
     :host .ngx-ic-cropper.ngx-ic-round::after {
-        box-shadow: 0 0 0 100vh var(--cropper-outline-color, color-mix(in srgb, white 30%, transparent));
+        box-shadow: 0 0 0 100vh var(--cropper-outline-color, color-mix(in srgb, var(--paper-bg) 30%, transparent));
     }
 }
 

@@ -1,5 +1,19 @@
 {
     "artemisApp": {
+        "scoreTable": {
+            "exportOutdated": "Scoring information has changed or is incomplete. Reload the page before exporting.",
+            "placeholder": "Search students",
+            "search": "Name, login, email or registration number",
+            "min": "Min. %",
+            "max": "Max. %",
+            "status": "Submission status",
+            "all": "All attempts",
+            "submitted": "Submitted",
+            "missing": "Not submitted",
+            "empty": "No matching results",
+            "error": "Could not load scores.",
+            "results": "Student results"
+        },
         "instructorDashboard": {
             "exerciseResultSummery": "{{ exercisesLength }} released exercises, {{ studentsLength }} students with results",
             "name": "Name",

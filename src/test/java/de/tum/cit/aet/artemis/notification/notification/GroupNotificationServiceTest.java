@@ -304,7 +304,7 @@ class GroupNotificationServiceTest extends AbstractSpringIntegrationIndependentT
         List<CourseNotification> notifications = courseNotificationRepository.findAll().stream()
                 .filter(notification -> notification.getCourse().getId().equals(course.getId()) && notification.getType() == notificationType).toList();
         assertThat(notifications).hasSize(1);
-        return courseNotificationParameterRepository.findByCourseNotificationIdEquals(notifications.getFirst().getId()).stream()
+        return courseNotificationParameterRepository.findParametersByNotificationIds(List.of(notifications.getFirst().getId())).stream()
                 .collect(Collectors.toMap(CourseNotificationParameterDTO::key, CourseNotificationParameterDTO::value));
     }
 
@@ -414,20 +414,6 @@ class GroupNotificationServiceTest extends AbstractSpringIntegrationIndependentT
                     .anyMatch(notification -> notification.getType() == 10);
 
             assertThat(hasAttachmentChangeNotification).isTrue();
-        });
-    }
-
-    @Test
-    void shouldCreateExercisePracticeNotificationWhenCourseSpecificNotificationsEnabled() {
-        groupNotificationService.notifyStudentGroupAboutExercisePractice(exercise);
-
-        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> {
-            List<CourseNotification> notifications = courseNotificationRepository.findAll();
-
-            boolean hasExercisePracticeNotification = notifications.stream().filter(notification -> notification.getCourse().getId().equals(course.getId()))
-                    .anyMatch(notification -> notification.getType() == 6);
-
-            assertThat(hasExercisePracticeNotification).isTrue();
         });
     }
 

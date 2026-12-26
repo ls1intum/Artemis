@@ -3,11 +3,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MockDirective, MockPipe } from 'ng-mocks';
 import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { OnlineIdeExperienceLevel } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
 import { ProgrammingExerciseTheiaComponent } from 'app/programming/manage/update/update-components/theia/programming-exercise-theia.component';
 import { TheiaService } from 'app/programming/shared/services/theia.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -44,7 +43,7 @@ describe('ProgrammingExerciseTheiaComponent', () => {
         comp = fixture.componentInstance;
         const programmingExercise = new ProgrammingExercise(undefined, undefined);
         programmingExercise.allowOnlineIde = true;
-        fixture.componentRef.setInput('programmingExerciseCreationConfig', programmingExerciseCreationConfigMock);
+        fixture.componentRef.setInput('programmingLanguage', ProgrammingLanguage.JAVA);
         fixture.componentRef.setInput('programmingExercise', programmingExercise);
     });
 
@@ -105,6 +104,22 @@ describe('ProgrammingExerciseTheiaComponent', () => {
         fixture.detectChanges();
         comp.loadTheiaImages();
         expect(comp.programmingExercise().buildConfig?.theiaImage).toMatch('test-url-2');
+    });
+
+    it('ignores a late response for the previous language', () => {
+        const [javaImages, pythonImages] = [new Subject<object>(), new Subject<object>()];
+        theiaServiceMock.getTheiaImages.mockImplementation((language) => (language === ProgrammingLanguage.JAVA ? javaImages : pythonImages));
+        fixture.detectChanges();
+        fixture.componentRef.setInput('programmingLanguage', ProgrammingLanguage.PYTHON);
+        fixture.detectChanges();
+        javaImages.next({ 'Java 17': 'java-17' });
+        pythonImages.next({ 'Python 3': 'python-3' });
+        expect(comp.programmingExercise().buildConfig?.theiaImage).toBe('python-3');
+    });
+
+    it('labels the image select', () => {
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('label[for="field_theiaImage"]').getAttribute('jhiTranslate')).toBe('artemisApp.programmingExercise.theiaImage.title');
     });
 
     it('should offer every experience level and leave the level unset by default', async () => {

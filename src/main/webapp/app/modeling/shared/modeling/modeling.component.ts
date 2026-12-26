@@ -1,5 +1,6 @@
 import { Component, ElementRef, input, model, viewChild } from '@angular/core';
-import { ApollonEditor, UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { ApollonEditor, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 
 @Component({
     template: '',

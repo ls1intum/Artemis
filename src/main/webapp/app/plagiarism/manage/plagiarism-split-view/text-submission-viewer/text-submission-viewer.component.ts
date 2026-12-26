@@ -123,7 +123,7 @@ export class TextSubmissionViewerComponent {
      */
     private loadProgrammingExercise(currentPlagiarismSubmission: PlagiarismSubmission) {
         const domain: DomainChange = [DomainType.PARTICIPATION, { id: currentPlagiarismSubmission.submissionId }];
-        this.repositoryService.getRepositoryContentForPlagiarismView(domain).subscribe({
+        this.repositoryService.getRepositoryContentForPlagiarismView(domain, currentPlagiarismSubmission.id).subscribe({
             next: (files: FilesWithType) => {
                 this.cannotLoadFiles.set(false);
                 this.isProgrammingExercise.set(true);
@@ -201,7 +201,7 @@ export class TextSubmissionViewerComponent {
             this.binaryFile.set(false);
 
             const domain: DomainChange = [DomainType.PARTICIPATION, { id: this.plagiarismSubmission()?.submissionId }];
-            this.repositoryService.getFileForPlagiarismView(file, domain).subscribe({
+            this.repositoryService.getFileForPlagiarismView(file, domain, this.plagiarismSubmission()?.id).subscribe({
                 next: ({ fileContent }) => {
                     this.loading.set(false);
                     this.fileContent.set(this.insertMatchTokens(fileContent));

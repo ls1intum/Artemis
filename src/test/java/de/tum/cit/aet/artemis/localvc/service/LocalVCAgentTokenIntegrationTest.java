@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
-import static de.tum.cit.aet.artemis.account.util.UserFactory.USER_PASSWORD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -76,9 +75,9 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
     }
 
     @Test
-    void theSameOwnerStillPushesWithAPassword() throws Exception {
-        localVCServletService.authenticateAndAuthorizeGitRequest(gitRequest(solutionRepositorySlug, "git-receive-pack", instructor1Login, USER_PASSWORD),
-                RepositoryActionType.WRITE);
+    void theSameOwnerStillPushesWithAPersonalToken() throws Exception {
+        localVCServletService.authenticateAndAuthorizeGitRequest(
+                gitRequest(solutionRepositorySlug, "git-receive-pack", instructor1Login, localVCLocalCITestService.credentialsOf(instructor1Login)), RepositoryActionType.WRITE);
     }
 
     @Test
@@ -214,7 +213,7 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
             assertThat(withToken.getStatus()).isEqualTo(RemoteRefUpdate.Status.REJECTED_OTHER_REASON);
             assertThat(withToken.getMessage()).isEqualTo("An agent token cannot force push.");
 
-            RemoteRefUpdate withPassword = forcePush(tests, instructor1Login, USER_PASSWORD);
+            RemoteRefUpdate withPassword = forcePush(tests, instructor1Login, localVCLocalCITestService.credentialsOf(instructor1Login));
             assertThat(withPassword.getStatus()).isEqualTo(RemoteRefUpdate.Status.OK);
         }
         finally {

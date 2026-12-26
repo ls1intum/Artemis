@@ -24,4 +24,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ServiceHealthDTO(String key, String group, String status, @Nullable String product, @Nullable String version, @Nullable String url, long responseTimeMs,
         List<HealthMetricDTO> metrics, Map<String, Object> details, List<String> history) {
+
+    /**
+     * @param newHistory the status in each minute of the last 30 minutes
+     * @return this service with another history
+     */
+    public ServiceHealthDTO withHistory(List<String> newHistory) {
+        return new ServiceHealthDTO(key, group, status, product, version, url, responseTimeMs, metrics, details, newHistory);
+    }
 }
