@@ -39,7 +39,7 @@ func renderRequest(t *testing.T, change func(request map[string]any)) string {
 	return file
 }
 
-// outputOf runs a tool of poppler and returns what it prints.
+// outputOf runs a PDF inspection tool and returns what it prints.
 func outputOf(t *testing.T, tool string, args ...string) string {
 	t.Helper()
 	if _, err := exec.LookPath(tool); err != nil {
@@ -204,5 +204,42 @@ func TestTheTitleOfAQuestionStaysWithTheQuestion(t *testing.T) {
 				t.Fatalf("with %d options before it, the title of the question is alone on page %d", options, number+1)
 			}
 		}
+	}
+}
+
+func TestFormulaUsesItsOwnImageOrKeepsTheSource(t *testing.T) {
+	pdf := renderRequest(t, func(request map[string]any) {
+		request["schemaVersion"] = 3
+		request["images"].(map[string]any)["math-0"] = `<svg xmlns="http://www.w3.org/2000/svg" width="5pt" height="8pt"><rect width="5" height="8"/></svg>`
+		request["math"] = map[string]any{"math-0": map[string]any{"widthEm": 1, "heightEm": 1.6, "depthEm": 0.2}}
+		request["markdown"].(map[string]any)["e10.problem"] = map[string]any{"blocks": []any{map[string]any{"type": "paragraph", "content": []any{
+			map[string]any{"type": "formula", "display": false, "key": "math-0", "source": "inlineFormula"},
+			map[string]any{"type": "formula", "display": true, "key": "math-0", "source": "displayFormula"},
+			map[string]any{"type": "formula", "display": false, "key": "math-1", "source": "missingFormula"},
+		}}}}
+	})
+	// Older Poppler versions omit alternative text from pdfinfo -struct-text.
+	// Inspect the tagged figures in the PDF itself, independent of that display format.
+	var document struct{ Objects map[string]any }
+	objects := outputOf(t, "qpdf", "--json=1", "--json-key=objects", pdf)
+	if err := json.Unmarshal([]byte(objects), &document); err != nil {
+		t.Fatal(err)
+	}
+	var alternatives []string
+	for _, object := range document.Objects {
+		dict, ok := object.(map[string]any)
+		if ok && dict["/Type"] == "/StructElem" && dict["/S"] == "/Figure" {
+			alt, _ := dict["/Alt"].(string)
+			alternatives = append(alternatives, alt)
+		}
+	}
+	for _, alt := range []string{"inlineFormula", "displayFormula"} {
+		if !slices.Contains(alternatives, alt) {
+			t.Errorf("missing tagged formula with alt %s", alt)
+		}
+	}
+	text := outputOf(t, "pdftotext", pdf, "-")
+	if !strings.Contains(text, "missingFormula") || strings.Contains(text, "inlineFormula") || strings.Contains(text, "displayFormula") {
+		t.Errorf("wrong formula rendering in %s", text)
 	}
 }

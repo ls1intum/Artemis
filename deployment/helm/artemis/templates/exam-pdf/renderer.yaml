@@ -1,4 +1,4 @@
-{{- if .Values.examPdf.enabled }}
+{{- if (.Values.examPdf).enabled }}
 {{- $name := include "artemis.examPdfName" . -}}
 apiVersion: apps/v1
 kind: Deployment

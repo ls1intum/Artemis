@@ -1,6 +1,6 @@
 <div class="mb-4 flex flex-wrap items-baseline gap-2">
-    <span class="text-4xl font-bold leading-none text-color">{{ completed() }} / {{ total() }}</span>
-    <span class="text-base text-muted-color">
+    <span class="text-lg font-bold leading-none text-color">{{ completed() }} / {{ total() }}</span>
+    <span class="text-sm text-muted-color">
         <span [jhiTranslate]="complaints() ? 'artemisApp.assessmentDashboard.complaintsResolved' : 'artemisApp.assessmentDashboard.assessmentsCompleted'"></span>
         ({{ assessedPercentage() }}%)
     </span>
@@ -21,7 +21,7 @@
 >
     {{ assessedPercentage() }}%
 </progress>
-<div class="relative my-1 h-5 overflow-hidden rounded-md bg-(--artemis-control-disabled-background)" aria-hidden="true">
+<div class="relative my-1 h-5 overflow-hidden rounded-md bg-(--border-color)" aria-hidden="true">
     <span class="absolute inset-y-0 left-0 bg-state-success" [style.width.%]="assessedPercentage()" aria-hidden="true"></span>
     @if (showInProgress()) {
         <span
@@ -46,7 +46,7 @@
         </span>
     }
     <span class="inline-flex items-center gap-1.5">
-        <span class="h-3 w-3 rounded-sm bg-(--artemis-control-disabled-background)"></span>
+        <span class="h-3 w-3 rounded-sm bg-(--border-color)"></span>
         @if (showInProgress() || complaints()) {
             <span jhiTranslate="artemisApp.assessmentDashboard.open"></span>
         } @else {

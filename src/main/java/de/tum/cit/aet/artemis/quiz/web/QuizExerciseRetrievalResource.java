@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.quiz.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -109,17 +108,13 @@ public class QuizExerciseRetrievalResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<QuizExerciseForCourseDTO>> getQuizExercisesForCourse(@PathVariable long courseId) {
         log.debug("REST request to get all quiz exercises for the course with id : {}", courseId);
-        var user = userRepository.getUserWithAuthorities();
-        var quizExercises = quizExerciseRepository.findByCourseIdWithCategories(courseId);
-        Set<Long> idsWithDragAndDrop = findIdsWithDragAndDropQuestions(quizExercises);
-        var quizExerciseDTOs = new ArrayList<QuizExerciseForCourseDTO>();
-        for (QuizExercise quizExercise : quizExercises) {
-            setQuizBatches(user, quizExercise);
-            boolean isEditable = quizExerciseService.isEditable(quizExercise);
-            quizExerciseDTOs.add(QuizExerciseForCourseDTO.of(quizExercise, isEditable, idsWithDragAndDrop.contains(quizExercise.getId())));
+        long userId = userRepository.getUserIdElseThrow();
+        var rows = quizExerciseRepository.findCourseListRows(courseId);
+        if (rows.isEmpty()) {
+            return ResponseEntity.ok(List.of());
         }
-
-        return ResponseEntity.ok(quizExerciseDTOs);
+        var batches = quizBatchRepository.findVisibleForCourseList(courseId, userId);
+        return ResponseEntity.ok(QuizExerciseForCourseDTO.forCourse(rows, batches, ZonedDateTime.now()));
     }
 
     /**
@@ -137,7 +132,7 @@ public class QuizExerciseRetrievalResource {
         Exam exam = examRepoApi.findByIdElseThrow(examId);
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, exam.getCourse(), null);
 
-        List<QuizExercise> quizExercises = quizExerciseRepository.findByExamId(examId);
+        var quizExercises = quizExerciseRepository.findExamListRows(examId);
         if (quizExercises.isEmpty()) {
             return ResponseEntity.ok(List.of());
         }
@@ -148,26 +143,7 @@ public class QuizExerciseRetrievalResource {
         ZonedDateTime latestEnd = api.getLatestIndividualExamEndDate(exam);
         boolean examEnded = latestEnd != null && ZonedDateTime.now().isAfter(latestEnd);
 
-        Set<Long> idsWithDragAndDrop = findIdsWithDragAndDropQuestions(quizExercises);
-        List<QuizExerciseForCourseDTO> quizExerciseDTOs = new ArrayList<>();
-        for (QuizExercise quizExercise : quizExercises) {
-            quizExercise.setQuizBatches(null);
-            quizExerciseDTOs.add(QuizExerciseForCourseDTO.of(quizExercise, isEditable, examEnded, idsWithDragAndDrop.contains(quizExercise.getId())));
-        }
-        return ResponseEntity.ok(quizExerciseDTOs);
-    }
-
-    /**
-     * Resolves which of the given quizzes contain at least one drag-and-drop question, in a single query — the
-     * question graph itself is not part of these list responses. Drives the client's AI-variant-generation button
-     * visibility (drag-and-drop quizzes are not supported).
-     *
-     * @param quizExercises the quizzes of the response
-     * @return the ids of those quizzes that have at least one drag-and-drop question
-     */
-    private Set<Long> findIdsWithDragAndDropQuestions(List<QuizExercise> quizExercises) {
-        Set<Long> exerciseIds = quizExercises.stream().map(QuizExercise::getId).collect(Collectors.toSet());
-        return exerciseIds.isEmpty() ? Set.of() : quizExerciseRepository.findIdsWithDragAndDropQuestions(exerciseIds);
+        return ResponseEntity.ok(QuizExerciseForCourseDTO.forExam(quizExercises, isEditable, examEnded));
     }
 
     /**
@@ -268,8 +244,7 @@ public class QuizExerciseRetrievalResource {
         search.setSortingOrder(sortingOrder);
         search.setSortedColumn(sortedColumn);
         search.setSearchTerm(searchTerm);
-        User user = userRepository.getUserWithAuthorities();
-        return ResponseEntity.ok(quizExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user));
+        return ResponseEntity.ok(quizExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, userRepository.getUserIdElseThrow()));
     }
 
     private boolean computeEffectiveQuizEnded(QuizExercise quizExercise) {

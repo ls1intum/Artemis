@@ -31,7 +31,7 @@
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <p
                 id="adaptExerciseFindingsHeading"
-                class="m-0 text-base font-semibold"
+                class="m-0 text-sm font-semibold"
                 jhiTranslate="artemisApp.review.adaptExercise.findingsListLabel"
                 [translateValues]="{ count: selectedCount(), total: totalCount() }"
             ></p>
@@ -130,7 +130,7 @@
                     <ul class="m-0 flex list-none flex-col gap-1.5 ps-0">
                         @for (row of group.rows; track row.key) {
                             @let finding = row.finding;
-                            <li class="flex min-w-0 items-start gap-4 rounded-md border border-(--border-color) px-4 py-2" [class.bg-highlight-background]="row.selected">
+                            <li class="flex min-w-0 items-start gap-4 rounded-md border border-(--border-color) px-4 py-2" [class.bg-highlight]="row.selected">
                                 @if (finding.threadId !== undefined) {
                                     <tumaet-ui-checkbox
                                         [inputId]="'adapt-feedback-' + finding.threadId"
@@ -212,7 +212,7 @@
         ></p>
     }
 
-    <label class="-mb-1 text-base font-semibold" for="adaptExerciseInstructions">{{ 'artemisApp.review.adaptExercise.instructionsLabel' | artemisTranslate }}</label>
+    <label class="-mb-1 text-sm font-semibold" for="adaptExerciseInstructions">{{ 'artemisApp.review.adaptExercise.instructionsLabel' | artemisTranslate }}</label>
     <textarea
         tumAetUiTextarea
         id="adaptExerciseInstructions"

@@ -3,6 +3,8 @@ package de.tum.cit.aet.artemis.exam.dto;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
@@ -22,9 +24,10 @@ import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamForDetailDTO;
  * {@link GradeStepResource#getGradeStepByPercentageForExam(Long, Long, Double)}
  * by including the grade in {@link ExamScoresDTO.StudentResultDTO#overallGrade()}.
  * <p>
- * The wrapped student exam is projected to {@link StudentExamForDetailDTO} rather than exposed as the raw entity.
+ * Grade-only refreshes omit the student exam. For detailed responses, the wrapped student exam is projected to {@link StudentExamForDetailDTO} rather than exposed as the raw
+ * entity.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StudentExamWithGradeDTO(Double maxPoints, Double maxBonusPoints, GradeType gradeType, StudentExamForDetailDTO studentExam,
+public record StudentExamWithGradeDTO(Double maxPoints, Double maxBonusPoints, GradeType gradeType, @Nullable StudentExamForDetailDTO studentExam,
         ExamScoresDTO.StudentResultDTO studentResult, Map<Long, Double> achievedPointsPerExercise, List<Long> pendingExerciseIds) {
 }

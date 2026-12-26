@@ -3,6 +3,8 @@ import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ProgrammingExerciseExampleSolutionRepoDownloadComponent } from 'app/programming/shared/actions/example-solution-repo-download/programming-exercise-example-solution-repo-download.component';
 import { signal } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, ChildrenOutletContexts, Router, RouterOutlet, convertToParamMap } from '@angular/router';
@@ -17,6 +19,8 @@ import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelec
 import { User } from 'app/account/user/user.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
+import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { ExerciseSplitPanelComponent } from 'app/course/overview/exercise-details/exercise-split-panel/exercise-split-panel.component';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -35,6 +39,7 @@ import { DiscussionSectionComponent } from 'app/communication/shared/discussion-
 import { LtiInitializerComponent } from 'app/course/overview/exercise-details/lti-initializer/lti-initializer.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { RatingComponent } from 'app/exercise/rating/rating.component';
 import { TeamPracticeHintComponent } from 'app/course/overview/exercise-details/team-practice-hint/team-practice-hint.component';
 
 class ResizeObserverMock {
@@ -253,6 +258,128 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(resizablePanels.activeRightIndex()).toBe(0);
         expect(fixture.nativeElement.querySelector('.collapsed-right-panel')).toBeNull();
         expect(fixture.nativeElement.textContent).toContain('Problem Statement');
+    });
+
+    it.each([ExerciseType.PROGRAMMING, ExerciseType.MODELING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])(
+        'should offer the rating and the complaint below the %s exercise details for a tutor assessment',
+        (type) => {
+            fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
+            fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+            fixture.componentRef.setInput('latestRatedResult', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
+            fixture.componentRef.setInput('latestTutorAssessment', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
+
+            expect(component.showRating()).toBe(true);
+            expect(component.showComplaintView()).toBe(true);
+        },
+    );
+
+    it('keeps quiz results out of the tutor rating and complaint controls', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.QUIZ } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.AUTOMATIC } as Result);
+        fixture.componentRef.setInput('allowComplaintsForAutomaticAssessments', true);
+
+        expect(component.showComplaintView()).toBe(false);
+    });
+
+    it('should offer the rating, but no complaint, for the assessment of a late submission, which is not rated', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, rated: false, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
+
+        expect(component.showRating()).toBe(true);
+        expect(component.showComplaintView()).toBe(false);
+    });
+
+    it('keeps an older tutor rating off an automatic programming result', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        const manual = { id: 1, assessmentType: AssessmentType.MANUAL, completionDate: dayjs() } as Result;
+        fixture.componentRef.setInput('latestTutorAssessment', manual);
+        fixture.componentRef.setInput('latestRatedResult', { id: 2, assessmentType: AssessmentType.AUTOMATIC, completionDate: dayjs() } as Result);
+
+        expect(component.showRating()).toBe(false);
+        fixture.componentRef.setInput('latestRatedResult', manual);
+        expect(component.assessmentToRate()).toBe(manual);
+    });
+
+    it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD, ExerciseType.MODELING])('respects complaint opt-in for a completed unrated %s assessment', (type) => {
+        const late = { id: 2, rated: false, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const displayedResult = signal<Result | undefined>(late);
+        fixture.componentRef.setInput('exercise', { id: 1, type, allowComplaintsForAutomaticAssessments: true } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        component.onOutletActivate({ submitExercise: () => {}, displayedResult });
+
+        expect(component.resultToComplainAbout()).toBe(late);
+        expect(component.showComplaintView()).toBe(true);
+        displayedResult.set({ ...late, completionDate: undefined } as Result);
+        expect(component.showComplaintView()).toBe(false);
+    });
+
+    it('hides graded assessment actions during modeling practice and restores them in graded mode', () => {
+        const graded = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestTutorAssessment', graded);
+        fixture.componentRef.setInput('latestRatedResult', graded);
+        fixture.componentRef.setInput('participationMode', 'practice');
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+
+        fixture.componentRef.setInput('participationMode', 'graded');
+        expect(component.showRating()).toBe(true);
+        expect(component.showComplaintView()).toBe(true);
+    });
+
+    it.each([ExerciseType.TEXT, ExerciseType.MODELING])('uses the displayed %s assessment for ratings and complaints', (type) => {
+        const latest = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const earlier = { id: 2, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const displayedResult = signal<Result | undefined>(earlier);
+        fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestTutorAssessment', latest);
+        fixture.componentRef.setInput('latestRatedResult', latest);
+        expect(component.assessmentToRate()).toBe(latest);
+        expect(component.resultToComplainAbout()).toBe(latest);
+
+        component.onOutletActivate({ submitExercise: () => {}, displayedResult });
+        expect(component.assessmentToRate()).toBe(earlier);
+        expect(component.resultToComplainAbout()).toBe(earlier);
+
+        // An existing complaint on another submission must not replace the assessment on screen.
+        fixture.componentRef.setInput('resultWithComplaint', latest);
+        expect(component.resultToComplainAbout()).toBe(earlier);
+
+        const late = { ...earlier, rated: false } as Result;
+        displayedResult.set(late);
+        expect(component.assessmentToRate()).toBe(late);
+        expect(component.resultToComplainAbout()).toBeUndefined();
+        expect(component.showComplaintView()).toBe(false);
+
+        // Neither an unfinished assessment nor an AI suggestion should offer actions on a different result.
+        displayedResult.set({ ...earlier, completionDate: undefined } as Result);
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+
+        displayedResult.set({ id: 4, assessmentType: AssessmentType.AUTOMATIC_ATHENA } as Result);
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+
+        displayedResult.set(earlier);
+        expect(component.assessmentToRate()).toBe(earlier);
+        expect(component.resultToComplainAbout()).toBe(earlier);
+    });
+
+    it('should not offer the rating or the complaint for an automatic result unless complaints about it are allowed', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.AUTOMATIC } as Result);
+
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+
+        fixture.componentRef.setInput('allowComplaintsForAutomaticAssessments', true);
+        expect(component.showComplaintView()).toBe(true);
     });
 
     describe('exercise details panel', () => {
@@ -488,6 +615,8 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
                 { provide: ActivatedRoute, useValue: { parent: {}, firstChild: undefined } },
                 { provide: TranslateService, useClass: MockTranslateService },
                 ChildrenOutletContexts,
+                provideHttpClient(),
+                provideHttpClientTesting(),
             ],
         })
             .overrideComponent(ExerciseSplitPanelComponent, {
@@ -501,6 +630,7 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
                         TumAetUiPanelComponent,
                         TumAetUiButtonDirective,
                         TumAetUiTooltipDirective,
+                        RatingComponent,
                         MockComponent(ProgrammingExerciseExampleSolutionRepoDownloadComponent),
                         MockComponent(ExerciseHeadersInformationComponent),
                         MockComponent(ProblemStatementComponent),
@@ -556,6 +686,57 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
         const information = fixture.nativeElement.querySelector('jhi-exercise-headers-information');
         expect(information).not.toBeNull();
         expect(hint()!.compareDocumentPosition(information) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('should share the result selected in the information boxes with the title bar and pass it back to them', () => {
+        render({ type: ExerciseType.TEXT }, 'graded');
+        const informationElement = fixture.debugElement.query(By.directive(ExerciseHeadersInformationComponent));
+        const information = informationElement.componentInstance as ExerciseHeadersInformationComponent;
+        const selected = { id: 3 } as Result;
+
+        informationElement.triggerEventHandler('displayedResultChange', selected);
+        expect(fixture.componentInstance.displayedResult()).toBe(selected);
+
+        const other = { id: 4 } as Result;
+        fixture.componentRef.setInput('displayedResult', other);
+        fixture.detectChanges();
+        expect(information.displayedResult()).toBe(other);
+    });
+
+    it('should save the first rating and its update for the assessment opened from the history, and leave the latest one alone', async () => {
+        vi.spyOn(TestBed.inject(AccountService), 'isOwnerOfParticipation').mockReturnValue(true);
+        const http = TestBed.inject(HttpTestingController);
+        const ratingUrl = (resultId: number) => `/api/assessment/results/${resultId}/rating`;
+        const latest = { id: 560, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const earlier = { id: 559, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const displayedResult = signal<Result | undefined>(latest);
+        const show = (result: Result) => {
+            displayedResult.set(result);
+            fixture.detectChanges();
+        };
+        const rate = (newValue: number) => fixture.debugElement.query(By.css('star-rating')).triggerEventHandler('rate', { oldValue: 0, newValue });
+
+        fixture.componentRef.setInput('latestTutorAssessment', latest);
+        fixture.componentInstance.onOutletActivate({ submitExercise: () => {}, displayedResult });
+        render({ type: ExerciseType.TEXT }, 'graded');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.debugElement.query(By.directive(RatingComponent))).not.toBeNull();
+        });
+        http.expectOne({ method: 'GET', url: ratingUrl(560) }).flush(4);
+
+        show(earlier);
+        http.expectOne({ method: 'GET', url: ratingUrl(559) }).flush(null);
+        rate(1);
+        http.expectOne({ method: 'POST', url: `${ratingUrl(559)}/1` }).flush(1);
+
+        show(latest);
+        http.expectOne({ method: 'GET', url: ratingUrl(560) }).flush(4);
+        show(earlier);
+        http.expectOne({ method: 'GET', url: ratingUrl(559) }).flush(1);
+        rate(2);
+        http.expectOne({ method: 'PUT', url: `${ratingUrl(559)}/2` }).flush(2);
+        http.verify();
     });
 
     it('should remind the student in the practice view of a team exercise that the work is their own', () => {

@@ -5,10 +5,8 @@ import { createAthenaCourseConfigState } from 'app/course/manage/services/athena
 import { EnabledToggleComponent } from 'app/shared-ui/enabled-toggle/enabled-toggle.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
 
 /**
  * The single course-level Athena toggle shown on the course overview, next to the Iris toggle. Each change is saved
@@ -17,26 +15,10 @@ import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
 @Component({
     selector: 'jhi-athena-enabled',
     templateUrl: './athena-enabled.component.html',
-    imports: [EnabledToggleComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink, FaIconComponent, TumAetUiButtonDirective, TumAetUiMessageComponent],
+    imports: [EnabledToggleComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink, TumAetUiButtonDirective, TumAetUiMessageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    styles: [
-        `
-            :host {
-                display: block;
-                width: 100%;
-            }
-
-            .athena-controls {
-                display: flex;
-                flex-direction: column;
-                gap: 0.75rem;
-            }
-        `,
-    ],
 })
 export class AthenaEnabledComponent {
-    protected readonly faArrowRight = faArrowRight;
-
     course = input.required<Course>();
 
     /**

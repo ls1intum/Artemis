@@ -112,6 +112,8 @@ export class ChecklistPanelComponent {
     exercise = input.required<ProgrammingExercise>();
     courseId = input.required<number>();
     problemStatement = input.required<string>();
+    /** Whether a suggestion for the statement is under review. */
+    readonly suggestionOpen = input(false);
     /** Current declared difficulty of the exercise, passed as a primitive so the panel reacts even when the exercise object is mutated in-place. */
     declaredDifficulty = input<string | undefined>(undefined);
     readonly showCompetencies = input(true);
@@ -171,6 +173,13 @@ export class ChecklistPanelComponent {
             const latest = this.latestProblemStatement();
             if (latest !== undefined && inputPS === latest) {
                 untracked(() => this.latestProblemStatement.set(undefined));
+            }
+        });
+
+        // After the review the editor has the statement that counts, which is not the suggested one if the user discarded or changed it.
+        effect(() => {
+            if (!this.suggestionOpen()) {
+                this.latestProblemStatement.set(undefined);
             }
         });
 
@@ -310,10 +319,10 @@ export class ChecklistPanelComponent {
     /** The category chips use the colours of the matching radar axis. */
     private static readonly CATEGORY_COLOR_MAP: Record<string, string> = {
         CLARITY: 'bg-(--primary) text-white',
-        COHERENCE: 'bg-state-info text-white',
-        COMPLETENESS: 'bg-state-success text-white',
+        COHERENCE: 'bg-(--category-teal) text-white',
+        COMPLETENESS: 'bg-state-success text-(--module-bg)',
     };
-    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--tumaet-ui-muted-color) text-white';
+    private static readonly CATEGORY_DEFAULT_COLOR = 'bg-(--category-slate) text-white';
     private static readonly DIFFICULTY_SEVERITY_MAP: Record<string, 'success' | 'warn' | 'danger'> = { EASY: 'success', MEDIUM: 'warn', HARD: 'danger' };
     private static readonly DELTA_CLASS_MAP: Record<string, string> = { HIGHER: 'text-state-danger', LOWER: 'text-state-warning', MATCH: 'text-state-success' };
     private static readonly DELTA_LABEL_KEYS: Record<string, string> = {
@@ -365,7 +374,7 @@ export class ChecklistPanelComponent {
     private readonly QUALITY_CATEGORIES = ['CLARITY', 'COHERENCE', 'COMPLETENESS'] as const;
     private readonly QUALITY_COLORS: Record<string, string> = {
         CLARITY: 'var(--primary)',
-        COHERENCE: 'var(--info)',
+        COHERENCE: 'var(--category-teal)',
         COMPLETENESS: 'var(--success)',
     };
 

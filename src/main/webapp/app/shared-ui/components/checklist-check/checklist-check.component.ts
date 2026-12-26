@@ -14,6 +14,5 @@ export class ChecklistCheckComponent {
     protected readonly faCheckCircle = faCheckCircle;
 
     checkAttribute = input<boolean | undefined>(false);
-    iconColor = input<string | undefined>(undefined);
     size = input<SizeProp | undefined>(undefined);
 }

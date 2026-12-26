@@ -13,7 +13,6 @@ import { MultipleChoiceQuestionComponent } from 'app/quiz/shared/questions/multi
 import { generateExerciseHintExplanation } from 'app/foundation/util/markdown.util';
 import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
 import { faAngleRight } from '@fortawesome/free-solid-svg-icons/faAngleRight';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
@@ -31,6 +30,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { TranslateService } from '@ngx-translate/core';
 import { QuizScoringInfoModalComponent } from '../quiz-scoring-info-modal/quiz-scoring-info-modal.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
@@ -48,6 +48,7 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
         TranslateDirective,
         QuizScoringInfoModalComponent,
         TumAetUiTooltipDirective,
+        HelpIconComponent,
         MarkdownEditorMonacoComponent,
         MultipleChoiceQuestionComponent,
         MultipleChoiceVisualQuestionComponent,
@@ -114,7 +115,6 @@ export class MultipleChoiceQuestionEditComponent implements QuizQuestionEdit, On
     faWandMagicSparkles = faWandMagicSparkles;
     faAngleRight = faAngleRight;
     faAngleDown = faAngleDown;
-    faQuestionCircle = faQuestionCircle;
     faUndo = faUndo;
 
     readonly MAX_POINTS = MAX_QUIZ_QUESTION_POINTS;
@@ -220,7 +220,7 @@ export class MultipleChoiceQuestionEditComponent implements QuizQuestionEdit, On
      *   (question text, explanation, hint, answerOption (correct/wrong)
      * 2. The tuple order is the same as the order of the actions in the markdown text inserted by the user
      * 3. resetMultipleChoicePreview() is triggered to notify the parent component
-     *    about the changes within the question and to cacheValidation() since the assigned values have changed
+     *    about the changed question
      * @param textWithDomainActions The parsed text segments with their corresponding domain actions.
      */
     domainActionsFound(textWithDomainActions: TextWithDomainAction[]): void {

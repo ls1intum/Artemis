@@ -89,7 +89,8 @@ For a saved exercise, the **Checkout directories** lists in the **Template** and
 **Repositories and builds** show where the repositories are placed during each build.
 
 To customize these paths while creating an exercise, use advanced mode and enter a valid **Short Name** in
-**General** to show the repository **Preview**. Choose **Edit repositories checkout path** below the preview.
+**General**. Then open the **Repositories** fold in the **Build** section and choose
+**Edit repositories checkout path** below the **Preview**.
 This control is available during creation, rather than on the saved exercise's details or edit form.
 
 Update the build plan accordingly (see the [Adapt Build Phases](#adapt-build-phases-optional) section).
@@ -119,7 +120,7 @@ a shorter timeout of its own.
 
 Use the slider to adjust the time limit for build plan execution:
 
-<Image src={containerConfiguration} alt="Docker image, build duration and container limits" size={ImageSize.large} caption="The container the build runs in" />
+<Image src={containerConfiguration} alt="Environment variables, build duration, network, CPU and memory limits, and the Docker image" size={ImageSize.large} caption="The container the build runs in" />
 
 ## Edit Container Configuration (Optional)
 
@@ -181,7 +182,7 @@ Choose **Add Container** to add a second container. Every container then shows t
 - **Build Phases**: the phases this container runs, configured as described in [Adapt Build Phases](#adapt-build-phases-optional).
   Every container needs at least one phase, and the phase names within a container must be different.
 
-<Image src={containerSettings} alt="A container that checks out only the Tests repository and overrides the Docker flags of the exercise" size={ImageSize.medium} caption="Selected repositories and Docker flags of a container" />
+<Image src={containerSettings} alt="A container that checks out only the Tests repository and overrides the Docker flags of the exercise" size={ImageSize.large} caption="Selected repositories and Docker flags of a container" />
 
 Choose **Remove this container** to remove a container. Once only one container is left, the editor returns to the
 simple view, unless that container still has one of its own settings, such as a timeout or a repository selection. A
@@ -219,7 +220,7 @@ containers count, so a test case is only deactivated when no container reports i
 
 ## Customize Online IDE Run Configuration (Optional)
 
-The **Template** repository of several languages ships a `.vscode/tasks.json` and a `.vscode/launch.json`, so students can press **Run** or start a debug session in the online IDE without setting anything up first, provided the exercise has [**Allow Online IDE**](/instructor/exercises/programming-exercise/create-an-exercise#mode) enabled. Student repositories inherit both files when they are created from the template.
+The **Template** repository of several languages ships a `.vscode/tasks.json` and a `.vscode/launch.json`, so students can press **Run** or start a debug session in the online IDE without setting anything up first, provided the exercise has [**Online IDE (Theia)**](/instructor/exercises/programming-exercise/create-an-exercise#participation) enabled. Student repositories inherit both files when they are created from the template.
 
 <Callout variant={CalloutVariant.info}>
 

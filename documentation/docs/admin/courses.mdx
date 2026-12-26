@@ -11,7 +11,6 @@ import courseSettingsImg from "./assets/courses/course_settings.png";
 import courseValidationImg from "./assets/courses/course-form-validation.png";
 import courseOverviewImg from "./assets/courses/course_overview.png";
 import courseHeaderImg from "./assets/courses/course_header.png";
-import courseManagementImg from "./assets/courses/course_management.png";
 
 Courses contain [exercises](/instructor/exercises/intro), [exams](/instructor/exams/intro) and lectures.
 Different roles can be attached to different sets of course participants: Instructors, Editors, Tutors and Users.
@@ -19,8 +18,8 @@ You can find a detailed listing of the different roles and their corresponding p
 
 ## Creating courses
 
-Administrators can create new courses by clicking **Course Management** in the header
-and then **Create new course**.
+Administrators can create new courses by clicking **Create new course** at the top of the course list, which opens
+after signing in.
 
 Administrators can then specify options in the creation form, Instructors can later change these values. Fields
 marked with a red asterisk are required. The bar at the bottom of the page keeps **Cancel** and **Save** in view and
@@ -70,20 +69,18 @@ with the keyboard to see the same list. Press **Save** to highlight the missing 
 - **Assign the course to organizations** (Admin-only) – Once checked, add organizations to the course. Only members of
   those organizations can then enroll themselves; without organizations, every user can enroll.
 
-<Image src={courseSettingsImg} alt={"Create new course page"} size={ImageSize.large} caption="The General Information section of the course creation page" />
+<Image src={courseSettingsImg} alt="Create new course page with the title, short name, description, semester, dates and time zone of the course filled in" size={ImageSize.large} caption="The General Information section of the course creation page" />
 
 ## Managing courses
 
-After a course is created, access it via **Course Management**.
+After a course is created, it appears in the course list. Test courses are listed separately below the other courses.
+Courses of past semesters are in the archive, grouped by semester; the link to it is at the end of the list.
 
-Courses are grouped by semester, test courses listed separately.
+<Image src={courseOverviewImg} alt="Course list with a card for each current course, a search field and the button Create new course" size={ImageSize.large} />
 
-<Image src={courseOverviewImg} alt={"Course Overview"} size={ImageSize.large} />
+Click **Manage Course** on a course card to open the management view. The sidebar leads to the areas of the course, such as
+exercises, exams and statistics. **Settings** at the bottom of the sidebar opens the course form, where administrators can also delete the course.
 
-<Image src={courseHeaderImg} alt={"Course Header"} size={ImageSize.large} />
+<Image src={courseHeaderImg} alt="Management view of a course with quick actions, the number of members per role, AI features and statistics" size={ImageSize.large} />
 
-Clicking the course header opens the management view, where **Edit** and **Delete** act on the course and the statistics and administration options are reachable.
-
-Students, Tutors, Editors and Instructors can be added via **Course Details**.
-
-<Image src={courseManagementImg} alt={"Course Management"} size={ImageSize.large} />
+To add students, tutors, editors or instructors, click the number of members of that role in the overview.

@@ -68,9 +68,10 @@ public class GlobalNotificationSettingService {
         boolean enabledByDefault = !user.isTestUser();
         Map<String, Boolean> result = new HashMap<>();
         for (GlobalNotificationType type : GlobalNotificationType.values()) {
-            boolean enabled = settings.stream().filter(setting -> setting.getNotificationType() == type).findFirst().map(GlobalNotificationSetting::getEnabled)
-                    .orElse(enabledByDefault);
-            result.put(type.name(), enabled);
+            result.put(type.name(), enabledByDefault);
+        }
+        for (var setting : settings) {
+            result.put(setting.notificationType().name(), setting.enabled());
         }
         return result;
     }

@@ -61,7 +61,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import * as ExamUtils from 'app/exam/overview/exam.utils';
 import { ProgrammingExamSummaryComponent } from 'app/exam/overview/summary/exercises/programming-exam-summary/programming-exam-summary.component';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -359,7 +359,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('should load management grades through the existing instructor detail API', () => {
         fixture.componentRef.setInput('instructorView', true);
-        const management = vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(of(new HttpResponse({ body: { ...gradeInfo } })));
+        const management = vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(of({ ...gradeInfo }));
         const owner = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary');
         fixture.detectChanges();
         expect(management).toHaveBeenCalledWith(1, studentExam.exam!.id, studentExam.id);
@@ -644,7 +644,7 @@ describe('ExamResultSummaryComponent', () => {
         fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         fixture.componentRef.setInput('instructorView', true);
         fixture.componentRef.setInput('managementGradeInfo', { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] });
-        vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(of(new HttpResponse({ body: { ...gradeInfo, pendingExerciseIds: [] } })));
+        vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(of({ ...gradeInfo, pendingExerciseIds: [] }));
         const owner = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary');
         fixture.detectChanges();
         await vi.advanceTimersByTimeAsync(2000);
@@ -1117,15 +1117,13 @@ describe('ExamResultSummaryComponent', () => {
             expect(actions().querySelector('#exportToPDFButton')).not.toBeNull();
         });
 
-        it('lays out the actions in the title row without floats: the AI feedback button first, the export button last, both small', () => {
+        it('lays out the actions in the title row without floats: the AI feedback button first, the export button last', () => {
             fixture.detectChanges();
 
             const children = [...actions().children];
             expect(children.map((child) => child.id || child.tagName.toLowerCase())).toEqual(['jhi-exam-request-ai-feedback-button', 'exportToPDFButton']);
             const exportButton = children[1];
-            // the small size is 34px, so the button fits the 40px row
-            expect(exportButton.classList).toContain('tumaet:text-sm');
-            expect(exportButton.classList).not.toContain('tumaet:text-base');
+            expect(exportButton.classList).toContain('tumaet-ui-btn');
             expect(exportButton.classList).not.toContain('float-right');
             // the host of a button that is not shown must not leave an empty flex item (and an extra gap) behind
             expect(children[0].classList).toContain('contents');
@@ -1189,7 +1187,7 @@ describe('ExamResultSummaryComponent', () => {
             fixture.detectChanges();
 
             const heading = element('h3[jhiTranslate="artemisApp.exam.exercises"]')!;
-            expect(heading.classList).toContain('text-base');
+            expect(heading.classList).toContain('text-sm');
             expect(heading.classList).toContain('font-semibold');
             expect(heading.getAttribute('data-testid')).toBe('exam-summary-heading');
             expect(heading.classList).toContain('mb-3!');
@@ -1565,11 +1563,11 @@ describe.each([
 
     it('retains asynchronously loaded management scores in the real header', () => {
         const supplied = setScoredAttempt();
-        const response = new Subject<HttpResponse<StudentExamWithGradeDTO>>();
+        const response = new Subject<StudentExamWithGradeDTO>();
         vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(response);
         fixture.detectChanges();
         expect(component.exerciseInfos()[1].achievedPoints).toBeUndefined();
-        response.next(new HttpResponse({ body: supplied }));
+        response.next(supplied);
         fixture.detectChanges();
         expectEarnedScore();
         response.complete();

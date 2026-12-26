@@ -45,9 +45,19 @@ export enum ExerciseType {
 
 export type ScoresPerExerciseType = Map<ExerciseType, CourseScores>;
 
+/** The field a user has to correct: the translation key of the label shown at the field, and the id of its input. */
+export interface ValidationField {
+    labelKey: string;
+    elementId: string;
+}
+
 export interface ValidationReason {
     translateKey: string;
     translateValues: { [key: string]: unknown };
+    /** Left out for a reason that belongs to no single input. */
+    field?: ValidationField;
+    /** Set for a reason that is shown but does not keep the exercise from being saved. */
+    isRemark?: boolean;
 }
 
 export interface PlagiarismDetectionConfig {
@@ -324,15 +334,4 @@ export function hasDueDatePassed(exercise: Exercise): boolean {
  */
 export function getExerciseCompetencies(exercise: Exercise): CourseCompetency[] {
     return exercise.competencyLinks?.map((link) => link.competency).filter((competency): competency is CourseCompetency => competency != null) ?? [];
-}
-
-/**
- * A DTO representing an exercise.
- *
- * @param id   the id of the exercise
- * @param type the type of the exercise (programming, modeling, quiz, text, file-upload)
- */
-export class ExerciseDTO {
-    id?: number;
-    type?: ExerciseType;
 }

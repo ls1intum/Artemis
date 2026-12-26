@@ -2,7 +2,7 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -35,13 +35,13 @@ Two things in the tests repository control the sandbox:
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
-policy file and the `@Policy` annotations of the test classes, never the test methods themselves. See [Testing with Ares](/instructor/exercises/programming-exercise/write-code-and-tests#testing-with-ares)
+policy file and the `@Policy` annotations of the test classes, never the test methods themselves. See [Testing with Ares](/instructor/exercises/programming-exercise/testing-frameworks#testing-with-ares)
 for writing tests with Ares.
 
 ## Where to Find the Setting
 
-The **Security** card sits in the edit form of an existing Java programming exercise, after the **Version Control**
-section. It is shown in advanced mode only, so the simple mode never asks you about the sandbox. It is not shown for
+The **Security** card sits in the **Build** section of the edit form of an existing Java programming exercise. It is
+shown in advanced mode only, so the simple mode never asks you about the sandbox. It is not shown for
 the DejaGnu (black-box) project type, whose tests run without Ares.
 
 The card has two controls: the **Activate Security Framework** toggle and the **Framework version** selector. Editors
@@ -284,7 +284,7 @@ inside the repository; a path that leaves it, points into `.git` or to a directo
 
 ## Related Pages
 
-- [Testing with Ares](/instructor/exercises/programming-exercise/write-code-and-tests#testing-with-ares): writing
+- [Testing with Ares](/instructor/exercises/programming-exercise/testing-frameworks#testing-with-ares): writing
   tests with Ares 2.
 - [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference): every key of the
   policy file.

@@ -11,21 +11,21 @@
             <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
         </div>
     }
-    @if (!isLoading() && (!studentResults()?.length || !exerciseGroups()?.length)) {
+    @if (!isLoading() && !table.failed() && (!studentCount() || !exerciseGroups()?.length)) {
         <div>
             @if (!exerciseGroups()?.length) {
                 <tumaet-ui-message severity="warn" class="mb-6" [icon]="faExclamationTriangle">
                     <span jhiTranslate="artemisApp.examScores.noExerciseGroupAvailable"></span>
                 </tumaet-ui-message>
             }
-            @if (!studentResults()?.length) {
+            @if (!studentCount()) {
                 <tumaet-ui-message severity="info" class="mb-6">
                     <span jhiTranslate="artemisApp.examScores.noStudentResultAvailable"></span>
                 </tumaet-ui-message>
             }
         </div>
     }
-    @if (!isLoading() && studentResults()?.length && exerciseGroups()?.length) {
+    @if (!isLoading() && studentCount() && exerciseGroups()?.length) {
         <div>
             <ng-template titleBarActions>
                 <jhi-csv-export-button
@@ -33,6 +33,7 @@
                     [icon]="faDownload"
                     [buttonSize]="ButtonSize.SMALL"
                     [collapsibleLabel]="true"
+                    [disabled]="exporting()"
                     (onExport)="exportExamResults($event)"
                 />
             </ng-template>
@@ -48,7 +49,7 @@
                 </a>
             </div>
             <div class="mt-6 mb-6">
-                <h4 class="mb-0">
+                <h4 class="mb-0 text-lg">
                     <span jhiTranslate="artemisApp.examScores.examStatisticsTitle"></span>
                 </h4>
             </div>
@@ -372,7 +373,7 @@
                 </div>
                 <!-- Histogram -->
                 @if (hasBonus()) {
-                    <h4 class="mt-6 mb-0 text-center" jhiTranslate="artemisApp.examScores.gradesBeforeBonus"></h4>
+                    <h4 class="mt-6 mb-0 text-center text-lg" jhiTranslate="artemisApp.examScores.gradesBeforeBonus"></h4>
                 } @else {
                     <h5 class="mt-4 mb-2 text-center" jhiTranslate="artemisApp.examScores.scoreDistributionTitle"></h5>
                 }
@@ -391,7 +392,7 @@
                 </div>
                 <!-- Histogram with bonus -->
                 @if (hasBonus()) {
-                    <h4 class="mt-12 mb-0 text-center" jhiTranslate="artemisApp.examScores.gradesAfterBonus"></h4>
+                    <h4 class="mt-12 mb-0 text-center text-lg" jhiTranslate="artemisApp.examScores.gradesAfterBonus"></h4>
                 }
                 @if (hasBonus()) {
                     <div class="flex justify-center">
@@ -410,7 +411,7 @@
             <!-- Exercise Statistics -->
             @if (aggregatedExerciseGroupResults()) {
                 <div>
-                    <h4 class="mt-12 mb-4">
+                    <h4 class="mt-12 mb-4 text-lg">
                         <span jhiTranslate="artemisApp.examScores.ExerciseGroupsTitle"></span>
                     </h4>
                     @if (course()) {
@@ -517,11 +518,21 @@
                 </div>
             }
             <!-- Student Result Table -->
-            <h4 class="mt-12 mb-4">
+            <h4 class="mt-12 mb-4 text-lg">
                 <span jhiTranslate="artemisApp.examScores.studentResultsTitle"></span>
             </h4>
-            <tumaet-ui-table-layout [empty]="!studentResults()?.length">
-                <table tumAetUiTable size="small" striped [sortField]="predicate()" [sortOrder]="ascending() ? 1 : -1" (sortChange)="onSortChange($event)">
+            <tumaet-ui-table-layout
+                data-testid="student-score-table"
+                class="[--table-layout-offset:12rem]"
+                [style.height]="studentCount() > 25 ? 'max(14rem, 100dvh - var(--table-layout-offset))' : null"
+                [loading]="table.loading()"
+                [empty]="!table.loading() && !studentResults().length"
+                emptyTitle="artemisApp.scoreTable.empty"
+            >
+                <div tumAetUiTableToolbar class="flex min-w-0 flex-1 items-center gap-2">
+                    <jhi-score-table-filters [table]="table" [exam]="true" />
+                </div>
+                <table #scoreRows tumAetUiTable size="small" striped [sortField]="table.sort()" [sortOrder]="table.ascending() ? 1 : -1" (sortChange)="table.changeSort($event)">
                     <thead>
                         <tr>
                             <th scope="col">#</th>
@@ -590,22 +601,22 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @for (studentResult of studentResults(); track studentResult.userId; let i = $index) {
+                        @for (studentResult of studentResults(); track studentResult; let i = $index) {
                             <tr data-testid="student-result-row" [attr.data-login]="studentResult.login">
-                                <td>{{ i + 1 }}</td>
-                                <td>{{ studentResult.name }}</td>
+                                <td>{{ table.page() * table.size() + i + 1 }}</td>
+                                <td class="whitespace-nowrap">{{ studentResult.name }}</td>
                                 <td>{{ studentResult.login }}</td>
                                 <td>{{ studentResult.email ? studentResult.email : '-' }}</td>
                                 <td>{{ studentResult.registrationNumber ? studentResult.registrationNumber : '-' }}</td>
                                 @for (exerciseGroup of examScoreDTO().exerciseGroups; track exerciseGroup.id) {
-                                    @if (studentResult.exerciseGroupIdToExerciseResult && studentResult.exerciseGroupIdToExerciseResult[exerciseGroup.id]) {
-                                        <td>
-                                            {{ studentResult.exerciseGroupIdToExerciseResult[exerciseGroup.id].title }}
-                                            :
-                                            {{ roundAndPerformLocalConversion(studentResult.exerciseGroupIdToExerciseResult[exerciseGroup.id].achievedPoints) }}
-                                            (
-                                            {{ roundAndPerformLocalConversion(studentResult.exerciseGroupIdToExerciseResult[exerciseGroup.id].achievedScore) }}
-                                            %)
+                                    @if (studentResult.exerciseGroupIdToExerciseResult?.[exerciseGroup.id]; as result) {
+                                        <td class="whitespace-nowrap tabular-nums" data-testid="exercise-score">
+                                            <span tabindex="0" class="cursor-help underline decoration-dotted underline-offset-4" [tumAetUiTooltip]="result.title">
+                                                {{ roundAndPerformLocalConversion(result.achievedPoints) }}
+                                                @if (isFinite(result.achievedScore)) {
+                                                    <span class="text-muted-color">({{ roundAndPerformLocalConversion(result.achievedScore) }}%)</span>
+                                                }
+                                            </span>
                                         </td>
                                     } @else {
                                         <td>-</td>
@@ -618,7 +629,7 @@
                                 <td data-testid="overall-score">{{ roundAndPerformLocalConversion(studentResult.overallScoreAchieved) }}</td>
                                 @if (gradingScaleExists()) {
                                     <td data-testid="overall-grade">
-                                        {{ studentResult.overallGrade !== null ? studentResult.overallGrade : '-' }}
+                                        {{ studentResult.overallGrade ?? '-' }}
                                     </td>
                                 }
                                 @if (hasBonus()) {
@@ -634,14 +645,15 @@
                                         {{ studentResult.gradeWithBonus?.pending ? '-' : (studentResult.gradeWithBonus?.finalGrade ?? studentResult.overallGrade ?? '-') }}
                                     </td>
                                 }
-                                @if (gradingScaleExists() && !isBonus() && studentResult.overallGrade && studentResult.hasPassed) {
+                                @if (gradingScaleExists() && !isBonus()) {
                                     <td class="text-center">
-                                        <fa-icon [icon]="faCheckCircle" class="text-2xl text-state-success" />
-                                    </td>
-                                }
-                                @if (gradingScaleExists() && !isBonus() && studentResult.overallGrade && !studentResult.hasPassed) {
-                                    <td class="text-center">
-                                        <fa-icon [icon]="faTimes" class="text-2xl text-state-danger" />
+                                        @if (!studentResult.overallGrade) {
+                                            -
+                                        } @else if (studentResult.hasPassed) {
+                                            <fa-icon size="lg" [icon]="faCheckCircle" class="text-state-success" />
+                                        } @else {
+                                            <fa-icon size="lg" [icon]="faTimes" class="text-state-danger" />
+                                        }
                                     </td>
                                 }
                                 @if (hasPlagiarismVerdicts()) {
@@ -658,7 +670,28 @@
                         }
                     </tbody>
                 </table>
+                <tumaet-ui-paginator
+                    tumAetUiTableFooter
+                    [page]="table.page()"
+                    [pageSize]="table.size()"
+                    [pageSizeOptions]="[25, 50, 100]"
+                    [totalRecords]="table.total()"
+                    [disabled]="table.loading()"
+                    (pageChange)="table.changePage($event)"
+                    (pageSizeChange)="table.changePage(0, $event)"
+                />
             </tumaet-ui-table-layout>
         </div>
+    }
+    @if (table.failed()) {
+        <tumaet-ui-message severity="error">
+            <span jhiTranslate="artemisApp.scoreTable.error"></span>
+            <button
+                type="button"
+                class="ml-2 border-0 bg-transparent p-0 text-inherit underline"
+                (click)="table.changePage(table.page())"
+                jhiTranslate="entity.action.retry"
+            ></button>
+        </tumaet-ui-message>
     }
 </div>

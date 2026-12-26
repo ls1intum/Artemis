@@ -30,7 +30,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -40,6 +39,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
+import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO;
 import de.tum.cit.aet.artemis.calendar.dto.QuizExerciseCalendarEventDTO;
 import de.tum.cit.aet.artemis.calendar.util.CalendarEventType;
@@ -751,19 +751,19 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @param search         The search query defining the search term and the size of the returned page
      * @param isCourseFilter Whether to search in courses for exercises
      * @param isExamFilter   Whether to search in exams for exercises
-     * @param user           The user for whom to fetch all available exercises
+     * @param userId         The ID of the user searching for quizzes
      * @return A wrapper object containing a list of all found exercises and the total number of pages
      */
     public SearchResultPageDTO<QuizExerciseForSearchDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final Boolean isCourseFilter,
-            final Boolean isExamFilter, final User user) {
+            final Boolean isExamFilter, long userId) {
         if (!isCourseFilter && !isExamFilter) {
             return new SearchResultPageDTO<>(List.of(), 0);
         }
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
         final var searchTerm = search.getSearchTerm();
-        Specification<QuizExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user, pageable);
-        Page<QuizExercise> exercisePage = quizExerciseRepository.findAll(specification, pageable);
-        return new SearchResultPageDTO<>(exercisePage.getContent().stream().map(QuizExerciseForSearchDTO::of).toList(), exercisePage.getTotalPages());
+        Specification<QuizExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, userId);
+        var page = quizExerciseRepository.findBy(specification, query -> query.as(QuizExerciseForSearchDTO.SearchRowDTO.class).page(pageable));
+        return new SearchResultPageDTO<>(page.getContent().stream().map(QuizExerciseForSearchDTO.SearchRowDTO::toSearchResult).toList(), page.getTotalPages());
     }
 
     /**
@@ -1166,19 +1166,19 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * (e.g., to detect changes or prevent invalid modifications) and applies updates from the provided
      * updated quiz exercise.
      *
-     * @param originalQuiz          the original quiz exercise loaded from the database, used for comparisons
-     *                                  and checks (e.g., to verify if the quiz has started or for file change detection).
-     * @param updatedQuiz           the quiz exercise object containing the updated values to be applied and saved.
-     * @param files                 the list of multipart files for drag-and-drop question updates (may be null or empty).
-     * @param notificationText      optional text to include in notifications sent about the exercise update.
-     * @param originalCompetencyIds the IDs of competencies originally linked to the exercise before the update
+     * @param originalQuiz     the original quiz exercise loaded from the database, used for comparisons
+     *                             and checks (e.g., to verify if the quiz has started or for file change detection).
+     * @param updatedQuiz      the quiz exercise object containing the updated values to be applied and saved.
+     * @param files            the list of multipart files for drag-and-drop question updates (may be null or empty).
+     * @param notificationText optional text to include in notifications sent about the exercise update.
+     * @param originalProgress mastery inputs before the update
      * @return the updated and saved quiz exercise.
      * @throws IOException              if an error occurs during file handling or updates.
      * @throws BadRequestAlertException if the updated quiz is invalid (e.g., fails validation checks,
      *                                      quiz has already started, or conversion between exam/course types).
      */
     public QuizExercise performUpdate(QuizExercise originalQuiz, QuizExercise updatedQuiz, @NonNull List<MultipartFile> files, String notificationText,
-            Set<Long> originalCompetencyIds) throws IOException {
+            ExerciseProgressSnapshotDTO originalProgress) throws IOException {
 
         if (!updatedQuiz.isValid()) {
             throw new BadRequestAlertException("The quiz exercise is not valid", ENTITY_NAME, "invalidQuiz");
@@ -1194,6 +1194,12 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         Set<QuizBatch> batches = checkQuizEditable(originalQuiz);
 
         updatedQuiz.reconnectJSONIgnoreAttributes();
+
+        if (originalQuiz.getQuizMode() == QuizMode.SYNCHRONIZED && updatedQuiz.getQuizMode() != QuizMode.SYNCHRONIZED) {
+            // The common start does not exist in the other modes. If it was kept, the quiz would count as started and be locked once that time passes. The quiz has not started
+            // yet, so nobody participates in it.
+            batches = new HashSet<>();
+        }
 
         // don't allow changing batches except in synchronized mode as the client doesn't have the full list and saving the exercise could otherwise end up deleting a bunch
         if (updatedQuiz.getQuizMode() != QuizMode.SYNCHRONIZED || updatedQuiz.getQuizBatches() == null || updatedQuiz.getQuizBatches().size() > 1) {
@@ -1211,7 +1217,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             updatedQuiz.setChannelName(updatedChannel.getName());
         }
         QuizExercise finalQuizExercise = updatedQuiz;
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, finalQuizExercise));
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, finalQuizExercise));
         slideApi.ifPresent(api -> api.handleDueDateChange(originalQuiz, finalQuizExercise));
         return updatedQuiz;
     }

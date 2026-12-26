@@ -1,161 +1,133 @@
-<div *titleBarTitle class="flex items-center gap-1">
-    <h4 id="jhi-lecture-heading" class="m-0" [jhiTranslate]="isEditMode() ? 'artemisApp.lecture.home.editLabel' : 'artemisApp.lecture.home.createLabel'"></h4>
-    <jhi-documentation-button [type]="documentationType" />
-</div>
 @let currentCourseId = courseId();
 @let showsSingleLectureForm = !(isLectureSeriesCreationMode() && currentCourseId);
-@if (showsSingleLectureForm) {
-    <!-- The sections stay reachable from the title bar, which stays in view while the page scrolls. -->
-    <nav *titleBarActions class="flex items-center gap-2" [attr.aria-label]="'artemisApp.lecture.sections.navigation' | artemisTranslate" data-testid="lecture-section-links">
-        <span class="hidden text-sm text-muted-color sm:inline" jhiTranslate="artemisApp.lecture.sections.jumpTo"></span>
-        <tumaet-ui-button-group>
-            @for (section of formStatusSections(); track section.title) {
-                <tumaet-ui-button severity="secondary" size="small" variant="outlined" data-testid="lecture-section-link" (clicked)="scrollToSection(section.title)">
-                    @if (!section.valid) {
-                        <fa-icon [icon]="faTriangleExclamation" class="text-state-warning" aria-hidden="true" />
-                    }
-                    <span [jhiTranslate]="section.title"></span>
-                    @if (!section.valid) {
-                        <span class="sr-only">({{ 'artemisApp.lecture.sections.needsAttention' | artemisTranslate }})</span>
-                    }
-                </tumaet-ui-button>
-            }
-        </tumaet-ui-button-group>
-    </nav>
+<div *titleBarTitle class="flex items-center gap-1">
+    <h5 id="jhi-lecture-heading" class="m-0 truncate" [jhiTranslate]="titleKey()"></h5>
+    <jhi-documentation-button [type]="documentationType" />
+</div>
+@if (!isEditMode() && currentCourseId) {
+    <div *titleBarActions class="flex items-center gap-2">
+        <tumaet-ui-select-button
+            data-testid="lecture-creation-mode"
+            [options]="createLectureOptions()"
+            [ngModel]="selectedCreateLectureOption()"
+            (ngModelChange)="selectedCreateLectureOption.set($event)"
+            [allowEmpty]="false"
+            [disabled]="recordingSaving() || !!savedRecording()"
+            optionLabel="label"
+            optionValue="mode"
+            size="small"
+        />
+    </div>
 }
-<!-- The footer is a sibling of the centered column, so it spans the whole content area; a sticky element only sticks within its parent. -->
-<div class="flex flex-col gap-6">
-    <div class="mx-auto flex w-full max-w-4xl flex-col gap-6">
-        @if (pdfUploadConfirmationText(); as confirmationText) {
-            <tumaet-ui-message severity="success" [icon]="faCircleCheck" dismissible (dismissed)="dismissPdfUploadConfirmation()" data-testid="pdf-upload-confirmation">
-                <span class="flex flex-col gap-1 py-1">
-                    <strong [jhiTranslate]="confirmationText.title"></strong>
-                    <span>
-                        {{ confirmationText.body | artemisTranslate: confirmationText.params }}
-                        @if (confirmationText.release && confirmationText.releaseDate) {
-                            {{ confirmationText.release | artemisTranslate: { date: (confirmationText.releaseDate | artemisDate: 'short') } }}
+@if (!showsSingleLectureForm && currentCourseId) {
+    <jhi-lecture-series-create [existingLectures]="existingLectures()" [courseId]="currentCourseId" />
+} @else {
+    <!-- Not a form element, because the content has forms of its own. -->
+    <div class="page-scroll-layout">
+        <div class="form-page">
+            <jhi-form-section-navigation [sections]="formSections()" />
+            <div class="page-scroll-layout__content" cdkScrollable>
+                @if (pdfUploadConfirmationText(); as confirmationText) {
+                    <div class="form-page-panel">
+                        <tumaet-ui-message severity="success" [icon]="faCircleCheck" dismissible (dismissed)="dismissPdfUploadConfirmation()" data-testid="pdf-upload-confirmation">
+                            <span class="flex flex-col gap-1 py-1">
+                                <strong [jhiTranslate]="confirmationText.title"></strong>
+                                <span>
+                                    {{ confirmationText.body | artemisTranslate: confirmationText.params }}
+                                    @if (confirmationText.release && confirmationText.releaseDate) {
+                                        {{ confirmationText.release | artemisTranslate: { date: (confirmationText.releaseDate | artemisDate: 'short') } }}
+                                    }
+                                </span>
+                            </span>
+                        </tumaet-ui-message>
+                    </div>
+                }
+                <jhi-form-section #detailsSection [titleKey]="GENERAL_SECTION" [attr.inert]="recordingSaving() || savedRecording() ? '' : null">
+                    <div class="flex flex-col gap-4">
+                        <jhi-lecture-title-channel-name [lecture]="lecture()" (lectureChange)="onLectureChange($event)" />
+                        @if (lecture()) {
+                            <div id="field_description" class="flex flex-col">
+                                <span class="form-field-label" jhiTranslate="artemisApp.lecture.description"></span>
+                                <jhi-markdown-editor-monaco
+                                    [framed]="true"
+                                    [domainActions]="domainActionsDescription"
+                                    [(markdown)]="lecture().description"
+                                    (markdownChange)="onDescriptionChange($event)"
+                                    [ariaDescribedBy]="isDescriptionTooLong() ? 'lecture-description-length-error' : undefined"
+                                    [ariaInvalid]="isDescriptionTooLong()"
+                                    [initialEditorHeight]="MarkdownEditorHeight.INLINE"
+                                    [resizableMinHeight]="MarkdownEditorHeight.INLINE"
+                                    [resizableMaxHeight]="MarkdownEditorHeight.SMALL"
+                                />
+                                @if (isDescriptionTooLong()) {
+                                    <tumaet-ui-message id="lecture-description-length-error" class="mt-1" severity="error" data-testid="lecture-description-length-error">
+                                        <span jhiTranslate="artemisApp.lecture.descriptionMaxLength" [translateValues]="{ max: DESCRIPTION_MAX_LENGTH }"></span>
+                                    </tumaet-ui-message>
+                                }
+                            </div>
                         }
-                    </span>
-                </span>
-            </tumaet-ui-message>
-        }
-        @if (!isEditMode() && currentCourseId) {
-            <div class="flex justify-end">
-                <tumaet-ui-select-button
-                    data-testid="lecture-creation-mode"
-                    [options]="createLectureOptions()"
-                    [ngModel]="selectedCreateLectureOption()"
-                    (ngModelChange)="selectedCreateLectureOption.set($event)"
-                    [allowEmpty]="false"
-                    [disabled]="recordingSaving() || !!savedRecording()"
-                    optionLabel="label"
-                    optionValue="mode"
-                    size="small"
-                />
-            </div>
-        }
-        @if (!showsSingleLectureForm && currentCourseId) {
-            <jhi-lecture-series-create [existingLectures]="existingLectures()" [courseId]="currentCourseId" />
-        } @else {
-            <div class="flex flex-col gap-6">
-                <section
-                    #detailsSection
-                    class="lecture-update-section flex flex-col gap-6 rounded-lg p-3.5 sm:p-6"
-                    aria-labelledby="artemisApp.lecture.sections.title"
+                        <div class="flex items-center gap-2">
+                            <tumaet-ui-checkbox inputId="tutorial-lecture-checkbox" name="isTutorialLecture" [(checked)]="isTutorialLecture" />
+                            <label class="m-0" for="tutorial-lecture-checkbox" jhiTranslate="artemisApp.lecture.tutorialLecture.tutorialLectureCheckboxLabel"></label>
+                            <jhi-help-icon text="artemisApp.lecture.tutorialLecture.tutorialLectureTooltip" />
+                        </div>
+                    </div>
+                </jhi-form-section>
+                <jhi-form-section
+                    #scheduleSection
+                    [titleKey]="SCHEDULE_SECTION"
+                    helpKey="artemisApp.lecture.sections.scheduleHelp"
                     [attr.inert]="recordingSaving() || savedRecording() ? '' : null"
                 >
-                    <div class="flex flex-col gap-1">
-                        <h3 id="artemisApp.lecture.sections.title" tabindex="-1" class="m-0 scroll-mt-4" jhiTranslate="artemisApp.lecture.sections.title"></h3>
-                        <p class="lecture-update-hint m-0 text-sm" jhiTranslate="artemisApp.lecture.sections.titleDescription"></p>
-                    </div>
-                    <jhi-lecture-title-channel-name [lecture]="lecture()" (lectureChange)="onLectureChange($event)" />
-                    @if (lecture()) {
-                        <div id="field_description" class="flex flex-col gap-1">
-                            <span class="text-sm font-medium" jhiTranslate="artemisApp.lecture.description"></span>
-                            <jhi-markdown-editor-monaco
-                                class="markdown-editor"
-                                [domainActions]="domainActionsDescription"
-                                [(markdown)]="lecture().description"
-                                (markdownChange)="onDescriptionChange($event)"
-                                [ariaDescribedBy]="isDescriptionTooLong() ? 'lecture-description-length-error' : undefined"
-                                [ariaInvalid]="isDescriptionTooLong()"
-                                [initialEditorHeight]="MarkdownEditorHeight.INLINE"
-                                [resizableMinHeight]="MarkdownEditorHeight.INLINE"
-                                [resizableMaxHeight]="MarkdownEditorHeight.SMALL"
-                            />
-                            @if (isDescriptionTooLong()) {
-                                <tumaet-ui-message id="lecture-description-length-error" severity="error" data-testid="lecture-description-length-error">
-                                    <span jhiTranslate="artemisApp.lecture.descriptionMaxLength" [translateValues]="{ max: DESCRIPTION_MAX_LENGTH }"></span>
-                                </tumaet-ui-message>
-                            }
-                        </div>
-                    }
-                    <div class="flex items-center gap-2">
-                        <tumaet-ui-checkbox inputId="tutorial-lecture-checkbox" name="isTutorialLecture" [(checked)]="isTutorialLecture" />
-                        <label class="m-0" for="tutorial-lecture-checkbox" jhiTranslate="artemisApp.lecture.tutorialLecture.tutorialLectureCheckboxLabel"></label>
-                        @let tutorialLectureTooltip = 'artemisApp.lecture.tutorialLecture.tutorialLectureTooltip' | artemisTranslate;
-                        <button
-                            tumAetUiButton
-                            severity="secondary"
-                            variant="text"
-                            size="small"
-                            type="button"
-                            class="inline-flex border-0 p-0!"
-                            [attr.aria-label]="tutorialLectureTooltip"
-                            [tumAetUiTooltip]="tutorialLectureTooltip"
-                            tumAetUiTooltipDescribesHost="false"
-                        >
-                            <fa-icon [icon]="faCircleInfo" />
-                        </button>
-                    </div>
-                </section>
-                <section #periodSection class="lecture-update-section rounded-lg p-3.5 sm:p-6" [attr.inert]="recordingSaving() || savedRecording() ? '' : null">
                     <jhi-lecture-timeline
                         [(startDate)]="lecture().startDate"
                         [(endDate)]="lecture().endDate"
-                        (periodValidChange)="isPeriodValid.set($event)"
+                        (timelineStatusChange)="scheduleStatus.set($event)"
                         (datesChanged)="updateIsChangesMadeToTitleOrPeriodSection()"
                     />
-                </section>
-                @if (!isEditMode() && (recordingAvailable() || recording() || savedRecording())) {
-                    <section class="lecture-update-section flex flex-col gap-2 rounded-lg p-3.5 sm:p-6" aria-labelledby="lecture-recording-title">
-                        <h3 id="lecture-recording-title" class="m-0" jhiTranslate="artemisApp.tumLiveUpload.optionalRecording"></h3>
-                        <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.tumLiveUpload.recordingHint"></p>
-                        <jhi-tum-live-file-picker
-                            [(file)]="recording"
-                            [(invalid)]="recordingInvalid"
-                            [disabled]="recordingSaving() || !!savedRecording()?.unitId || !!recordingRecovery()"
-                        />
-                        @if (!recordingRecovery() && (savedRecording()?.unitId || (savedRecording() && !recording()))) {
-                            <div>
-                                <button tumAetUiButton type="button" [disabled]="recordingSaving()" (click)="continueRecording()">
-                                    {{ 'artemisApp.tumLiveUpload.openSaved' | artemisTranslate }}
-                                </button>
-                            </div>
-                        }
-                    </section>
+                </jhi-form-section>
+                @if (showsRecordingSection()) {
+                    <jhi-form-section [titleKey]="RECORDING_SECTION" helpKey="artemisApp.tumLiveUpload.recordingHint">
+                        <div class="flex flex-col gap-2">
+                            <jhi-tum-live-file-picker
+                                [(file)]="recording"
+                                [(invalid)]="recordingInvalid"
+                                [disabled]="recordingSaving() || !!savedRecording()?.unitId || !!recordingRecovery()"
+                            />
+                            @if (!recordingRecovery() && (savedRecording()?.unitId || (savedRecording() && !recording()))) {
+                                <div>
+                                    <button tumAetUiButton type="button" [disabled]="recordingSaving()" (click)="continueRecording()">
+                                        {{ 'artemisApp.tumLiveUpload.openSaved' | artemisTranslate }}
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </jhi-form-section>
                 }
                 @if (recordingRecovery(); as recovery) {
-                    <jhi-tum-live-save-recovery [scope]="recovery" />
+                    <div class="form-page-panel">
+                        <jhi-tum-live-save-recovery [scope]="recovery" />
+                    </div>
                 }
                 @if (isEditMode() && recordingNeedsReselection()) {
-                    <tumaet-ui-message severity="info" [text]="'artemisApp.tumLiveUpload.reselect' | artemisTranslate" />
+                    <div class="form-page-panel">
+                        <tumaet-ui-message severity="info" [text]="'artemisApp.tumLiveUpload.reselect' | artemisTranslate" />
+                    </div>
                 }
                 @if (isEditMode()) {
-                    <section class="lecture-update-section rounded-lg p-3.5 sm:p-6">
+                    <jhi-form-section [titleKey]="CONTENT_SECTION" helpKey="artemisApp.lecture.sections.unitsDescription">
                         <jhi-lecture-update-units [lecture]="lecture()" />
-                    </section>
+                    </jhi-form-section>
                 }
             </div>
-        }
-    </div>
-    @if (showsSingleLectureForm) {
+        </div>
         <jhi-lecture-edit-footer
             [hasChanges]="isChangeMadeToTitleOrPeriodSection() || (!!recording() && !isEditMode())"
             [isSaving]="isSaving()"
             [allowLeaveWhileSaving]="recordingSaving()"
-            [saveLabel]="recording() && !isEditMode() ? 'artemisApp.tumLiveUpload.saveAndUpload' : 'entity.action.save'"
-            [invalidReason]="saveBlockedReason()"
+            [saveLabel]="saveLabel()"
+            [invalidReasons]="saveBlockedReasons()"
+            [sections]="formSections()"
             [savedAt]="lastSavedAt()"
             [changedSections]="unsavedSections()"
             [hasUnsavedContent]="!!unitSection()?.hasUnsavedContent()"
@@ -164,6 +136,6 @@
             (save)="save()"
             (leave)="previousState()"
         />
-    }
-</div>
+    </div>
+}
 <tumaet-ui-confirm-dialog />

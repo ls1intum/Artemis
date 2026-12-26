@@ -106,7 +106,7 @@ describe('TextExerciseResolver', () => {
     it('should resolve a TextExercise for a course and exercise group', () => {
         const dummyExerciseGroup = { id: 3 } as ExerciseGroup;
         const exerciseGroupService = TestBed.inject(ExerciseGroupService);
-        vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: dummyExerciseGroup })));
+        vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(dummyExerciseGroup));
 
         route.params = { courseId: '1', examId: '2', exerciseGroupId: '3' };
 
@@ -166,7 +166,7 @@ describe('TextExerciseResolver', () => {
         const targetCourse = { id: 8 } as Course;
         const targetGroup = { id: 9 } as ExerciseGroup;
         vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(of(new HttpResponse({ body: targetCourse })));
-        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(new HttpResponse({ body: targetGroup })));
+        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(targetGroup));
         snapshot.params = { exerciseId: 123, courseId: 8, ...(targetIsExam ? { examId: 7, exerciseGroupId: 9 } : {}) };
         vi.spyOn(snapshot, 'parent', 'get').mockReturnValue(null);
         snapshot.queryParams = sourceFlag === undefined ? {} : { sourceIsExamExercise: sourceFlag };

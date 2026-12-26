@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -21,7 +21,7 @@ Artemis therefore distinguishes two kinds of components on `/management/health` 
 | Component                                                                                                                                                          | Status when it fails | HTTP status of `/management/health` |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ----------------------------------- |
 | Critical components: database, distributed data store (when Redis is configured), websocket broker, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
-| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, PlantUML, exam PDF renderer, Weaviate, the sharing platform, Hyperion workers, JPlag workers     | `DEGRADED`           | 200                                 |
+| Optional external systems: Athena, Iris (Pyris), Logos, Hermes, Apollon, PlantUML, exam PDF renderer, Weaviate, sharing platform, Hyperion workers, JPlag workers  | `DEGRADED`           | 200                                 |
 
 The status of the whole instance is the most severe status of its components: `DOWN` before `OUT_OF_SERVICE` before `DEGRADED` before `UP`.
 An instance with a failing optional system reports `DEGRADED` and keeps answering with HTTP 200, so a container health check, a load balancer or a deployment check that only looks at the HTTP status does not restart or remove an instance because a service it does not need is in maintenance.
@@ -59,9 +59,14 @@ The page shows a version only when the component reports one. Artemis reads the 
 | Jenkins           | the `X-Jenkins` response header                                                                 |
 | Hermes            | `versionNumber` in the health response                                                          |
 | Athena, Pyris     | a top-level `version` (or `versionNumber`) in the health response                               |
+| Logos             | `version` in the orchestrator's `/health` response                                              |
 | Apollon converter | `version` in the status response of the converter, reported by Apollon servers newer than 5.6.0 |
 | Exam PDF renderer | `version` in the health response (the version of the Typst compiler)                           |
 | Weaviate          | the `version` of the instance metadata (`/v1/meta`)                                             |
+
+Artemis shows Logos when you configure an LLM endpoint named `logos` under `artemis.llm.endpoints`.
+It requests `/health` on the same host and port as the configured base URL, without sending model credentials or making an inference request.
+For example, a base URL of `https://logos.example.org/v1` leads to a health check at `https://logos.example.org/health`.
 
 An extension service that should appear with its version only needs to add a top-level `version` string to the JSON of its health endpoint, for example `{"status": "ok", "version": "2.1.0"}`.
 Artemis ignores empty values and values longer than 64 characters. A component that reports nothing is shown without a version.
@@ -101,7 +106,7 @@ The [Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deploym
 
 ### Global search (Weaviate)
 
-Artemis's keyword and semantic search feature (global search) uses Weaviate independently of Iris. For full setup instructions — deploying Weaviate, choosing an embedding strategy, configuring Artemis, and operating the instance — see the [Global Search & Weaviate Setup](./global-search-weaviate) admin page.
+Artemis's keyword and semantic search feature (global search) uses Weaviate independently of Iris. For full setup instructions — deploying Weaviate, choosing an embedding strategy, configuring Artemis, and operating the instance — see the [Global Search & Weaviate Setup](/admin/global-search-weaviate) admin page.
 
 ## Athena Service
 
@@ -215,6 +220,29 @@ Check the Apollon entry under **Administration → Health**. In the management v
 with a solution diagram, choose **Export** in the solution section and open the downloaded PDF.
 The converter also supports internal SVG output. Keep all converter routes off the public reverse proxy.
 The [converter guide](https://github.com/ls1intum/Artemis/tree/develop/services/apollon) describes local tests and limits.
+
+### Math Renderer
+
+The optional [RaTeX service](https://github.com/ls1intum/Artemis/tree/develop/services/math-renderer) turns LaTeX into scalable images for problem statements and exam PDFs. The server sends only formula bodies, local identifiers, display mode and theme. No JavaScript runs on the server.
+
+Production and test-server Compose stacks run `ghcr.io/ls1intum/artemis-math-renderer` with the Artemis tag. Only the core server shares its internal `math` network. Keep the renderer off the public reverse proxy. For local development, start `deployment/docker/math-renderer-local.yml` with Docker Compose and use `http://localhost:8077`.
+
+Deploy the renderer and the PDF service that reads versions 2 and 3 before enabling these settings on the core nodes. Both switches default to `false`.
+
+```yaml
+artemis:
+    math-renderer:
+        url: http://math-renderer:8080
+        pdf-enabled: true
+        html-enabled: true
+```
+
+- `pdf-enabled` typesets formulas in individual PDFs and exam archives. When the math service is unavailable, the export reports a temporary error. An unsupported formula remains readable as source.
+- `html-enabled` enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). Existing POST clients keep legacy math unless they request `SERVER_SVG`. If a batch fails, affected formulas show their source and the response carries `Cache-Control: no-store`.
+
+HTML and PDF requests share the same RaTeX worker queue. No slots are reserved for exports. Before enabling both, test the [combined rendering load](/developer/system-design#rendering-services) with the expected number of readers and a concurrent archive. If exports need all available capacity, leave HTML math disabled.
+
+Check `GET /health` inside the private network for the renderer version. Each instance processes two batches concurrently and queues up to 16 more for at most 250 ms. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
 
 ### Exam PDF Renderer
 
@@ -360,11 +388,11 @@ For instructors to exchange programming exercises, they need an account on the s
 
 To assist in troubleshooting, the **sharing profile** includes an additional health indicator, accessible via the **`Administration -> Monitoring -> Health`** menu.
 
-<Image src={sharingHealth1} alt={'Sharing health indicator 1'} size={ImageSize.medium} />
+<Image src={sharingHealth1} alt="Health Checks page with the Sharing Connector, its status UP and the button that opens the details" size={ImageSize.medium} />
 
 Under **Details**, you will typically find the following entries:
 
-<Image src={sharingHealth2} alt={'Sharing health indicator 2'} size={ImageSize.medium} />
+<Image src={sharingHealth2} alt="Details of the Sharing Connector with the reinitialization request and the delivery of the configuration" size={ImageSize.medium} />
 
 - The **first entry** is an initialization request sent after startup.
 - The **second entry** reflects the subsequent receipt of the connector configuration from the sharing platform.

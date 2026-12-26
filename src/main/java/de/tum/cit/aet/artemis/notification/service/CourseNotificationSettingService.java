@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.notification.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,10 +14,10 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.NotificationChannelOption;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingPreset;
-import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingSpecification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotification;
 import de.tum.cit.aet.artemis.notification.domain.setting_presets.DefaultUserCourseNotificationSettingPreset;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
@@ -91,107 +90,76 @@ public class CourseNotificationSettingService {
      * @param courseId         the ID of the course for which notification settings are being updated
      */
     public void applyPreset(short selectedPresetId, long userId, boolean testUser, long courseId) {
-        // The entity, not the cached preset value: this path writes the row back, so it needs its identity.
-        var currentPresetEntity = userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId);
-
-        var course = new Course();
-        course.setId(courseId);
-        var user = new User(userId);
-
-        boolean testAccountWithoutChoice = currentPresetEntity == null && testUser;
-        if (currentPresetEntity == null) {
-            currentPresetEntity = new UserCourseNotificationSettingPreset(user, course,
-                    courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class).shortValue());
-        }
-
-        if (Objects.equals(selectedPresetId, currentPresetEntity.getSettingPreset()) && !testAccountWithoutChoice) {
-            return;
-        }
-
-        var currentPreset = courseNotificationSettingPresetRegistryService.getPresetById(currentPresetEntity.getSettingPreset());
-
-        currentPresetEntity.setSettingPreset(selectedPresetId);
-        userCourseNotificationSettingPresetRepository.save(currentPresetEntity);
-
-        // Preset id 0 means "Custom" and we need to "copy" the settings from the current preset
-        if (selectedPresetId == 0) {
-            List<UserCourseNotificationSettingSpecification> specifications = new ArrayList<>();
-
-            currentPreset.getPresetMap().forEach((key, value) -> {
-                var notificationTypeId = courseNotificationRegistryService.getNotificationIdentifier(key);
-                boolean email = !testAccountWithoutChoice && value.get(NotificationChannelOption.EMAIL);
-
-                specifications.add(new UserCourseNotificationSettingSpecification(user, course, notificationTypeId, email, value.get(NotificationChannelOption.PUSH),
-                        value.get(NotificationChannelOption.WEBAPP), false));
-            });
-
-            userCourseNotificationSettingSpecificationRepository.saveAll(specifications);
-        }
-        else {
-            var specifications = userCourseNotificationSettingSpecificationRepository.findAllEntitiesByUserIdAndCourseId(userId, courseId);
-
-            userCourseNotificationSettingSpecificationRepository.deleteAll(specifications);
-        }
-
+        applySettings(selectedPresetId, userId, testUser, courseId, Map.of());
     }
 
     /**
-     * Applies notification specifications for a user in a specific course.
+     * Switch to custom settings and apply the requested channel changes to a copy of the previous preset.
      *
-     * <p>
-     * This method first applies the default "custom" preset (id=0) for the user and course,
-     * then creates or updates notification specifications for each specified notification type.
-     * For new specifications, the notification channels are set based on the provided channel option.
-     * </p>
-     *
-     * @param notificationTypeChannels A list of notification type IDs matched to a specific channel option
-     * @param userId                   The ID of the user for whom the specification will be applied
-     * @param testUser                 Whether the user is a test user
-     * @param courseId                 The ID of the course for which the specification will be applied
+     * @param notificationTypeChannels changes grouped by notification type
+     * @param userId                   the user choosing the settings
+     * @param testUser                 whether the user is a test account
+     * @param courseId                 the course for which the settings apply
      */
     public void applySpecification(Map<Short, Map<NotificationChannelOption, Boolean>> notificationTypeChannels, long userId, boolean testUser, long courseId) {
-        // First we apply the "custom" setting preset
-        applyPreset((short) 0, userId, testUser, courseId);
+        applySettings(CUSTOM_PRESET_ID, userId, testUser, courseId, notificationTypeChannels);
+    }
 
-        var specifications = userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseIdAndCourseNotificationTypeIn(userId, courseId,
-                notificationTypeChannels.keySet().stream().toList());
-        var specificationEntities = new ArrayList<UserCourseNotificationSettingSpecification>();
-
-        notificationTypeChannels.forEach((notificationTypeId, channel) -> {
-            if (courseNotificationRegistryService.getNotificationClass(notificationTypeId) == null) {
-                return;
-            }
-
-            var specificationOptional = specifications.stream().filter((spec) -> Objects.equals(spec.getCourseNotificationType(), notificationTypeId)).findFirst();
-            UserCourseNotificationSettingSpecification specification;
-
-            if (specificationOptional.isEmpty()) {
+    private void applySettings(short selectedPresetId, long userId, boolean testUser, long courseId, Map<Short, Map<NotificationChannelOption, Boolean>> overrides) {
+        var current = userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(userId, courseId);
+        boolean testAccountWithoutChoice = current == null && testUser;
+        short previous = current == null ? courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class).shortValue()
+                : current.getSettingPreset();
+        boolean changePreset = previous != selectedPresetId || testAccountWithoutChoice;
+        if (changePreset) {
+            if (current == null) {
                 var course = new Course();
                 course.setId(courseId);
-                var user = new User(userId);
-                specification = new UserCourseNotificationSettingSpecification(user, course, notificationTypeId, channel.getOrDefault(NotificationChannelOption.EMAIL, false),
-                        channel.getOrDefault(NotificationChannelOption.PUSH, false), channel.getOrDefault(NotificationChannelOption.WEBAPP, false), false);
+                current = new UserCourseNotificationSettingPreset(new User(userId), course, selectedPresetId);
             }
-            else {
-                specification = specificationOptional.get();
-
-                if (channel.get(NotificationChannelOption.EMAIL) != null) {
-                    specification.setEmail(channel.get(NotificationChannelOption.EMAIL));
-                }
-
-                if (channel.get(NotificationChannelOption.PUSH) != null) {
-                    specification.setPush(channel.get(NotificationChannelOption.PUSH));
-                }
-
-                if (channel.get(NotificationChannelOption.WEBAPP) != null) {
-                    specification.setWebapp(channel.get(NotificationChannelOption.WEBAPP));
-                }
+            current.setSettingPreset(selectedPresetId);
+        }
+        if (selectedPresetId != CUSTOM_PRESET_ID) {
+            if (changePreset) {
+                userCourseNotificationSettingPresetRepository.saveWithSpecifications(current,
+                        () -> userCourseNotificationSettingSpecificationRepository.deleteSpecifications(userId, courseId));
             }
+            return;
+        }
 
-            specificationEntities.add(specification);
+        // Copy defaults and merge the request before writing. Otherwise switching presets inserts every
+        // specification and immediately reads and updates the same rows a second time.
+        Map<Short, Map<NotificationChannelOption, Boolean>> changes = new HashMap<>();
+        if (changePreset) {
+            courseNotificationSettingPresetRegistryService.getPresetById(previous).getPresetMap().forEach((type, defaults) -> {
+                var channels = new HashMap<>(defaults);
+                if (testAccountWithoutChoice) {
+                    channels.put(NotificationChannelOption.EMAIL, false);
+                }
+                changes.put(courseNotificationRegistryService.getNotificationIdentifier(type), channels);
+            });
+        }
+        overrides.forEach((type, channels) -> {
+            if (courseNotificationRegistryService.getNotificationClass(type) != null) {
+                var settings = changes.computeIfAbsent(type, ignored -> new HashMap<>());
+                channels.forEach((channel, enabled) -> {
+                    if (enabled != null) {
+                        settings.put(channel, enabled);
+                    }
+                });
+            }
         });
-
-        userCourseNotificationSettingSpecificationRepository.saveAll(specificationEntities);
+        Runnable updateSpecifications = () -> {
+            if (!changes.isEmpty()) {
+                userCourseNotificationSettingSpecificationRepository.applyChannelChanges(userId, courseId, changes);
+            }
+        };
+        if (changePreset) {
+            userCourseNotificationSettingPresetRepository.saveWithSpecifications(current, updateSpecifications);
+        }
+        else {
+            updateSpecifications.run();
+        }
     }
 
     /**
@@ -215,15 +183,16 @@ public class CourseNotificationSettingService {
      * reported as having the custom preset (id 0) with exactly these channels until it chooses a preset or customizes.
      * </p>
      *
-     * @param userId   The ID of the user whose notification settings are being retrieved
-     * @param testUser Whether the user is a test user
-     * @param courseId The ID of the course for which to retrieve notification settings
-     * @return A CourseNotificationSettingInfoDTO containing the preset ID and a map of
-     *         notification type identifiers to their channel configurations
+     * @param login    the authenticated login
+     * @param courseId the ID of the course
+     * @return the preset and the effective channel settings for each notification type
      */
-    public CourseNotificationSettingInfoDTO getSettingInfo(long userId, boolean testUser, long courseId) {
+    public CourseNotificationSettingInfoDTO getSettingInfo(String login, long courseId) {
+        var account = userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId(login, courseId)
+                .orElseThrow(() -> new EntityNotFoundException(User.class.getSimpleName()));
         short defaultPresetId = courseNotificationSettingPresetRegistryService.getPresetId(DefaultUserCourseNotificationSettingPreset.class).shortValue();
-        Short selectedPreset = userCourseNotificationSettingPresetRepository.findSettingPresetByUserIdAndCourseId(userId, courseId);
+        Short selectedPreset = account.settingPreset();
+        boolean testUser = account.testUser();
         // A test account that chose nothing gets no e-mail from the default preset, so none of the presets describes what applies to it: it
         // is reported as "Custom" with the channels that apply. The client renders these channels for a custom preset, where it would
         // render the e-mail of the shared default preset for the default one, and customizing then starts from what is shown.
@@ -249,7 +218,7 @@ public class CourseNotificationSettingService {
         }
 
         if (presetId == CUSTOM_PRESET_ID && !testAccountWithoutChoice) {
-            var specifications = userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseId(userId, courseId);
+            var specifications = userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseId(account.userId(), courseId);
 
             // If custom is specified, we want to overwrite the settings that are present in the database. Note that not all may be present.
             specifications.forEach(specification -> notificationTypeChannels.put(specification.courseNotificationType(), Map.of(NotificationChannelOption.EMAIL,

@@ -1,30 +1,10 @@
 <div class="page-bottom-bar" data-testid="form-footer">
-    <div class="shrink-0 text-left">
-        @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
-            <div class="flex items-center gap-1">
-                <div
-                    class="shrink-0"
-                    [tumAetUiTooltip]="
-                        areAuxiliaryRepositoriesValid()
-                            ? undefined
-                            : ('artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode' | artemisTranslate)
-                    "
-                >
-                    <jhi-switch-edit-mode-button
-                        [isSimpleMode]="isSimpleMode()!"
-                        (switchEditMode)="onSwitchEditMode()"
-                        [buttonSize]="ButtonSize.SMALL"
-                        [disabled]="!areAuxiliaryRepositoriesValid()"
-                    />
-                </div>
-                <jhi-help-icon
-                    class="page-bottom-bar-optional shrink-0"
-                    [text]="isSimpleMode() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'"
-                />
-            </div>
-        }
-    </div>
-    @if (!isCreation() && !isImport()) {
+    @if (invalidReasons().length) {
+        <jhi-form-footer-hint [invalidReasons]="invalidReasons()" [sections]="sections()" />
+    } @else if (readyKey(); as readyKey) {
+        <span class="page-bottom-bar-optional min-w-0 truncate text-sm text-muted-color" data-testid="form-footer-hint" [jhiTranslate]="readyKey"></span>
+    }
+    @if (hasNotification() && !isCreation() && !isImport()) {
         <jhi-exercise-update-notification
             class="min-w-16 max-w-80 flex-[1_1_12rem] [&_input]:w-full"
             [notificationText]="notificationText()"
@@ -57,9 +37,10 @@
         </button>
         <button
             tumAetUiButton
-            type="button"
+            jhiSaveShortcut
+            [type]="submitsWithEnter() ? 'submit' : 'button'"
             id="save-entity"
-            [severity]="isImport() ? 'secondary' : 'primary'"
+            severity="primary"
             class="aria-disabled:opacity-60"
             size="small"
             [tumAetUiTooltip]="invalidReasonTexts()"

@@ -13,6 +13,7 @@
         tumAetUiInput
         [placeholder]="'artemisApp.pages.createOrEditTutorialGroup.placeholder.language' | artemisTranslate"
         [(ngModel)]="language"
+        [ngModelOptions]="{ standalone: true }"
         (blur)="onBlur()"
         (focus)="openPanel()"
         (keydown)="onKeyDown($event)"

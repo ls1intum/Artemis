@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionCountsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionInfoDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDueDateRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseForCourseOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseIdAndTitleDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTitleDTO;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeCountDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeCourseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseWithExerciseGroupIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.UpcomingExerciseDTO;
 
 /**
  * Spring Data JPA repository for the Exercise entity.
@@ -181,14 +183,18 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Long> findStartedQuizExerciseIdsForCourseOverview(@Param("quizExerciseIds") Set<Long> quizExerciseIds, @Param("studentId") long studentId,
             @Param("calculationTime") ZonedDateTime calculationTime);
 
+    // The dashboard already has the courses. Keep their ids, without repeating a course row per exercise.
+    @EntityGraph(attributePaths = "exerciseVariantGroup")
+    Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
+
     @Query("""
-            SELECT e
+            SELECT CASE WHEN eg.id IS NOT NULL THEN exam.course.id ELSE e.course.id END
             FROM Exercise e
-                LEFT JOIN FETCH e.course
-                LEFT JOIN FETCH e.exerciseVariantGroup
-            WHERE e.course.id IN :courseIds
+                LEFT JOIN e.exerciseGroup eg
+                LEFT JOIN eg.exam exam
+            WHERE e.id = :exerciseId
             """)
-    Set<Exercise> findByCourseIds(@Param("courseIds") Set<Long> courseIds);
+    Optional<Long> findCourseIdByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT e
@@ -231,13 +237,14 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Optional<Exercise> findWithCompetenciesById(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT e
+            SELECT e.id, TYPE(e), e.title, e.releaseDate, e.dueDate, c.id, c.title
             FROM Exercise e
-            WHERE e.course.testCourse = FALSE
+                JOIN e.course c
+            WHERE c.testCourse = FALSE
                 AND e.dueDate >= :now
             ORDER BY e.dueDate ASC
             """)
-    List<Exercise> findAllExercisesWithCurrentOrUpcomingDueDate(@Param("now") ZonedDateTime now);
+    List<UpcomingExerciseDTO> findAllExercisesWithCurrentOrUpcomingDueDate(@Param("now") ZonedDateTime now);
 
     /**
      * Return the number of active exercises, grouped by exercise type
@@ -665,7 +672,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      *
      * @return the exercises, ordered by due date
      */
-    default List<Exercise> findAllExercisesWithCurrentOrUpcomingDueDate() {
+    default List<UpcomingExerciseDTO> findAllExercisesWithCurrentOrUpcomingDueDate() {
         return findAllExercisesWithCurrentOrUpcomingDueDate(ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS));
     }
 
@@ -836,34 +843,22 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     List<ExerciseTypeCountDTO> countByCourseIdGroupedByType(@Param("courseId") long courseId);
 
     /**
-     * Finds all exercises for a course with non-null due dates in the future,
-     * including their categories and title.
+     * Finds released course exercises with future due dates for the lecture PDF date picker.
      *
-     * @param courseId the id of the course
-     * @param now      the current date time
-     * @return a set of exercises with future due dates and their categories
+     * @param courseId the ID of the course
+     * @param now      the instant used to check release and due dates
+     * @return one row per category, including a row with a null category for uncategorized exercises
      */
     @Query("""
-            SELECT DISTINCT e
+            SELECT e.id, TYPE(e), e.title, e.dueDate, category
             FROM Exercise e
-                LEFT JOIN FETCH e.categories
+                LEFT JOIN e.categories category
             WHERE e.course.id = :courseId
                 AND e.dueDate IS NOT NULL
                 AND e.dueDate > :now
                 AND (e.releaseDate IS NULL OR e.releaseDate <= :now)
             """)
-    Set<Exercise> findByCourseIdWithFutureDueDatesAndCategories(@Param("courseId") Long courseId, @Param("now") ZonedDateTime now);
-
-    /**
-     * Finds all exercises for a course with non-null due dates in the future,
-     * including their categories and title.
-     *
-     * @param courseId the id of the course
-     * @return a set of exercises with future due dates and their categories
-     */
-    default Set<Exercise> findByCourseIdWithFutureDueDatesAndCategories(Long courseId) {
-        return findByCourseIdWithFutureDueDatesAndCategories(courseId, ZonedDateTime.now());
-    }
+    List<ExerciseDueDateRowDTO> findDueDateRowsByCourseId(@Param("courseId") long courseId, @Param("now") ZonedDateTime now);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.calendar.dto.NonQuizExerciseCalendarEventDTO(
@@ -885,14 +880,20 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             """)
     Set<NonQuizExerciseCalendarEventDTO> getNonQuizExerciseCalendarEventsDTOsForCourseId(@Param("courseId") long courseId);
 
+    default Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(long courseId) {
+        return findCourseExerciseScoreInformationByCourseId(courseId, true, ZonedDateTime.now());
+    }
+
     @Query("""
             SELECT DISTINCT NEW de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO(e.id, TYPE(e), e.includedInOverallScore, e.assessmentType, e.dueDate, e.assessmentDueDate, p.buildAndTestStudentSubmissionsAfterDueDate, e.maxPoints, e.bonusPoints, e.course.id, evg.id, evg.maxPoints)
             FROM Exercise e
                 LEFT JOIN ProgrammingExercise p ON e.id = p.id
                 LEFT JOIN e.exerciseVariantGroup evg
             WHERE e.course.id = :courseId
+                AND (:includeUnreleased = TRUE OR e.releaseDate IS NULL OR e.releaseDate <= :now)
             """)
-    Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(@Param("courseId") long courseId);
+    Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(@Param("courseId") long courseId, @Param("includeUnreleased") boolean includeUnreleased,
+            @Param("now") ZonedDateTime now);
 
     /**
      * Fetches minimal exercise information needed for deletion/reset progress tracking.
@@ -993,4 +994,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             WHERE exercise.id IN :exerciseIds
             """)
     List<Exercise> findAllForSearchMigrationWithCourseAndExam(@Param("exerciseIds") Collection<Long> exerciseIds);
+
+    @EntityGraph(type = LOAD, attributePaths = { "exerciseGroup.exam.course" })
+    List<Exercise> findForExamPreparationByIdIn(Set<Long> exerciseIds);
 }

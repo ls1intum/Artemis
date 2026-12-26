@@ -72,6 +72,17 @@ ARTEMIS_VERSIONCONTROL_BUILDAGENTGITPASSWORD="<a unique password, kept in sync w
 
 Artemis delegates diagram rendering and validation to an isolated service. The service has no authentication, so publish its listener only on a private address that the core nodes and Hyperion workers can reach, for example on a [services node](/admin/production-setup/diagram-renderer#run-the-renderer-on-a-dedicated-services-node). If you offer anonymous rendering, expose only the two render operations through the rate-limited reverse proxy. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer).
 
+### Session Recovery
+
+An older server that ignores the session table can accept a signed token after logout. Restoring a database backup can
+also undo a logout recorded after the backup. Keep traffic off nodes that do not check session state during an upgrade.
+
+Before rolling back to a version without session checks or restoring a backup that could lose logouts, stop traffic to
+all core nodes. Generate a fresh JWT signing key as described under [Startup Validation](#startup-validation). Replace
+the key on every core node, including any key restored from a backup. If you use `base64-secret`, remove any plain
+`secret` that would take precedence. Restart all nodes with the same new key. Check that a previously valid token is
+rejected and that a fresh login works before reopening traffic. All users will need to sign in again.
+
 ### Build Agent Authentication
 
 Which components may connect to each other, and how to check that your network follows this, is described in the [network model](/admin/production-setup/network-model).
@@ -327,9 +338,8 @@ The SSH server offers a fixed list of key exchange methods. Of the methods that 
 |------|---------|
 | Hybrid: ML-KEM or sntrup761 combined with an elliptic curve | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`, `mlkem1024nistp384-sha384`, `mlkem768nistp256-sha256` |
 | Elliptic-curve Diffie-Hellman on P-384 and P-521 | `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521` |
-| Diffie-Hellman with 3072 bits or more | `diffie-hellman-group15-sha512`, `diffie-hellman-group16-sha512`, `diffie-hellman-group17-sha512`, `diffie-hellman-group18-sha512` |
 
-OpenSSH 9.0 or newer uses a hybrid method without any setting, and so do the build agents. An older OpenSSH client uses `ecdh-sha2-nistp384`. The server does not offer `curve25519-sha256`, `curve448-sha512`, `ecdh-sha2-nistp256`, `diffie-hellman-group14-sha256` and `diffie-hellman-group-exchange-sha256`.
+OpenSSH 9.0 or newer uses a hybrid method without any setting, and so do the build agents. An older OpenSSH client uses `ecdh-sha2-nistp384`. The server does not offer `curve25519-sha256`, `curve448-sha512` and `ecdh-sha2-nistp256`, and no finite-field Diffie-Hellman (`diffie-hellman-*`) at any key size.
 
 A client that supports none of the listed methods cannot connect and reports that it found no matching key exchange method. This also happens when the SSH configuration of a user allows only a method that the server does not offer. The user then updates the client or removes that restriction, or uses HTTPS with a token instead. To see which method a client uses, connect with `ssh -v` and look for the line that starts with `kex: algorithm`.
 
@@ -343,7 +353,7 @@ The database services used by `deployment/docker/artemis-prod-postgres.yml` and 
 
 ## LDAP User Synchronization
 
-Artemis can read user details from an external LDAP (Lightweight Directory Access Protocol) server. Artemis only reads from the directory and never checks a password against it. Users sign in with OpenID Connect, SAML2, a passkey, or an internal account, see the <a href="../user-registration">user registration</a> guide.
+Artemis can read user details from an external LDAP (Lightweight Directory Access Protocol) server. Artemis only reads from the directory and never checks a password against it. Users sign in with OpenID Connect, SAML2, a passkey, or an internal account, see the [user registration](/admin/user-registration) guide.
 
 ### How It Works
 
@@ -393,7 +403,7 @@ artemis:
 </Callout>
 
 <Callout variant={CalloutVariant.info}>
-    The directory is used for user details only. See the <a href="../saml2-login-registration">SAML2 documentation</a> for configuring single sign-on.
+    The directory is used for user details only. See the [SAML2 documentation](/admin/saml2-login-registration) for configuring single sign-on.
 </Callout>
 
 ## Passkey Authentication

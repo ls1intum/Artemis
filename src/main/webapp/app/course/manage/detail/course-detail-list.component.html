@@ -1,0 +1,24 @@
+<dl class="m-0">
+    @for (detail of rows(); track $index) {
+        <div class="detail-row">
+            <dt id="detail-title-{{ detail.title }}">
+                <span [jhiTranslate]="detail.title!"></span>
+                @if (detail.titleHelpText; as help) {
+                    <jhi-help-icon [text]="help" />
+                }
+            </dt>
+            <dd id="detail-value-{{ detail.title }}">
+                @if (detail.type === DetailType.Markdown) {
+                    <jhi-no-data />
+                } @else {
+                    <span jhiExerciseDetail [detail]="detail"></span>
+                }
+            </dd>
+        </div>
+    }
+</dl>
+@for (text of texts(); track $index) {
+    <jhi-form-fold class="mt-4" [titleKey]="text.title!">
+        <div class="markdown-preview" id="detail-value-{{ text.title }}" [innerHTML]="text.data.innerHtml"></div>
+    </jhi-form-fold>
+}

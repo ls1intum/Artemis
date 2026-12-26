@@ -2,7 +2,7 @@
 id: iris
 title: Iris, the AI Tutor
 sidebar_label: Iris
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -18,7 +18,7 @@ exercise and their latest work as context, so a question does not have to be exp
 it is built to guide rather than to answer: Artemis will not let it hand over a complete solution however you
 configure it.
 
-You decide two things per course — whether Iris is available at all, and how much help it gives.
+You decide per course whether Iris is available at all, how much help it gives, and whether it offers help on its own.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -32,13 +32,13 @@ You decide two things per course — whether Iris is available at all, and how m
 
 **Iris** in the course management opens the settings, which are separate from the rest of the
 [course configuration](/instructor/course-management/course-configuration). The switch at the top decides whether
-every student in the course can use Iris; nothing below it applies while it is off.
+Iris is available in this course. Each student chooses whether to use it.
 
-<Image src={irisSettings} alt="Iris settings for a course, with the support level, its example conversation and the guidelines field" size={ImageSize.large} caption="The Iris settings of a course" />
+<Image src={irisSettings} alt="Iris settings for a course, with the support level, its example conversation, the guidelines field and the proactive help" size={ImageSize.large} caption="The Iris settings of a course" />
 
 **Save Changes** applies what you have set. **Reset to Default** puts the support level back to **Moderate** and
-clears the guidelines, and touches nothing else: whether Iris is enabled, and the administrative settings, are left
-as they are. It is a way to undo your tuning, not a way to switch Iris off.
+clears the guidelines, and touches nothing else: whether Iris is enabled, the proactive help and the administrative
+settings are left as they are. It is a way to undo your tuning, not a way to switch Iris off.
 
 ## Level of Instructional Support
 
@@ -84,7 +84,7 @@ Iris stricter than the support level already makes it.
 <Callout variant={CalloutVariant.info}>
 
   Whatever you write here, Artemis is globally restricted from providing complete solutions or full code blocks. The
-  settings page says so beneath the guidelines field, and that restriction is not yours to relax.
+  settings page says so above the **Save Changes** button, and that restriction is not yours to relax.
 
 </Callout>
 
@@ -99,12 +99,9 @@ In non-tutorial lectures, students can also open an Attachment Video Unit that h
 material. This follows from enabling Iris for the course; there is no separate lecture setting, and no other unit
 type offers the view.
 
-Before anything else happens, each student is asked to choose whether they want to use cloud AI at all — a choice
-they make once, for themselves, and which you cannot make for them.
-
-That means enabling Iris does not oblige anyone to use it, and a course cannot depend on every student having done
-so. See [Iris](/student/learning-content/iris) for the student's side of it, which is worth reading before you set the
-support level.
+Students can [choose their AI mode](/student/getting-started/ai-experience) and change
+it later. Make sure students who decline can complete the exercise using the problem
+statement and course materials. See [Iris](/student/learning-content/iris) for the student view.
 
 ## Rate Limits and Variants
 

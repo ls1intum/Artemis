@@ -7,7 +7,7 @@
     width: 1.75rem;
     height: 1.75rem;
     border-radius: 0.25rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     line-height: 1;
     color: var(--body-color);
@@ -17,7 +17,7 @@
 .rating-square--small {
     width: 1.25rem;
     height: 1.25rem;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
 }
 
 .rating-square--lowest {

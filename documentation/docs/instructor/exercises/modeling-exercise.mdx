@@ -2,7 +2,7 @@
 id: modeling-exercise
 title: Modeling Exercise
 sidebar_label: Modeling Exercise
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -60,33 +60,32 @@ comments to matching elements in others, so a large cohort costs far less than t
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-New course modeling exercises open in **Simple** unless you have already chosen **Advanced**. In Simple,
-enter a title and problem statement, choose the diagram type in the **Solution** editor, and set the
-release date, due date and points. You can draw an example solution and explain it in either mode.
+The form is one page with the sections below; [The Exercise Form](/instructor/exercises/intro#the-exercise-form) describes how to move through it and
+what the **Simple** and **Advanced** switch does. It starts in **Simple** mode. Enter a title and a problem
+statement, choose the diagram type, and set the release date, due date and points. You can draw an example
+solution and explain it in either mode.
 
-Choose **Switch to advanced mode** at the bottom of the form to link competencies under **Problem**, set up team
-participation or configure additional dates and grading options. Switching back to Simple keeps your
-settings and any work in the diagram editor. Your mode preference also applies when you edit or
-import a course exercise.
+| Section | Simple mode | Advanced mode adds |
+|---|---|---|
+| **General** | **Title**, **Diagram Type** | **Channel Name**, **Categories**, **Difficulty** |
+| **Problem statement** | The statement editor | **Competencies** |
+| **Participation** | Not shown | **Work mode**, **Team Size** |
+| **Example solution** | The diagram editor with the explanation of the solution | Nothing more |
+| **Schedule** | **Release Date**, **Due Date** | **Start Date**, **Assessment Due Date**, **Example Solution Publication Date** |
+| **Grading** | **Counts toward the course score**, **Points** | **Bonus Points**, **Assessment Instructions**, **Presentation** |
 
-The Advanced form has five sections.
-
-- **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
-  the **Categories** it is filed under.
-- **Mode** — the **Difficulty**, and **Participation**, which is where an exercise is made a
-  [team exercise](/instructor/exercises/team-exercise). Participation cannot be changed once the exercise exists.
-- **Problem** — the **Problem Statement** students read, with files you can attach to it.
-- **Solution** — the **Example Solution**, and **Diagram Type**, which is the field specific to this exercise type.
-- **Grading** — the dates and the value. **Release Date** makes the exercise visible, **Start Date** lets students
-  begin, **Due Date** stops them working, **Assessment Due Date** publishes the feedback, and **Example Solution
-  Publication Date** releases the solution; leave that last one empty and the solution stays with the tutors.
-  **Points** and **Bonus Points** set the value, **Include this exercise in the course score
-  calculation** takes **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from.
-
+**Work mode** makes the exercise a [team exercise](/instructor/exercises/team-exercise) and cannot be changed
+once the exercise exists. **Counts toward the course score** takes **Included**, **Bonus** or **Optional**, and
+**Bonus Points** apply to **Included** only. **Release Date** makes the exercise visible, **Start Date** lets
+students begin, **Due Date** stops them working, **Assessment Due Date** publishes the feedback, and **Example
+Solution Publication Date** releases the solution; leave that one empty and the solution stays with the tutors.
+**Assessment Instructions** and **Presentation** are folds, and **Presentation** appears only if the course uses
+presentations. Exam exercises have no channel, categories, competencies, participation or schedule. The
+explanation of the example solution is not shown while importing.
 
 <Image src={createFormGeneral} alt="Creating a course modeling exercise in Simple mode" size={ImageSize.large} caption="Creating a modeling exercise in Simple mode" />
 
-<Image src={createFormContent} alt="Problem and Solution sections of the modeling exercise form, with the diagram type" size={ImageSize.large} caption="Problem and Solution" />
+<Image src={createFormContent} alt="Problem statement and Example solution sections of the modeling exercise form" size={ImageSize.large} caption="Problem statement and example solution" />
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -106,7 +105,7 @@ The Advanced form has five sections.
 
 <Image src={createModelingExerciseFormHint} alt="A hint shown after hovering the icon beside a field" size={ImageSize.large} caption="A field's hint" />
 
-<Image src={createFormGrading} alt="Grading section of the modeling exercise form" size={ImageSize.large} caption="Grading in Advanced mode" />
+<Image src={createFormGrading} alt="Schedule and Grading sections of the modeling exercise form" size={ImageSize.large} caption="Schedule and Grading in Advanced mode" />
 
 Assessment help is not switched on here. It follows the course: with grading feedback suggestions enabled there,
 Athena proposes assessments for this exercise from ones already given in it — see
@@ -178,20 +177,20 @@ to be marked; opening the modeling exercise there shows its own queue.
 
 <Image src={submissionsDashboard} alt="Submissions and assessments page listing the submissions to mark" size={ImageSize.large} caption="The exercise's submissions" />
 
-**Assess** on an entry opens that submission. Double-click an element of the diagram to give it points and
+**Start new assessment** or **Open assessment** opens a submission. Double-click an element of the diagram to give it points and
 feedback; the dialog also steps through the other assessable elements, so a diagram can be worked through without
 returning to the canvas each time.
 
-<Image src={assessmentModal} alt="Assessment dialog on a diagram element" size={ImageSize.large} caption="Assessing a diagram element" />
+<Image src={assessmentModal} alt="Assessment dialog of the class Library with three points and a comment" size={ImageSize.large} caption="Assessing a diagram element" />
 
 Dragging an assessment instruction from the **Assessment Instructions** panel onto an element applies its points
 and feedback in one go, which is what keeps several assessors marking the same way.
 
-<Image src={assessmentInstruction} alt="Assessment instructions panel beside the diagram" size={ImageSize.large} caption="Applying an assessment instruction" />
+<Image src={assessmentInstruction} alt="Instructions panel with the assessment instructions and the structured assessment criteria" size={ImageSize.large} caption="Applying an assessment instruction" />
 
-**Add new feedback** attaches feedback to the submission as a whole rather than to one element.
+**Add new Feedback** attaches feedback to the submission as a whole rather than to one element.
 
-<Image src={feedbackModal} alt="Feedback dialog for the submission as a whole" size={ImageSize.large} caption="Feedback on the whole submission" />
+<Image src={feedbackModal} alt="Feedback card for the submission as a whole, with title, points and comment" size={ImageSize.large} caption="Feedback on the whole submission, here of a file upload exercise" />
 
 When you are done, **Submit** publishes the assessment, **Save** keeps it to finish later, **Cancel** discards it
 and releases the lock so somebody else can take the submission, and **Exercise Dashboard** returns to the queue.
@@ -202,22 +201,22 @@ Where the course has **Grading feedback suggestions** enabled on the Athena sett
 
 <Callout variant={CalloutVariant.info}>
 
-  To learn how to set up an instance of the Athena service and configure your Artemis installation accordingly, please refer to the section <a href="/admin/artemis-intelligence#athena-service">Athena Service</a>.
+  See [Athena Service](/admin/extensions-setup#athena-service) for setup instructions.
 
 </Callout>
 
-Opening **Assess** on one of the entries loads the suggestions for that submission, which takes a moment:
+Opening the assessment of one of the entries loads the suggestions for that submission, which takes a moment:
 
-<Image src={assessmentSuggestionsLoadingIndicator} alt="Assessment Suggestions Loading Indicator" size={ImageSize.medium} caption="Loading Assessment Suggestions" />
+<Image src={assessmentSuggestionsLoadingIndicator} alt="Assessment page with the label Generating AI feedback suggestions" size={ImageSize.large} caption="Loading Assessment Suggestions" />
 
 Once assessment suggestions have been retrieved, a notice on top of the page indicates that the current submission contains assessment suggestions created via generative AI.
 
-<Image src={assessmentSuggestionsNotice} alt="Assessment Suggestions Notice" size={ImageSize.large} caption="Assessment Suggestions Notice" />
+<Image src={assessmentSuggestionsNotice} alt="Assessment page with the notice that AI generated the feedback suggestions, and marked diagram elements" size={ImageSize.large} caption="Assessment Suggestions Notice" />
 
 The suggestions themselves are shown as follows. If a suggestion directly references a diagram element, a dialog showing the suggested grading score for this specific suggestion as well as a suggestion on what could be improved is attached to the corresponding element.
-In this example, a remark is made that an element is present in the evaluated BPMN diagram without being mentioned in the problem statement.
+In this example, the suggestion gives two points because the class diagram separates a book from its copies. The label **AI Feedback Suggestion** marks it.
 
-<Image src={referencedAssessmentSuggestion} alt="Referenced Assessment Suggestion" size={ImageSize.medium} caption="Referenced Assessment Suggestion" />
+<Image src={referencedAssessmentSuggestion} alt="AI feedback suggestion with two points attached to the class Book of a class diagram" size={ImageSize.medium} caption="Referenced Assessment Suggestion" />
 
 If a suggestion addresses a more general aspect of the diagram, multiple diagram elements at once, or elements that are missing from the diagram, the suggestion is shown in a card overview below the diagram.
 These unreferenced suggestions can be accepted or discarded via buttons on the individual suggestion cards.
@@ -291,7 +290,7 @@ Evaluate the following 10 criteria:
 
 **Overview:**
 
-When the course has **Formative feedback requests** switched on in its **Athena AI Feedback** panel (see [AI-Assisted Feedback](/instructor/assessment-grading/ai-feedback)), students can request preliminary AI feedback for their modeling submissions. The feedback is generated through the Athena Service, which analyzes both the **structure** and **layout** of the diagrams and produces feedback based on the provided **Grading Instructions**, **Problem Statement**, and **Sample Solution**.
+When the course has **Formative feedback requests** switched on in its Athena settings (see [AI-Assisted Feedback](/instructor/assessment-grading/ai-feedback)), students can request preliminary AI feedback for their modeling submissions. The feedback is generated through the Athena Service, which analyzes both the **structure** and **layout** of the diagrams and produces feedback based on the provided **Grading Instructions**, **Problem Statement**, and **Sample Solution**.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -303,30 +302,30 @@ When the course has **Formative feedback requests** switched on in its **Athena 
 
 1. **Requesting Feedback**
    - 1.1. Navigate to a **Modeling Exercise** in a course with **Formative feedback requests** enabled
-   - 1.2. Create a diagram in the modeling editor and submit it
-   - 1.3. Feedback may be requested either from the exercise overview page or directly within the modeling editor
+   - 1.2. Create a diagram in the modeling editor and choose **Submit**
+   - 1.3. Choose **Request AI feedback** in the **AI Feedback** box that opens below the button
 
-    <Image src={automaticFeedbackRequestEditor} alt="Automatic Feedback Request Editor" size={ImageSize.large} caption="Request Feedback Button in Exercise Overview and Modeling Editor" />
+    <Image src={automaticFeedbackRequestEditor} alt="Modeling editor with the AI Feedback box and its Request AI feedback button" size={ImageSize.large} caption="Requesting AI Feedback in the Modeling Editor" />
 
 2. **Viewing Feedback**
    - 2.1. After a feedback request is made, the system processes the diagram and generates preliminary feedback
    - 2.2. An alert appears at the top of the page to indicate that the feedback is ready
 
-    <Image src={automaticFeedbackRequestAlert} alt="Automatic Feedback Request Alert" size={ImageSize.large} caption="Notification Alert When AI Feedback is Ready" />
+    <Image src={automaticFeedbackRequestAlert} alt="Alert saying that AI feedback was successfully generated" size={ImageSize.large} caption="Notification Alert When AI Feedback is Ready" />
 
-   - 2.3. A preliminary score is displayed in the top-right corner of the screen
+   - 2.3. A preliminary score is displayed under **Status** at the top of the exercise
 
-    <Image src={automaticFeedbackRequestScore} alt="Automatic Feedback Request Score" size={ImageSize.large} caption="Preliminary Score in Modeling Editor" />
+    <Image src={automaticFeedbackRequestScore} alt="Status with a preliminary score of 50% in the exercise header" size={ImageSize.large} caption="Preliminary Score in Modeling Editor" />
 
    - 2.4. Clicking on the score reveals detailed, inline feedback that highlights specific issues and provides suggestions directly within the diagram
 
-    <Image src={automaticFeedbackViewDetailed} alt="Automatic Feedback View Detailed" size={ImageSize.large} caption="Detailed AI Feedback" />
+    <Image src={automaticFeedbackViewDetailed} alt="Class diagram with marked elements and the list of feedback beside it" size={ImageSize.large} caption="Detailed AI Feedback" />
 
 3. **Submission History**
-   - Feedback can be requested multiple times before the submission due date. All feedback requests are recorded in the submission history
-   - To review previous feedback, access the submission history section and click on an entry to display its detailed feedback
+   - Feedback can be requested multiple times before the submission due date. All results are recorded in the **Result history**
+   - To review previous feedback, select the arrow beside the score under **Status** and click an entry
 
-    <Image src={automaticFeedbackHistory} alt="Automatic Feedback History" size={ImageSize.large} caption="Submission History Section in Modeling Editor" />
+    <Image src={automaticFeedbackHistory} alt="Result history with two preliminary AI results" size={ImageSize.large} caption="Result History in the Modeling Editor" />
 
 ### Demo
 

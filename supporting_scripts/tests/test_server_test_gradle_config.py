@@ -13,6 +13,7 @@ import unittest
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
+REPOSITORIES = REPOSITORY / "gradle/isolated-repositories.init.gradle"
 
 
 def architecture_test_classes(test_root):
@@ -147,12 +148,13 @@ tasks.register('verifySelection') {
     }
 }
 """.replace("PRODUCTION_CONFIG", production_config).replace("ARCHITECTURE_INVENTORY", inventory))
+            command = [str(self.gradle), "--init-script", str(REPOSITORIES), "--offline", "--no-daemon",
+                       "--console=plain", "-p", str(root), "verifySelection"]
             for arguments in ([], ["-DincludeModules=alpha"], ["-DincludeTags=nightly-lti"],
                               ["-Dartemis.test.classes=de.tum.cit.aet.artemis.alpha.ChosenTest"]):
                 with self.subTest(arguments=arguments):
                     result = subprocess.run(
-                        [str(self.gradle), "--offline", "--no-daemon", "--console=plain",
-                         "-p", str(root), "verifySelection", *arguments],
+                        [*command, *arguments],
                         capture_output=True, text=True, check=False, timeout=90,
                     )
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -164,16 +166,13 @@ tasks.register('verifySelection') {
             conflicting = (["-DincludeModules=alpha"], ["-DincludeTags=ArchitectureTest"], ["-Dartemis.test.bucket=BucketIndependent"])
             for arguments in ([f"-Dartemis.test.classes={value}"] for value in invalid):
                 with self.subTest(invalid=arguments):
-                    result = subprocess.run([str(self.gradle), "--offline", "--no-daemon", "--console=plain",
-                                             "-p", str(root), "verifySelection", *arguments],
+                    result = subprocess.run([*command, *arguments],
                                             capture_output=True, text=True, check=False, timeout=90)
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn("artemis.test.classes", result.stdout + result.stderr)
             for extra in conflicting:
                 with self.subTest(conflicting=extra):
-                    result = subprocess.run([str(self.gradle), "--offline", "--no-daemon", "--console=plain",
-                                             "-p", str(root), "verifySelection",
-                                             "-Dartemis.test.classes=de.tum.cit.aet.artemis.alpha.ChosenTest", *extra],
+                    result = subprocess.run([*command, "-Dartemis.test.classes=de.tum.cit.aet.artemis.alpha.ChosenTest", *extra],
                                             capture_output=True, text=True, check=False, timeout=90)
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn("artemis.test.classes", result.stdout + result.stderr)

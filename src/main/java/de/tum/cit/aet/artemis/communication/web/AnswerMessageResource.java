@@ -26,8 +26,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.dto.AnswerMessageDTO;
@@ -40,7 +38,7 @@ import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
@@ -56,13 +54,13 @@ public class AnswerMessageResource {
 
     private final AnswerMessageService answerMessageService;
 
-    private final UserRepository userRepository;
+    private final AuthorizationCheckService authorizationCheckService;
 
     private final ForwardedMessageService forwardedMessageService;
 
-    public AnswerMessageResource(AnswerMessageService answerMessageService, UserRepository userRepository, ForwardedMessageService forwardedMessageService) {
+    public AnswerMessageResource(AnswerMessageService answerMessageService, AuthorizationCheckService authorizationCheckService, ForwardedMessageService forwardedMessageService) {
         this.answerMessageService = answerMessageService;
-        this.userRepository = userRepository;
+        this.authorizationCheckService = authorizationCheckService;
         this.forwardedMessageService = forwardedMessageService;
     }
 
@@ -136,9 +134,10 @@ public class AnswerMessageResource {
      * @throws BadRequestAlertException if the provided answer post IDs are null, empty, or belong to a different course
      */
     @GetMapping("courses/{courseId}/answer-messages-source-posts")
-    @EnforceAtLeastStudentInCourse
+    @EnforceAtLeastStudent
     public ResponseEntity<List<AnswerPostResponseDTO>> getSourceAnswerPostsByIds(@PathVariable Long courseId, @RequestParam List<Long> answerPostIds) {
         log.debug("GET getSourceAnswerPostsByIds invoked for course {} with {} posts", courseId, answerPostIds == null ? 0 : answerPostIds.size());
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
         long start = System.nanoTime();
 
         if (answerPostIds == null || answerPostIds.isEmpty()) {
@@ -149,7 +148,7 @@ public class AnswerMessageResource {
             throw new BadRequestAlertException("Invalid answer post ID found", answerMessageService.getEntityName(), "invalidAnswerPostId");
         }
 
-        List<AnswerPost> answerPosts = answerMessageService.findVisibleByIdIn(courseId, answerPostIds);
+        List<AnswerPost> answerPosts = answerMessageService.findVisibleByIdIn(viewer.staff(), answerPostIds);
 
         if (answerPosts.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -157,11 +156,10 @@ public class AnswerMessageResource {
 
         // Reading the original conversation and receiving a forward are separate permissions. Only the former
         // permits returning conversation metadata and replies; a forward grants access to its source content alone.
-        User user = userRepository.getUser();
         Set<Long> foundAnswerPostIds = answerPosts.stream().map(AnswerPost::getId).collect(Collectors.toSet());
-        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(answerPosts, PostingType.ANSWER, courseId, user);
+        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(answerPosts, PostingType.ANSWER, viewer);
         Set<Long> forwardedSourceIds = directlyAccessibleIds.size() == foundAnswerPostIds.size() ? Set.of()
-                : forwardedMessageService.findAccessibleSourceIds(foundAnswerPostIds, PostingType.ANSWER, courseId, user);
+                : forwardedMessageService.findAccessibleSourceIds(foundAnswerPostIds, PostingType.ANSWER, courseId, viewer.userId(), viewer.staff());
         if (foundAnswerPostIds.stream().anyMatch(id -> !directlyAccessibleIds.contains(id) && !forwardedSourceIds.contains(id))) {
             throw new AccessForbiddenException("AnswerPost", foundAnswerPostIds);
         }
