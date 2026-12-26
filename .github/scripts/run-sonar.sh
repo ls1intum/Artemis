@@ -8,7 +8,9 @@ tasks=(compileJava)
 if [[ -f gradle/core.gradle ]]; then
     tasks+=(-Pwar compileCoreJava compileBuildagentJava compileAiworkerJava)
 fi
-args=("-Dsonar.scm.revision=${SONAR_REVISION}" -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=900)
+# The report upload (POST /api/ce/submit) of this repository is large. With the default web service timeout of
+# 60 seconds it failed with HttpTimeoutException on several develop runs, and a failed upload fails the required gate.
+args=("-Dsonar.scm.revision=${SONAR_REVISION}" -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=900 -Dsonar.ws.timeout=300)
 if [[ "${SONAR_SELECTED_SERVER:-false}" == true ]]; then
     script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
     args+=(--init-script "${script_dir}/sonar-pr-coverage.gradle")

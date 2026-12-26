@@ -4,7 +4,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isActingAsPracticeExam, isRealExam } from 'app/exam/overview/exam.utils';
-import { ExamChecklist } from 'app/exam/shared/entities/exam-checklist.model';
+import type { ExamChecklist } from 'app/openapi/model/exam-checklist';
 import { faChartBar } from '@fortawesome/free-solid-svg-icons/faChartBar';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faHeartBroken } from '@fortawesome/free-solid-svg-icons/faHeartBroken';
@@ -15,11 +15,11 @@ import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { ExamChecklistService } from 'app/exam/manage/exams/exam-checklist-component/exam-checklist.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
+import { ExamApi } from 'app/openapi/api/exam-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import dayjs from 'dayjs/esm';
-import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
+import { StudentExamApi } from 'app/openapi/api/student-exam-api';
 import { Subject, Subscription } from 'rxjs';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -61,9 +61,9 @@ import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overla
 export class ExamChecklistComponent implements OnInit, OnDestroy {
     private examChecklistService = inject(ExamChecklistService);
     private websocketService = inject(WebsocketService);
-    private examManagementService = inject(ExamManagementService);
+    private examApi = inject(ExamApi);
+    private studentExamApi = inject(StudentExamApi);
     private alertService = inject(AlertService);
-    private studentExamService = inject(StudentExamService);
     private profileService = inject(ProfileService);
 
     exam = input.required<Exam>();
@@ -122,7 +122,7 @@ export class ExamChecklistComponent implements OnInit, OnDestroy {
     ngOnInit() {
         const exam = this.exam();
         if (exam?.course?.id && exam?.id) {
-            this.longestWorkingTimeSub = this.studentExamService.getLongestWorkingTimeForExam(exam.course.id, exam.id).subscribe((res) => {
+            this.longestWorkingTimeSub = this.studentExamApi.getLongestWorkingTimeForExam(exam.course.id, exam.id).subscribe((res) => {
                 this.longestWorkingTime = res;
                 this.calculateIsExamOver();
             });
@@ -190,9 +190,9 @@ export class ExamChecklistComponent implements OnInit, OnDestroy {
         this.isEvaluatingQuizExercises.set(true);
         const exam = this.exam();
         if (exam.course?.id && exam.id) {
-            this.examManagementService.evaluateQuizExercises(exam.course.id, exam.id).subscribe({
-                next: (res) => {
-                    this.alertService.success('artemisApp.studentExams.evaluateQuizExerciseSuccess', { number: res?.body });
+            this.examApi.evaluateQuizExercises(exam.course.id, exam.id).subscribe({
+                next: (evaluatedExercises) => {
+                    this.alertService.success('artemisApp.studentExams.evaluateQuizExerciseSuccess', { number: evaluatedExercises });
                     this.existsUnassessedQuizzes.set(false);
                     this.isEvaluatingQuizExercises.set(false);
                 },
@@ -214,9 +214,9 @@ export class ExamChecklistComponent implements OnInit, OnDestroy {
         this.isAssessingUnsubmittedExams.set(true);
         const exam = this.exam();
         if (exam.course?.id && exam.id) {
-            this.examManagementService.assessUnsubmittedExamModelingAndTextParticipations(exam.course.id, exam.id).subscribe({
-                next: (res) => {
-                    this.alertService.success('artemisApp.studentExams.assessUnsubmittedStudentExamsSuccess', { number: res?.body });
+            this.studentExamApi.assessUnsubmittedStudentExamsAndEmptySubmissions(exam.course.id, exam.id).subscribe({
+                next: () => {
+                    this.alertService.success('artemisApp.studentExams.assessUnsubmittedStudentExamsSuccess');
                     this.existsUnsubmittedExercises.set(false);
                     this.isAssessingUnsubmittedExams.set(false);
                 },

@@ -9,7 +9,8 @@ import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { Subject, catchError, map, of, switchMap } from 'rxjs';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExternalSubmissionService } from 'app/exercise/external-submission/external-submission.service';
-import { ExternalSubmissionCandidate, ExternalSubmissionIneligibility } from 'app/exercise/external-submission/external-submission-candidate.model';
+import type { ExternalSubmissionCandidate } from 'app/openapi/model/external-submission-candidate';
+import type { ExternalSubmissionIneligibility } from 'app/openapi/model/external-submission-ineligibility';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 /**

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
+import de.tum.cit.aet.artemis.lecture.dto.ExerciseUnitDTO;
 
 /**
  * Spring Data JPA repository for the Exercise Unit entity.
@@ -21,11 +22,12 @@ import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
 public interface ExerciseUnitRepository extends ArtemisJpaRepository<ExerciseUnit, Long> {
 
     @Query("""
-            SELECT eu
+            SELECT eu.id, e.id, e.title, e.releaseDate, TYPE(e), e.exerciseGroup.id
             FROM ExerciseUnit eu
+                LEFT JOIN eu.exercise e
             WHERE eu.lecture.id = :lectureId
             """)
-    List<ExerciseUnit> findByLectureId(@Param("lectureId") Long lectureId);
+    List<ExerciseUnitDTO.ListRowDTO> findListRowsByLectureId(@Param("lectureId") Long lectureId);
 
     @Query("""
             SELECT exerciseUnit

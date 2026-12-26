@@ -1,0 +1,24 @@
+{
+    "artemisApp": {
+        "exerciseStatementStylesheet": {
+            "title": "Stylesheet für Aufgabenstellungen",
+            "description": "Diese CSS-Regeln gelten für die Aufgabenstellungen auf dieser Artemis-Instanz.",
+            "readOnly": "Artemis hat nur Lesezugriff auf diese Datei. Änderungen sind über die Deployment-Konfiguration möglich.",
+            "discard": "Änderungen verwerfen und neu laden",
+            "reload": "Datei neu laden",
+            "loadFailed": "Das Stylesheet konnte nicht geladen werden. Lade die Datei erneut.",
+            "conflict": "Die Datei wurde seit dem Öffnen geändert. Kopiere die Änderungen, die du behalten möchtest, und lade die Datei vor dem Speichern neu.",
+            "writeDenied": "Der Server hat den Schreibzugriff verweigert. Du kannst deine Änderungen vor dem Neuladen noch kopieren.",
+            "saveFailed": "Das Stylesheet konnte nicht gespeichert werden. Deine Änderungen sind noch im Editor. Versuche erneut, sie zu speichern.",
+            "saved": "Stylesheet gespeichert. Lade bereits geöffnete Aufgabenseiten neu, um die Änderungen zu sehen.",
+            "preview": "Vorschau",
+            "usageTitle": "In einer Aufgabenstellung verwenden",
+            "usageDescription": "Eine CSS-Regel für <code>.exercise-hint</code> gestaltet den folgenden Hinweis. Füge diesen HTML-Block in den Markdown-Editor der Aufgabenstellung ein und ersetze den Hinweistext.",
+            "sampleTitle": "Die größte Zahl finden",
+            "sampleTask": "Implementiere <code>maximum</code> so, dass die Funktion die größte Zahl einer Liste zurückgibt.",
+            "sampleHint": "Hinweis: Berücksichtige auch Listen, die nur negative Zahlen enthalten.",
+            "previewUnavailable": "Dieser Browser unterstützt die Vorschau für bereichsgebundene Stylesheets nicht.",
+            "previewInvalid": "Der Browser konnte dieses Stylesheet nicht einlesen. Korrigiere die CSS-Regeln vor dem Speichern."
+        }
+    }
+}

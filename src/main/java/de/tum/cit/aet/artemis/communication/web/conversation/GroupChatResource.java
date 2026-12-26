@@ -104,7 +104,7 @@ public class GroupChatResource extends ConversationManagementResource {
                     "invalidNumberOfParticipants");
         }
 
-        var groupChat = groupChatService.startGroupChat(course, chatMembers);
+        var groupChat = groupChatService.startGroupChat(course, requestingUser, chatMembers);
 
         var addedToChannelNotification = new AddedToChannelNotification(courseId, course.getTitle(), course.getCourseIcon(), requestingUser.getName(), groupChat.getName(),
                 groupChat.getId());

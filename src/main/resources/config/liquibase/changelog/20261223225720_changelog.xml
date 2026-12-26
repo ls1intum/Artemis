@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261223225720-01" author="krusche">
+        <createTable tableName="competency_refresh_cursor">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="modified_at" type="datetime(3)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_result_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addColumn tableName="competency_user">
+            <column name="refresh_token" type="varchar(36)"/>
+        </addColumn>
+        <createIndex tableName="competency_user" indexName="idx_competency_user_refresh">
+            <column name="refresh_token"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="competency_user" indexName="idx_competency_user_refresh"/>
+            <dropColumn tableName="competency_user" columnName="refresh_token"/>
+            <dropTable tableName="competency_refresh_cursor"/>
+        </rollback>
+    </changeSet>
+
+    <!-- All nodes must be stopped. Restoring a WAR that uses this derived table requires the pre-upgrade database backup. -->
+    <changeSet id="20261223225720-02" author="krusche">
+        <dropTable tableName="participant_score"/>
+    </changeSet>
+</databaseChangeLog>

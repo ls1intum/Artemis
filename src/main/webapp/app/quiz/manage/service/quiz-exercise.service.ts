@@ -1,7 +1,7 @@
 import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { QuizExercise, QuizStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
+import { QuizExercise, QuizMode, QuizStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { QuizQuestion, QuizQuestionType } from 'app/quiz/shared/entities/quiz-question.model';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
@@ -40,6 +40,10 @@ export class QuizExerciseService {
      */
     create(quizExercise: QuizExercise, files: Map<string, Blob>): Observable<QuizExercise> {
         const exercise = toQuizExerciseCreate(quizExercise);
+        if (exercise.quizMode === QuizMode.SYNCHRONIZED) {
+            // The server calculates it. The editor may still hold one from before the mode changed. The Playwright suite sends one on purpose, so the converter keeps it.
+            exercise.dueDate = undefined;
+        }
         const namedFiles = toNamedFiles(files);
         let request: Observable<QuizExerciseDetails>;
         if (quizExercise.exerciseGroup?.id) {

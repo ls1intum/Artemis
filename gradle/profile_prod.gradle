@@ -89,20 +89,31 @@ if (prebuiltWebappDir.exists()) {
 }
 
 tasks.named('webapp') {
-    inputs.property('reproducible', project.hasProperty('reproducible'))
-    if (project.hasProperty('reproducible')) {
-        def sourceEpochMillis = providers.environmentVariable('SOURCE_DATE_EPOCH').orElse(providers.exec {
-            commandLine 'git', 'log', '-1', '--format=%ct'
-        }.standardOutput.asText.map { it.trim() }).map { Math.multiplyExact(it.toLong(), 1000L) }
+    def workerConfig = file("src/main/webapp/ngsw-config.json")
+    def serviceWorkerManifest = new File(webappBuildDir, 'ngsw.json')
+    inputs.file(workerConfig).withPathSensitivity(PathSensitivity.RELATIVE)
+    def reproducible = project.hasProperty('reproducible')
+    inputs.property('reproducible', reproducible)
+    def sourceEpochMillis = providers.environmentVariable('SOURCE_DATE_EPOCH').orElse(providers.exec {
+        commandLine 'git', 'log', '-1', '--format=%ct'
+    }.standardOutput.asText.map { it.trim() }).map { Math.multiplyExact(it.toLong(), 1000L) }
+    if (reproducible) {
         inputs.property('sourceEpochMillis', sourceEpochMillis)
-        def serviceWorkerManifest = new File(webappBuildDir, 'ngsw.json')
-        doLast {
-            // Angular writes Date.now(); retain the manifest and its content hashes, using
-            // the source revision's time (or the explicitly supplied source epoch) instead.
-            def manifest = new groovy.json.JsonSlurper().parse(serviceWorkerManifest)
-            manifest.timestamp = sourceEpochMillis.get()
-            serviceWorkerManifest.setText(groovy.json.JsonOutput.toJson(manifest), 'UTF-8')
+    }
+    doLast {
+        // Angular's application builder replaces the configured navigation fallback with index.html.
+        // Restore it for both prebuilt and local clients. The offline page must already be in the prefetch cache.
+        def manifest = new groovy.json.JsonSlurper().parse(serviceWorkerManifest)
+        def fallback = new groovy.json.JsonSlurper().parse(workerConfig).index
+        if (!manifest.assetGroups.any { it.installMode == 'prefetch' && it.urls.contains(fallback) }) {
+            throw new GradleException("The service worker must prefetch the navigation fallback ${fallback}")
         }
+        manifest.index = fallback
+        if (reproducible) {
+            // Replace Angular's Date.now() with the revision time or the explicitly supplied source epoch.
+            manifest.timestamp = sourceEpochMillis.get()
+        }
+        serviceWorkerManifest.setText(groovy.json.JsonOutput.toJson(manifest), 'UTF-8')
     }
 }
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.clearInvocations;
@@ -29,15 +30,19 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import tools.jackson.databind.JsonNode;
 
+import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.communication.domain.Reaction;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
+import de.tum.cit.aet.artemis.communication.test_repository.ReactionTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketUserDestination;
@@ -66,6 +71,12 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
 
     @Autowired
     private ConversationUtilService conversationUtilService;
+
+    @Autowired
+    private AnswerPostRepository answerPostRepository;
+
+    @Autowired
+    private ReactionTestRepository reactionRepository;
 
     private List<Post> existingPosts;
 
@@ -199,7 +210,81 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
 
         List<Post> updatedPlagiarismCasePosts = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId());
         assertThat(updatedPlagiarismCasePosts).hasSize(1);
+        // the notification shows the post that was just created
+        var savedPostId = updatedPlagiarismCasePosts.getFirst().getId();
+        verify(singleUserNotificationService)
+                .notifyUserAboutNewPlagiarismCase(argThat(notifiedCase -> notifiedCase.getPost() != null && savedPostId.equals(notifiedCase.getPost().getId())), any());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCreatePlagiarismPost_studentAlreadyNotified_conflict() throws Exception {
+        doNothing().when(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
+        var plagiarismCase = createPlagiarismCase();
+        createPlagiarismPost(plagiarismCase, HttpStatus.CREATED);
+
+        createPlagiarismPost(plagiarismCase, HttpStatus.CONFLICT);
+
+        assertThat(postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId())).as("a student is notified about a case once").hasSize(1);
         verify(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeletePlagiarismPost_removesAnswersAndReactionsAndKeepsTheCase() throws Exception {
+        doNothing().when(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
+        var plagiarismCase = createPlagiarismCase();
+        createPlagiarismPost(plagiarismCase, HttpStatus.CREATED);
+        var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
+        var student = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student1");
+        var answer = new AnswerPost();
+        answer.setPost(post);
+        answer.setAuthor(student);
+        answer.setContent("I wrote this myself.");
+        answer = answerPostRepository.save(answer);
+        var reaction = new Reaction();
+        reaction.setPost(post);
+        reaction.setUser(student);
+        reaction.setEmojiId("smile");
+        reaction = reactionRepository.save(reaction);
+
+        request.delete("/api/plagiarism/courses/" + courseId + "/posts/" + post.getId(), HttpStatus.OK);
+
+        assertThat(postRepository.findById(post.getId())).isEmpty();
+        assertThat(answerPostRepository.findById(answer.getId())).as("the answers of the post are deleted with it").isEmpty();
+        assertThat(reactionRepository.findById(reaction.getId())).as("the reactions of the post are deleted with it").isEmpty();
+        assertThat(plagiarismCaseRepository.findById(plagiarismCase.getId())).as("the case stays").isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeletePlagiarismPost_replacedPost_keepsTheReplacement() throws Exception {
+        doNothing().when(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
+        var plagiarismCase = createPlagiarismCase();
+        createPlagiarismPost(plagiarismCase, HttpStatus.CREATED);
+        var firstPost = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
+        request.delete("/api/plagiarism/courses/" + courseId + "/posts/" + firstPost.getId(), HttpStatus.OK);
+        createPlagiarismPost(plagiarismCase, HttpStatus.CREATED);
+        var replacement = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
+
+        // a second request that loaded the first post before it was deleted, for example from a second tab, must not delete its replacement
+        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(plagiarismCase.getId(), firstPost.getId())).isEqualTo(PlagiarismCaseRepository.PostDeletionResult.POST_NOT_FOUND);
+
+        assertThat(postRepository.findById(replacement.getId())).as("the replacement is kept").isPresent();
+    }
+
+    private PlagiarismCase createPlagiarismCase() {
+        var plagiarismCase = new PlagiarismCase();
+        plagiarismCase.setExercise(exercise);
+        plagiarismCase.setStudent(userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student1"));
+        return plagiarismCaseRepository.save(plagiarismCase);
+    }
+
+    private void createPlagiarismPost(PlagiarismCase plagiarismCase, HttpStatus expectedStatus) throws Exception {
+        Post postToSave = createPostWithoutContext();
+        postToSave.setPlagiarismCase(plagiarismCase);
+        request.postWithResponseBody("/api/plagiarism/courses/" + courseId + "/posts", PlagiarismPostCreationDTO.of(postToSave), PlagiarismPostCreationResponseDTO.class,
+                expectedStatus);
     }
 
     @Test
@@ -302,12 +387,12 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testGetPostsForCourse_WithPlagiarismCaseIdRequestParam_asStudent_Forbidden() throws Exception {
+    void testGetPostsForCourse_WithPlagiarismCaseIdRequestParam_asStudent_NotFound() throws Exception {
         // request param plagiarismCaseId will fetch all posts that match this context filter
         var params = new LinkedMultiValueMap<String, String>();
         params.add("plagiarismCaseId", plagiarismCaseId.toString());
 
-        List<PostResponseDTO> returnedPosts = request.getList("/api/plagiarism/courses/" + courseId + "/posts", HttpStatus.FORBIDDEN, PostResponseDTO.class, params);
+        List<PostResponseDTO> returnedPosts = request.getList("/api/plagiarism/courses/" + courseId + "/posts", HttpStatus.NOT_FOUND, PostResponseDTO.class, params);
         assertThat(returnedPosts).isNull();
     }
 

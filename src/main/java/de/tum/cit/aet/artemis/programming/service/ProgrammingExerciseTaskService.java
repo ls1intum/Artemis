@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -448,6 +449,18 @@ public class ProgrammingExerciseTaskService {
     }
 
     /**
+     * Resolve task lists and single PlantUML references in an authorized editor preview with the same
+     * active tests and matching rules used on save. No draft or exercise is persisted.
+     *
+     * @param exerciseId the programming exercise whose tests the caller can edit or view
+     * @return the request-local transformation to run after masking code
+     */
+    public UnaryOperator<String> previewTestReferences(long exerciseId) {
+        var tests = programmingExerciseTestCaseRepository.findByExerciseIdAndActive(exerciseId, true);
+        return markdown -> replaceReferences(markdown, tests, this::extractTestCaseIdReplacementsFromNames, this::convertTestNameToTestIdReplacement);
+    }
+
+    /**
      * Replaces a comma separated list of test case names with their corresponding id replacement.
      * We keep the test name if no matching test case exists (e.g. due to a typo).
      * <p>
@@ -481,14 +494,15 @@ public class ProgrammingExerciseTaskService {
             testCases = programmingExerciseTestCaseRepository.findByExerciseId(exercise.getId());
         }
 
+        exercise.setProblemStatement(replaceReferences(problemStatement, testCases, listReplacer, singleReplacer));
+    }
+
+    private String replaceReferences(String markdown, Set<ProgrammingExerciseTestCase> testCases, BiFunction<String, Set<ProgrammingExerciseTestCase>, String> listReplacer,
+            BiFunction<String, Set<ProgrammingExerciseTestCase>, String> singleReplacer) {
         if (testCases.isEmpty()) {
-            return;
+            return markdown;
         }
-
-        problemStatement = replaceTaskTests(problemStatement, testCases, listReplacer);
-        problemStatement = replacePlantUMLTestCases(problemStatement, testCases, singleReplacer);
-
-        exercise.setProblemStatement(problemStatement);
+        return replacePlantUMLTestCases(replaceTaskTests(markdown, testCases, listReplacer), testCases, singleReplacer);
     }
 
     /**

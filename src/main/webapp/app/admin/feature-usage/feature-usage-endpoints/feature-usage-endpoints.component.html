@@ -1,4 +1,4 @@
-<tumaet-ui-table-layout [empty]="rows().length === 0" emptyTitle="artemisApp.featureUsage.noMatches">
+<tumaet-ui-table-layout [fill]="true" [empty]="rows().length === 0" emptyTitle="artemisApp.featureUsage.noMatches">
     <div tumAetUiTableToolbar class="flex min-w-0 flex-1 items-center gap-2">
         <tumaet-ui-select
             [options]="moduleOptions()"
@@ -31,7 +31,7 @@
                 <th scope="col" class="text-right" [tumAetUiSortableColumn]="'meanDurationMs'"><span jhiTranslate="artemisApp.featureUsage.column.meanDuration"></span></th>
                 <th scope="col" class="text-right" [tumAetUiSortableColumn]="'durationMaxMs'"><span jhiTranslate="artemisApp.featureUsage.column.maxDuration"></span></th>
                 <th scope="col" [tumAetUiSortableColumn]="'lastUsedDay'"><span jhiTranslate="artemisApp.featureUsage.column.lastUsed"></span></th>
-                <th scope="col"><span class="sr-only" jhiTranslate="artemisApp.featureUsage.column.trend"></span></th>
+                <th scope="col"><span class="sr-only" jhiTranslate="artemisApp.featureUsage.showTrend"></span></th>
             </tr>
         </thead>
         <tbody>
@@ -82,14 +82,23 @@
                                 severity="secondary"
                                 size="small"
                                 variant="outlined"
-                                (click)="trendRequested.emit(row.endpoint)"
-                                [attr.aria-label]="'artemisApp.featureUsage.column.trend' | artemisTranslate"
+                                (click)="toggleTrend(row.endpoint.featureId)"
+                                [attr.aria-expanded]="expandedEndpoints().has(row.endpoint.featureId)"
+                                [attr.aria-label]="'artemisApp.featureUsage.showTrend' | artemisTranslate"
+                                data-testid="show-trend"
                             >
                                 <fa-icon [icon]="faChartLine" />
                             </button>
                         }
                     </td>
                 </tr>
+                @if (expandedEndpoints().has(row.endpoint.featureId)) {
+                    <tr class="bg-surface-raised" [attr.data-testid]="'endpoint-trend-' + row.endpoint.featureId">
+                        <td colspan="10">
+                            <jhi-feature-usage-trend [featureId]="row.endpoint.featureId" [days]="days()" [from]="from()" [callerRole]="callerRole()" />
+                        </td>
+                    </tr>
+                }
             }
         </tbody>
     </table>

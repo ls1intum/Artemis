@@ -66,6 +66,25 @@ class PyrisDTOServiceUncommittedChangesTest extends AbstractIrisIntegrationTest 
     }
 
     @Test
+    void chatMetadataAndLatestSubmissionRetainTheExerciseAndAuthorScope() {
+        var metadata = programmingExerciseRepository.findChatMetadataById(exercise.getId()).orElseThrow();
+        assertThat(metadata.exerciseGroupId()).isNull();
+        assertThat(metadata.title()).isEqualTo(exercise.getTitle());
+        assertThat(metadata.programmingLanguage()).isEqualTo(exercise.getProgrammingLanguage());
+        long studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
+        var laterId = ParticipationFactory.generateProgrammingSubmission(true);
+        laterId.setSubmissionDate(submission.getSubmissionDate().minusDays(1));
+        laterId.setParticipation(submission.getParticipation());
+        programmingSubmissionRepository.save(laterId);
+
+        assertThat(programmingExerciseStudentParticipationRepository.findLatestSubmissionIdForStudent(exercise.getId(), studentId, false)).contains(submission.getId());
+        assertThat(programmingExerciseStudentParticipationRepository.findLatestSubmissionIdForStudent(exercise.getId(), studentId, true)).isEmpty();
+        laterId.setSubmissionDate(submission.getSubmissionDate());
+        programmingSubmissionRepository.save(laterId);
+        assertThat(programmingExerciseStudentParticipationRepository.findLatestSubmissionIdForStudent(exercise.getId(), studentId, false)).contains(laterId.getId());
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testToPyrisSubmissionDTO_containsTypedAutomaticFeedback() {
         Result result = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now(), submission);

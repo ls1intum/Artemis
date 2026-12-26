@@ -161,6 +161,25 @@ describe('StarRatingComponent', () => {
             expect(component.isReadOnly).toBe(true);
         });
 
+        it('should react to clicks once read-only mode ends, also when it started in it', () => {
+            fixture.componentRef.setInput('readOnly', true);
+            fixture.detectChanges();
+            const emitted: number[] = [];
+            component.rate.subscribe(({ newValue }) => emitted.push(newValue));
+            const star = () => fixture.nativeElement.shadowRoot.querySelector('[data-index="2"]') as HTMLElement;
+
+            star().click();
+            expect(emitted).toEqual([]);
+            expect(component.currentRating).toBe(0);
+
+            fixture.componentRef.setInput('readOnly', false);
+            fixture.detectChanges();
+            star().click();
+
+            expect(emitted).toEqual([2]);
+            expect(star().style.cursor).toBe('pointer');
+        });
+
         it('should be editable when readOnly is false', () => {
             fixture.componentRef.setInput('readOnly', false);
             fixture.detectChanges();

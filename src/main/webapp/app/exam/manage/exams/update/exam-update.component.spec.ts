@@ -1,4 +1,3 @@
-import { EmbeddedViewRef } from '@angular/core';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import dayjs from 'dayjs/esm';
@@ -8,7 +7,7 @@ import { Component } from '@angular/core';
 import { NgForm } from '@angular/forms';
 import { ActivatedRoute, Router, UrlSegment, provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { MockDirective, MockProvider } from 'ng-mocks';
 
 import { ExamUpdateComponent, prepareExamForImport } from 'app/exam/manage/exams/update/exam-update.component';
@@ -17,12 +16,9 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { GradingService } from 'app/assessment/manage/grading/grading-service';
-import { GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { User } from 'app/account/user/user.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -38,7 +34,6 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { MODULE_FEATURE_TEXT } from 'app/app.constants';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { By } from '@angular/platform-browser';
-import { toGradingScaleDTO } from 'app/assessment/shared/entities/grading-scale-dto.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ExamTimelineComponent } from 'app/exam/manage/exams/update/exam-timeline.component';
@@ -65,24 +60,13 @@ describe('ExamUpdateComponent', () => {
         { path: 'course-management/:courseId/exams/:examId/import', component: DummyComponent },
     ];
 
-    const projectedViews: EmbeddedViewRef<unknown>[] = [];
-
-    function renderActions(): HTMLElement {
-        const service = TestBed.inject(CourseTitleBarService);
-        const template = service.actionsTemplate();
-        expect(template, 'the exam-update page does not project a title bar actions template').toBeDefined();
-        const view = template!.createEmbeddedView({});
-        projectedViews.push(view);
-        view.detectChanges();
-        const host = document.createElement('div');
-        view.rootNodes.forEach((node) => host.appendChild(node));
-        return host;
-    }
+    const saveButton = (): HTMLButtonElement => fixture.nativeElement.querySelector('#save-entity');
+    // The button stays focusable while it is disabled, so that its explanation can be reached.
+    const isSaveDisabled = () => saveButton().getAttribute('aria-disabled') === 'true';
 
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
-        projectedViews.splice(0).forEach((view) => view.destroy());
     });
 
     describe('create and edit exams', () => {
@@ -112,32 +96,12 @@ describe('ExamUpdateComponent', () => {
                         },
                     },
                     MockProvider(AlertService),
-                    MockProvider(GradingService, {
-                        findGradingScaleForExam: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: toGradingScaleDTO(new GradingScale()),
-                                    status: 200,
-                                }),
-                            );
-                        },
-                    }),
                     MockProvider(ExamManagementService, {
                         create: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: {},
-                                    status: 200,
-                                }),
-                            );
+                            return of({});
                         },
                         update: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: {},
-                                    status: 200,
-                                }),
-                            );
+                            return of({});
                         },
                     }),
                     { provide: TranslateService, useClass: MockTranslateService },
@@ -242,19 +206,6 @@ describe('ExamUpdateComponent', () => {
                     expect(picker.componentInstance.labelName()).toBe(labelKey);
                     expect(picker.componentInstance.hideLabelName()).toBeFalsy();
                     expect(picker.nativeElement.querySelector('jhi-help-icon[tumAetUiDatePickerLabelAddon]')).not.toBeNull();
-                }
-            });
-
-            // jsdom does not lay out CSS, so this asserts the structure: a fixed two-column grid (`sm:grid-cols-2`) would leave
-            // tracks narrower than the 15rem minimum of a date picker when the exam sidebar is open, so the pickers overlap.
-            it('should place every date picker in a grid that wraps by the available width instead of a fixed two columns', () => {
-                renderWith(validDates());
-
-                for (const testId of ['publishResultsDate', 'examSummaryPublicationDate', 'examStudentReviewStart', 'examStudentReviewEnd', 'exampleSolutionPublicationDate']) {
-                    const grid = fixture.debugElement.query(By.css(`[data-testid="${testId}"]`)).nativeElement.closest('.grid');
-                    expect(grid, testId).not.toBeNull();
-                    expect(grid.className, testId).not.toContain('sm:grid-cols-2');
-                    expect(grid.className, testId).toContain('grid-cols-[repeat(auto-fill,minmax(max(15rem,');
                 }
             });
 
@@ -483,34 +434,95 @@ describe('ExamUpdateComponent', () => {
             examWithoutExercises.confirmationStartText = 'a'.repeat(10001);
             fixture.changeDetectorRef.detectChanges();
             expect(component.isExamTextTooLong(examWithoutExercises.confirmationStartText)).toBe(true);
-            expect(component.areExamTextsValid).toBe(false);
             expect(component.isValidConfiguration).toBe(false);
 
             examWithoutExercises.confirmationStartText = 'a'.repeat(10000);
             fixture.changeDetectorRef.detectChanges();
             expect(component.isExamTextTooLong(examWithoutExercises.confirmationStartText)).toBe(false);
-            expect(component.areExamTextsValid).toBe(true);
+            expect(component.isValidConfiguration).toBe(true);
             expect(component.isValidConfiguration).toBe(true);
         });
 
-        it('should invalidate the configuration when any of the individual exam texts exceeds the maximum length', () => {
+        it.each(['startText', 'endText', 'confirmationStartText', 'confirmationEndText'] as const)('should name the field when the %s exceeds the maximum length', (text) => {
             fixture.changeDetectorRef.detectChanges();
-            const tooLong = 'a'.repeat(10001);
-            expect(component.areExamTextsValid).toBe(true);
+            const reasonsForText = () => component.getInvalidReasons().filter((reason) => reason.field?.elementId === text);
+            expect(reasonsForText()).toEqual([]);
 
-            examWithoutExercises.startText = tooLong;
-            expect(component.areExamTextsValid).toBe(false);
-            examWithoutExercises.startText = undefined;
+            examWithoutExercises[text] = 'a'.repeat(10001);
+            expect(reasonsForText().map((reason) => [reason.translateKey, reason.translateValues])).toEqual([['artemisApp.examManagement.textTooLong', { max: 10000 }]]);
+        });
 
-            examWithoutExercises.endText = tooLong;
-            expect(component.areExamTextsValid).toBe(false);
-            examWithoutExercises.endText = undefined;
+        it('should list what blocks saving in the order of the page and mark the sections', () => {
+            fixture.changeDetectorRef.detectChanges();
+            examWithoutExercises.title = ' ';
+            examWithoutExercises.gracePeriod = -1;
+            examWithoutExercises.examMaxPoints = 0;
+            examWithoutExercises.numberOfCorrectionRoundsInExam = 3;
+            component.timelineStatus.set({ valid: true, empty: false, invalidItems: [] });
+            examWithoutExercises.workingTime = 0;
 
-            examWithoutExercises.confirmationEndText = tooLong;
-            expect(component.areExamTextsValid).toBe(false);
-            examWithoutExercises.confirmationEndText = undefined;
+            expect(component.getInvalidReasons().map((reason) => reason.field?.elementId)).toEqual([
+                'field_title',
+                'workingTimeInMinutes',
+                'gracePeriod',
+                'examMaxPoints',
+                'numberOfCorrectionRoundsInExam',
+            ]);
+            expect(component.getFormSections().map((section) => section.valid)).toEqual([false, false, false, false, true, true]);
+        });
 
-            expect(component.areExamTextsValid).toBe(true);
+        it('should drop the dates that a practice exam does not offer', () => {
+            fixture.changeDetectorRef.detectChanges();
+            examWithoutExercises.publishResultsDate = dayjs().subtract(1, 'day');
+            examWithoutExercises.examStudentReviewStart = dayjs();
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
+            component.onExamModeChange();
+
+            expect(examWithoutExercises.publishResultsDate).toBeUndefined();
+            expect(examWithoutExercises.examStudentReviewStart).toBeUndefined();
+            expect(component.getFormSections().map((section) => section.title)).not.toContain('artemisApp.examManagement.sections.review');
+        });
+
+        it('restores publication and review dates when a draft returns to real exam mode', () => {
+            fixture.changeDetectorRef.detectChanges();
+            const publication = dayjs().add(1, 'day');
+            const summary = publication.add(1, 'hour');
+            const start = publication.add(2, 'hours');
+            const end = publication.add(3, 'hours');
+            examWithoutExercises.publishResultsDate = publication;
+            examWithoutExercises.examSummaryPublicationDate = summary;
+            examWithoutExercises.examStudentReviewStart = start;
+            examWithoutExercises.examStudentReviewEnd = end;
+
+            for (const mode of [ExamMode.PRACTICE, ExamMode.PRACTICE_WITH_SUPERVISED_SESSION]) {
+                examWithoutExercises.examMode = mode;
+                component.onExamModeChange();
+                expect(examWithoutExercises.publishResultsDate).toBeUndefined();
+                expect(examWithoutExercises.examSummaryPublicationDate).toBeUndefined();
+                expect(examWithoutExercises.examStudentReviewStart).toBeUndefined();
+                expect(examWithoutExercises.examStudentReviewEnd).toBeUndefined();
+            }
+
+            examWithoutExercises.examMode = ExamMode.REAL;
+            component.onExamModeChange();
+            expect(examWithoutExercises.publishResultsDate).toEqual(publication);
+            expect(examWithoutExercises.examSummaryPublicationDate).toEqual(summary);
+            expect(examWithoutExercises.examStudentReviewStart).toEqual(start);
+            expect(examWithoutExercises.examStudentReviewEnd).toEqual(end);
+        });
+
+        it('should drop such dates of a stored practice exam, because they could block saving without being shown', () => {
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
+            examWithoutExercises.publishResultsDate = dayjs().subtract(1, 'day');
+            examWithoutExercises.examSummaryPublicationDate = dayjs();
+            examWithoutExercises.examStudentReviewStart = dayjs();
+            examWithoutExercises.examStudentReviewEnd = dayjs().subtract(1, 'day');
+            fixture.changeDetectorRef.detectChanges();
+
+            expect(component.exam.publishResultsDate).toBeUndefined();
+            expect(component.exam.examSummaryPublicationDate).toBeUndefined();
+            expect(component.exam.examStudentReviewStart).toBeUndefined();
+            expect(component.exam.examStudentReviewEnd).toBeUndefined();
         });
 
         it('should treat missing or exactly-limit exam texts as within the limit', () => {
@@ -599,14 +611,10 @@ describe('ExamUpdateComponent', () => {
             fixture.detectChanges();
 
             const updateSpy = vi.spyOn(examManagementService, 'update').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             // trigger save
@@ -697,6 +705,9 @@ describe('ExamUpdateComponent', () => {
             examWithoutExercises.workingTime = 7200;
             expect(component.validateWorkingTime).toBe(true);
 
+            examWithoutExercises.workingTime = 30;
+            expect(component.validateWorkingTime).toBe(false);
+
             examWithoutExercises.workingTime = 10800;
             expect(component.validateWorkingTime).toBe(false);
         });
@@ -745,14 +756,10 @@ describe('ExamUpdateComponent', () => {
             fixture.changeDetectorRef.detectChanges();
 
             const createSpy = vi.spyOn(examManagementService, 'create').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             // trigger save
@@ -943,12 +950,9 @@ describe('ExamUpdateComponent', () => {
             expect(component.validateWorkingTime).toBe(false);
         });
 
-        it('should compute correct save title text', () => {
+        it('should show the save button in the footer', () => {
             fixture.detectChanges();
-            expect(component.saveTitle).toBe('entity.action.save');
-            const actionsHost = renderActions();
-            const button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button).toBeTruthy();
+            expect(saveButton().textContent).toContain('entity.action.save');
         });
 
         it('should disable save button when isSaving is true', async () => {
@@ -963,14 +967,12 @@ describe('ExamUpdateComponent', () => {
             vi.spyOn(ngForm.form, 'invalid', 'get').mockReturnValue(false);
 
             component.isSaving.set(true);
-            let actionsHost = renderActions();
-            let button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button?.disabled).toBe(true);
+            fixture.changeDetectorRef.detectChanges();
+            expect(isSaveDisabled()).toBe(true);
 
             component.isSaving.set(false);
-            actionsHost = renderActions();
-            button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button?.disabled).toBe(false);
+            fixture.changeDetectorRef.detectChanges();
+            expect(isSaveDisabled()).toBe(false);
         });
 
         it.each(['2026-10-25T00:30:45Z', '2026-10-25T01:30:45Z'])('should toggle save button disabled state based on form validity and configuration validity at %s', (instant) => {
@@ -991,18 +993,16 @@ describe('ExamUpdateComponent', () => {
 
             //Step 1: Test case where the configuration and the form are valid
             expect(component.isValidConfiguration).toBe(true);
-            let actionsHost = renderActions();
-            let button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button?.disabled).toBe(false);
+            fixture.changeDetectorRef.detectChanges();
+            expect(isSaveDisabled()).toBe(false);
 
             // Step 2: Test case where the configuration is invalid
             timeline.startDate.set(now.add(5, 'hours'));
             fixture.changeDetectorRef.detectChanges();
 
             expect(component.isValidConfiguration).toBe(false);
-            actionsHost = renderActions();
-            button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button?.disabled).toBe(true);
+            fixture.changeDetectorRef.detectChanges();
+            expect(isSaveDisabled()).toBe(true);
 
             // Step 3: Test case where the configuration is valid again, but the form is invalid
             timeline.startDate.set(now.add(2, 'hours'));
@@ -1011,9 +1011,8 @@ describe('ExamUpdateComponent', () => {
             fixture.changeDetectorRef.detectChanges();
 
             expect(component.isValidConfiguration).toBe(true);
-            actionsHost = renderActions();
-            button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button?.disabled).toBe(true);
+            fixture.changeDetectorRef.detectChanges();
+            expect(isSaveDisabled()).toBe(true);
         });
 
         it('should disable the save button when the title is only whitespace', () => {
@@ -1030,9 +1029,8 @@ describe('ExamUpdateComponent', () => {
             fixture.changeDetectorRef.detectChanges();
 
             expect(component.isValidConfiguration).toBe(false);
-            const actionsHost = renderActions();
-            const button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button?.disabled).toBe(true);
+            fixture.changeDetectorRef.detectChanges();
+            expect(isSaveDisabled()).toBe(true);
         });
 
         it('should not save or open the confirmation dialog when a submit comes in for an invalid configuration', async () => {
@@ -1103,14 +1101,10 @@ describe('ExamUpdateComponent', () => {
         it('should not open the confirmation dialog when dates have not changed', async () => {
             const navigateSpy = vi.spyOn(router, 'navigate');
             const saveSpy = vi.spyOn(examManagementService, 'update').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             // Set up an ongoing exam
@@ -1156,14 +1150,10 @@ describe('ExamUpdateComponent', () => {
 
         it('should save and close the dialog when confirming the date change', async () => {
             const saveSpy = vi.spyOn(examManagementService, 'update').mockReturnValue(
-                of(
-                    new HttpResponse<Exam>({
-                        body: {
-                            ...examWithoutExercises,
-                            id: 1,
-                        },
-                    }),
-                ),
+                of({
+                    ...examWithoutExercises,
+                    id: 1,
+                }),
             );
 
             fixture.detectChanges();
@@ -1285,16 +1275,6 @@ describe('ExamUpdateComponent', () => {
                         },
                     },
                     MockProvider(AlertService),
-                    MockProvider(GradingService, {
-                        findGradingScaleForExam: () => {
-                            return of(
-                                new HttpResponse({
-                                    body: toGradingScaleDTO(new GradingScale()),
-                                    status: 200,
-                                }),
-                            );
-                        },
-                    }),
                     MockDirective(NgForm),
                     { provide: TranslateService, useClass: MockTranslateService },
                     { provide: ProfileService, useClass: MockProfileService },
@@ -1354,12 +1334,12 @@ describe('ExamUpdateComponent', () => {
             expectedExam.course = course;
             const alertSpy = vi.spyOn(alertService, 'error');
             const navigateSpy = vi.spyOn(router, 'navigate');
-            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of(new HttpResponse({ status: 200, body: { exam: examForImport } })));
+            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of({ exam: examForImport }));
 
             fixture.detectChanges();
             vi.spyOn(examManagementService, 'generateImportId').mockReturnValue('test-import-id');
             // The import runs behind the progress dialog; navigation happens once the user dismisses the success summary
-            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue(new HttpResponse({ status: 200, body: { exam: examForImport } }));
+            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue({ exam: examForImport });
             component.save();
             await Promise.resolve();
             await Promise.resolve();
@@ -1378,17 +1358,17 @@ describe('ExamUpdateComponent', () => {
             const expectedExam = prepareExamForImport(examForImport);
             expectedExam.course = course;
             // Only import one of two exercises
-            component.examExerciseImportComponent().selectedExercises = new Map([[exerciseGroup1, new Set([textExercise])]]);
+            component.examExerciseImportComponent()!.selectedExercises = new Map([[exerciseGroup1, new Set([textExercise])]]);
             // prepareExamForImport now returns a copy detached from the fixture, so mirror what save() does: it replaces
             // the groups with the selected ones from mapSelectedExercisesToExerciseGroups.
             expectedExam.exerciseGroups = [exerciseGroup1];
             const alertSpy = vi.spyOn(alertService, 'error');
             const navigateSpy = vi.spyOn(router, 'navigate');
-            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of(new HttpResponse({ status: 200, body: { exam: examForImport } })));
+            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of({ exam: examForImport }));
 
             fixture.changeDetectorRef.detectChanges();
             vi.spyOn(examManagementService, 'generateImportId').mockReturnValue('test-import-id');
-            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue(new HttpResponse({ status: 200, body: { exam: examForImport } }));
+            vi.spyOn(component.examImportProgressDialog(), 'runImport').mockResolvedValue({ exam: examForImport });
             component.save();
             await Promise.resolve();
             await Promise.resolve();
@@ -1403,14 +1383,7 @@ describe('ExamUpdateComponent', () => {
         });
 
         it('should trigger an alarm for a wrong user input in the examWithoutExercises exercises', () => {
-            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        status: 200,
-                        body: { exam: examForImport },
-                    }),
-                ),
-            );
+            const importSpy = vi.spyOn(examManagementService, 'import').mockReturnValue(of({ exam: examForImport }));
             const alertSpy = vi.spyOn(alertService, 'error');
 
             fixture.detectChanges();
@@ -1425,10 +1398,12 @@ describe('ExamUpdateComponent', () => {
 
             component.exam = examWithError;
             // Manually update the child component's selectedExercises map to match the new exam
-            component.examExerciseImportComponent().selectedExercises.clear();
-            component.examExerciseImportComponent().selectedExercises.set(exerciseGroup2, new Set([modelingExercise2]));
+            component.examExerciseImportComponent()!.selectedExercises.clear();
+            component.examExerciseImportComponent()!.selectedExercises.set(exerciseGroup2, new Set([modelingExercise2]));
 
             fixture.changeDetectorRef.detectChanges();
+            // The footer leads to the field instead of announcing that the exam is ready.
+            expect(component.getInvalidReasons().map((reason) => reason.field?.elementId)).toContain('exercise-2-title');
             component.save();
 
             expect(importSpy).not.toHaveBeenCalled();
@@ -1491,12 +1466,9 @@ describe('ExamUpdateComponent', () => {
             expect(alertSpy).toHaveBeenCalledOnce();
         });
 
-        it('should compute correct save title text when importing', () => {
+        it('should offer to import instead of to save', () => {
             fixture.detectChanges();
-            expect(component.saveTitle).toBe('entity.action.import');
-            const actionsHost = renderActions();
-            const button = actionsHost.querySelector<HTMLButtonElement>('#save-exam');
-            expect(button).toBeTruthy();
+            expect(saveButton().textContent).toContain('entity.action.import');
         });
     });
 });

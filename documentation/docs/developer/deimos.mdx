@@ -2,7 +2,7 @@
 id: deimos
 title: Deimos
 sidebar_label: Deimos
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -75,17 +75,19 @@ mocked chat model like every other preset.
 ## Request path
 
 1. `DeimosResource` authorizes via `@EnforceAtLeastInstructorInCourse` or `@EnforceAtLeastInstructorInExercise` and
-   loads the triggering user, which is only ever used as the mail recipient.
-2. `DeimosBatchService` validates the window (order, maximum length, candidate count), generates a run id, and
+   loads the user who receives the email. The prompt requests German explanations for `de` and English otherwise.
+2. `DeimosBatchService` rejects future dates and checks the date order, duration and candidate count, generates a run id, and
    submits the run to the `deimosTaskExecutor`. A rejected submission surfaces as `503`. The endpoint returns `202`
    with the run id immediately.
 3. The background task collects candidate participation ids in pages, then calls `DeimosAnalysisService.analyze`.
+   Collection fails if an empty page advertises a successor or if the run would exceed its page budget.
 4. Per participation, the service builds the evidence, calls the model, and records either a verdict or a typed
    failure. A single participation failing never aborts the run, with one exception: `LLM_AUTHENTICATION_FAILED`
    stops the loop, because every further request would be rejected as well. The participations not reached are
    recorded in one batch-level `FailedAnalysis` (participation id
    `DeimosBatchSummaryDTO.BATCH_LEVEL_FAILURE_PARTICIPATION_ID`) and added to `failed`.
 5. `DeimosBatchService` turns the summary into a `DeimosAnalysisCompleteEmailDTO` and sends the completion mail.
+   If the course or exercise is unavailable, the email includes only the run ID and counts.
 
 Candidate selection lives entirely in JPQL. Note that the course-scoped query resolves the owning course through
 `COALESCE(e.course.id, ex.course.id)`, so exam exercises of that course are included.
@@ -155,8 +157,8 @@ keeps the bound hard for small settings: the snapshot-omitted, missing-hash and 
 128 bytes each diff keeps for its own omission notice (`DIFF_OMISSION_NOTICE_RESERVED_BYTES`) all have to fit inside
 the reservation. Byte arithmetic uses `long`, so large configured values cannot overflow.
 
-The batch limits `artemis.deimos.batch.max-participations-per-run` (default 5000) and
-`artemis.deimos.batch.max-window-days` (default 31) are injected into `DeimosBatchService` the same way.
+`DeimosBatchService` reads three limits under `artemis.deimos.batch`. The defaults are 5000 participations per run
+(`max-participations-per-run`), 31 days (`max-window-days`) and 200 IDs per query (`page-size`).
 `DeimosInfoContributor` publishes the window as `deimosMaxWindowDays` on `/management/info`, and the date-range dialog
 reads it from `ProfileService`, so the client never validates against a different value than the server.
 

@@ -63,15 +63,6 @@ public interface InstanceMessageSendService {
     void sendAssessedExerciseSubmissionNotificationSchedule(Long exerciseId);
 
     /**
-     * Send a message to the main server that schedules to update the participant score for this exercise/participant
-     *
-     * @param exerciseId          the id of the exercise
-     * @param participantId       the id of the participant
-     * @param resultIdToBeDeleted the id of the result about to be deleted
-     */
-    void sendParticipantScoreSchedule(Long exerciseId, Long participantId, Long resultIdToBeDeleted);
-
-    /**
      * Send a message to the main server that a quiz exercise was created or updated and a (re-)scheduling has to be performed
      *
      * @param quizExerciseId the id of the quiz exercise that should be scheduled

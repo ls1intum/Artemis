@@ -2,7 +2,7 @@
 id: account
 title: Your Account
 sidebar_label: Account
-last_reviewed: 2026-11-12
+last_reviewed: 2026-12-24
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -11,9 +11,12 @@ import Image, {ImageSize} from "../../../src/components/Image/Image";
 
 import emailChangePending from './assets/account/email-change-pending.png';
 import emailChangeConfirmed from './assets/account/email-change-confirmed.png';
+import sessions from './assets/account/sessions.png';
 
-This page explains two things about your account that can surprise you: how you change your email address, and why
+This page explains how you change your email address, how you see where you are signed in and sign out remotely, and why
 Artemis sometimes asks you to sign in before you create or reveal a credential.
+
+For AI preferences and saved Iris chats, see [AI Experience](/student/getting-started/ai-experience).
 
 ## Changing your email address
 
@@ -21,8 +24,7 @@ Your email address is where Artemis sends the link to reset your password. Whoev
 account, so Artemis changes it only after you have confirmed the change **from both addresses**: the one you have now and
 the new one.
 
-1. Open your user menu in the navigation bar, choose **User Settings**, open **Account Information** and click
-   **Edit Account Settings**.
+1. Open the user menu and select **User Settings → Profile**. In **Account Information**, click **Edit**.
 2. Enter the new address in **Email** and click **Save**.
 3. Artemis sends two emails. "Confirm the change of your Artemis e-mail address" goes to your current address, and
    "Confirm your new Artemis e-mail address" goes to the new one.
@@ -32,11 +34,11 @@ the new one.
 
 <Image src={emailChangeConfirmed} alt="Confirmation page after both addresses are confirmed" size={ImageSize.large} caption="The confirmation page after both addresses are confirmed" />
 
-Until then you keep using your current address. The Account Information page shows **Email change waiting for confirmation**, which
+Until then you keep using your current address. The **Account Information** section shows **Email change waiting for confirmation**, which
 of the two addresses is **confirmed** and which is **not confirmed yet**, and until when the links are valid. They are
 valid for 24 hours.
 
-<Image src={emailChangePending} alt="Account Information page with an email change that waits for confirmation from both addresses" size={ImageSize.large} caption="An email change that waits for confirmation from both addresses" />
+<Image src={emailChangePending} alt="Account Information section with an email change that waits for confirmation from both addresses" size={ImageSize.large} caption="An email change that waits for confirmation from both addresses" />
 
 ### While a change is waiting
 
@@ -62,6 +64,33 @@ valid for 24 hours.
 
 </Callout>
 
+## Seeing where you are signed in
+
+Open your user menu in the navigation bar, choose **User Settings** and open **Sessions**. The page lists every browser and
+app in which you are signed in, with the time of the sign-in. The browser that you are using is marked as **This session**.
+
+<Image src={sessions} alt="Sessions page with the current session and two sessions in other clients" size={ImageSize.large} caption="The browsers and apps in which you are signed in" />
+
+- **End** signs out one browser or app, for example a computer in a lab room on which you forgot to sign out.
+- **End all sessions** signs you out everywhere, including in the browser that you are using.
+
+An ended session loses access immediately. If you see a message that your session ended, copy any unsaved work
+before you continue. The next request to Artemis can take you to the sign-in page.
+A phone on which you ended the session can still receive push notifications for a while.
+If you do not recognise a session, end it and change your password.
+
+One browser can appear several times, for example when you opened Artemis from Moodle more than once. An app in which you
+signed in through your browser shares the session of that browser and appears under its name.
+
+A session that is no longer used disappears from the list when it expires. Until then, the list also contains a private
+window that you closed and a browser whose cookies you deleted.
+
+Artemis recognises common browsers and its own apps. Other programs appear as **Unknown browser or app**. Artemis does not
+store your IP address or location for this list.
+
+A sign-in from before Artemis introduced this page may be missing from the list. It cannot be ended here and stops working
+when it expires. If you suspect that someone else is using your account, change your password as well.
+
 ## Signing in again before you create or reveal a credential
 
 Artemis may sign you out when you create a credential or reveal a Git token. Credentials include SSH keys and passkeys
@@ -71,8 +100,14 @@ repositories and shows in their clone dialogs.
 These sign-outs occur if your current session began before your password was changed or reset. After you sign in, you
 can proceed normally with the action that you attempted.
 
+When you change your password in Artemis, it signs you out everywhere except in the browser that you are using. When you
+reset a forgotten password, it signs you out everywhere.
+
 This protects your account: someone using an old, still-signed-in browser session cannot create a credential or reveal a
 Git token that would continue to grant access after your password change.
+
+If your institution's login system manages your password, Artemis does not notice that you changed it there, and you stay
+signed in everywhere. Use **End all sessions** as well, see [Seeing where you are signed in](#seeing-where-you-are-signed-in).
 
 See [Integrated Code Lifecycle](/student/tools-reference/integrated-code-lifecycle) for how to use SSH keys and Git
 tokens.

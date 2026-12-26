@@ -25,11 +25,10 @@ import de.tum.cit.aet.artemis.admin.domain.GraphType;
 import de.tum.cit.aet.artemis.admin.domain.StatisticsView;
 import de.tum.cit.aet.artemis.admin.dto.ActiveUserLastSubmissionDTO;
 import de.tum.cit.aet.artemis.admin.dto.ActiveUserWindowCountsDTO;
-import de.tum.cit.aet.artemis.admin.dto.CourseStatisticsAverageScore;
+import de.tum.cit.aet.artemis.admin.dto.CourseStatisticsExerciseDTO;
 import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.core.domain.SpanType;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /**
  * Spring Data JPA repository for the statistics pages
@@ -543,18 +542,18 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             """)
     List<Long> findExerciseIdsByCourseId(@Param("courseId") long courseId);
 
+    /**
+     * @param courseId course being displayed
+     * @return metadata for exercises contributing to the course average, including bonus exercises
+     */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.admin.dto.CourseStatisticsAverageScore(
-                p.exercise.id,
-                p.exercise.title,
-                p.exercise.releaseDate,
-                AVG(p.lastScore)
-            )
-            FROM ParticipantScore p
-            WHERE p.exercise IN :exercises
-            GROUP BY p.exercise.id, p.exercise.title, p.exercise.releaseDate
+            SELECT e.id, e.title, e.releaseDate, TYPE(e), c.accuracyOfScores, category
+            FROM Exercise e
+                JOIN e.course c
+                LEFT JOIN e.categories category
+            WHERE c.id = :courseId AND e.includedInOverallScore <> de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore.NOT_INCLUDED
             """)
-    List<CourseStatisticsAverageScore> findAvgPointsForExercises(@Param("exercises") Set<Exercise> exercises);
+    List<CourseStatisticsExerciseDTO> findCourseStatisticsExercises(@Param("courseId") long courseId);
 
     /**
      * Gets the number of entries for the specific graphType and the span. First we distribute into the different types of graphs.

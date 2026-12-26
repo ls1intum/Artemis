@@ -38,6 +38,7 @@
         }
         <jhi-monaco-editor
             (textChanged)="onFileTextChanged($event)"
+            (wheel)="onEditorWheel($event)"
             [hidden]="!selectedFile() || loadingCount() > 0 || binaryFileSelected() || !!imagePreviewUrl() || imagePreviewError()"
             [readOnly]="editorLocked()"
             [textChangedEmitDelay]="200"

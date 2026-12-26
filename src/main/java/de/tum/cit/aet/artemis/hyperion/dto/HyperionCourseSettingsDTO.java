@@ -17,9 +17,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Hyperion settings of one course")
 public record HyperionCourseSettingsDTO(
         @Schema(description = "Whether to generate the pool overnight. Omit on update to keep the current preference.") @Nullable Boolean poolGenerationEnabled,
-        @Min(HyperionCourseSettings.MIN_QUESTIONS_PER_LECTURE_UNIT) @Max(HyperionCourseSettings.MAX_QUESTIONS_PER_LECTURE_UNIT) @Schema(description = "Single-choice questions the pool holds per lecture unit and competency", requiredMode = Schema.RequiredMode.REQUIRED) int singleChoiceQuestionsPerLectureUnit,
+        @Min(HyperionCourseSettings.MIN_QUESTIONS_PER_TEN_SLIDES) @Max(HyperionCourseSettings.MAX_QUESTIONS_PER_TEN_SLIDES) @Schema(description = "Single-choice questions the pool holds per 10 slides of a lecture unit, on average, from 1 to 50; a text unit counts its paragraphs as slides. A unit's target is its slides times this number divided by 10, rounded up to whole generation calls", requiredMode = Schema.RequiredMode.REQUIRED) int singleChoiceQuestionsPerTenSlides,
         @Schema(description = "Whether the pool also holds multiple-choice questions", requiredMode = Schema.RequiredMode.REQUIRED) boolean multipleChoiceEnabled,
-        @Min(HyperionCourseSettings.MIN_QUESTIONS_PER_LECTURE_UNIT) @Max(HyperionCourseSettings.MAX_QUESTIONS_PER_LECTURE_UNIT) @Schema(description = "Multiple-choice questions the pool holds per lecture unit and competency while they are enabled", requiredMode = Schema.RequiredMode.REQUIRED) int multipleChoiceQuestionsPerLectureUnit,
+        @Min(HyperionCourseSettings.MIN_QUESTIONS_PER_TEN_SLIDES) @Max(HyperionCourseSettings.MAX_QUESTIONS_PER_TEN_SLIDES) @Schema(description = "Multiple-choice questions the pool holds per 10 slides of a lecture unit, on average, from 1 to 50, while they are enabled; a text unit counts its paragraphs as slides. A unit's target is its slides times this number divided by 10, rounded up to whole generation calls", requiredMode = Schema.RequiredMode.REQUIRED) int multipleChoiceQuestionsPerTenSlides,
         @Min(HyperionCourseSettings.MIN_CORRECT_OPTIONS) @Max(HyperionCourseSettings.MAX_CORRECT_OPTIONS) @Schema(description = "The fewest answer options a multiple-choice question marks correct", requiredMode = Schema.RequiredMode.REQUIRED) int multipleChoiceMinCorrectOptions,
         @Min(HyperionCourseSettings.MIN_CORRECT_OPTIONS) @Max(HyperionCourseSettings.MAX_CORRECT_OPTIONS) @Schema(description = "The most answer options a multiple-choice question marks correct; not below the fewest", requiredMode = Schema.RequiredMode.REQUIRED) int multipleChoiceMaxCorrectOptions,
         @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the easy difficulty, in percent", requiredMode = Schema.RequiredMode.REQUIRED) int easyPercent,
@@ -27,30 +27,31 @@ public record HyperionCourseSettingsDTO(
         @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the hard difficulty, in percent; the three shares add up to 100", requiredMode = Schema.RequiredMode.REQUIRED) int hardPercent,
         @Schema(description = "Whether the material of a lecture unit with slides and a completed transcription also holds what the lecturer said, about one line per minute of speech attached to the slide page it is most similar to. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value.") @Nullable Boolean transcriptsEnabled,
         @Schema(description = "Whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond the page's text, as the pool's generator model describes it from the rendered page. A description is now and then wrong, so instructors should check questions built on one against the slide. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value.") @Nullable Boolean visualAnalysisEnabled,
-        @Schema(description = "Whether students may use Smart Quizzes in this course. Absent from generation snapshots.", accessMode = Schema.AccessMode.READ_ONLY) @Nullable Boolean studentPracticeEnabled) {
+        @Schema(description = "Whether students may use Smart Quizzes in this course; ignored on update.", accessMode = Schema.AccessMode.READ_ONLY) @Nullable Boolean studentPracticeEnabled) {
 
     /**
-     * Converts the persisted settings to their DTO. A running build only records generation settings.
+     * Converts the persisted settings to their DTO.
      *
      * @param settings               the persisted settings
-     * @param studentPracticeEnabled the current course opt-in, or null for a build snapshot
+     * @param studentPracticeEnabled whether students may use Smart Quizzes in the course
      * @return the DTO
      */
-    public static HyperionCourseSettingsDTO of(HyperionCourseSettings settings, @Nullable Boolean studentPracticeEnabled) {
-        return new HyperionCourseSettingsDTO(settings.poolGenerationEnabled(), settings.singleChoiceQuestionsPerLectureUnit(), settings.multipleChoiceEnabled(),
-                settings.multipleChoiceQuestionsPerLectureUnit(), settings.multipleChoiceMinCorrectOptions(), settings.multipleChoiceMaxCorrectOptions(), settings.easyPercent(),
+    public static HyperionCourseSettingsDTO of(HyperionCourseSettings settings, boolean studentPracticeEnabled) {
+        return new HyperionCourseSettingsDTO(settings.poolGenerationEnabled(), settings.singleChoiceQuestionsPerTenSlides(), settings.multipleChoiceEnabled(),
+                settings.multipleChoiceQuestionsPerTenSlides(), settings.multipleChoiceMinCorrectOptions(), settings.multipleChoiceMaxCorrectOptions(), settings.easyPercent(),
                 settings.mediumPercent(), settings.hardPercent(), settings.transcriptsEnabled(), settings.visualAnalysisEnabled(), studentPracticeEnabled);
     }
 
     /**
      * Converts this DTO to the settings to persist.
      *
-     * @param current the stored settings, retaining their overnight preference, transcript use and visual analysis when the request omitted them
+     * @param current the stored settings, retaining their overnight preference, transcript use and visual analysis when the request
+     *                    omitted them
      * @return the settings
      */
     public HyperionCourseSettings toSettings(HyperionCourseSettings current) {
-        return new HyperionCourseSettings(poolGenerationEnabled != null ? poolGenerationEnabled : current.poolGenerationEnabled(), singleChoiceQuestionsPerLectureUnit,
-                multipleChoiceEnabled, multipleChoiceQuestionsPerLectureUnit, multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent,
+        return new HyperionCourseSettings(poolGenerationEnabled != null ? poolGenerationEnabled : current.poolGenerationEnabled(), singleChoiceQuestionsPerTenSlides,
+                multipleChoiceEnabled, multipleChoiceQuestionsPerTenSlides, multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent,
                 hardPercent, transcriptsEnabled != null ? transcriptsEnabled : current.transcriptsEnabled(),
                 visualAnalysisEnabled != null ? visualAnalysisEnabled : current.visualAnalysisEnabled());
     }

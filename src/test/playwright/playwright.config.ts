@@ -32,7 +32,8 @@ export default defineConfig({
         ...(process.env.PLAYWRIGHT_COVERAGE !== 'off'
             ? ([
                   [
-                      './optional-reporter.cjs',
+                      // addCoverageReport matches 'monocart-reporter' in this path to find the output directory for each run.
+                      './optional-monocart-reporter.cjs',
                       {
                           outputFile: process.env.PLAYWRIGHT_TEST_TYPE ? `./test-reports/monocart-report-${process.env.PLAYWRIGHT_TEST_TYPE}` : './test-reports/monocart-report',
                           coverage: {

@@ -13,6 +13,5 @@ export class TextExamSummaryComponent {
     readonly viewingPurpose = input<EditorViewingPurpose>('owner');
     readonly exercise = input<Exercise>(undefined!);
     readonly submission = input<TextSubmission>(undefined!);
-    readonly expandProblemStatement = input(false);
     readonly isAfterResultsArePublished = input(false);
 }

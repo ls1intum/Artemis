@@ -30,6 +30,8 @@ services:
             - artemis
 
 networks:
+    diagrams:
+        internal: true
     artemis:
         driver: "bridge"
         name: artemis

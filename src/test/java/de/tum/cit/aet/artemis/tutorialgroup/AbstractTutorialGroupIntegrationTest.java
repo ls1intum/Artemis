@@ -298,7 +298,7 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
         sessions.add(individualSession);
         tutorialGroupSessionRepository.saveAllAndFlush(sessions);
 
-        var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup);
+        var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup, true);
 
         return new TutorialGroupOneInCourseOneData(tutorialGroup, schedule, sessions, channel);
     }
@@ -309,7 +309,7 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
         TutorialGroupSession session = tutorialGroupUtilService.createTutorialGroupSession(ZonedDateTime.of(SECOND_SEPTEMBER_MONDAY_10_00, ZoneId.of(exampleTimeZone)),
                 ZonedDateTime.of(SECOND_SEPTEMBER_MONDAY_12_00, ZoneId.of(exampleTimeZone)), "01.05.13", null, TutorialGroupSessionStatus.ACTIVE, null, tutorialGroup);
         tutorialGroupSessionRepository.saveAndFlush(session);
-        var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup);
+        var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup, true);
         return new TutorialGroupTwoInCourseOneData(tutorialGroup, session, channel);
     }
 
@@ -366,7 +366,7 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
         TutorialGroupSchedule schedule = tutorialGroupUtilService.createAndSaveTutorialGroupSchedule(tutorialGroup, 1, "10:00:00", "12:00:00", 1, FIRST_AUGUST_MONDAY.toString(),
                 SECOND_AUGUST_MONDAY.toString(), "LoremIpsum");
         tutorialGroupUtilService.createAndSaveRegularSessionsFromTutorialGroupSchedule(exampleCourse, tutorialGroup, schedule);
-        tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup);
+        tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup, true);
         this.assertTutorialGroupPersistedWithSchedule(tutorialGroup, schedule);
         return tutorialGroup;
     }

@@ -7,10 +7,10 @@
  * Each token comes with its offset in the scanned text, so a rule can point at, or rewrite, just that token.
  */
 
-// `class` plus PrimeNG class inputs (`styleClass` and component-specific `*StyleClass` like `contentStyleClass`),
-// which render their classes onto the host at runtime. These hold a raw class list; `[ngClass]` holds an expression.
+// `class`, and the inputs that put their classes on an element: `ngClass`, `className`, `styleClass`, `contentStyleClass`,
+// `buttonClass`, `routerLinkActive`. A static one holds a raw class list, a bound one an expression.
 export function isClassListAttribute(name) {
-    return name === 'class' || name === 'styleClass' || name.endsWith('StyleClass');
+    return /class(?:name)?$/i.test(name) || name === 'routerLinkActive';
 }
 
 // Matches single- or double-quoted string literals (e.g. the keys of `[ngClass]="{ 'btn': x }"` or the

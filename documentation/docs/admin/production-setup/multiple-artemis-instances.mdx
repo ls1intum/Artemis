@@ -2,7 +2,7 @@
 id: multiple-artemis-instances
 title: Multiple Artemis Instances
 sidebar_label: Multiple Artemis Instances
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-12
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -641,3 +641,5 @@ Keep these shared values in that file rather than in `node1.env`, so every core 
     ```
 
 3. You can now access artemis on `http(s)://localhost`.
+
+Text and programming plagiarism checks need at least one JPlag worker in this setup. It connects to the same Redis or Valkey store as the cores, not to the broker. See [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker#several-artemis-processes).

@@ -376,6 +376,63 @@ describe('LectureSeriesCreateComponent', () => {
         });
     });
 
+    describe('what is missing', () => {
+        const start = dayjs('2025-03-10T10:00');
+        const reasons = () => component.invalidReasons().map((reason) => [reason.translateKey.split('.').at(-1), reason.field?.elementId]);
+        const saveButton = (): HTMLButtonElement => fixture.nativeElement.querySelector('#save-entity');
+
+        async function settle() {
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+        }
+
+        it('should ask for a date and the end of the series first, and block saving', async () => {
+            await settle();
+
+            expect(reasons()).toEqual([
+                ['required', 'start-date-1'],
+                ['required', 'series-end-date'],
+            ]);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+            expect(fixture.nativeElement.querySelector('[data-testid="form-footer-hint"]')).not.toBeNull();
+            expect(component.formSections()).toEqual([
+                { title: 'artemisApp.exercise.form.sections.schedule', valid: false },
+                { title: 'artemisApp.lecture.createSeries.lectures', valid: true, empty: true },
+            ]);
+        });
+
+        it('should name only the later date of a wrong order', async () => {
+            component.initialLectures()[0].startDate.set(start);
+            component.initialLectures()[0].endDate.set(start.subtract(1, 'hour'));
+            component.seriesEndDate.set(start.add(3, 'week'));
+            await settle();
+            expect(reasons()).toEqual([['strictOrder', 'end-date-1']]);
+
+            component.initialLectures()[0].endDate.set(start.add(1, 'hour'));
+            component.seriesEndDate.set(start.subtract(1, 'day'));
+            await settle();
+            expect(reasons()).toEqual([['strictOrder', 'series-end-date']]);
+        });
+
+        it('should allow saving once lectures are generated, but not after all of them were removed', async () => {
+            component.initialLectures()[0].startDate.set(start);
+            component.seriesEndDate.set(start.add(1, 'week').startOf('day'));
+            await settle();
+
+            expect(reasons()).toEqual([]);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('false');
+            expect(fixture.nativeElement.querySelectorAll('[data-testid="lecture-series-draft"]')).toHaveLength(2);
+
+            component.lectureDrafts().forEach((draft) => component.deleteLectureDraft(draft));
+            await settle();
+
+            expect(reasons()).toEqual([['allRemoved', undefined]]);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+            expect(component.formSections()[1].valid).toBe(false);
+        });
+    });
+
     describe('save()', () => {
         const todayAt14 = dayjs().hour(14).minute(0).second(0).millisecond(0);
         const seriesEndDate = todayAt14.add(14, 'day');

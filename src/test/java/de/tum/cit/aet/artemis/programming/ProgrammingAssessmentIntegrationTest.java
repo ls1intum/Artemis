@@ -155,6 +155,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
                 ProgrammingAssessmentResultDTO.class, ownInstruction ? HttpStatus.OK : HttpStatus.BAD_REQUEST);
 
         if (ownInstruction) {
+            assertThat(result.feedbacks()).filteredOn(item -> item.type() == FeedbackType.MANUAL_UNREFERENCED).hasSize(2).allSatisfy(item -> {
+                assertThat(item.gradingInstruction().gradingScale()).isEqualTo("good test");
+                assertThat(item.gradingInstruction().instructionDescription()).isNotBlank();
+            });
             assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(result.id()).getFeedbacks()).filteredOn(item -> item.getType() == FeedbackType.MANUAL_UNREFERENCED)
                     .hasSize(2).allSatisfy(item -> assertThat(item.getGradingInstruction().getId()).isEqualTo(instructionId));
         }
@@ -223,9 +227,12 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         feedbacks.add(new Feedback().credits(10.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1"));
         final var assessmentUpdate = assessmentUpdateDTO(feedbacks, complaintResponse);
 
+        queryInterceptor.startQueryCount();
         Result updatedResult = request.putWithResponseBody("/api/programming/programming-submissions/" + submissionWithComplaint.getId() + "/assessment-after-complaint",
                 assessmentUpdate, Result.class, HttpStatus.OK);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from test_case_feedback ")).hasSizeLessThanOrEqualTo(2);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from sca_feedback ")).hasSizeLessThanOrEqualTo(2);
         // the typed rows are copied onto the new result ...
         assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(updatedResult.getId()))).hasSize(1);
         // ... and the complaint response must expose them as synthesized views next to the manual feedback -
@@ -280,6 +287,50 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(returnedResult.id()).isEqualTo(answer.getId());
         assertThat(returnedResult.correctionRound()).isEqualTo(1);
         assertThat(returnedResult.feedbacks()).anySatisfy(feedback -> assertThat(feedback.detailText()).isEqualTo("the tests were wrong"));
+    }
+
+    /**
+     * A rebuild of the submission adds an automatic result that stays the latest one while its build is running. The answer to
+     * the complaint still updates the result the complaint is about.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
+    void updateAssessmentAfterComplaint_whileARebuildOfTheSubmissionIsRunning(boolean hasEarlierComplaint) throws Exception {
+        ProgrammingSubmission submission = ParticipationFactory.generateProgrammingSubmission(true);
+        submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student3");
+        programmingExercise.setAssessmentType(AssessmentType.AUTOMATIC);
+        programmingExercise.setAllowComplaintsForAutomaticAssessments(true);
+        programmingExercise = programmingExerciseRepository.save(programmingExercise);
+        exerciseUtilService.updateExerciseDueDate(programmingExercise.getId(), ZonedDateTime.now().minusDays(2));
+        exerciseUtilService.updateAssessmentDueDate(programmingExercise.getId(), ZonedDateTime.now().minusDays(1));
+        if (hasEarlierComplaint) {
+            Result earlier = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(3), submission);
+            earlier.setHasComplaint(true);
+            resultRepository.save(earlier);
+            complaintRepo.save(new Complaint().result(earlier).complaintText("Earlier complaint"));
+        }
+        Result automaticResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), submission);
+        request.post("/api/assessment/complaints", new ComplaintRequestDTO(automaticResult.getId(), "The tests are wrong", ComplaintType.COMPLAINT, Optional.empty()),
+                HttpStatus.CREATED);
+        // the rebuild's result: automatic and without a completion date until every container of the build has finished
+        Result runningRebuild = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, submission, false, false, 0D);
+        assertThat(runningRebuild.getId()).as("the running rebuild is the latest result").isGreaterThan(automaticResult.getId());
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor2");
+        Complaint complaint = complaintRepo.findByResultId(automaticResult.getId()).orElseThrow();
+        ComplaintResponse complaintResponse = complaintUtilService.createInitialEmptyResponse(TEST_PREFIX + "tutor2", complaint);
+        complaintResponse.getComplaint().setAccepted(true);
+        complaintResponse.setResponseText("accepted");
+        List<Feedback> feedbacks = new ArrayList<>();
+        feedbacks.add(new Feedback().credits(10.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("the tests were wrong"));
+
+        Result answer = request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint",
+                assessmentUpdateDTO(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+
+        assertThat(answer.getFeedbacks()).anySatisfy(feedback -> assertThat(feedback.getDetailText()).isEqualTo("the tests were wrong"));
+        assertThat(resultRepository.findById(runningRebuild.getId())).as("the running rebuild is left as it is").isPresent()
+                .hasValueSatisfying(result -> assertThat(result.getCompletionDate()).isNull());
     }
 
     @Test
@@ -356,6 +407,29 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var resultFromDb = resultRepository.findWithSubmissionAndFeedbackAndTeamStudentsById(programmingAssessment.getId()).orElseThrow();
         assertThat(submissionFromDb.getLatestResult()).isEqualTo(updatedResult);
         assertThat(resultFromDb.getSubmission().getId()).isEqualTo(programmingSubmission.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
+    void updateAssessmentAfterComplaint_rejectsResponseForAnotherSubmission() throws Exception {
+        var otherSubmission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise,
+                ParticipationFactory.generateProgrammingSubmission(true), TEST_PREFIX + "student3", TEST_PREFIX + "tutor1", AssessmentType.SEMI_AUTOMATIC, true);
+        Complaint complaint = complaintRepo.save(new Complaint().result(otherSubmission.getLatestResult()).complaintText("Check the score"));
+        ComplaintResponse response = complaintUtilService.createInitialEmptyResponse(TEST_PREFIX + "tutor2", complaint);
+        response.getComplaint().setAccepted(true);
+        response.setResponseText("accepted");
+
+        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint",
+                assessmentUpdateDTO(List.of(), response), Result.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
+    void updateAssessmentAfterComplaint_withoutAnyResult_returnsBadRequest() throws Exception {
+        ProgrammingSubmission submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, ParticipationFactory.generateProgrammingSubmission(true),
+                TEST_PREFIX + "student3");
+        var update = new ProgrammingAssessmentUpdateDTO(List.of(), null, null);
+        request.putWithResponseBody("/api/programming/programming-submissions/" + submission.getId() + "/assessment-after-complaint", update, Result.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -491,6 +565,28 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void createManualProgrammingExerciseResult_keepsEmptyDetailTextInResponses() throws Exception {
+        var submission = createSubmissionWithAutomaticPolicyFeedback();
+        String lockUrl = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
+        request.get(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        // A title without a description: the empty detail text tells the client that text is a title, not a legacy comment.
+        var titledFeedback = new ProgrammingManualFeedbackDTO(null, "Encapsulation", "", false, null, 1.0, null, FeedbackType.MANUAL_UNREFERENCED, null, null, null, null);
+        var body = new ProgrammingManualResultRequestDTO(null, 1.0, null, true, List.of(titledFeedback), null);
+
+        var savedResult = request.putWithResponseBody("/api/programming/participations/" + submission.getParticipation().getId() + "/manual-results", body,
+                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+        var loadedResult = request.get(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class).results().getFirst();
+
+        for (var result : List.of(savedResult, loadedResult)) {
+            assertThat(result.feedbacks()).filteredOn(feedback -> feedback.type() == FeedbackType.MANUAL_UNREFERENCED).singleElement().satisfies(feedback -> {
+                assertThat(feedback.text()).isEqualTo("Encapsulation");
+                assertThat(feedback.detailText()).isNotNull().isEmpty();
+            });
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void createManualProgrammingExerciseResult_submit() throws Exception {
         Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
                 manualResult, Result.class, HttpStatus.OK);
@@ -593,8 +689,14 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var score = (points / programmingExercise.getMaxPoints()) * 100.0;
         manualResult.score(score);
         manualResult.rated(true);
+        queryInterceptor.startQueryCount();
         Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
                 manualResult, Result.class, HttpStatus.OK);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from long_feedback_text ")).hasSizeLessThanOrEqualTo(1);
+        // One draft write and one completion update after the delivery read. No feedback graph is merged twice.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("update result ")).hasSizeLessThanOrEqualTo(2);
+        assertThat(response.getCompletionDate()).isNotNull();
+        assertThat(resultRepository.findByIdElseThrow(response.getId()).getCompletionDate()).isNotNull();
         assertThat(response.getScore()).isEqualTo(expectedScore, Offset.offset(offsetByTenThousandth));
     }
 
@@ -1201,6 +1303,36 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
                 .noneMatch(feedback -> "detail".equals(feedback.getDetailText()));
     }
 
+    /**
+     * A rebuild of the submission adds an automatic result that is the latest one while its build is running and holds only the
+     * feedback of the containers that have finished. The assessment a tutor opens meanwhile copies the last finished build.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void lockingWhileARebuildOfTheSubmissionIsRunningCopiesTheFeedbackOfTheLastFinishedBuild() throws Exception {
+        var firstContainerTestCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "firstContainerTestCase");
+        var secondContainerTestCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "secondContainerTestCase");
+        var participation = setParticipationForProgrammingExercise(AssessmentType.SEMI_AUTOMATIC);
+        var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true, gitService.getLastCommitHash(participation.getVcsRepositoryUri()));
+        var finishedBuild = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), submission);
+        participationUtilService.addTestCaseFeedbackToResult(finishedBuild, firstContainerTestCase, true, null);
+        participationUtilService.addTestCaseFeedbackToResult(finishedBuild, secondContainerTestCase, false, "failed");
+        // the rebuild's result: automatic and without a completion date until every container of the build has finished
+        var runningRebuild = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, submission, false, false, 0D);
+        participationUtilService.addTestCaseFeedbackToResult(runningRebuild, firstContainerTestCase, true, null);
+        assertThat(runningRebuild.getId()).as("the running rebuild is the latest result").isGreaterThan(finishedBuild.getId());
+
+        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmission.class);
+
+        Result lockedResult = lockedSubmission.getLatestResult();
+        assertThat(lockedResult).isNotNull();
+        assertThat(lockedResult.getFeedbacks()).extracting(feedback -> feedback.getTestCase().getId()).containsExactlyInAnyOrder(firstContainerTestCase.getId(),
+                secondContainerTestCase.getId());
+        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(lockedResult.getId()))).hasSize(2);
+        assertThat(resultRepository.findById(runningRebuild.getId())).as("the running rebuild is left as it is").isPresent()
+                .hasValueSatisfying(result -> assertThat(result.getCompletionDate()).isNull());
+    }
+
     private ProgrammingSubmission createSubmissionWithAutomaticPolicyFeedback() {
         var participation = setParticipationForProgrammingExercise(AssessmentType.SEMI_AUTOMATIC);
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true, gitService.getLastCommitHash(participation.getVcsRepositoryUri()));
@@ -1400,8 +1532,11 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("lock", "true");
         params.add("correction-round", "0");
+        queryInterceptor.startQueryCount();
         ProgrammingSubmission submissionWithoutFirstAssessment = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment",
                 HttpStatus.OK, ProgrammingSubmission.class, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("correction_round") && sql.contains("count("))
+                .hasSize(1).allSatisfy(sql -> assertThat(sql).doesNotContain("initialization_state", " join jhi_user "));
         // verify that a new submission was created
         // We want to get the third Submission, as it is the latest one, and contains an automatic result;
         assertThat(submissionWithoutFirstAssessment).isNotEqualTo(firstSubmission).isNotEqualTo(secondSubmission).isEqualTo(thirdSubmission);
@@ -1489,8 +1624,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(unlockedSubmissionForSecondRound).isEqualTo(submissionWithoutFirstAssessment);
 
         // An older submission link for round two must reopen the current commit with the feedback of round one.
+        queryInterceptor.startQueryCount();
         var roundTwoFromOlderLink = request.get("/api/programming/programming-submissions/" + firstSubmission.getId() + "/lock?correction-round=1", HttpStatus.OK,
                 ProgrammingSubmission.class);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
         assertThat(roundTwoFromOlderLink.getId()).isEqualTo(thirdSubmission.getId());
         var secondRoundDraft = roundTwoFromOlderLink.getLatestResult();
         assertThat(secondRoundDraft.getFeedbacks()).extracting(Feedback::getDetailText).contains("Good work here", "correction round failure message");

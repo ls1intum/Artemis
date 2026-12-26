@@ -6,8 +6,6 @@
                 "createLabel": "Create a new Exercise"
             },
             "editor": {
-                "activeSettings": "Active advanced settings",
-                "customChannel": "Custom channel name",
                 "textSubmission": "Students enter their answer as text in Artemis."
             },
             "sections": {
@@ -160,6 +158,7 @@
             "credits": "Credits",
             "feedback": "Feedback (students)",
             "editText": "Edit as Text",
+            "gradingInstructionsAmbiguousEdit": "The text of the assessment instructions could not be saved. Make sure that every [instruction] ends with exactly one [maxCountInScore] line. If it does, it is unclear which existing criteria you changed: undo your last changes, then change one criterion at a time or switch to \"Edit\".",
             "assessmentCriteriaGeneration": {
                 "generate": "Generate assessment criteria",
                 "generating": "Generating…",
@@ -200,8 +199,8 @@
             "pointsError": "Must be a number between 1 and 9999.",
             "bonusPoints": "Bonus Points",
             "bonusPointsError": "Must be a number between 0 and 9999.",
-            "includedInOverallScoreCourseLabel": "Include this exercise in the course score calculation",
-            "includedInOverallScoreExamLabel": "Include this exercise in the exam score calculation",
+            "includedInOverallScoreCourseLabel": "Counts toward the course score",
+            "includedInOverallScoreExamLabel": "Counts toward the exam score",
             "includedInOverallScore": "Included in Score",
             "includedCompletely": "Included",
             "categoriesTooltip": "You can define up to three categories per exercise (Enter category and press ENTER, or use commas to separate multiple values). You are free in defining them, though it might be best to use them consistently. They will be visible to students.",
@@ -213,10 +212,14 @@
             "yes": "Yes",
             "bonus": "Bonus",
             "no": "No",
-            "createAction": "Create",
-            "importAction": "Import",
             "difficulty": "Difficulty",
             "noLevel": "No Level",
+            "noDifficulty": "None",
+            "scoreOption": {
+                "included": "Included",
+                "bonus": "Bonus",
+                "optional": "Optional"
+            },
             "easy": "Easy",
             "medium": "Medium",
             "hard": "Hard",
@@ -234,7 +237,7 @@
             "categories": "Categories",
             "noCategory": "No Category",
             "selectCategories": "Select categories",
-            "participation": "Participation",
+            "workMode": "Work mode",
             "participations": "Participations",
             "submissions": "Submissions",
             "teams": "Teams",
@@ -380,6 +383,49 @@
                 }
             },
             "form": {
+                "create": "Create exercise",
+                "footer": {
+                    "fieldToCorrect": "1 field to correct:",
+                    "fieldsToCorrect": "{{count}} fields to correct, first:",
+                    "question": "Question {{index}}",
+                    "readyToCreate": "Ready to create",
+                    "readyToImport": "Ready to import"
+                },
+                "mode": {
+                    "label": "Form mode",
+                    "simple": "Simple",
+                    "advanced": "Advanced",
+                    "simpleName": "Simple mode",
+                    "advancedName": "Advanced mode"
+                },
+                "navigation": {
+                    "label": "Sections",
+                    "complete": "complete",
+                    "needsAttention": "needs attention",
+                    "empty": "empty",
+                    "position": "{{current}} of {{total}}",
+                    "toFix": "{{count}} to fix"
+                },
+                "sections": {
+                    "general": "General",
+                    "problem": "Problem statement",
+                    "language": "Language",
+                    "build": "Build",
+                    "participation": "Participation",
+                    "solution": "Example solution",
+                    "questions": "Questions",
+                    "schedule": "Schedule",
+                    "grading": "Grading",
+                    "comprehension": "Comprehension check"
+                },
+                "folds": {
+                    "none": "None",
+                    "on": "On",
+                    "off": "Off",
+                    "linked": "{{count}} linked",
+                    "criteria": "Criteria: {{count}}",
+                    "text": "Added"
+                },
                 "title": {
                     "undefined": "You need to specify a title.",
                     "pattern": "The title must only consist of alphanumeric characters and '_', '-' or whitespaces.",
@@ -399,6 +445,7 @@
                 },
                 "packageName": {
                     "undefined": "You need to specify a package name.",
+                    "invalid": "The package name is not valid.",
                     "pattern": {
                         "JAVA": "The package name must consist of one or more valid Java identifiers separated by '.', e.g. \"net.java\". The names \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" and \"com.tngtech\" are not allowed, nor are names inside a package that is reserved for the tests and their libraries, such as \"java\", \"org.apache\", \"org.junit\" or \"de.tum.cit.ase.ares\" (e.g. \"java.util\").",
                         "KOTLIN": "The package name must consist of one or more valid Kotlin identifiers separated by '.', e.g. \"net.kotlin\". The names \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" and \"com.tngtech\" are not allowed, nor are names inside a package that is reserved for the tests and their libraries, such as \"java\", \"org.apache\", \"org.junit\" or \"de.tum.cit.ase.ares\" (e.g. \"java.util\").",
@@ -424,7 +471,8 @@
                 "minTeamSize": {
                     "min": "The minimal team size must not be less than 1 person.",
                     "max": "The minimal team size must not exceed 99 people.",
-                    "required": "You need to specify the minimal team size."
+                    "required": "You need to specify the minimal team size.",
+                    "greaterThanMax": "The minimal team size must not be greater than the maximal team size."
                 },
                 "maxTeamSize": {
                     "min": "The maximal team size must not be less than 1 person.",

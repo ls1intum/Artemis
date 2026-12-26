@@ -206,6 +206,12 @@
 
     <h2 class="m-0 text-lg font-semibold">{{ 'artemisApp.presentationAssessment.assessment' | artemisTranslate }}</h2>
 
+    @if (assessedBeforePresentation()) {
+        <tumaet-ui-message severity="error" data-testid="presentation-instance-not-yet-held">
+            <span jhiTranslate="artemisApp.presentationAssessment.validation.assessedBeforePresentation"></span>
+        </tumaet-ui-message>
+    }
+
     @switch (gradingMethod()) {
         @case (PresentationGradingMethod.PASS_FAIL) {
             <div class="grid grid-cols-1 items-start gap-6 sm:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
@@ -217,12 +223,12 @@
                             @let selected = editForm.controls.passed.value === outcome.value;
                             <label
                                 class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border ps-1.5 pe-4 text-sm"
-                                [class]="selected ? 'border-(--primary) bg-(--sidebar-card-selected-bg)' : 'border-(--border-color)'"
+                                [class]="selected ? 'border-(--primary) bg-(--primary-bg)' : 'border-(--border-color)'"
                                 [for]="'presentation-instance-' + outcome.key"
                                 [attr.data-testid]="'presentation-instance-' + outcome.key"
                             >
                                 <span
-                                    class="inline-flex size-7 items-center justify-center rounded-md bg-(--hover-slightly-darker-body-bg)"
+                                    class="inline-flex size-7 items-center justify-center rounded-md bg-(--raised-bg)"
                                     [class]="outcome.value ? 'text-(--primary)' : 'text-state-danger'"
                                     aria-hidden="true"
                                     ><fa-icon [icon]="outcome.icon"
@@ -323,7 +329,14 @@
                 data-testid="save-instance-button"
                 [ariaDescribedBy]="remainingCriteria() > 0 ? 'rubric-remaining' : undefined"
                 [disabled]="
-                    isSaving() || rubricUnavailable() || editForm.invalid || !!ratingsForm()?.invalid || !dateTextValid() || !timeTextValid() || assignedStudents().length === 0
+                    isSaving() ||
+                    rubricUnavailable() ||
+                    editForm.invalid ||
+                    !!ratingsForm()?.invalid ||
+                    !dateTextValid() ||
+                    !timeTextValid() ||
+                    assignedStudents().length === 0 ||
+                    assessedBeforePresentation()
                 "
             >
                 <fa-icon [icon]="faSave" /><span jhiTranslate="entity.action.save"></span>
