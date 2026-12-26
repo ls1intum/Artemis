@@ -541,7 +541,7 @@ public class StudentExamService {
     public StudentExam createTestRun(Exam exam, List<Long> exerciseIds, Integer workingTime) {
         List<Exercise> exercises = resolveExamExercises(exam, exerciseIds);
         StudentExam testRun = generateTestRun(exam, exercises, workingTime);
-        setUpTestRunExerciseParticipationsAndSubmissions(testRun.getId());
+        setUpTestRunExerciseParticipationsAndSubmissions(testRun.getId(), exam);
         return testRun;
     }
 
@@ -595,13 +595,13 @@ public class StudentExamService {
      * Sets up the participations and submissions for all the exercises of the test run.
      * Calls {@link StudentExamService#setUpExerciseParticipationsAndSubmissions} to set up the exercise participations.
      */
-    private void setUpTestRunExerciseParticipationsAndSubmissions(Long testRunId) {
+    private void setUpTestRunExerciseParticipationsAndSubmissions(Long testRunId, Exam exam) {
         StudentExam testRun = studentExamRepository.findWithExercisesParticipationsSubmissionsById(testRunId, true)
                 .orElseThrow(() -> new EntityNotFoundException("StudentExam with id:" + testRunId + "does not exist"));
         List<StudentParticipation> generatedParticipations = Collections.synchronizedList(new ArrayList<>());
         // The participations are created as test run participations right away. Flagging them afterwards would relabel
         // whatever the setup returned, and that is the graded participation whenever the instructor already has one.
-        boolean createNew = testRun.getExam().isTestOrPractice(ZonedDateTime.now());
+        boolean createNew = exam.isTestOrPractice(ZonedDateTime.now());
         var states = InitializationState.statesThatCompleted(InitializationState.INITIALIZED);
         Set<Long> started = createNew ? Set.of()
                 : testRun.getExercises().stream().map(Exercise::getId)
@@ -633,21 +633,26 @@ public class StudentExamService {
             setUpExerciseParticipationsAndSubmissions(studentExamId, student, exercises, false, started, generated, true);
         }
         finally {
-            // Keep each successful exercise even if a later one failed. Concurrent writers can race for the same order position.
+            // Keep each successful exercise even if a later one failed.
             if (!generated.isEmpty()) {
-                try {
-                    linked = studentExamRepository.linkPreparedPracticeParticipations(studentExamId, generated);
-                }
-                catch (DataIntegrityViolationException conflict) {
-                    var current = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId).getStudentParticipations();
-                    if (!current.containsAll(generated)) {
-                        throw conflict;
-                    }
-                    linked = current;
-                }
+                linked = linkPracticeParticipations(studentExamId, generated);
             }
         }
         return linked;
+    }
+
+    private List<StudentParticipation> linkPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+        try {
+            return studentExamRepository.linkPreparedPracticeParticipations(studentExamId, generated);
+        }
+        catch (DataIntegrityViolationException conflict) {
+            // Concurrent writers can race for the same order position.
+            var current = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId).getStudentParticipations();
+            if (!current.containsAll(generated)) {
+                throw conflict;
+            }
+            return current;
+        }
     }
 
     /**

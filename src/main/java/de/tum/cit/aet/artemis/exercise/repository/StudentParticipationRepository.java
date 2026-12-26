@@ -68,6 +68,10 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     /**
      * Publish a practice participation and its first submission together. A concurrent start that loses the unique
      * insert can then reuse the complete participation without creating another submission.
+     *
+     * @param participation the new practice participation
+     * @param submissions   the repository that creates the initial submission
+     * @return the saved participation
      */
     @Transactional // ok because the participation and initial submission must commit together
     default StudentParticipation savePracticeParticipationWithSubmission(StudentParticipation participation, SubmissionRepository submissions) {

@@ -204,6 +204,11 @@ public class ParticipationService {
     /**
      * Repeated preparation of the same student exam must reach the same participation, even on different nodes.
      * A different retake can compete for the same attempt number. Re-read the occupied numbers after a collision.
+     *
+     * @param exercise      the exercise of the practice exam
+     * @param student       the student who practices
+     * @param studentExamId the id of the practice student exam
+     * @return the participation of the student in this practice attempt
      */
     public StudentParticipation startPracticeExamExercise(Exercise exercise, User student, long studentExamId) {
         try {
