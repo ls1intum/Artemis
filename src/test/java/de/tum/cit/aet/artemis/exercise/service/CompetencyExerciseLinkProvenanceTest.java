@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -81,7 +82,7 @@ class CompetencyExerciseLinkProvenanceTest {
     void manuallyAddedLinkDefaultsToManualAuthorship() {
         CourseCompetency added = competency(6L, "Recursion");
         exercise.setCompetencyLinks(new HashSet<>());
-        when(competencyRepositoryApi.findCompetencyOrPrerequisiteByIdElseThrow(6L)).thenReturn(added);
+        when(competencyRepositoryApi.resolveCompetencies(Set.of(6L))).thenReturn(Map.of(6L, added));
 
         CompetencyLinksHolderDTO dto = () -> Set.of(new CompetencyLinkDTO(new CompetencyDTO(6L, "Recursion"), 1.0));
         service.updateCompetencyLinks(dto, exercise);
@@ -93,7 +94,7 @@ class CompetencyExerciseLinkProvenanceTest {
     void hyperionGeneratedLinkIsMarkedDuringUpdate() {
         CourseCompetency added = competency(6L, "Recursion");
         exercise.setCompetencyLinks(new HashSet<>());
-        when(competencyRepositoryApi.findCompetencyOrPrerequisiteByIdElseThrow(6L)).thenReturn(added);
+        when(competencyRepositoryApi.resolveCompetencies(Set.of(6L))).thenReturn(Map.of(6L, added));
 
         CompetencyLinksHolderDTO dto = () -> Set.of(new CompetencyLinkDTO(new CompetencyDTO(6L, "Recursion"), 1.0));
         service.updateCompetencyLinks(dto, exercise, Set.of(6L));
@@ -133,7 +134,7 @@ class CompetencyExerciseLinkProvenanceTest {
         CourseCompetency competency = competency(5L, "Sorting");
         CompetencyExerciseLink aiLink = new CompetencyExerciseLink(competency, exercise, 1.0);
         aiLink.setGeneratedByAi(true);
-        when(competencyRepositoryApi.findCompetencyOrPrerequisiteByIdElseThrow(5L)).thenReturn(competency);
+        when(competencyRepositoryApi.resolveCompetencies(Set.of(5L))).thenReturn(Map.of(5L, competency));
 
         service.addCompetencyLinksForCreation(exercise, new HashSet<>(Set.of(aiLink)));
 

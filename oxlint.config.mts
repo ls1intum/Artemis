@@ -274,6 +274,13 @@ export default defineConfig({
             ...productionTypeScript,
             rules: { 'localRules/no-component-ref-set-input': 'error' },
         },
+        // The three text sizes in TypeScript. ESLint checks the templates and stylelint the stylesheets. The landing page has its own
+        // sizes. Rationale: documentation/docs/developer/guidelines/client-colors-and-sizes.mdx.
+        {
+            files: ['src/main/webapp/app/**/*.ts'],
+            excludeFiles: ['**/*.spec.ts', 'src/main/webapp/app/core/landing/**'],
+            rules: { 'localRules/enforce-text-and-button-sizes': 'error' },
+        },
         // Module-boundary rules: enforce the foundation ← shared-ui ← editor layering.
         //   - foundation may not import from shared-ui or editor
         //   - shared-ui may not import from editor

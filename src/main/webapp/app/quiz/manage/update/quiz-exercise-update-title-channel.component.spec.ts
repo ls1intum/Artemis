@@ -97,7 +97,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         comp.isImport.set(!!options.imported);
         comp.course = exercise.course;
         comp.courseId.set(course.id);
-        comp.quizExercise.set(exercise);
+        comp.quizState.set(exercise);
         comp.init();
         fixture.detectChanges();
         await fixture.whenStable();
@@ -165,7 +165,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
     };
     const renderSavedQuiz = async (state: { isEditable: boolean; quizEnded: boolean }) => {
         await open();
-        comp.quizExercise.update((quiz) => {
+        comp.quizState.update((quiz) => {
             quiz.isEditable = state.isEditable;
             quiz.quizEnded = state.quizEnded;
             return quiz;
@@ -206,7 +206,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         comp.courseId.set(course.id);
         comp.course = course;
         comp.isImport.set(true);
-        comp.quizExercise.set(exercise);
+        comp.quizState.set(exercise);
         await fixture.whenStable();
         await titleBar.whenStable();
         expect(modeSwitch()).toBeNull();
@@ -241,7 +241,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         /** Changes the quiz in place, like the form does. */
         const quiz = async (changes: Partial<QuizExercise>) => {
             Object.assign(comp.quizExercise(), changes);
-            comp.cacheValidation();
+            comp.quizState.set(comp.quizExercise());
             await fixture.whenStable();
         };
         const useTakenTitle = async () => {
@@ -492,7 +492,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
             checkbox.click();
             await fixture.whenStable();
             expect(comp.quizExercise().randomizeQuestionOrder).toBe(false);
-            expect(comp.pendingChangesCache()).toBe(true);
+            expect(comp.pendingChanges()).toBe(true);
         });
 
         it('folds the competencies in the questions and sums them up', async () => {
@@ -515,7 +515,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
             const difficulty = fixture.debugElement.query(By.directive(DifficultyPickerComponent)).componentInstance as DifficultyPickerComponent;
             difficulty.setDifficulty(DifficultyLevel.HARD);
             expect(comp.quizExercise().difficulty).toBe(DifficultyLevel.HARD);
-            expect(comp.pendingChangesCache()).toBe(true);
+            expect(comp.pendingChanges()).toBe(true);
             const score = fixture.debugElement.query(By.directive(IncludedInOverallScorePickerComponent)).componentInstance as IncludedInOverallScorePickerComponent;
             expect(score.allowNotIncluded()).toBe(true);
             score.includedInOverallScoreChange.emit(IncludedInOverallScore.INCLUDED_AS_BONUS);
@@ -666,7 +666,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         respondWithExistingTitles(['Original quiz']);
 
         expect(controls().titleChannelNameComponent().isTitleDisallowed()).toBe(false);
-        expect(comp.pendingChangesCache()).toBe(false);
+        expect(comp.pendingChanges()).toBe(false);
         expect(comp.isSaveDisabled()).toBe(true);
         expect(comp.saveBlockedReasons()).toEqual([]);
     });
@@ -680,7 +680,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
             await type('field_channel_name', '');
         }
         expect(comp.quizIsValid()).toBe(true);
-        expect(comp.pendingChangesCache()).toBe(true);
+        expect(comp.pendingChanges()).toBe(true);
         const http = TestBed.inject(HttpTestingController);
         const questionEditor = comp.quizQuestionListEditComponent();
         questionEditor.fileMap = new Map();

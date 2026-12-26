@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -53,6 +53,7 @@ export class ProgrammingExerciseRepositoriesComponent {
     protected readonly faPlus = faPlus;
 
     readonly programmingExercise = input.required<ProgrammingExercise>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
     readonly programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     readonly isImport = input.required<boolean>();
     readonly isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
@@ -118,17 +119,20 @@ export class ProgrammingExerciseRepositoriesComponent {
         this.programmingExercise().buildConfig!.assignmentCheckoutPath = event;
         // We need to create a new object to trigger the change detection
         this.programmingExercise().buildConfig = deepClone(this.programmingExercise().buildConfig!);
+        this.programmingExerciseChange.emit(this.programmingExercise());
     }
 
     onTestRepositoryCheckoutPathChange(event: string) {
         this.programmingExercise().buildConfig!.testCheckoutPath = event;
         // We need to create a new object to trigger the change detection
         this.programmingExercise().buildConfig = deepClone(this.programmingExercise().buildConfig!);
+        this.programmingExerciseChange.emit(this.programmingExercise());
     }
 
     onSolutionRepositoryCheckoutPathChange(event: string) {
         this.programmingExercise().buildConfig!.solutionCheckoutPath = event;
         // We need to create a new object to trigger the change detection
         this.programmingExercise().buildConfig = deepClone(this.programmingExercise().buildConfig!);
+        this.programmingExerciseChange.emit(this.programmingExercise());
     }
 }

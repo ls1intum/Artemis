@@ -104,8 +104,9 @@ public interface SolutionProgrammingExerciseParticipationRepository
     @Query("""
             SELECT DISTINCT sp
             FROM SolutionProgrammingExerciseParticipation sp
+                JOIN FETCH sp.programmingExercise exercise
                 LEFT JOIN FETCH sp.submissions s
-            WHERE sp.programmingExercise.id IN :exerciseIds
+            WHERE exercise.id IN :exerciseIds
                 AND (
                     s.id = (
                         SELECT MAX(s2.id)

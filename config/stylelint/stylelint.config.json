@@ -1,6 +1,34 @@
 {
     "extends": ["stylelint-config-standard", "stylelint-config-html"],
+    "reportDescriptionlessDisables": true,
+    "reportNeedlessDisables": true,
     "overrides": [
+        {
+            "files": ["src/main/webapp/app/**/*.css", "src/main/webapp/content/css/**/*.css", "src/main/webapp/tailwind.css"],
+            "rules": {
+                "declaration-property-value-allowed-list": [
+                    {
+                        "/^(?:font-size|--.*font-size.*)$/": ["/^var\\(--text-(?:xs|sm|lg)\\)$/", "inherit", "1em", "100%", "0"],
+                        "font": ["inherit"]
+                    },
+                    {
+                        "message": "Use one of the three text sizes: var(--text-lg), var(--text-sm) or var(--text-xs). See client-colors-and-sizes.mdx (## Text sizes)."
+                    }
+                ],
+                "rule-selector-property-disallowed-list": [
+                    {
+                        "/(?:(?:^|[\\s>+~(,])(?:button|jhi-button|tumaet-ui-button)|\\.tumaet-ui-btn|\\[tumAetUiButton\\])(?![\\w-])(?:(?![^(]*\\))|(?<=:(?:is|where)\\([^()]*)[^()]*\\))(?:\\[[^\\]]*\\]|\\((?:[^()]|\\([^()]*\\))*\\)|[^\\s>+~,:()[\\]]|:(?!:))*(?=\\s*(?:,|$))/": [
+                            "/^(?:min-|max-)?(?:height|block-size)$/",
+                            "/^padding(?:-(?:top|bottom|block.*))?$/",
+                            "/^(?:font|font-size|line-height)$/"
+                        ]
+                    },
+                    {
+                        "message": "All buttons have the same size, which content/css/controls.css sets. See client-colors-and-sizes.mdx (## Buttons)."
+                    }
+                ]
+            }
+        },
         {
             "files": ["**/*.html"],
             "customSyntax": "postcss-html"

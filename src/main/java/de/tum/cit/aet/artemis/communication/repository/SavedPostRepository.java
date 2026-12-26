@@ -55,24 +55,17 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
      */
     List<SavedPost> findSavedPostByPostIdAndPostType(Long postId, PostingType postType);
 
-    /***
-     * Find the saved ids of one posting type on the displayed page.
-     *
-     * @param postIds  ids on this page
-     *
-     * @param userId   of the bookmarks
-     * @param postType of the bookmarks
-     *
-     * @return List of ids of posts/answer posts of the given user, filtered by the given post type.
-     */
+    record SavedKey(Long postId, PostingType type) {
+    }
+
     @Query("""
-            SELECT s.postId
+            SELECT s.postId, s.postType
             FROM SavedPost s
             WHERE s.user.id = :userId
-                AND s.postType = :postType
-                AND s.postId IN :postIds
+                AND ((s.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.POST AND s.postId IN :postIds)
+                    OR (s.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.ANSWER AND s.postId IN :answerIds))
             """)
-    Set<Long> findSavedIdsOnPage(@Param("userId") long userId, @Param("postType") PostingType postType, @Param("postIds") Set<Long> postIds);
+    Set<SavedKey> findSavedOnPage(long userId, Set<Long> postIds, Set<Long> answerIds);
 
     /***
      * Query all saved posts of a user by status. E.g. for displaying the saved posts. Cached by user id and status.

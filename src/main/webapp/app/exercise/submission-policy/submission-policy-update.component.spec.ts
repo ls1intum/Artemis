@@ -409,7 +409,7 @@ describe('Submission Policy Update Form Component', () => {
     it('should initialize the form exactly once when the exercise is present at mount (#13447)', async () => {
         // The exercise edit page resolves the exercise before mounting this component.
         const typeChangeSpy = vi.fn();
-        component.submissionPolicyTypeChange.subscribe(typeChangeSpy);
+        component.submissionPolicyChange.subscribe(typeChangeSpy);
         await detectChanges();
 
         const submissionPolicyTypeField = fixture.nativeElement.querySelector('#field_submissionPolicy');

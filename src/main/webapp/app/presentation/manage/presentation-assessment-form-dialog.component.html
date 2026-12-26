@@ -114,7 +114,7 @@
         </div>
     } @else {
         <ol
-            class="presentation-assessment-steps m-0 flex list-none gap-4 rounded-lg border border-(--border-color) bg-(--hover-slightly-darker-body-bg) px-5 py-6 text-(--text-body-secondary)"
+            class="presentation-assessment-steps m-0 flex list-none gap-4 rounded-lg border border-(--border-color) bg-(--raised-bg) px-5 py-6 text-(--text-body-secondary)"
             data-testid="presentation-steps"
         >
             @for (candidate of steps(); track candidate.step; let index = $index) {
@@ -127,9 +127,9 @@
                         class="inline-flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold"
                         [class]="
                             candidate.step === step()
-                                ? 'border-(--primary) bg-(--primary) text-(--module-bg)'
+                                ? 'border-(--primary) bg-(--primary) text-white'
                                 : candidate.isComplete
-                                  ? 'border-transparent bg-(--hover-slightly-darker-body-bg) text-(--primary)'
+                                  ? 'border-transparent bg-(--raised-bg) text-(--primary)'
                                   : 'border-(--border-color) bg-(--module-bg)'
                         "
                         aria-hidden="true"
@@ -168,7 +168,7 @@
                         @let selected = selectedGradingMethod() === method;
                         <label
                             class="relative flex cursor-pointer flex-col gap-2 rounded-lg border px-3.5 py-3.5"
-                            [class]="selected ? 'border-(--primary) bg-(--sidebar-card-selected-bg)' : 'border-(--border-color) bg-(--module-bg)'"
+                            [class]="selected ? 'border-(--primary) bg-(--primary-bg)' : 'border-(--border-color) bg-(--module-bg)'"
                             [for]="'grading-method-' + method"
                             [attr.data-testid]="'grading-method-' + method"
                         >
@@ -183,7 +183,7 @@
                                     (selected)="editForm.controls.gradingMethod.setValue(method)"
                                 />
                             </span>
-                            <span class="mb-2 inline-flex size-10 items-center justify-center rounded-lg bg-(--hover-slightly-darker-body-bg) text-(--primary)" aria-hidden="true">
+                            <span class="mb-2 inline-flex size-10 items-center justify-center rounded-lg bg-(--raised-bg) text-(--primary)" aria-hidden="true">
                                 <fa-icon [icon]="gradingMethodIcons[method]" />
                             </span>
                             <strong>{{ 'artemisApp.presentationAssessment.gradingMethod.' + method | artemisTranslate }}</strong>

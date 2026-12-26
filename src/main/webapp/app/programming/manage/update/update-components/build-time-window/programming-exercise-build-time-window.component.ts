@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -35,6 +35,7 @@ import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, normali
 })
 export class ProgrammingExerciseBuildTimeWindowComponent {
     readonly programmingExercise = input.required<ProgrammingExercise>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
     /**
      * The window as the parent reads it from the exercise. It is a separate input, because the metadata synchronization replaces the build config on the same
      * exercise object, which the exercise input does not signal, so the pickers would keep showing the old dates.
@@ -110,5 +111,6 @@ export class ProgrammingExerciseBuildTimeWindowComponent {
         this.start.set(start);
         this.end.set(end);
         buildConfig.advancedSettings = start || end ? { buildTimeWindow: { start, end } } : undefined;
+        this.programmingExerciseChange.emit(this.programmingExercise());
     }
 }

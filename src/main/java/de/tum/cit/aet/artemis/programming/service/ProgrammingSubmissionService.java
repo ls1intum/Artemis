@@ -533,12 +533,12 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * @param skipAssessmentQueue flag to determine if the submission should be retrieved from the assessment queue
      * @param correctionRound     - the correction round we want our submission to have results for
      * @param examMode            flag to determine if test runs should be removed. This should be set to true for exam exercises
-     * @return a programmingSubmission without any manual result or an empty Optional if no submission without manual result could be found
+     * @return the id of a programming submission eligible for assessment or an empty Optional if no submission without manual result could be found
      */
-    public Optional<ProgrammingSubmission> getRandomAssessableSubmission(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode,
-            int correctionRound) {
-        return super.getRandomAssessableSubmission(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
-                programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById);
+    public Optional<Long> selectSubmissionForAssessment(ProgrammingExercise programmingExercise, boolean skipAssessmentQueue, boolean examMode, int correctionRound) {
+        return getAthenaSubmissionToAssess(programmingExercise, skipAssessmentQueue, examMode, correctionRound,
+                programmingSubmissionRepository::findWithEagerResultsAndFeedbacksById).map(ProgrammingSubmission::getId)
+                .or(() -> getRandomAssessableSubmissionId(programmingExercise, examMode, correctionRound));
     }
 
     /**
@@ -630,7 +630,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
         // Deliberately keep (and return) the original object instead of the merge result: the merge would
         // replace the assessor and the eagerly fetched test-case/message associations of the typed copies
         // with uninitialized proxies, which would break the synthesized serialization of the locked result.
-        resultRepository.save(newResult);
+        resultRepository.saveAssessmentWithFeedback(newResult);
         log.debug("Assessment locked with result id: {} for assessor: {}", newResult.getId(), newResult.getAssessor().getName());
 
         // Make sure that submission is set back after saving

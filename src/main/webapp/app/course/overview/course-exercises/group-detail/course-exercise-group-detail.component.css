@@ -54,7 +54,7 @@
 
 .variant-card:hover,
 .variant-card:focus-within {
-    background-color: var(--link-item-bg);
+    background-color: var(--raised-bg);
 }
 
 /* The link's layout (flex column, `gap-2`, `flex-1`) lives on the element as Tailwind utilities. */

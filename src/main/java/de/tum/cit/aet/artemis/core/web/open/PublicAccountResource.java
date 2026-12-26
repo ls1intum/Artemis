@@ -275,8 +275,9 @@ public class PublicAccountResource {
 
     private UserDTO getUserDTO(User user, boolean shouldPromptUserToSetupPasskey, boolean isLoggedInWithPasskey, boolean isPasskeySuperAdminApproved) {
         UserDTO userDTO = new UserDTO(user);
-        userDTO.setSelectedLLMUsage(userAiPreferenceService.findDecision(user.getId()));
-        userDTO.setSelectedLLMUsageTimestamp(userAiPreferenceService.findDecisionDate(user.getId()));
+        var preference = userAiPreferenceService.findRecordedDecision(user.getId());
+        userDTO.setSelectedLLMUsage(preference.decision());
+        userDTO.setSelectedLLMUsageTimestamp(preference.recordedAt());
         accountService.addPersonalVcsAccessTokenExpiryDate(userDTO, user);
         userDTO.setAskToSetupPasskey(shouldPromptUserToSetupPasskey);
         userDTO.setLoggedInWithPasskey(isLoggedInWithPasskey);
