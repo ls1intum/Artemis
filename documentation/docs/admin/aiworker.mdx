@@ -2,7 +2,7 @@
 id: aiworker
 title: AI Worker Operations
 sidebar_label: AI Worker Setup
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-26
 ---
 
 AI Worker runs bounded, explicitly installed workloads outside the Artemis server.
@@ -113,7 +113,7 @@ Disable the universal image's HTTP health check for this profile. Verify worker 
 from core using the advertised capability and available slots. The packaged worker rejects
 a combined core, LocalVC, LocalCI or build-agent profile. Keep the core container away from the worker's Docker socket.
 Like the build agents' default build images, the sandbox has its own toolchain version.
-The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
+The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-8`.
 The worker reuses the local image if present and pulls it only when missing. Before accepting jobs,
 it resolves the reference to an immutable local image ID. Registry access is not needed to reuse a cached image.
 Gradle and Maven run offline with the dependencies included in the sandbox image.

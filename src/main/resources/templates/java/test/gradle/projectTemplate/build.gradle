@@ -15,7 +15,7 @@ plugins {
     // %static-code-analysis-start%
     id 'checkstyle'
     id 'pmd'
-    id 'com.github.spotbugs' version '6.5.13'
+    id 'com.github.spotbugs' version '6.5.15'
     // %static-code-analysis-stop%
     id 'java'
     id 'io.freefair.aspectj.post-compile-weaving' version '9.8.3'
@@ -202,7 +202,7 @@ tasks.register('behaviorTests', Test) {
 
 // %static-code-analysis-start%
 checkstyle {
-    toolVersion = '14.4.0'
+    toolVersion = '14.5.0'
     configFile = file("$scaConfigDirectory/checkstyle-configuration.xml")
     configDirectory.set(file(scaConfigDirectory))
     ignoreFailures = true
@@ -231,7 +231,7 @@ pmd {
     ruleSets = ["$scaConfigDirectory/pmd-configuration.xml"]
     rulesMinimumPriority = 5
     ignoreFailures = true
-    toolVersion = '7.29.0'
+    toolVersion = '7.30.0'
     // exclude the test files
     pmdTest.enabled = false
     pmdMain.reports {

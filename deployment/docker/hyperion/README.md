@@ -29,8 +29,9 @@ for other workloads. Keep the worker process in an isolated VM.
 
 ## Offline Java build image (Gradle and Maven)
 
-This image has an independent toolchain version, like the build agents' build images.
-The worker's shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
+When the Java templates change, publish the sandbox and the Java grading image with the same new tag.
+The two images have separate caches and must both build the updated exercises offline.
+The worker's shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-8`.
 It reuses a cached image or pulls it when missing, then uses the immutable local image ID.
 Normal Artemis upgrades and PR builds use the same default; no per-commit image is required.
 
