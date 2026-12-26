@@ -583,7 +583,7 @@ describe('ExamResultOverviewComponent', () => {
             render();
 
             const heading: HTMLElement = fixture.nativeElement.querySelector('[data-testid="exam-summary-heading"]');
-            expect(heading.classList).toContain('text-base');
+            expect(heading.classList).toContain('text-sm');
             expect(heading.classList).toContain('font-semibold');
         });
 

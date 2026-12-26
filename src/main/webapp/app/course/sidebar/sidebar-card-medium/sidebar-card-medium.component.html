@@ -2,7 +2,7 @@
     <div
         id="test-sidebar-card-medium"
         class="cursor-pointer item-border rounded-sm w-full shrink-0 px-1 pt-2 pb-1 highlight-card bg-module hover-effect"
-        [ngClass]="{ 'bg-selected border-selected': itemSelected() }"
+        [ngClass]="{ 'bg-selected': itemSelected() }"
         (click)="onExamCardClicked()"
         [attr.aria-current]="itemSelected() ? true : null"
         #keyboardAction2
@@ -27,7 +27,7 @@
                 'border-module': !sidebarItem()?.difficulty && !isVariantGroup(),
                 'bg-group-selected': containsActiveVariant(),
             }"
-            [routerLinkActive]="'bg-selected border-selected'"
+            [routerLinkActive]="'bg-selected'"
             [routerLinkActiveOptions]="{ exact: !!sidebarItem().routerLink }"
         >
             <a

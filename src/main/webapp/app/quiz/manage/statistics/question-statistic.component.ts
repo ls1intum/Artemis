@@ -13,11 +13,11 @@ import { AbstractQuizStatisticComponent } from 'app/quiz/manage/statistics/quiz-
 import { TumAetUiChartDatumContext } from '@tumaet/ui-angular/chart';
 import { QuizQuestionStatisticResponse } from 'app/quiz/manage/statistics/quiz-statistics-response.model';
 
-export const redColor = '#d9534f';
-export const greenColor = '#5cb85c';
-export const blueColor = '#428bca';
-export const lightBlueColor = '#5bc0de';
-export const greyColor = '#838383';
+export const redColor = 'var(--danger)';
+export const greenColor = 'var(--success)';
+export const blueColor = 'var(--primary)';
+export const lightBlueColor = 'var(--category-sky)';
+export const greyColor = 'var(--category-slate)';
 
 @Component({
     template: '',

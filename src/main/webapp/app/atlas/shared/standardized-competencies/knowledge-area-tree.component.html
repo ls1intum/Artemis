@@ -1,4 +1,4 @@
-<ul role="tree" class="m-0 block w-full list-none rounded-md bg-surface-0 p-4 dark:bg-surface-900" data-testid="knowledge-area-tree">
+<ul role="tree" class="m-0 block w-full list-none rounded-md bg-surface-raised p-4" data-testid="knowledge-area-tree">
     <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ nodes: nodes(), level: 1 }" />
 </ul>
 
@@ -17,7 +17,7 @@
                     (focus)="focusedKey.set(node.key)"
                     (keydown)="onNodeKeydown($event, node)"
                 >
-                    <div class="flex items-center gap-1 rounded-md p-2 hover:bg-(--hover-slightly-darker-body-bg)" data-testid="knowledge-area-node">
+                    <div class="flex items-center gap-1 rounded-md p-2 hover:bg-(--raised-bg)" data-testid="knowledge-area-node">
                         <!-- The row owns keyboard navigation; these controls retain pointer activation. -->
                         <button
                             type="button"
@@ -61,7 +61,7 @@
                     (focus)="focusedKey.set(node.key)"
                     (keydown)="onNodeKeydown($event, node)"
                 >
-                    <div class="flex items-center gap-1 rounded-md p-2 hover:bg-(--hover-slightly-darker-body-bg)" data-testid="competency-node">
+                    <div class="flex items-center gap-1 rounded-md p-2 hover:bg-(--raised-bg)" data-testid="competency-node">
                         <span class="size-7 shrink-0" aria-hidden="true"></span>
                         <ng-container
                             [ngTemplateOutlet]="competencyTemplate() ?? null"

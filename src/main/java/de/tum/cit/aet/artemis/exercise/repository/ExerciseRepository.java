@@ -994,4 +994,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             WHERE exercise.id IN :exerciseIds
             """)
     List<Exercise> findAllForSearchMigrationWithCourseAndExam(@Param("exerciseIds") Collection<Long> exerciseIds);
+
+    @EntityGraph(type = LOAD, attributePaths = { "exerciseGroup.exam.course" })
+    List<Exercise> findForExamPreparationByIdIn(Set<Long> exerciseIds);
 }

@@ -822,6 +822,12 @@ describe('SandboxPolicyEditorComponent', () => {
         const failed = { kind: 'failed', message: 'error.sandboxProcessingFailed', action: 'resume' };
         expect(comp.banner()).toEqual(failed);
 
+        // Discarding later changes keeps Retry, because the builds of the saved change still have not started.
+        editFirstPolicy();
+        handlers.discard();
+        fixture.detectChanges();
+        expect(comp.banner()).toEqual(failed);
+
         sandboxApi.resumeProcessing.mockReturnValueOnce(failure());
         element('sandbox-banner-retry')!.click();
         expect(comp.banner()).toEqual(failed);

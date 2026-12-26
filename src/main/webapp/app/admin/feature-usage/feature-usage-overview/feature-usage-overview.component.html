@@ -3,7 +3,7 @@
         <tumaet-ui-card data-testid="kpi-used-features">
             <div class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.kpi.usedFeatures"></div>
             <div class="flex flex-wrap items-baseline gap-x-2">
-                <span class="text-3xl font-semibold" data-testid="kpi-value">{{ overview().usedFeatures }}</span>
+                <span class="text-lg font-semibold" data-testid="kpi-value">{{ overview().usedFeatures }}</span>
                 <span
                     class="text-sm text-muted-color"
                     data-testid="kpi-detail"
@@ -23,7 +23,7 @@
                     <fa-icon class="ms-1" [icon]="faArrowRight" size="xs" aria-hidden="true" />
                 </span>
                 <span class="flex flex-wrap items-baseline gap-x-2">
-                    <span class="text-3xl font-semibold" data-testid="kpi-value" [class.text-state-warning]="notUsedCount() > 0">{{ notUsedCount() }}</span>
+                    <span class="text-lg font-semibold" data-testid="kpi-value" [class.text-state-warning]="notUsedCount() > 0">{{ notUsedCount() }}</span>
                     @if (comparable()) {
                         <jhi-feature-usage-change [current]="notUsedCount()" [previous]="previousNotUsedCount()" mode="absolute" [lowerIsBetter]="true" />
                     }
@@ -33,7 +33,7 @@
         <tumaet-ui-card data-testid="kpi-calls">
             <div class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.kpi.uses"></div>
             <div class="flex flex-wrap items-baseline gap-x-2">
-                <span class="text-3xl font-semibold" data-testid="kpi-value">{{ useCount() | number }}</span>
+                <span class="text-lg font-semibold" data-testid="kpi-value">{{ useCount() | number }}</span>
                 @if (comparable()) {
                     <jhi-feature-usage-change [current]="useCount()" [previous]="overview().previousUseCount" />
                 }

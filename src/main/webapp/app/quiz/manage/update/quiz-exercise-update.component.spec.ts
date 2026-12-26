@@ -406,14 +406,14 @@ describe('QuizExerciseUpdateComponent', () => {
                 resetQuizExercise();
                 comp.course = course;
                 comp.init();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 comp.duration = new Duration(5, 15);
                 comp.scheduleQuizStart = true;
             });
 
             it.each([[QuizMode.SYNCHRONIZED], [QuizMode.BATCHED], [QuizMode.INDIVIDUAL]])('should set errors to false for valid dates for %s mode', (quizMode) => {
                 comp.quizExercise().quizMode = quizMode;
-                comp.cacheValidation();
+                comp.updateSchedule();
 
                 if (quizMode !== QuizMode.SYNCHRONIZED) {
                     comp.quizExercise().quizBatches = [...(comp.quizExercise().quizBatches ?? []), new QuizBatch()];
@@ -441,7 +441,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
             it.each([[QuizMode.SYNCHRONIZED], [QuizMode.BATCHED], [QuizMode.INDIVIDUAL]])('should set errors to true for invalid dates for %s mode', (quizMode) => {
                 comp.quizExercise().quizMode = quizMode;
-                comp.cacheValidation();
+                comp.updateSchedule();
                 // A saved start time does not apply once every student starts individually.
                 const checksBatches = quizMode !== QuizMode.INDIVIDUAL;
 
@@ -483,18 +483,18 @@ describe('QuizExerciseUpdateComponent', () => {
                 resetQuizExercise();
                 comp.course = course;
                 comp.init();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 comp.duration = new Duration(5, 15);
             });
 
             it('should store a picked release date and validate afterwards', () => {
-                const cacheValidationSpy = vi.spyOn(comp, 'cacheValidation');
+                const updateScheduleSpy = vi.spyOn(comp, 'updateSchedule');
                 const releaseDate = dayjs('2030-06-01T12:00:00');
 
                 comp.onReleaseDateChange(releaseDate);
 
                 expect(comp.quizExercise().releaseDate).toBe(releaseDate);
-                expect(cacheValidationSpy).toHaveBeenCalledOnce();
+                expect(updateScheduleSpy).toHaveBeenCalledOnce();
 
                 comp.onReleaseDateChange(undefined);
 
@@ -519,7 +519,7 @@ describe('QuizExerciseUpdateComponent', () => {
             it('should flag a start time before the release date as soon as it is picked', () => {
                 comp.quizExercise().quizMode = QuizMode.SYNCHRONIZED;
                 comp.scheduleQuizStart = true;
-                comp.cacheValidation();
+                comp.updateSchedule();
                 const batch = comp.quizExercise().quizBatches![0];
                 comp.onReleaseDateChange(dayjs('2030-06-02T12:00:00'));
 
@@ -552,7 +552,7 @@ describe('QuizExerciseUpdateComponent', () => {
             });
             beforeEach(configureFixtureAndServices);
             beforeEach(() => {
-                comp.quizExercise.set(new QuizExercise(undefined, undefined));
+                comp.quizState.set(new QuizExercise(undefined, undefined));
                 comp.quizExercise().id = 1;
                 comp.quizExercise().title = 'test';
                 comp.quizExercise().duration = 600;
@@ -639,7 +639,7 @@ describe('QuizExerciseUpdateComponent', () => {
             snapshot.params = { courseId: course.id, exerciseId: 456, examId: 1, exerciseGroupId: 2 };
             vi.spyOn(snapshot, 'pathFromRoot', 'get').mockReturnValue([snapshot]);
             await configureFreshFixture({ snapshot, queryParams: of({}) } as ActivatedRoute);
-            comp.quizExercise.set(new QuizExercise(undefined, undefined));
+            comp.quizState.set(new QuizExercise(undefined, undefined));
             comp.savedEntity = new QuizExercise(undefined, undefined);
 
             const exerciseGroup = new ExerciseGroup();
@@ -657,7 +657,7 @@ describe('QuizExerciseUpdateComponent', () => {
             snapshot.params = { courseId: course.id, exerciseId: 456 };
             vi.spyOn(snapshot, 'pathFromRoot', 'get').mockReturnValue([snapshot]);
             await configureFreshFixture({ snapshot, queryParams: of({}) } as ActivatedRoute);
-            comp.quizExercise.set(new QuizExercise(undefined, undefined));
+            comp.quizState.set(new QuizExercise(undefined, undefined));
             comp.savedEntity = new QuizExercise(undefined, undefined);
 
             comp.ngOnInit();
@@ -668,7 +668,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
         it('should updateCategories properly by making category available for selection again when removing it', async () => {
             await configureFreshFixture();
-            comp.quizExercise.set(quizExercise);
+            comp.quizState.set(quizExercise);
             comp.exerciseCategories.set([]);
             const newCategories = [new ExerciseCategory('Easy', undefined), new ExerciseCategory('Hard', undefined)];
 
@@ -721,7 +721,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
             it('should set entity to quiz exercise if quiz exercise defined', () => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 comp.quizExercise().course = course;
                 comp.init();
                 expect(comp.savedEntity).toEqual(quizExercise);
@@ -730,7 +730,7 @@ describe('QuizExerciseUpdateComponent', () => {
             it('should set quizExercise exercise group if exam and it does not have one', () => {
                 comp.isExamMode.set(true);
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 expect(comp.quizExercise().exerciseGroup).toBeUndefined();
                 comp.exerciseGroup = new ExerciseGroup();
                 comp.init();
@@ -747,7 +747,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
             it('should force includedInOverallScore to INCLUDED_COMPLETELY if exam mode and currently NOT_INCLUDED', () => {
                 comp.isExamMode.set(true);
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 comp.quizExercise().includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
 
                 comp.init();
@@ -756,7 +756,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
             it('should not change includedInOverallScore if exam mode but already INCLUDED_AS_BONUS', () => {
                 comp.isExamMode.set(true);
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 comp.quizExercise().includedInOverallScore = IncludedInOverallScore.INCLUDED_AS_BONUS;
 
                 comp.init();
@@ -765,7 +765,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
             it('should not change includedInOverallScore if not exam mode, even if NOT_INCLUDED', () => {
                 comp.isExamMode.set(false);
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 comp.quizExercise().includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
 
                 comp.init();
@@ -780,7 +780,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const newGroup = { id: 2 } as ExerciseGroup;
 
                 comp.exerciseGroup = newGroup;
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 comp.quizExercise().exerciseGroup = oldGroup;
 
                 comp.init();
@@ -794,7 +794,7 @@ describe('QuizExerciseUpdateComponent', () => {
             // setup
             beforeEach(() => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
             });
 
             it('should update duration and quizExercise.duration with same values', () => {
@@ -879,7 +879,7 @@ describe('QuizExerciseUpdateComponent', () => {
         describe('updateCategories', () => {
             it('should update categories to given categories', () => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 const exerciseCategory1 = new ExerciseCategory('category1', 'color1');
                 const exerciseCategory2 = new ExerciseCategory('category1', 'color1');
                 const expected = [exerciseCategory1, exerciseCategory2];
@@ -891,7 +891,7 @@ describe('QuizExerciseUpdateComponent', () => {
         describe('show dropdown', () => {
             const resetQuizExerciseAndSet = () => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 quizExercise.quizBatches = [quizBatch];
             };
 
@@ -923,32 +923,32 @@ describe('QuizExerciseUpdateComponent', () => {
 
         describe('unloading notification and can deactivate', () => {
             beforeEach(() => {
-                comp.quizExercise.set(new QuizExercise(undefined, undefined));
+                comp.quizState.set(new QuizExercise(undefined, undefined));
                 comp.quizExercise().isEditable = true;
             });
 
-            it('should return opposite of pendingChangesCache', () => {
-                comp.pendingChangesCache.set(true);
+            it('should allow leaving once the current changes have been saved', () => {
+                comp.savedEntity = new QuizExercise(undefined, undefined);
                 expect(comp.canDeactivate()).toBe(false);
-                comp.pendingChangesCache.set(false);
+                comp.savedEntity = comp.quizExercise();
                 expect(comp.canDeactivate()).toBe(true);
             });
 
             it('should not deactivate with pending changes', () => {
-                comp.pendingChangesCache.set(true);
+                comp.savedEntity = new QuizExercise(undefined, undefined);
                 const canDeactivate = comp.canDeactivate();
                 expect(canDeactivate).toBe(false);
             });
 
             it('should deactivate with no pending changes', () => {
-                comp.pendingChangesCache.set(false);
+                comp.savedEntity = comp.quizExercise();
                 const canDeactivate = comp.canDeactivate();
                 expect(canDeactivate).toBe(true);
             });
 
             it('should always deactivate when quiz is not editable', () => {
                 comp.quizExercise().isEditable = false;
-                comp.pendingChangesCache.set(true);
+                comp.savedEntity = new QuizExercise(undefined, undefined);
                 expect(comp.canDeactivate()).toBe(true);
             });
         });
@@ -956,25 +956,25 @@ describe('QuizExerciseUpdateComponent', () => {
         describe('calculating max exercise score', () => {
             it('should return sum of scores of the questions', () => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 const { question: multiQuestion } = createValidMCQuestion();
                 multiQuestion.points = 1;
-                comp.quizExercise().quizQuestions = [multiQuestion];
+                comp.quizState.patch('quizQuestions', [multiQuestion]);
                 expect(comp.calculateMaxExerciseScore()).toBe(1);
                 const { question: dndQuestion } = createValidDnDQuestion();
                 dndQuestion.points = 2;
-                comp.quizExercise().quizQuestions = [multiQuestion, dndQuestion];
+                comp.quizState.patch('quizQuestions', [multiQuestion, dndQuestion]);
                 expect(comp.calculateMaxExerciseScore()).toBe(3);
                 const { question: saQuestion } = createValidSAQuestion();
                 saQuestion.points = 3;
-                comp.quizExercise().quizQuestions = [multiQuestion, dndQuestion, saQuestion];
+                comp.quizState.patch('quizQuestions', [multiQuestion, dndQuestion, saQuestion]);
                 expect(comp.calculateMaxExerciseScore()).toBe(6);
             });
 
             it('should return 0 when the quiz has no questions (server omits empty collections)', () => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
-                comp.quizExercise().quizQuestions = undefined;
+                comp.quizState.set(quizExercise);
+                comp.quizState.patch('quizQuestions', undefined);
                 expect(comp.calculateMaxExerciseScore()).toBe(0);
                 resetQuizExercise();
             });
@@ -985,30 +985,30 @@ describe('QuizExerciseUpdateComponent', () => {
             const removeQuestionTitleAndExpectInvalidQuiz = (question: QuizQuestion) => {
                 question.title = '';
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             };
 
             const removeCorrectMappingsAndExpectInvalidQuiz = (question: DragAndDropQuestion | ShortAnswerQuestion) => {
                 question.correctMappings = [];
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             };
 
             beforeEach(() => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
             });
 
             it('should be valid with default test setting', () => {
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
             it('should not be valid without a quiz title', () => {
                 quizExercise.title = '';
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1023,13 +1023,13 @@ describe('QuizExerciseUpdateComponent', () => {
 
                 it('should be valid if a question has unknown type and a title', () => {
                     question.title = 'test';
-                    comp.cacheValidation();
+                    comp.quizState.set(comp.quizExercise());
                     expect(comp.quizIsValid()).toBe(true);
                 });
 
                 it('should not be valid if a question has unknown type and no title', () => {
                     question.title = '';
-                    comp.cacheValidation();
+                    comp.quizState.set(comp.quizExercise());
                     expect(comp.quizIsValid()).toBe(false);
                 });
             });
@@ -1038,14 +1038,14 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.points = -1;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
             it('should be valid with valid MC question', () => {
                 const { question } = createValidMCQuestion();
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1058,7 +1058,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.answerOptions = [];
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1066,7 +1066,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.hint = 'This is an example hint';
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1074,7 +1074,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.explanation = 'This is an example explanation';
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1082,7 +1082,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.hint = 'f'.repeat(255);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1090,7 +1090,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.explanation = 'f'.repeat(MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1098,7 +1098,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.hint = 'f'.repeat(255 + 1);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1106,7 +1106,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.explanation = 'f'.repeat(MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD + 1);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1114,7 +1114,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.answerOptions![0]!.hint = 'f'.repeat(255);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1122,7 +1122,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.answerOptions![0]!.explanation = 'f'.repeat(MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1130,7 +1130,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.answerOptions![0]!.hint = 'f'.repeat(255 + 1);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1138,7 +1138,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.answerOptions![0]!.explanation = 'f'.repeat(MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD + 1);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1146,7 +1146,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidMCQuestion();
                 question.singleChoice = true;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1155,14 +1155,14 @@ describe('QuizExerciseUpdateComponent', () => {
                 question.singleChoice = true;
                 question.answerOptions![1]!.isCorrect = true;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
             it('should be valid with valid DnD question', () => {
                 const { question } = createValidDnDQuestion();
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1180,7 +1180,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidDnDQuestion();
                 question.hint = 'f'.repeat(255);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1188,7 +1188,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidDnDQuestion();
                 question.explanation = 'f'.repeat(MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1196,7 +1196,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidDnDQuestion();
                 question.hint = 'f'.repeat(255 + 1);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1204,14 +1204,14 @@ describe('QuizExerciseUpdateComponent', () => {
                 const { question } = createValidDnDQuestion();
                 question.explanation = 'f'.repeat(MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD + 1);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
             it('should be valid with valid SA question', () => {
                 const { question } = createValidSAQuestion();
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
 
@@ -1225,7 +1225,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 // @ts-ignore
                 question.solutions[0].text = 'a'.repeat(250);
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1242,7 +1242,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().releaseDate = now;
                 comp.quizExercise().startDate = now.add(1, 'day');
                 comp.quizExercise().dueDate = now.add(-1, 'day');
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizExercise().dueDateError).toBeFalsy();
                 expect(comp.quizExercise().dueDate!.isSame(now.add(-1, 'day'))).toBe(true);
             });
@@ -1251,17 +1251,17 @@ describe('QuizExerciseUpdateComponent', () => {
                 let { question } = createValidMCQuestion();
                 question.points = 10000;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
                 question = createValidDnDQuestion().question;
                 question.points = 0;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
                 question = createValidSAQuestion().question;
                 question.points = -1;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(false);
             });
 
@@ -1269,17 +1269,17 @@ describe('QuizExerciseUpdateComponent', () => {
                 let { question } = createValidMCQuestion();
                 question.points = 9999;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
                 question = createValidDnDQuestion().question;
                 question.points = 100;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
                 question = createValidSAQuestion().question;
                 question.points = 1;
                 comp.quizExercise().quizQuestions = [question];
-                comp.cacheValidation();
+                comp.quizState.set(comp.quizExercise());
                 expect(comp.quizIsValid()).toBe(true);
             });
         });
@@ -1287,7 +1287,7 @@ describe('QuizExerciseUpdateComponent', () => {
         it('should delete a question', () => {
             const mcQuestion = createValidMCQuestion().question;
             const dndQuestion = createValidDnDQuestion().question;
-            comp.quizExercise.set({ ...quizExercise, quizQuestions: [mcQuestion, dndQuestion] } as QuizExercise);
+            comp.quizState.set({ ...quizExercise, quizQuestions: [mcQuestion, dndQuestion] } as QuizExercise);
             comp.deleteQuestion(dndQuestion);
             expect(comp.quizExercise().quizQuestions).toEqual([mcQuestion]);
         });
@@ -1299,8 +1299,8 @@ describe('QuizExerciseUpdateComponent', () => {
             let refreshSpy: any;
 
             const saveQuizWithPendingChangesCache = () => {
-                comp.cacheValidation();
-                comp.pendingChangesCache.set(true);
+                comp.quizState.set(comp.quizExercise());
+                comp.savedEntity = new QuizExercise(undefined, undefined);
                 if (comp.courseId()) {
                     const childFixture = TestBed.createComponent(QuizQuestionListEditComponent);
                     (comp as any).quizQuestionListEditComponent = () => childFixture.componentInstance;
@@ -1322,7 +1322,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.course = course;
                 comp.courseId.set(course.id!);
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 quizExerciseServiceCreateStub = vi.spyOn(quizExerciseService, 'create');
                 quizExerciseServiceCreateStub.mockReturnValue(of(quizExercise));
                 quizExerciseServiceUpdateStub = vi.spyOn(quizExerciseService, 'update');
@@ -1405,8 +1405,8 @@ describe('QuizExerciseUpdateComponent', () => {
             });
 
             it('should not save if not valid', () => {
-                comp.quizIsValid.set(false);
-                comp.pendingChangesCache.set(true);
+                vi.spyOn(comp, 'isValidQuiz').mockReturnValue(false);
+                comp.savedEntity = new QuizExercise(undefined, undefined);
                 comp.save();
                 expect(exerciseSanitizeSpy).not.toHaveBeenCalled();
                 expect(quizExerciseServiceCreateStub).not.toHaveBeenCalled();
@@ -1520,7 +1520,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
             beforeEach(() => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
                 routerSpy = vi.spyOn(router, 'navigate');
             });
 
@@ -1544,7 +1544,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().id = 456;
                 comp.courseId.set(123);
                 comp.isExamMode.set(false);
-                expect(comp.reEvaluateUrl).toEqual(['/course-management', '123', 'quiz-exercises', '456', 're-evaluate']);
+                expect(comp.reEvaluateUrl()).toEqual(['/course-management', '123', 'quiz-exercises', '456', 're-evaluate']);
             });
 
             it('should return correct re-evaluate URL for exam quiz', () => {
@@ -1560,14 +1560,14 @@ describe('QuizExerciseUpdateComponent', () => {
                     queryParams: of({}),
                 } as any as ActivatedRoute;
                 (comp as any).route = testRoute;
-                expect(comp.reEvaluateUrl).toEqual(['/course-management', '123', 'exams', '789', 'exercise-groups', '111', 'quiz-exercises', '456', 're-evaluate']);
+                expect(comp.reEvaluateUrl()).toEqual(['/course-management', '123', 'exams', '789', 'exercise-groups', '111', 'quiz-exercises', '456', 're-evaluate']);
             });
         });
 
         describe('prepare entity', () => {
             beforeEach(() => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
             });
 
             it('should set duration to 10 if not given', () => {
@@ -1642,9 +1642,9 @@ describe('QuizExerciseUpdateComponent', () => {
             describe('isSaveDisabled', () => {
                 beforeEach(() => {
                     comp.isSaving.set(false);
-                    comp.pendingChangesCache.set(true);
-                    comp.quizIsValid.set(true);
-                    comp.quizExercise.set(quizExercise);
+                    comp.savedEntity = new QuizExercise(undefined, undefined);
+                    vi.spyOn(comp, 'isValidQuiz').mockReturnValue(true);
+                    comp.quizState.set(quizExercise);
                     comp.quizExercise().dueDateError = false;
                     comp.quizExercise().isEditable = true;
 
@@ -1662,12 +1662,12 @@ describe('QuizExerciseUpdateComponent', () => {
                 });
 
                 it('should be disabled if there are no pending changes', () => {
-                    comp.pendingChangesCache.set(false);
+                    comp.savedEntity = comp.quizExercise();
                     expect(comp.isSaveDisabled()).toBeTruthy();
                 });
 
                 it('should be disabled if quiz validation failed', () => {
-                    comp.quizIsValid.set(false);
+                    vi.spyOn(comp, 'isValidQuiz').mockReturnValue(false);
                     expect(comp.isSaveDisabled()).toBeTruthy();
                 });
 
@@ -1698,10 +1698,10 @@ describe('QuizExerciseUpdateComponent', () => {
                 beforeEach(() => {
                     vi.useFakeTimers();
                     comp.isSaving.set(false);
-                    comp.pendingChangesCache.set(true);
-                    comp.quizIsValid.set(true);
-                    comp.invalidReasons.set([]);
-                    comp.quizExercise.set(quizExercise);
+                    comp.savedEntity = new QuizExercise(undefined, undefined);
+                    vi.spyOn(comp, 'isValidQuiz').mockReturnValue(true);
+                    vi.spyOn(comp, 'computeInvalidReasons').mockReturnValue([]);
+                    comp.quizState.set(quizExercise);
                     comp.quizExercise().dueDateError = false;
                     comp.quizExercise().isEditable = true;
                     comp.quizExercise().quizEnded = false;
@@ -1750,7 +1750,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 beforeEach(() => {
                     comp.isImport.set(true);
                     resetQuizExercise();
-                    comp.quizExercise.set(quizExercise);
+                    comp.quizState.set(quizExercise);
                 });
 
                 it('should reset IDs for generic questions (Multiple Choice)', () => {
@@ -1901,17 +1901,17 @@ describe('QuizExerciseUpdateComponent', () => {
         describe('quiz mode', () => {
             beforeEach(() => {
                 resetQuizExercise();
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
             });
 
             it('should manage batches for synchronized mode', () => {
-                comp.cacheValidation();
+                comp.updateSchedule();
                 expect(quizExercise.quizBatches).toHaveLength(0);
                 comp.scheduleQuizStart = true;
-                comp.cacheValidation();
+                comp.updateSchedule();
                 expect(quizExercise.quizBatches).toHaveLength(1);
                 comp.scheduleQuizStart = false;
-                comp.cacheValidation();
+                comp.updateSchedule();
                 expect(quizExercise.quizBatches).toHaveLength(0);
             });
         });
@@ -2003,7 +2003,7 @@ describe('QuizExerciseUpdateComponent', () => {
             beforeEach(() => {
                 confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
                 saveSpy = vi.spyOn(comp, 'save').mockImplementation(() => {}); // Prevent actual save logic
-                comp.quizExercise.set(quizExercise);
+                comp.quizState.set(quizExercise);
             });
 
             it('should save immediately if no limits are exceeded', () => {
@@ -2055,14 +2055,13 @@ describe('QuizExerciseUpdateComponent', () => {
             };
 
             const checkForInvalidFlaggedQuestionAndReason = () => {
-                comp.checkForInvalidFlaggedQuestions();
                 filterReasonAndExpectMoreThanOneInArray('artemisApp.quizExercise.invalidReasons.questionHasInvalidFlaggedElements');
             };
 
             describe('should include right reasons in reasons array for quiz', () => {
                 beforeEach(() => {
                     resetQuizExercise();
-                    comp.quizExercise.set(quizExercise);
+                    comp.quizState.set(quizExercise);
                 });
 
                 it('should put reason for no title', () => {
@@ -2093,7 +2092,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
                 beforeEach(() => {
                     resetQuizExercise();
-                    comp.quizExercise.set(quizExercise);
+                    comp.quizState.set(quizExercise);
                     const multiChoiceQuestion = createValidMCQuestion();
                     question = multiChoiceQuestion.question;
                     answerOption1 = multiChoiceQuestion.answerOption1;
@@ -2189,7 +2188,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
                 beforeEach(() => {
                     resetQuizExercise();
-                    comp.quizExercise.set(quizExercise);
+                    comp.quizState.set(quizExercise);
                     const dndQuestion = createValidDnDQuestion();
                     question = dndQuestion.question;
                     dragItem1 = dndQuestion.dragItem1;
@@ -2251,7 +2250,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
                 beforeEach(() => {
                     resetQuizExercise();
-                    comp.quizExercise.set(quizExercise);
+                    comp.quizState.set(quizExercise);
                     const saQuestion = createValidSAQuestion();
                     question = saQuestion.question;
                     shortAnswerSolution1 = saQuestion.shortAnswerSolution1;
@@ -2328,12 +2327,12 @@ describe('QuizExerciseUpdateComponent', () => {
                 event = { preventDefault: vi.fn() } as unknown as BeforeUnloadEvent;
                 const translateService = TestBed.inject(TranslateService);
                 translateSpy = vi.spyOn(translateService, 'instant');
-                comp.quizExercise.set(new QuizExercise(undefined, undefined));
+                comp.quizState.set(new QuizExercise(undefined, undefined));
                 comp.quizExercise().isEditable = true;
             });
 
             it('should prevent default and return warning text when changes are pending', () => {
-                comp.pendingChangesCache.set(true);
+                comp.savedEntity = new QuizExercise(undefined, undefined);
                 translateSpy.mockReturnValue('Unsaved changes detected');
 
                 const result = comp.unloadNotification(event);
@@ -2344,7 +2343,7 @@ describe('QuizExerciseUpdateComponent', () => {
             });
 
             it('should return true and not prevent default when no changes are pending', () => {
-                comp.pendingChangesCache.set(false);
+                comp.savedEntity = comp.quizExercise();
                 const result = comp.unloadNotification(event);
 
                 expect(event.preventDefault).not.toHaveBeenCalled();
@@ -2357,7 +2356,7 @@ describe('QuizExerciseUpdateComponent', () => {
         beforeEach(async () => {
             await configureTestBed();
             configureFixtureAndServices();
-            comp.quizExercise.set(quizExercise);
+            comp.quizState.set(quizExercise);
             comp.quizExercise().isEditable = true;
             comp.courseId.set(course.id);
             comp.isImport.set(false);
@@ -2428,7 +2427,7 @@ describe('QuizExerciseUpdateComponent', () => {
             newQuiz.duration = 600;
             newQuiz.quizQuestions = [];
             newQuiz.isEditable = true;
-            comp.quizExercise.set(newQuiz);
+            comp.quizState.set(newQuiz);
             comp.course = course;
             comp.courseId.set(123);
 
@@ -2513,7 +2512,7 @@ describe('QuizExerciseUpdateComponent', () => {
             quiz.title = 'Generated quiz';
             quiz.duration = 600;
             quiz.quizQuestions = [];
-            comp.quizExercise.set(quiz);
+            comp.quizState.set(quiz);
             comp.savedEntity = new QuizExercise(undefined, undefined);
 
             comp.appendAiGeneratedQuestions([
@@ -2530,7 +2529,7 @@ describe('QuizExerciseUpdateComponent', () => {
             ]);
 
             expect(() => JSON.stringify(comp.quizExercise())).not.toThrow();
-            expect(comp.pendingChangesCache()).toBe(true);
+            expect(comp.pendingChanges()).toBe(true);
             expect(comp.invalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.quizExercise.invalidReasons.noQuestion');
             expect(comp.invalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.quizExercise.invalidReasons.quizTitle');
         });
@@ -2539,13 +2538,35 @@ describe('QuizExerciseUpdateComponent', () => {
         beforeEach(() => {
             const exercise = new QuizExercise(undefined, undefined);
             exercise.isEditable = true;
-            comp.quizExercise.set(exercise);
+            exercise.title = 'Quiz';
+            exercise.duration = 60;
+            exercise.quizQuestions = [createValidMCQuestion().question];
+            comp.quizState.set(exercise);
+        });
+
+        it('updates validation on quiz replacement and after in-place question edits', () => {
+            const exercise = new QuizExercise(undefined, undefined);
+            exercise.title = 'Quiz';
+            exercise.duration = 60;
+            exercise.quizQuestions = [];
+            comp.quizState.set(exercise);
+            expect(comp.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.quizExercise.invalidReasons.noQuestion');
+            expect(comp.quizIsValid()).toBe(false);
+
+            const { question, answerOption1 } = createValidMCQuestion();
+            exercise.quizQuestions.push(question);
+            comp.quizState.set(comp.quizExercise());
+            expect(comp.quizIsValid()).toBe(true);
+            expect(comp.invalidReasons()).toEqual([]);
+            expect(comp.hasWarnings()).toBe(false);
+
+            answerOption1.explanation = '';
+            comp.quizState.set(comp.quizExercise());
+            expect(comp.hasWarnings()).toBe(true);
+            expect(comp.invalidWarnings()).toHaveLength(1);
         });
 
         it('should be disabled for a valid, editable quiz', () => {
-            comp.quizIsValid.set(true);
-            comp.invalidReasons.set([]);
-
             expect(comp.isSaveTooltipDisabled()).toBe(true);
             expect(comp.uneditableReason()).toBe('');
         });
@@ -2553,8 +2574,9 @@ describe('QuizExerciseUpdateComponent', () => {
         // isSaveDisabled() honours dueDateError and hasErrorInQuizBatches(), which isValidQuiz() ignores, so
         // gating the tooltip on quizIsValid() alone left the button disabled with nothing to explain it.
         it('should be enabled for a quiz that is valid but has a date error, so its reason shows', () => {
-            comp.quizIsValid.set(true);
-            comp.invalidReasons.set([{ translateKey: 'artemisApp.quizExercise.dueDateError', translateValues: {} }]);
+            comp.quizExercise().dueDateError = true;
+            comp.quizState.set(comp.quizExercise());
+            expect(comp.quizIsValid()).toBe(true);
 
             expect(comp.isSaveTooltipDisabled()).toBe(false);
         });
@@ -2565,9 +2587,9 @@ describe('QuizExerciseUpdateComponent', () => {
             exercise.duration = 60;
             exercise.quizQuestions = [];
             exercise.dueDateError = true;
-            comp.quizExercise.set(exercise);
+            comp.quizState.set(exercise);
 
-            expect(comp.computeInvalidReasons()).toContainEqual({
+            expect(comp.invalidReasons()).toContainEqual({
                 translateKey: 'artemisApp.quizExercise.dueDateError',
                 translateValues: {},
                 field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'pick-dueDate-input' },
@@ -2581,17 +2603,14 @@ describe('QuizExerciseUpdateComponent', () => {
             exercise.quizQuestions = [];
             exercise.quizMode = QuizMode.BATCHED;
             exercise.quizBatches = [{ startTimeError: true } as QuizBatch];
-            comp.quizExercise.set(exercise);
+            comp.quizState.set(exercise);
 
-            expect(comp.computeInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.quizExercise.startTimeError', translateValues: {} });
+            expect(comp.invalidReasons()).toContainEqual({ translateKey: 'artemisApp.quizExercise.startTimeError', translateValues: {} });
         });
 
         it('should be enabled with no uneditable reason for an invalid quiz, so the reason list shows', () => {
-            comp.quizIsValid.set(false);
-            comp.invalidReasons.set([
-                { translateKey: 'first.reason', translateValues: {} },
-                { translateKey: 'second.reason', translateValues: {} },
-            ]);
+            comp.quizExercise().title = '';
+            comp.quizState.set(comp.quizExercise());
 
             expect(comp.isSaveTooltipDisabled()).toBe(false);
             expect(comp.uneditableReason()).toBe('');
@@ -2600,10 +2619,9 @@ describe('QuizExerciseUpdateComponent', () => {
         it('should explain an uneditable quiz in preference to the validation reasons', () => {
             const exercise = comp.quizExercise();
             exercise.isEditable = false;
+            exercise.title = '';
             exercise.quizEnded = true;
-            comp.quizExercise.set(exercise);
-            comp.quizIsValid.set(false);
-            comp.invalidReasons.set([{ translateKey: 'first.reason', translateValues: {} }]);
+            comp.quizState.set(exercise);
 
             expect(comp.uneditableReason()).toBe('artemisApp.quizExercise.edit.editNotPossibleAfterEnd');
             expect(comp.isSaveTooltipDisabled()).toBe(false);
