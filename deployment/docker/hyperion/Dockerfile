@@ -3,11 +3,11 @@
 ARG JAVA_IMAGE=eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d
 FROM ${JAVA_IMAGE}
 
-ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
+ARG MAVEN_SHA512=7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff
 
 # Fetch the pinned Maven distribution from Reposilite. ADD checks SHA-256, then verify Apache's SHA-512.
-ADD --checksum=sha256:80ffca22aed9e8b9713a232f3394fd81d7f20322df75efdb2b047dbd3e3a23bb \
-    https://reposilite.aet.cit.tum.de/releases/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.tar.gz /tmp/maven.tar.gz
+ADD --checksum=sha256:b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1 \
+    https://reposilite.aet.cit.tum.de/releases/org/apache/maven/apache-maven/3.10.3/apache-maven-3.10.3-bin.tar.gz /tmp/maven.tar.gz
 RUN echo "${MAVEN_SHA512}  /tmp/maven.tar.gz" | sha512sum -c - \
     && mkdir -p /opt/maven \
     && tar -xzf /tmp/maven.tar.gz -C /opt/maven --strip-components=1 \

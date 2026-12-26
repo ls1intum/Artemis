@@ -169,5 +169,5 @@ To qualify another toolchain:
 5. Deploy a worker with that adapter, image and toolchain ID. Core reserves only matching capacity;
    both ends check toolchain and image identity. Missing or duplicate adapters prevent startup.
 
-The non-Java fake adapter in `DefaultGenerationEngineTest` verifies the dispatch boundary, not
-production Python support. Java Gradle remains the only qualified production combination.
+The Java adapter supports Gradle and Maven. The fake adapter in `DefaultGenerationEngineTest`
+only tests dispatch to another toolchain. It does not enable Python in production.
