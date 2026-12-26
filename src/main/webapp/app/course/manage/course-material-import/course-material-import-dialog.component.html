@@ -33,7 +33,12 @@
                     <tbody>
                         @for (course of courses(); track course.id) {
                             <tr>
-                                <td>{{ course.title }}</td>
+                                <td>
+                                    {{ course.title }}
+                                    @if (relationLabelKey(course); as relationKey) {
+                                        <tumaet-ui-tag severity="info" [rounded]="true" class="ml-2" [value]="relationKey | artemisTranslate" />
+                                    }
+                                </td>
                                 <td>{{ course.shortName }}</td>
                                 <td>{{ course.semester }}</td>
                                 <td class="text-right">

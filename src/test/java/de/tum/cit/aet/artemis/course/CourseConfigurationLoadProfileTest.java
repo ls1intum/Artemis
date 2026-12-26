@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -56,6 +57,9 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
 
     @Autowired
     private CourseTestRepository courseRepository;
+
+    @Autowired
+    private CourseLinkRepository courseLinkRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -169,8 +173,10 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("course_icon") || sql.contains("description"));
         var dropdown = courseRepository.findActiveForUser(userId, false, ZonedDateTime.now(), CourseDropdownDTO.class);
         assertThat(dropdown).extracting(CourseDropdownDTO::id).contains(courseId);
-        var imports = courseRepository.findByTitleInCoursesWhereInstructorOrEditor("", userId, PageRequest.of(0, 10));
+        var page = PageRequest.of(0, 10);
+        var imports = courseLinkRepository.findByTitleInCoursesWhereInstructorOrEditor("", userId, null, null, null, null, page);
         assertThat(imports.getContent()).anyMatch(course -> course.id() == courseId);
+        assertThat(courseLinkRepository.findByTitleRankedForImport("", null, null, null, null, page).getContent()).isNotEmpty();
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("description"));
     }
 

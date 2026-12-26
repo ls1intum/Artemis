@@ -60,6 +60,20 @@ describe('ImportAllCompetenciesComponent', () => {
         expect(component.disabledIds).toContain(42);
     });
 
+    it('asks the server to rank the courses related to the course the competencies are imported into first', () => {
+        dialogConfig.data = { disabledIds: [42], courseId: 42 };
+        fixture.detectChanges();
+
+        expect(component['createOptions']()).toEqual({ courseId: 42 });
+    });
+
+    it('sends no search options when the course is not known', () => {
+        dialogConfig.data = { disabledIds: [42] };
+        fixture.detectChanges();
+
+        expect(component['createOptions']()).toBeUndefined();
+    });
+
     it('closes the dialog with the selected course and the relation import choice', () => {
         fixture.detectChanges();
         const course = { id: 5, title: 'Selected' };

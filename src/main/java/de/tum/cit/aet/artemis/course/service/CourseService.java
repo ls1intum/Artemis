@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import jakarta.ws.rs.BadRequestException;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -26,13 +27,18 @@ import de.tum.cit.aet.artemis.atlas.api.PrerequisitesApi;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseRelation;
 import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseImportCandidateDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
@@ -65,6 +71,10 @@ public class CourseService {
 
     private final CourseRepository courseRepository;
 
+    private final CourseLinkRepository courseLinkRepository;
+
+    private final CourseLinkService courseLinkService;
+
     private final StudentParticipationRepository studentParticipationRepository;
 
     private final ExerciseRepository exerciseRepository;
@@ -72,7 +82,10 @@ public class CourseService {
     public CourseService(Optional<LectureApi> ignoredLectureApi, CourseRepository courseRepository, ExerciseService exerciseService, AuthorizationCheckService authCheckService,
             Optional<CompetencyApi> ignoredCompetencyApi, Optional<ExamRepositoryApi> ignoredExamRepositoryApi, Optional<ExerciseGroupApi> exerciseGroupApi,
             StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository, Optional<TutorialGroupApi> ignoredTutorialGroupApi,
-            Optional<PlagiarismCaseApi> ignoredPlagiarismCaseApi, Optional<PrerequisitesApi> ignoredPrerequisitesApi) {
+            Optional<PlagiarismCaseApi> ignoredPlagiarismCaseApi, Optional<PrerequisitesApi> ignoredPrerequisitesApi, CourseLinkService courseLinkService,
+            CourseLinkRepository courseLinkRepository) {
+        this.courseLinkService = courseLinkService;
+        this.courseLinkRepository = courseLinkRepository;
         this.courseRepository = courseRepository;
         this.exerciseService = exerciseService;
         this.authCheckService = authCheckService;
@@ -82,24 +95,60 @@ public class CourseService {
     }
 
     /**
-     * Search for all courses fitting a {@link SearchTermPageableSearchDTO search query}. The result is paged.
+     * Search for the courses the user can import material from, fitting a {@link SearchTermPageableSearchDTO search query}. The result is paged. When the course
+     * the material is imported into is given, the courses related to it come first and are marked: the previous instance, the other instances of its series, then its
+     * test courses or its main course.
      *
-     * @param search The search query defining the search term and the size of the returned page
-     * @param userId The ID of the user searching for courses to import
+     * @param search         The search query defining the search term and the size of the returned page
+     * @param userId         The ID of the user searching for courses to import
+     * @param targetCourseId The course the material is imported into, null if it is not known
      * @return A wrapper object containing a list of all found courses and the total number of pages
+     * @throws AccessForbiddenException if the user is no editor of the target course
      */
-    public SearchResultPageDTO<CourseForImportDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, long userId) {
+    public SearchResultPageDTO<CourseForImportDTO> getCoursesForImport(final SearchTermPageableSearchDTO<String> search, long userId, @Nullable final Long targetCourseId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.COURSE);
 
+        CourseLinksDTO links = new CourseLinksDTO(null, null, null);
+        if (targetCourseId != null) {
+            Course targetCourse = courseRepository.findByIdElseThrow(targetCourseId);
+            if (!authCheckService.isAtLeastEditorInCourse(targetCourseId)) {
+                throw new AccessForbiddenException("course", targetCourseId);
+            }
+            links = courseLinkService.getLinks(targetCourse);
+        }
+
         final var searchTerm = search.getSearchTerm();
-        final Page<CourseForImportDTO> coursePage;
+        final Page<CourseImportCandidateDTO> coursePage;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            coursePage = courseRepository.findForImportByTitleIgnoreCaseContaining(searchTerm, pageable);
+            coursePage = courseLinkRepository.findByTitleRankedForImport(searchTerm, targetCourseId, links.previousCourseId(), links.seriesId(), links.mainCourseId(), pageable);
         }
         else {
-            coursePage = courseRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, userId, pageable);
+            coursePage = courseLinkRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, userId, targetCourseId, links.previousCourseId(), links.seriesId(),
+                    links.mainCourseId(), pageable);
         }
-        return new SearchResultPageDTO<>(coursePage.getContent(), coursePage.getTotalPages());
+        final CourseLinksDTO targetLinks = links;
+        var courses = coursePage.getContent().stream().map(course -> new CourseForImportDTO(course.id(), course.title(), course.shortName(), course.semester(), course.testCourse(),
+                relationOf(course, targetCourseId, targetLinks))).toList();
+        return new SearchResultPageDTO<>(courses, coursePage.getTotalPages());
+    }
+
+    private static CourseRelation relationOf(CourseImportCandidateDTO candidate, @Nullable Long targetCourseId, CourseLinksDTO targetLinks) {
+        if (targetCourseId == null || targetCourseId.equals(candidate.id())) {
+            return CourseRelation.OTHER;
+        }
+        if (Objects.equals(candidate.id(), targetLinks.previousCourseId())) {
+            return CourseRelation.PREVIOUS_INSTANCE;
+        }
+        if (targetLinks.seriesId() != null && targetLinks.seriesId().equals(candidate.seriesId())) {
+            return CourseRelation.SAME_SERIES;
+        }
+        if (targetCourseId.equals(candidate.mainCourseId())) {
+            return CourseRelation.TEST_COURSE;
+        }
+        if (Objects.equals(candidate.id(), targetLinks.mainCourseId())) {
+            return CourseRelation.MAIN_COURSE;
+        }
+        return CourseRelation.OTHER;
     }
 
     /**

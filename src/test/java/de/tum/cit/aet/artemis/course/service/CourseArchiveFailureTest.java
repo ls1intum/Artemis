@@ -94,6 +94,7 @@ class CourseArchiveFailureTest {
         course.setShortName("course");
         course.setEndDate(ZonedDateTime.parse("2000-01-01T00:00:00Z"));
         course.setExercises(Set.of(quiz));
+        when(repository.updateCourseArchivePath(eq(42L), any())).thenReturn(1);
 
         archive = new CourseArchiveService(repository, exporter, null, null, null, Optional.empty(), Optional.empty(), null, progress);
         ReflectionTestUtils.setField(archive, "courseArchivesDirPath", directory);
@@ -116,14 +117,14 @@ class CourseArchiveFailureTest {
         String expectedState = withWarnings ? "COMPLETED_WITH_WARNINGS" : "COMPLETED";
         assertThat(archive.archiveCourseSynchronously(course)).isTrue();
         var order = inOrder(repository, messaging);
-        order.verify(repository).saveAndFlush(course);
+        order.verify(repository).updateCourseArchivePath(eq(42L), any());
         order.verify(messaging).sendMessage(eq(COURSE_ARCHIVE.at(course.getId())),
                 argThat((Object payload) -> payload instanceof Map<?, ?> message && expectedState.equals(message.get("exportState"))));
     }
 
     @Test
     void failedPathSaveEndsProgressWithoutAnnouncingADownload() {
-        doThrow(new IllegalStateException("Save failed")).when(repository).saveAndFlush(course);
+        doThrow(new IllegalStateException("Save failed")).when(repository).updateCourseArchivePath(eq(42L), any());
         assertThat(archive.archiveCourseSynchronously(course)).isFalse();
         verify(messaging).sendMessage(eq(COURSE_ARCHIVE.at(course.getId())), argThat((Object payload) -> payload instanceof Map<?, ?> message
                 && "COMPLETED_WITH_ERRORS".equals(message.get("exportState")) && "PATH_NOT_SAVED".equals(message.get("subMessage"))));
@@ -159,7 +160,7 @@ class CourseArchiveFailureTest {
         verify(messaging).sendMessage(any(), argThat((Object payload) -> payload instanceof Map<?, ?> message && "COMPLETED_WITH_ERRORS".equals(message.get("exportState"))
                 && "ZIP_NOT_CREATED".equals(message.get("subMessage"))));
         verify(zipService).createZipFile(any(Path.class), any());
-        verify(repository, never()).saveAndFlush(any());
+        verify(repository, never()).updateCourseArchivePath(eq(42L), any());
         assertThat(progress.getOperationProgress(course.getId())).get().extracting(CourseOperationProgressDTO::status).isEqualTo(CourseOperationStatus.FAILED);
         var retry = progress.startOperation(course.getId(), CourseOperationType.ARCHIVE, "Retry", 4, ZonedDateTime.now());
         progress.releaseOperationClaim(retry);

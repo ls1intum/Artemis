@@ -38,4 +38,26 @@ describe('CourseForImportDtoPagingService', () => {
         const actualResult = await promise;
         expect(actualResult).toEqual(returnedFromService);
     });
+
+    it('should send the course the material is imported into, so the server ranks the related courses first', async () => {
+        const pageable = { pageSize: 10, page: 1, sortingOrder: SortingOrder.ASCENDING, searchTerm: '', sortedColumn: 'TITLE' };
+        const promise = firstValueFrom(pagingService.search(pageable, { courseId: 42 }));
+
+        const req = httpTestingController.expectOne((request) => request.url === 'api/course/courses/for-import');
+        expect(req.request.params.get('courseId')).toBe('42');
+        req.flush({ resultsOnPage: [], numberOfPages: 0 });
+
+        await promise;
+    });
+
+    it('should not send a course id when none is given', async () => {
+        const pageable = { pageSize: 10, page: 1, sortingOrder: SortingOrder.ASCENDING, searchTerm: '', sortedColumn: 'TITLE' };
+        const promise = firstValueFrom(pagingService.search(pageable));
+
+        const req = httpTestingController.expectOne((request) => request.url === 'api/course/courses/for-import');
+        expect(req.request.params.has('courseId')).toBe(false);
+        req.flush({ resultsOnPage: [], numberOfPages: 0 });
+
+        await promise;
+    });
 });

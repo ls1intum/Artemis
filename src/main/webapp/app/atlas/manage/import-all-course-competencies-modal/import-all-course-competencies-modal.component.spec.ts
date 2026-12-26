@@ -61,6 +61,10 @@ describe('ImportAllCourseCompetenciesModalComponent', () => {
         expect(component.disabledIds()).toEqual([courseId]);
     });
 
+    it('should ask the server to rank the courses related to the target course first', () => {
+        expect(component.searchOptions()).toEqual({ courseId });
+    });
+
     it('should select course and close modal', () => {
         const course = <Course>{ id: 2, title: 'Course 02', shortName: 'C2' };
         component.selectCourse(course);

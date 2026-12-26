@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -65,6 +67,12 @@ class CourseRequestServiceTest {
 
     @Mock
     private ResourceLoaderService resourceLoaderService;
+
+    @Mock
+    private AuthorizationCheckService authCheckService;
+
+    @Mock
+    private CourseLinkService courseLinkService;
 
     @InjectMocks
     private CourseRequestService courseRequestService;
@@ -174,6 +182,32 @@ class CourseRequestServiceTest {
     }
 
     @Test
+    void acceptsCreatedCourseAndLinksTestCourseWhenPreviousCourseLookupFails() {
+        var requester = createRequester();
+        var pendingRequest = createPendingRequest(requester);
+        pendingRequest.setAdditionalTestCourse(true);
+        pendingRequest.setPreviousCourseId(8L);
+        when(courseRequestRepository.findOneWithEagerRelationshipsById(1L)).thenReturn(Optional.of(pendingRequest));
+        when(courseRepository.saveAllWithDefaultConfigurations(anyList())).thenAnswer(invocation -> {
+            List<Course> courses = invocation.getArgument(0);
+            courses.getFirst().setId(22L);
+            courses.getLast().setId(23L);
+            return courses;
+        });
+        when(userRepository.findByIdWithAuthoritiesElseThrow(7L)).thenReturn(requester);
+        when(resourceLoaderService.getResource(any())).thenReturn(new ByteArrayResource("code of conduct".getBytes(StandardCharsets.UTF_8)));
+        when(courseRepository.findById(8L)).thenThrow(new IllegalStateException("Previous course lookup failed"));
+        when(courseRequestRepository.save(pendingRequest)).thenReturn(pendingRequest);
+
+        var result = courseRequestService.acceptRequest(1L);
+
+        assertThat(result.status()).isEqualTo(CourseRequestStatus.ACCEPTED);
+        assertThat(result.createdCourseId()).isEqualTo(22L);
+        verify(courseRequestRepository).save(pendingRequest);
+        verify(courseLinkService).setMainCourse(argThat(course -> course.getId() == 23L), argThat(course -> course.getId() == 22L));
+    }
+
+    @Test
     void acceptRequestWithAdditionalTestCourseShouldPassTheTestCourseToTheEmail() {
         User requester = createRequester();
         CourseRequest pendingRequest = createPendingRequest(requester);
@@ -200,6 +234,8 @@ class CourseRequestServiceTest {
         Course testCourse = (Course) model.get("testCourse");
         assertThat(testCourse.getId()).isEqualTo(23L);
         assertThat(testCourse.getShortName()).isEqualTo("testNEW123");
+        // The test course points at the requested course
+        verify(courseLinkService).setMainCourse(argThat(course -> course.getId() == 23L), argThat(course -> course.getId() == 22L));
     }
 
     /**
@@ -271,7 +307,7 @@ class CourseRequestServiceTest {
         });
 
         var createDTO = new CourseRequestCreateDTO("New Course", "NEW123", "WS25", ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(10), false, null, "Need a course",
-                false);
+                false, null);
         courseRequestService.createCourseRequest(createDTO);
 
         // Verify received email was sent with the original requester, not from the saved entity
