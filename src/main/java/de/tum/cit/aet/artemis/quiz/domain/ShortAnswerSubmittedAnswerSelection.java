@@ -23,4 +23,14 @@ public final class ShortAnswerSubmittedAnswerSelection implements SubmittedAnswe
     public void setSubmittedTexts(List<ShortAnswerTextSelection> submittedTexts) {
         this.submittedTexts = submittedTexts != null ? submittedTexts : new ArrayList<>();
     }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof ShortAnswerSubmittedAnswerSelection that && submittedTexts.equals(that.submittedTexts);
+    }
+
+    @Override
+    public int hashCode() {
+        return submittedTexts.hashCode();
+    }
 }

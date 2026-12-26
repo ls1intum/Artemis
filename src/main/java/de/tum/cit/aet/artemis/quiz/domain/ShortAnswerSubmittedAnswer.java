@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.quiz.domain;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -71,7 +72,8 @@ public class ShortAnswerSubmittedAnswer extends SubmittedAnswer {
      * @return the resolved submitted texts
      */
     public Set<ShortAnswerSubmittedText> getSubmittedTexts() {
-        Set<ShortAnswerSubmittedText> result = new HashSet<>();
+        // Keeps the stored order: the client sends it back, and texts in another order would count as a changed answer.
+        Set<ShortAnswerSubmittedText> result = new LinkedHashSet<>();
         if (!(getSelection() instanceof ShortAnswerSubmittedAnswerSelection selection)) {
             return result;
         }
