@@ -7,7 +7,7 @@ import static de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeavi
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.dropIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertContent;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertMetadata;
-import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.recreateIrisContentCollections;
+import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.provideEmptyIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithAttachment;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.seedUnitWithVideoSource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -130,7 +130,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         // keys so one test's successful full projection cannot certify the next test's empty projection.
         distributedDataProvider.<String, Boolean>getExpiringMap("ingestion-coverage-successful-full-recompute", Duration.ofMinutes(15)).clear();
         distributedDataProvider.<String, Boolean>getExpiringMap("ingestion-coverage-failed-recompute", Duration.ofSeconds(30)).clear();
-        recreateIrisContentCollections(weaviateClient);
+        provideEmptyIrisContentCollections(weaviateClient);
 
         ZonedDateTime past = ZonedDateTime.now().minusDays(1);
         ZonedDateTime future = ZonedDateTime.now().plusDays(1);
@@ -159,8 +159,8 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
         insertContent(weaviateService, LECTURE_UNITS_COLLECTION, courseId, pdfUnit.getId(), null);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
+    @AfterAll
+    static void dropCollections(@Autowired(required = false) WeaviateClient weaviateClient) throws Exception {
         if (weaviateClient != null) {
             dropIrisContentCollections(weaviateClient);
         }
@@ -331,7 +331,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     void forcedRecomputeWaitsForARunningOneInsteadOfSkipping() throws Exception {
         // A refresh clicked while another recompute holds the lock must still run: that recompute may have read the
         // data before the change the admin is refreshing for.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(500);
 
         assertThat(coverageRecomputeService.forceRecompute()).isEqualTo(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
         holder.join(5000);
@@ -341,7 +341,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     void aStaleReadWaitsForTheRunningRecomputeInsteadOfServingOldRows() throws Exception {
         // The table is empty, so the projection is stale. Giving up on the held lock left the caller reading the old
         // table; waiting and re-checking under the lock is what hands it the new rows.
-        Thread holder = holdRecomputeLockElsewhere(2000);
+        Thread holder = holdRecomputeLockElsewhere(500);
 
         coverageRecomputeService.triggerRecomputeIfStale();
 

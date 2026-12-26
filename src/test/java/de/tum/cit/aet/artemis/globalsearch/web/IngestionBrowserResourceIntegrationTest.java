@@ -3,7 +3,7 @@ package de.tum.cit.aet.artemis.globalsearch.web;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.dropIrisContentCollections;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertContent;
 import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.insertMetadata;
-import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.recreateIrisContentCollections;
+import static de.tum.cit.aet.artemis.globalsearch.util.IngestionCoverageTestUtil.provideEmptyIrisContentCollections;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
@@ -312,7 +312,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractProgrammingIntegra
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void contentIsAnArrayScopedToBothCourseAndUnitAndAbsentCollectionIsEmpty() throws Exception {
-        recreateIrisContentCollections(weaviateClient);
+        provideEmptyIrisContentCollections(weaviateClient);
         try {
             String collection = IngestionCoverageWeaviateReadService.LECTURES_COLLECTION;
             insertContent(weaviateService, collection, course.getId(), UNIT_ID, 0);

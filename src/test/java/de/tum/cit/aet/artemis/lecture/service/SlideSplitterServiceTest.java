@@ -88,7 +88,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
     private PDDocument testDocument;
 
     @BeforeEach
-    void initTestCase() {
+    void initTestCase() throws IOException {
         var lecture = lectureUtilService.createCourseWithLecture(true);
         // Create a test attachment video unit with a PDF file
         testAttachmentVideoUnit = lectureUtilService.createAttachmentVideoUnitWithSlidesAndFile(lecture, 3, true);
@@ -99,6 +99,8 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
         for (int i = 0; i < 3; i++) {
             testDocument.addPage(new PDPage());
         }
+        // The split jobs read the stored file and render every page of it, so it holds these three pages instead of a long lecture
+        testDocument.save(testAttachmentVideoUnit.getAttachment().fileLocation().orElseThrow().path().toFile());
     }
 
     @Test
@@ -886,18 +888,14 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
             slideSplitterService.splitAttachmentVideoUnitIntoSingleSlides(loadedDoc, testAttachmentVideoUnit, "test-slides.pdf", hiddenPages, pageOrder);
         }
 
-        // Since the method is no longer asynchronous, we can check immediately, but add a small wait time for any DB
-        // operations
-        Thread.sleep(500);
-
         // Get the slides
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
 
-        // If we still don't have slides after waiting, test should fail with useful message
+        // If there are no slides, the test should fail with a useful message
         if (slides == null || slides.isEmpty() || slides.size() < 3) {
             // For debugging, let's check what happened
-            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + " after waiting 500ms. " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", "
-                    + "PDF file size: " + tempPdfPath.toFile().length() + " bytes, " + "Page order: " + pageOrder);
+            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + ". " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", " + "PDF file size: "
+                    + tempPdfPath.toFile().length() + " bytes, " + "Page order: " + pageOrder);
         }
 
         // Assert
@@ -1081,18 +1079,14 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
             slideSplitterService.splitAttachmentVideoUnitIntoSingleSlides(loadedDoc, testAttachmentVideoUnit, "test-slides.pdf", hiddenPagesList, pageOrderList);
         }
 
-        // Since the method is no longer asynchronous, we can check immediately, but add a small wait time for any DB
-        // operations
-        Thread.sleep(500);
-
         // Get the slides
         List<Slide> slides = slideRepository.findAllByAttachmentVideoUnitId(testAttachmentVideoUnit.getId());
 
-        // If we still don't have slides after waiting, test should fail with useful message
+        // If there are no slides, the test should fail with a useful message
         if (slides == null || slides.isEmpty() || slides.size() < 3) {
             // For debugging, let's check what happened
-            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + " after waiting 500ms. " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", "
-                    + "PDF file size: " + tempPdfPath.toFile().length() + " bytes, ");
+            fail("Expected 3 slides but found " + (slides == null ? 0 : slides.size()) + ". " + "PDF file exists: " + tempPdfPath.toFile().exists() + ", " + "PDF file size: "
+                    + tempPdfPath.toFile().length() + " bytes, ");
         }
 
         // Assert
