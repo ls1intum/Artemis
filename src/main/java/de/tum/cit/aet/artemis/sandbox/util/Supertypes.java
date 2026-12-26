@@ -1,8 +1,10 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -42,39 +44,9 @@ record Supertypes(@Nullable String superclass, List<String> all) {
         return new Supertypes(superclass, List.copyOf(names));
     }
 
-    /**
-     * Removes the whitespace Java allows around the dots of a qualified name, e.g. in {@code extends de.example . ParentTest}, in one pass, so a long run of
-     * whitespace without a dot after it is read once.
-     */
+    /** Removes the whitespace Java allows around the dots of a qualified name, e.g. in {@code extends de.example . ParentTest}. */
     private static String withoutWhitespaceAroundDots(String header) {
-        StringBuilder joined = new StringBuilder(header.length());
-        int index = 0;
-        while (index < header.length()) {
-            char character = header.charAt(index);
-            int runEnd = endOfWhitespace(header, index);
-            if (runEnd == index) {
-                joined.append(character);
-                // Whitespace after a dot belongs to the qualified name.
-                index = character == '.' ? endOfWhitespace(header, index + 1) : index + 1;
-            }
-            else {
-                // Whitespace before a dot belongs to the qualified name, other whitespace separates names.
-                if (runEnd >= header.length() || header.charAt(runEnd) != '.') {
-                    joined.append(header, index, runEnd);
-                }
-                index = runEnd;
-            }
-        }
-        return joined.toString();
-    }
-
-    /** @return the index after the run of whitespace that starts at the index; the index itself if there is none */
-    private static int endOfWhitespace(String text, int index) {
-        int end = index;
-        while (end < text.length() && Character.isWhitespace(text.charAt(end))) {
-            end++;
-        }
-        return end;
+        return Arrays.stream(header.split("\\.")).map(String::strip).collect(Collectors.joining("."));
     }
 
     /**
