@@ -31,11 +31,15 @@ Two things in the tests repository control the sandbox:
   @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
   ```
 
-  With `activated = false` as an additional argument, the class runs without the sandbox.
+  With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
+  a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
+  which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
+  own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
+  sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
-policy file and the `@Policy` annotations of the test classes, never the test methods themselves. See [Testing with Ares](/instructor/exercises/programming-exercise/testing-frameworks#testing-with-ares)
+policy files and the `@Policy` annotations, never the code of the tests. See [Testing with Ares](/instructor/exercises/programming-exercise/testing-frameworks#testing-with-ares)
 for writing tests with Ares.
 
 ## Where to Find the Setting
@@ -104,10 +108,15 @@ lists the reasons, which can be:
 - No test class uses Ares 2.
 - The build file does not pin an Ares version through `aresVersion` (Gradle) or `ares.version` (Maven).
 - A Maven profile sets `ares.version`, so the version the build uses depends on which profiles are active.
+- A `@Policy` annotation is on a method that is not a test, on one of several test methods with the same name, on a
+  field or a nested class, or on an annotation type.
+- Tests or Ares annotations are inside a nested class or an interface.
+- A test method has an active `@Policy` annotation of its own, although the annotation of its test class switches
+  the sandbox off.
+- A test class inherits a test method with its own `@Policy` annotation from another test class without overriding
+  it, so the policy of that test does not follow the class.
 - A Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.
 - A Java file writes code or a comment with a Unicode escape such as `\u0054`, or its code holds an invisible character that Java ignores in names, so Java reads it differently than it is written.
-- A `@Policy` annotation is on a method, a field or a nested class, or on an annotation type.
-- Tests or Ares annotations are inside a nested class.
 - A file declares several top-level types that are test classes or carry a `@Policy` annotation.
 - A test class registers Ares but has no `@Policy` annotation of its own.
 - A test class does not register Ares through `@Public`, `@Hidden`, `@PublicTest` or `@HiddenTest`.
@@ -156,9 +165,9 @@ locked, and activating uses the version the exercise pins.
 Switching off **Activate Security Framework** opens a confirmation dialog first.
 After you confirm, Artemis creates one commit in the tests repository that:
 
-- deletes `SecurityPolicy.yaml`, the default policy at the root of the repository. Other policy files, such as one a
-  `@Policy` annotation names, stay in the repository, and
-- sets `activated = false` on every `@Policy` annotation. Other arguments, such as a custom policy path, stay.
+- deletes `SecurityPolicy.yaml` and every other policy file an active `@Policy` annotation points to, and
+- sets `activated = false` on every `@Policy` annotation, also on those of test methods. Other arguments, such as a
+  custom policy path, stay.
 
 The template and solution builds then run again. The Ares library stays in the build file, because tests also use
 its other features, such as structural tests, `@StrictTimeout` and the reflection helpers, and would no longer
@@ -170,8 +179,8 @@ features that the tests use directly keep working, because they do not depend on
 `@StrictTimeout` still limits how long a test runs, and structural tests still run. Hidden tests are then protected
 only by the test visibility settings of Artemis, so check those before you deactivate. The dialog lists what
 deactivating switches off: the code execution sandbox, resource access control and test behaviour control. The
-settings in the deleted `SecurityPolicy.yaml` are lost from the current state of the repository. Activating again
-restores the last version of it from the repository history and uses the other policy files again as they are.
+settings in the deleted policy files are lost from the current state of the repository. Activating again restores
+the last policy files from the repository history.
 
 Deactivating an exercise that is already inactive changes nothing.
 
@@ -182,11 +191,10 @@ on: the code execution sandbox, resource access control and test behaviour contr
 returns to off and nothing changes. **Repair** of a **Misconfigured** exercise activates without asking.
 After you confirm, Artemis creates one commit in the tests repository that:
 
-- switches the `@Policy` annotations back on as they were before the last deactivation. A test class you had
-  switched off yourself stays off. Test classes added since then are switched on, and a renamed class counts as a
-  new one.
-- restores the previous `SecurityPolicy.yaml` from the repository history, or generates one if the history has none.
-  Other policy files were not deleted, so the annotations that name them use them again as they are. A
+- switches the `@Policy` annotations back on as they were before the last deactivation. A test class or a test
+  method you had switched off yourself stays off. Test classes added since then are switched on, and a renamed class
+  counts as a new one.
+- restores the previous policy files from the repository history, or generates one if the history has none. A
   generated policy lists the test classes of the repository and permits what the Java template permits: one thread
   of `java.util.concurrent.ThreadLocalRandom` and imports from `org.apache.commons.lang3`.
 - adds test classes that are missing from the policy's `theFollowingClassesAreTestClasses`. It never removes an
@@ -251,11 +259,10 @@ that contains it, or contribute the entry to Artemis.
 - **An imported exercise** keeps the setup of its source, because its tests repository is a copy of the source's.
   A change in the edit form of the new exercise never changes the source.
 
-A file import does not keep the repository history. Deactivating an exercise deletes its `SecurityPolicy.yaml`, so if
-you export such an exercise and activate it after importing the file, Artemis generates that policy as described in
-[Activate the Sandbox](#activate-the-sandbox). Permissions you added to it yourself are lost, and test classes you had
-switched off are switched on again. Add them back in the tests repository. Other policy files are part of the export
-and are used again as they are.
+A file import does not keep the repository history. Deactivating an exercise deletes its policy files, so if you
+export such an exercise and activate it after importing the file, Artemis generates a policy as described in
+[Activate the Sandbox](#activate-the-sandbox). Permissions you added yourself are lost, and test classes you had
+switched off are switched on again. Add them back in the tests repository.
 
 ## Edit the Policy by Hand
 
