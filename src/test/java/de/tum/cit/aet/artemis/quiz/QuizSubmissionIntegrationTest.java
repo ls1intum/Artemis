@@ -502,8 +502,12 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             var batch = quizBatchService.save(QuizExerciseFactory.generateQuizBatch(quizExercise, ZonedDateTime.now().minusSeconds(10)));
             request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/join", new QuizBatchJoinDTO(batch.getPassword()), QuizBatch.class, HttpStatus.OK);
         }
+        queryInterceptor.startQueryCount();
         var participation = request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class,
                 HttpStatus.OK);
+
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from result "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from quiz_batch ")).hasSize(1);
 
         MvcResult participationResponse = request.performMvcRequest(post("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation")).andExpect(status().isOk())
                 .andReturn();
