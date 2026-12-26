@@ -347,6 +347,9 @@ public class AssessmentService {
         if (result != null && (result.getSubmission() == null || !result.getSubmission().getId().equals(submission.getId()))) {
             throw new BadRequestAlertException("The result does not belong to the assessed submission.", "result", "resultSubmissionMismatch");
         }
+        if (result != null) {
+            checkResultNotReplacedAfterComplaintElseThrow(result);
+        }
         // an assessment may be saved without any feedback, in which case there is nothing to validate
         if (feedbackList != null) {
             resultService.validateGradingInstructions(feedbackList, exerciseId);
@@ -395,6 +398,21 @@ public class AssessmentService {
         // saving over the draft of another assessor takes the lock over (an instructor may do that), and the editor of the previous assessor has to learn about it
         notifyAssessorWhoLostTheLock(previousAssessorId, user, submission.getId(), result.getId());
         return result;
+    }
+
+    /**
+     * Refuses to assess a result again once the answer to a complaint about it has created a newer result. The newer result holds the outcome of the complaint; writing to the
+     * old one would give it the newest completion date, so its old points would count again.
+     * <p>
+     * Only a result marked as complained about is looked up, so that saving any other assessment costs no extra query.
+     *
+     * @param result the stored result the assessment is saved to
+     */
+    protected void checkResultNotReplacedAfterComplaintElseThrow(Result result) {
+        if (result.getHasComplaint().orElse(false) && resultRepository.isReplacedAfterAnsweredComplaint(result.getId())) {
+            throw new BadRequestAlertException("The complaint about this result was answered with a newer result, so this result can no longer be changed.", "result",
+                    "resultReplacedAfterComplaint");
+        }
     }
 
     /**

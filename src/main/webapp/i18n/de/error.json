@@ -191,6 +191,7 @@
         "feedbackIdMismatch": "Die Bewertung enthält Feedback eines anderen Ergebnisses.",
         "feedbackCreditsOutOfBounds": "Die Punkte eines Feedbacks müssen zwischen -100 und 100 liegen.",
         "resultParticipationMismatch": "Das Ergebnis ist kein manuelles Ergebnis dieser Teilnahme.",
+        "resultReplacedAfterComplaint": "Die Beschwerde zu diesem Ergebnis wurde mit einem neuen Ergebnis beantwortet, daher kann dieses Ergebnis nicht mehr geändert werden.",
         "textBlockSubmissionMismatch": "Die Bewertung enthält einen Textblock einer anderen Abgabe.",
         "solutionEntryError": "Fehler beim Laden der extrahierten Aufgaben aus der Aufgabenstellung.",
         "systemNotificationNeedsBothDates": "Sowohl das Mitteilungsdatum als auch das Ablaufdatum müssen gesetzt sein.",

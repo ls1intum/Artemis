@@ -407,6 +407,37 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void saveManualResultReplacedAfterAcceptedComplaint_badRequest() throws Exception {
+        ProgrammingSubmission programmingSubmission = ParticipationFactory.generateProgrammingSubmission(true);
+        programmingSubmission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise, programmingSubmission, TEST_PREFIX + "student1",
+                TEST_PREFIX + "tutor1", AssessmentType.SEMI_AUTOMATIC, true);
+        Result originalResult = resultRepository.findByIdElseThrow(programmingSubmission.getLatestResult().getId());
+        originalResult.setHasComplaint(true);
+        originalResult = resultRepository.save(originalResult);
+        Complaint complaint = complaintRepo.save(new Complaint().result(originalResult).complaintText("This is not fair"));
+        ComplaintResponse complaintResponse = complaintUtilService.createInitialEmptyResponse(TEST_PREFIX + "instructor1", complaint);
+        complaintResponse.getComplaint().setAccepted(true);
+        complaintResponse.setResponseText("accepted");
+        List<Feedback> feedbacks = new ArrayList<>();
+        feedbacks.add(new Feedback().credits(80.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission"));
+        Result complaintResult = request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint",
+                assessmentUpdateDTO(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        long participationId = programmingSubmission.getParticipation().getId();
+        var staleFeedback = Map.of("detailText", "old assessment", "credits", 1, "type", "MANUAL_UNREFERENCED");
+        var staleBody = Map.of("id", originalResult.getId(), "rated", true, "score", 20, "feedbacks", List.of(staleFeedback));
+
+        request.put("/api/programming/participations/" + participationId + "/manual-results", staleBody, HttpStatus.BAD_REQUEST);
+
+        Result originalAfterRequest = resultRepository.findByIdElseThrow(originalResult.getId());
+        assertThat(originalAfterRequest.getScore()).as("the replaced result keeps its score").isEqualTo(originalResult.getScore());
+        assertThat(originalAfterRequest.getCompletionDate().toInstant()).isEqualTo(originalResult.getCompletionDate().toInstant());
+        Result counted = resultRepository.findAllBySubmissionParticipationIdOrderByCompletionDateDesc(participationId).getFirst();
+        assertThat(counted.getId()).as("the result of the accepted complaint still counts").isEqualTo(complaintResult.getId());
+        assertThat(counted.getScore()).isEqualTo(80.0);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
     void updateAssessmentAfterComplaint_rejectsResponseForAnotherSubmission() throws Exception {
         var otherSubmission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise,

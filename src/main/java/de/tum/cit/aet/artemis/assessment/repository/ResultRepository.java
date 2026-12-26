@@ -639,6 +639,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     boolean existsBySubmissionId(long submissionId);
 
     /**
+     * Checks whether a result was replaced by the answer to a complaint about it: the complaint is answered and its submission has a newer, completed manual or
+     * semi-automatic result. Answering a complaint with an assessment update creates such a copy, which holds the outcome of the complaint, so the old one must not be
+     * assessed again. Both types count because saving the copy can change one into the other. Build and Athena results, and unfinished copies, do not count.
+     *
+     * @param resultId the id of the result to check
+     * @return true if the complaint about the result is answered and a newer, completed manual or semi-automatic result of the same submission exists
+     */
+    @Query("""
+            SELECT COUNT(newerResult) > 0
+            FROM Complaint complaint, Result newerResult
+            WHERE complaint.result.id = :resultId
+                AND complaint.accepted IS NOT NULL
+                AND newerResult.submission.id = complaint.result.submission.id
+                AND newerResult.id > :resultId
+                AND newerResult.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL, de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC)
+                AND newerResult.completionDate IS NOT NULL
+            """)
+    boolean isReplacedAfterAnsweredComplaint(@Param("resultId") long resultId);
+
+    /**
      * Checks if the given submission has a manual result (manual or semi-automatic) for the given correction round.
      *
      * @param submissionId    the ID of the submission to check.
