@@ -36,6 +36,9 @@ class CommittedOpenApiSpecificationTest extends AbstractArchitectureTest {
     /** The factory methods of {@link ResponseEntity} and the constants of {@link HttpStatus} for the success codes other than 200. */
     private static final Map<String, Integer> SUCCESS_CODES = Map.of("created", 201, "CREATED", 201, "accepted", 202, "ACCEPTED", 202, "noContent", 204, "NO_CONTENT", 204);
 
+    /** Operations that a security filter answers, not a controller. */
+    private static final Set<String> OPERATIONS_OF_FILTERS = Set.of("POST /api/lti/public/lti13/auth-login");
+
     /** Endpoints that use a success code without documenting it, as {@code fully.qualified.SomeResource#method}. This list may only shrink. */
     private static final Set<String> UNDOCUMENTED_SUCCESS_CODES_BASELINE = Set.of("de.tum.cit.aet.artemis.assessment.web.BonusResource#createBonusForExam",
             "de.tum.cit.aet.artemis.assessment.web.ComplaintResource#createComplaint", "de.tum.cit.aet.artemis.assessment.web.ComplaintResponseResource#lockComplaint",
@@ -105,6 +108,9 @@ class CommittedOpenApiSpecificationTest extends AbstractArchitectureTest {
 
         List<String> differences = new ArrayList<>();
         SpecifiedEndpoint.successCodesByOperation().forEach((operation, specifiedCodes) -> {
+            if (OPERATIONS_OF_FILTERS.contains(operation)) {
+                return;
+            }
             if (!documentedCodes.containsKey(operation)) {
                 differences.add("%s: no handler has this HTTP method and path".formatted(operation));
             }
