@@ -157,11 +157,11 @@ export class TextBlockFeedbackEditorComponent {
      */
     getInstrColour(instr: GradingInstruction): string | undefined {
         if (instr.credits === 0) {
-            return 'var(--sgi-assessment-layout-zero-background)';
+            return 'var(--warning-bg)';
         } else if (instr.credits < 0) {
-            return 'var(--sgi-assessment-layout-negative-background)';
+            return 'var(--danger-bg)';
         } else if (instr.credits > 0) {
-            return 'var(--sgi-assessment-layout-positive-background)';
+            return 'var(--success-bg)';
         }
         return undefined;
     }

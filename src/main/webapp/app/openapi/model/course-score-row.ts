@@ -8,11 +8,11 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { CourseGradeInformationStudent } from './course-grade-information-student';
 import type { StudentCoursePoints } from './student-course-points';
-import type { Student } from './student';
 
 export interface CourseScoreRow {
-    student?: Student;
+    student?: CourseGradeInformationStudent;
     points?: StudentCoursePoints;
     score?: number;
     totalPoints?: number;

@@ -2,22 +2,24 @@
 id: intro
 title: Developing Artemis
 sidebar_label: Introduction
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 ---
 
-[Run Artemis from source](/developer/setup#set-up-artemis) to work on the Spring Boot server or Angular client.
-To explore a running instance without compiling the project, [try Artemis with Docker](/about/try#run-it-locally-with-docker).
+Start with a local course to see the workflow you want to change. Then use the
+guides below to find the code, test your change and prepare it for review.
 
 ## Core development guides
 
 | Task | Where to start |
 | --- | --- |
+| Explore Artemis | [Try it with Docker](/about/try#run-it-locally-with-docker) or [load demo data](/developer/setup#demo-data-optional) to explore the student, tutor and instructor views. |
+| Make a first change | [Run Artemis from source](/developer/setup#set-up-artemis), [sign in locally](/developer/setup#sign-in-locally) or [resolve a setup problem](/developer/setup#common-setup-problems). |
+| Work with an AI agent | [Find the repository instructions and skills](/developer/work-with-ai#shared-instructions-and-task-specific-skills) and [verify the change](/developer/work-with-ai#testing-a-change-with-an-agent). |
 | Understand Artemis | [System design](/developer/system-design) shows how services interact. The [data model](/developer/system-design#data-model) connects courses, exams and exercises to student work. |
 | Plan a contribution | [Agree on the scope](/developer/development-process#scope-contract) and check the [coding and design guidelines](/developer/guidelines/). |
 | Change a screen | Find the [Angular component](https://github.com/ls1intum/Artemis/tree/develop/src/main/webapp/app), then check the [client guidelines](/developer/guidelines/client-development) and [TUM AET UI reference](/developer/tum-aet-ui-reference). |
 | Change an endpoint | Find the [server module](https://github.com/ls1intum/Artemis/tree/develop/src/main/java/de/tum/cit/aet/artemis), check the [REST API conventions](/developer/guidelines/rest-api) and [regenerate the API client](/developer/openapi) if needed. |
 | Test a change | Use [Vitest for the client](/developer/guidelines/client-tests), [JUnit for the server](/developer/guidelines/server-tests) or [Playwright for a user workflow](/developer/e2e-testing-playwright#set-up-playwright-locally). |
 | Update a guide | Choose the [audience](https://github.com/ls1intum/Artemis/tree/develop/documentation/docs) and [build the documentation site](/developer/guidelines/documentation#checking-your-work). |
+| Test a PR on a shared server | [Choose an environment and deploy with Helios](/developer/test-servers#choose-an-environment), then [verify the running commit](/developer/test-servers#verify-the-running-commit). |
 | Open or review a pull request | Check [pull request readiness](/developer/development-process#pull-request-readiness) or follow the [reviewer guidelines](/developer/reviewer-guidelines). |
-
-To explore a course as a student, tutor or instructor, start the server with [demo data](/developer/setup#demo-data-optional).
