@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.DENIED;
 import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.NONE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -97,11 +98,10 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
         course = textExerciseUtilService.addEnrolledCourseWithOneFinishedTextExercise(TEST_PREFIX);
         textExercise = textExerciseRepository.findByCourseIdWithCategories(course.getId()).getFirst();
         textPlagiarismResult = textExerciseUtilService.createPlagiarismResultForExercise(textExercise);
-        var textSubmission = ParticipationFactory.generateTextSubmission("", Language.GERMAN, true);
-
-        var submission1 = participationUtilService.addSubmission(textExercise, textSubmission, TEST_PREFIX + "student1");
-        var submission2 = participationUtilService.addSubmission(textExercise, textSubmission, TEST_PREFIX + "student2");
-        var submission3 = participationUtilService.addSubmission(textExercise, textSubmission, TEST_PREFIX + "student3");
+        // every student needs a submission of its own, a shared submission would belong to the participation it was added to last
+        var submission1 = participationUtilService.addSubmission(textExercise, ParticipationFactory.generateTextSubmission("", Language.GERMAN, true), TEST_PREFIX + "student1");
+        var submission2 = participationUtilService.addSubmission(textExercise, ParticipationFactory.generateTextSubmission("", Language.GERMAN, true), TEST_PREFIX + "student2");
+        var submission3 = participationUtilService.addSubmission(textExercise, ParticipationFactory.generateTextSubmission("", Language.GERMAN, true), TEST_PREFIX + "student3");
         plagiarismComparison1 = new PlagiarismComparison();
         plagiarismComparison1.setPlagiarismResult(textPlagiarismResult);
         plagiarismComparison1.setStatus(CONFIRMED);
@@ -643,4 +643,75 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
         assertThat(plagiarismResultRepository.findById(textPlagiarismResult.getId()).orElseThrow().getExercise().getId()).isEqualTo(textExercise.getId());
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_comparisonOfOtherCourse_badRequestWithoutChanges() throws Exception {
+        long otherCourseId = courseUtilService.createEnrolledCourse(TEST_PREFIX).getId();
+
+        request.put("/api/plagiarism/courses/" + otherCourseId + "/plagiarism-comparisons/" + plagiarismComparison2.getId() + "/status",
+                new PlagiarismComparisonStatusDTO(CONFIRMED), HttpStatus.BAD_REQUEST);
+
+        assertThat(plagiarismComparisonRepository.findById(plagiarismComparison2.getId()).orElseThrow().getStatus()).isEqualTo(NONE);
+        assertThat(plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student3", textExercise.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testGetPlagiarismComparisonsForSplitView_comparisonOfOtherCourse_badRequest() throws Exception {
+        long otherCourseId = courseUtilService.createEnrolledCourse(TEST_PREFIX).getId();
+
+        request.performMvcRequest(get("/api/plagiarism/courses/" + otherCourseId + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("idMismatch"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void testGetPlagiarismComparisonsForSplitView_studentOfTheSecondSubmission_seesItsOwnSideAsTheSecondOne() throws Exception {
+        var plagiarismCase = new PlagiarismCase();
+        plagiarismCase.setExercise(textExercise);
+        plagiarismCase.setStudent(userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
+        plagiarismComparison1.getSubmissionB().setPlagiarismCase(plagiarismCase);
+        plagiarismComparison1 = plagiarismComparisonRepository.save(plagiarismComparison1);
+        Post post = new Post();
+        post.setAuthor(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));
+        post.setContent("Content");
+        post.setVisibleForStudents(true);
+        post.setPlagiarismCase(plagiarismCase);
+        postRepository.save(post);
+
+        var comparison = request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.OK,
+                PlagiarismComparisonDTO.class);
+
+        assertThat(comparison.submissionA().studentLogin()).isEqualTo("Other submission");
+        assertThat(comparison.submissionB().studentLogin()).isEqualTo("Your submission");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetPlagiarismComparisonsForSplitView_studentOfTheFirstSubmission_seesItsOwnSideAsTheFirstOne() throws Exception {
+        createCaseForFirstSubmission(true);
+
+        var comparison = request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.OK,
+                PlagiarismComparisonDTO.class);
+
+        assertThat(comparison.submissionA().studentLogin()).isEqualTo("Your submission");
+        assertThat(comparison.submissionB().studentLogin()).isEqualTo("Other submission");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_skipsSubmissionsOfDeletedUsers() throws Exception {
+        var student3 = userUtilService.getUserByLogin(TEST_PREFIX + "student3");
+        student3.setDeleted(true);
+        userTestRepository.save(student3);
+        try {
+            var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+            assertThat(results).as("the submission of the deleted student3 in the second comparison does not count").isEqualTo(3);
+        }
+        finally {
+            student3.setDeleted(false);
+            userTestRepository.save(student3);
+        }
+    }
 }

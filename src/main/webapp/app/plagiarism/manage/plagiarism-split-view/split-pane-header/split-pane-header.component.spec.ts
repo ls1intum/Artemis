@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { By } from '@angular/platform-browser';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
+import { FileWithHasMatch } from 'app/plagiarism/manage/plagiarism-split-view/split-pane-header/split-pane-header.component';
 
 describe('SplitPaneHeaderComponent', () => {
     let comp1: SplitPaneHeaderComponent;
@@ -237,5 +238,189 @@ describe('SplitPaneHeaderComponent', () => {
         (comp1 as any).handleDropdownHover(mockFile, mockIdx);
 
         expect(comp1.hoveredFileIndex()).toBe(-1);
+    });
+
+    describe('linked panes', () => {
+        let left: SplitPaneHeaderComponent;
+        let right: SplitPaneHeaderComponent;
+        let leftFixture: ComponentFixture<SplitPaneHeaderComponent>;
+        let rightFixture: ComponentFixture<SplitPaneHeaderComponent>;
+        let leftFiles: FileWithHasMatch[];
+        let rightFiles: FileWithHasMatch[];
+
+        const createPane = (
+            paneFiles: FileWithHasMatch[],
+            subjects: {
+                fileSelected: Subject<PlagiarismFileElement>;
+                showFiles: Subject<boolean>;
+                hover: Subject<PlagiarismFileElement>;
+            },
+        ) => {
+            const paneFixture = TestBed.createComponent(SplitPaneHeaderComponent);
+            paneFixture.componentRef.setInput('studentLogin', 'student');
+            paneFixture.componentRef.setInput('fileSelectedSubject', subjects.fileSelected);
+            paneFixture.componentRef.setInput('showFilesSubject', subjects.showFiles);
+            paneFixture.componentRef.setInput('dropdownHoverSubject', subjects.hover);
+            paneFixture.componentRef.setInput('files', paneFiles);
+            return paneFixture;
+        };
+
+        const lockFiles = (locked: boolean) => {
+            leftFixture.componentRef.setInput('isLockFilesEnabled', locked);
+            rightFixture.componentRef.setInput('isLockFilesEnabled', locked);
+            leftFixture.detectChanges();
+            rightFixture.detectChanges();
+        };
+
+        beforeEach(() => {
+            const subjects = { fileSelected: new Subject<PlagiarismFileElement>(), showFiles: new Subject<boolean>(), hover: new Subject<PlagiarismFileElement>() };
+            leftFiles = [
+                { file: 'A.java', hasMatch: false },
+                { file: 'B.java', hasMatch: false },
+                { file: 'C.java', hasMatch: false },
+            ];
+            rightFiles = [
+                { file: 'C.java', hasMatch: false },
+                { file: 'A.java', hasMatch: false },
+            ];
+            leftFixture = createPane(leftFiles, subjects);
+            rightFixture = createPane(rightFiles, subjects);
+            left = leftFixture.componentInstance;
+            right = rightFixture.componentInstance;
+        });
+
+        it('selects the same file by name in the other pane when the files are locked', () => {
+            lockFiles(true);
+            const emitSpy = vi.spyOn(right.selectFile, 'emit');
+
+            left.handleFileSelect(leftFiles[0], 0, true);
+
+            expect(right.activeFileIndex).toBe(1);
+            expect(emitSpy).toHaveBeenCalledExactlyOnceWith('A.java');
+        });
+
+        it('closes the file list of the other pane when it does not contain the selected file', () => {
+            lockFiles(true);
+            right.showFiles.set(true);
+            const emitSpy = vi.spyOn(right.selectFile, 'emit');
+
+            left.handleFileSelect(leftFiles[1], 1, true);
+
+            expect(right.showFiles()).toBe(false);
+            expect(right.activeFileIndex).toBe(0);
+            expect(emitSpy).not.toHaveBeenCalled();
+        });
+
+        it('does not change the other pane when the files are not locked', () => {
+            lockFiles(false);
+            const emitSpy = vi.spyOn(right.selectFile, 'emit');
+
+            left.handleFileSelect(leftFiles[2], 2, true);
+
+            expect(right.activeFileIndex).toBe(0);
+            expect(emitSpy).not.toHaveBeenCalled();
+        });
+
+        it('marks a file as visited only when it is selected in the own pane', () => {
+            lockFiles(true);
+
+            left.handleFileSelect(leftFiles[0], 0, true);
+
+            expect(leftFiles[0].hasMatch).toBe(true);
+            expect(rightFiles[1].hasMatch).toBe(false);
+        });
+
+        it('opens and closes the file lists of both panes together when the files are locked', () => {
+            lockFiles(true);
+
+            left.toggleShowFiles(true);
+
+            expect(left.showFiles()).toBe(true);
+            expect(right.showFiles()).toBe(true);
+
+            left.toggleShowFiles(true);
+
+            expect(right.showFiles()).toBe(false);
+        });
+
+        it('only closes but never opens the other file list when the files are not locked', () => {
+            lockFiles(false);
+
+            left.toggleShowFiles(true);
+
+            expect(left.showFiles()).toBe(true);
+            expect(right.showFiles()).toBe(false);
+
+            right.showFiles.set(true);
+            left.toggleShowFiles(true);
+
+            expect(left.showFiles()).toBe(false);
+            expect(right.showFiles()).toBe(false);
+        });
+
+        it('does not inform the other pane when toggling without propagation', () => {
+            lockFiles(true);
+
+            left.toggleShowFiles(false);
+
+            expect(left.showFiles()).toBe(true);
+            expect(right.showFiles()).toBe(false);
+        });
+
+        it('highlights the hovered file by name in the other pane when the files are locked', () => {
+            lockFiles(true);
+
+            left.triggerMouseEnter(leftFiles[2], 2);
+
+            expect(right.hoveredFileIndex()).toBe(0);
+
+            left.triggerMouseEnter(leftFiles[1], 1);
+
+            expect(right.hoveredFileIndex()).toBe(-1);
+        });
+
+        it('does not highlight hovered files in the other pane when the files are not locked', () => {
+            lockFiles(false);
+
+            left.triggerMouseEnter(leftFiles[0], 0);
+
+            expect(right.hoveredFileIndex()).toBeUndefined();
+        });
+
+        it('ignores the other pane after it has been destroyed', () => {
+            lockFiles(true);
+            rightFixture.destroy();
+
+            left.handleFileSelect(leftFiles[0], 0, true);
+            left.toggleShowFiles(true);
+            left.triggerMouseEnter(leftFiles[0], 0);
+
+            expect(right.activeFileIndex).toBe(0);
+            expect(right.showFiles()).toBe(false);
+            expect(right.hoveredFileIndex()).toBeUndefined();
+        });
+
+        it('only reports an active file while its index is within the file list', () => {
+            left.activeFileIndex = 2;
+
+            expect(left.hasActiveFile()).toBe(true);
+
+            left.activeFileIndex = 3;
+
+            expect(left.hasActiveFile()).toBe(false);
+        });
+
+        it('works without hover and visibility subjects', () => {
+            const standalone = TestBed.createComponent(SplitPaneHeaderComponent);
+            standalone.componentRef.setInput('studentLogin', 'student');
+            standalone.componentRef.setInput('fileSelectedSubject', new Subject<PlagiarismFileElement>());
+            const emitSpy = vi.spyOn(standalone.componentInstance.selectFile, 'emit');
+
+            standalone.detectChanges();
+            standalone.componentInstance.triggerMouseEnter({ file: 'A.java', hasMatch: false }, 0);
+
+            expect(standalone.componentInstance.hasFiles()).toBe(false);
+            expect(emitSpy).not.toHaveBeenCalled();
+        });
     });
 });
