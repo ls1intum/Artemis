@@ -9,7 +9,10 @@
         }
         @if (asQuizExercise(exercise).isActiveQuiz && showTags.quizLive) {
             <span [ngClass]="isSmall() ? 'text-sm' : 'font-medium text-lg'">
-                <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold bg-state-success" jhiTranslate="artemisApp.courseOverview.exerciseList.live"></span>
+                <span
+                    class="inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold bg-state-success text-(--tumaet-ui-state-success-contrast)"
+                    jhiTranslate="artemisApp.courseOverview.exerciseList.live"
+                ></span>
             </span>
         }
         @if (exercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY && showTags.includedInScore) {

@@ -2,7 +2,7 @@
     position: relative;
     box-sizing: border-box;
     margin-bottom: 18px;
-    background: var(--quiz-statistic-picture-background);
+    background: var(--paper-bg);
     user-select: none;
 }
 
@@ -22,8 +22,8 @@
 }
 
 .drag-and-drop-quizStatistic-picture .drag-items .drag-item {
-    border: 1px solid var(--quiz-statistic-drag-item-border);
-    background: var(--quiz-statistic-drag-item-background);
+    border: 1px solid var(--border-color);
+    background: var(--paper-bg);
 }
 
 .drag-and-drop-quizStatistic-picture .drag-items .drag-item .drag-item-picture {
@@ -49,8 +49,8 @@
     flex-direction: row;
     align-items: flex-start;
     justify-content: flex-end;
-    background: white;
-    border: 1px dashed black;
+    background: var(--paper-bg);
+    border: 1px dashed var(--navbar-bg);
 }
 
 /* drag-item on in click-layer */
@@ -59,7 +59,7 @@
     width: 100%;
     height: 100%;
     margin: 0;
-    background: white;
+    background: var(--paper-bg);
 }
 
 .drag-and-drop-quizStatistic-picture .click-layer jhi-drag-item .drag-item-text,
@@ -85,8 +85,8 @@
     width: 30px;
     height: 30px;
     line-height: 30px;
-    background-color: var(--quiz-statistic-letter-background);
-    color: var(--quiz-mapping-letter-number-mixin-color);
+    background-color: var(--primary);
+    color: var(--text-on-dark);
     border-radius: 50%;
     text-align: center;
     transform: translate3d(-63%, -63%, 0);
@@ -101,8 +101,8 @@
     width: 30px;
     height: 30px;
     line-height: 30px;
-    background-color: var(--quiz-statistic-letter-solution-background);
-    color: var(--quiz-mapping-letter-number-mixin-color);
+    background-color: var(--category-green);
+    color: var(--text-on-dark);
     border-radius: 50%;
     text-align: center;
     transform: translate3d(-63%, -63%, 0);

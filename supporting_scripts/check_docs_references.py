@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Fail when the documentation points at something that no longer exists.
 
-Documentation drifts when the code moves and nobody notices. Five kinds of drift are cheap to detect
+Documentation drifts when the code moves and nobody notices. Six kinds of drift are cheap to detect
 without false alarms, so this check detects exactly those:
 
   * Sidebar registration. Every page below documentation/docs/<area>/ has to appear in the sidebar of
     its area (documentation/sidebar-<area>.ts). Docusaurus renders an unregistered page, but nobody
     can navigate to it, so it silently stops being maintained.
+  * Navigation. Use site paths or links to the source file for other pages. After hydration, an
+    extensionless relative link can resolve differently depending on a trailing slash in the URL.
   * Repository paths. An inline code span in the prose that names a repository path, for example
     `src/main/resources/config/application-localci.yml`, has to exist. A moved or deleted file is
     the commonest way a setup guide goes stale. Paths that the version control ignores (build
@@ -16,12 +18,12 @@ without false alarms, so this check detects exactly those:
     the source, and a named method has to occur in the file of its class. A renamed or deleted class
     leaves its old name behind in the prose.
   * Configuration. A property such as `artemis.continuous-integration.build-timeout-seconds.max` or an
-    environment variable such as `ARTEMIS_CONTINUOUSINTEGRATION_DOCKERCONNECTIONURI` in the admin and
-    developer pages has to be known: it occurs in a YAML or properties file, in a string literal of
-    the code, or it is bound by a @ConfigurationProperties class. The same holds for the keys under
-    `artemis:` in a fenced YAML example.
-  * Interface labels. A bold label after a verb such as "Click", for example `Click **Save**`, in the
-    instructor and student pages has to be a text of the English translation files. A path such as
+    inline assignment (`--artemis.example.enabled=true`) or environment variable such as
+    `ARTEMIS_CONTINUOUSINTEGRATION_DOCKERCONNECTIONURI` in the admin and developer pages has to be known: it occurs in a
+    YAML or properties file, in a string literal of the code, or it is bound by a @ConfigurationProperties
+    class. The same holds for the keys under `artemis:` in a fenced YAML example.
+  * Interface labels. A bold label after a verb such as "Click" or before "button" in the instructor
+    and student pages has to be a text of the English translation files. A path such as
     `**Course Management → Exercises**` is checked segment by segment.
 
 The prose of README.md, AGENTS.md, skills/ and .github/ is checked for paths, class names and
@@ -599,7 +601,7 @@ def unknown_configuration(page: Path, text: str, index: SourceIndex) -> list[str
     problems = []
     for number, line in prose_lines(text):
         for span in INLINE_CODE.findall(line):
-            candidate = span.strip().rstrip(".,:;")
+            candidate = span.partition("=")[0].strip().rstrip(".,:;").removeprefix("--").removeprefix("-D")
             if allowed_property(candidate) or candidate.endswith(HOST_SUFFIXES):
                 continue
             if PROPERTY.match(candidate) and not index.knows_property(candidate):
@@ -618,9 +620,14 @@ def unknown_labels(page: Path, text: str, index: SourceIndex) -> list[str]:
     if path.startswith(LABEL_EXEMPT_PREFIXES):
         return []
     problems = []
+    previous, last = "", 0
     for number, line in prose_lines(text):
+        # Only join a wrapped instruction. A new list item or sentence starts a fresh context.
+        prefix = previous + " " if last + 1 == number and line.lstrip().startswith("**") else ""
+        previous, last = (line[-40:] if line.rstrip()[-1:].isalpha() else ""), number
         for m in BOLD.finditer(line):
-            if not LABEL_CONTEXT.search(line[max(0, m.start() - 40):m.start()].lower()) or not m.group(1)[0].isalnum():
+            before = (prefix + line[:m.start()])[-40:].lower()
+            if not m.group(1)[0].isalnum() or not (LABEL_CONTEXT.search(before) or re.match(r"\s+button\b", line[m.end():])):
                 continue
             for segment in re.split(r"\s*(?:→|->|>)\s*", m.group(1)):
                 label = re.sub(r"\s+", " ", segment).strip()
@@ -635,12 +642,25 @@ def unknown_labels(page: Path, text: str, index: SourceIndex) -> list[str]:
 # ---------------------------------------------------------------------------------------------
 
 
+RELATIVE_PAGE_LINK = re.compile(r"\]\(\s*((?:\.\.?/)*[\w-]+(?:/[\w-]+)*/?)(?=[?#\s)])")
+
+
+def relative_page_links(page: Path, text: str) -> list[str]:
+    """Docusaurus resolves .md and .mdx files at build time. Other relative page paths depend on the starting URL."""
+    return [
+        f"{rel(page)}:{number}: use an absolute site path or a .mdx/.md file for `{link}`"
+        for number, line in prose_lines(text)
+        for link in RELATIVE_PAGE_LINK.findall(INLINE_CODE.sub("code", line))
+    ]
+
+
 def check() -> list[str]:
     problems = unregistered_pages()
     index = source_index()
     for area in AREAS:
         for page in doc_pages(area):
             text = page.read_text(encoding="utf-8")
+            problems.extend(relative_page_links(page, text))
             problems.extend(missing_paths(page, text))
             problems.extend(unknown_classes(page, text, index))
             if area in CONFIG_AREAS:
@@ -659,6 +679,9 @@ def self_test() -> None:
     """Proves that the matchers still match, because a scan that stopped matching reports a clean tree."""
     page = Path("documentation/docs/admin/x.mdx")
     text = "See `src/main/java/DoesNotExistAnywhere.java` and `build.gradle`.\n```\n`src/also/missing.txt`\n```\n`src/main/<module>/x` `src/*/y`\n"
+    links = "[A](./a#details) [B](../b/c) [C](d) [D](/admin/d) [E](#here) [F](./guide.mdx) ![G](./a.png)"
+    assert len(relative_page_links(REPO_ROOT / page, links)) == 3
+    assert not relative_page_links(REPO_ROOT / page, "`[A](./example)`\n```md\n[B](./example)\n```")
     found = missing_paths(REPO_ROOT / page, text)
     assert len(found) == 1 and "DoesNotExistAnywhere" in found[0], found
     assert not missing_paths(REPO_ROOT / page, "`README.md` `documentation/docs/admin/telemetry.mdx`"), "existing paths must pass"
@@ -677,6 +700,11 @@ def self_test() -> None:
 
     found = unknown_labels(REPO_ROOT / "documentation/docs/instructor/x.mdx", "Click **No Such Button** and then **Save**; the **Bold Word** is not a label. Open **Course Management → No Such Page**.\n", index)
     assert len(found) == 2 and "No Such Button" in found[0] and "No Such Page" in found[1], found
+    found = unknown_configuration(REPO_ROOT / page, "`--artemis.missing.key=true` `-Dartemis.missing.key=1` `ARTEMIS_NOSUCH_PROPERTY=x`", index)
+    assert len(found) == 3, found
+    found = unknown_labels(REPO_ROOT / "documentation/docs/student/x.mdx", "Click\n**Gone**. The **Old** button.\n\n**Heading**", index)
+    assert len(found) == 2 and "Gone" in found[0] and "Old" in found[1], found
+    assert not unknown_labels(REPO_ROOT / "documentation/docs/student/x.mdx", "Click\n\n**Section**\nThe button.\n**Heading**", index)
     # a name that survives only in a comment is not a class, and a name that is only called is not a method
     assert declared_classes("// the removed OldThingService\n/* OldThingService */\nclass Real {}\nimport a.b.Imported;\n", ".java") == {"Real", "Imported"}
     java = "class S {\n  private final CacheManager cacheManager;\n  public void evictEverywhere(String a) {\n    var c = cacheManager.getCache(a);\n  }\n}\n"

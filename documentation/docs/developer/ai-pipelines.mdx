@@ -175,7 +175,7 @@ The `AthenaInternalResource` is a deliberately narrow contract: it is an authent
 
 ## Hyperion authoring pipelines
 
-Hyperion is Artemis-native and uses Artemis Spring AI integration. It is enabled through Artemis configuration; the associated authoring resources and services remain within the Artemis server. See [Hyperion setup](/admin/hyperion) and the [Spring AI development guide](./spring-ai) for configuration-oriented documentation.
+Hyperion is Artemis-native and uses Artemis Spring AI integration. It is enabled through Artemis configuration; the associated authoring resources and services remain within the Artemis server. See [Hyperion setup](/admin/hyperion) and the [Spring AI development guide](/developer/spring-ai) for configuration-oriented documentation.
 
 The authoring resources expose focused workflows, rather than one monolithic pipeline:
 
@@ -188,7 +188,7 @@ The authoring resources expose focused workflows, rather than one monolithic pip
 | Quiz generation and refinement              | `HyperionQuizQuestionGenerationResource`, `HyperionQuizQuestionGenerationService`                                                                                                        |
 | Staged programming-exercise code generation | `HyperionCodeGenerationResource`, `HyperionCodeGenerationService`, `HyperionCodeGenerationJobService`, `HyperionCodeGenerationTaskService`, and `HyperionCodeGenerationExecutionService` |
 
-The staged code-generation services coordinate Artemis exercise and repository context, jobs, tasks, execution, and generated artifacts. They should not be documented as a direct external service call. For the detailed consistency-check flow, including its language-aware context filtering and verification pass, see [Consistency Check](./hyperion/consistency-check).
+The staged code-generation services coordinate Artemis exercise and repository context, jobs, tasks, execution, and generated artifacts. They should not be documented as a direct external service call. For the detailed consistency-check flow, including its language-aware context filtering and verification pass, see [Consistency Check](/developer/hyperion/consistency-check).
 
 ## Atlas agents and competency orchestration
 
@@ -222,7 +222,7 @@ Artemis Global Search is a standalone Artemis feature, not an Iris pipeline. Whe
 
 The searchable-entity schema covers Artemis content such as courses, exercises, exams, lectures and lecture units, FAQs, and communication entities. Entity lifecycle callers update or remove the corresponding Artemis documents; startup migration services manage the Artemis schema lifecycle.
 
-A Weaviate instance can be shared with Iris, but the two consumers use independent collection namespaces and data flows. Artemis Global Search does not call Iris RAG, and Iris lecture answers do not use the Artemis Global Search authorization/query contract. For setup and operational details, use [Global Search & Weaviate Setup](/admin/global-search-weaviate) and [Weaviate Setup](./weaviate-setup).
+A Weaviate instance can be shared with Iris, but the two consumers use independent collection namespaces and data flows. Artemis Global Search does not call Iris RAG, and Iris lecture answers do not use the Artemis Global Search authorization/query contract. For setup and operational details, use [Global Search & Weaviate Setup](/admin/global-search-weaviate) and [Weaviate Setup](/developer/weaviate-setup).
 
 ## Connect a feature to a language model
 

@@ -5,13 +5,13 @@
 }
 
 .sufficient-performance {
-    background: var(--graph-grey);
+    background: var(--category-slate);
 }
 
 .insufficient-performance {
-    background: var(--graph-red);
+    background: var(--danger);
 }
 
 .critical-performance {
-    background: var(--graph-yellow);
+    background: var(--warning);
 }

@@ -63,7 +63,7 @@ td.col-actions {
 
 .drag-handle {
     cursor: grab;
-    color: var(--text-color-secondary);
+    color: var(--text-body-secondary);
 }
 
 .drag-handle:active {
@@ -83,7 +83,7 @@ td.col-actions {
     background-color: var(--body-bg);
     border: 1px solid var(--border-color);
     border-radius: var(--tumaet-ui-radius-md);
-    box-shadow: 0 5px 12px color-mix(in srgb, var(--black) 20%, transparent);
+    box-shadow: 0 5px 12px color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
 
 /* Gap where the dragged row sits. */

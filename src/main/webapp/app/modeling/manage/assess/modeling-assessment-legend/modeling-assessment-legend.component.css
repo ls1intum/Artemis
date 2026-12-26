@@ -7,7 +7,7 @@
     flex-direction: column;
     overflow: hidden;
     color: var(--apollon-chrome-text);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
 }
 
 .assessment-legend__item {

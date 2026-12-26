@@ -18,6 +18,7 @@ import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
 import { average, round, roundScorePercentSpecifiedByCourseSettings, roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
+import { GradingScaleApi } from 'app/openapi/api/grading-scale-api';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { catchError } from 'rxjs/operators';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -62,17 +63,14 @@ import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CourseScoresStudentStatistics } from 'app/course/manage/course-scores/course-scores-student-statistics';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
-import {
-    CourseGradeInformationDTO,
-    CourseManagementService,
-    CourseScoreRow,
-    CourseScoreSummary,
-    StudentCoursePointsDTO,
-} from 'app/course/manage/services/course-management.service';
+import { CourseManagementService, CourseScoreRow, CourseScoreSummary } from 'app/course/manage/services/course-management.service';
+import { ParticipantScoreApi } from 'app/openapi/api/participant-score-api';
+import type { CourseGradeOverview } from 'app/openapi/model/course-grade-overview';
+import type { StudentCoursePoints } from 'app/openapi/model/student-course-points';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { toEntity } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { toGradingScale } from 'app/assessment/shared/util/grading-scale-response.util';
 
 export enum HighlightType {
     AVERAGE = 'average',
@@ -115,6 +113,8 @@ export class CourseScoresComponent implements OnInit {
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly localeConversionService = inject(LocaleConversionService);
     private readonly gradingService = inject(GradingService);
+    private readonly gradingScaleApi = inject(GradingScaleApi);
+    private readonly participantScoreApi = inject(ParticipantScoreApi);
     private readonly plagiarismCasesService = inject(PlagiarismCasesService);
     private readonly profileService = inject(ProfileService);
     private readonly destroyRef = inject(DestroyRef);
@@ -229,10 +229,10 @@ export class CourseScoresComponent implements OnInit {
     }
 
     private loadScoreSettings(courseId: number) {
-        return forkJoin([this.courseManagementService.findWithExercises(courseId), this.gradingService.findGradingScaleForCourse(courseId)]).pipe(
+        return forkJoin([this.courseManagementService.findWithExercises(courseId), this.gradingScaleApi.getGradingScaleForCourse(courseId)]).pipe(
             map(([response, grading]) => {
                 const course = response.body!;
-                const scale = grading.body ? toEntity(grading.body) : undefined;
+                const scale = grading ? toGradingScale(grading) : undefined;
                 if (scale) {
                     scale.gradeSteps = this.gradingService.sortGradeSteps(scale.gradeSteps);
                 }
@@ -412,7 +412,7 @@ export class CourseScoresComponent implements OnInit {
      * @param information the full grade breakdown fetched for export
      * @param plagiarismCases the score-relevant information of the plagiarism cases of the course
      */
-    private calculateStudentLevelStatistics(information: CourseGradeInformationDTO, plagiarismCases: PlagiarismCaseScoreDTO[]) {
+    private calculateStudentLevelStatistics(information: CourseGradeOverview, plagiarismCases: PlagiarismCaseScoreDTO[]) {
         const studentsMap = this.mapStudentIdToStudentStatistics(information);
         const plagiarismCasesPerStudent = this.mapPlagiarismCasesToStudentAndExercise(plagiarismCases);
         const includedExercises = this.includedExercises();
@@ -451,7 +451,7 @@ export class CourseScoresComponent implements OnInit {
         return statistics;
     }
 
-    private setStudentPoints(student: CourseScoresStudentStatistics, points: StudentCoursePointsDTO) {
+    private setStudentPoints(student: CourseScoresStudentStatistics, points: StudentCoursePoints) {
         const course = this.course()!;
         const maxPointsPerType = this.maxNumberOfPointsPerExerciseType();
         student.overallPoints = points.overallPoints;
@@ -554,7 +554,7 @@ export class CourseScoresComponent implements OnInit {
      * Goes through all grade scores, collects the found students and adds all grade scores.
      * @return A map of the student's id to the student statistic.
      */
-    private mapStudentIdToStudentStatistics(information: CourseGradeInformationDTO): Map<number, CourseScoresStudentStatistics> {
+    private mapStudentIdToStudentStatistics(information: CourseGradeOverview): Map<number, CourseScoresStudentStatistics> {
         // student user id --> CourseScoresStudentStatistics
         const studentsMap = new Map<number, CourseScoresStudentStatistics>();
         const gradeScores = information.gradeScores ?? [];
@@ -698,7 +698,7 @@ export class CourseScoresComponent implements OnInit {
         this.scoresUnavailable.set(false);
         this.exporting.set(true);
         forkJoin([
-            this.courseManagementService.findGradeScores(course.id),
+            this.participantScoreApi.getGradeOverviewForCourse(course.id),
             this.loadScoreSettings(course.id),
             this.plagiarismEnabled() ? this.plagiarismCasesService.getCoursePlagiarismCasesForScores(course.id) : of([]),
         ])
