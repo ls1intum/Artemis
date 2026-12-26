@@ -1501,6 +1501,21 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/videosource/courses/{courseId}/binding/approval:
+    post:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_startApproval
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GocastApprovalStart'}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups:
     get:
       tags: [tutorial-group]
@@ -3831,6 +3846,31 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExam'}
+  /api/videosource/courses/{courseId}/binding:
+    get:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_getBinding
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GocastBinding'}
+    delete:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_unlink
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: The course was disconnected.}
   /api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title:
     get:
       tags: [tutorial-group]
@@ -9909,6 +9949,12 @@ components:
           uniqueItems: true
         course: {$ref: '#/components/schemas/CourseForBonus'}
         exam: {$ref: '#/components/schemas/ExamForBonus'}
+    GocastApprovalStart:
+      type: object
+      properties:
+        approvalUrl: {type: string}
+        expiresAt: {type: string, format: date-time}
+      required: [approvalUrl, expiresAt]
     TutorialGroupStudentImportData:
       type: object
       properties:
@@ -11779,6 +11825,21 @@ components:
         responseText: {type: string}
         complaintIsAccepted: {type: boolean}
         action: {$ref: '#/components/schemas/ComplaintAction'}
+    GocastBindingConnectionStatus:
+      type: string
+      enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
+    GocastBinding:
+      type: object
+      properties:
+        available: {type: boolean}
+        status: {$ref: '#/components/schemas/GocastBindingConnectionStatus'}
+        courseId: {type: integer, format: int64}
+        courseName: {type: string}
+        courseSlug: {type: string}
+        courseVisibility: {type: string}
+        expiresAt: {type: string, format: date-time}
+        upstreamUnavailable: {type: boolean}
+      required: [available, status, upstreamUnavailable]
     CategoryState:
       type: string
       enum: [INACTIVE, FEEDBACK, GRADED]
