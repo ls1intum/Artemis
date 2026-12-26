@@ -146,20 +146,23 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             """)
     long countUnacceptedComplaintsByTeamShortNameAndExerciseIds(@Param("teamShortName") String teamShortName, @Param("exerciseIds") Set<Long> exerciseIds);
 
-    /**
-     * This method counts the number of complaints by complaint type associated to an exercise id
-     *
-     * @param exerciseId    - the id of the course we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return number of complaints associated to exercise exerciseId
-     */
+    record DashboardCounts(long complaints, long answeredComplaints, long feedbackRequests, long answeredFeedbackRequests) {
+    }
+
+    // Only the complaint total excludes exam test runs. A draft response never closes a request.
     @Query("""
-            SELECT COUNT(c)
+            SELECT COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND (:examMode = FALSE OR p.testRun = FALSE)),
+                   COUNT(response.submittedTime) FILTER (WHERE c.complaintType = COMPLAINT),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK),
+                   COUNT(response.submittedTime) FILTER (WHERE c.complaintType = MORE_FEEDBACK)
             FROM Complaint c
+                LEFT JOIN c.complaintResponse response
+                LEFT JOIN c.result r ON :examMode = TRUE
+                LEFT JOIN r.submission s
+                LEFT JOIN s.participation p
             WHERE c.exerciseId = :exerciseId
-                AND c.complaintType = :complaintType
             """)
-    long countComplaintsByExerciseIdAndComplaintType(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
+    DashboardCounts countForExerciseDashboard(long exerciseId, boolean examMode);
 
     /**
      * Count complaints and requests for more feedback together, including requests without a submitted response.
@@ -192,25 +195,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             GROUP BY c.exerciseId, c.complaintType
             """)
     List<ExerciseComplaintCountDTO> countForExamDashboard(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    /**
-     * Similar to {@link ComplaintRepository#countComplaintsByExerciseIdAndComplaintType}
-     * but ignores test run submissions.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins for exercise filtering.
-     * Note: Still requires join to participation for testRun check.
-     *
-     * @param exerciseId    - the id of the exercise we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return number of complaints associated to exercise exerciseId without test runs
-     */
-    @Query("""
-            SELECT COUNT(c)
-            FROM Complaint c
-            WHERE c.complaintType = :complaintType
-                AND c.result.submission.participation.testRun = FALSE
-                AND c.exerciseId = :exerciseId
-            """)
-    long countByResultParticipationExerciseIdAndComplaintTypeIgnoreTestRuns(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
 
     @Query("""
             SELECT COUNT(c)
@@ -296,30 +280,33 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             """)
     List<TutorLeaderboardComplaintsDTO> findTutorLeaderboardComplaintsByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
 
-    /**
-     * Get the number of Complaints for all tutors of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardComplaints
-     */
+    record AssessorCounts(Long userId, long complaints, long accepted, long feedbackRequests, long unanswered) {
+    }
+
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintsDTO(
-                r.assessor.id,
-                COUNT(c),
-                SUM(CASE WHEN c.accepted = TRUE THEN 1L ELSE 0L END),
-                CAST(SUM(CASE WHEN c.accepted = TRUE THEN e.maxPoints ELSE 0.0 END) AS double)
-            )
-            FROM Complaint c
-                JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-                AND r.assessor.id IS NOT NULL
+            SELECT r.assessor.id,
+                   COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT),
+                   COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND c.accepted = TRUE),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK AND c.accepted IS NULL)
+            FROM Complaint c JOIN c.result r
+            WHERE c.exerciseId = :exerciseId AND r.completionDate IS NOT NULL AND r.assessor.id IS NOT NULL
             GROUP BY r.assessor.id
             """)
-    List<TutorLeaderboardComplaintsDTO> findTutorLeaderboardComplaintsByExerciseId(@Param("exerciseId") long exerciseId);
+    List<AssessorCounts> countByAssessorForExercise(long exerciseId);
+
+    record ReviewerCounts(Long userId, long complaints, long feedbackRequests) {
+    }
+
+    @Query("""
+            SELECT response.reviewer.id,
+                   COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND c.accepted IS NOT NULL),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK AND c.accepted = TRUE)
+            FROM Complaint c JOIN c.complaintResponse response
+            WHERE c.exerciseId = :exerciseId AND c.result.completionDate IS NOT NULL AND response.reviewer.id IS NOT NULL
+            GROUP BY response.reviewer.id
+            """)
+    List<ReviewerCounts> countByReviewerForExercise(long exerciseId);
 
     /**
      * Get the number of Complaints for all tutors of an exam.
@@ -372,31 +359,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
     List<TutorLeaderboardComplaintResponsesDTO> findTutorLeaderboardComplaintResponsesByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
-     * Get the number of complaintResponses for all tutors assessments of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardComplaintResponses
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintResponsesDTO(
-                cr.reviewer.id,
-                COUNT(c),
-                SUM(e.maxPoints)
-            )
-            FROM Complaint c
-                JOIN c.complaintResponse cr
-                JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-                AND c.accepted IS NOT NULL
-            GROUP BY cr.reviewer.id
-            """)
-    List<TutorLeaderboardComplaintResponsesDTO> findTutorLeaderboardComplaintResponsesByExerciseId(@Param("exerciseId") long exerciseId);
-
-    /**
      * Get the number of complaintResponses for all tutors assessments of an exam.
      * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
      *
@@ -447,30 +409,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
     List<TutorLeaderboardMoreFeedbackRequestsDTO> findTutorLeaderboardMoreFeedbackRequestsByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     // Valid JPQL syntax. Only SCA fails to properly detect the types.
-    /**
-     * Get the number of Feedback Requests for all tutors assessments of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardMoreFeedbackRequests
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardMoreFeedbackRequestsDTO(
-                r.assessor.id,
-                COUNT(c),
-                SUM(CASE WHEN c.accepted IS NULL THEN 1L ELSE 0L END),
-                CAST(SUM(CASE WHEN c.accepted IS NULL THEN e.maxPoints ELSE 0.0 END) AS double)
-            )
-            FROM Complaint c
-                JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE
-                c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.MORE_FEEDBACK
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-            GROUP BY r.assessor.id
-            """)
-    List<TutorLeaderboardMoreFeedbackRequestsDTO> findTutorLeaderboardMoreFeedbackRequestsByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * Get the number of Feedback Request Responses for all tutors assessments of a course.
@@ -496,31 +434,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             GROUP BY cr.reviewer.id
             """)
     List<TutorLeaderboardAnsweredMoreFeedbackRequestsDTO> findTutorLeaderboardAnsweredMoreFeedbackRequestsByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
-
-    /**
-     * Get the number of Feedback Request Responses for all tutors assessments of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardAnsweredMoreFeedbackRequests
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAnsweredMoreFeedbackRequestsDTO(
-                cr.reviewer.id,
-                COUNT(c),
-                SUM(e.maxPoints)
-            )
-            FROM Complaint c
-                JOIN c.complaintResponse cr
-                JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.MORE_FEEDBACK
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-                AND c.accepted = TRUE
-            GROUP BY cr.reviewer.id
-            """)
-    List<TutorLeaderboardAnsweredMoreFeedbackRequestsDTO> findTutorLeaderboardAnsweredMoreFeedbackRequestsByExerciseId(@Param("exerciseId") long exerciseId);
 
     default Complaint findWithEagerAssessorByIdElseThrow(Long complaintId) {
         return getValueElseThrow(findByIdWithEagerAssessor(complaintId), complaintId);
