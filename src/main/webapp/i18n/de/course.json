@@ -259,15 +259,11 @@
                 "loadFailed": "Die Athena-Konfiguration dieses Kurses konnte nicht geladen werden. Bitte lade die Seite neu, um es erneut zu versuchen.",
                 "formativeFeedbackEnabled": {
                     "label": "Formative Feedbackanfragen",
-                    "enabledLabel": "Formative Feedbackanfragen sind aktiviert",
-                    "disabledLabel": "Formative Feedbackanfragen sind deaktiviert",
                     "enabledHint": "Studierende können vor dem Abgabedatum vorläufiges KI-Feedback zu ihren Abgaben anfordern.",
                     "disabledHint": "Studierende können in diesem Kurs kein vorläufiges KI-Feedback anfordern. Nach dem Aktivieren kannst du optional einen Feedback-Stil für Textaufgaben festlegen."
                 },
                 "gradingFeedbackEnabled": {
                     "label": "Feedbackvorschläge zur Bewertung",
-                    "enabledLabel": "Feedbackvorschläge zur Bewertung sind aktiviert",
-                    "disabledLabel": "Feedbackvorschläge zur Bewertung sind deaktiviert",
                     "enabledHint": "Tutor:innen sehen beim Bewerten von Text-, Programmier- und Modellierungsabgaben Feedbackvorschläge von Athena.",
                     "disabledHint": "Tutor:innen bewerten Abgaben in diesem Kurs ohne Feedbackvorschläge von Athena."
                 },
@@ -292,6 +288,8 @@
                 },
                 "settingsPage": {
                     "title": "Athena-Einstellungen",
+                    "general": "Allgemein",
+                    "savedAtOnce": "Änderungen werden sofort gespeichert.",
                     "sidebarTitle": "Athena"
                 },
                 "aboutAthenaModal": {

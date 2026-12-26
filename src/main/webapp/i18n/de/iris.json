@@ -25,7 +25,6 @@
             },
             "settings": {
                 "success": "Iris Einträge erfolgreich gespeichert",
-                "unsaved": "Ungespeicherte Änderungen",
                 "enabled": "Aktiviert",
                 "disabled": "Deaktiviert",
                 "configure": "Konfigurieren",
@@ -64,11 +63,8 @@
                 "unlimited": "unbegrenzt",
                 "unlimitedTime": "∞",
                 "generalTab": "Allgemein",
-                "adminTab": "Admin",
-                "irisEnabled": "Iris ist aktiviert",
-                "irisDisabled": "Iris ist deaktiviert",
-                "enableSubtext": "Alle Studierenden dieses Kurses können Iris nutzen, wenn es aktiviert ist",
-                "disabledSubtext": "Iris ist für diesen Kurs inaktiv.",
+                "irisLabel": "Iris",
+                "behavior": "Verhalten",
                 "supportLevel": {
                     "title": "Unterstützungsniveau",
                     "help": "Niedrig fördert selbstständiges Problemlösen. Hoch bietet ausführliche Erklärungen, Analogien und Beispiele.",
@@ -105,7 +101,6 @@
                 "additionalGuidelinesHelp": "Lege zusätzliche Erwartungen fest, wie Iris mit deinen Studierenden interagiert.",
                 "additionalGuidelinesPlaceholder": "Verwende immer Python 3.12-Syntax.",
                 "globalRestriction": "Iris ist global eingeschränkt und stellt keine vollständigen Lösungen oder vollständigen Code-Blöcke bereit, unabhängig von deinen Einstellungen.",
-                "saveChanges": "Änderungen speichern",
                 "resetToDefault": "Auf Standard zurücksetzen",
                 "error": {
                     "save": "Fehler beim Speichern der Iris Einstellungen",

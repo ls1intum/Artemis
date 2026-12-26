@@ -3,10 +3,6 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faCog } from '@fortawesome/free-solid-svg-icons/faCog';
-import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
-import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
-import { faClock } from '@fortawesome/free-regular-svg-icons/faClock';
 import { faUser } from '@fortawesome/free-regular-svg-icons/faUser';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { isEqual } from 'lodash-es';
@@ -33,21 +29,22 @@ import {
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
-import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
-import { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabPanelComponent, TumAetUiTabPanelsComponent, TumAetUiTabsComponent } from '@tumaet/ui-angular/tabs';
-import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
-import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { FormToggleComponent } from 'app/shared-ui/form/form-toggle/form-toggle.component';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
-
-interface SaveSettingsOptions {
-    keepPersistedRateLimit?: boolean;
-}
 
 /**
  * Component for editing Iris course-level settings.
@@ -64,18 +61,16 @@ interface SaveSettingsOptions {
         FaIconComponent,
         CourseTitleBarTitleComponent,
         CourseTitleBarTitleDirective,
-        TumAetUiTabsComponent,
-        TumAetUiTabListComponent,
-        TumAetUiTabComponent,
-        TumAetUiTabPanelsComponent,
-        TumAetUiTabPanelComponent,
-        TumAetUiToggleSwitchComponent,
         TumAetUiInputDirective,
         TumAetUiSelectComponent,
         TumAetUiInputNumberComponent,
-        TumAetUiButtonComponent,
+        TumAetUiButtonDirective,
+        CdkScrollable,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
+        FormToggleComponent,
+        FormFooterComponent,
         TumAetUiMessageComponent,
-        TumAetUiTagComponent,
         TumAetUiProgressSpinnerComponent,
         IrisLogoComponent,
     ],
@@ -89,6 +84,7 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
     private accountService = inject(AccountService);
     private featureToggleService = inject(FeatureToggleService);
     private translateService = inject(TranslateService);
+    private navigationUtilService = inject(ArtemisNavigationUtilService);
 
     public courseId?: number;
 
@@ -122,7 +118,6 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
     readonly isLoading = signal(false);
     readonly isSaving = signal(false);
     readonly isAdmin = signal(false);
-    private readonly isAutoSaving = signal(false);
 
     // Validation state for rate limit (field-specific errors) - computed
     readonly rateLimitRequestsError = computed(() => {
@@ -171,7 +166,6 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
 
     // Dirty state computed from signal values
     readonly isDirty = computed(() => {
-        if (this.isAutoSaving()) return false;
         const normalizedSettings = this.normalizeSettingsForComparison(this.settings());
         const normalizedOriginal = this.normalizeSettingsForComparison(this.originalSettings());
         const settingsChanged = !isEqual(normalizedSettings, normalizedOriginal);
@@ -182,24 +176,18 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
     });
 
     // Icons
-    readonly faExclamationTriangle = faExclamationTriangle;
-    readonly faCog = faCog;
-    readonly faClock = faClock;
-    readonly faLightbulb = faLightbulb;
     readonly faUser = faUser;
 
-    // Active settings tab
-    readonly activeTab = signal<string>('general');
+    /** The sections of the page. The settings that students notice are only shown while Iris is enabled. */
+    protected readonly sections = computed<FormSectionStatus[]>(() => {
+        const titles = ['generalTab', ...(this.settings()?.enabled ? ['behavior', 'proactiveHelp'] : []), ...(this.isAdmin() ? ['adminSettings'] : [])];
+        return titles.map((title) => ({ title: `artemisApp.iris.settings.${title}`, valid: title !== 'adminSettings' || !this.invalidReasons().length }));
+    });
 
-    /**
-     * Updates the active tab from the tabs valueChange event, which emits
-     * `string | number | undefined`. All tab values in this component are strings.
-     */
-    protected setActiveTab(value: string | number | undefined): void {
-        if (value !== undefined) {
-            this.activeTab.set(String(value));
-        }
-    }
+    /** What keeps the settings from being saved: only the rate limit of the administrators can be invalid. */
+    protected readonly invalidReasons = computed<ValidationReason[]>(() =>
+        [...new Set([this.rateLimitRequestsError(), this.rateLimitTimeframeError()])].filter((key) => key !== undefined).map((key) => ({ translateKey: key, translateValues: {} })),
+    );
 
     // Character limit for custom instructions
     readonly CUSTOM_INSTRUCTIONS_MAX_LENGTH = 2048;
@@ -228,9 +216,7 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
 
     /**
      * The Additional Guidelines textarea, which grows with its content (up to its `max-h-56`, then it scrolls). The height
-     * comes from `scrollHeight`, which is `0` while the textarea is not rendered. The view query keeps the reference
-     * while the General tab is inactive, so the height is measured only while that tab is active: when it becomes
-     * active again, when the textarea appears (Iris is enabled), when the text changes from outside (reset to default,
+     * is measured when the textarea appears (Iris is enabled), when the text changes from outside (reset to default,
      * loading) and on every input event.
      */
     private readonly customInstructionsTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('customInstructionsTextarea');
@@ -239,11 +225,8 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
         this.isAdmin.set(this.accountService.isAdmin());
 
         effect(() => {
-            // Reading the settings re-runs the effect when the text is replaced from outside, and reading the active tab when the
-            // textarea is shown again. A change on another tab, such as the pipeline variant on the Admin tab, must not measure it.
-            const settings = this.settings();
-            const generalTabActive = this.activeTab() === 'general';
-            if (settings && generalTabActive && this.customInstructionsTextarea()) {
+            // Reading the settings re-runs the effect when the text is replaced from outside
+            if (this.settings() && this.customInstructionsTextarea()) {
                 this.fitCustomInstructionsToContent();
             }
         });
@@ -272,13 +255,6 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
             this.courseId = Number(params['courseId']);
             this.loadSettings();
         });
-    }
-
-    /**
-     * Check if the form is valid for saving
-     */
-    isFormValid(): boolean {
-        return !this.rateLimitRequestsError() && !this.rateLimitTimeframeError();
     }
 
     /**
@@ -362,7 +338,7 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
     /**
      * Save the current settings to the server
      */
-    saveSettings(options: SaveSettingsOptions = {}): void {
+    saveSettings(): void {
         const currentSettings = this.settings();
         if (!this.courseId || !currentSettings) {
             return;
@@ -379,9 +355,8 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
                 this.restoreAdminOnlyFields(settingsToSave, originalSettingsValue);
             }
         } else {
-            // Admin: reconstruct rateLimit from form fields unless a caller only saves
-            // General-tab changes while the admin rate-limit draft is invalid.
-            settingsToSave.rateLimit = options.keepPersistedRateLimit ? originalSettingsValue?.rateLimit : this.buildRateLimitForSave();
+            // Admin: reconstruct rateLimit from the form fields
+            settingsToSave.rateLimit = this.buildRateLimitForSave();
         }
 
         this.isSaving.set(true);
@@ -417,86 +392,17 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
             });
     }
 
-    /**
-     * Toggle the enabled state and auto-save
-     */
-    setEnabled(enabled: boolean): void {
-        const currentSettings = this.settings();
-        if (currentSettings && currentSettings.enabled !== enabled) {
-            this.settings.set(cloneWith(currentSettings, { enabled }));
-            // Auto-save enabled/disabled changes immediately
-            this.saveEnabledOnly(enabled);
-        }
+    /** Leaves the settings. The guard asks first if there are unsaved changes. */
+    protected previousState(): void {
+        this.navigationUtilService.navigateBackWithOptional(['course-management'], this.courseId?.toString());
     }
 
-    /**
-     * Save the enabled-state toggle without requiring a manual save.
-     *
-     * The payload is built from the current `settings()` signal — not from
-     * `originalSettings()` — so that any in-progress edits to `supportLevel` or
-     * `customInstructions` are preserved rather than silently discarded when the
-     * user flips the toggle. Admin-restricted fields (`variant`, `rateLimit`) are
-     * still restored from the original values for non-admins, matching the server's
-     * authorization rules in `saveSettings()`.
-     */
-    private saveEnabledOnly(enabled: boolean): void {
+    /** Update the enabled state in the settings signal. */
+    setEnabled(enabled: boolean): void {
         const currentSettings = this.settings();
-        const originalSettingsValue = this.originalSettings();
-        if (!this.courseId || !currentSettings || !originalSettingsValue) {
-            return;
+        if (currentSettings) {
+            this.settings.set(cloneWith(currentSettings, { enabled }));
         }
-
-        // Prevent dirty flash during auto-save
-        this.isAutoSaving.set(true);
-
-        // Persist the current edits together with the new enabled state, normalizing
-        // empty custom instructions the same way saveSettings() does.
-        const settingsToSave: IrisCourseSettingsDTO = cloneWith(currentSettings, {
-            enabled,
-            customInstructions: this.normalizeEmpty(currentSettings.customInstructions),
-        });
-
-        if (!this.isAdmin()) {
-            this.restoreAdminOnlyFields(settingsToSave, originalSettingsValue);
-        } else if (this.isFormValid()) {
-            // Admin with a valid rate-limit form: reconstruct rateLimit from the current form fields.
-            settingsToSave.rateLimit = this.buildRateLimitForSave();
-        } else {
-            // Admin with an invalid rate-limit form (e.g. one field filled, one empty):
-            // never auto-save a partial/invalid override. Keep the persisted rateLimit
-            // so flipping the enabled toggle does not corrupt the rate-limit configuration.
-            settingsToSave.rateLimit = originalSettingsValue.rateLimit;
-        }
-
-        this.irisSettingsService
-            .updateCourseSettings(this.courseId, settingsToSave)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (response: HttpResponse<IrisCourseSettingsWithRateLimitDTO>) => {
-                    if (response.body) {
-                        // Update original settings to reflect the new enabled state
-                        this.originalSettings.set(deepClone(response.body.settings));
-                        this.settings.set(deepClone(response.body.settings));
-                        // Reset rate limit tracking
-                        this.rateLimitRequests.set(this.settings()?.rateLimit?.requests);
-                        this.rateLimitTimeframeHours.set(this.settings()?.rateLimit?.timeframeHours);
-                        this.originalRateLimitRequests.set(this.rateLimitRequests());
-                        this.originalRateLimitTimeframeHours.set(this.rateLimitTimeframeHours());
-                        this.effectiveRateLimit.set(response.body.effectiveRateLimit);
-                        this.applicationDefaults.set(response.body.applicationRateLimitDefaults);
-                    }
-                    this.isAutoSaving.set(false);
-                },
-                error: (error) => {
-                    this.isAutoSaving.set(false);
-                    captureException(new Error('Error saving Iris enabled state', { cause: error }));
-                    // Revert on error
-                    const currentSettings = this.settings();
-                    if (currentSettings) {
-                        this.settings.set(cloneWith(currentSettings, { enabled: !enabled }));
-                    }
-                },
-            });
     }
 
     /**
@@ -507,16 +413,8 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
     }
 
     /**
-     * Reset the General-tab settings to their default values and persist immediately.
-     *
-     * Stages the defaults into the `settings` signal, then calls `saveSettings()` so
-     * the change is written to the server right away (no separate "Save Changes" step).
-     * Only `supportLevel` and `customInstructions` are reset. The `enabled` toggle
-     * (auto-saved separately), the two proactive toggles and the admin-only
-     * `variant` / `rateLimit` fields are left as they are.
-     *
-     * No-ops if the General-tab fields already hold their default values, so an
-     * idempotent click does not trigger an unnecessary network request.
+     * Puts `supportLevel` and `customInstructions` back to their defaults. Like every other change, it is stored with the Save
+     * button. The other settings are left as they are.
      */
     resetToDefault(): void {
         const currentSettings = this.settings();
@@ -524,13 +422,7 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
             return;
         }
         const defaults = createDefaultCourseSettings();
-        const sameSupportLevel = currentSettings.supportLevel === defaults.supportLevel;
-        const sameCustomInstructions = this.normalizeEmpty(currentSettings.customInstructions) === this.normalizeEmpty(defaults.customInstructions);
-        if (sameSupportLevel && sameCustomInstructions) {
-            return;
-        }
         this.settings.set(cloneWith(currentSettings, { supportLevel: defaults.supportLevel, customInstructions: defaults.customInstructions }));
-        this.saveSettings({ keepPersistedRateLimit: this.isAdmin() && !this.isFormValid() });
     }
 
     /**
@@ -577,8 +469,6 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
 
     /**
      * Put the admin-only fields back to what the server holds, for a save made by someone who may not change them.
-     * Both save paths go through here: keeping two lists in step failed once already, when an auto-save on the
-     * enabled toggle wrote back whatever the signal happened to hold for a flag this list had forgotten.
      */
     private restoreAdminOnlyFields(target: IrisCourseSettingsDTO, original: IrisCourseSettingsDTO): void {
         target.variant = original.variant;

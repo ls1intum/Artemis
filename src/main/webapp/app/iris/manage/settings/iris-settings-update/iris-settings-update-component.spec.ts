@@ -29,6 +29,8 @@ describe('IrisSettingsUpdateComponent', () => {
     const routeParamsSubject = new BehaviorSubject<Params>({ courseId: '1' });
     let getCourseSettingsSpy: ReturnType<typeof vi.fn>;
 
+    const isFormValid = () => component['invalidReasons']().length === 0;
+
     const mockSettings: IrisCourseSettingsDTO = {
         enabled: true,
         customInstructions: 'Test instructions',
@@ -109,24 +111,18 @@ describe('IrisSettingsUpdateComponent', () => {
             await settle();
         });
 
-        it('fits the textarea to its content while the General tab is shown', () => {
+        it('fits the textarea to its content while Iris is enabled', () => {
             expect(textarea()).not.toBeNull();
             expect(textarea()!.style.height).toBe('120px');
         });
 
-        it('keeps the height when a setting changes on the Admin tab, and fits it again when General is shown', async () => {
-            const generalTextarea = textarea()!;
-            component['setActiveTab']('admin');
+        it('fits the textarea again when Iris is switched off and on', async () => {
+            component.setEnabled(false);
             await settle();
-
-            // the hidden textarea measures as 0, and changing the pipeline variant touches the settings the effect reads
-            contentHeight = 0;
-            component.updateVariant('advanced');
-            await settle();
-            expect(generalTextarea.style.height).toBe('120px');
+            expect(textarea()).toBeNull();
 
             contentHeight = 160;
-            component['setActiveTab']('general');
+            component.setEnabled(true);
             await settle();
 
             expect(textarea()!.style.height).toBe('160px');
@@ -384,50 +380,34 @@ describe('IrisSettingsUpdateComponent', () => {
             await fixture.whenStable();
         };
 
-        it('should toggle enabled state and auto-save', async () => {
+        it('should stage the switch until the settings are saved', async () => {
             await initComponent();
-
-            // Override mock for this specific test
-            (irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>).mockReturnValue(
-                of(new HttpResponse({ body: { ...mockResponse, settings: { ...mockSettings, enabled: false } } })),
-            );
+            component.onSupportLevelSliderChange(100);
 
             component.setEnabled(false);
-            await fixture.whenStable();
 
-            expect(component.settings()!.enabled).toBe(false);
-            expect(irisSettingsService.updateCourseSettings).toHaveBeenCalledOnce();
-        });
-
-        it('should not call save if enabled state is unchanged', async () => {
-            await initComponent();
-
-            // Clear any previous calls
-            (irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>).mockClear();
-
-            // Get current enabled state and try to set it to the same value
-            const currentEnabled = component.settings()!.enabled;
-            component.setEnabled(currentEnabled);
-            await fixture.whenStable();
-
-            // Should not trigger save when setting to same value
+            expect(component.isDirty()).toBe(true);
             expect(irisSettingsService.updateCourseSettings).not.toHaveBeenCalled();
+
+            component.saveSettings();
+
+            const updateSpy = irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>;
+            expect(updateSpy).toHaveBeenCalledOnce();
+            expect(updateSpy.mock.calls[0][1].enabled).toBe(false);
+            expect(updateSpy.mock.calls[0][1].supportLevel).toBe('high');
         });
 
-        it('should revert on error', async () => {
+        it('should show the settings that students notice only while Iris is enabled', async () => {
             await initComponent();
+            component.isAdmin.set(false);
+            const titles = () => component['sections']().map((section) => section.title.split('.').pop());
+            expect(titles()).toEqual(['generalTab', 'behavior', 'proactiveHelp']);
 
-            // Store initial enabled state
-            const initialEnabled = component.settings()!.enabled;
+            component.setEnabled(false);
+            fixture.detectChanges();
 
-            (irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>).mockReturnValue(throwError(() => new Error('Save failed')));
-
-            // Try to toggle - should revert on error
-            component.setEnabled(!initialEnabled);
-            await fixture.whenStable();
-
-            // Should revert back to initial state on error
-            expect(component.settings()!.enabled).toBe(initialEnabled);
+            expect(titles()).toEqual(['generalTab']);
+            expect(fixture.nativeElement.querySelectorAll('jhi-form-section')).toHaveLength(1);
         });
 
         it('should do nothing if settings are undefined', () => {
@@ -435,52 +415,6 @@ describe('IrisSettingsUpdateComponent', () => {
             component.settings.set(undefined);
             component['originalSettings'].set(undefined);
             expect(() => component.setEnabled(true)).not.toThrow();
-        });
-
-        it('should preserve unsaved support-level edits when toggling enabled', async () => {
-            await initComponent();
-
-            // Stage an unsaved support-level edit, then toggle the enable switch.
-            component.onSupportLevelSliderChange(100);
-            expect(component.settings()!.supportLevel).toBe('high');
-
-            const updateSpy = irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>;
-            updateSpy.mockClear();
-            updateSpy.mockImplementation((_courseId: number, settings: IrisCourseSettingsDTO) => of(new HttpResponse({ body: { ...mockResponse, settings } })));
-
-            component.setEnabled(false);
-            await fixture.whenStable();
-
-            // The in-progress support-level edit must be carried into the auto-save payload,
-            // not silently discarded in favour of the original value.
-            const savedSettings = updateSpy.mock.calls[0][1] as IrisCourseSettingsDTO;
-            expect(savedSettings.supportLevel).toBe('high');
-            expect(savedSettings.enabled).toBe(false);
-            expect(component.settings()!.supportLevel).toBe('high');
-        });
-
-        it('should not auto-save a partial rateLimit when the form is invalid (admin)', async () => {
-            await initComponent();
-            component.isAdmin.set(true);
-
-            // Admin leaves the rate-limit form in an invalid, partial state:
-            // only requests is filled, timeframe is empty.
-            component.rateLimitRequests.set(200);
-            component.rateLimitTimeframeHours.set(undefined);
-            expect(component.isFormValid()).toBe(false);
-
-            const updateSpy = irisSettingsService.updateCourseSettings as ReturnType<typeof vi.fn>;
-            updateSpy.mockClear();
-            updateSpy.mockImplementation((_courseId: number, settings: IrisCourseSettingsDTO) => of(new HttpResponse({ body: { ...mockResponse, settings } })));
-
-            component.setEnabled(false);
-            await fixture.whenStable();
-
-            // The auto-save must keep the persisted rateLimit rather than sending the
-            // partial { requests: 200, timeframeHours: undefined } override.
-            const savedSettings = updateSpy.mock.calls[0][1] as IrisCourseSettingsDTO;
-            expect(savedSettings.rateLimit).toEqual({ requests: 100, timeframeHours: 24 });
-            expect(savedSettings.enabled).toBe(false);
         });
     });
 
@@ -518,10 +452,9 @@ describe('IrisSettingsUpdateComponent', () => {
             expect(component.settings()?.legacyBuildTriggersEnabled).toBe(false);
         });
 
-        it('an explicit false survives the enabled-toggle auto-save', async () => {
-            // The path that made the field nullable in the first place: flipping "Iris enabled" auto-saves the whole
-            // payload. If that save dropped or inverted the admin's opt-out, Artemis' own proactive events would come
-            // back on a study course without anyone touching the switch.
+        it('an explicit false survives switching Iris off', async () => {
+            // If this save dropped or inverted the opt-out, Artemis' own proactive events would come back on a study course
+            // without anyone touching the switch.
             routeParamsSubject.next({ courseId: '1' });
             component.ngOnInit();
             await fixture.whenStable();
@@ -530,7 +463,7 @@ describe('IrisSettingsUpdateComponent', () => {
             component.settings.set(cloneWith(component.settings()!, { legacyBuildTriggersEnabled: false, enabled: true }));
 
             component.setEnabled(false);
-            await fixture.whenStable();
+            component.saveSettings();
 
             expect(updateSpy.mock.calls[0][1].legacyBuildTriggersEnabled).toBe(false);
         });
@@ -549,9 +482,7 @@ describe('IrisSettingsUpdateComponent', () => {
         });
 
         it('keeps a course that opted in visible while the switch is locked', async () => {
-            // The course keeps its decision for when the installation turns the mechanism back on, so the switch
-            // has to render checked AND disabled. Asserted on the DOM: the model alone would not catch a
-            // ControlValueAccessor that drops its value once the control is disabled.
+            // The course keeps its decision for when the installation turns the mechanism back on
             vi.spyOn(TestBed.inject(FeatureToggleService), 'getFeatureToggleActive').mockReturnValue(of(false));
             const locked = TestBed.createComponent(IrisSettingsUpdateComponent);
             locked.detectChanges();
@@ -562,9 +493,9 @@ describe('IrisSettingsUpdateComponent', () => {
             await locked.whenStable();
             locked.detectChanges();
 
-            const toggle = locked.nativeElement.querySelector('#proactiveStruggleEnabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(true);
-            expect(toggle.disabled).toBe(true);
+            const enable = locked.nativeElement.querySelector('[data-testid="iris-settings-proactive-struggle-enable"]') as HTMLButtonElement;
+            expect(enable.getAttribute('aria-pressed')).toBe('true');
+            expect(enable.disabled).toBe(true);
         });
 
         it('reports nothing armed while the installation serves no struggle detection', () => {
@@ -693,104 +624,27 @@ describe('IrisSettingsUpdateComponent', () => {
             await fixture.whenStable();
         };
 
-        it('should reset supportLevel and customInstructions to their defaults and persist', async () => {
+        it('should stage the defaults of supportLevel and customInstructions and leave the other settings alone', async () => {
             await initComponent();
             const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings');
-            // Move both General-tab fields away from their defaults
             component.settings.set({ ...component.settings()!, supportLevel: 'low', customInstructions: 'some custom text' });
 
             component.resetToDefault();
 
-            const saved = updateSpy.mock.calls[0][1];
-            expect(saved.supportLevel).toBe('moderate');
-            // createDefaultCourseSettings() omits customInstructions; saveSettings() normalizes empty -> undefined
-            expect(saved.customInstructions).toBeUndefined();
+            expect(updateSpy).not.toHaveBeenCalled();
+            expect(component.settings()).toEqual({ ...mockSettings, supportLevel: 'moderate', customInstructions: undefined });
         });
 
-        it('should leave the admin-only variant and rateLimit untouched on reset', async () => {
+        it('should not throw when settings are undefined', async () => {
             await initComponent();
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings');
-
-            component.resetToDefault();
-
-            const saved = updateSpy.mock.calls[0][1];
-            // mockSettings: variant 'default', rateLimit {100, 24} — must survive the reset
-            expect(saved.variant).toBe('default');
-            expect(saved.rateLimit).toEqual({ requests: 100, timeframeHours: 24 });
-        });
-
-        it('should keep the persisted rateLimit when resetting with an invalid admin rate-limit draft', async () => {
-            await initComponent();
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings');
-            component.rateLimitRequests.set(200);
-            component.rateLimitTimeframeHours.set(undefined);
-            expect(component.isFormValid()).toBe(false);
-
-            component.resetToDefault();
-
-            const saved = updateSpy.mock.calls[0][1];
-            expect(saved.supportLevel).toBe('moderate');
-            expect(saved.customInstructions).toBeUndefined();
-            expect(saved.rateLimit).toEqual({ requests: 100, timeframeHours: 24 });
-        });
-
-        it('should not throw or persist when settings are undefined', async () => {
-            await initComponent();
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings');
             component.settings.set(undefined);
 
             expect(() => component.resetToDefault()).not.toThrow();
-            expect(updateSpy).not.toHaveBeenCalled();
-        });
-
-        it('should not persist when the General-tab fields are already at their defaults', async () => {
-            await initComponent();
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings');
-            // Both General-tab fields already hold their default values
-            component.settings.set({ ...component.settings()!, supportLevel: 'moderate', customInstructions: undefined });
-
-            component.resetToDefault();
-
-            // Idempotent click — no unnecessary network request
-            expect(updateSpy).not.toHaveBeenCalled();
-        });
-
-        it('should treat empty-string custom instructions as already default', async () => {
-            await initComponent();
-            const updateSpy = vi.spyOn(irisSettingsService, 'updateCourseSettings');
-            // Empty string normalizes to undefined, matching the default
-            component.settings.set({ ...component.settings()!, supportLevel: 'moderate', customInstructions: '' });
-
-            component.resetToDefault();
-
-            expect(updateSpy).not.toHaveBeenCalled();
         });
     });
 
-    describe('active tab', () => {
-        it('should default the active tab to general', () => {
-            expect(component.activeTab()).toBe('general');
-        });
-
-        it('should update the active tab from a string value', () => {
-            component['setActiveTab']('admin');
-            expect(component.activeTab()).toBe('admin');
-        });
-
-        it('should coerce a numeric tab value to a string', () => {
-            component['setActiveTab'](2);
-            expect(component.activeTab()).toBe('2');
-        });
-
-        it('should ignore an undefined tab value', () => {
-            component['setActiveTab']('admin');
-            component['setActiveTab'](undefined);
-            expect(component.activeTab()).toBe('admin');
-        });
-    });
-
-    describe('admin tab', () => {
-        it('should not render the admin tab when isAdmin() is false', async () => {
+    describe('administrator settings', () => {
+        it('should not render the administrator settings when isAdmin() is false', async () => {
             vi.spyOn(accountService, 'isAdmin').mockReturnValue(false);
             (irisSettingsService.getCourseSettingsWithRateLimit as ReturnType<typeof vi.fn>).mockReturnValue(of(mockResponse));
             routeParamsSubject.next({ courseId: '1' });
@@ -799,10 +653,10 @@ describe('IrisSettingsUpdateComponent', () => {
             await fixture.whenStable();
             fixture.detectChanges();
 
-            expect(fixture.nativeElement.querySelector('tumaet-ui-tab-panel[value="admin"]')).toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="iris-settings-admin"]')).toBeNull();
         });
 
-        it('should render the admin tab when isAdmin() is true', async () => {
+        it('should render the administrator settings when isAdmin() is true', async () => {
             (irisSettingsService.getCourseSettingsWithRateLimit as ReturnType<typeof vi.fn>).mockReturnValue(of(mockResponse));
             routeParamsSubject.next({ courseId: '1' });
             component.isAdmin.set(true);
@@ -810,7 +664,7 @@ describe('IrisSettingsUpdateComponent', () => {
             await fixture.whenStable();
             fixture.detectChanges();
 
-            expect(fixture.nativeElement.querySelector('tumaet-ui-tab-panel[value="admin"]')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="iris-settings-admin"]')).not.toBeNull();
         });
     });
 
@@ -909,7 +763,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBeUndefined();
-            expect(component.isFormValid()).toBe(true);
+            expect(isFormValid()).toBe(true);
         });
 
         it('should be valid when both fields are filled with valid values', async () => {
@@ -918,7 +772,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBeUndefined();
-            expect(component.isFormValid()).toBe(true);
+            expect(isFormValid()).toBe(true);
         });
 
         it('should be valid when requests is 0 and timeframe is positive', async () => {
@@ -927,7 +781,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBeUndefined();
-            expect(component.isFormValid()).toBe(true);
+            expect(isFormValid()).toBe(true);
         });
 
         it('should mark timeframe field as invalid when only requests is filled', async () => {
@@ -936,7 +790,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBe('artemisApp.iris.settings.rateLimitValidation.bothRequired');
-            expect(component.isFormValid()).toBe(false);
+            expect(isFormValid()).toBe(false);
         });
 
         it('should mark requests field as invalid when only timeframe is filled', async () => {
@@ -945,7 +799,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBe('artemisApp.iris.settings.rateLimitValidation.bothRequired');
             expect(component.rateLimitTimeframeError()).toBeUndefined();
-            expect(component.isFormValid()).toBe(false);
+            expect(isFormValid()).toBe(false);
         });
 
         it('should mark requests field as invalid when requests is negative', async () => {
@@ -954,7 +808,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBe('artemisApp.iris.settings.rateLimitValidation.requestsNonNegative');
             expect(component.rateLimitTimeframeError()).toBeUndefined();
-            expect(component.isFormValid()).toBe(false);
+            expect(isFormValid()).toBe(false);
         });
 
         it('should mark timeframe field as invalid when timeframe is zero', async () => {
@@ -963,7 +817,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBe('artemisApp.iris.settings.rateLimitValidation.timeframePositive');
-            expect(component.isFormValid()).toBe(false);
+            expect(isFormValid()).toBe(false);
         });
 
         it('should mark timeframe field as invalid when timeframe is negative', async () => {
@@ -972,7 +826,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBe('artemisApp.iris.settings.rateLimitValidation.timeframePositive');
-            expect(component.isFormValid()).toBe(false);
+            expect(isFormValid()).toBe(false);
         });
 
         it('should handle empty string as empty value for requests', async () => {
@@ -982,7 +836,7 @@ describe('IrisSettingsUpdateComponent', () => {
             // Both effectively empty, should be valid
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBeUndefined();
-            expect(component.isFormValid()).toBe(true);
+            expect(isFormValid()).toBe(true);
         });
 
         it('should handle empty string as empty value for timeframe', async () => {
@@ -992,7 +846,7 @@ describe('IrisSettingsUpdateComponent', () => {
             // Both effectively empty, should be valid
             expect(component.rateLimitRequestsError()).toBeUndefined();
             expect(component.rateLimitTimeframeError()).toBeUndefined();
-            expect(component.isFormValid()).toBe(true);
+            expect(isFormValid()).toBe(true);
         });
 
         it('should mark both fields as invalid when both have errors', async () => {
@@ -1001,7 +855,7 @@ describe('IrisSettingsUpdateComponent', () => {
 
             expect(component.rateLimitRequestsError()).toBe('artemisApp.iris.settings.rateLimitValidation.requestsNonNegative');
             expect(component.rateLimitTimeframeError()).toBe('artemisApp.iris.settings.rateLimitValidation.timeframePositive');
-            expect(component.isFormValid()).toBe(false);
+            expect(isFormValid()).toBe(false);
         });
     });
 
