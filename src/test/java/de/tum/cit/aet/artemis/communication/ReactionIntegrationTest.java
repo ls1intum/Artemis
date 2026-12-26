@@ -202,11 +202,11 @@ class ReactionIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testCreateReactionOnPlagiarismCasePostAsStudentNotAffectedByCase_forbidden() throws Exception {
+    void testCreateReactionOnPlagiarismCasePostAsStudentNotAffectedByCase_notFound() throws Exception {
         Post plagiarismCasePost = existingPostsWithAnswers.stream().filter(post -> post.getPlagiarismCase() != null).findFirst().orElseThrow();
         ReactionDTO reactionToSave = createReactionDTOOnPost(plagiarismCasePost);
 
-        request.postWithResponseBody("/api/communication/courses/" + courseId + "/postings/reactions", reactionToSave, ReactionDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody("/api/communication/courses/" + courseId + "/postings/reactions", reactionToSave, ReactionDTO.class, HttpStatus.NOT_FOUND);
         assertThat(reactionRepository.findReactionsByPostId(plagiarismCasePost.getId())).isEmpty();
     }
 

@@ -150,7 +150,7 @@ public class CourseUpdateResource {
                 .setCourseConfiguration(courseConfigurationRepository.findByCourseId(courseId).orElseThrow(() -> new EntityNotFoundException("CourseConfiguration", courseId)));
 
         if (existingCourse.getTimeZone() != null && courseUpdateDTO.timeZone() == null) {
-            throw new IllegalArgumentException("You can not remove the time zone of a course");
+            throw new BadRequestAlertException("You can not remove the time zone of a course", Course.ENTITY_NAME, "timeZoneCannotBeRemoved", true);
         }
 
         var timeZoneChanged = (existingCourse.getTimeZone() != null && courseUpdateDTO.timeZone() != null && !existingCourse.getTimeZone().equals(courseUpdateDTO.timeZone()));

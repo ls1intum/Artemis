@@ -41,9 +41,8 @@ public enum RateLimitType {
      * Kept in its own bucket rather than sharing {@link #AUTHENTICATION}. A lecture hall can sit behind one NAT address, and
      * the students there push close to a deadline. With one shared bucket those pushes used up the allowance that the
      * logins of everyone on the same address depend on, so a student who had just pushed could not log in. The limit is
-     * not raised, because git over HTTP can verify a password like a login does, and a separate bucket should not make
-     * guessing passwords through git easier than it was; an installation that serves large rooms raises it
-     * deliberately.
+     * not raised, because a separate bucket should not make guessing the credentials of git easier than it was; an installation
+     * that serves large rooms raises it deliberately.
      * <p>
      * Default: 30 requests per minute per client, overridable with
      * {@code artemis.rate-limiting.git-authentication-requests-per-minute}.
@@ -255,7 +254,16 @@ public enum RateLimitType {
      * Default: 6 requests per minute per user, overridable with
      * {@code artemis.rate-limiting.re-evaluation-requests-per-minute}.
      */
-    RE_EVALUATION(6);
+    RE_EVALUATION(6),
+
+    /**
+     * Rate limit for the export of an exam summary as a PDF, which reads the whole student exam and renders a document. It is counted per signed-in user, because all students of
+     * an exam can share one address when they export their exams at the same time.
+     * <p>
+     * Default: 10 requests per minute per user, overridable with
+     * {@code artemis.rate-limiting.exam-summary-pdf-requests-per-minute}.
+     */
+    EXAM_SUMMARY_PDF(10);
 
     private final int defaultRpm;
 

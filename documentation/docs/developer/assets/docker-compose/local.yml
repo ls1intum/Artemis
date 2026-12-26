@@ -1,0 +1,25 @@
+# Apply after deployment/docker/artemis-dev-postgres.yml with an explicit project name.
+services:
+    artemis-app:
+        container_name: !reset null
+        image: ${ARTEMIS_SANDBOX_IMAGE:-ghcr.io/ls1intum/artemis:latest}
+        ports: !override
+            - "127.0.0.1:${ARTEMIS_SANDBOX_HTTP_PORT:-8080}:8080"
+            - "127.0.0.1:${ARTEMIS_SANDBOX_DEBUG_PORT:-5005}:5005"
+    postgres:
+        container_name: !reset null
+        ports: !reset []
+        networks:
+            artemis:
+                # The JDBC URL in artemis/config/postgres.env uses this host name.
+                aliases: [artemis-postgres]
+
+networks:
+    artemis:
+        name: ${COMPOSE_PROJECT_NAME}_artemis
+
+volumes:
+    artemis-data:
+        name: ${COMPOSE_PROJECT_NAME}_files
+    artemis-postgres-data:
+        name: ${COMPOSE_PROJECT_NAME}_postgres

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.exam.repository;
 
-import java.util.Set;
+import java.util.List;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamSession;
+import de.tum.cit.aet.artemis.exam.dto.ExamSessionAnalysisDTO;
 
 /**
  * Spring Data JPA repository for the ExamSession entity.
@@ -37,23 +38,15 @@ public interface ExamSessionRepository extends ArtemisJpaRepository<ExamSession,
     long findExamSessionCountByStudentExamId(@Param("studentExamId") Long studentExamId);
 
     @Query("""
-            SELECT es
+            SELECT es.id, se.id, se.testRun, e.id, e.course.id, u.id, u.login, es.browserFingerprintHash, es.ipAddress, es.userAgent, es.createdDate
             FROM ExamSession es
-            WHERE es.studentExam.exam.id = :examId
-                AND es.id <> :sessionId
-                AND es.studentExam.id <> :studentExamId
-                AND (:ipAddress IS NULL OR es.ipAddress = :ipAddress)
-                AND (:browserFingerprintHash IS NULL OR es.browserFingerprintHash = :browserFingerprintHash)
+                JOIN es.studentExam se
+                JOIN se.user u
+                JOIN se.exam e
+            WHERE e.id = :examId
+            ORDER BY es.id
             """)
-    Set<ExamSession> findAllExamSessionsWithTheSameIpAddressAndBrowserFingerprintByExamIdAndExamSession(@Param("examId") Long examId, @Param("sessionId") Long sessionId,
-            @Param("studentExamId") Long studentExamId, @Param("ipAddress") String ipAddress, @Param("browserFingerprintHash") String browserFingerprintHash);
-
-    @Query("""
-            SELECT es
-            FROM ExamSession es
-            WHERE es.studentExam.exam.id = :examId
-            """)
-    Set<ExamSession> findAllExamSessionsByExamId(@Param("examId") long examId);
+    List<ExamSessionAnalysisDTO> findForAnalysisByExamId(long examId);
 
     /**
      * Deletes all exam sessions for a given exam.

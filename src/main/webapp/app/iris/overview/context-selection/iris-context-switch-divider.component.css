@@ -4,7 +4,7 @@ jhi-iris-context-switch-divider .context-switch-divider {
     gap: 0.5rem;
     margin: 0.75rem 0;
     color: var(--primary);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     opacity: 0.85;
 }
 

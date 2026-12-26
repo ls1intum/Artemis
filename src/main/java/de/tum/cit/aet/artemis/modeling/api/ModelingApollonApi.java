@@ -34,4 +34,15 @@ public class ModelingApollonApi extends AbstractModelingApi {
     public InputStream convertModel(String model) throws IOException {
         return apollonConversionService.convertModel(model);
     }
+
+    /**
+     * Draws a modeling submission model as SVG.
+     *
+     * @param model the model JSON string to draw
+     * @return the SVG document
+     * @throws IOException if the conversion fails
+     */
+    public String convertModelToSvg(String model) throws IOException {
+        return apollonConversionService.convertModelToSvg(model);
+    }
 }

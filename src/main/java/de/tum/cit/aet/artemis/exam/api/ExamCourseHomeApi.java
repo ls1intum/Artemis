@@ -46,13 +46,33 @@ public class ExamCourseHomeApi extends AbstractExamApi {
      * @return the next eligible registered exam, when one exists
      */
     public ExamCourseHomeDTO load(long courseId, User user, Instant asOf, Instant since) {
+        return load(courseId, user, asOf, since, true);
+    }
+
+    /**
+     * Read only the current inputs to the welcome fingerprint.
+     *
+     * @param courseId course to check
+     * @param user     authenticated viewer
+     * @param asOf     snapshot time
+     * @param since    publication baseline
+     * @return the authorized section without page-only data
+     */
+    public ExamCourseHomeDTO loadForWelcome(long courseId, User user, Instant asOf, Instant since) {
+        return load(courseId, user, asOf, since, false);
+    }
+
+    private ExamCourseHomeDTO load(long courseId, User user, Instant asOf, Instant since, boolean includePageData) {
         if (!authorization.isAtLeastStudentInCourse(courseId)) {
             throw new AccessForbiddenException("course", courseId);
         }
         var now = ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC);
-        var changes = exams.findChanges(courseId, user.getId(), now, now.plusHours(24));
-        var nextRefresh = Stream.of(changes.getVisibleAt(), changes.getFutureStart() == null ? null : changes.getFutureStart().minusHours(24)).filter(Objects::nonNull)
-                .map(ZonedDateTime::toInstant).filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
+        Instant nextRefresh = null;
+        if (includePageData) {
+            var changes = exams.findChanges(courseId, user.getId(), now, now.plusHours(24));
+            nextRefresh = Stream.of(changes.getVisibleAt(), changes.getFutureStart() == null ? null : changes.getFutureStart().minusHours(24)).filter(Objects::nonNull)
+                    .map(ZonedDateTime::toInstant).filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
+        }
         return new ExamCourseHomeDTO(CourseHomeSectionStatus.AVAILABLE,
                 exams.findUpcoming(courseId, user.getId(), now, now.plusHours(24), PageRequest.of(0, 1)).stream().map(row -> new CourseHomeDTO.ItemDTO(row.getTitle(),
                         new CourseHomeTargetDTO(CourseHomeTargetKind.EXAM, row.getId(), null, null), null, row.getStartDate().toInstant(), "EXAM_SOON")).toList(),

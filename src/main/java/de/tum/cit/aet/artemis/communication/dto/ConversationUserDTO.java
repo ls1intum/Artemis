@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.dto.MemberSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.UserPublicInfoDTO;
 import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 
@@ -18,6 +19,14 @@ public class ConversationUserDTO extends UserPublicInfoDTO {
     private Boolean isChannelModerator;
 
     private Boolean isRequestingUser;
+
+    /** Only channels expose moderator status. Leave it unset for direct and group chats. */
+    public ConversationUserDTO(MemberSearchDTO member, boolean channel) {
+        super(member);
+        if (channel) {
+            this.isChannelModerator = member.moderator();
+        }
+    }
 
     public ConversationUserDTO(User user) {
         super(user);

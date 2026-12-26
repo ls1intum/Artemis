@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
 import de.tum.cit.aet.artemis.communication.dto.SavedPostDTO;
+import de.tum.cit.aet.artemis.communication.dto.SavedPostExportDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
@@ -53,21 +55,17 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
      */
     List<SavedPost> findSavedPostByPostIdAndPostType(Long postId, PostingType postType);
 
-    /***
-     * Query all post ids that a user has saved by a certain posting type. Cached by user id and post type.
-     *
-     * @param userId   of the bookmarks
-     * @param postType of the bookmarks
-     *
-     * @return List of ids of posts/answer posts of the given user, filtered by the given post type.
-     */
+    record SavedKey(Long postId, PostingType type) {
+    }
+
     @Query("""
-            SELECT s.postId
+            SELECT s.postId, s.postType
             FROM SavedPost s
             WHERE s.user.id = :userId
-                AND s.postType = :postType
+                AND ((s.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.POST AND s.postId IN :postIds)
+                    OR (s.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.ANSWER AND s.postId IN :answerIds))
             """)
-    List<Long> findSavedPostIdsByUserIdAndPostType(@Param("userId") long userId, @Param("postType") PostingType postType);
+    Set<SavedKey> findSavedOnPage(long userId, Set<Long> postIds, Set<Long> answerIds);
 
     /***
      * Query all saved posts of a user by status. E.g. for displaying the saved posts. Cached by user id and status.
@@ -94,6 +92,14 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
      * @return List of saved posts of the given user.
      */
     List<SavedPost> findSavedPostsByUserId(Long userId);
+
+    /**
+     * Reads the user's bookmarks without fetching the owner.
+     *
+     * @param userId user requesting the export
+     * @return the bookmarked post identifiers, types, statuses and completion dates
+     */
+    List<SavedPostExportDTO> findAllForExportByUserId(long userId);
 
     /***
      * Query to get all SavedPosts that are completed before a certain cutoff date. E.g. for cleanup.

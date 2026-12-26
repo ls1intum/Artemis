@@ -112,7 +112,7 @@ export class FeedbackChartService {
             case 'success':
                 return 'var(--success)';
             case 'info':
-                return 'var(--info)';
+                return 'var(--primary)';
             case 'warning':
                 return 'var(--warning)';
             case 'danger':

@@ -21,10 +21,10 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
  * Keeps a session that outlived a credential change from planting new access.
  * <p>
  * A password reset, a password change, a deactivation and an administrator's password update all stamp the time the
- * account's credentials changed. That time only ever reached the silent rotation of a session, so the session that was in
- * use during an intrusion kept working until its token expired, up to 24 hours for a normal login, 30 days for "remember
- * me" and 180 days for a passkey. In that window it could add a passkey, an SSH key or a VCS access token: each is a
- * permanent credential that survives the very password reset meant to end the intrusion.
+ * account's credentials changed and end the stored sessions of the account, see {@code UserActivityService}. Two sessions
+ * survive that: the one in which the owner changed the password, and one whose token was issued before sessions were stored,
+ * which works until the token expires. If such a session belonged to an intruder, it could add a passkey, an SSH key or a VCS
+ * access token: each is a permanent credential that survives the very password change meant to end the intrusion.
  * <p>
  * This service closes that gap where it matters, at the moment a credential is created. Every operation that creates one
  * calls {@link #requireCurrentSession()} first, which compares the time the session was established, the {@code iat} of the
@@ -33,8 +33,7 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
  * because the client reads the account on every load of the app: the agent token is left out for an outdated
  * session. That read already has the account at hand, so it costs one lookup, and only for an account that has such a token.
  * <p>
- * It deliberately leaves everything else alone. A stale token can still read what the account may read until it expires.
- * Ending that earlier would need a lookup, or a cache of revocations, on every authenticated request.
+ * It deliberately leaves everything else alone: such a session can still read what the account may read.
  * <p>
  * A request whose authentication does not come from a signed token, for instance an internal call or a test with a mock
  * user, carries no session start and is not checked: there is no session that could predate the change. Every token this

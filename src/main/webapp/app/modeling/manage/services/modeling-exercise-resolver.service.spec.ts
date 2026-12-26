@@ -51,7 +51,7 @@ describe('ModelingExerciseResolver', () => {
     it('should resolve a ModelingExercise for a course and exercise group', async () => {
         const dummyExerciseGroup = { id: 3 } as ExerciseGroup;
         const exerciseGroupService = TestBed.inject(ExerciseGroupService);
-        vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: dummyExerciseGroup })));
+        vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(dummyExerciseGroup));
 
         currentRoute.params = { courseId: '1', examId: '2', exerciseGroupId: '3' };
 
@@ -91,7 +91,7 @@ describe('ModelingExerciseResolver', () => {
         const fromFile = new ModelingExercise(UMLDiagramType.ActivityDiagram, { id: 99 } as Course, undefined);
         vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({ extras: importFromFileNavigation(fromFile).extras } as Navigation);
         vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
-        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(exerciseGroup!));
         currentRoute.params = params;
 
         const result = await firstValueFrom(component.resolve(currentRoute));

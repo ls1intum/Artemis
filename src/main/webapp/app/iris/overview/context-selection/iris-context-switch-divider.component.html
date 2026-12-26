@@ -6,7 +6,13 @@
             <span jhiTranslate="artemisApp.iris.contextSelection.chatTopicCleared"></span>
         </span>
     } @else if (switchInfo.entityRoute) {
-        <button type="button" class="divider-label divider-label-clickable" [routerLink]="switchInfo.entityRoute" [queryParamsHandling]="'preserve'">
+        <button
+            type="button"
+            class="divider-label divider-label-clickable"
+            data-button-size-reason="A label on a line"
+            [routerLink]="switchInfo.entityRoute"
+            [queryParamsHandling]="'preserve'"
+        >
             @if (switchInfo.transition === 'changed') {
                 <span jhiTranslate="artemisApp.iris.contextSelection.chatTopicSwitched"></span>
             } @else {

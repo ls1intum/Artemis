@@ -37,9 +37,9 @@ The main evidence is maintained in these locations:
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Governance, roles, and continuity                 | [Governance](/about/governance), named maintainers, and CODEOWNERS                                                                                   |
 | At least one year of intended work and scope      | [Roadmap](/about/roadmap) and its linked project board                                                                                               |
-| Architecture and security requirements            | [System design](./system-design), [trust and transparency](/about/trust), and the [security assurance case](./security-assurance)                    |
-| Contributions, coding rules, and regression tests | Contribution guidelines, [development process](./development-process), and the enforcing CI workflows                                                |
-| Dependencies and release verification             | Lockfiles, SBOMs, [builds and dependencies](./builds-and-dependencies), and the security policy's release-verification instructions                  |
+| Architecture and security requirements            | [System design](/developer/system-design), [trust and transparency](/about/trust), and the [security assurance case](/developer/security-assurance)                    |
+| Contributions, coding rules, and regression tests | Contribution guidelines, [development process](/developer/development-process), and the enforcing CI workflows                                                |
+| Dependencies and release verification             | Lockfiles, SBOMs, [builds and dependencies](/developer/builds-and-dependencies), and the security policy's release-verification instructions                  |
 | Coverage                                          | Complete server JaCoCo and client Vitest reports, with tested revisions and any verified source-equivalence or execution-data recombination recorded |
 | Vulnerability response and credit                 | Security policy and the advisories for reports resolved during the preceding twelve months                                                           |
 
@@ -151,8 +151,8 @@ suites now supply evidence above Gold's 90% statement and 80% branch targets.
 
 | Suite and evidence                                                                                                        | Statement evidence                                  | Branch coverage              |
 | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------- |
-| Client, complete successful [CI 39163316687](https://github.com/ls1intum/Artemis/actions/runs/39163316687)                | Vitest statements: 82,875 / 90,018 (**92.06%**)     | 33,791 / 42,138 (**80.19%**) |
-| Server test expansion, complete successful [CI 39164068412](https://github.com/ls1intum/Artemis/actions/runs/39164068412) | JaCoCo instructions: 531,538 / 577,914 (**91.98%**) | 38,456 / 47,889 (**80.30%**) |
+| Client, complete successful CI 39163316687                                                                               | Vitest statements: 82,875 / 90,018 (**92.06%**)     | 33,791 / 42,138 (**80.19%**) |
+| Server test expansion, complete successful CI 39164068412                                                                | JaCoCo instructions: 531,538 / 577,914 (**91.98%**) | 38,456 / 47,889 (**80.30%**) |
 | Server, merged-source recomputation from passing server suites in three test-PR workflows                                 | JaCoCo instructions: 534,108 / 577,958 (**92.41%**) | 38,842 / 47,897 (**81.09%**) |
 
 JaCoCo instructions supply the Java statement-coverage proxy; the recomputed server line coverage
@@ -163,16 +163,14 @@ The client report tested `a9989e8b3b9f6228e289313aed5a5c866a76caa9`. Its product
 `src/main/webapp` and `packages/tum-aet-ui` are unchanged in merged
 [`3d0bd7dfb4cd077394cc7cc22293855ed0dad9d5`](https://github.com/ls1intum/Artemis/commit/3d0bd7dfb4cd077394cc7cc22293855ed0dad9d5).
 The recomputation compiles that merged revision and combines all seven passing server shards from
-each of [CI 39163868255](https://github.com/ls1intum/Artemis/actions/runs/39163868255),
-[CI 39160461237](https://github.com/ls1intum/Artemis/actions/runs/39160461237), and
-[CI 39164068412](https://github.com/ls1intum/Artemis/actions/runs/39164068412). It preserves the
+each of CI 39163868255, CI 39160461237, and CI 39164068412. It preserves the
 existing class filters and exclusions and uses only passing CI execution data. The inputs are the
 **Server Coverage Execution Data** artifacts; retain their distinct filenames when combining the
 21 `.exec` files. Analyze them against the merged production classes with the existing JaCoCo report
 tasks, rather than summing coverage percentages or counters from reports with different class IDs.
 This is a recomputation from published CI data, not a new standalone CI run on `develop`.
 
-[CI 39160461237](https://github.com/ls1intum/Artemis/actions/runs/39160461237) failed its
+CI 39160461237 failed its
 programming-assessment E2E case. All seven server shards passed and supplied the server coverage
 inputs. Its client test job was skipped; client coverage comes from the separate successful client
 run in the table. The server-suite result and overall workflow result are recorded separately.
@@ -204,7 +202,7 @@ substance of the linked changes instead of treating a profile company name or a 
 
 The maintainer also confirmed on **2026-10-19** that the core maintainer team conducts **monthly
 internal human security reviews**, covering the security requirements and trust boundaries in the
-[security assurance case](./security-assurance). This supplies the human-review evidence within
+[security assurance case](/developer/security-assurance). This supplies the human-review evidence within
 Gold's five-year window. The assurance document and scanner results alone would not establish it.
 Exact days and confidential vulnerability details need not be published; internal records should
 identify the review month, participants, scope, findings, and remediation.

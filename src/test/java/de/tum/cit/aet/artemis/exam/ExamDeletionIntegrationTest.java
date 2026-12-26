@@ -127,7 +127,7 @@ class ExamDeletionIntegrationTest extends AbstractSpringIntegrationIndependentTe
         addStudentExam(student4, true, true);
 
         var response = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/deletion-summary", HttpStatus.OK, ExamDeletionSummaryDTO.class);
-        assertThat(response.numberOfBuilds()).isEqualTo(1);
+        assertThat(response.exerciseCounts().numberOfBuilds()).isEqualTo(1);
         assertThat(response.numberOfCommunicationPosts()).isEqualTo(1);
         assertThat(response.numberOfAnswerPosts()).isEqualTo(2);
         assertThat(response.numberNotStartedExams()).isEqualTo(2);
@@ -153,8 +153,7 @@ class ExamDeletionIntegrationTest extends AbstractSpringIntegrationIndependentTe
         examSessionService.startExamSession(studentExam1, "fingerprint1b", "userAgent1b", "instance1b", null);
 
         // Verify exam sessions exist before reset
-        var examSessionsBefore = examSessionRepository.findAllExamSessionsByExamId(resetExam.getId());
-        assertThat(examSessionsBefore).hasSize(3);
+        assertThat(examSessionRepository.countByExamId(resetExam.getId())).isEqualTo(3);
 
         // Verify student exams exist before reset
         var studentExamsBefore = studentExamRepository.findByExamId(resetExam.getId());
@@ -164,8 +163,7 @@ class ExamDeletionIntegrationTest extends AbstractSpringIntegrationIndependentTe
         request.delete("/api/exam/courses/" + course.getId() + "/exams/" + resetExam.getId() + "/reset", HttpStatus.OK);
 
         // Verify all exam sessions are deleted
-        var examSessionsAfter = examSessionRepository.findAllExamSessionsByExamId(resetExam.getId());
-        assertThat(examSessionsAfter).isEmpty();
+        assertThat(examSessionRepository.countByExamId(resetExam.getId())).isZero();
 
         // Verify all student exams are deleted
         var studentExamsAfter = studentExamRepository.findByExamId(resetExam.getId());

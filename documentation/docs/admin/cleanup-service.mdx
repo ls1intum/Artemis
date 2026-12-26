@@ -11,18 +11,20 @@ import cleanupMenu from "./assets/cleanup/cleanup-menu.png";
 
 Artemis provides a feature to delete data from older courses.
 
-<Image src={cleanupMenu} alt={"Cleanup view"} size={ImageSize.large} />
+<Image src={cleanupMenu} alt="Cleanup Service page with a table of cleanup operations, their date ranges, their last execution and a button to run each of them" size={ImageSize.large} />
 
 As shown in the image, administrators can delete the following data types:
 
 * Plagiarism results with an undecided outcome
 * Orphaned data
-* Non-rated results from older courses
-* Rated results from older courses
+* Feedback of older non-rated results
+* Feedback of older rated results
+* Old submission versions
 
 Since orphaned data has no connections to other data by nature, it is deleted without considering specific dates.
+Old submission versions are deleted if they were created between the "from" and "to" dates. This applies to all courses and exams, including running ones.
 For other types, administrators can track the related exercises and courses.
-When a cleanup operation is performed with specified "from" and "to" dates, all data associated with that type and related to courses that started after the "from" date and ended before the "to" date is deleted.
+When such a cleanup operation is performed with specified "from" and "to" dates, all data associated with that type and related to courses that started after the "from" date and ended before the "to" date is deleted.
 
 In addition to these manual, date-range operations, Artemis provides **age-based data-privacy retention** operations that delete data a configurable time after a course ends, and that can optionally run automatically on a schedule.
 These are described in detail in [Data-Privacy Retention (age-based cleanup and automation)](#data-privacy-retention-age-based-cleanup-and-automation) below.
@@ -50,8 +52,8 @@ For the age-based operations, always use the count/preview shown on the page to 
 ### Rated and Non-rated Results
 
 - Both types follow the same logic, except for the rating status of results (rated vs. non-rated).
-- For each type, only the latest valid result within a participation is retained, while all others are deleted.
-- Because direct result deletion is restricted due to data integrity reasons, Artemis first removes associated data for results scheduled for deletion, including Long Feedback Text, Text Block, Feedback, Student Score, and Team Score.
+- For each type, the feedback of the latest result within a participation is kept, while the feedback of all older results is deleted. The results themselves are kept.
+- The deleted data includes Long Feedback Text, Text Block and Feedback.
 
 Artemis also records the date of the last cleanup operation, as seen in the last column of the table shown in the image.
 

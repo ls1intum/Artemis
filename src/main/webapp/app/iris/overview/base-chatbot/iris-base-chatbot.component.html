@@ -22,11 +22,12 @@
                         severity="secondary"
                         variant="text"
                         [rounded]="true"
+                        data-testid="search-chat-history"
                         [icon]="faMagnifyingGlass"
                         [ariaLabel]="'artemisApp.iris.chatHistory.searchChatHistory' | artemisTranslate"
                         [tumAetUiTooltip]="'artemisApp.iris.chatHistory.searchChatHistory' | artemisTranslate"
                         [tumAetUiTooltipDescribesHost]="false"
-                        (clicked)="setChatHistoryVisibility(true)"
+                        (clicked)="openChatHistorySearch()"
                     />
                     <tumaet-ui-button
                         size="small"
@@ -494,7 +495,14 @@
                             jhiTranslate="artemisApp.exerciseChatbot.accept"
                         ></button>
                         @if (showDeclineButton()) {
-                            <button type="button" tumAetUiButton severity="secondary" (click)="closeChat()" jhiTranslate="artemisApp.exerciseChatbot.decline"></button>
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                (click)="closeChat()"
+                                jhiTranslate="artemisApp.exerciseChatbot.decline"
+                            ></button>
                         }
                     </div>
                 </div>

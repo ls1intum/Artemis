@@ -54,7 +54,7 @@
 
     <div class="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4 mb-4">
         <tumaet-ui-form-field [controlId]="idPrefix() + 'semester'" [invalid]="(form().get('semester')?.invalid && form().get('semester')?.touched) ?? false">
-            <span tumAetUiFormFieldLabel class="text-[0.9rem] font-semibold" jhiTranslate="artemisApp.courseRequest.form.semester"></span>
+            <span tumAetUiFormFieldLabel class="text-sm font-semibold" jhiTranslate="artemisApp.courseRequest.form.semester"></span>
             <tumaet-ui-select class="w-full" [options]="semesters()" formControlName="semester" />
             <small tumAetUiFormFieldError jhiTranslate="entity.validation.required"></small>
         </tumaet-ui-form-field>

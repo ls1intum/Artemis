@@ -67,6 +67,9 @@ const TumLiveVideo: React.FC<TumLiveVideoProps> = ({
 
     const defaultStyle: React.CSSProperties = {
         border: 0,
+        maxWidth: '100%',
+        height: 'auto',
+        aspectRatio: `${width} / ${height}`,
         ...style,
     };
 

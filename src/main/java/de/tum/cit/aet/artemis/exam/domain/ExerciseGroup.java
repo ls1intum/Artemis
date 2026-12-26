@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -22,6 +23,10 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 @Table(name = "exercise_group")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExerciseGroup extends DomainObject {
+
+    @JsonIgnore
+    @Column(name = "exercise_group_order")
+    private Integer sortOrder;
 
     @Column(name = "title")
     private String title;
@@ -40,6 +45,22 @@ public class ExerciseGroup extends DomainObject {
     @OneToMany(mappedBy = "exerciseGroup", fetch = FetchType.LAZY)
     @JsonIgnoreProperties(value = "exerciseGroup", allowSetters = true)
     private Set<Exercise> exercises = new HashSet<>();
+
+    void setSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
+
+    // The parent adds transient children to a set before their database IDs are assigned.
+    @Override
+    public int hashCode() {
+        return ExerciseGroup.class.hashCode();
+    }
+
+    /** Keep DomainObject's ID-based equality paired with a hash that stays stable during persistence. */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
 
     public String getTitle() {
         return title;

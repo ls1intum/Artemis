@@ -47,9 +47,7 @@ import de.tum.cit.aet.artemis.assessment.repository.cleanup.PlagiarismComparison
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.RatingCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.ResultCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.ScaFeedbackCleanupRepository;
-import de.tum.cit.aet.artemis.assessment.repository.cleanup.StudentScoreCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.SubmissionVersionCleanupRepository;
-import de.tum.cit.aet.artemis.assessment.repository.cleanup.TeamScoreCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.TestCaseFeedbackCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.TextBlockCleanupRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -92,10 +90,6 @@ public class DataCleanupService {
 
     private final LongFeedbackTextCleanupRepository longFeedbackTextCleanupRepository;
 
-    private final StudentScoreCleanupRepository studentScoreCleanupRepository;
-
-    private final TeamScoreCleanupRepository teamScoreCleanupRepository;
-
     private final SubmissionVersionCleanupRepository submissionVersionCleanupRepository;
 
     private final DataCleanupProperties dataCleanupProperties;
@@ -125,7 +119,6 @@ public class DataCleanupService {
     public DataCleanupService(CleanupJobExecutionRepository cleanupJobExecutionRepository, PlagiarismComparisonCleanupRepository plagiarismComparisonCleanupRepository,
             ResultCleanupRepository resultCleanupRepository, RatingCleanupRepository ratingCleanupRepository, FeedbackCleanupRepository feedbackCleanupRepository,
             TextBlockCleanupRepository textBlockCleanupRepository, LongFeedbackTextCleanupRepository longFeedbackTextCleanupRepository,
-            StudentScoreCleanupRepository studentScoreCleanupRepository, TeamScoreCleanupRepository teamScoreCleanupRepository,
             SubmissionVersionCleanupRepository submissionVersionCleanupRepository, DataCleanupProperties dataCleanupProperties,
             CourseDataRetentionService courseDataRetentionService, PermanentUserDeletionService permanentUserDeletionService, UserDeletionPlanService userDeletionPlanService,
             UserRepository userRepository, MailSendingService mailSendingService, Optional<PlagiarismCaseApi> plagiarismCaseApi, UserActivityService userActivityService,
@@ -137,8 +130,6 @@ public class DataCleanupService {
         this.feedbackCleanupRepository = feedbackCleanupRepository;
         this.textBlockCleanupRepository = textBlockCleanupRepository;
         this.longFeedbackTextCleanupRepository = longFeedbackTextCleanupRepository;
-        this.studentScoreCleanupRepository = studentScoreCleanupRepository;
-        this.teamScoreCleanupRepository = teamScoreCleanupRepository;
         this.cleanupJobExecutionRepository = cleanupJobExecutionRepository;
         this.plagiarismComparisonCleanupRepository = plagiarismComparisonCleanupRepository;
         this.submissionVersionCleanupRepository = submissionVersionCleanupRepository;
@@ -156,18 +147,11 @@ public class DataCleanupService {
 
     /**
      * Deletes orphaned entities that are no longer associated with valid results or participations.
-     * This is everything hanging off a result that has lost its submission or participation, plus scores naming
-     * neither a student nor a team, ratings whose result went the same way, and unreferenced feedback messages.
+     * This is everything hanging off a result that has lost its submission or participation, plus ratings whose result went the same way, and unreferenced feedback messages.
      *
      * @return a {@link CleanupServiceExecutionRecordDTO} representing the execution record of the cleanup job
      */
     public CleanupServiceExecutionRecordDTO deleteOrphans() {
-        int deletedOrphanStudentScores = studentScoreCleanupRepository.deleteOrphanStudentScore();
-        log.info("Deleted {} orphaned student scores", deletedOrphanStudentScores);
-
-        int deletedOrphanTeamScores = teamScoreCleanupRepository.deleteOrphanTeamScore();
-        log.info("Deleted {} orphaned team scores", deletedOrphanTeamScores);
-
         int deletedLongFeedbackTextsForOrphanResult = longFeedbackTextCleanupRepository.deleteLongFeedbackTextForOrphanResult();
         log.info("Deleted {} long feedback texts for orphan results", deletedLongFeedbackTextsForOrphanResult);
 
@@ -229,9 +213,7 @@ public class DataCleanupService {
     }
 
     /**
-     * Deletes non-rated results, excluding the latest non-rated result for each participation(to be able to compute Competencies Scores), within the specified date range, along
-     * with associated long feedback texts,
-     * text blocks, feedback items, and participant scores.
+     * Remove feedback and text blocks for older non-rated results, keeping the latest non-rated result of each participation intact.
      *
      * @param deleteFrom The start of the date range for deleting non-rated results.
      * @param deleteTo   The end of the date range for deleting non-rated results.
@@ -257,8 +239,7 @@ public class DataCleanupService {
     }
 
     /**
-     * Deletes rated results, excluding the latest rated result for each participation, for courses conducted within the specified date range.
-     * Also deletes associated long feedback texts, text blocks, feedback items, and participant scores.
+     * Remove feedback and text blocks for older rated results, keeping the latest rated result of each participation intact.
      *
      * @param deleteFrom The start of the date range for deleting rated results.
      * @param deleteTo   The end of the date range for deleting rated results.
@@ -292,14 +273,11 @@ public class DataCleanupService {
 
     /**
      * Counts orphaned entities that are no longer associated with valid results or participations.
-     * This is everything hanging off a result that has lost its submission or participation, plus scores naming
-     * neither a student nor a team, ratings whose result went the same way, and unreferenced feedback messages.
+     * This is everything hanging off a result that has lost its submission or participation, plus ratings whose result went the same way, and unreferenced feedback messages.
      *
      * @return an {@link OrphanCleanupCountDTO} representing the counts of orphaned entities that would be deleted
      */
     public OrphanCleanupCountDTO countOrphans() {
-        int orphanStudentScoreCount = studentScoreCleanupRepository.countOrphanStudentScore();
-        int orphanTeamScoreCount = teamScoreCleanupRepository.countOrphanTeamScore();
         int orphanLongFeedbackTextForOrphanResultsCount = longFeedbackTextCleanupRepository.countLongFeedbackTextForOrphanResult();
         int orphanTextBlockForOrphanResultsCount = textBlockCleanupRepository.countTextBlockForOrphanResults();
         int orphanFeedbackForOrphanResultsCount = feedbackCleanupRepository.countFeedbackForOrphanResults()
@@ -308,8 +286,8 @@ public class DataCleanupService {
         int orphanResultsWithoutParticipationCount = resultCleanupRepository.countResultWithoutParticipationAndSubmission();
         int orphanFeedbackMessageCount = feedbackMessageCleanupRepository.countUnreferencedFeedbackMessages(ZonedDateTime.now().minusDays(FEEDBACK_MESSAGE_GRACE_PERIOD_DAYS));
 
-        return new OrphanCleanupCountDTO(orphanStudentScoreCount, orphanTeamScoreCount, orphanFeedbackForOrphanResultsCount, orphanLongFeedbackTextForOrphanResultsCount,
-                orphanTextBlockForOrphanResultsCount, orphanRatingCount, orphanResultsWithoutParticipationCount, orphanFeedbackMessageCount);
+        return new OrphanCleanupCountDTO(orphanFeedbackForOrphanResultsCount, orphanLongFeedbackTextForOrphanResultsCount, orphanTextBlockForOrphanResultsCount, orphanRatingCount,
+                orphanResultsWithoutParticipationCount, orphanFeedbackMessageCount);
     }
 
     /**

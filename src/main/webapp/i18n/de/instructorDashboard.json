@@ -1,5 +1,19 @@
 {
     "artemisApp": {
+        "scoreTable": {
+            "exportOutdated": "Die Bewertungsdaten haben sich geändert oder sind unvollständig. Lade die Seite vor dem Export neu.",
+            "placeholder": "Studierende suchen",
+            "search": "Name, Login, E-Mail oder Matrikelnummer",
+            "min": "Min. %",
+            "max": "Max. %",
+            "status": "Abgabestatus",
+            "all": "Alle Versuche",
+            "submitted": "Abgegeben",
+            "missing": "Nicht abgegeben",
+            "empty": "Keine passenden Ergebnisse",
+            "error": "Ergebnisse konnten nicht geladen werden.",
+            "results": "Ergebnisse der Studierenden"
+        },
         "instructorDashboard": {
             "exerciseResultSummery": "{{ exercisesLength }} veröffentlichte Übungen, {{ studentsLength }} Studierende mit Ergebnissen",
             "name": "Name",

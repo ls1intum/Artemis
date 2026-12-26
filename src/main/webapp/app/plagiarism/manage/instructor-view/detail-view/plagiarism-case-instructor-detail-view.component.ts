@@ -6,7 +6,7 @@ import { PlagiarismCase, PlagiarismCaseVerdictResponse } from 'app/plagiarism/sh
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { getExerciseUrlSegment } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { CommunicationService } from 'app/communication/service/communication.service';
@@ -20,6 +20,7 @@ import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
 import { faPrint } from '@fortawesome/free-solid-svg-icons/faPrint';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { abbreviateString } from 'app/foundation/util/text.utils';
+import { escapeMessageText } from 'app/communication/message-editor/message-editor-conversion';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
@@ -108,24 +109,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
     ngOnInit(): void {
         this.courseId.set(Number(this.route.snapshot.paramMap.get('courseId')));
         this.plagiarismCaseId = Number(this.route.snapshot.paramMap.get('plagiarismCaseId'));
-        this.plagiarismCasesService.getPlagiarismCaseDetailForInstructor(this.courseId(), this.plagiarismCaseId).subscribe({
-            next: (res: HttpResponse<PlagiarismCase>) => {
-                const plagiarismCase = res.body!;
-                this.plagiarismCase.set(plagiarismCase);
-
-                this.verdictMessage.set(plagiarismCase.verdictMessage ?? '');
-                this.verdictPointDeduction.set(plagiarismCase.verdictPointDeduction ?? 0);
-                this.communicationService.setCourse({ id: this.courseId(), title: plagiarismCase.exercise?.courseTitle });
-                this.communicationService.setPageType(this.pageType);
-                this.communicationService.getFilteredPosts({
-                    plagiarismCaseId: plagiarismCase.id,
-                });
-                void this.accountService.identity().then((user) => {
-                    this.currentAccount = user;
-                    this.createEmptyPost();
-                });
-            },
-        });
+        this.loadPlagiarismCase();
         this.postsSubscription = this.communicationService.posts.subscribe((posts: Post[]) => {
             const filteredPosts = posts.filter((post) => post.plagiarismCase?.id === this.plagiarismCaseId);
 
@@ -143,6 +127,41 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
     }
 
     /**
+     * Loads the plagiarism case and its notification post.
+     */
+    private loadPlagiarismCase(): void {
+        this.plagiarismCasesService.getPlagiarismCaseDetailForInstructor(this.courseId(), this.plagiarismCaseId).subscribe({
+            next: (plagiarismCase: PlagiarismCase) => {
+                this.plagiarismCase.set(plagiarismCase);
+
+                this.verdictMessage.set(plagiarismCase.verdictMessage ?? '');
+                this.verdictPointDeduction.set(plagiarismCase.verdictPointDeduction ?? 0);
+                this.communicationService.setCourse({ id: this.courseId(), title: plagiarismCase.exercise?.courseTitle });
+                this.communicationService.setPageType(this.pageType);
+                this.communicationService.getFilteredPosts({
+                    plagiarismCaseId: plagiarismCase.id,
+                });
+                void this.accountService.identity().then((user) => {
+                    this.currentAccount = user;
+                    this.createEmptyPost();
+                });
+            },
+        });
+    }
+
+    /**
+     * Shows the current state of the case after the server refused a verdict, since the alert service already explains the refusal.
+     * Another instructor may have determined a verdict, or deleted the notification of the student, after this page was loaded.
+     */
+    private onVerdictRefused(error: HttpErrorResponse): void {
+        if (error.status === 409) {
+            this.loadPlagiarismCase();
+        } else if (error.status === 400 && error.error?.errorKey === 'studentNotNotified') {
+            this.communicationService.getFilteredPosts({ plagiarismCaseId: this.plagiarismCaseId }, true);
+        }
+    }
+
+    /**
      * saves the verdict of the plagiarism case as POINT_DEDUCTION
      * and saves the point deduction in percent
      */
@@ -156,16 +175,17 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
                 verdictPointDeduction: this.verdictPointDeduction(),
             })
             .subscribe({
-                next: (res: HttpResponse<PlagiarismCaseVerdictResponse>) => {
+                next: (response: PlagiarismCaseVerdictResponse) => {
                     this.plagiarismCase.update((plagiarismCase) =>
                         cloneWith(plagiarismCase, {
-                            verdict: res.body!.verdict,
-                            verdictPointDeduction: res.body!.verdictPointDeduction!,
-                            verdictBy: res.body!.verdictBy,
-                            verdictDate: res.body!.verdictDate,
+                            verdict: response.verdict,
+                            verdictPointDeduction: response.verdictPointDeduction,
+                            verdictBy: response.verdictBy,
+                            verdictDate: response.verdictDate,
                         }),
                     );
                 },
+                error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
             });
     }
 
@@ -183,16 +203,17 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
                 verdictMessage: this.verdictMessage(),
             })
             .subscribe({
-                next: (res: HttpResponse<PlagiarismCaseVerdictResponse>) => {
+                next: (response: PlagiarismCaseVerdictResponse) => {
                     this.plagiarismCase.update((plagiarismCase) =>
                         cloneWith(plagiarismCase, {
-                            verdict: res.body!.verdict,
-                            verdictMessage: res.body!.verdictMessage!,
-                            verdictBy: res.body!.verdictBy,
-                            verdictDate: res.body!.verdictDate,
+                            verdict: response.verdict,
+                            verdictMessage: response.verdictMessage,
+                            verdictBy: response.verdictBy,
+                            verdictDate: response.verdictDate,
                         }),
                     );
                 },
+                error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
             });
     }
 
@@ -204,11 +225,12 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
             throw new Error('Cannot call saveVerdict before student is notified');
         }
         this.plagiarismCasesService.saveVerdict(this.courseId(), this.plagiarismCaseId, { verdict: PlagiarismVerdict.PLAGIARISM }).subscribe({
-            next: (res: HttpResponse<PlagiarismCaseVerdictResponse>) => {
+            next: (response: PlagiarismCaseVerdictResponse) => {
                 this.plagiarismCase.update((plagiarismCase) =>
-                    cloneWith(plagiarismCase, { verdict: res.body!.verdict, verdictBy: res.body!.verdictBy, verdictDate: res.body!.verdictDate }),
+                    cloneWith(plagiarismCase, { verdict: response.verdict, verdictBy: response.verdictBy, verdictDate: response.verdictDate }),
                 );
             },
+            error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
         });
     }
 
@@ -220,11 +242,12 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
             throw new Error('Cannot call saveNoPlagiarismVerdict before student is notified');
         }
         this.plagiarismCasesService.saveVerdict(this.courseId(), this.plagiarismCaseId, { verdict: PlagiarismVerdict.NO_PLAGIARISM }).subscribe({
-            next: (res: HttpResponse<PlagiarismCaseVerdictResponse>) => {
+            next: (response: PlagiarismCaseVerdictResponse) => {
                 this.plagiarismCase.update((plagiarismCase) =>
-                    cloneWith(plagiarismCase, { verdict: res.body!.verdict, verdictBy: res.body!.verdictBy, verdictDate: res.body!.verdictDate }),
+                    cloneWith(plagiarismCase, { verdict: response.verdict, verdictBy: response.verdictBy, verdictDate: response.verdictDate }),
                 );
             },
+            error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
         });
     }
 
@@ -252,6 +275,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
      * Creates a post for the student notification.
      * This method invokes the communication service to create an empty default post (without course-wide context) that is needed for initialization of the modal.
      * The plagiarism case is set as context, and an example title and body for the instructor is generated.
+     * The body is Markdown, so the names and titles in it are escaped; the title of the post is plain text and keeps them unchanged.
      **/
     createEmptyPost(): void {
         const plagiarismCase = this.plagiarismCase();
@@ -261,16 +285,17 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
         const belongsToExam = !!plagiarismCase.exercise?.examId;
         const courseOrExamTitle = abbreviateString((belongsToExam ? plagiarismCase.exercise?.examTitle : plagiarismCase.exercise?.courseTitle) ?? '', 70);
 
-        const createdPost = this.communicationService.createEmptyPostForContext(undefined, plagiarismCase); // Note the limit of 1.000 characters for the post's content
+        // Note the limit of MAX_CONTENT_LENGTH (5000) characters for the post's content
+        const createdPost = this.communicationService.createEmptyPostForContext(undefined, plagiarismCase);
         createdPost.title = this.translateService.instant('artemisApp.plagiarism.plagiarismCases.notification.title', {
             exercise: exerciseTitle,
         });
         createdPost.content = this.translateService.instant('artemisApp.plagiarism.plagiarismCases.notification.body', {
-            student: studentName,
-            instructor: instructorName,
-            exercise: exerciseTitle,
+            student: escapeMessageText(studentName),
+            instructor: escapeMessageText(instructorName),
+            exercise: escapeMessageText(exerciseTitle),
             inCourseOrExam: this.translateService.instant('artemisApp.plagiarism.plagiarismCases.notification.' + (belongsToExam ? 'inExam' : 'inCourse')),
-            courseOrExam: courseOrExamTitle,
+            courseOrExam: escapeMessageText(courseOrExamTitle),
             cocLink: '/public/documents/student-code-of-conduct.pdf',
             apsoLink: '/public/documents/apso.pdf',
             dueDate: dayjs().add(7, 'day').format('DD.MM.YYYY'),

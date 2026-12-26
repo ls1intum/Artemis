@@ -103,6 +103,7 @@ export class MonacoEditorService {
                 indentation: false,
             },
             renderLineHighlight: 'none',
+            // oxlint-disable-next-line localRules/enforce-text-and-button-sizes -- Monaco takes a number, this is the size of text-xs
             fontSize: 12,
         });
     }

@@ -33,7 +33,7 @@ class RepositoryParticipationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RepositoryParticipationService(participationRepository, mock(), userRepository, mock(), mock(), mock(), mock(), rateLimitService);
+        service = new RepositoryParticipationService(participationRepository, mock(), userRepository, mock(), mock(), mock(), mock(), rateLimitService, mock(), mock());
         when(userRepository.getCurrentUserLogin()).thenReturn("Student1");
         when(participationRepository.findById(1L)).thenReturn(Optional.of(new ProgrammingExerciseStudentParticipation()));
     }

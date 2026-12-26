@@ -3,7 +3,7 @@ id: trust
 title: Trust and Transparency
 sidebar_label: Trust and Transparency
 description: Central entry point for security, privacy, accessibility, AI data processing, supply chain, and support questions, with a clear split between platform capabilities and operator responsibilities.
-last_reviewed: 2026-11-26
+last_reviewed: 2026-12-18
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -26,7 +26,7 @@ it. It links to the authoritative source for each topic rather than restating it
 | Topic | What Artemis provides | What the operating institution decides or is responsible for |
 | --- | --- | --- |
 | Deployment | A self-hostable server and client, container images, and multi-node operation | Where it runs, network topology, firewalling, TLS termination, and certificates |
-| Authentication | LDAP, SAML2, OIDC, internal accounts, and passkeys (WebAuthn/FIDO2) | Which mechanism is enabled, password and token lifetimes, and whether strong authentication is enforced for administrators |
+| Authentication | SAML2, OIDC, internal accounts, and passkeys (WebAuthn/FIDO2) | Which mechanism is enabled, password and token lifetimes, and whether strong authentication is enforced for administrators |
 | Authorization | Course-scoped role-based access control and a system-wide administrator role | Who receives privileged roles, and whether administrator accounts are separated from personal accounts |
 | Personal data | Role- and context-scoped access to personal and assessment data, student data export, and configurable data cleanup | The legal basis for processing, retention periods, the privacy statement shown to users, and data subject requests |
 | AI features | Optional, configuration-gated integrations with documented boundaries | Whether AI features are enabled at all, which model provider is used, and whether models are self-hosted |
@@ -199,16 +199,16 @@ tooling works.
 
 ## Releases and support
 
-[Release and support policy](./releases) documents versioning, cadence, which versions receive security
+[Release and support policy](/about/releases) documents versioning, cadence, which versions receive security
 fixes, and what an upgrade involves. Summary: a minor release every two weeks, bugfix releases whenever
 they are necessary, the latest release is the supported one, and there is no LTS release, but fixes are
-backported to an older release on request. The [roadmap](./roadmap) shows what is being explored,
+backported to an older release on request. The [roadmap](/about/roadmap) shows what is being explored,
 planned, and built.
 
 ## Open-source development
 
 Artemis is more than published source code. [Open-source development](/developer/open-source)
-describes the engineering process, and [project governance](./governance) documents who reviews and
+describes the engineering process, and [project governance](/about/governance) documents who reviews and
 approves changes and which automated gates every change has to pass.
 
 The source, the issue tracker, the pull requests, the reviews, the CI configuration, and this
@@ -216,7 +216,7 @@ documentation are all public.
 
 ## Governance
 
-[Project governance](./governance) documents the roles, the path from feature request to release, the
+[Project governance](/about/governance) documents the roles, the path from feature request to release, the
 review and approval layers, and the quality gates. There is no separate Artemis legal entity; see
 [About Artemis](/about#who-develops-artemis).
 

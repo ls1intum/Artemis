@@ -1,148 +1,120 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, computed, effect, inject, input, model, signal, viewChild, viewChildren } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
-import { PROFILE_LOCALCI } from 'app/app.constants';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH } from 'app/foundation/constants/input.constants';
-import { ProgrammingExercise, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH, SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
-import { ProgrammingExerciseRepositoryAndBuildPlanDetailsComponent } from 'app/programming/shared/build-details/programming-exercise-repository-and-build-plan-details/programming-exercise-repository-and-build-plan-details.component';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
-import { Subject, Subscription } from 'rxjs';
-import { TableEditableFieldComponent } from 'app/shared-ui/table/editable-field/table-editable-field.component';
-import { every } from 'lodash-es';
-import { ImportOptions } from 'app/programming/manage/programming-exercises';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { removeSpecialCharacters } from 'app/foundation/util/utils';
 import { CourseExistingExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
-import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
-import { ProgrammingExerciseEditCheckoutDirectoriesComponent } from 'app/programming/shared/build-details/programming-exercise-edit-checkout-directories/programming-exercise-edit-checkout-directories.component';
-import { BuildPlanCheckoutDirectoriesDTO } from 'app/programming/shared/entities/build-plan-checkout-directories-dto';
+import { DifficultyLevel, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { CustomNotIncludedInValidatorDirective } from 'app/foundation/validators/custom-not-included-in-validator.directive';
-import { RemoveAuxiliaryRepositoryButtonComponent } from '../../remove-auxiliary-repository-button.component';
-import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
-import { AddAuxiliaryRepositoryButtonComponent } from '../../add-auxiliary-repository-button.component';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { ProgrammingExerciseDifficultyComponent } from '../difficulty/programming-exercise-difficulty.component';
 import { KeyValuePipe } from '@angular/common';
 import { RemoveKeysPipe } from 'app/foundation/pipes/remove-keys.pipe';
-import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
-import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
-import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 const MAXIMUM_TRIES_TO_GENERATE_UNIQUE_SHORT_NAME = 200;
+/** A shorter title cannot yield a short name, which has at least three characters. */
+export const MINIMUM_TITLE_LENGTH = 3;
+
+/** The short name that follows from a title, or undefined when its Latin letters and digits do not form a valid one. */
+function deriveShortName(title: string | undefined): string | undefined {
+    const shortName = removeSpecialCharacters(title ?? '').slice(0, PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH);
+    return SHORT_NAME_PATTERN.test(shortName) ? shortName : undefined;
+}
 
 @Component({
     selector: 'jhi-programming-exercise-info',
     templateUrl: './programming-exercise-information.component.html',
     styleUrls: ['../../../../shared/programming-exercise-form.css', 'programming-exercise-information.component.css'],
     imports: [
+        FormSectionComponent,
         TranslateDirective,
         HelpIconComponent,
         ExerciseTitleChannelNameComponent,
         FormsModule,
         CustomNotIncludedInValidatorDirective,
-        ProgrammingExerciseRepositoryAndBuildPlanDetailsComponent,
-        ProgrammingExerciseEditCheckoutDirectoriesComponent,
-        TableEditableFieldComponent,
-        RemoveAuxiliaryRepositoryButtonComponent,
-        ButtonComponent,
-        AddAuxiliaryRepositoryButtonComponent,
         CategorySelectorComponent,
         ProgrammingExerciseDifficultyComponent,
         KeyValuePipe,
         RemoveKeysPipe,
-        TableViewComponent,
-        ArtemisTranslatePipe,
-        TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
     ],
+    host: { class: 'contents' },
 })
-export class ProgrammingExerciseInformationComponent implements AfterViewInit, OnInit, OnDestroy {
+export class ProgrammingExerciseInformationComponent {
     private readonly exerciseService = inject(ExerciseService);
     private readonly alertService = inject(AlertService);
-    private readonly profileService = inject(ProfileService);
 
-    protected readonly ProjectType = ProjectType;
-    protected readonly ButtonType = ButtonType;
-    protected readonly ButtonSize = ButtonSize;
-    protected readonly faPlus = faPlus;
     protected readonly PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH = PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH;
 
     programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     isImport = input.required<boolean>();
     isExamMode = input.required<boolean>();
     programmingExercise = input.required<ProgrammingExercise>();
-    importOptions = input.required<ImportOptions>();
+    /** Passed on its own, because the checklist can change it in the same exercise object. */
+    readonly difficulty = input<DifficultyLevel>();
     isSimpleMode = input.required<boolean>();
     isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
     courseId = input<number>();
-    isAuxiliaryRepositoryInputValid = model.required<boolean>();
+    /** Whether the short name is valid or cannot be edited here. */
+    private readonly currentShortName = linkedSignal(() => this.programmingExercise().shortName);
+    private readonly shortNameEditable = computed(() => !this.programmingExercise().id || this.programmingExerciseCreationConfig().isImportFromExistingExercise);
+    readonly isShortNameDisallowed = computed(() => this.shortNameEditable() && this.alreadyUsedShortNames().has(this.currentShortName() ?? ''));
+    readonly isShortNameFieldValid = computed(() => {
+        if (!this.shortNameField() || !this.shortNameEditable()) {
+            return true;
+        }
+        const name = this.currentShortName() ?? '';
+        return (
+            name.length >= 3 &&
+            name.length <= PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH &&
+            !!name.match(this.programmingExerciseCreationConfig().shortNamePattern) &&
+            !this.isShortNameDisallowed()
+        );
+    });
+    /** Emits the exercise after a derived short name was written onto it. The form was checked before that and has to look for problems again. */
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
 
     exerciseTitleChannelComponent = viewChild.required(ExerciseTitleChannelNameComponent);
-    tableEditableFields = viewChildren(TableEditableFieldComponent);
 
     shortNameField = viewChild<NgModel>('shortName');
-    checkoutSolutionRepositoryField = viewChild<NgModel>('checkoutSolutionRepository');
-    recreateBuildPlansField = viewChild<NgModel>('recreateBuildPlans');
-    programmingExerciseEditCheckoutDirectories = viewChild(ProgrammingExerciseEditCheckoutDirectoriesComponent);
 
-    readonly auxRepoNameTemplate = viewChild<CellTemplateRef<AuxiliaryRepository>>('auxRepoNameTemplate');
-    readonly auxCheckoutDirTemplate = viewChild<CellTemplateRef<AuxiliaryRepository>>('auxCheckoutDirTemplate');
-    readonly auxDescriptionTemplate = viewChild<CellTemplateRef<AuxiliaryRepository>>('auxDescriptionTemplate');
-
-    readonly auxiliaryRepoTableOptions: TableViewOptions = {
-        lazy: false,
-        paginated: false,
-        showSearch: false,
-        striped: true,
-    };
-
-    readonly auxiliaryRepoColumns = computed<ColumnDef<AuxiliaryRepository>[]>(() => [
-        {
-            field: 'name',
-            headerKey: 'artemisApp.programmingExercise.auxiliaryRepository.repositoryName',
-            // The archive importer finds each repository's files by its exported name.
-            templateRef: this.isImport() ? undefined : this.auxRepoNameTemplate(),
-        },
-        {
-            field: 'checkoutDirectory',
-            headerKey: 'artemisApp.programmingExercise.auxiliaryRepository.checkoutDirectory',
-            templateRef: this.auxCheckoutDirTemplate(),
-        },
-        {
-            field: 'description',
-            headerKey: 'artemisApp.programmingExercise.auxiliaryRepository.description',
-            templateRef: this.auxDescriptionTemplate(),
-        },
-    ]);
-
-    isShortNameFieldValid = signal<boolean>(false);
-    isShortNameFromAdvancedMode = signal<boolean>(false);
-
-    formValid!: boolean; // assigned in calculateFormValid() (run by the updateFormStatus effect); parent reads it via `?? false`
-    formValidChanges = new Subject<boolean>();
-
-    inputFieldSubscriptions: (Subscription | undefined)[] = [];
+    /** Whether the user chose the short name: any valid one of the advanced mode, or an entry in the field that the simple mode shows. It no longer follows the title then. */
+    private readonly isShortNameFromUser = signal(false);
 
     alreadyUsedExerciseNames = signal<Set<string>>(new Set());
     alreadyUsedShortNames = signal<Set<string>>(new Set());
 
     exerciseTitle = signal<string | undefined>(undefined);
 
-    readonly editRepositoryCheckoutPath = signal(false);
-    readonly submissionBuildPlanCheckoutRepositories = signal<BuildPlanCheckoutDirectoriesDTO>(undefined!);
-
-    readonly isLocalCIEnabled = signal(true);
+    /**
+     * The simple mode derives the short name of a new exercise from the title and hides the field. It shows the field while the title does not yield a short name, because
+     * the user has to enter one then. A name that the user entered there stays visible, whatever the title becomes.
+     */
+    protected readonly isShortNameDisplayed = linkedSignal<{ simple: boolean; setting: boolean; fromUser: boolean; missing: boolean }, boolean>({
+        source: () => {
+            const title = this.exerciseTitle() ?? '';
+            return {
+                simple: this.isSimpleMode() && !this.programmingExerciseCreationConfig().isEdit,
+                setting: this.isEditFieldDisplayedRecord().shortName,
+                fromUser: this.isShortNameFromUser(),
+                missing: title.length >= MINIMUM_TITLE_LENGTH && !deriveShortName(title),
+            };
+        },
+        computation: ({ simple, setting, fromUser, missing }, previous) => {
+            const isEnteredHere = fromUser && !!previous?.source.simple && previous.value;
+            return setting || (simple && (fromUser ? isEnteredHere : missing));
+        },
+    }).asReadonly();
 
     constructor() {
         effect(() => {
@@ -151,65 +123,11 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
         });
 
         effect(() => {
-            this.defineShortNameOnEditModeChangeIfNotDefinedInAdvancedMode();
-        });
-
-        effect(() => {
             this.generateShortNameWhenInSimpleMode();
         });
 
         effect(() => {
-            this.registerInputFieldsWhenChildComponentsAreReady();
-        });
-
-        effect(() => {
             this.fetchAndInitializeTakenTitlesAndShortNames();
-        });
-
-        effect(() => {
-            this.updateFormStatus();
-        });
-    }
-
-    private updateFormStatus() {
-        this.exerciseTitleChannelComponent()?.titleChannelNameComponent()?.isValid(); // triggers effect on change
-
-        this.calculateFormValid();
-    }
-
-    ngOnInit() {
-        this.isLocalCIEnabled.set(this.profileService.isProfileActive(PROFILE_LOCALCI));
-    }
-
-    ngAfterViewInit() {
-        this.registerInputFields();
-    }
-
-    ngOnDestroy(): void {
-        for (const subscription of this.inputFieldSubscriptions) {
-            subscription?.unsubscribe();
-        }
-    }
-
-    registerInputFields() {
-        this.inputFieldSubscriptions.forEach((subscription) => subscription?.unsubscribe());
-
-        this.inputFieldSubscriptions.push(this.shortNameField()?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        this.inputFieldSubscriptions.push(this.checkoutSolutionRepositoryField()?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        this.inputFieldSubscriptions.push(this.recreateBuildPlansField()?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        this.inputFieldSubscriptions.push(this.programmingExerciseEditCheckoutDirectories()?.formValidChanges.subscribe(() => this.calculateFormValid()));
-        // viewChildren() is a signal of the current list; subscribe directly. Re-registration when the
-        // list changes is driven by the registerInputFieldsWhenChildComponentsAreReady effect, which reads
-        // tableEditableFields() and re-invokes this method.
-        this.tableEditableFields().forEach((field) => this.inputFieldSubscriptions.push(field.editingInput?.valueChanges?.subscribe(() => this.calculateFormValid())));
-
-        // Title changes are handled via the (onTitleChange) output binding of jhi-exercise-title-channel-name in the
-        // template (see updateShortName). A manual subscription to the deeply-nested title NgModel is not reliable here: it
-        // is only registered once and the nested viewChild may not be resolved yet, so under zoneless change detection the
-        // auto-generated short name was never updated in simple mode.
-
-        this.shortNameField()?.valueChanges?.subscribe(() => {
-            this.updateIsShortNameValid();
         });
     }
 
@@ -222,104 +140,21 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
         this.exerciseTitle.set(newTitle);
     }
 
-    calculateFormValid() {
-        const isCheckoutSolutionRepositoryValid = this.isCheckoutSolutionRepositoryValid();
-        const isRecreateBuildPlansValid = this.isRecreateBuildPlansValid();
-        const isUpdateTemplateFilesValid = this.isUpdateTemplateFilesValid();
-        const areAuxiliaryRepositoriesValid = this.areAuxiliaryRepositoriesValid();
-        const areCheckoutPathsValid = this.areCheckoutPathsValid();
-        this.formValid = Boolean(
-            this.exerciseTitleChannelComponent().titleChannelNameComponent().isValid() &&
-            this.getIsShortNameFieldValid() &&
-            isCheckoutSolutionRepositoryValid &&
-            isRecreateBuildPlansValid &&
-            isUpdateTemplateFilesValid &&
-            areAuxiliaryRepositoriesValid &&
-            areCheckoutPathsValid,
-        );
-        this.formValidChanges.next(this.formValid);
-    }
-
-    areAuxiliaryRepositoriesValid(): boolean {
-        const areAuxiliaryRepositoriesValid =
-            (every(
-                this.tableEditableFields().map((field) => field.editingInput?.valid),
-                Boolean,
-            ) &&
-                !this.programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateDirectories &&
-                !this.programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateNames) ||
-            !this.programmingExercise().auxiliaryRepositories?.length;
-
-        const isAuxRepoEditingPossibleInCurrentEditMode = !this.isSimpleMode() || this.isEditFieldDisplayedRecord().addAuxiliaryRepository;
-        if (isAuxRepoEditingPossibleInCurrentEditMode) {
-            // if editing is not possible, the field will not be displayed and validity checks will evaluate to true,
-            // even if the actual current setting is invalid
-            this.isAuxiliaryRepositoryInputValid.set(areAuxiliaryRepositoriesValid);
+    /** In the simple mode the short name follows the title until the user enters one. */
+    protected onShortNameEntered(shortName: string | undefined): void {
+        this.programmingExercise().shortName = shortName;
+        this.currentShortName.set(shortName);
+        this.programmingExerciseChange.emit(this.programmingExercise());
+        if (this.isSimpleMode() && shortName) {
+            this.isShortNameFromUser.set(true);
         }
-        return areAuxiliaryRepositoriesValid;
     }
 
-    isUpdateTemplateFilesValid(): boolean {
-        return (
-            !this.programmingExerciseCreationConfig().isImportFromExistingExercise ||
-            this.programmingExercise().projectType === ProjectType.PLAIN_GRADLE ||
-            this.programmingExercise().projectType === ProjectType.GRADLE_GRADLE
-        );
-    }
-
-    isRecreateBuildPlansValid(): boolean {
-        return this.recreateBuildPlansField()?.valid || !this.programmingExerciseCreationConfig().isImportFromExistingExercise;
-    }
-
-    isCheckoutSolutionRepositoryValid(): boolean {
-        const repositoryFieldValid = this.checkoutSolutionRepositoryField()?.valid || this.programmingExercise().id;
-        const repositoryNotApplicable = !this.programmingExercise().programmingLanguage || !this.programmingExerciseCreationConfig().checkoutSolutionRepositoryAllowed;
-        return Boolean(repositoryFieldValid || repositoryNotApplicable);
-    }
-
-    areCheckoutPathsValid(): boolean {
-        const editCheckoutDirectories = this.programmingExerciseEditCheckoutDirectories();
-        if (!editCheckoutDirectories) {
-            return true;
+    /** Leaving the field empty returns to the short name that follows from the title. While the user is still in the field, it waits for another entry. */
+    protected onShortNameLeft(): void {
+        if (this.isSimpleMode() && !this.programmingExercise().shortName) {
+            this.isShortNameFromUser.set(false);
         }
-        const checkoutPaths = [
-            this.programmingExercise().buildConfig?.assignmentCheckoutPath,
-            this.programmingExercise().buildConfig?.testCheckoutPath,
-            this.programmingExercise().buildConfig?.solutionCheckoutPath,
-        ];
-        return Boolean(editCheckoutDirectories.formValid() && editCheckoutDirectories.areValuesUnique(checkoutPaths));
-    }
-
-    toggleEditRepositoryCheckoutPath() {
-        this.editRepositoryCheckoutPath.update((editRepositoryCheckoutPath) => !editRepositoryCheckoutPath);
-    }
-
-    updateSubmissionBuildPlanCheckoutDirectories(buildPlanCheckoutDirectoriesDTO: BuildPlanCheckoutDirectoriesDTO) {
-        this.submissionBuildPlanCheckoutRepositories.set(buildPlanCheckoutDirectoriesDTO);
-    }
-
-    onAssigmentRepositoryCheckoutPathChange(event: string) {
-        this.programmingExercise().buildConfig!.assignmentCheckoutPath = event;
-        // We need to create a new object to trigger the change detection
-        this.programmingExercise().buildConfig = deepClone(this.programmingExercise().buildConfig!);
-    }
-
-    onTestRepositoryCheckoutPathChange(event: string) {
-        this.programmingExercise().buildConfig!.testCheckoutPath = event;
-        // We need to create a new object to trigger the change detection
-        this.programmingExercise().buildConfig = deepClone(this.programmingExercise().buildConfig!);
-    }
-
-    onSolutionRepositoryCheckoutPathChange(event: string) {
-        this.programmingExercise().buildConfig!.solutionCheckoutPath = event;
-        // We need to create a new object to trigger the change detection
-        this.programmingExercise().buildConfig = deepClone(this.programmingExercise().buildConfig!);
-    }
-
-    private registerInputFieldsWhenChildComponentsAreReady() {
-        this.shortNameField(); // triggers effect on change
-        this.tableEditableFields(); // re-register when the set of auxiliary-repository fields changes
-        this.registerInputFields();
     }
 
     private fetchAndInitializeTakenTitlesAndShortNames() {
@@ -335,37 +170,28 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
     private generateShortNameWhenInSimpleMode() {
         const shouldNotGenerateShortName = !this.isSimpleMode() || this.programmingExerciseCreationConfig().isEdit;
         if (shouldNotGenerateShortName) {
-            this.isShortNameFromAdvancedMode.set(this.isShortNameFieldValid());
+            this.isShortNameFromUser.set(this.isShortNameFieldValid());
+            return;
+        }
+        if (this.isShortNameFromUser() && this.isShortNameDisplayed()) {
+            // The user sees the entry, and the field reports what is wrong with it.
             return;
         }
         let newShortName = this.exerciseTitle() ?? this.programmingExercise().title;
-        if (this.isImport() || this.isShortNameFromAdvancedMode()) {
+        if (this.isImport() || this.isShortNameFromUser()) {
             newShortName = this.programmingExercise().shortName;
         }
 
-        if (newShortName && newShortName.length > 3) {
-            const sanitizedShortName = removeSpecialCharacters(newShortName).slice(0, PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH);
-            // noinspection UnnecessaryLocalVariableJS: not inlined because the variable name improves readability
-            const uniqueShortName = this.ensureShortNameIsUnique(sanitizedShortName);
-            this.programmingExercise().shortName = uniqueShortName;
+        const derivedShortName = deriveShortName(newShortName);
+        if (derivedShortName) {
+            const exercise = this.programmingExercise();
+            const uniqueShortName = this.ensureShortNameIsUnique(derivedShortName);
+            if (exercise.shortName !== uniqueShortName) {
+                exercise.shortName = uniqueShortName;
+                this.currentShortName.set(uniqueShortName);
+                this.programmingExerciseChange.emit(exercise);
+            }
         }
-
-        this.updateIsShortNameValid();
-    }
-
-    private defineShortNameOnEditModeChangeIfNotDefinedInAdvancedMode() {
-        if (this.isSimpleMode()) {
-            this.updateIsShortNameValid();
-            this.calculateFormValid();
-        }
-    }
-
-    private updateIsShortNameValid() {
-        this.isShortNameFieldValid.set(this.getIsShortNameFieldValid());
-    }
-
-    private getIsShortNameFieldValid() {
-        return this.shortNameField() === undefined || this.shortNameField()?.control?.status === 'VALID' || this.shortNameField()?.control?.status === 'DISABLED';
     }
 
     private ensureShortNameIsUnique(shortName: string): string {

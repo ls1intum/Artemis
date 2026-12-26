@@ -23,6 +23,7 @@
 }
 
 .calculation-sign {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 3rem;
 }
 
