@@ -92,7 +92,7 @@ async function withDatabase(label, port, callback) {
         }
         await callback({ container, port, workspace });
     } finally {
-        run(['docker', 'rm', '-f', container]);
+        run(['docker', 'rm', '-f', '--volumes', container]);
         rmSync(workspace, { recursive: true, force: true });
     }
 }

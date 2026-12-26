@@ -151,7 +151,24 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     /**
-     * Returns the highest-id result eligible for grading selection, excluding programming Athena feedback and pending or failed Athena requests.
+     * Returns the latest result of the submission, leaving out the result of a running multi-container build (see {@link Result#isBuildInProgress()}): it holds only the
+     * feedback of the containers that have finished and no score yet.
+     *
+     * @return the latest result of a finished build or assessment, or {@code null} if none exists
+     */
+    @Nullable
+    @JsonIgnore
+    public Result getLatestFinishedResult() {
+        Result latestResult = results.stream().filter(Objects::nonNull).filter(result -> !result.isBuildInProgress()).max(BY_ID).orElse(null);
+        if (latestResult != null) {
+            latestResult.setSubmission(this);
+        }
+        return latestResult;
+    }
+
+    /**
+     * Returns the highest-id result eligible for grading selection, excluding programming Athena feedback, pending or failed Athena requests and the result of a
+     * running multi-container build (see {@link Result#isBuildInProgress()}), which holds only the feedback of the containers that have finished and no score yet.
      * Ordinary failed automatic results and manual drafts keep their existing ordering and publication checks in callers.
      * The complete result history remains available through {@link #getResults()} and {@link #getLatestResult()}.
      *
@@ -189,6 +206,9 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     private boolean isGradeRelevantResult(Result result) {
+        if (result.isBuildInProgress()) {
+            return false;
+        }
         return !result.isAthenaBased() || (!(this instanceof ProgrammingSubmission) && Boolean.TRUE.equals(result.isSuccessful()));
     }
 
@@ -478,11 +498,22 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
 
     @Override
     public int compareTo(Submission other) {
-        if (getSubmissionDate() == null || other.getSubmissionDate() == null || Objects.equals(getSubmissionDate(), other.getSubmissionDate())) {
-            // this case should not happen, but in the rare case we can compare the ids (in tests, the submission dates might be identical as ms are not stored in the database)
-            // newer ids are typically later
-            return getId().compareTo(other.getId());
+        return compareSubmissionDates(getSubmissionDate(), getId(), other.getSubmissionDate(), other.getId());
+    }
+
+    /**
+     * Compares submissions and projected rows identically, using the id when dates are absent or tied.
+     *
+     * @param leftDate  timestamp of the first submission
+     * @param leftId    id of the first submission
+     * @param rightDate timestamp of the second submission
+     * @param rightId   id of the second submission
+     * @return negative if the first submission is older, positive if it is newer, zero for equal submissions
+     */
+    public static int compareSubmissionDates(@Nullable ZonedDateTime leftDate, Long leftId, @Nullable ZonedDateTime rightDate, Long rightId) {
+        if (leftDate == null || rightDate == null || Objects.equals(leftDate, rightDate)) {
+            return leftId.compareTo(rightId);
         }
-        return getSubmissionDate().compareTo(other.getSubmissionDate());
+        return leftDate.compareTo(rightDate);
     }
 }

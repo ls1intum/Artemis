@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.AGENT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
-import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.extractUsernameAndPassword;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.secretMatches;
 
@@ -413,7 +412,7 @@ public class LocalVCAccessLogRecorderService {
         if (password.startsWith(AGENT_TOKEN_PREFIX)) {
             return AuthenticationMechanism.AGENT_ACCESS_TOKEN;
         }
-        if (!password.startsWith(GIT_TOKEN_PREFIX)) {
+        if (LocalVCServletService.looksLikeAccountPassword(password)) {
             return AuthenticationMechanism.PASSWORD;
         }
         if (secretMatches(userVcsAccessTokenService.findToken(user.getId()), password)) {

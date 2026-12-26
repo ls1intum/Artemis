@@ -59,14 +59,17 @@ class AtlasAgentDtoTest {
         }
 
         @Test
-        void shouldCreateFromDomainObject() {
-            Competency competency = new Competency();
-            competency.setId(10L);
-            competency.setTitle("Data Structures");
-            competency.setSoftDueDate(ZonedDateTime.now());
+        void shouldShowZeroForAnUnstartedCompetencyWithoutAThreshold() {
+            var node = new CompetencyGraphNodeDTO(10L, "Data Structures", null, 0, null, null);
+            assertThat(node.value()).isZero();
+        }
 
-            CompetencyGraphNodeDTO dto = CompetencyGraphNodeDTO.of(competency, 90.0, CompetencyNodeValueType.MASTERY_PROGRESS);
+        @Test
+        void shouldProjectIndividualProgressAsWholePercentage() {
+            var dueDate = ZonedDateTime.now();
+            var dto = new CompetencyGraphNodeDTO(10L, "Data Structures", dueDate, 60, 55.0, 0.99);
 
+            assertThat(dto.softDueDate()).isEqualTo(dueDate);
             assertThat(dto.id()).isEqualTo("10");
             assertThat(dto.label()).isEqualTo("Data Structures");
             assertThat(dto.value()).isEqualTo(90.0);
@@ -122,18 +125,8 @@ class AtlasAgentDtoTest {
         }
 
         @Test
-        void shouldCreateFromDomainObject() {
-            Competency head = new Competency();
-            head.setId(10L);
-            Competency tail = new Competency();
-            tail.setId(20L);
-
-            CompetencyRelation relation = new CompetencyRelation();
-            relation.setId(100L);
-            relation.setHeadCompetency(head);
-            relation.setTailCompetency(tail);
-            relation.setType(RelationType.MATCHES);
-
+        void shouldProjectTheHeadAsSourceAndTailAsTarget() {
+            var relation = new CompetencyRelationDTO(100L, 20L, 10L, RelationType.MATCHES);
             CompetencyGraphEdgeDTO dto = CompetencyGraphEdgeDTO.of(relation);
 
             assertThat(dto.id()).isEqualTo("100");

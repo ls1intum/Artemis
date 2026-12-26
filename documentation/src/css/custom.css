@@ -82,3 +82,22 @@
     white-space: nowrap;
     border: 0;
 }
+
+/* Keep captions and screenshots together when a pair no longer fits side by side. */
+.doc-media-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.doc-media-row > * {
+    max-width: 100%;
+    min-width: 0;
+}
+
+@media (max-width: 760px) {
+    .doc-media-row {
+        flex-direction: column;
+        gap: 0;
+    }
+}

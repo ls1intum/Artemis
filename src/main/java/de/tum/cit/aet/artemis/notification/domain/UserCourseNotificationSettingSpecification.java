@@ -7,13 +7,20 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
+import org.springframework.data.domain.Persistable;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.UserCourseAssociation;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingSpecification.UserCourseNotificationSettingSpecificationId;
 
 /**
  * Entity class for User Course Notification Setting Specification.
@@ -22,7 +29,30 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 @Table(name = "user_course_notification_setting_specification")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @IdClass(UserCourseNotificationSettingSpecification.UserCourseNotificationSettingSpecificationId.class)
-public class UserCourseNotificationSettingSpecification extends UserCourseAssociation {
+public class UserCourseNotificationSettingSpecification extends UserCourseAssociation implements Persistable<UserCourseNotificationSettingSpecificationId> {
+
+    // The logical key is assigned before insertion. Spring Data would otherwise merge each new row,
+    // selecting every notification type individually before inserting the batch.
+    @Transient
+    private boolean isNew = true;
+
+    @Override
+    @JsonIgnore
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @Override
+    @JsonIgnore
+    public UserCourseNotificationSettingSpecificationId getId() {
+        return new UserCourseNotificationSettingSpecificationId(user.getId(), course.getId(), courseNotificationType);
+    }
+
+    @PostLoad
+    @PostPersist
+    void markNotNew() {
+        isNew = false;
+    }
 
     @Id
     @Column(name = "course_notification_type", nullable = false)

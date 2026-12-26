@@ -101,9 +101,8 @@ export class AccountService implements IAccountService {
             this.websocketService.connect();
             this.featureToggleService.subscribeFeatureToggleUpdates();
         } else {
-            if (this.websocketService.isConnected()) {
-                this.websocketService.disconnect();
-            }
+            // Also without an open connection: the server closes it when the session ends, and the client would try to reconnect.
+            this.websocketService.disconnect();
             this.featureToggleService.unsubscribeFeatureToggleUpdates();
         }
         // Subscribers can immediately watch a topic on the client created for this sign-in.

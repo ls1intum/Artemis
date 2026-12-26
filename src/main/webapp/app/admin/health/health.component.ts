@@ -31,8 +31,15 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent, TumAetUiTagSeverity } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
-/** How often the page checks the services again while it is open. The server checks every service on each request, so this stays well above a second. */
+/** How often the page loads the health again while it is open. */
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
+/**
+ * A stored check that is younger than this many seconds is shown as it is. One that is this old or older is shown at once, and a live check replaces it in the background.
+ * The server gives the age in whole seconds rounded down, so "at least" is the rule that never reuses a check that is older than this.
+ */
+const SNAPSHOT_STALE_AFTER_SECONDS = 15;
+/** How often the age of the shown check is brought up to date. */
+const AGE_TICK_MS = 1_000;
 /** A check that takes longer is given up, so that a request that hangs does not stop the automatic refresh. */
 const REFRESH_TIMEOUT_MS = 30_000;
 
@@ -77,6 +84,14 @@ export class HealthComponent implements OnInit {
 
     /** The result of the latest check. It stays visible while the next check runs, and when a check fails. */
     readonly overview = signal<SystemHealthOverview | undefined>(undefined);
+    /** When the shown check arrived, so that the age of a check that stays visible keeps growing. A monotonic clock, so that a clock that is set back does not stop the age. */
+    private readonly shownSince = signal(performance.now());
+    private readonly clock = signal(performance.now());
+    /** How old the shown check is now: the age that the server gave when it answered, plus the time since then. */
+    readonly shownAgeSeconds = computed(() => {
+        const overview = this.overview();
+        return overview ? (overview.ageSeconds ?? 0) + Math.max(0, Math.floor((this.clock() - this.shownSince()) / 1000)) : 0;
+    });
     /** True if the latest check could not be completed, for example because the server could not be reached. */
     readonly loadFailed = signal(false);
     /** Drives the refresh button's loading spinner while a health check is in flight. */
@@ -124,21 +139,27 @@ export class HealthComponent implements OnInit {
     protected readonly faUpRightFromSquare = faUpRightFromSquare;
 
     ngOnInit() {
-        // The first check runs at once, the following ones keep the page current while an administrator watches it
-        this.refresh();
-        // Every check runs all health checks on the server, so a tab that nobody looks at does not poll, and catches up when it becomes visible again
+        // The first load runs at once, the following ones keep the page current while an administrator watches it
+        this.load();
+        // A live check runs all health checks on the server, so a tab that nobody looks at does not poll, and catches up when it becomes visible again
         timer(AUTO_REFRESH_INTERVAL_MS, AUTO_REFRESH_INTERVAL_MS)
             .pipe(
                 filter(() => document.visibilityState !== 'hidden'),
                 takeUntilDestroyed(this.destroyRef),
             )
-            .subscribe(() => this.refresh());
+            .subscribe(() => this.load());
+        timer(AGE_TICK_MS, AGE_TICK_MS)
+            .pipe(
+                filter(() => document.visibilityState !== 'hidden'),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(() => this.clock.set(performance.now()));
         fromEvent(document, 'visibilitychange')
             .pipe(
                 filter(() => document.visibilityState === 'visible'),
                 takeUntilDestroyed(this.destroyRef),
             )
-            .subscribe(() => this.refresh());
+            .subscribe(() => this.load());
     }
 
     getBadgeSeverity(status: HealthStatus): TumAetUiTagSeverity {
@@ -154,18 +175,56 @@ export class HealthComponent implements OnInit {
         }
     }
 
-    /** Checks all services now. A check that is still running is not started a second time. */
-    refresh(): void {
+    /**
+     * Shows the latest stored check at once, and checks all services in the background if that check is older than {@link SNAPSHOT_STALE_AFTER_SECONDS} or cannot be loaded.
+     * A request that is still running is not started a second time.
+     */
+    load(): void {
         if (this.isRefreshing()) {
             return;
         }
         this.isRefreshing.set(true);
         this.healthService
-            .checkHealth()
-            .pipe(timeout(REFRESH_TIMEOUT_MS))
+            .getLatestHealth()
+            .pipe(timeout(REFRESH_TIMEOUT_MS), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (overview) => {
-                    this.overview.set(overview);
+                    const shown = this.overview();
+                    if (shown && Date.parse(overview.checkedAt) < Date.parse(shown.checkedAt)) {
+                        // A live check whose result could not be stored is newer than the stored one, so the stored one must not replace it
+                        this.runLiveCheck();
+                        return;
+                    }
+                    this.show(overview);
+                    this.loadFailed.set(false);
+                    // An absent age counts as a check that was just made
+                    if ((overview.ageSeconds ?? 0) >= SNAPSHOT_STALE_AFTER_SECONDS) {
+                        this.runLiveCheck();
+                    } else {
+                        this.isRefreshing.set(false);
+                    }
+                },
+                error: () => this.runLiveCheck(),
+            });
+    }
+
+    /** Checks all services now, which is what the refresh button does. A request that is still running is not started a second time. */
+    refresh(): void {
+        if (this.isRefreshing()) {
+            return;
+        }
+        this.isRefreshing.set(true);
+        this.runLiveCheck();
+    }
+
+    /** Checks all services now. The result replaces what is shown, and if the check fails, what is shown stays. */
+    private runLiveCheck(): void {
+        this.healthService
+            .checkHealth()
+            .pipe(timeout(REFRESH_TIMEOUT_MS), takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (overview) => {
+                    this.show(overview);
                     this.loadFailed.set(false);
                     this.isRefreshing.set(false);
                 },
@@ -174,6 +233,13 @@ export class HealthComponent implements OnInit {
                     this.isRefreshing.set(false);
                 },
             });
+    }
+
+    private show(overview: SystemHealthOverview): void {
+        const now = performance.now();
+        this.overview.set(overview);
+        this.shownSince.set(now);
+        this.clock.set(now);
     }
 
     showHealth(service: ServiceHealth): void {

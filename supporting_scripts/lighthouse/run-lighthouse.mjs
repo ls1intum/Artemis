@@ -105,7 +105,7 @@ const MOCK_PROFILE_INFO = {
     operatorAdminName: 'Local Admin',
     programmingLanguageFeatures: [],
     registrationEnabled: false,
-    repositoryAuthenticationMechanisms: ['password'],
+    repositoryAuthenticationMechanisms: ['token', 'ssh'],
     sshCloneURLTemplate: '',
     studentExamStoreSessionData: false,
     theiaPortalURL: '',

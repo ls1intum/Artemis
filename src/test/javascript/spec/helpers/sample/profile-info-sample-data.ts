@@ -108,7 +108,7 @@ export const expectedProfileInfo: ProfileInfo = {
     universityName: 'Artemis Test University',
     programmingLanguageFeatures: programmingLanguageFeatures,
     registrationEnabled: true,
-    repositoryAuthenticationMechanisms: ['token', 'ssh', 'password'],
+    repositoryAuthenticationMechanisms: ['token', 'ssh'],
     sshCloneURLTemplate: 'ssh://git@artemistest2.aet.cit.tum.de:2222/',
     studentExamStoreSessionData: false,
     testServer: true,

@@ -59,7 +59,7 @@
                         <div class="exercise-options flex flex-col gap-1">
                             @for (exercise of typeGroup.exercises; track exercise.id) {
                                 <label
-                                    class="exercise-option rounded border border-(--border-color) p-2 cursor-pointer hover:bg-(--hover-slightly-darker-body-bg)"
+                                    class="exercise-option rounded border border-(--border-color) p-2 cursor-pointer hover:bg-(--raised-bg)"
                                     [for]="'exercise-' + exercise.id"
                                     [class.active]="selectedExercise()?.id === exercise.id"
                                 >

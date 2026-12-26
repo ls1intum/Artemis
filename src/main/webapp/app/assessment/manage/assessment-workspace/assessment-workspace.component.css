@@ -45,7 +45,7 @@
 
 .assessment-workspace__section-header h2 {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 650;
     line-height: 1.3;
 }

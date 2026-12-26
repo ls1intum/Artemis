@@ -28,5 +28,5 @@
 
 .stats-item .stats-percentage {
     color: var(--text-body-secondary);
-    font-size: 0.85em;
+    font-size: var(--text-xs);
 }

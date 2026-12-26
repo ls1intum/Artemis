@@ -9,6 +9,7 @@
             "archiveCourseError": {
                 "NOTHING_TO_EXPORT": "Did not archive course '{{ courseName }}': Nothing to export.",
                 "DIR_NOT_CREATED": "Failed to archive course '{{ courseName }}': Directory not created.",
+                "PATH_NOT_SAVED": "The archive for '{{ courseName }}' was created, but its download path could not be saved.",
                 "ZIP_NOT_CREATED": "Failed to archive course '{{ courseName }}': ZIP file could not be created."
             },
             "archiveExamError": "Failed to archive the exam '{{ examName }}'.",

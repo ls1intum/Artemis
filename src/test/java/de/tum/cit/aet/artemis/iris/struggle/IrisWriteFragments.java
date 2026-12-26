@@ -23,8 +23,8 @@ import de.tum.cit.aet.artemis.iris.repository.IrisSessionWriteRepositoryImpl;
  * <p>
  * A plain mock answers {@code recordOutcomeUnderLock} with null, and Mockito cannot compose a mock with a partial
  * real implementation, so each fragment method is stubbed to delegate into the fragment implementation built over
- * the same mocks. The unit tests then exercise the real first-terminal-wins logic, reveal guards and list
- * compaction against stubbed queries. Stubs are lenient because no single test drives all of them.
+ * the same mocks. The unit tests then exercise the real first-terminal-wins logic, reveal guards and message
+ * appends against stubbed queries. Stubs are lenient because no single test drives all of them.
  */
 final class IrisWriteFragments {
 
@@ -36,17 +36,12 @@ final class IrisWriteFragments {
         var sessionFragment = new IrisSessionWriteRepositoryImpl(providerOf(sessions), messages);
         var episodeFragment = new IrisProactiveEpisodeWriteRepositoryImpl(providerOf(episodes), messages, providerOf(sessions));
 
-        lenient().when(sessions.appendMessage(anyLong(), any(), any(IrisMessageSender.class)))
+        lenient().when(sessions.appendMessage(any(), any(), any(IrisMessageSender.class)))
                 .thenAnswer(call -> sessionFragment.appendMessage(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
         lenient().when(sessions.switchContextAndAppendMarker(anyLong(), any(IrisChatMode.class), anyLong(), anyLong(), any())).thenAnswer(
                 call -> sessionFragment.switchContextAndAppendMarker(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4)));
         lenient().when(sessions.appendProactiveMessage(anyLong(), anyLong(), any(), nullable(String.class)))
                 .thenAnswer(call -> sessionFragment.appendProactiveMessage(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
-        lenient().doAnswer(call -> {
-            sessionFragment.deleteSupersededProactiveMessageAndCompact(call.getArgument(0), call.getArgument(1));
-            return null;
-        }).when(sessions).deleteSupersededProactiveMessageAndCompact(anyLong(), anyLong());
-
         lenient().doAnswer(call -> {
             episodeFragment.registerOrTouchInNewTransaction(call.getArgument(0), call.getArgument(1), call.getArgument(2));
             return null;

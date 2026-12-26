@@ -2,11 +2,12 @@
 id: markdown-support
 title: Markdown Support
 sidebar_label: Markdown Support
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-24
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
 
+import formulaExample from "../assets/markdown-support/problem-statement-math.png";
 import markdownLectureExample from "../assets/markdown-support/markdown-lecture-example.png";
 import markdownLecturePreview from "../assets/markdown-support/markdown-lecture-preview.png";
 import markdownPostExtensions from "../assets/markdown-support/markdown-post-extensions.png";
@@ -23,28 +24,51 @@ This Artemis flavored Markdown is used to format text content across the platfor
 
 The markdown editor contains a formatting toolbar at the top, allowing users to format text without learning Markdown syntax.
 
-In addition, images can be uploaded and included by either dragging and dropping them into the editor field or by clicking at the footer of the editor, which brings up the file selection dialog.
+In addition, images can be uploaded and included by either dragging and dropping them into the editor field or by clicking **Attach files** in the footer of the editor, which brings up the file selection dialog.
 
 To turn text into a link, select it and paste a web address (starting with `http://` or `https://`); the editor inserts the link around the selected text. Inside an existing link or in code, the address is pasted as usual.
 
-<Image src={markdownLectureExample} alt={"Markdown Lecture Example"} size={ImageSize.medium} />
+<Image src={markdownLectureExample} alt="Markdown editor with the formatting toolbar, a lecture description with headings, bold text and an image, and Attach files in the footer" size={ImageSize.medium} />
 
-The user can switch to a preview of the formatted content by clicking on the Preview button.
+The user can switch to a preview of the formatted content by clicking **Preview**.
 
-<Image src={markdownLecturePreview} alt={"Markdown Lecture Preview"} size={ImageSize.medium} />
+<Image src={markdownLecturePreview} alt="Preview of the same lecture description with the headings and the uploaded class diagram" size={ImageSize.medium} />
 
 ## Markdown Extensions For Communication
 
 Markdown is also supported in the context of communication with other users.
 Here, the Markdown syntax is extended to allow users to reference other messages, lectures, exercises or FAQs.
+Type `#` and select a channel, exercise or lecture. To reference an FAQ, open **More options** in the toolbar and select **Frequently asked questions**. The message field shows each reference as a highlighted label.
 
-<Image src={markdownPostExtensions} alt={"Markdown Post Extensions"} size={ImageSize.medium} />
+<Image src={markdownPostExtensions} alt="Message field with references to an exercise, a lecture and an FAQ" size={ImageSize.medium} />
 
-<Image src={markdownPostPreview} alt={"Markdown Post Preview"} size={ImageSize.medium} />
+In the sent message, every reference is a link with an icon for its type.
+
+<Image src={markdownPostPreview} alt="Sent message with links to exercises, a lecture, lecture slides, an FAQ, a person, a channel and another message" size={ImageSize.medium} />
+
+## Formulas in Problem Statements
+
+Write `$x^2$` inside a sentence. Put `$$` on separate lines around a longer equation. For example, use `aligned` to line up the equals signs in a calculation.
+
+```latex
+$$
+\begin{aligned}
+y_1 &= 1 + 2\cdot 2 = 5 \\
+y_2 &= 3 + 4\cdot 2 = 11
+\end{aligned}
+$$
+```
+
+<Image src={formulaExample} alt="A matrix and the two aligned coordinate calculations in a problem statement" size={ImageSize.medium} />
+
+Use `\$` for a literal dollar sign. Code spans and fenced code blocks keep their original text. On installations with server rendering, a formula that cannot be typeset stays visible with its delimiters. Check the preview for unsupported commands and missing characters. The same source can appear in the exam summary PDF.
+
+Instructors can [try a complete example and check the PDF](/instructor/exercises/programming-exercise/problem-statements).
+The web editor and PDF export use different renderers.
 
 ## Supported Syntax
 
-The integrated markdown editor uses <a href="https://github.com/markdown-it/markdown-it" target="_blank" rel="noopener noreferrer">MarkdownIt</a>.
+The web client’s Markdown editor uses <a href="https://github.com/markdown-it/markdown-it" target="_blank" rel="noopener noreferrer">MarkdownIt</a>.
 A quick description of the supported syntax can be found <a href="https://www.markdownguide.org/basic-syntax/" target="_blank" rel="noopener noreferrer">here</a>.
 
 The following plugins are activated:

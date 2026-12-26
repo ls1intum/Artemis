@@ -38,7 +38,7 @@ Untrusted input enters through:
   network. Its members are trusted: a node in the cluster can already read any build job's clone token.
 - **User content shown to other users:** Markdown, LaTeX, PlantUML, HTML in problem statements, posts, lecture units and
   feedback; uploaded files and images; Apollon diagrams; imported programming exercise archives (ZIP).
-- **Authentication:** internal accounts, LDAP, SAML2, OIDC, LTI 1.3 launches, passkeys (WebAuthn), and JWTs in HTTP-only
+- **Authentication:** internal accounts, SAML2, OIDC, LTI 1.3 launches, passkeys (WebAuthn), and JWTs in HTTP-only
   cookies.
 - **Service callbacks** from Iris/Pyris, Athena, Jenkins (when the Jenkins profile is on) and the sharing platform.
   `/api/*/internal/**` is restricted by `@Internal` to an IP allowlist. Pyris status callbacks also carry a per-job token,

@@ -23,6 +23,7 @@ import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
 import { DragAndDropMapping } from 'app/quiz/shared/entities/drag-and-drop-mapping.model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ReEvaluateDragAndDropQuestionComponent } from 'app/quiz/manage/re-evaluate/drag-and-drop-question/re-evaluate-drag-and-drop-question.component';
+import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'src/test/javascript/spec/helpers/mocks/service/mock-account.service';
 import { MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
@@ -172,13 +173,11 @@ describe('QuizExercise Re-evaluate Component', () => {
         expect(comp.quizExercise()).toEqual(comp.savedEntity);
     });
 
-    // The save button reads the live isValidQuiz() while its tooltip reads the cached quizIsValid(),
-    // so any path that mutates the quiz has to refresh the cache or the button disables unexplained.
-    it('should refresh the cached validity when resetting the quiz title', () => {
+    it('updates validity when resetting the quiz title', () => {
         comp.ngOnInit();
         vi.advanceTimersByTime(0);
         comp.quizExercise().title = '';
-        comp.cacheValidation();
+        comp.quizState.set(comp.quizExercise());
         expect(comp.quizIsValid()).toBe(false);
 
         comp.resetQuizTitle();
@@ -207,6 +206,24 @@ describe('QuizExercise Re-evaluate Component', () => {
         vi.advanceTimersByTime(0);
         comp.quizExercise().quizQuestions![0].points = 5;
         expect(comp.pendingChanges()).toBe(true);
+    });
+
+    it('enables saving when marking a question invalid is the only change', () => {
+        comp.ngOnInit();
+        vi.advanceTimersByTime(0);
+        const question = comp.quizExercise().quizQuestions![0];
+        const editor = TestBed.createComponent(ReEvaluateMultipleChoiceQuestionComponent);
+        editor.componentRef.setInput('question', question);
+        editor.componentRef.setInput('questionIndex', 1);
+        editor.componentInstance.questionUpdated.subscribe(() => comp.onQuestionUpdated());
+        editor.detectChanges();
+        expect(comp.isSaveDisabled()).toBe(true);
+
+        editor.nativeElement.querySelector('button[jhiTranslate="artemisApp.quizExercise.re-evaluate.setQuestionInvalid"]').click();
+
+        expect(question.invalid).toBe(true);
+        expect(comp.pendingChanges()).toBe(true);
+        expect(comp.isSaveDisabled()).toBe(false);
     });
 
     it('should move down the quiz question', () => {
@@ -332,12 +349,11 @@ describe('QuizExercise Re-evaluate Component', () => {
         answerOption2.isCorrect = true;
         const answerOption3 = new AnswerOption();
         answerOption3.isCorrect = false;
+        answerOption1.invalid = true;
         question.answerOptions = [answerOption1, answerOption2, answerOption3];
         question.points = 100;
         quizExercise.quizQuestions = [question];
-        comp.quizExercise.set(quizExercise);
-        // @ts-ignore
-        comp.invalidFlaggedQuestions = [question];
+        comp.quizState.set(quizExercise);
         expect(comp.isValidQuiz()).toBe(true);
     });
     it.each([false, true])('merges files into the warning dialog and commits only a confirmed change=%s', async (confirmed) => {
@@ -357,7 +373,7 @@ describe('QuizExercise Re-evaluate Component', () => {
         const dialog = Object.assign(new TumAetUiDialogRef(vi.fn(), vi.fn()), { onClose: close });
         const open = vi.spyOn(comp.popupService, 'open').mockResolvedValue(dialog);
         comp.quizExercise().title = 'Changed title';
-        comp.cacheValidation();
+        comp.quizState.set(comp.quizExercise());
         expect(comp.pendingChanges()).toBe(true);
         comp.save();
         await Promise.resolve();

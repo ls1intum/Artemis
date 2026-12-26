@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +11,8 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.LongStream;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.deimos.dto.DeimosAnalysisCompleteEmailDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosBatchRequestDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosBatchScope;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosBatchSummaryDTO;
+import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosFailedAnalysisDetail;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosFailureType;
@@ -74,12 +76,18 @@ class DeimosBatchServiceTest {
         mailSendingService = Mockito.mock(MailSendingService.class);
         courseRepository = Mockito.mock(CourseRepository.class);
         programmingExerciseRepository = Mockito.mock(ProgrammingExerciseRepository.class);
+        when(programmingExerciseRepository.findDeimosExerciseRoutes(7L, Set.of(55L))).thenReturn(List.of(new DeimosExerciseRouteDTO(55L, null, null)));
+        when(programmingExerciseRepository.findDeimosExerciseRoutes(7L, Set.of(12L))).thenReturn(List.of(new DeimosExerciseRouteDTO(12L, null, null)));
         deimosBatchService = createService(Runnable::run, DeimosLimits.DEFAULT_MAX_PARTICIPATIONS_PER_RUN, DeimosLimits.DEFAULT_MAX_WINDOW_DAYS);
     }
 
     private DeimosBatchService createService(Executor executor, long maxParticipationsPerRun, long maxWindowDays) throws MalformedURLException {
+        return createService(executor, maxParticipationsPerRun, maxWindowDays, DeimosLimits.DEFAULT_PAGE_SIZE);
+    }
+
+    private DeimosBatchService createService(Executor executor, long maxParticipationsPerRun, long maxWindowDays, int pageSize) throws MalformedURLException {
         return new DeimosBatchService(deimosBatchParticipationRepository, deimosAnalysisService, mailSendingService, courseRepository, programmingExerciseRepository,
-                URI.create("http://localhost:8080").toURL(), executor, maxParticipationsPerRun, maxWindowDays);
+                URI.create("http://localhost:8080").toURL(), executor, maxParticipationsPerRun, maxWindowDays, pageSize);
     }
 
     @Test
@@ -118,11 +126,13 @@ class DeimosBatchServiceTest {
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class)))
                 .thenReturn(new SliceImpl<>(List.of(101L, 102L)));
         when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
-        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.COURSE), eq(from), eq(to), eq(List.of(101L, 102L))))
+        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.COURSE), eq(from), eq(to), eq("de"), eq(List.of(101L, 102L))))
                 .thenReturn(new DeimosBatchSummaryDTO("run-1", "MANUAL", "COURSE", from, to, 2, 2, 0, 1, 0, 1, 0,
                         List.of(analysis(101L, DeimosVerdict.MALICIOUS, true, "bad"), analysis(102L, DeimosVerdict.BENIGN, false, "ok")), List.of()));
 
         var triggerUser = createTriggerUser();
+        triggerUser.setLangKey("de");
+        when(programmingExerciseRepository.findDeimosExerciseRoutes(7L, Set.of(55L))).thenReturn(List.of(new DeimosExerciseRouteDTO(55L, 8L, 9L)));
         var response = deimosBatchService.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, to), triggerUser);
 
         assertThat(response.status()).isEqualTo("ACCEPTED");
@@ -136,10 +146,12 @@ class DeimosBatchServiceTest {
         assertThat(emailData).isNotNull();
         assertThat(emailData.courseTitle()).isEqualTo("Course 7");
         assertThat(emailData.analyzed()).isEqualTo(2L);
+        assertThat(emailData.omittedFindings()).isZero();
         assertThat(emailData.maliciousParticipationLinks()).hasSize(1);
         assertThat(emailData.maliciousParticipationLinks().getFirst().participationId()).isEqualTo(101L);
-        assertThat(emailData.maliciousParticipationLinks().getFirst().url())
-                .isEqualTo("http://localhost:8080/course-management/7/programming-exercises/55/participations/101/submissions");
+        String scores = "http://localhost:8080/course-management/7/exams/8/exercise-groups/9/programming-exercises/55/participations";
+        assertThat(emailData.maliciousParticipationLinks().getFirst().scoresUrl()).isEqualTo(scores);
+        assertThat(emailData.maliciousParticipationLinks().getFirst().url()).isEqualTo(scores + "/101");
         assertThat(emailData.maliciousParticipationLinks().getFirst().rationale()).isEqualTo("bad");
     }
 
@@ -151,9 +163,8 @@ class DeimosBatchServiceTest {
         when(deimosBatchParticipationRepository.countDistinctParticipationIdsForExerciseInRange(12L, from, to)).thenReturn(2L);
         when(deimosBatchParticipationRepository.findParticipationIdsForExerciseInRange(eq(12L), eq(from), eq(to), any(Pageable.class)))
                 .thenReturn(new SliceImpl<>(List.of(201L, 202L)));
-        when(programmingExerciseRepository.findDeimosExerciseScopeInfoById(12L))
-                .thenReturn(java.util.Optional.of(new DeimosExerciseScopeInfoDTO(12L, "Exercise 12", 7L, "Course 7", null)));
-        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.EXERCISE), eq(from), eq(to), eq(List.of(201L, 202L))))
+        when(programmingExerciseRepository.findDeimosExerciseScopeInfoById(12L)).thenReturn(java.util.Optional.of(new DeimosExerciseScopeInfoDTO("Exercise 12", 7L, "Course 7")));
+        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.EXERCISE), eq(from), eq(to), eq("en"), eq(List.of(201L, 202L))))
                 .thenReturn(new DeimosBatchSummaryDTO("run-3", "MANUAL", "EXERCISE", from, to, 2, 2, 0, 1, 0, 1, 0,
                         List.of(new DeimosBatchSummaryDTO.ParticipationAnalysis(201L, 12L, DeimosVerdict.MALICIOUS, true, "bad", null, List.of(), 0, false, List.of(), 0),
                                 new DeimosBatchSummaryDTO.ParticipationAnalysis(202L, 12L, DeimosVerdict.BENIGN, false, "ok", null, List.of(), 0, false, List.of(), 0)),
@@ -175,35 +186,79 @@ class DeimosBatchServiceTest {
         assertThat(emailData.scopeTitle()).isEqualTo("Exercise 12");
         assertThat(emailData.maliciousParticipationLinks()).singleElement().satisfies(link -> {
             assertThat(link.participationId()).isEqualTo(201L);
-            assertThat(link.url()).isEqualTo("http://localhost:8080/course-management/7/programming-exercises/12/participations/201/submissions");
+            assertThat(link.scoresUrl()).isEqualTo("http://localhost:8080/course-management/7/programming-exercises/12/participations");
+            assertThat(link.url()).isEqualTo(link.scoresUrl() + "/201/submissions");
             assertThat(link.rationale()).isEqualTo("bad");
         });
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "course without title", "unknown exercise", "exercise without course" })
-    void triggerBatchSendsNoNotificationWhenItsScopeCannotBeResolved(String scenario) {
+    void triggerBatchSendsOnlyCountsWhenItsScopeCannotBeResolved(String scenario) {
         ZonedDateTime from = FIXED_NOW.minusHours(8);
         ZonedDateTime to = FIXED_NOW;
         var summary = new DeimosBatchSummaryDTO("run-4", "MANUAL", "COURSE", from, to, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of());
-        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), any(), eq(from), eq(to), any())).thenReturn(summary);
+        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), any(), eq(from), eq(to), eq("en"), any())).thenReturn(summary);
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
         when(deimosBatchParticipationRepository.findParticipationIdsForExerciseInRange(eq(12L), eq(from), eq(to), any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
         switch (scenario) {
             case "course without title" -> when(courseRepository.getCourseTitle(7L)).thenReturn(null);
             case "unknown exercise" -> when(programmingExerciseRepository.findDeimosExerciseScopeInfoById(12L)).thenReturn(java.util.Optional.empty());
             default -> when(programmingExerciseRepository.findDeimosExerciseScopeInfoById(12L))
-                    .thenReturn(java.util.Optional.of(new DeimosExerciseScopeInfoDTO(12L, "Exercise 12", null, null, null)));
+                    .thenReturn(java.util.Optional.of(new DeimosExerciseScopeInfoDTO("Exercise 12", null, null)));
         }
 
         var request = new DeimosBatchRequestDTO(from, to);
         var response = "course without title".equals(scenario) ? deimosBatchService.triggerCourseBatch(7L, request, createTriggerUser())
                 : deimosBatchService.triggerExerciseBatch(12L, request, createTriggerUser());
 
-        // Without a course to link to, the completion email would carry broken links, so it is not sent at all.
         assertThat(response.status()).isEqualTo("ACCEPTED");
-        verify(deimosAnalysisService).analyze(any(), eq(DeimosTriggerType.MANUAL), any(), eq(from), eq(to), any());
-        verify(mailSendingService, never()).buildAndSendAsync(any(), any(), any(), any());
+        verify(deimosAnalysisService).analyze(any(), eq(DeimosTriggerType.MANUAL), any(), eq(from), eq(to), eq("en"), any());
+        verify(mailSendingService).buildAndSendAsync(any(), eq("email.deimos.analysisComplete.title"), eq("mail/deimos/deimosAnalysisSummaryEmail"),
+                eq(Map.of("runId", "run-4", "analyzed", 0L, "failed", 0L)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "course", "exercise routes" })
+    void sendsOnlyCountsWhenCompletionLookupFails(String lookup) {
+        var request = prepareCompletedCourseBatch();
+        var failure = new IllegalStateException("Lookup failed");
+        if ("course".equals(lookup)) {
+            when(courseRepository.getCourseTitle(7L)).thenThrow(failure);
+        }
+        else {
+            when(programmingExerciseRepository.findDeimosExerciseRoutes(7L, Set.of(55L))).thenThrow(failure);
+        }
+
+        var response = deimosBatchService.triggerCourseBatch(7L, request, createTriggerUser());
+
+        assertThat(response.status()).isEqualTo("ACCEPTED");
+        verify(mailSendingService).buildAndSendAsync(any(), eq("email.deimos.analysisComplete.title"), eq("mail/deimos/deimosAnalysisSummaryEmail"),
+                eq(Map.of("runId", "completed-run", "analyzed", 1L, "failed", 0L)));
+        Mockito.verifyNoMoreInteractions(mailSendingService);
+    }
+
+    @Test
+    void doesNotSendAnotherEmailWhenDeliveryFails() {
+        var request = prepareCompletedCourseBatch();
+        var failure = new IllegalStateException("Could not enqueue mail");
+        Mockito.doThrow(failure).when(mailSendingService).buildAndSendAsync(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> deimosBatchService.triggerCourseBatch(7L, request, createTriggerUser())).isSameAs(failure);
+        verify(mailSendingService).buildAndSendAsync(any(), any(), eq("mail/deimos/deimosAnalysisCompleteEmail"), any());
+        Mockito.verifyNoMoreInteractions(mailSendingService);
+    }
+
+    private DeimosBatchRequestDTO prepareCompletedCourseBatch() {
+        var from = FIXED_NOW.minusHours(8);
+        var summary = new DeimosBatchSummaryDTO("completed-run", "MANUAL", "COURSE", from, FIXED_NOW, 1, 1, 0, 1, 0, 0, 0,
+                List.of(analysis(101L, DeimosVerdict.MALICIOUS, true, "private finding")), List.of());
+        when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(FIXED_NOW), any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(List.of(101L)));
+        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.COURSE), eq(from), eq(FIXED_NOW), eq("en"), eq(List.of(101L))))
+                .thenReturn(summary);
+        when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
+        return new DeimosBatchRequestDTO(from, FIXED_NOW);
     }
 
     @Test
@@ -215,7 +270,7 @@ class DeimosBatchServiceTest {
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class)))
                 .thenReturn(new SliceImpl<>(List.of(101L, 102L)));
         when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
-        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.COURSE), eq(from), eq(to), eq(List.of(101L, 102L))))
+        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.COURSE), eq(from), eq(to), eq("en"), eq(List.of(101L, 102L))))
                 .thenThrow(new IllegalStateException("LLM unavailable"));
 
         var triggerUser = createTriggerUser();
@@ -295,7 +350,7 @@ class DeimosBatchServiceTest {
         var response = deimosBatchService.triggerCourseBatch(42L, new DeimosBatchRequestDTO(from, to), createTriggerUser());
 
         assertThat(response.status()).isEqualTo("ACCEPTED");
-        verify(deimosAnalysisService, Mockito.never()).analyze(any(), any(), any(), any(), any(), any());
+        verify(deimosAnalysisService, Mockito.never()).analyze(any(), any(), any(), any(), any(), any(), any());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<java.util.Map<String, Object>> contextCaptor = ArgumentCaptor.forClass((Class<java.util.Map<String, Object>>) (Class<?>) java.util.Map.class);
         verify(mailSendingService).buildAndSendAsync(any(), eq("email.deimos.analysisComplete.title"), eq("mail/deimos/deimosAnalysisCompleteEmail"), contextCaptor.capture());
@@ -325,8 +380,8 @@ class DeimosBatchServiceTest {
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class)))
                 .thenReturn(new SliceImpl<>(List.of(301L, 302L, 303L, 304L, 305L, 306L, 307L)));
         when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
-        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any())).thenReturn(new DeimosBatchSummaryDTO("run-9", "MANUAL", "COURSE", from, to, 7, 4, 1, 1, 1, 1,
-                3, List.of(manipulation, analysis(302L, DeimosVerdict.MALICIOUS, true, "bad"), incomplete, analysis(304L, DeimosVerdict.BENIGN, false, "ok")), failures));
+        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any(), any())).thenReturn(new DeimosBatchSummaryDTO("run-9", "MANUAL", "COURSE", from, to, 7, 4, 1, 1,
+                1, 1, 3, List.of(manipulation, analysis(302L, DeimosVerdict.MALICIOUS, true, "bad"), incomplete, analysis(304L, DeimosVerdict.BENIGN, false, "ok")), failures));
 
         deimosBatchService.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, to), createTriggerUser());
 
@@ -335,6 +390,7 @@ class DeimosBatchServiceTest {
         assertThat(emailData.incompletelyCheckedCount()).isEqualTo(1);
         assertThat(emailData.manipulationAttemptLinks()).singleElement().satisfies(link -> {
             assertThat(link.participationId()).isEqualTo(301L);
+            assertThat(link.url()).endsWith("/participations/301/submissions");
             assertThat(link.findings()).containsExactly(finding);
             assertThat(link.findingCount()).isEqualTo(4);
             assertThat(link.llmMalicious()).isNull();
@@ -344,6 +400,7 @@ class DeimosBatchServiceTest {
         assertThat(emailData.maliciousParticipationLinks()).extracting(DeimosMaliciousParticipationLink::participationId).containsExactly(302L);
         assertThat(emailData.incompletelyCheckedLinks()).singleElement().satisfies(link -> {
             assertThat(link.participationId()).isEqualTo(303L);
+            assertThat(link.url()).endsWith("/participations/303/submissions");
             assertThat(link.omissions()).containsExactly(omission);
             assertThat(link.omissionCount()).isEqualTo(12);
             assertThat(link.rationale()).isEqualTo("looks fine");
@@ -370,7 +427,7 @@ class DeimosBatchServiceTest {
         when(deimosBatchParticipationRepository.countDistinctParticipationIdsForCourseInRange(7L, from, to)).thenReturn(1L);
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class))).thenReturn(new SliceImpl<>(List.of(311L)));
         when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
-        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any()))
+        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new DeimosBatchSummaryDTO("run-10", "MANUAL", "COURSE", from, to, 1, 1, 0, 0, 1, 0, 0, List.of(incomplete), List.of()));
 
         deimosBatchService.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, to), createTriggerUser());
@@ -396,7 +453,7 @@ class DeimosBatchServiceTest {
         when(deimosBatchParticipationRepository.countDistinctParticipationIdsForCourseInRange(7L, from, to)).thenReturn(1L);
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class))).thenReturn(new SliceImpl<>(List.of(314L)));
         when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
-        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any()))
+        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new DeimosBatchSummaryDTO("run-12", "MANUAL", "COURSE", from, to, 1, 1, 1, 0, 0, 0, 0, List.of(manipulation), List.of()));
 
         deimosBatchService.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, to), createTriggerUser());
@@ -418,7 +475,7 @@ class DeimosBatchServiceTest {
         when(deimosBatchParticipationRepository.countDistinctParticipationIdsForCourseInRange(7L, from, to)).thenReturn(1L);
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class))).thenReturn(new SliceImpl<>(List.of(315L)));
         when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
-        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any()))
+        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new DeimosBatchSummaryDTO("run-13", "MANUAL", "COURSE", from, to, 1, 0, 0, 0, 0, 0, 1, List.of(), List.of(failure)));
 
         deimosBatchService.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, to), createTriggerUser());
@@ -438,14 +495,15 @@ class DeimosBatchServiceTest {
     void notificationLeavesOutAParticipationWithoutExerciseButKeepsTheOthers() {
         ZonedDateTime from = FIXED_NOW.minusDays(1);
         ZonedDateTime to = FIXED_NOW;
-        // Without an exercise id there is no page to link to, so the entry is left out; the counts still include it.
-        var withoutExercise = new DeimosBatchSummaryDTO.ParticipationAnalysis(312L, 0L, DeimosVerdict.MALICIOUS, true, "no exercise", null, List.of(), 0, false, List.of(), 0);
+        // The first exercise disappeared after analysis. Only the second still belongs to this course.
+        when(programmingExerciseRepository.findDeimosExerciseRoutes(7L, Set.of(54L, 55L))).thenReturn(List.of(new DeimosExerciseRouteDTO(55L, null, null)));
+        var withoutExercise = new DeimosBatchSummaryDTO.ParticipationAnalysis(312L, 54L, DeimosVerdict.MALICIOUS, true, "no exercise", null, List.of(), 0, false, List.of(), 0);
         var withExercise = new DeimosBatchSummaryDTO.ParticipationAnalysis(313L, 55L, DeimosVerdict.MALICIOUS, true, "with exercise", null, List.of(), 0, false, List.of(), 0);
         when(deimosBatchParticipationRepository.countDistinctParticipationIdsForCourseInRange(7L, from, to)).thenReturn(2L);
         when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(to), any(Pageable.class)))
                 .thenReturn(new SliceImpl<>(List.of(312L, 313L)));
         when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
-        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any()))
+        when(deimosAnalysisService.analyze(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new DeimosBatchSummaryDTO("run-11", "MANUAL", "COURSE", from, to, 2, 2, 0, 2, 0, 0, 0, List.of(withoutExercise, withExercise), List.of()));
 
         deimosBatchService.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, to), createTriggerUser());
@@ -453,6 +511,7 @@ class DeimosBatchServiceTest {
         var emailData = captureEmailData();
         assertThat(emailData.analyzed()).isEqualTo(2);
         assertThat(emailData.maliciousCount()).isEqualTo(2);
+        assertThat(emailData.omittedFindings()).isOne();
         assertThat(emailData.maliciousParticipationLinks()).singleElement().satisfies(link -> {
             assertThat(link.participationId()).isEqualTo(313L);
             assertThat(link.url()).endsWith("/course-management/7/programming-exercises/55/participations/313/submissions");
@@ -485,10 +544,49 @@ class DeimosBatchServiceTest {
 
         restrictedService.triggerCourseBatch(42L, new DeimosBatchRequestDTO(from, to), createTriggerUser());
 
-        verify(deimosAnalysisService, Mockito.never()).analyze(any(), any(), any(), any(), any(), any());
+        verify(deimosAnalysisService, Mockito.never()).analyze(any(), any(), any(), any(), any(), any(), any());
         var emailData = captureEmailData();
         assertThat(emailData.failed()).isEqualTo(11L);
         assertThat(emailData.failedAnalysisDetails().getFirst().reason()).contains("exceeded 10");
+    }
+
+    @Test
+    void rejectsFutureEndBeforeCollectingCandidates() {
+        var request = new DeimosBatchRequestDTO(ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1));
+        assertThatThrownBy(() -> deimosBatchService.triggerCourseBatch(7L, request, createTriggerUser())).isInstanceOf(BadRequestAlertException.class)
+                .hasMessageContaining("future");
+        Mockito.verifyNoInteractions(deimosBatchParticipationRepository);
+    }
+
+    @Test
+    void failsOnEmptyPageWithSuccessor() {
+        var from = FIXED_NOW.minusHours(1);
+        when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(FIXED_NOW), any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(List.of(), Pageable.ofSize(200), true));
+        when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
+
+        deimosBatchService.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, FIXED_NOW), createTriggerUser());
+
+        Mockito.verifyNoInteractions(deimosAnalysisService);
+        assertThat(captureEmailData().failedAnalysisDetails().getFirst().reason()).contains("Empty participation page");
+    }
+
+    @Test
+    void boundsQueriesWhenEveryPageHasASuccessor() throws MalformedURLException {
+        var service = createService(Runnable::run, 2, 7, 1);
+        var from = FIXED_NOW.minusHours(1);
+        var firstPage = Pageable.ofSize(1);
+        when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(FIXED_NOW), any(Pageable.class)))
+                .thenAnswer(invocation -> new SliceImpl<>(List.of(1L), invocation.getArgument(3), true));
+        when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
+
+        service.triggerCourseBatch(7L, new DeimosBatchRequestDTO(from, FIXED_NOW), createTriggerUser());
+
+        verify(deimosBatchParticipationRepository).findParticipationIdsForCourseInRange(7L, from, FIXED_NOW, firstPage);
+        verify(deimosBatchParticipationRepository).findParticipationIdsForCourseInRange(7L, from, FIXED_NOW, firstPage.next());
+        verify(deimosBatchParticipationRepository, Mockito.times(2)).findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(FIXED_NOW), any());
+        Mockito.verifyNoInteractions(deimosAnalysisService);
+        assertThat(captureEmailData().failed()).isEqualTo(3L);
     }
 
     private DeimosAnalysisCompleteEmailDTO captureEmailData() {

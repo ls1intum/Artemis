@@ -1,0 +1,17 @@
+# Apply after local.yml. Compose resolves file paths from the first file in deployment/docker/.
+services:
+    artemis-app:
+        environment:
+            SPRING_MAIL_HOST: mailpit
+            SPRING_MAIL_PORT: "1025"
+            SPRING_MAIL_USERNAME: ""
+            SPRING_MAIL_PASSWORD: ""
+            JHIPSTER_MAIL_FROM: artemis@example.invalid
+    mailpit:
+        extends:
+            file: ./mailpit.yml
+            service: mailpit
+        container_name: !reset null
+        ports: !override
+            - "127.0.0.1:1025:1025"
+            - "127.0.0.1:8025:8025"
