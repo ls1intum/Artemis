@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryReopenService;
 import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
@@ -124,6 +125,8 @@ public class ProgrammingExerciseCreationUpdateService {
 
     private final CourseConfigurationRepository courseConfigurationRepository;
 
+    private final RepositoryReopenService repositoryReopenService;
+
     private static final int MAX_PROBLEM_STATEMENT_LENGTH = 100_000;
 
     /**
@@ -158,8 +161,10 @@ public class ProgrammingExerciseCreationUpdateService {
             Optional<VersionControlService> versionControlService, GitService gitService, CompetencyExerciseLinkService competencyExerciseLinkService,
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, StaffGitTokenService staffGitTokenService,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
-            ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository) {
+            ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository,
+            RepositoryReopenService repositoryReopenService) {
         this.courseConfigurationRepository = courseConfigurationRepository;
+        this.repositoryReopenService = repositoryReopenService;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.exerciseConfigurationService = exerciseConfigurationService;
@@ -561,7 +566,13 @@ public class ProgrammingExerciseCreationUpdateService {
         programmingExercise.validateDates();
         validateBuildTimeWindowFitsDates(programmingExercise);
 
+        // A due date that moves into the future makes archived repositories writable again. The exercise form restores them after the instructor confirmed. This covers
+        // the saves that have no such step: the dates of several exercises at once, the dates of a variant group, and a client of the REST API.
+        repositoryReopenService.reopenForExerciseDueDate(programmingExercise.getId(), programmingExercise.getDueDate(), false);
+
         ProgrammingExercise savedProgrammingExercise = programmingExerciseRepository.save(programmingExercise);
+        // A ZIP may have appeared since the pre-save check. Some callers remove superseded individual dates only after this method returns.
+        repositoryReopenService.reopenForExerciseDueDate(savedProgrammingExercise.getId(), savedProgrammingExercise.getDueDate(), false);
         programmingExerciseCreationScheduleService.scheduleOperations(savedProgrammingExercise.getId());
         programmingExerciseCreationScheduleService.createNotificationsOnUpdate(programmingExerciseBeforeUpdate, savedProgrammingExercise, notificationText);
         return savedProgrammingExercise;

@@ -42,12 +42,10 @@ import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
-import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.PushResult;
 import org.eclipse.jgit.transport.RefLeaseSpec;
 import org.eclipse.jgit.transport.RefSpec;
-import org.eclipse.jgit.transport.RemoteConfig;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -58,6 +56,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
@@ -95,7 +94,7 @@ public class GitService extends AbstractGitService {
      */
     @Override
     protected URI getGitUri(@NonNull LocalVCRepositoryUri vcsRepositoryUri) {
-        return vcsRepositoryUri.getLocalRepositoryPath(localVCBasePath).toUri();
+        return RepositoryStorage.repositoryPath(vcsRepositoryUri, localVCBasePath).toUri();
     }
 
     /**
@@ -263,6 +262,23 @@ public class GitService extends AbstractGitService {
                 () -> checkoutRepositoryLocked(sourceRepoUri, targetRepoUri, localPath, pullOnGet, defaultBranch, writeAccess, selectCloneBranch));
     }
 
+    /**
+     * Rejects edits before they can leave unpushable changes in a shared working copy.
+     *
+     * @param repoUri the remote repository
+     * @throws AccessForbiddenException if the repository is archived
+     */
+    public void requireUnarchivedRepository(LocalVCRepositoryUri repoUri) {
+        if (isArchived(repoUri)) {
+            throw new AccessForbiddenException("The repository is archived and read-only");
+        }
+    }
+
+    private boolean isArchived(LocalVCRepositoryUri repoUri) {
+        var gitUri = getGitUri(repoUri);
+        return "file".equals(gitUri.getScheme()) && RepositoryArchive.isArchived(Path.of(gitUri));
+    }
+
     private Repository checkoutRepositoryLocked(LocalVCRepositoryUri sourceRepoUri, LocalVCRepositoryUri targetRepoUri, Path localPath, boolean pullOnGet, String defaultBranch,
             boolean writeAccess, boolean selectCloneBranch) throws GitAPIException {
         // First try to just retrieve the git repository from our server, as it might already be checked out.
@@ -273,7 +289,8 @@ public class GitService extends AbstractGitService {
         // Note: in case the actual git repository in the file system is corrupt (e.g. by accident), we will get an exception here
         // the exception will then delete the folder, so that the next attempt would be successful.
         if (repository != null) {
-            if (pullOnGet) {
+            // An archived repository never changes and its directory is gone, so a working copy cloned from it has nothing to pull
+            if (pullOnGet && !isArchived(sourceRepoUri)) {
                 try {
                     pull(repository);
                 }
@@ -298,8 +315,16 @@ public class GitService extends AbstractGitService {
         // If the git repository can't be found on our server, clone it from the remote.
         else {
             RepositoryStorage.requireExistingRepository(sourceRepoUri, localVCBasePath);
+            // Clone repository.
+            Path extractedArchive = null;
             try {
-                var gitUriAsString = getGitUriAsString(sourceRepoUri);
+                var gitUri = getGitUri(sourceRepoUri);
+                if ("file".equals(gitUri.getScheme()) && RepositoryArchive.isArchived(Path.of(gitUri))) {
+                    // The archive of the repository is read-only and cannot be cloned in place by a local clone, so it is extracted for the duration of the clone
+                    extractedArchive = RepositoryArchive.extractForReading(Path.of(gitUri));
+                    gitUri = extractedArchive.toUri();
+                }
+                var gitUriAsString = gitUri.toString();
                 log.debug("Cloning from {} to {}", gitUriAsString, localPath);
                 // make sure the directory to copy into is empty
                 FileUtils.deleteDirectory(localPath.toFile());
@@ -318,6 +343,14 @@ public class GitService extends AbstractGitService {
                     clone.setBranch(defaultBranch);
                 }
                 cloneWithoutSymbolicLinks(clone);
+                if (extractedArchive != null) {
+                    // The checkout must not keep the extracted directory, which is gone after this method, as its origin
+                    try (Git checkout = Git.open(localPath.toFile())) {
+                        var config = checkout.getRepository().getConfig();
+                        config.setString(ConfigConstants.CONFIG_REMOTE_SECTION, REMOTE_NAME, ConfigConstants.CONFIG_KEY_URL, getGitUriAsString(sourceRepoUri));
+                        config.save();
+                    }
+                }
             }
             catch (IOException | UncheckedIOException | URISyntaxException | GitAPIException | InvalidPathException e) {
                 // cleanup the folder to avoid problems in the future.
@@ -331,6 +364,11 @@ public class GitService extends AbstractGitService {
                     throw invalidRemote;
                 }
                 throw new GitException(e);
+            }
+            finally {
+                if (extractedArchive != null) {
+                    FileUtils.deleteQuietly(extractedArchive.toFile());
+                }
             }
             return getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
         }
@@ -666,6 +704,10 @@ public class GitService extends AbstractGitService {
         });
     }
 
+    private boolean hasArchivedOrigin(Repository repo) {
+        return repo.getRemoteRepositoryUri() != null && isArchived(repo.getRemoteRepositoryUri());
+    }
+
     /**
      * Get branch that origin/HEAD points to, useful to handle default branches that are not main
      *
@@ -703,8 +745,23 @@ public class GitService extends AbstractGitService {
 
     private void resetToOriginHeadOrThrow(Repository repo) throws GitAPIException {
         workingCopyLocks.withLock(workingCopyPath(repo), () -> {
-            fetchAll(repo);
-            var originHead = getOriginHead(repo);
+            String originHead;
+            if (hasArchivedOrigin(repo)) {
+                originHead = fetchFromArchivedOrigin(repo);
+            }
+            else {
+                try {
+                    fetchAll(repo);
+                    originHead = getOriginHead(repo);
+                }
+                catch (GitAPIException | JGitInternalException e) {
+                    // The nightly job can archive the origin after it was found live, the fetch then fails because the directory is gone
+                    if (!hasArchivedOrigin(repo)) {
+                        throw e;
+                    }
+                    originHead = fetchFromArchivedOrigin(repo);
+                }
+            }
 
             if (originHead == null) {
                 log.error("Cannot hard reset the repo {} to origin/HEAD because it is empty.", repo.getLocalPath());
@@ -741,13 +798,15 @@ public class GitService extends AbstractGitService {
      *
      * @param repoUri     the remote repository
      * @param replacement the change of the working copy, which is run with the repository equal to the head of the remote repository
-     * @throws GitAPIException if the repository could not be checked out or reset, or if the replacement fails with it
-     * @throws IOException     if the replacement fails with it
+     * @throws GitAPIException          if the repository could not be checked out or reset, or if the replacement fails with it
+     * @throws IOException              if the replacement fails with it
+     * @throws AccessForbiddenException if the repository is archived, the replacement is not run in that case
      */
     public void replaceWorkingCopyContent(LocalVCRepositoryUri repoUri, WorkingCopyReplacement replacement) throws GitAPIException, IOException {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
         try {
             workingCopyLocks.withLock(localPath, () -> {
+                requireUnarchivedRepository(repoUri);
                 try {
                     replacement.replace(getOrCheckoutRepositoryDiscardingLocalChanges(repoUri, true));
                 }
@@ -759,70 +818,6 @@ public class GitService extends AbstractGitService {
         }
         catch (UncheckedIOException exception) {
             throw exception.getCause();
-        }
-    }
-
-    /**
-     * Removes all remote configurations and their associated tracking branches from a Git repository.
-     * <p>
-     * This method performs a complete cleanup of remote-related data by:
-     * <ol>
-     * <li>Removing each remote configuration (e.g., "origin") from the repository</li>
-     * <li>Deleting all remote tracking branches (refs under "refs/remotes/") for each remote</li>
-     * </ol>
-     * This is particularly useful when anonymizing repositories for export, as remote URLs
-     * may contain sensitive information about the repository's origin or student identity.
-     * </p>
-     * <p>
-     * Note: JGit's {@code remoteRemove()} does not automatically clean up remote tracking branches,
-     * so this method manually deletes them to ensure complete removal.
-     * </p>
-     *
-     * @param repository the JGit Git instance wrapping the repository to clean
-     * @throws IOException     if an I/O error occurs when accessing the ref database
-     * @throws GitAPIException if a JGit operation fails while listing or removing remotes
-     */
-    public void removeRemotes(Git repository) throws IOException, GitAPIException {
-        for (RemoteConfig remote : repository.remoteList().call()) {
-            // Remove the remote configuration (e.g., [remote "origin"] section in .git/config)
-            repository.remoteRemove().setRemoteName(remote.getName()).call();
-
-            // JGit does not automatically delete remote tracking branches when removing a remote,
-            // so we must manually find and delete all refs under refs/remotes/<remote-name>/
-            for (Ref ref : repository.getRepository().getRefDatabase().getRefs()) {
-                if (ref.getName().startsWith("refs/remotes/" + remote.getName())) {
-                    RefUpdate update = repository.getRepository().updateRef(ref.getName());
-                    update.setForceUpdate(true);
-                    update.delete();
-                }
-            }
-        }
-    }
-
-    /**
-     * Convenience method that removes all remotes from a repository and handles resource cleanup.
-     * <p>
-     * This is a wrapper around {@link #removeRemotes(Git)} that:
-     * <ul>
-     * <li>Creates a Git instance from the repository</li>
-     * <li>Removes all remotes and their tracking branches</li>
-     * <li>Handles exceptions gracefully (logs warnings instead of throwing)</li>
-     * <li>Ensures the repository is properly closed afterward</li>
-     * </ul>
-     * </p>
-     *
-     * @param repository the repository from which to remove all remotes
-     * @see #removeRemotes(Git)
-     */
-    public void removeRemotesFromRepository(Repository repository) {
-        try (Git gitRepo = new Git(repository)) {
-            removeRemotes(gitRepo);
-        }
-        catch (EntityNotFoundException | GitAPIException | JGitInternalException | IOException ex) {
-            log.warn("Cannot remove the remotes of the repo {} due to the following exception: {}", repository.getLocalPath(), ex.getMessage());
-        }
-        finally {
-            repository.close();
         }
     }
 

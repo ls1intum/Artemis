@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
@@ -44,6 +45,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryReopenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 
@@ -72,6 +74,8 @@ public class ParticipationUpdateResource {
 
     private final InstanceMessageSendService instanceMessageSendService;
 
+    private final RepositoryReopenService repositoryReopenService;
+
     private final GradingScaleService gradingScaleService;
 
     private final ExerciseRepository exerciseRepository;
@@ -82,7 +86,7 @@ public class ParticipationUpdateResource {
 
     public ParticipationUpdateResource(ParticipationService participationService, ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService,
             UserRepository userRepository, StudentParticipationRepository studentParticipationRepository, ExerciseDateService exerciseDateService,
-            InstanceMessageSendService instanceMessageSendService, GradingScaleService gradingScaleService) {
+            InstanceMessageSendService instanceMessageSendService, GradingScaleService gradingScaleService, RepositoryReopenService repositoryReopenService) {
         this.participationService = participationService;
         this.exerciseRepository = exerciseRepository;
         this.authCheckService = authCheckService;
@@ -91,6 +95,7 @@ public class ParticipationUpdateResource {
         this.exerciseDateService = exerciseDateService;
         this.instanceMessageSendService = instanceMessageSendService;
         this.gradingScaleService = gradingScaleService;
+        this.repositoryReopenService = repositoryReopenService;
     }
 
     /**
@@ -210,6 +215,7 @@ public class ParticipationUpdateResource {
         final List<StudentParticipation> updatedParticipations = studentParticipationRepository.saveAllAndFlush(changedParticipations);
 
         if (!updatedParticipations.isEmpty() && exercise instanceof ProgrammingExercise programmingExercise) {
+            repositoryReopenService.reopenAfterDateChange(programmingExercise.getId(), updatedParticipations.stream().map(StudentParticipation::getId).collect(Collectors.toSet()));
             log.info("Updating scheduling for exercise {} (id {}) due to changed individual due dates.", exercise.getTitle(), exercise.getId());
             instanceMessageSendService.sendProgrammingExerciseSchedule(programmingExercise.getId());
             List<StudentParticipation> participationsBeforeDueDate = updatedParticipations.stream().filter(exerciseDateService::isBeforeDueDate).toList();

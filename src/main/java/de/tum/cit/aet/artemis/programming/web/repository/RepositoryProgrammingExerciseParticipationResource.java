@@ -148,6 +148,9 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         programmingExercise.setSubmissionPolicy(submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId()));
 
         repositoryAccessService.checkAccessRepositoryElseThrow(programmingParticipation, userRepository.getUserWithAuthorities(), programmingExercise, repositoryActionType);
+        if (repositoryActionType == RepositoryActionType.WRITE) {
+            gitService.requireUnarchivedRepository(programmingParticipation.getVcsRepositoryUri());
+        }
 
         return repositoryParticipationService.getRepositoryFromGitService(pullOnGet, programmingParticipation);
     }

@@ -8,6 +8,8 @@ import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -20,6 +22,7 @@ import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRefNameException;
+import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -33,6 +36,8 @@ import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.transport.PushResult;
+import org.eclipse.jgit.transport.RefSpec;
+import org.eclipse.jgit.transport.RemoteConfig;
 import org.eclipse.jgit.transport.RemoteRefUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -100,6 +105,9 @@ public abstract class AbstractGitService {
     @NonNull
     public static Repository linkRepositoryForExistingGit(Path localPath, LocalVCRepositoryUri remoteRepositoryUri, String defaultBranch, boolean isBare, boolean writeAccess)
             throws IOException, InvalidRefNameException {
+        if (isBare && RepositoryArchive.isArchived(localPath)) {
+            return openArchivedBareRepository(localPath, remoteRepositoryUri, defaultBranch, writeAccess);
+        }
         // Configure a JGit repository builder for an already existing repository on disk
         FileRepositoryBuilder builder = new FileRepositoryBuilder();
 
@@ -127,6 +135,52 @@ public abstract class AbstractGitService {
         }
 
         return repository;
+    }
+
+    /**
+     * Opens an archived repository for reading. The readers of the server work on a repository directory, so the archive is extracted to a directory next to it that is deleted
+     * when the repository is closed. Cloning from a repository over the git protocol does not take this way, it reads the archive in place.
+     *
+     * @param localPath           the path the repository has when it is live
+     * @param remoteRepositoryUri the URI of the repository
+     * @param defaultBranch       the default branch
+     * @param writeAccess         whether the caller wants to write, which is refused because an archived repository is read-only
+     * @return the repository, which the caller has to close
+     * @throws IOException             if the repository is archived and shall be written, or the archive cannot be read
+     * @throws InvalidRefNameException if the default branch is invalid
+     */
+    private static Repository openArchivedBareRepository(Path localPath, LocalVCRepositoryUri remoteRepositoryUri, String defaultBranch, boolean writeAccess)
+            throws IOException, InvalidRefNameException {
+        if (writeAccess) {
+            throw new IOException("The repository " + remoteRepositoryUri + " is archived and read-only");
+        }
+        Path extracted = RepositoryArchive.extractForReading(localPath);
+        try {
+            FileRepositoryBuilder builder = new FileRepositoryBuilder();
+            builder.setBare().setGitDir(extracted.toFile()).setInitialBranch(defaultBranch).setMustExist(true).setup();
+            return new ExtractedRepository(builder, extracted, remoteRepositoryUri);
+        }
+        catch (IOException | RuntimeException e) {
+            FileUtils.deleteQuietly(extracted.toFile());
+            throw e;
+        }
+    }
+
+    /** The extracted copy of an archived repository, which is deleted when the repository is closed. */
+    private static final class ExtractedRepository extends Repository {
+
+        private final Path directory;
+
+        private ExtractedRepository(FileRepositoryBuilder builder, Path directory, LocalVCRepositoryUri remoteRepositoryUri) throws IOException {
+            super(builder, directory, remoteRepositoryUri);
+            this.directory = directory;
+        }
+
+        @Override
+        protected void doClose() {
+            super.doClose();
+            FileUtils.deleteQuietly(directory.toFile());
+        }
     }
 
     /**
@@ -291,6 +345,9 @@ public abstract class AbstractGitService {
      */
     @NonNull
     public static Repository getExistingBareRepository(Path localPath, LocalVCRepositoryUri bareRepositoryUri, String defaultBranch) throws IOException, InvalidRefNameException {
+        if (RepositoryArchive.isArchived(localPath)) {
+            return openArchivedBareRepository(localPath, bareRepositoryUri, defaultBranch, false);
+        }
         // Open the repository from the filesystem
         FileRepositoryBuilder builder = new FileRepositoryBuilder();
         builder.setBare();
@@ -322,7 +379,7 @@ public abstract class AbstractGitService {
         // Get HEAD ref of repo without cloning it locally
         try {
             log.debug("getLastCommitHash {}", repoUri);
-            var headRef = lsRemoteCommand().setRemote(getGitUriAsString(repoUri)).callAsMap().get(Constants.HEAD);
+            var headRef = remoteRefs(repoUri).get(Constants.HEAD);
 
             if (headRef == null) {
                 return null;
@@ -331,9 +388,33 @@ public abstract class AbstractGitService {
             ObjectId objectId = headRef.getObjectId();
             return objectId != null ? objectId.getName() : null;
         }
-        catch (GitAPIException | URISyntaxException ex) {
+        catch (GitAPIException | URISyntaxException | IOException ex) {
             throw new EntityNotFoundException("Could not retrieve the last commit hash for repoUri " + repoUri + " due to the following exception: " + ex);
         }
+    }
+
+    /**
+     * The refs of a repository as the remote advertises them, read from the archive if the repository is archived.
+     *
+     * @param repoUri the repository
+     * @return the refs by name, including HEAD
+     * @throws GitAPIException    if listing the refs fails
+     * @throws URISyntaxException if the repository URI is invalid
+     * @throws IOException        if the archive cannot be read
+     */
+    private Map<String, Ref> remoteRefs(LocalVCRepositoryUri repoUri) throws GitAPIException, URISyntaxException, IOException {
+        URI gitUri = getGitUri(repoUri);
+        if ("file".equals(gitUri.getScheme()) && RepositoryArchive.isArchived(Path.of(gitUri))) {
+            try (var archived = RepositoryArchive.open(Path.of(gitUri))) {
+                var refs = new HashMap<String, Ref>();
+                refs.put(Constants.HEAD, archived.exactRef(Constants.HEAD));
+                for (Ref ref : archived.getRefDatabase().getRefsByPrefix(Constants.R_REFS)) {
+                    refs.put(ref.getName(), ref);
+                }
+                return refs;
+            }
+        }
+        return lsRemoteCommand().setRemote(gitUri.toString()).callAsMap();
     }
 
     /**
@@ -351,14 +432,14 @@ public abstract class AbstractGitService {
         }
         try {
             log.debug("getLastCommitHash {} branch {}", repoUri, branch);
-            Ref branchRef = lsRemoteCommand().setRemote(getGitUriAsString(repoUri)).callAsMap().get(Constants.R_HEADS + branch);
+            Ref branchRef = remoteRefs(repoUri).get(Constants.R_HEADS + branch);
             if (branchRef == null) {
                 return null;
             }
             ObjectId objectId = branchRef.getObjectId();
             return objectId != null ? objectId.getName() : null;
         }
-        catch (GitAPIException | URISyntaxException ex) {
+        catch (GitAPIException | URISyntaxException | IOException ex) {
             throw new EntityNotFoundException("Could not retrieve the last commit hash for branch " + branch + " of repoUri " + repoUri + " due to the following exception: " + ex);
         }
     }
@@ -605,5 +686,112 @@ public abstract class AbstractGitService {
      */
     public PersonIdent getPlaceholderIdentity() {
         return new PersonIdent(artemisGitName, artemisGitEmail);
+    }
+
+    /**
+     * Brings the remote-tracking refs of a working copy up to date with its archived origin.
+     * <p>
+     * An archive never changes, but the working copy can be older than the last push before the repository was archived. Only then the archive is extracted and fetched
+     * from, a working copy that already has the head of the archive is left as it is.
+     *
+     * @param repo Local Repository Object.
+     * @return name of the branch the head of the archive points to, or null if the archive is empty
+     */
+    protected String fetchFromArchivedOrigin(Repository repo) throws GitAPIException {
+        Path extracted = null;
+        try {
+            Path origin = Path.of(getGitUri(repo.getRemoteRepositoryUri()));
+            String branch;
+            try (var archive = RepositoryArchive.open(origin)) {
+                Ref head = archive.exactRef(Constants.HEAD);
+                if (head == null || head.getObjectId() == null) {
+                    return null;
+                }
+                String fullName = head.getTarget().getName();
+                branch = fullName.startsWith(Constants.R_HEADS) ? fullName.substring(Constants.R_HEADS.length()) : fullName;
+                Ref tracked = repo.exactRef(Constants.R_REMOTES + REMOTE_NAME + "/" + branch);
+                if (tracked != null && head.getObjectId().equals(tracked.getObjectId())) {
+                    return branch;
+                }
+            }
+            extracted = RepositoryArchive.extractForReading(origin);
+            try (Git git = new Git(repo)) {
+                git.fetch().setRemote(extracted.toUri().toString()).setRefSpecs(new RefSpec("+" + Constants.R_HEADS + "*:" + Constants.R_REMOTES + REMOTE_NAME + "/*"))
+                        .setRemoveDeletedRefs(true).call();
+            }
+            return branch;
+        }
+        catch (IOException | URISyntaxException e) {
+            throw new JGitInternalException("Cannot read the archived origin of " + repo.getLocalPath(), e);
+        }
+        finally {
+            if (extracted != null) {
+                FileUtils.deleteQuietly(extracted.toFile());
+            }
+        }
+    }
+
+    /**
+     * Removes all remote configurations and their associated tracking branches from a Git repository.
+     * <p>
+     * This method performs a complete cleanup of remote-related data by:
+     * <ol>
+     * <li>Removing each remote configuration (e.g., "origin") from the repository</li>
+     * <li>Deleting all remote tracking branches (refs under "refs/remotes/") for each remote</li>
+     * </ol>
+     * This is particularly useful when anonymizing repositories for export, as remote URLs
+     * may contain sensitive information about the repository's origin or student identity.
+     * </p>
+     * <p>
+     * Note: JGit's {@code remoteRemove()} does not automatically clean up remote tracking branches,
+     * so this method manually deletes them to ensure complete removal.
+     * </p>
+     *
+     * @param repository the JGit Git instance wrapping the repository to clean
+     * @throws IOException     if an I/O error occurs when accessing the ref database
+     * @throws GitAPIException if a JGit operation fails while listing or removing remotes
+     */
+    public void removeRemotes(Git repository) throws IOException, GitAPIException {
+        for (RemoteConfig remote : repository.remoteList().call()) {
+            // Remove the remote configuration (e.g., [remote "origin"] section in .git/config)
+            repository.remoteRemove().setRemoteName(remote.getName()).call();
+
+            // JGit does not automatically delete remote tracking branches when removing a remote,
+            // so we must manually find and delete all refs under refs/remotes/<remote-name>/
+            for (Ref ref : repository.getRepository().getRefDatabase().getRefs()) {
+                if (ref.getName().startsWith("refs/remotes/" + remote.getName())) {
+                    RefUpdate update = repository.getRepository().updateRef(ref.getName());
+                    update.setForceUpdate(true);
+                    update.delete();
+                }
+            }
+        }
+    }
+
+    /**
+     * Convenience method that removes all remotes from a repository and handles resource cleanup.
+     * <p>
+     * This is a wrapper around {@link #removeRemotes(Git)} that:
+     * <ul>
+     * <li>Creates a Git instance from the repository</li>
+     * <li>Removes all remotes and their tracking branches</li>
+     * <li>Handles exceptions gracefully (logs warnings instead of throwing)</li>
+     * <li>Ensures the repository is properly closed afterward</li>
+     * </ul>
+     * </p>
+     *
+     * @param repository the repository from which to remove all remotes
+     * @see #removeRemotes(Git)
+     */
+    public void removeRemotesFromRepository(Repository repository) {
+        try (Git gitRepo = new Git(repository)) {
+            removeRemotes(gitRepo);
+        }
+        catch (EntityNotFoundException | GitAPIException | JGitInternalException | IOException ex) {
+            log.warn("Cannot remove the remotes of the repo {} due to the following exception: {}", repository.getLocalPath(), ex.getMessage());
+        }
+        finally {
+            repository.close();
+        }
     }
 }

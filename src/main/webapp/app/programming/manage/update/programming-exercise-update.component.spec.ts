@@ -28,6 +28,7 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { BehaviorSubject, EMPTY, NEVER, Subject, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
 import { LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, ProgrammingExerciseUpdateComponent } from 'app/programming/manage/update/programming-exercise-update.component';
@@ -1264,6 +1265,70 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(programmingExerciseService.update).toHaveBeenCalledWith(entity, {});
             expect(comp.isSaving()).toBe(false);
             expect(refreshSpy).toHaveBeenCalledOnce();
+        });
+
+        describe('with a changed due date', () => {
+            let entity: ProgrammingExercise;
+
+            beforeEach(() => {
+                entity = new ProgrammingExercise(new Course(), undefined);
+                entity.id = 123;
+                entity.releaseDate = dayjs(); // We will get a warning if we do not set a release date
+                entity.dueDate = dayjs().add(10, 'days');
+                comp.programmingExercise = entity;
+                comp.backupExercise = { dueDate: dayjs().add(1, 'day') } as ProgrammingExercise;
+                comp.programmingExercise.course = course;
+            });
+
+            it('should save the exercise once archived repositories are restored', () => {
+                const prepareStub = vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(of(true));
+                vi.spyOn(programmingExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: entity })));
+
+                comp.save();
+
+                expect(prepareStub).toHaveBeenCalledWith(123, entity.dueDate, expect.anything());
+                expect(programmingExerciseService.update).toHaveBeenCalledOnce();
+            });
+
+            it('waits for the restore before updating the settings and clearing an emptied statement', () => {
+                const prepared = new Subject<boolean>();
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(prepared);
+                comp.backupExercise.problemStatement = 'Stored statement';
+                entity.problemStatement = '';
+                const update = vi.spyOn(programmingExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: entity })));
+                const clear = vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(of(new HttpResponse({ body: entity })));
+
+                comp.save();
+
+                expect(update).not.toHaveBeenCalled();
+                expect(clear).not.toHaveBeenCalled();
+                prepared.next(true);
+                expect(update).toHaveBeenCalledOnce();
+                expect(clear).toHaveBeenCalledWith(123, undefined);
+            });
+
+            it('should not save the exercise when the generation blocks saving while the restore prompt is open', () => {
+                const prepared = new Subject<boolean>();
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(prepared);
+                const updateStub = vi.spyOn(programmingExerciseService, 'update');
+
+                comp.save();
+                comp.generationRefreshPending.set(true);
+                prepared.next(true);
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
+
+            it('should not save the exercise when the instructor declined to restore archived repositories', () => {
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(of(false));
+                const updateStub = vi.spyOn(programmingExerciseService, 'update');
+
+                comp.save();
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
         });
 
         it('should call create service on save and refresh calendar events for new entity', () => {
@@ -4248,6 +4313,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(statusOf('grading')).toEqual({ title: formSectionKey('grading'), valid: true, empty: undefined });
         });
 
+        const respondToArchivePreview = () => {
+            const preview = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: 'api/programming/programming-exercises/42/repository-archive/reopen' });
+            expect(preview.request.body.dryRun).toBe(true);
+            preview.flush({ repositories: 0 });
+        };
+
         describe('hidden date for running the tests again', () => {
             const dueDate = dayjs().add(1, 'week');
             const runTestsDate = dueDate.add(1, 'day');
@@ -4293,6 +4364,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             it('is not saved without a due date and is still there when saving fails', async () => {
                 comp.save();
+                respondToArchivePreview();
                 const request = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: 'api/programming/programming-exercises' });
                 expect(request.request.body.dueDate).toBeUndefined();
                 expect(request.request.body.buildAndTestStudentSubmissionsAfterDueDate).toBeUndefined();
@@ -4318,8 +4390,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             };
             const savedExercise = (values: Partial<ProgrammingExercise>, language = ProgrammingLanguage.JAVA) => Object.assign(validExercise(language), { id: 42 }, values);
             const newExercise = (values: Partial<ProgrammingExercise> = {}, language = ProgrammingLanguage.JAVA) => Object.assign(validExercise(language), values);
-            const sent = () => {
+            const sent = (expectArchivePreview = false) => {
                 comp.save();
+                if (expectArchivePreview) respondToArchivePreview();
                 const request = TestBed.inject(HttpTestingController).expectOne(({ url }) =>
                     [resourceUrl, `${resourceUrl}/setup`, `${resourceUrl}/import?sourceExerciseId=42`].includes(url),
                 );
@@ -4442,7 +4515,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     await changeDueDate(undefined);
                     await switchModes();
                     await changeDueDate(dueDate.add(1, 'day'));
-                    expect(sent().assessmentDueDate).toEqual(assessmentDueDate.toJSON());
+                    expect(sent(path === 'edit').assessmentDueDate).toEqual(assessmentDueDate.toJSON());
                 });
 
                 it.each(cases)('is not saved without a due date and stays in the form (%s, simple: %s)', async (path, simple) => {
@@ -4450,7 +4523,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     await changeDueDate(undefined);
                     await switchModes();
                     expect(comp.problems()).toEqual([]);
-                    const body = sent();
+                    const body = sent(path === 'edit');
                     expect(body.dueDate).toBeUndefined();
                     expect(body.assessmentDueDate).toBeUndefined();
                     expect(comp.programmingExercise.assessmentDueDate).toEqual(assessmentDueDate);

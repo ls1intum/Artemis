@@ -97,16 +97,11 @@ public class LocalVCService extends AbstractVersionControlService {
     @Override
     public void deleteRepository(LocalVCRepositoryUri localVCRepositoryUri) {
 
-        // Validate that the resolved repository path is a direct child of its project directory within the local VC base directory before accessing the file system.
-        Path basePath = localVCBasePath.normalize();
-        Path expectedProjectPath = basePath.resolve(localVCRepositoryUri.getProjectKey()).normalize();
-        Path localRepositoryPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath).normalize();
-        if (!localRepositoryPath.startsWith(basePath) || !expectedProjectPath.equals(localRepositoryPath.getParent())) {
-            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
-        }
+        Path localRepositoryPath = RepositoryStorage.repositoryPath(localVCRepositoryUri, localVCBasePath);
 
         try {
-            FileUtils.deleteDirectory(localRepositoryPath.toFile());
+            // An archived repository only exists as its ZIP, and an interrupted archiving can have left a directory that holds the repository
+            RepositoryArchive.delete(localRepositoryPath);
         }
         catch (IOException e) {
             throw new LocalVCInternalException("Could not delete repository at " + localRepositoryPath, e);
@@ -185,7 +180,14 @@ public class LocalVCService extends AbstractVersionControlService {
         // A stored URI that resolves outside the base path is exactly the kind of broken URI this check exists to detect, so it is reported as invalid rather than
         // throwing: callers use the result to fall back to a repaired, canonical URI.
         Path repositoryPath = resolveContainedRepositoryPath(repositoryUri);
-        if (repositoryPath == null || !Files.exists(repositoryPath)) {
+        if (repositoryPath == null) {
+            return false;
+        }
+        // An archived repository was verified against the live one when it was archived, and importing exercises of finished courses depends on it being valid
+        if (RepositoryArchive.isArchived(repositoryPath)) {
+            return true;
+        }
+        if (!Files.exists(repositoryPath)) {
             return false;
         }
         // A directory alone is not enough: verify that it actually contains a (bare) git repository with an object database, refs and a valid HEAD
@@ -258,6 +260,8 @@ public class LocalVCService extends AbstractVersionControlService {
         }
 
         try {
+            // The archive of an earlier repository with this name must not outlive it and be served for the new one
+            Files.deleteIfExists(RepositoryArchive.zipPath(remoteDirPath));
             Files.createDirectories(remoteDirPath);
 
             // Create a bare local repository with JGit.
