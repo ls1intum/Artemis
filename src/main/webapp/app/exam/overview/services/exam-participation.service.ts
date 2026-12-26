@@ -223,7 +223,7 @@ export class ExamParticipationService {
      * @param studentExamId the id of the student exam
      */
     public loadStudentExamGradeInfoForSummary(courseId: number, examId: number, studentExamId: number): Observable<StudentExamWithGradeDTO> {
-        return this.studentExamApi.getStudentExamGradesForSummary(courseId, examId, studentExamId).pipe(map((grades) => hydrate(new StudentExamWithGradeDTO(), grades)));
+        return this.studentExamApi.getStudentExamGradesForSummary(courseId, examId, studentExamId, false).pipe(map((grades) => hydrate(new StudentExamWithGradeDTO(), grades)));
     }
 
     /**

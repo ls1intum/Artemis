@@ -30,7 +30,7 @@
                 <div class="max-h-[40vh] overflow-y-auto pb-2">
                     @for (group of filteredGroups(); track group.label) {
                         <div role="group" [attr.aria-label]="group.label | artemisTranslate">
-                            <div class="px-3 pt-2 pb-1 text-[0.8rem] font-semibold text-(--text-body-secondary)" [jhiTranslate]="group.label"></div>
+                            <div class="px-3 pt-2 pb-1 text-xs font-semibold text-(--text-body-secondary)" [jhiTranslate]="group.label"></div>
                             @for (option of group.items; track option.value) {
                                 <button
                                     type="button"

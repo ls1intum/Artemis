@@ -42,17 +42,7 @@ import { KeyValuePipe } from '@angular/common';
                             >
                             <jhi-help-icon text="artemisApp.programmingExercise.submissionPolicy.submissionLimitDescription" />
                             <div class="flex items-center gap-2">
-                                <input
-                                    tumAetUiInput
-                                    required
-                                    type="number"
-                                    formControlName="submissionLimit"
-                                    class=""
-                                    step="1"
-                                    name="submissionLimit"
-                                    id="field_submissionLimit"
-                                    (input)="updateSubmissionLimit()"
-                                />
+                                <input tumAetUiInput required type="number" formControlName="submissionLimit" class="" step="1" name="submissionLimit" id="field_submissionLimit" />
                             </div>
                             @for (e of submissionLimitControl.errors! | keyvalue; track e) {
                                 @if (submissionLimitControl.invalid && (submissionLimitControl.dirty || submissionLimitControl.touched)) {
@@ -115,14 +105,11 @@ export class SubmissionPolicyUpdateComponent {
     readonly programmingExercise = input<ProgrammingExercise>();
     readonly editable = input(false);
 
-    readonly submissionPolicyTypeChange = output<void>();
+    readonly submissionPolicyChange = output<void>();
 
     form!: FormGroup; // built on the first programmingExercise emission, before the reactive form template renders
 
-    /**
-     * The form, as soon as it exists. Whoever needs to follow the form (for example the grading section, which tracks its validity) cannot rely on the order in which
-     * this component and its observer run their effects, so it reads this signal instead of the plain field.
-     */
+    /** The model synchronization follows the form as soon as the exercise arrives. */
     readonly policyForm = signal<FormGroup | undefined>(undefined);
 
     // Both start as "none" so the reactive form part of the template stays hidden until the
@@ -183,11 +170,15 @@ export class SubmissionPolicyUpdateComponent {
             if (!form) {
                 return;
             }
-            // Keyboard stepping and other CVA changes update the control without a native input event.
-            const subscription = form.get('exceedingPenalty')!.valueChanges.subscribe((value: number | undefined) => {
+            // Both native input and keyboard stepping must write the policy before the editor reads it.
+            const subscription = form.valueChanges.subscribe(() => {
                 const policy = this.programmingExercise()?.submissionPolicy;
-                if (policy?.type === SubmissionPolicyType.SUBMISSION_PENALTY) {
-                    policy.exceedingPenalty = value ?? undefined;
+                if (policy && policy.type !== SubmissionPolicyType.NONE) {
+                    policy.submissionLimit = this.submissionLimitControl.value ?? undefined;
+                    if (policy.type === SubmissionPolicyType.SUBMISSION_PENALTY) {
+                        policy.exceedingPenalty = this.exceedingPenaltyControl.value ?? undefined;
+                    }
+                    this.submissionPolicyChange.emit();
                 }
             });
             onCleanup(() => subscription.unsubscribe());
@@ -213,6 +204,7 @@ export class SubmissionPolicyUpdateComponent {
         this.initializedExerciseId = programmingExercise.id ?? this.initializedExerciseId;
         if (!switchedExercise && (this.policyFormInitialized || this.form?.dirty || this.form?.touched)) {
             this.syncFormIntoExercise(programmingExercise);
+            this.submissionPolicyChange.emit();
             return;
         }
         if (switchedExercise) {
@@ -326,7 +318,7 @@ export class SubmissionPolicyUpdateComponent {
             programmingExercise.submissionPolicy = newPolicy;
         }
         this.setAuxiliaryBooleansOnSubmissionPolicyChange(submissionPolicyType);
-        this.submissionPolicyTypeChange.emit();
+        this.submissionPolicyChange.emit();
         return submissionPolicyType;
     }
 
@@ -375,13 +367,5 @@ export class SubmissionPolicyUpdateComponent {
             return false;
         }
         return this.submissionLimitControl.invalid || (type === SubmissionPolicyType.SUBMISSION_PENALTY && this.exceedingPenaltyControl.invalid);
-    }
-
-    /**
-     * Ensures synchronization between the submission policy model and the input controller, since
-     * using ngModel with reactive forms has been deprecated in Angular v6
-     */
-    updateSubmissionLimit() {
-        this.programmingExercise()!.submissionPolicy!.submissionLimit = this.submissionLimitControl.value as number;
     }
 }

@@ -1,9 +1,9 @@
 .chart-title-text {
-    font-size: large;
+    font-size: var(--text-lg);
 }
 
 .question-title {
-    font-size: medium;
+    font-size: var(--text-sm);
 }
 
 .invalid-question {

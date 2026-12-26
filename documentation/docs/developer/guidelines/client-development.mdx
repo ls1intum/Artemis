@@ -143,7 +143,7 @@ on blur. Give the inner input an `inputId` for the label and test locators.
 
 ### Exercise update forms
 
-The text, modeling and file upload forms use `ExerciseFormState` in `app/exercise/util/exercise-form-state.ts`.
+The text, modeling, file upload, programming and quiz forms use `ExerciseFormState` in `app/exercise/util/exercise-form-state.ts`.
 For example, the points field in `TextExerciseUpdateComponent` changes the model and tells the form to
 recompute the footer and section status in the same step.
 
@@ -354,7 +354,7 @@ for dimensions, states and responsive behavior.
 
 | Part | Implementation |
 | --- | --- |
-| Toolbar | Put table actions and filters in `tumAetUiTableToolbar`. Keep one row, use `tumAetUiInputSize="small"` on inputs and hide button labels below `md` while retaining accessible names. |
+| Toolbar | Put table actions and filters in `tumAetUiTableToolbar`. Keep one row and hide button labels below `md` while retaining accessible names. |
 | Body | Only the body scrolls. Use `tumAetUiSortableColumn` for meaningful sorts. Sort paged data on the server and complete lists locally. |
 | Empty state | Bind `[empty]` when there are no rows and loading has finished. Supply `emptyTitle` and optionally `emptyDescription` or `tumAetUiTableEmptyActions`. |
 | Footer | Put `tumaet-ui-paginator` in `tumAetUiTableFooter` for paged results. Omit the pager for complete lists. |
@@ -383,10 +383,15 @@ Use `aria-hidden="true"` only for a decorative chart whose figures are already a
 
 ### Styling
 
-Use Tailwind for layout and TUM AET UI for reusable controls. Follow [client theming](/developer/guidelines/client-theming)
-for semantic tokens. On a component use its `severity`. On plain markup use utilities such as
-`text-state-danger` or `bg-state-success`. Pair color with text or an icon. Avoid raw palette classes,
-hex values, component internals and overrides of button foregrounds.
+Use Tailwind for layout and TUM AET UI for reusable controls. Colors, text sizes and the size of buttons are the same on every page, and CI
+rejects others: read [Client Colors and Sizes](/developer/guidelines/client-colors-and-sizes) before you style something. In short:
+
+- **Colors:** the `severity` of a component, or a central color such as `text-state-danger` or `var(--border-color)`. No color values, no
+  color names and no numbered Tailwind colors.
+- **Text sizes:** `text-lg`, `text-sm` and `text-xs`. Text and headings have their size already.
+- **Buttons:** `tumAetUiButton` without a height, a vertical padding or a text size of its own.
+
+Pair color with text or an icon, and do not override component internals or the text color of a button.
 
 For a new module, update `migratedModules` in `config/eslint/client-lint-settings.mjs`, the Stylelint
 overrides and the explicit `@source` list in `src/main/webapp/tailwind.css`. Restart the development

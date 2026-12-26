@@ -26,7 +26,7 @@ and require a [separate worker](#whole-exercise-generation-workers).
 
 - A running Artemis instance that loads the `core` profile.
 - Network access to an LLM provider: OpenAI, Microsoft Foundry, or an OpenAI-compatible server or gateway.
-- An endpoint and presets under `artemis.llm`, see [LLM configuration](./llm-configuration).
+- An endpoint and presets under `artemis.llm`, see [LLM configuration](/admin/llm-configuration).
 
 ## Enable the Hyperion module
 
@@ -42,7 +42,7 @@ artemis:
 
 ## Configure the language models
 
-Hyperion reads its models from the presets under `artemis.llm`, described in [LLM configuration](./llm-configuration).
+Hyperion reads its models from the presets under `artemis.llm`, described in [LLM configuration](/admin/llm-configuration).
 Assign them under `artemis.hyperion.llm-presets`. A task without its own key uses `default`:
 
 ```yaml
@@ -60,7 +60,7 @@ artemis:
 The tasks are `problem-statement`, `problem-statement-rewrite`, `consistency-check`, `checklist`,
 `assessment-criteria`, `quiz-generation`, `code-generation`, `variants`, `faq-rewrite`, `metadata-suggestion` and
 `competency-context`. With Hyperion enabled, every task needs a preset, either its own key or `default`. The
-[LLM configuration](./llm-configuration#endpoints) page shows endpoints for OpenAI, Microsoft Foundry and
+[LLM configuration](/admin/llm-configuration#endpoints) page shows endpoints for OpenAI, Microsoft Foundry and
 OpenAI-compatible servers.
 
 ### Token Usage Tracking
@@ -68,7 +68,7 @@ OpenAI-compatible servers.
 Artemis displays LLM costs in **USD**. When a compatible API such as Logos returns a complete per-request amount in `usage.cost` with `cost_currency: "USD"`, Artemis uses that amount. This includes the gateway's cache pricing. A reported zero is a valid cost.
 
 When the response has no usable USD amount, Artemis estimates it from the price list of the preset's endpoint, see
-[Costs](./llm-configuration#costs). Configure the cache-read rate as well when cache reads occur. A missing cache count
+[Costs](/admin/llm-configuration#costs). Configure the cache-read rate as well when cache reads occur. A missing cache count
 is unknown, not zero; a complete estimate without a reported split is possible only if cached and uncached rates are
 equal. Missing prices keep the cost of a whole-exercise generation run incomplete. For other LLM services the estimate
 uses the regular input rate when no separate cache rate is configured.
@@ -221,7 +221,7 @@ artemis:
 </Callout>
 
 Set both presets or neither; they are defined under `artemis.llm.presets` like every other preset (see
-[LLM configuration](./llm-configuration)). Without them the pool is off: the pool page tells instructors that no
+[LLM configuration](/admin/llm-configuration)). Without them the pool is off: the pool page tells instructors that no
 language models are assigned, and builds are refused. If only one of the two is set, the server does not start and
 names the missing key. The generator preset writes the questions, ten per call by default, and in courses with visual
 analysis describes the figure on every slide page. The judge preset screens every lecture unit's material once for
