@@ -1343,6 +1343,25 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         }
 
         /**
+         * The import deletes the old registrations before it inserts the new ones. If another request registers a
+         * student in between, the constraint rejects the insert and the old registrations have to survive. Two equal
+         * replacements stand in for that request.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void replaceImportedRegistrations_whenTheInsertIsRejected_shouldKeepTheOldRegistrations() {
+            var type = TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION;
+            var oldRegistration = tutorialGroupRegistrationTestRepository.save(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup2, type));
+            var replacements = List.of(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, type),
+                    new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, type));
+
+            assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> tutorialGroupRegistrationTestRepository
+                    .replaceImportedRegistrations(Set.of(firstCourseStudent3), type, firstCourseTutorialGroup1.getCourse(), replacements));
+
+            assertThat(tutorialGroupRegistrationTestRepository.existsById(oldRegistration.getId())).isTrue();
+        }
+
+        /**
          * The database is what keeps a student from holding two registrations for one group: the service reads the
          * registrations before it writes, so two requests at the same time both consider the student unregistered and
          * both insert a row. The constraint spans both types, which is why the second row carries the other one.

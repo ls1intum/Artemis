@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -61,6 +62,25 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
                 AND registration.tutorialGroup IN (SELECT tg FROM TutorialGroup tg WHERE tg.course = :course)
             """)
     void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course);
+
+    /**
+     * Replaces the registrations of the given type that the students hold in the course. A student that holds a registration of another type for a target group stays
+     * registered through it, because a student is registered at most once for a tutorial group.
+     *
+     * @param students     the students whose registrations are replaced
+     * @param type         the type of the registrations to replace
+     * @param course       the course of the tutorial groups
+     * @param replacements the new registrations
+     */
+    @Transactional // ok because the deleted registrations have to survive if an insert is rejected
+    default void replaceImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, List<TutorialGroupRegistration> replacements) {
+        deleteImportedRegistrations(students, type, course);
+        var groups = replacements.stream().map(TutorialGroupRegistration::getTutorialGroup).collect(Collectors.toSet());
+        var remainingStudents = findAllByTutorialGroupIn(groups).stream().collect(
+                Collectors.groupingBy(registration -> registration.getTutorialGroup().getId(), Collectors.mapping(TutorialGroupRegistration::getStudent, Collectors.toSet())));
+        saveAll(replacements.stream().filter(replacement -> !remainingStudents.getOrDefault(replacement.getTutorialGroup().getId(), Set.of()).contains(replacement.getStudent()))
+                .toList());
+    }
 
     /**
      * Deletes all tutorial group registrations for a given course.
