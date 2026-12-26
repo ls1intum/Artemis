@@ -399,8 +399,8 @@ update requires. Apply each rule to the relevant operation.
 
 An endpoint in `config/openapi/openapi.yaml` must declare every 2xx code it returns with
 `@ApiResponse(responseCode = "...")`. Without any, the specification lists 200.
-`AbstractModuleResourceArchitectureTest#specifiedEndpointsShouldDocumentTheirSuccessCodes` checks the endpoint and
-`CommittedOpenApiSpecificationTest` checks that the committed file lists the declared codes.
+`CommittedOpenApiSpecificationTest` fails if an endpoint uses 201, 202 or 204 without declaring it, or if the committed
+file lists other codes than the endpoint declares. It does not find a status that a helper method sets.
 
 ### Error responses
 

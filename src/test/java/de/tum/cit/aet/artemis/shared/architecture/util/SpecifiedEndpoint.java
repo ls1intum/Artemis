@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -19,6 +20,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -95,11 +97,14 @@ public record SpecifiedEndpoint(String operation, Class<?> controller, Method ha
                 Stream.of(handler, handler.getDeclaringClass()).flatMap(element -> AnnotatedElementUtils.findMergedRepeatableAnnotations(element, ApiResponse.class).stream()),
                 operation == null ? Stream.empty() : Stream.of(operation.responses())).map(ApiResponse::responseCode).toList();
         SortedSet<Integer> codes = successCodes(annotated.stream());
-        ReturnedStatusCodes.declaredStatus(controller, handler).ifPresentOrElse(codes::add, () -> {
-            if (annotated.isEmpty()) {
-                codes.add(HttpStatus.OK.value());
-            }
-        });
+        ResponseStatus status = Stream.of(handler, controller).map(element -> AnnotatedElementUtils.findMergedAnnotation(element, ResponseStatus.class)).filter(Objects::nonNull)
+                .findFirst().orElse(null);
+        if (status != null) {
+            codes.add(status.code().value());
+        }
+        else if (annotated.isEmpty()) {
+            codes.add(HttpStatus.OK.value());
+        }
         return codes;
     }
 

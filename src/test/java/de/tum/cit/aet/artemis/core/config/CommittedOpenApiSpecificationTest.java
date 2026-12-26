@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -16,10 +18,11 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.yaml.snakeyaml.Yaml;
 
 import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
-import de.tum.cit.aet.artemis.shared.architecture.module.AbstractModuleResourceArchitectureTest;
 import de.tum.cit.aet.artemis.shared.architecture.util.SpecifiedEndpoint;
 
 /**
@@ -29,6 +32,46 @@ import de.tum.cit.aet.artemis.shared.architecture.util.SpecifiedEndpoint;
 class CommittedOpenApiSpecificationTest extends AbstractArchitectureTest {
 
     private static final Path SPECIFICATION = Path.of("config", "openapi", "openapi.yaml");
+
+    /** The factory methods of {@link ResponseEntity} and the constants of {@link HttpStatus} for the success codes other than 200. */
+    private static final Map<String, Integer> SUCCESS_CODES = Map.of("created", 201, "CREATED", 201, "accepted", 202, "ACCEPTED", 202, "noContent", 204, "NO_CONTENT", 204);
+
+    /** Endpoints that use a success code without documenting it, as {@code fully.qualified.SomeResource#method}. This list may only shrink. */
+    private static final Set<String> UNDOCUMENTED_SUCCESS_CODES_BASELINE = Set.of("de.tum.cit.aet.artemis.assessment.web.BonusResource#createBonusForExam",
+            "de.tum.cit.aet.artemis.assessment.web.ComplaintResource#createComplaint", "de.tum.cit.aet.artemis.assessment.web.ComplaintResponseResource#lockComplaint",
+            "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#createPresentationAssessment",
+            "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessment",
+            "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessmentInstance",
+            "de.tum.cit.aet.artemis.assessment.web.RatingResource#createRatingForResult", "de.tum.cit.aet.artemis.assessment.web.ResultResource#createResultForExternalSubmission",
+            "de.tum.cit.aet.artemis.assessment.web.TutorEffortResource#calculateTutorEfforts",
+            "de.tum.cit.aet.artemis.assessment.web.TutorParticipationResource#initTutorParticipation",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionCodeGenerationResource#getActiveCodeGenerationJob",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionExerciseGenerationResource#generateExercise",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionExerciseGenerationResource#getExerciseGenerationStatus",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionExerciseVariantResource#cancelJob",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionProgrammingVariantResource#generateProgrammingVariant",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionQuizQuestionPoolResource#cancelQuizQuestionPoolBuild",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionQuizQuestionPoolResource#deleteQuizQuestionPoolQuestion",
+            "de.tum.cit.aet.artemis.hyperion.web.HyperionQuizQuestionPoolResource#startQuizQuestionPoolBuild",
+            "de.tum.cit.aet.artemis.hyperion.web.admin.AdminHyperionGenerationMonitoringResource#cancelGeneration",
+            "de.tum.cit.aet.artemis.hyperion.web.admin.AdminHyperionGenerationResource#recoverWedgedSlot",
+            "de.tum.cit.aet.artemis.lecture.web.ExerciseUnitResource#createExerciseUnit", "de.tum.cit.aet.artemis.lecture.web.LectureResource#createLectureSeries",
+            "de.tum.cit.aet.artemis.lecture.web.LectureResource#importLecture", "de.tum.cit.aet.artemis.lecture.web.OnlineUnitResource#createOnlineUnit",
+            "de.tum.cit.aet.artemis.lecture.web.TextUnitResource#createTextUnit", "de.tum.cit.aet.artemis.lecture.web.TumLiveUploadResource#discardUpload",
+            "de.tum.cit.aet.artemis.quiz.web.QuizExerciseCreationUpdateResource#createCourseQuizExercise",
+            "de.tum.cit.aet.artemis.quiz.web.QuizExerciseCreationUpdateResource#createExamQuizExercise",
+            "de.tum.cit.aet.artemis.quiz.web.QuizExerciseDeletionResource#deleteQuizExercise", "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupFreePeriodResource#create",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupFreePeriodResource#delete",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#batchRegisterStudents",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#deleteTutorialGroup",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#deregisterStudent",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#getTutorialGroupSchedule",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupResource#updateTutorialGroup",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#activateSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#cancelSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#createSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupSessionResource#deleteSession",
+            "de.tum.cit.aet.artemis.tutorialgroup.web.TutorialGroupsConfigurationResource#create");
 
     @Test
     void everySchemaReferenceOfTheCommittedSpecificationResolves() throws IOException {
@@ -74,18 +117,31 @@ class CommittedOpenApiSpecificationTest extends AbstractArchitectureTest {
     }
 
     /**
-     * The rule on returned success codes runs in the subclasses of {@link AbstractModuleResourceArchitectureTest}. This covers the modules in the specification that have none.
+     * springdoc documents 200 unless the endpoint declares another code. An endpoint that uses 201, 202 or 204 must therefore document it with {@code @ApiResponse} or
+     * {@code @ResponseStatus}. A status that is set in a helper method is not found, and a handler that only compares with such a constant is reported.
      */
     @Test
-    void endpointsOfModulesWithoutResourceArchitectureTestDocumentTheirSuccessCodes() {
-        Set<String> checkedModules = testClasses.stream().filter(testClass -> testClass.isAssignableTo(AbstractModuleResourceArchitectureTest.class))
-                .map(testClass -> moduleOf(testClass.getName())).collect(Collectors.toSet());
-        SpecifiedEndpoint.in(productionClasses).stream().map(endpoint -> moduleOf(endpoint.controller().getName())).distinct().filter(module -> !checkedModules.contains(module))
-                .forEach(module -> AbstractModuleResourceArchitectureTest.assertSuccessCodesAreDocumented(ARTEMIS_PACKAGE + "." + module));
+    void endpointsDocumentTheSuccessCodesTheyUse() {
+        List<String> problems = new ArrayList<>();
+        for (SpecifiedEndpoint endpoint : SpecifiedEndpoint.in(productionClasses)) {
+            SortedSet<Integer> undocumentedCodes = usedSuccessCodes(endpoint.handler());
+            undocumentedCodes.removeAll(endpoint.documentedSuccessCodes());
+            boolean isKnown = UNDOCUMENTED_SUCCESS_CODES_BASELINE.contains(endpoint.name());
+            if (!undocumentedCodes.isEmpty() && !isKnown) {
+                problems.add("%s uses %s without documenting it. Declare every success code with @ApiResponse(responseCode = \"...\", description = \"...\"). %s"
+                        .formatted(endpoint.name(), undocumentedCodes, SpecifiedEndpoint.REGENERATE));
+            }
+            else if (undocumentedCodes.isEmpty() && isKnown) {
+                problems.add("%s documents its success codes now. Remove it from UNDOCUMENTED_SUCCESS_CODES_BASELINE.".formatted(endpoint.name()));
+            }
+        }
+        assertThat(problems).as("success codes of the endpoints in the OpenAPI specification").isEmpty();
     }
 
-    private static String moduleOf(String className) {
-        return className.substring(ARTEMIS_PACKAGE.length() + 1).split("\\.")[0];
+    private static SortedSet<Integer> usedSuccessCodes(Method handler) {
+        return productionClasses.get(handler.getDeclaringClass()).getMethod(handler.getName(), handler.getParameterTypes()).getAccessesFromSelf().stream()
+                .filter(access -> access.getTargetOwner().isEquivalentTo(ResponseEntity.class) || access.getTargetOwner().isEquivalentTo(HttpStatus.class))
+                .map(access -> SUCCESS_CODES.get(access.getName())).filter(Objects::nonNull).collect(Collectors.toCollection(TreeSet::new));
     }
 
     private static void collectSchemaReferences(Object node, Set<String> referencedSchemas) {
