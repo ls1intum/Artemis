@@ -81,8 +81,16 @@ public final class TestRepositoryFiles {
      *         file declares it, so the names are resolved across the whole repository
      */
     static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
-        AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(javaSources.values());
+        AresTestSources.RepositoryTypes repositoryTypes = repositoryTypes(javaSources);
         return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), repositoryTypes)).toList();
+    }
+
+    /**
+     * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the types of the repository that change how the annotations of its files are read, see {@link AresTestSources.RepositoryTypes}
+     */
+    static AresTestSources.RepositoryTypes repositoryTypes(Map<String, String> javaSources) {
+        return AresTestSources.RepositoryTypes.of(javaSources.values());
     }
 
     /**

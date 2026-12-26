@@ -21,6 +21,7 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
@@ -61,6 +62,19 @@ public final class TestRepositoryCommitFiles {
      */
     public static BuildFiles buildFiles(Repository repository, RevTree tree) throws IOException {
         return new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
+    }
+
+    /**
+     * Like {@link TestRepositoryCheckout#detectBuildTool(java.nio.file.Path)}, for a commit.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the build tool of the commit, if it has a Gradle or Maven build file that pins an Ares version
+     * @throws IOException if the build files cannot be read
+     */
+    public static Optional<BuildTool> detectBuildTool(Repository repository, RevTree tree) throws IOException {
+        BuildFiles buildFiles = buildFiles(repository, tree);
+        return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
     }
 
     /**
@@ -155,6 +169,45 @@ public final class TestRepositoryCommitFiles {
         catch (IOException _) {
             return PolicyFileContent.failed(PolicyFileProblem.UNPARSEABLE);
         }
+    }
+
+    /**
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of a commit
+     * @param path       a path relative to the root of the repository
+     * @return whether the commit has a file, a directory or a link at the path
+     * @throws IOException if the tree cannot be read
+     */
+    public static boolean exists(Repository repository, RevTree tree, String path) throws IOException {
+        try (TreeWalk entry = TreeWalk.forPath(repository, path, tree)) {
+            return entry != null;
+        }
+    }
+
+    /**
+     * Like {@link PolicyChangeRules#liesBelowAFile(java.nio.file.Path, String, Set)} for a checkout: whether a directory above the path is a file or a link
+     * of the commit, other than one of the given files, which the change deletes.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of a commit
+     * @param path       a path relative to the root of the repository
+     * @param deleted    the files the change deletes, which no longer block a path below them
+     * @return whether the path lies below a file of the commit
+     * @throws IOException if the tree cannot be read
+     */
+    public static boolean liesBelowAFile(Repository repository, RevTree tree, String path, Set<String> deleted) throws IOException {
+        for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+            String parentPath = path.substring(0, slash);
+            try (TreeWalk parent = TreeWalk.forPath(repository, parentPath, tree)) {
+                if (parent == null) {
+                    return false;
+                }
+                if ((parent.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_TREE && !deleted.contains(parentPath)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
