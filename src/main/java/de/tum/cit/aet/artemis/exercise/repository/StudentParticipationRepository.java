@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.dto.AssessmentPublicationRecipientDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExamParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
@@ -2630,4 +2631,33 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             WHERE p.id IN :ids AND p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
             """)
     void finishInitializedExamParticipations(List<Long> ids);
+
+    // Real exams select the student's assigned exercises. Practice participations belong to one specific attempt.
+    // Keep programming fields on a left join. Downcasting p in the projection filters out other exercise types.
+    @Query("""
+            SELECT p.id, p.exercise.id, p.initializationState, p.initializationDate, p.individualDueDate, p.attempt, s.id,
+                   prog.id IS NOT NULL, prog.repositoryUri, prog.branch, prog.buildPlanId
+            FROM StudentParticipation p
+                LEFT JOIN ProgrammingExerciseStudentParticipation prog ON prog.id = p.id
+                LEFT JOIN p.submissions s
+            WHERE p.testRun = FALSE
+                AND p.student.id = :studentId
+                AND p.exercise.id IN :exerciseIds
+                AND (s.id IS NULL OR s.id = (SELECT MAX(last.id) FROM p.submissions last))
+            """)
+    List<ExamParticipationRowDTO> findForRealExamConduction(long studentId, Set<Long> exerciseIds);
+
+    @Query("""
+            SELECT p.id, p.exercise.id, p.initializationState, p.initializationDate, p.individualDueDate, p.attempt, s.id,
+                   prog.id IS NOT NULL, prog.repositoryUri, prog.branch, prog.buildPlanId
+            FROM StudentExam se
+                JOIN se.studentParticipations p
+                LEFT JOIN ProgrammingExerciseStudentParticipation prog ON prog.id = p.id
+                LEFT JOIN p.submissions s
+            WHERE se.id = :studentExamId
+                AND se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                AND p.testRun = FALSE
+                AND (s.id IS NULL OR s.id = (SELECT MAX(last.id) FROM p.submissions last))
+            """)
+    List<ExamParticipationRowDTO> findForPracticeExamConduction(long studentExamId);
 }

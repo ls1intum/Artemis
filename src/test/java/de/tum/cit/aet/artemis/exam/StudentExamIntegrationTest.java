@@ -866,9 +866,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             var user = studentExam.getUser();
             userUtilService.changeUser(user.getLogin());
             final HttpHeaders headers = getHttpHeadersForExamSession();
+            queryInterceptor.startQueryCount();
             var response = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.OK,
                     StudentExam.class, headers);
             assertThat(response).isEqualTo(studentExam);
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("max(") && sql.contains(" join submission "))
+                    .singleElement().satisfies(sql -> assertThat(sql).doesNotContain(" join exercise ", " join jhi_user ", " join course ", " join exam "));
+            assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(" join result ")).hasSize(1);
+            assertThat(response.getExercises()).extracting(Exercise::getId).containsExactlyElementsOf(studentExam.getExercises().stream().map(Exercise::getId).toList());
             assertThat(response.isStarted()).isTrue();
             assertThat(response.getExercises()).hasSize(exam2.getNumberOfExercisesInExam());
             for (Exercise exercise : response.getExercises()) {
@@ -945,7 +950,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
         assertThat(reads).hasSizeLessThanOrEqualTo(25);
         assertThat(reads).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("exercise_id in (") && sql.contains("student_id=?")).hasSize(1);
-        assertThat(reads).noneMatch(sql -> sql.contains(" from participation ") && sql.contains("repository_url") && sql.contains("discriminator='PESP'"));
+        // Programming details come from the same attempt-wide read as all other participations.
+        assertThat(reads).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("repository_url") && sql.contains("discriminator='PESP'")).singleElement()
+                .satisfies(sql -> assertThat(sql).contains(" join student_exam_participation ", " join submission ", "max(").doesNotContain(" join exercise ", " join jhi_user "));
         // The one programming exercise needs its Git, test and build configuration. Other exercises share the batch.
         assertThat(reads).filteredOn(sql -> sql.contains(" from exercise ") && sql.contains(".id=?")).hasSizeLessThanOrEqualTo(5);
         assertThat(response).isEqualTo(studentExamForStart);

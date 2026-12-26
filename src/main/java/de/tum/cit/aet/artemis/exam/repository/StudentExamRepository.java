@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.AssignedExamExerciseTimingDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAssignmentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO.PracticeAttemptDTO;
@@ -1197,4 +1198,16 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             ORDER BY studentExam.id
             """)
     List<Long> findIdsForSummaryArchive(@Param("examId") long examId);
+
+    @Query("""
+            SELECT se.id, se.examMode, se.submitted, u.id, u.firstName, u.lastName, u.login, u.email, u.registrationNumber, e.id
+            FROM StudentExam se
+                JOIN se.user u
+                LEFT JOIN se.exercises e
+            WHERE se.exam.id = :examId
+                AND se.testRun IS NOT TRUE
+            ORDER BY se.id, INDEX(e)
+            """)
+    List<ExamScoreAssignmentDTO> findScoreAssignments(long examId);
+
 }
