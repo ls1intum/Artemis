@@ -49,6 +49,8 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseVerdictResponseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Plagiarism Cases.
@@ -196,9 +198,11 @@ public class PlagiarismCaseResource {
      * @param courseId   the id of the course
      * @param exerciseId the id of the exercise
      * @return the ResponseEntity with status 200 (OK) and with body the plagiarism case info for the exercise and student if and only if the comparison was confirmed
-     *         and the student was notified, otherwise status 200 (OK) with an empty body
+     *         and the student was notified, otherwise status 204 (No Content)
      */
     @GetMapping("courses/{courseId}/exercises/{exerciseId}/plagiarism-case")
+    @ApiResponse(responseCode = "200", description = "The plagiarism case the student was notified about.")
+    @ApiResponse(responseCode = "204", description = "The student was not notified about a plagiarism case in this exercise.", content = @Content)
     @EnforceAtLeastStudent
     public ResponseEntity<PlagiarismCaseInfoDTO> getPlagiarismCaseForExerciseForStudent(@PathVariable long courseId, @PathVariable long exerciseId) {
         log.debug("REST request to all plagiarism cases for student and exercise with id: {}", exerciseId);
@@ -206,7 +210,7 @@ public class PlagiarismCaseResource {
         var user = userRepository.getUserWithAuthorities();
         authenticationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
 
-        return ResponseEntity.ok(plagiarismCaseService.getPlagiarismCaseInfoForExerciseAndUser(exerciseId, user.getId()).orElse(null));
+        return plagiarismCaseService.getPlagiarismCaseInfoForExerciseAndUser(exerciseId, user.getId()).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /**
