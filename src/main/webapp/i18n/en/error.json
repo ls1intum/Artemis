@@ -11,6 +11,7 @@
         "keyLabelTooLong": "Failed to save SSH key. The key label is limited to 50 characters.",
         "tooManyKeys": "Failed to save SSH key. You reached the maximum number of keys. Delete a key you no longer use first.",
         "branchRegexNotSupported": "The branch regex uses syntax that is not supported. Use literal characters, classes such as [a-z0-9-], groups with alternatives, the anchors ^ and $, and the quantifiers * + ? and counted repetitions with counts up to 1000. A repeated group may not contain alternatives, quantifiers or anchors. Every alternative inside a group must require at least one character.",
+        "onlineEditorFileLineLimitExceeded": "Could not save {{ fileName }}. Shorten it to {{ maxLines }} lines or fewer and try again.",
         "stagedContentNotAllowed": {
             "unreadable": "The staged repository content could not be checked. Try again.",
             "tooManyEntries": "The repository exceeds the limit of {{ limit }} files and directories. Remove entries and commit again.",
