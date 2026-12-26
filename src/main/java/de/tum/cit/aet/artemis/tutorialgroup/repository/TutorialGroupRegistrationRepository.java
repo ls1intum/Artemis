@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.tutorialgroup.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -7,6 +8,7 @@ import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupRegistrationExportDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO;
 
 @Conditional(TutorialGroupEnabled.class)
@@ -52,7 +55,12 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByStudentIsInAndTypeAndTutorialGroupCourse(Set<User> students, TutorialGroupRegistrationType type, Course course);
+    @Query("""
+            DELETE FROM TutorialGroupRegistration registration
+            WHERE registration.student IN :students AND registration.type = :type
+                AND registration.tutorialGroup IN (SELECT tg FROM TutorialGroup tg WHERE tg.course = :course)
+            """)
+    void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course);
 
     /**
      * Deletes all tutorial group registrations for a given course.
@@ -64,12 +72,17 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
     void deleteAllByTutorialGroupCourseId(long courseId);
 
     /**
-     * Finds all tutorial group registrations for a given course with student and tutorial group information.
-     *
-     * @param courseId the ID of the course
-     * @return set of all registrations in the course
+     * @param courseId course being archived
+     * @return one row per registration, including all registration types
      */
-    Set<TutorialGroupRegistration> findAllByTutorialGroupCourseId(long courseId);
+    @Query("""
+            SELECT g.id, g.title, student.login, student.firstName, student.lastName, r.type
+            FROM TutorialGroupRegistration r
+                JOIN r.tutorialGroup g
+                LEFT JOIN r.student student
+            WHERE g.course.id = :courseId
+            """)
+    List<TutorialGroupRegistrationExportDTO> findRegistrationsForCourseExport(@Param("courseId") long courseId);
 
     /**
      * Finds all tutorial group registrations for a given user for GDPR data export.
@@ -111,4 +124,7 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
             """)
     List<TutorialGroupStudentDTO> searchUnregisteredStudents(@Param("tutorialGroupId") long tutorialGroupId, @Param("courseId") long courseId,
             @Param("loginOrName") String loginOrName, Pageable pageable);
+
+    @EntityGraph(attributePaths = "student")
+    List<TutorialGroupRegistration> findAllByTutorialGroupIn(Collection<TutorialGroup> groups);
 }

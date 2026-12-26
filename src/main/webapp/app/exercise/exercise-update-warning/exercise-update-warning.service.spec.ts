@@ -103,6 +103,24 @@ describe('Exercise Update Warning Service', () => {
         expect(updateWarningService.immediateReleaseWarning).toBe(expectedMessage);
     });
 
+    it('warns only about immediate release when importing an exercise with a source ID', async () => {
+        exercise.gradingCriteria = [gradingCriterionCreditsChanged];
+        await updateWarningService.checkExerciseBeforeUpdate(exercise, undefined, false);
+
+        expect(loadExerciseSpy).not.toHaveBeenCalled();
+        expect(updateWarningService.immediateReleaseWarning).toBe('artemisApp.exercise.noReleaseAndStartDateWarning');
+        expect(openSpy).toHaveBeenCalledOnce();
+    });
+
+    it('imports a scheduled exercise without offering re-evaluation', async () => {
+        exercise.releaseDate = dayjs().add(1, 'day');
+        exercise.gradingCriteria = [gradingCriterionUsageCountChanged];
+        await updateWarningService.checkExerciseBeforeUpdate(exercise, undefined, false);
+
+        expect(loadExerciseSpy).not.toHaveBeenCalled();
+        expect(openSpy).not.toHaveBeenCalled();
+    });
+
     it('should not check in test course', () => {
         exercise.gradingCriteria = [gradingCriterionUsageCountChanged];
         exercise.releaseDate = undefined;

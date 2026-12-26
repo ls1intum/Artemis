@@ -33,7 +33,7 @@ import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 // Flex gap (gap-1 = 0.25rem) between items, the fixed ellipsis-trigger width (see CSS `.action-more`), and a small
 // safety margin so a button is always collapsed slightly before it would be clipped — never shown partially.
 const GAP_PX = 4;
-const ELLIPSIS_WIDTH_PX = 34;
+const ELLIPSIS_WIDTH_PX = 32;
 const SAFETY_MARGIN_PX = 8;
 const EXTRA_ACTION_PRIORITY = 1000;
 const COLLAPSE_FIRST_PRIORITY = 2000;
@@ -283,7 +283,11 @@ export class ExerciseActionBarComponent {
         const countHidden = this.countHiddenIds();
         const actions = this.orderedItems().filter((action) => !countHidden.has(action.id));
         const widths = this.buttonWidths();
-        if (actions.length === 0 || actions.some((action) => !widths.has(this.signatureOf(action)))) {
+        // A menu-only row has no inline buttons to measure. Reporting zero would let the actions column take the full table width.
+        if (actions.length === 0) {
+            return countHidden.size > 0 ? ELLIPSIS_WIDTH_PX : undefined;
+        }
+        if (actions.some((action) => !widths.has(this.signatureOf(action)))) {
             return undefined;
         }
         const buttons = actions.reduce((sum, action) => sum + (widths.get(this.signatureOf(action)) ?? 0), 0) + (actions.length - 1) * GAP_PX;

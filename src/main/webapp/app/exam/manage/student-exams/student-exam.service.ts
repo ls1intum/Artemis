@@ -1,19 +1,18 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, map, tap } from 'rxjs';
+import { StudentExamApi } from 'app/openapi/api/student-exam-api';
+import type { StudentExam } from 'app/openapi/model/student-exam';
 import { AccountService } from 'app/core/auth/account.service';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
-import { StudentExamDTO, StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
-import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
-
-type EntityResponseType = HttpResponse<StudentExamDTO>;
+import { hydrate } from 'app/foundation/util/deep-clone.util';
+import { StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
+import { connectExercisesToExam } from 'app/exam/shared/connect-exercises-to-exam.util';
+import { StudentExam as StudentExamEntity } from 'app/exam/shared/entities/student-exam.model';
 
 @Service()
 export class StudentExamService {
-    private http = inject(HttpClient);
+    private studentExamApi = inject(StudentExamApi);
     private accountService = inject(AccountService);
-
-    public resourceUrl = 'api/exam/courses';
 
     /**
      * Find a student exam on the server using a GET request.
@@ -21,20 +20,24 @@ export class StudentExamService {
      * @param examId The exam id.
      * @param studentExamId The id of the student exam to get.
      */
-    find(courseId: number, examId: number, studentExamId: number): Observable<HttpResponse<StudentExamWithGradeDTO>> {
-        return this.http.get<StudentExamWithGradeDTO>(`${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}`, { observe: 'response' }).pipe(
-            tap((res: HttpResponse<StudentExamWithGradeDTO>) => {
-                this.processStudentExam(res?.body?.studentExam);
-                this.setAccessRightsForExercises(res?.body?.studentExam);
+    find(courseId: number, examId: number, studentExamId: number): Observable<StudentExamWithGradeDTO> {
+        return this.studentExamApi.getStudentExam(courseId, examId, studentExamId).pipe(
+            map((studentExamWithGrade) => hydrate(new StudentExamWithGradeDTO(), studentExamWithGrade)),
+            tap((studentExamWithGrade) => {
+                this.processStudentExam(studentExamWithGrade.studentExam);
+                if (studentExamWithGrade.studentExam) {
+                    connectExercisesToExam(studentExamWithGrade.studentExam);
+                }
+                this.setAccessRightsForExercises(studentExamWithGrade.studentExam);
             }),
         );
     }
 
     /**
-     * The exercises of a student exam reference neither their course nor their exam, so they get the access rights of the course of the exam, which
+     * The exercises of a student exam come without the access rights of their course, so they get those of the course of the exam, which
      * {@link processStudentExam} set. The instructor's summary of the student exam needs them to decide whether it may follow the results of the exercises.
      */
-    private setAccessRightsForExercises(studentExam?: StudentExam) {
+    private setAccessRightsForExercises(studentExam?: StudentExamEntity) {
         const course = studentExam?.exam?.course;
         if (!course) {
             return;
@@ -58,36 +61,13 @@ export class StudentExamService {
      * @param studentExamId The id of the student exam to get.
      * @param workingTime The working time in seconds.
      */
-    updateWorkingTime(courseId: number, examId: number, studentExamId: number, workingTime: number): Observable<EntityResponseType> {
-        return this.http
-            .patch<StudentExamDTO>(`${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}/working-time`, workingTime, { observe: 'response' })
-            .pipe(tap((res: EntityResponseType) => this.processStudentExam(res?.body ?? undefined)));
+    updateWorkingTime(courseId: number, examId: number, studentExamId: number, workingTime: number): Observable<StudentExam> {
+        return this.studentExamApi.updateWorkingTime(courseId, examId, studentExamId, workingTime).pipe(tap((studentExam) => this.processStudentExam(studentExam)));
     }
 
-    /**
-     * Response contains only `id`, `submitted` and `submissionDate` (no `exam`, `user`, `exercises`, `examSessions`).
-     */
-    toggleSubmittedState(courseId: number, examId: number, studentExamId: number, unsubmit: boolean): Observable<EntityResponseType> {
-        const url = `${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}/toggle-to-`;
-        if (unsubmit) {
-            return this.http.put<StudentExamDTO>(url + `unsubmitted`, {}, { observe: 'response' });
-        } else {
-            return this.http.put<StudentExamDTO>(url + `submitted`, {}, { observe: 'response' });
-        }
-    }
-
-    private processStudentExam(studentExam?: StudentExamOrDTO) {
+    private processStudentExam(studentExam?: StudentExamOrDTO | StudentExam) {
         if (studentExam?.exam?.course) {
             this.accountService.setAccessRightsForCourse(studentExam.exam.course);
         }
-    }
-
-    /**
-     * Get longest working time for the exam.
-     * @param courseId The course id.
-     * @param examId The exam id.
-     */
-    getLongestWorkingTimeForExam(courseId: number, examId: number): Observable<number> {
-        return this.http.get<number>(`${this.resourceUrl}/${courseId}/exams/${examId}/longest-working-time`);
     }
 }

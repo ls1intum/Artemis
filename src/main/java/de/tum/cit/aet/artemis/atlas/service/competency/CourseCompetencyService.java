@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkReposito
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository.ExerciseLink;
 import de.tum.cit.aet.artemis.atlas.repository.StandardizedCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectImportService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
+import de.tum.cit.aet.artemis.core.util.RoundingUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -422,8 +424,17 @@ public class CourseCompetencyService {
      * @return a list of course competency progress DTOs
      */
     public List<CourseCompetencyProgressDTO> getCourseProgressForAllCompetencies(Course course) {
-        return courseCompetencyRepository.findByCourseIdWithExercises(course.getId()).stream()
-                .map(competency -> competencyProgressService.getCompetencyCourseProgress(competency, course)).toList();
+        var counts = courseCompetencyRepository.findProgressCounts(course.getId());
+        if (counts.isEmpty()) {
+            return List.of();
+        }
+        // Keep exercise averages separate from student counts. Joining both would multiply progress rows by the number of exercises.
+        var links = courseCompetencyRepository.findExerciseLinksForCourse(course.getId());
+        var averages = competencyProgressService.exerciseAverages(links.stream().map(ExerciseLink::exerciseId).collect(Collectors.toSet()));
+        var scores = links.stream().filter(link -> averages.containsKey(link.exerciseId()))
+                .collect(Collectors.groupingBy(ExerciseLink::competencyId, Collectors.averagingDouble(link -> averages.get(link.exerciseId()))));
+        return counts.stream().map(count -> new CourseCompetencyProgressDTO(count.competencyId(), count.students(), count.mastered(),
+                RoundingUtil.roundScoreSpecifiedByCourseSettings(scores.getOrDefault(count.competencyId(), 0.0), course))).toList();
     }
 
     /**
@@ -468,13 +479,7 @@ public class CourseCompetencyService {
      * @return The list of competency contributions
      */
     public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, long userId) {
-        final var competencies = courseCompetencyRepository.findAllByExerciseIdWithExerciseLinks(exerciseId);
-        return competencies.stream().map(competency -> {
-            final var progress = competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), userId);
-            final var mastery = progress.map(CompetencyProgressService::getMastery).orElse(0.0);
-            return new CompetencyContributionDTO(competency.getId(), competency.getTitle(),
-                    competency.getExerciseLinks().stream().findFirst().map(CompetencyExerciseLink::getWeight).orElse(0.0), mastery);
-        }).toList();
+        return courseCompetencyRepository.findExerciseContributions(exerciseId, userId);
     }
 
     /**
@@ -485,12 +490,6 @@ public class CourseCompetencyService {
      * @return The list of competency contributions
      */
     public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, long userId) {
-        final var competencies = courseCompetencyRepository.findAllByLectureUnitIdWithLectureUnitLinks(lectureUnitId);
-        return competencies.stream().map(competency -> {
-            final var progress = competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), userId);
-            final var master = progress.map(CompetencyProgressService::getMastery).orElse(0.0);
-            return new CompetencyContributionDTO(competency.getId(), competency.getTitle(),
-                    competency.getLectureUnitLinks().stream().findFirst().map(CompetencyLectureUnitLink::getWeight).orElse(0.0), master);
-        }).toList();
+        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, userId);
     }
 }

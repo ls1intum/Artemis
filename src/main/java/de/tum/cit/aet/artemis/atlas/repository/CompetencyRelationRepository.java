@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
-import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -22,6 +22,14 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface CompetencyRelationRepository extends ArtemisJpaRepository<CompetencyRelation, Long> {
+
+    @Query("""
+            SELECT r.id, r.tailCompetency.id, r.headCompetency.id, r.type
+            FROM CompetencyRelation r
+            WHERE r.headCompetency.course.id = :courseId
+                AND r.tailCompetency.course.id = :courseId
+            """)
+    Set<CompetencyRelationDTO> findRelationDTOsByCourseId(@Param("courseId") long courseId);
 
     /**
      * Counts the relations whose head or tail references a competency, i.e. the relations that deleting it removes.
@@ -59,55 +67,20 @@ public interface CompetencyRelationRepository extends ArtemisJpaRepository<Compe
             """)
     long countByCourseId(@Param("courseId") long courseId);
 
-    @Query("""
-            SELECT DISTINCT relation.headCompetency.id
-            FROM CompetencyRelation relation
-                LEFT JOIN relation.headCompetency
-                LEFT JOIN relation.tailCompetency
-            WHERE relation.tailCompetency.id IN :competencyIds
-                AND relation.type <> de.tum.cit.aet.artemis.atlas.domain.competency.RelationType.MATCHES
-            """)
-    Set<Long> getPriorCompetenciesByCompetencyIds(@Param("competencyIds") Set<Long> competencyIds);
-
-    @Query("""
-            SELECT COUNT(relation)
-            FROM CompetencyRelation relation
-                LEFT JOIN relation.headCompetency
-                LEFT JOIN relation.tailCompetency
-            WHERE relation.tailCompetency.id IN :competencyTailIds
-                AND relation.headCompetency.id IN :competencyHeadIds
-                AND relation.type = :type
-            """)
-    long countRelationsOfTypeBetweenCompetencyGroups(@Param("competencyTailIds") Set<Long> competencyTailIds, @Param("type") RelationType type,
-            @Param("competencyHeadIds") Set<Long> competencyHeadIds);
-
     /**
-     * Gets set of all competency ids that are (transitively) connected via a matching relation to the given competency id.
-     * <p>
-     * Important: this query is native since JPARepositories don't support recursive queries of this form.
+     * Load outgoing prerequisites and both directions of matching edges for a set of competencies.
+     * A path may contain only part of a matching cluster.
      *
-     * @param competencyId the id of the competency
-     * @return set of all competency ids that are (transitively) connected via a matching relation
+     * @param competencyIds competencies in the path or newly discovered matches
+     * @return the edges needed for recommendations
      */
-    @Query(value = """
-            WITH RECURSIVE transitive_closure(id) AS
-                (
-                    (SELECT competency.id FROM competency WHERE competency.id = :competencyId)
-                    UNION
-                    (
-                        SELECT CASE
-                        WHEN relation.tail_competency_id = tc.id THEN relation.head_competency_id
-                        WHEN relation.head_competency_id = tc.id THEN relation.tail_competency_id
-                        END
-                        FROM competency_relation AS relation
-                        JOIN transitive_closure AS tc ON relation.tail_competency_id = tc.id OR relation.head_competency_id = tc.id
-                        WHERE relation.type = :#{T(de.tum.cit.aet.artemis.atlas.domain.competency.RelationType).MATCHES.ordinal()}
-                )
-            )
-            SELECT *
-            FROM transitive_closure
-            """, nativeQuery = true)
-    Set<Long> getMatchingCompetenciesByCompetencyId(@Param("competencyId") long competencyId);
+    @Query("""
+            SELECT r.id, r.tailCompetency.id, r.headCompetency.id, r.type
+            FROM CompetencyRelation r
+            WHERE r.tailCompetency.id IN :competencyIds
+                OR (r.type = MATCHES AND r.headCompetency.id IN :competencyIds)
+            """)
+    Set<CompetencyRelationDTO> findForRecommendations(Set<Long> competencyIds);
 
     Set<CompetencyRelation> findAllByHeadCompetencyIdInAndTailCompetencyIdIn(Set<Long> headCompetencyIds, Set<Long> tailCompetencyIds);
 

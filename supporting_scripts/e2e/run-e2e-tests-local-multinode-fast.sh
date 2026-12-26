@@ -383,7 +383,7 @@ echo -e "${GREEN}Using WAR: $WAR_FILE${NC}"
 if [ "$SKIP_UP" = false ]; then
     echo ""
     echo -e "${BLUE}Step 2: Starting Postgres, Redis and ActiveMQ...${NC}"
-    docker compose "${COMPOSE_ARGS[@]}" up -d --wait postgres redis activemq-broker
+    ARTEMIS_DOCKER_TAG="${ARTEMIS_DOCKER_TAG:-local}" docker compose "${COMPOSE_ARGS[@]}" up -d --build --wait postgres redis activemq-broker plantuml-gateway artemis-app-exam-pdf artemis-app-jplag
 
 else
     echo ""
@@ -491,6 +491,8 @@ launch_node() {
         # Matches supporting_scripts/e2e/run-e2e-tests-local-fast.sh and deployment/docker/artemis/config/playwright.env, which the
         # containerised stacks read instead. Without it both specs fail here and pass everywhere else.
         export ARTEMIS_FEATURE_USAGE_FLUSH_INTERVAL="10s"
+        # Let a scheduled refresh run after quiz evaluation within the student progress test.
+        export ARTEMIS_ATLAS_PROGRESSREFRESHINTERVAL="5s"
         export ARTEMIS_VERSIONCONTROL_LOCALVCSREPOPATH="$ARTEMIS_DATA_DIR/local-vcs-repos"
 
         # Run the JVM in UTC to match production servers (which run UTC) and the app's own

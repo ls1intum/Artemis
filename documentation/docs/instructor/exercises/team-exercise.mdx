@@ -2,7 +2,7 @@
 id: team-exercise
 title: Team Exercise
 sidebar_label: Team Exercise
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -25,17 +25,17 @@ team. Four of the exercise types support it —
 
 ## Create a Team Exercise
 
-Choose **Switch to advanced mode** in the footer to open the team settings.
-**Participation**, in the **Mode** section of the creation form, takes **Team** instead of **Individual**.
+Set the switch in the title bar of the creation form to **Advanced**. In the **Participation** section, set
+**Work mode** to **Team** instead of **Individual**.
 **Team Size** appears beside it and takes a **Min** and a **Max**; both are a recommendation that the dialog warns
 about but lets you override when you actually build the teams.
 
-<Image src={setTeamMode} alt="Mode section of the form with Participation set to Team" size={ImageSize.large} caption="Making an exercise a team exercise" />
+<Image src={setTeamMode} alt="Participation section of the form with Work mode set to Team" size={ImageSize.large} caption="Making an exercise a team exercise" />
 
 <Callout variant={CalloutVariant.danger}>
 
-  **Participation** cannot be changed once the exercise exists. An exercise that should have been a team exercise
-  has to be created again.
+  **Work mode** cannot be changed once the exercise exists. An exercise that should have been a team exercise
+  has to be created again. Exam exercises are always individual.
 
 </Callout>
 
@@ -44,7 +44,7 @@ about but lets you override when you actually build the teams.
 **Teams** on the exercise's row in the course exercise list opens team management: every team with its tutor and
 its members, and the three things you can do to the set as a whole.
 
-<Image src={manageTeams} alt="Team management with two teams, their tutors and their members" size={ImageSize.large} caption="The exercise's teams" />
+<Image src={manageTeams} alt="Team management with three teams, their tutors and their members" size={ImageSize.large} caption="The exercise's teams" />
 
 ### Create Teams by Hand
 
@@ -60,7 +60,7 @@ through **Import teams** keeps it.
 
 **Edit** on a team reopens the same dialog on it, and **Delete** removes it along with whatever it handed in.
 
-<Image src={teamDialog} alt="Team dialog with a name, a short name, a tutor and three students" size={ImageSize.medium} caption="Editing a team" />
+<Image src={teamDialog} alt="Team dialog with a name, a short name, a tutor and three students" size={ImageSize.large} caption="Editing a team" />
 
 ### Export Teams
 
@@ -75,7 +75,7 @@ already on another team here — and then asks for an **Import strategy**:
 - **Purge existing** deletes every team in this exercise, and their participations with them, before importing.
 - **Create only** imports the conflict-free teams and leaves everything already here alone.
 
-<Image src={importStrategy} alt="Import teams dialog with the source teams and the import strategy" size={ImageSize.medium} caption="Importing teams from another exercise" />
+<Image src={importStrategy} alt="Import teams dialog with the source teams and the import strategy" size={ImageSize.large} caption="Importing teams from another exercise" />
 
 ## Collaboration
 

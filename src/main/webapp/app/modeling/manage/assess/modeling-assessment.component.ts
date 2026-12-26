@@ -15,7 +15,8 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
-import { ApollonEditor, ApollonMode, Assessment, UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { ApollonEditor, ApollonMode, Assessment, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import {
     FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER,
@@ -110,8 +111,8 @@ export class ModelingAssessmentComponent extends ModelingComponent implements Af
     private shownInApollon: Map<string, string> = new Map<string, string>();
     referencedFeedbacks: Feedback[] = [];
     unreferencedFeedbacks: Feedback[] = [];
-    firstCorrectionRoundColor = '#3e8acc';
-    secondCorrectionRoundColor = '#ffa561';
+    firstCorrectionRoundColor = 'var(--primary)';
+    secondCorrectionRoundColor = 'var(--category-amber)';
 
     private modelChangeSubscription?: number;
     private assessmentSelectionSubscription?: number;
@@ -545,7 +546,7 @@ export class ModelingAssessmentComponent extends ModelingComponent implements Af
     }
 
     generateFeedbackFromAssessment(assessments: Assessment[]): Feedback[] {
-        for (const assessment of assessments) {
+        for (let assessment of assessments) {
             const instruction = this.gradingInstructionOf(assessment);
             let feedback = this.elementFeedback.get(assessment.modelElementId);
             if (feedback && this.isUpdatingFromServer) {
@@ -555,6 +556,15 @@ export class ModelingAssessmentComponent extends ModelingComponent implements Af
             }
             if (feedback) {
                 const scoreChanged = feedback.credits !== assessment.score;
+                // shortcut: Apollon 5.5.1 clears a title that reads like a default ("Positive", "Needs Revision", "Feedback") when the
+                // points change, though every title Artemis hands it was typed; keep it and show it again until Apollon stops doing that.
+                const droppedTitle = scoreChanged && this.ownTitleOf(assessment) === undefined ? this.apollonContentOf(feedback).title : undefined;
+                if (droppedTitle) {
+                    const restored = cloneWith(assessment, { title: droppedTitle });
+                    assessment = restored;
+                    // Deferred, so Apollon's own update finishes before the title is written back.
+                    void Promise.resolve().then(() => this.apollonEditor?.addOrUpdateAssessment(restored));
+                }
                 // Linking a grading instruction to the element or removing it is an edit like any other.
                 const instructionChanged = feedback.gradingInstruction?.id !== instruction?.id;
                 feedback.credits = assessment.score;

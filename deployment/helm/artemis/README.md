@@ -40,6 +40,10 @@ Drain existing work before switching stores and perform the cutover in a mainten
 [10.9 upgrade procedure](https://docs.artemis.tum.de/admin/upgrade-guide#select-the-distributed-data-provider).
 
 
+Before deploying the JPlag worker, set `redis.jplagPassword`. The chart creates a separate Valkey account for the worker and restricts it to `artemis:jplag:*`.
+Review existing overrides of `redis.resources.limits.memory`. The default limit is now 6 GiB. Two checks can use up to 4 GiB for payloads alone.
+Allow room for builds, caches and Valkey overhead, and check that the persistent volume can accommodate append-only file rewrites.
+
 In clustered deployments, core nodes and build agents share state through Valkey. Core nodes register their identity in that store and use ActiveMQ for cross-core WebSocket delivery. Exactly one core has `scheduling`.
 
 ## Install
@@ -59,6 +63,7 @@ Required secret values are:
 - `artemis.config.jwtBase64Secret`
 - `postgresql.auth.password`
 - `redis.password` for the default Redis provider
+- `redis.jplagPassword` for the JPlag worker with the Redis provider. Use a separate random password even on upgrade.
 - `broker.auth.password`
 
 Every node here runs under the `prod` profile, which refuses to start on a credential that Artemis publishes as an
@@ -94,6 +99,13 @@ that capability.
 
 This MVP does not include runtime sandboxes such as gVisor/Kata, production secret management, highly available data services, object storage,
 or named network profiles. Autoscaling of the build-agent controllers is optional, see below.
+
+## Exam PDF renderer
+
+Set `examPdf.enabled=true` to run the renderer for the PDF export of exam summaries. The chart then deploys it and sets
+`ARTEMIS_EXAMPDF_ENABLED` and `ARTEMIS_EXAMPDF_URL` on the Artemis nodes. Without it, Artemis hides the export button. The
+renderer keeps no data, so `examPdf.replicas` can be raised at any time. See
+[Exam PDF Renderer](https://docs.artemis.tum.de/admin/extensions-setup#exam-pdf-renderer) for its limits.
 
 ## Autoscaling the build agents
 

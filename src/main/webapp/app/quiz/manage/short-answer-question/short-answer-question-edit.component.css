@@ -14,14 +14,14 @@
 }
 
 .edit-sa-question .short-answer-question-display .short-answer-question-container__input {
-    border: 1px solid var(--sa-question-container-input-border);
+    border: 1px solid var(--border-color);
     line-height: 35px;
     margin-bottom: 10px;
 }
 
 .edit-sa-question .short-answer-question-display .short-answer-question-container__div-input {
-    background-color: var(--sa-question-container-input-background);
-    border: 1px solid var(--sa-question-container-input-border);
+    background-color: var(--module-bg);
+    border: 1px solid var(--border-color);
     padding: 2px 3px;
     width: 170px;
     height: 40px;
@@ -41,7 +41,6 @@
 .edit-sa-question .sa-slider-value {
     min-width: 3rem;
     text-align: right;
-    font-size: 0.9rem;
 }
 
 .edit-sa-question .question-card-header {

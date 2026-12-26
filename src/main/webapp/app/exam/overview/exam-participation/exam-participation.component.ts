@@ -49,7 +49,7 @@ import {
 } from 'app/exam/overview/services/exam-participation-live-events.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
-import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
+import { ExamUserApi } from 'app/openapi/api/exam-user-api';
 import { CourseOverviewTabDataService } from 'app/course/overview/services/course-overview-tab-data.service';
 import { ExamForOverview } from 'app/exam/shared/entities/exam-for-overview.model';
 import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
@@ -120,7 +120,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
     private courseService = inject(CourseManagementService);
     private courseStorageService = inject(CourseStorageService);
     private examExerciseUpdateService = inject(ExamExerciseUpdateService);
-    private examManagementService = inject(ExamManagementService);
+    private examUserApi = inject(ExamUserApi);
     private courseOverviewTabDataService = inject(CourseOverviewTabDataService);
 
     /**
@@ -253,7 +253,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
             this.examId.set(parseInt(params['examId'], 10));
             this.testRunId.set(parseInt(params['testRunId'], 10));
             // As a student can have multiple practice exams, the studentExamId is passed as a parameter.
-            const studentExamId = this.route.firstChild?.snapshot.params['studentExamId'];
+            // Read from the snapshot tree, which the router has completed before it emits: the child route of a practice exam that is navigated to has no
+            // snapshot of its own yet when this component is reused for another exam.
+            const studentExamId = this.route.snapshot.firstChild?.params['studentExamId'];
             this.practiceExam.set(!!studentExamId);
             this.studentExamId.set(studentExamId ? parseInt(studentExamId, 10) : undefined!);
             this.loadingExam.set(true);
@@ -807,9 +809,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         if (!isRealExam(this.exam()) || !this.exam().examWithAttendanceCheck || this.handInEarly()) {
             this.handleHandInEarly();
         } else {
-            this.examManagementService.isAttendanceChecked(this.courseId(), this.examId()).subscribe((res) => {
-                if (res.body) {
-                    this.attendanceChecked.set(res.body);
+            this.examUserApi.isAttendanceChecked(this.courseId(), this.examId()).subscribe((checked) => {
+                if (checked) {
+                    this.attendanceChecked.set(checked);
                 }
                 this.handleHandInEarly();
             });

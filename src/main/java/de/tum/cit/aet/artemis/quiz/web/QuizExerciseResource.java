@@ -184,14 +184,7 @@ public class QuizExerciseResource {
                     "timelineManagedByVariantGroup");
         }
 
-        // Each case persists its state change via targeted @Modifying UPDATEs on the scalar columns it actually changes.
-        // We deliberately avoid quizExerciseRepository.save(quizExercise) / saveAndFlush(quizExercise) here: the quiz is
-        // loaded with its full question graph, and MultipleChoiceQuestion.answerOptions (and the DnD/SA siblings) use
-        // @OneToMany + @OrderColumn + orphanRemoval=true, so a full-entity save deletes and re-inserts every child row
-        // with fresh primary keys. Any student tab that was loaded before the save then hits ObjectNotFoundException on
-        // submit. The targeted UPDATEs below touch only the columns we are changing (releaseDate / dueDate / batch
-        // startTime), so existing answer-option / drag-item / spot IDs remain stable across these lifecycle actions.
-        //
+        // Lifecycle changes only update dates. Avoid merging the question graph while students are submitting answers.
         // Exception: START_NOW additionally calls quizBatchRepository.save(quizBatch) — getOrCreateSynchronizedQuizBatch
         // returns a transient batch (id == null) for quizzes that have never started, and a JPQL UPDATE on a null id
         // would silently match no rows. save() handles both INSERT (transient) and UPDATE (existing). The QuizBatch

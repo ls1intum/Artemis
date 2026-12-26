@@ -413,6 +413,10 @@ describe('CourseStatisticsComponent', () => {
         expect(tooltip.label!(datum)).toBe('400');
     });
 
+    it('gives every part of the score ring a color of its own', () => {
+        expect(new Set(comp.doughnutChartColors).size).toBe(comp.doughnutChartColors.length);
+    });
+
     it('hands the doughnut translated labels, because the chart renders them into its data table', () => {
         const translateService = TestBed.inject(TranslateService);
         vi.spyOn(translateService, 'instant').mockImplementation((key: string | string[]) => `translated:${key}`);

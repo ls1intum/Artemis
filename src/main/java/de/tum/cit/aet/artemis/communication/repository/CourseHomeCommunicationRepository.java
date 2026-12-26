@@ -52,7 +52,7 @@ public interface CourseHomeCommunicationRepository extends ArtemisJpaRepository<
     }
 
     @Query("""
-            SELECT p.id AS id,c.id AS conversationId,p.title AS title,SUBSTRING(p.content,1,500) AS excerpt,
+            SELECT p.id AS id,c.id AS conversationId,p.title AS title,SUBSTRING(p.content,1,501) AS excerpt,
                 COUNT(a.id) AS replies,p.resolved AS resolved,SUM(CASE WHEN a.author.id<>:userId THEN 1 ELSE 0 END) AS externalReplies,
                 CASE WHEN cp.lastRead IS NULL THEN NULL ELSE
                     SUM(CASE WHEN a.author.id<>:userId AND CASE WHEN a.author.login='iris_bot' THEN COALESCE(a.verifiedAt,a.creationDate) ELSE a.creationDate END>cp.lastRead THEN 1 ELSE 0 END)
@@ -89,7 +89,7 @@ public interface CourseHomeCommunicationRepository extends ArtemisJpaRepository<
     }
 
     @Query("""
-            SELECT p.id AS id,c.id AS conversationId,p.title AS title,SUBSTRING(p.content,1,500) AS excerpt,COALESCE(p.updatedDate,p.creationDate) AS activityAt
+            SELECT p.id AS id,c.id AS conversationId,p.title AS title,SUBSTRING(p.content,1,501) AS excerpt,COALESCE(p.updatedDate,p.creationDate) AS activityAt
             FROM Post p
                 JOIN TREAT(p.conversation AS Channel) c
                 LEFT JOIN c.exercise linkedExercise

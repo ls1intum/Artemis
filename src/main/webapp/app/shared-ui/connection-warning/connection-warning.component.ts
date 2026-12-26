@@ -24,6 +24,8 @@ export class JhiConnectionWarningComponent implements OnInit, OnDestroy {
     private readonly overlay = inject(Overlay);
     private readonly viewContainerRef = inject(ViewContainerRef);
 
+    readonly sessionEnded = this.websocketService.sessionEnded;
+
     private readonly warningRef = viewChild.required<ElementRef<HTMLElement>>('warning');
     private readonly panelRef = viewChild.required('panel', { read: TemplateRef });
     private overlayRef?: OverlayRef;

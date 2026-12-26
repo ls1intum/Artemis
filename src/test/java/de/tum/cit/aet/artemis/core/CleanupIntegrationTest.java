@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.core;
 import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.CONFIRMED;
 import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.NONE;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -38,23 +37,16 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
 import de.tum.cit.aet.artemis.assessment.domain.Rating;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
-import de.tum.cit.aet.artemis.assessment.domain.TeamScore;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TextBlockRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
-import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
@@ -100,12 +92,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
     private LongFeedbackTextRepository longFeedbackTextRepository;
 
     @Autowired
-    private StudentScoreTestRepository studentScoreRepository;
-
-    @Autowired
-    private TeamScoreRepository teamScoreRepository;
-
-    @Autowired
     private RatingRepository ratingRepository;
 
     @Autowired
@@ -125,12 +111,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
 
     @Autowired
     private ExerciseTestRepository exerciseRepository;
-
-    @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
-
-    @Autowired
-    private ParticipantScoreScheduleService participantScoreScheduleService;
 
     @Autowired
     private ParticipationUtilService participationUtilService;
@@ -191,14 +171,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
     void testDeleteOrphans() throws Exception {
         var oldExercise = textExerciseRepository.findByCourseIdWithCategories(oldCourse.getId()).getFirst();
 
-        StudentScore orphanStudentScore = new StudentScore();
-        orphanStudentScore.setExercise(oldExercise);
-        orphanStudentScore = studentScoreRepository.save(orphanStudentScore);
-
-        TeamScore orphanTeamScore = new TeamScore();
-        orphanTeamScore.setExercise(oldExercise);
-        orphanTeamScore = teamScoreRepository.save(orphanTeamScore);
-
         // A result always belongs to a submission, so an orphan result is one whose submission has no participation.
         var submissionWithoutParticipation = submissionRepository.save(new TextSubmission());
         var orphanResult = new Result();
@@ -220,20 +192,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         var nonOrphanFeedback = createFeedbackWithLinkedLongFeedback(nonOrphanResult);
         var nonOrphanTextBlock = createTextBlockForFeedback(nonOrphanFeedback);
 
-        StudentScore nonOrphanStudentScore = new StudentScore();
-        nonOrphanStudentScore.setUser(student);
-        nonOrphanStudentScore.setExercise(oldExercise);
-        nonOrphanStudentScore = studentScoreRepository.save(nonOrphanStudentScore);
-
-        TeamScore nonOrphanTeamScore = new TeamScore();
-        nonOrphanTeamScore.setExercise(oldExercise);
-        Team team = new Team();
-        team.setShortName("team");
-        team.setExercise(oldExercise);
-        nonOrphanTeamScore.setTeam(team);
-        teamRepository.save(team);
-        nonOrphanTeamScore = teamScoreRepository.save(nonOrphanTeamScore);
-
         Rating nonOrphanRating = new Rating();
         nonOrphanRating.setResult(nonOrphanResult);
         nonOrphanRating = ratingRepository.save(nonOrphanRating);
@@ -245,8 +203,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         var counts = request.get("/api/admin/cleanup/orphans/count", HttpStatus.OK, OrphanCleanupCountDTO.class);
 
         assertThat(counts).isNotNull();
-        assertThat(counts.orphanStudentScore()).isEqualTo(1);
-        assertThat(counts.orphanTeamScore()).isEqualTo(1);
         assertThat(counts.orphanFeedbackForOrphanResults()).isEqualTo(1);
         assertThat(counts.orphanLongFeedbackTextForOrphanResults()).isEqualTo(1);
         assertThat(counts.orphanTextBlockForOrphanResults()).isEqualTo(1);
@@ -263,16 +219,12 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         assertThat(longFeedbackTextRepository.existsById(orphanFeedback.getLongFeedback().orElseThrow().getId())).isFalse();
         assertThat(textBlockRepository.existsById(orphanTextBlock.getId())).isFalse();
         assertThat(feedbackRepository.existsById(orphanFeedback.getId())).isFalse();
-        assertThat(studentScoreRepository.existsById(orphanStudentScore.getId())).isFalse();
-        assertThat(teamScoreRepository.existsById(orphanTeamScore.getId())).isFalse();
         assertThat(resultRepository.existsById(orphanResult.getId())).isFalse();
         assertThat(ratingRepository.existsById(orphanRating.getId())).isFalse();
 
         assertThat(textBlockRepository.existsById(nonOrphanTextBlock.getId())).isTrue();
         assertThat(longFeedbackTextRepository.existsById(nonOrphanFeedback.getLongFeedback().orElseThrow().getId())).isTrue();
         assertThat(feedbackRepository.existsById(nonOrphanFeedback.getId())).isTrue();
-        assertThat(studentScoreRepository.existsById(nonOrphanStudentScore.getId())).isTrue();
-        assertThat(teamScoreRepository.existsById(nonOrphanTeamScore.getId())).isTrue();
         assertThat(ratingRepository.existsById(nonOrphanRating.getId())).isTrue();
         assertThat(resultRepository.existsById(nonOrphanResult.getId())).isTrue();
     }
@@ -385,13 +337,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         participationUtilService.addFeedbackToResult(oldFeedback2, oldResult2);
         var oldTextBlock2 = createTextBlockForFeedback(oldFeedback2);
 
-        participantScoreScheduleService.scheduleTask(oldExercise.getId(), student.getId(), null);
-        await().until(participantScoreScheduleService::isIdle);
-        var oldParticipantScore = studentScoreRepository.findByExercise_IdAndUser_Id(oldExercise.getId(), student.getId()).orElseThrow();
-        oldParticipantScore.setLastRatedResult(oldResult1);
-        oldParticipantScore.setLastResult(oldResult2);
-        oldParticipantScore = studentScoreRepository.save(oldParticipantScore);
-
         // create non rated results for the new course
         var newExercise = textExerciseRepository.findByCourseIdWithCategories(newCourse.getId()).getFirst();
         var newStudentParticipation = participationUtilService.createAndSaveParticipationForExercise(newExercise, student.getLogin());
@@ -408,13 +353,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         var newFeedback2 = createFeedbackWithLinkedLongFeedback(newResult2);
         participationUtilService.addFeedbackToResult(newFeedback2, newResult2);
         var newTextBlock2 = createTextBlockForFeedback(newFeedback2);
-
-        participantScoreScheduleService.scheduleTask(newExercise.getId(), student.getId(), null);
-        await().until(participantScoreScheduleService::isIdle);
-        var newParticipantScore = studentScoreRepository.findByExercise_IdAndUser_Id(newExercise.getId(), student.getId()).orElseThrow();
-        newParticipantScore.setLastRatedResult(newResult1);
-        newParticipantScore.setLastResult(newResult2);
-        newParticipantScore = studentScoreRepository.save(newParticipantScore);
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("deleteFrom", DELETE_FROM.toString());
@@ -439,7 +377,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         assertThat(feedbackRepository.findByResult(oldResult2)).isNotEmpty();
         assertThat(textBlockRepository.findById(oldTextBlock2.getId())).isNotEmpty();
 
-        assertThat(participantScoreRepository.findById(newParticipantScore.getId())).isNotEmpty();
         assertThat(resultRepository.findById(newResult1.getId())).isPresent();
         assertThat(feedbackRepository.findByResult(newResult1)).isNotEmpty();
         assertThat(textBlockRepository.findById(newTextBlock1.getId())).isNotEmpty();
@@ -467,13 +404,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         participationUtilService.addFeedbackToResult(oldFeedback2, oldResult2);
         var oldTextBlock2 = createTextBlockForFeedback(oldFeedback2);
 
-        participantScoreScheduleService.scheduleTask(oldExercise.getId(), student.getId(), null);
-        await().until(participantScoreScheduleService::isIdle);
-        var oldParticipantScore = studentScoreRepository.findByExercise_IdAndUser_Id(oldExercise.getId(), student.getId()).orElseThrow();
-        oldParticipantScore.setLastRatedResult(oldResult1);
-        oldParticipantScore.setLastResult(oldResult2);
-        oldParticipantScore = studentScoreRepository.save(oldParticipantScore);
-
         // create rated results for the new course
         var newExercise = textExerciseRepository.findByCourseIdWithCategories(newCourse.getId()).getFirst();
         var newStudentParticipation = participationUtilService.createAndSaveParticipationForExercise(newExercise, student.getLogin());
@@ -488,13 +418,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         var newFeedback2 = createFeedbackWithLinkedLongFeedback(newResult2);
         participationUtilService.addFeedbackToResult(newFeedback2, newResult2);
         var newTextBlock2 = createTextBlockForFeedback(newFeedback2);
-
-        participantScoreScheduleService.scheduleTask(newExercise.getId(), student.getId(), null);
-        await().until(participantScoreScheduleService::isIdle);
-        var newParticipantScore = studentScoreRepository.findByExercise_IdAndUser_Id(newExercise.getId(), student.getId()).orElseThrow();
-        newParticipantScore.setLastRatedResult(newResult1);
-        newParticipantScore.setLastResult(newResult2);
-        newParticipantScore = studentScoreRepository.save(newParticipantScore);
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("deleteFrom", DELETE_FROM.toString());
@@ -512,7 +435,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         assertThat(responseBody.jobType()).isEqualTo("deleteRatedResults");
         assertThat(responseBody.executionDate()).isNotNull();
 
-        assertThat(participantScoreRepository.findById(oldParticipantScore.getId())).isPresent();
         assertThat(feedbackRepository.findByResult(oldResult1)).isEmpty();
         assertThat(textBlockRepository.findById(oldTextBlock1.getId())).isEmpty();
 
@@ -520,7 +442,6 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         assertThat(feedbackRepository.findByResult(oldResult2)).isNotEmpty();
         assertThat(textBlockRepository.findById(oldTextBlock2.getId())).isNotEmpty();
 
-        assertThat(participantScoreRepository.findById(newParticipantScore.getId())).isPresent();
         assertThat(resultRepository.findById(newResult1.getId())).isPresent();
         assertThat(feedbackRepository.findByResult(newResult1)).isNotEmpty();
         assertThat(textBlockRepository.findById(newTextBlock1.getId())).isNotEmpty();

@@ -117,12 +117,22 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
      */
     readonly leftMinSizePercent = input(0);
     /**
-     * {@link leftMinSizePercent}, capped so the right panel can still be dragged as wide again as {@link collapseSnapPercent}.
+     * Smallest width (px) the left panel keeps, for content that needs a fixed room whatever the size of the split. It is turned
+     * into a share of the split's current width, and the larger of it and {@link leftMinSizePercent} applies. 0 leaves it unbounded.
+     */
+    readonly leftMinWidthPx = input(0);
+    /** Width of the split, which {@link leftMinWidthPx} is a share of; only measured when that minimum is set. */
+    private readonly hostWidth = signal(0);
+    /**
+     * The left minimum, capped so the right panel can still be dragged as wide again as {@link collapseSnapPercent}.
      * A larger minimum would leave every permitted drag below the threshold, so each drag would close the right panel.
      */
     protected readonly effectiveLeftMinSizePercent = computed(() => {
+        // The splitter takes its percentages of the space without the gutter
+        const availableWidth = this.hostWidth() - ResizablePanelsComponent.GUTTER_SIZE;
+        const minSize = Math.max(this.leftMinSizePercent(), availableWidth > 0 ? (this.leftMinWidthPx() / availableWidth) * 100 : 0);
         const snap = this.collapseSnapPercent();
-        return snap > 0 ? Math.max(0, Math.min(this.leftMinSizePercent(), 100 - 2 * snap)) : this.leftMinSizePercent();
+        return snap > 0 ? Math.max(0, Math.min(minSize, 100 - 2 * snap)) : minSize;
     });
 
     /**
@@ -168,9 +178,14 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         return notice?.map((part) => part.text).join(' ') ?? '';
     });
 
-    readonly panelSizesForSplitter = computed(() => this.savedSizes() ?? this.defaultSizes());
+    /**
+     * The splitter refuses every drag that leaves the left panel below its minimum, so a split below it would freeze the slider and is
+     * widened here. The remembered split stays as the user chose it, for when the minimum takes a smaller share again.
+     */
+    readonly panelSizesForSplitter = computed(() => this.withLeftMinSize(this.savedSizes() ?? ResizablePanelsComponent.DEFAULT_SIZES));
 
     private resizeObserver?: ResizeObserver;
+    private hostWidthObserver?: ResizeObserver;
     /** Whether the keyboard focus is inside a notice bubble, which is removed when it closes. */
     private noticeHasFocus = false;
     private rightPanelCollapseChangedByUser = false;
@@ -209,21 +224,6 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
             untracked(() => {
                 if (this._activeSingleIndex() >= len) {
                     this._activeSingleIndex.set(Math.max(0, len - 1));
-                }
-            });
-        });
-
-        // The splitter refuses every drag that leaves the left panel below its minimum, so a remembered split that is
-        // already below it (e.g. saved before the minimum applied) would freeze the slider. Widen it to the minimum.
-        effect(() => {
-            this.effectiveLeftMinSizePercent();
-            untracked(() => {
-                const sizes = this.savedSizes();
-                if (sizes) {
-                    const clamped = this.withLeftMinSize(sizes);
-                    if (clamped !== sizes) {
-                        this.savedSizes.set(clamped);
-                    }
                 }
             });
         });
@@ -278,10 +278,15 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
             this._isNarrow.set(narrow);
         });
         this.resizeObserver.observe(observedElement);
+        if (this.leftMinWidthPx() > 0) {
+            this.hostWidthObserver = new ResizeObserver((entries) => this.hostWidth.set(entries[0].contentRect.width));
+            this.hostWidthObserver.observe(this.elementRef.nativeElement);
+        }
     }
 
     ngOnDestroy(): void {
         this.resizeObserver?.disconnect();
+        this.hostWidthObserver?.disconnect();
     }
 
     /** Restores compatible persisted sizes, ignoring malformed, unavailable or degenerate storage. */
@@ -307,7 +312,7 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
                 parsed[0] > 0 &&
                 parsed[1] > this.collapseSnapPercent()
             ) {
-                this.savedSizes.set(this.withLeftMinSize(parsed));
+                this.savedSizes.set(parsed);
             }
         } catch {
             // Malformed or unavailable storage (private mode / no window); the in-memory default applies.

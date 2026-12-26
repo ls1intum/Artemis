@@ -2,7 +2,7 @@
 
 /*
  * Colour rule for this dialog: anything clickable carries `--primary`, anything that only reports state
- * (step indicator, generation progress, section labels, the source → variant flow) carries `--secondary`.
+ * (step indicator, generation progress, section labels, the source → variant flow) carries `--text-body-secondary`.
  */
 .wizard-step-indicator {
     display: flex;
@@ -28,7 +28,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-body-secondary);
     background: var(--module-bg);
@@ -41,32 +41,32 @@
 
 .wiz-step-label {
     margin-top: 0.45rem;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     color: var(--text-body-secondary);
     text-align: center;
     transition: color 0.3s ease;
 }
 
 .wiz-step-item--active .wiz-step-circle {
-    border-color: var(--secondary);
-    background: var(--secondary);
-    color: var(--white);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--secondary) 15%, transparent);
+    border-color: var(--text-body-secondary);
+    background: var(--category-slate);
+    color: var(--text-on-dark);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--text-body-secondary) 15%, transparent);
 }
 
 .wiz-step-item--active .wiz-step-label {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     font-weight: 600;
 }
 
 .wiz-step-item--completed .wiz-step-circle {
-    border-color: var(--secondary);
-    background: color-mix(in srgb, var(--secondary) 12%, transparent);
-    color: var(--secondary);
+    border-color: var(--text-body-secondary);
+    background: color-mix(in srgb, var(--text-body-secondary) 12%, transparent);
+    color: var(--text-body-secondary);
 }
 
 .wiz-step-item--completed .wiz-step-label {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     font-weight: 500;
 }
 
@@ -81,7 +81,7 @@
 }
 
 .wiz-step-line--completed {
-    background: var(--secondary);
+    background: var(--text-body-secondary);
 }
 
 @media (max-width: 640px) {
@@ -106,15 +106,16 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
     border: 1px solid var(--border-color);
     border-radius: 0.5rem;
     padding: 0.6rem 0.9rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .source-badge__icon {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1rem;
 }
 
@@ -133,9 +134,9 @@
     align-items: center;
     padding: 0.15rem 0.55rem;
     border-radius: 999px;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 500;
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
     color: var(--text-body-secondary);
     flex-shrink: 0;
 }
@@ -199,9 +200,8 @@
 }
 
 .option-card:hover:not(.option-card--selected) {
-    box-shadow: 0 6px 20px var(--variant-wizard-elevation-shadow);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     transform: translateY(-2px);
-    border-color: transparent;
 }
 
 .option-card:hover:not(.option-card--selected)::before {
@@ -221,20 +221,20 @@
 .option-card--selected:hover {
     box-shadow:
         inset 0 0 0 2px var(--primary),
-        0 6px 20px var(--variant-wizard-elevation-shadow);
+        0 6px 20px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     transform: translateY(-2px);
 }
 
 .option-card__title {
     display: block;
     font-weight: 600;
-    font-size: 0.87rem;
+    font-size: var(--text-sm);
     margin-bottom: 0.3rem;
 }
 
 .option-card__hint {
     display: block;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-body-secondary);
     line-height: 1.35;
     margin: 0 0 0.75rem;
@@ -243,7 +243,7 @@
 
 .option-card__cta {
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: transparent;
     min-height: 1.1em;
     display: block;
@@ -262,15 +262,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1.1rem;
     margin: 0 auto 0.65rem;
-    box-shadow: 0 3px 8px var(--variant-wizard-elevation-shadow);
+    box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     transition: background 0.15s ease;
 }
 
 .option-card--selected .option-card__icon {
     background: var(--primary);
-    color: var(--white);
+    color: var(--text-on-dark);
 }
 
 .option-card__check {
@@ -281,11 +282,11 @@
     height: 18px;
     border-radius: 50%;
     background: var(--primary);
-    color: var(--white);
+    color: var(--text-on-dark);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.6rem;
+    font-size: var(--text-xs);
 }
 
 /* ── Configure fields (step 2) ───────────────────────────────────────────────── */
@@ -293,18 +294,18 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    border: 1px solid color-mix(in srgb, var(--secondary) 20%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text-body-secondary) 20%, transparent);
     border-radius: 0.75rem;
     padding: 1rem;
-    background: color-mix(in srgb, var(--secondary) 2%, transparent);
+    background: color-mix(in srgb, var(--text-body-secondary) 2%, transparent);
 }
 
 .field-group__label {
     /* A <label for> rather than a <p>, so the control has an accessible name; labels are inline by default. */
     display: block;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     margin-bottom: 0.5rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -319,7 +320,7 @@
 .radio-item label {
     margin: 0;
     cursor: pointer;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
 }
 
 /* ── Generating panel ─────────────────────────────────────────────────────────── */
@@ -342,8 +343,9 @@
 }
 
 .generating-icon {
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 2rem;
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     position: relative;
     z-index: 1;
     animation: pulse-icon 1.4s ease-in-out infinite;
@@ -359,7 +361,7 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    border: 2.5px solid var(--secondary);
+    border: 2.5px solid var(--text-body-secondary);
     opacity: 0.35;
     animation: ring-pulse 1.4s ease-in-out infinite;
 }
@@ -410,10 +412,10 @@
     overflow: auto;
     margin: 0.35rem 0 0;
     padding: 0.6rem 0.75rem;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     line-height: 1.45;
     color: var(--text-body-secondary);
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
     border: 1px solid var(--border-color);
     border-radius: 0.5rem;
     white-space: pre-wrap;
@@ -426,13 +428,13 @@
     border-radius: 0.75rem;
     padding: 0.85rem 1rem;
     background: var(--module-bg);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
 }
 
 .step-summary__title {
     font-weight: 600;
-    font-size: 0.75rem;
-    color: var(--secondary);
+    font-size: var(--text-xs);
+    color: var(--text-body-secondary);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     margin-bottom: 0.5rem;
@@ -450,7 +452,7 @@
 .instructor-summary-text {
     white-space: pre-wrap;
     overflow-wrap: break-word;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     line-height: 1.5;
 }
 
@@ -459,7 +461,7 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.45rem 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--text-body-secondary);
     transition: color 0.3s ease;
 }
@@ -474,7 +476,7 @@
 }
 
 .generation-step--done {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
 }
 
 .generation-step--active {
@@ -490,7 +492,7 @@
     display: inline-block;
     width: 10px;
     height: 10px;
-    border: 2px solid var(--secondary);
+    border: 2px solid var(--text-body-secondary);
     border-top-color: transparent;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
@@ -520,12 +522,12 @@
     border: 1px solid var(--border-color);
     border-radius: 0.75rem;
     padding: 0.7rem 1rem;
-    background: var(--hover-slightly-darker-body-bg);
-    font-size: 0.9rem;
+    background: var(--raised-bg);
+    font-size: var(--text-sm);
 }
 
 .variant-flow-card__icon {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     flex-shrink: 0;
 }
 
@@ -535,11 +537,11 @@
 }
 
 .variant-flow-card__title--target {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
 }
 
 .variant-flow-card__arrow {
-    color: var(--secondary);
+    color: var(--text-body-secondary);
     flex-shrink: 0;
 }
 
@@ -591,12 +593,12 @@
 }
 
 .placement-option__title {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
 }
 
 .placement-option__hint {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-body-secondary);
 }
 
@@ -604,7 +606,7 @@
 .new-group-settings__label {
     /* A <label for> rather than a <div>, so the control has an accessible name; labels are inline by default. */
     display: block;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     color: var(--text-body-secondary);
     margin-bottom: 0.2rem;
 }
@@ -629,14 +631,14 @@
     border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
     border-radius: 0.5rem;
     padding: 0.6rem 0.75rem;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--body-color);
     line-height: 1.4;
 }
 
 .ai-warning__icon {
     color: var(--warning);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     flex-shrink: 0;
     margin-top: 0.1rem;
 }

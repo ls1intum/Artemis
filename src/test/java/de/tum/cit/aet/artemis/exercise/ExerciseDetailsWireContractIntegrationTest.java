@@ -172,9 +172,11 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
             assertThat(StreamSupport.stream(submissions.spliterator(), false).anyMatch(submission -> submission.path("results").size() > 0))
                     .as("a %s submission carries its visible results", exercise.getType()).isTrue();
         }
-        JsonNode textResponse = getJson("/api/exercise/exercises/" + textExercise.getId() + "/details");
+        JsonNode textResponse = assertThatDb(() -> getJson("/api/exercise/exercises/" + textExercise.getId() + "/details")).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
         assertThat(textResponse.at("/plagiarismCaseInfo/id").asLong()).isEqualTo(plagiarismCase.getId());
         assertThat(textResponse.at("/plagiarismCaseInfo/verdict").asString()).isEqualTo(PlagiarismVerdict.WARNING.name());
+        assertThat(textResponse.at("/plagiarismCaseInfo/createdByContinuousPlagiarismControl").asBoolean()).isTrue();
+        assertThat(textResponse.path("plagiarismCaseInfo").size()).isEqualTo(3);
         JsonNode quizResponse = getJson("/api/exercise/exercises/" + ExerciseUtilService.getFirstExerciseWithType(course, QuizExercise.class).getId() + "/details");
         assertThat(quizResponse.at("/exercise/quizBatches").size()).as("the synchronized quiz reports its batch").isEqualTo(1);
     }
@@ -383,7 +385,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         addRichSubmissions(course);
         addRichSubmissions(course);
         TextExercise textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
-        assertThatDb(() -> request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.OK, String.class)).hasBeenCalledAtMostTimes(11);
+        assertThatDb(() -> request.get("/api/exercise/exercises/" + textExercise.getId() + "/details", HttpStatus.OK, String.class)).hasBeenCalledAtMostTimes(7);
     }
 
     @Test
@@ -474,6 +476,7 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         plagiarismCase.setVerdict(PlagiarismVerdict.WARNING);
         plagiarismCase.setCreatedByContinuousPlagiarismControl(true);
         plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
+        assertThat(plagiarismCaseRepository.findNotifiedCaseInfo(plagiarismCase.getStudent().getId(), exercise.getId())).isEmpty();
         Post post = new Post();
         post.setAuthor(userUtilService.getUserByLogin(INSTRUCTOR));
         post.setTitle("Plagiarism case");
@@ -482,7 +485,9 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
         post.setPlagiarismCase(plagiarismCase);
         post = postRepository.save(post);
         plagiarismCase.setPost(post);
-        return plagiarismCaseRepository.save(plagiarismCase);
+        var notified = plagiarismCaseRepository.save(plagiarismCase);
+        assertThat(plagiarismCaseRepository.findNotifiedCaseInfo(userUtilService.getUserByLogin(TEST_PREFIX + "student2").getId(), exercise.getId())).isEmpty();
+        return notified;
     }
 
     // ---------------------------------------------------------------- wire comparison
@@ -514,7 +519,8 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
      */
     private JsonNode entityDetailsWire(long exerciseId) {
         User user = userTestRepository.getUserWithAuthorities();
-        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId, user);
+        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId);
+        exerciseService.setAssignedTeamIds(List.of(exercise), user.getId());
         courseAthenaConfigRepository.attachToCourseOf(exercise);
         List<StudentParticipation> participations = participationService.findByExerciseAndStudentIdWithSubmissionsAndResults(exercise, user.getId());
         exercise.setStudentParticipations(new HashSet<>());

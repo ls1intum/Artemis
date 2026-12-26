@@ -97,22 +97,6 @@ public interface AssessmentDataCleanupRepository extends ArtemisJpaRepository<Co
     int detachAssessedResults(@Param("userId") long userId);
 
     @Query("""
-            SELECT score.user.id AS userId, COUNT(score) AS count
-            FROM StudentScore score
-            WHERE score.user.id IN :userIds
-            GROUP BY score.user.id
-            """)
-    List<UserReferenceCount> countStudentScores(@Param("userIds") Collection<Long> userIds);
-
-    @Modifying
-    @Transactional // ok because of delete
-    @Query("""
-            DELETE FROM StudentScore score
-            WHERE score.user.id = :userId
-            """)
-    int deleteStudentScores(@Param("userId") long userId);
-
-    @Query("""
             SELECT tutorParticipation.tutor.id AS userId, COUNT(tutorParticipation) AS count
             FROM TutorParticipation tutorParticipation
             WHERE tutorParticipation.tutor.id IN :userIds
@@ -150,6 +134,40 @@ public interface AssessmentDataCleanupRepository extends ArtemisJpaRepository<Co
             WHERE instance.student.id = :userId
             """)
     int deletePresentationAssessmentInstances(@Param("userId") long userId);
+
+    @Query("""
+            SELECT instance.assessor.id AS userId, COUNT(instance) AS count
+            FROM PresentationAssessmentInstance instance
+            WHERE instance.assessor.id IN :userIds
+            GROUP BY instance.assessor.id
+            """)
+    List<UserReferenceCount> countAssessedPresentationAssessmentInstances(@Param("userIds") Collection<Long> userIds);
+
+    @Modifying
+    @Transactional // ok because of update
+    @Query("""
+            UPDATE PresentationAssessmentInstance instance
+            SET instance.assessor = NULL
+            WHERE instance.assessor.id = :userId
+            """)
+    int detachAssessedPresentationAssessmentInstances(@Param("userId") long userId);
+
+    @Query("""
+            SELECT instance.gradedBy.id AS userId, COUNT(instance) AS count
+            FROM PresentationAssessmentInstance instance
+            WHERE instance.gradedBy.id IN :userIds
+            GROUP BY instance.gradedBy.id
+            """)
+    List<UserReferenceCount> countGradedPresentationAssessmentInstances(@Param("userIds") Collection<Long> userIds);
+
+    @Modifying
+    @Transactional // ok because of update
+    @Query("""
+            UPDATE PresentationAssessmentInstance instance
+            SET instance.gradedBy = NULL
+            WHERE instance.gradedBy.id = :userId
+            """)
+    int detachGradedPresentationAssessmentInstances(@Param("userId") long userId);
 
     /**
      * Deletes the responses to the complaints the account raised, so that the complaints themselves can be removed.

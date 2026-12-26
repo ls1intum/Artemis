@@ -2,7 +2,7 @@ import { isDateLessThanAWeekInTheFuture } from 'app/foundation/util/date.utils';
 import { getSubmissionDueDateInformation } from './submission-due-date-information';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
-import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, output, viewChild } from '@angular/core';
 import { SortService } from 'app/foundation/service/sort.service';
 import dayjs from 'dayjs/esm';
 import { Exercise, ExerciseType, IncludedInOverallScore, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -25,6 +25,7 @@ import { SubmissionResultStatusComponent } from 'app/course/overview/submission-
 import { DifficultyLevelComponent } from 'app/exercise/difficulty-level/difficulty-level.component';
 import { ExerciseCategoriesComponent } from 'app/exercise/exercise-categories/exercise-categories.component';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { isGradeRelevantResult } from 'app/exercise/result/result.utils';
 import { LiveQuizParticipationStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { ResultHistoryDropdownComponent } from './result-history-dropdown/result-history-dropdown.component';
 
@@ -199,12 +200,15 @@ export class ExerciseHeadersInformationComponent {
 
     readonly numberOfSubmissions = computed<number>(() => countSubmissions(this.studentParticipation()));
 
-    /** The previous result currently selected in the result-history dropdown, or undefined when the latest result is shown. */
-    readonly displayedResult = signal<Result | undefined>(undefined);
+    /**
+     * The previous result currently selected in the result-history dropdown, or undefined when the latest result is shown.
+     * A model, because the dropdown sits in the status box, which only one placement renders, while the panel always shows the points.
+     */
+    readonly displayedResult = model<Result | undefined>(undefined);
 
     /** The latest result, used by all result-derived boxes when no previous result is selected in the history dropdown. */
     private readonly latestResult = computed<Result | undefined>(() => {
-        const results = this.sortedHistoryResults();
+        const results = this.sortedHistoryResults().filter((result) => isGradeRelevantResult(result, this.exercise().type));
         // Practice results are unrated, so in practice mode use the latest result regardless of the rated flag.
         return this.isPractice() ? results.first() : results.filter((result) => result.rated).first();
     });
@@ -213,7 +217,10 @@ export class ExerciseHeadersInformationComponent {
     readonly relevantResult = computed<Result | undefined>(() => this.displayedResult() ?? this.latestResult());
 
     readonly achievedPoints = computed<number>(() => {
-        const relevantResult = this.quizPracticeInProgress() ? undefined : this.relevantResult();
+        const selectedResult = this.relevantResult();
+        // Selecting AI feedback in the history must not replace the official points.
+        const pointsResult = selectedResult && !isGradeRelevantResult(selectedResult, this.exercise().type) ? this.latestResult() : selectedResult;
+        const relevantResult = this.quizPracticeInProgress() ? undefined : pointsResult;
         if (relevantResult?.score === undefined) {
             return 0;
         }

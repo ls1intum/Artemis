@@ -1,0 +1,172 @@
+<div class="flex flex-col gap-3 pb-2" data-testid="overview">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <tumaet-ui-card data-testid="kpi-used-features">
+            <div class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.kpi.usedFeatures"></div>
+            <div class="flex flex-wrap items-baseline gap-x-2">
+                <span class="text-lg font-semibold" data-testid="kpi-value">{{ overview().usedFeatures }}</span>
+                <span
+                    class="text-sm text-muted-color"
+                    data-testid="kpi-detail"
+                    jhiTranslate="artemisApp.featureUsage.kpi.ofAvailable"
+                    [translateValues]="{ count: overview().availableFeatures }"
+                ></span>
+                @if (comparable()) {
+                    <jhi-feature-usage-change [current]="overview().usedFeatures" [previous]="overview().previousUsedFeatures" mode="absolute" />
+                }
+            </div>
+        </tumaet-ui-card>
+        <tumaet-ui-card data-testid="kpi-not-used">
+            <!-- The number the page is for, so it is also the way to the list behind it. -->
+            <button type="button" class="block w-full cursor-pointer border-0 bg-transparent p-0 text-start" (click)="showNotUsed.emit()" data-testid="show-not-used">
+                <span class="block text-sm text-muted-color">
+                    <span jhiTranslate="artemisApp.featureUsage.kpi.notUsed"></span>
+                    <fa-icon class="ms-1" [icon]="faArrowRight" size="xs" aria-hidden="true" />
+                </span>
+                <span class="flex flex-wrap items-baseline gap-x-2">
+                    <span class="text-lg font-semibold" data-testid="kpi-value" [class.text-state-warning]="notUsedCount() > 0">{{ notUsedCount() }}</span>
+                    @if (comparable()) {
+                        <jhi-feature-usage-change [current]="notUsedCount()" [previous]="previousNotUsedCount()" mode="absolute" [lowerIsBetter]="true" />
+                    }
+                </span>
+            </button>
+        </tumaet-ui-card>
+        <tumaet-ui-card data-testid="kpi-calls">
+            <div class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.kpi.uses"></div>
+            <div class="flex flex-wrap items-baseline gap-x-2">
+                <span class="text-lg font-semibold" data-testid="kpi-value">{{ useCount() | number }}</span>
+                @if (comparable()) {
+                    <jhi-feature-usage-change [current]="useCount()" [previous]="overview().previousUseCount" />
+                }
+            </div>
+        </tumaet-ui-card>
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-5">
+        <tumaet-ui-card class="lg:col-span-3" data-testid="overview-chart">
+            <h6 class="mb-1 font-semibold" jhiTranslate="artemisApp.featureUsage.overview.usesOverTime"></h6>
+            <p class="mb-2 text-xs text-muted-color">
+                <span jhiTranslate="artemisApp.featureUsage.overview.chartThisPeriod"></span>
+                @if (comparable()) {
+                    · <span jhiTranslate="artemisApp.featureUsage.overview.chartPreviousPeriod"></span>
+                }
+            </p>
+            <jhi-feature-usage-uses-chart
+                [current]="overview().useTrend"
+                [previous]="comparable() ? overview().previousUseTrend : []"
+                [from]="overview().from"
+                [days]="overview().days"
+            />
+        </tumaet-ui-card>
+        <tumaet-ui-card class="lg:col-span-2" data-testid="overview-areas">
+            <h6 class="mb-1 font-semibold" jhiTranslate="artemisApp.featureUsage.overview.areas"></h6>
+            <p class="mb-2 text-xs text-muted-color" jhiTranslate="artemisApp.featureUsage.overview.areasHint"></p>
+            <ul class="m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0 text-sm" data-testid="overview-area-list">
+                @for (area of areas(); track area.area) {
+                    <li class="grid grid-cols-[minmax(0,1fr)_6rem_2.5rem_3.5rem] items-center gap-2" [attr.data-testid]="'overview-area-' + area.area">
+                        <span class="truncate" [class.text-state-danger]="area.availableFeatures > 0 && area.usedFeatures === 0">{{
+                            areaTranslationKey(area.area) | artemisTranslate
+                        }}</span>
+                        <span class="flex gap-0.5" aria-hidden="true">
+                            @for (used of segmentsOf(area); track $index) {
+                                <span class="h-1.5 flex-1 rounded-xs" [class]="used ? 'bg-primary' : 'bg-(--border-color)'"></span>
+                            }
+                        </span>
+                        <span class="text-right text-muted-color" data-testid="overview-area-used">{{ area.usedFeatures }}/{{ area.availableFeatures }}</span>
+                        <span class="text-right">
+                            @if (comparable()) {
+                                <jhi-feature-usage-change [current]="area.useCount" [previous]="area.previousUseCount" />
+                            }
+                        </span>
+                    </li>
+                }
+            </ul>
+        </tumaet-ui-card>
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        @if (comparable()) {
+            <tumaet-ui-card data-testid="overview-growing">
+                <h6 class="mb-2 font-semibold" jhiTranslate="artemisApp.featureUsage.overview.growing"></h6>
+                <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                    @for (feature of changes().growing; track feature.feature) {
+                        <li class="flex items-baseline justify-between gap-2">
+                            <span class="truncate">{{ featureTranslationKey(feature.feature, 'name') | artemisTranslate }}</span>
+                            <span class="inline-flex items-baseline gap-2 whitespace-nowrap">
+                                {{ useCountOf(feature) | number }}
+                                <jhi-feature-usage-change [current]="useCountOf(feature)" [previous]="feature.previousUseCount" />
+                            </span>
+                        </li>
+                    } @empty {
+                        <li class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.overview.noChanges"></li>
+                    }
+                </ul>
+            </tumaet-ui-card>
+            <tumaet-ui-card data-testid="overview-declining">
+                <h6 class="mb-2 font-semibold" jhiTranslate="artemisApp.featureUsage.overview.declining"></h6>
+                <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                    @for (feature of changes().declining; track feature.feature) {
+                        <li class="flex items-baseline justify-between gap-2">
+                            <span class="truncate">{{ featureTranslationKey(feature.feature, 'name') | artemisTranslate }}</span>
+                            <span class="inline-flex items-baseline gap-2 whitespace-nowrap">
+                                {{ useCountOf(feature) | number }}
+                                <jhi-feature-usage-change [current]="useCountOf(feature)" [previous]="feature.previousUseCount" />
+                            </span>
+                        </li>
+                    } @empty {
+                        <li class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.overview.noChanges"></li>
+                    }
+                </ul>
+            </tumaet-ui-card>
+        }
+        <tumaet-ui-card [class.md:col-span-3]="!comparable()" data-testid="overview-not-used">
+            <h6 class="mb-2 flex justify-between font-semibold">
+                <span jhiTranslate="artemisApp.featureUsage.overview.notUsed"></span>
+                <span class="font-normal text-muted-color">{{ notUsedCount() }}</span>
+            </h6>
+            <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                @for (feature of notUsedList(); track feature.feature) {
+                    <li class="flex items-baseline justify-between gap-2" [attr.data-testid]="'overview-not-used-' + feature.feature">
+                        <span class="truncate">{{ featureTranslationKey(feature.feature, 'name') | artemisTranslate }}</span>
+                        @switch (reasonOf(feature)) {
+                            @case (NotUsedReason.STOPPED) {
+                                <tumaet-ui-tag size="sm" severity="danger" class="whitespace-nowrap">{{
+                                    'artemisApp.featureUsage.tag.stoppedWas' | artemisTranslate: { count: (feature.previousUseCount | number) }
+                                }}</tumaet-ui-tag>
+                            }
+                            @case (NotUsedReason.ONLY_AUTOMATIC) {
+                                <tumaet-ui-tag size="sm" severity="secondary" class="whitespace-nowrap">{{
+                                    'artemisApp.featureUsage.tag.onlyAutomatic' | artemisTranslate
+                                }}</tumaet-ui-tag>
+                            }
+                            @default {
+                                <tumaet-ui-tag size="sm" severity="secondary" class="whitespace-nowrap">{{
+                                    'artemisApp.featureUsage.tag.notUsed' | artemisTranslate
+                                }}</tumaet-ui-tag>
+                            }
+                        }
+                    </li>
+                } @empty {
+                    <li class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.overview.everythingUsed"></li>
+                }
+            </ul>
+            @if (notUsedRemaining() > 0) {
+                <button type="button" class="mt-1 cursor-pointer border-0 bg-transparent p-0 text-sm text-primary" (click)="showNotUsed.emit()" data-testid="show-more-not-used">
+                    {{ 'artemisApp.featureUsage.overview.more' | artemisTranslate: { count: notUsedRemaining() } }}
+                    <fa-icon [icon]="faArrowRight" size="xs" aria-hidden="true" />
+                </button>
+            }
+        </tumaet-ui-card>
+    </div>
+
+    <!-- What the numbers cover, and how long this deployment has been recording: "not used" over 180 days means little after a week of recording. -->
+    <p class="mb-0 text-sm text-muted-color" data-testid="report-scope">
+        @if (comparable()) {
+            <span jhiTranslate="artemisApp.featureUsage.scope" [translateValues]="{ days: overview().days }"></span>
+        } @else {
+            <span jhiTranslate="artemisApp.featureUsage.scopeWithoutComparison" [translateValues]="{ days: overview().days }"></span>
+        }
+        @if (overview().recordingSince) {
+            <span> · {{ 'artemisApp.featureUsage.kpi.recordingSince' | artemisTranslate }} {{ overview().recordingSince | artemisDate: 'long-date' }}</span>
+        }
+    </p>
+</div>

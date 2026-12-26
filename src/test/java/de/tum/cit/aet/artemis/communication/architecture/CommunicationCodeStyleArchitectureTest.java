@@ -16,7 +16,7 @@ class CommunicationCodeStyleArchitectureTest extends AbstractModuleCodeStyleTest
 
     @Override
     protected int dtoNameEndingThreshold() {
-        // 4 legacy non-DTO-named classes (ConversationSummary, GeneralConversationInfo, CommunicationCrudAction, UserConversationInfo)
-        return 4;
+        // 3 legacy non-DTO-named classes (GeneralConversationInfo, CommunicationCrudAction, UserConversationInfo)
+        return 3;
     }
 }

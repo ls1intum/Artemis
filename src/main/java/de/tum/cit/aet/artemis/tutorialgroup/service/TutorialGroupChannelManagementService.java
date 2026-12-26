@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.tutorialgroup.service;
 
 import static jakarta.persistence.Persistence.getPersistenceUtil;
 
+import java.util.Collection;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -25,8 +26,10 @@ import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup_;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupsConfiguration;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurationRepository;
 
 /**
  * Service for managing the channel connected to a tutorial group.
@@ -46,13 +49,17 @@ public class TutorialGroupChannelManagementService {
 
     private final ChannelRepository channelRepository;
 
+    private final TutorialGroupsConfigurationRepository configurationRepository;
+
     private static final Logger log = LoggerFactory.getLogger(TutorialGroupChannelManagementService.class);
 
     /** Any whitespace in a tutorial group title, which the channel name spells as a hyphen. */
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
     public TutorialGroupChannelManagementService(ChannelService channelService, ConversationService conversationService, TutorialGroupRepository tutorialGroupRepository,
-            TutorialGroupRegistrationRepository tutorialGroupRegistrationRepository, ChannelRepository channelRepository) {
+            TutorialGroupRegistrationRepository tutorialGroupRegistrationRepository, ChannelRepository channelRepository,
+            TutorialGroupsConfigurationRepository configurationRepository) {
+        this.configurationRepository = configurationRepository;
         this.channelService = channelService;
         this.conversationService = conversationService;
         this.tutorialGroupRepository = tutorialGroupRepository;
@@ -63,12 +70,38 @@ public class TutorialGroupChannelManagementService {
     /**
      * Sets up the channels for all tutorial groups of the given course.
      *
-     * @param course the course for which the channels should be set up
-     * @return the set of channels that were set up
+     * @param configuration the course settings for the new channels
      */
-    public Set<Channel> createTutorialGroupsChannelsForAllTutorialGroupsOfCourse(Course course) {
-        log.debug("Set up tutorial group channels for course with id {}", course.getId());
-        return tutorialGroupRepository.findAllByCourseIdWithChannel(course.getId()).stream().map(this::createChannelForTutorialGroup).collect(Collectors.toSet());
+    public void configureTutorialGroupChannels(TutorialGroupsConfiguration configuration) {
+        boolean publicChannels = configuration.getUsePublicTutorialGroupChannels();
+        var changed = tutorialGroupRepository.findAllByCourseIdWithChannel(configuration.getCourse().getId()).stream()
+                .map(group -> createChannelForTutorialGroup(group, publicChannels)).filter(channel -> channel.getIsPublic() != publicChannels).toList();
+        changed.forEach(channel -> channel.setIsPublic(publicChannels));
+        channelRepository.saveAll(changed);
+    }
+
+    /**
+     * @param course the destination course whose channel settings apply
+     * @param groups the tutorial groups imported into the course
+     */
+    public void createChannelsForImportedGroups(Course course, Collection<TutorialGroup> groups) {
+        if (groups.isEmpty()) {
+            return;
+        }
+        var config = configurationRepository.findByCourseId(course.getId()).filter(TutorialGroupsConfiguration::getUseTutorialGroupChannels);
+        if (config.isEmpty()) {
+            return;
+        }
+        var members = tutorialGroupRegistrationRepository.findAllByTutorialGroupIn(groups).stream().collect(
+                Collectors.groupingBy(registration -> registration.getTutorialGroup().getId(), Collectors.mapping(TutorialGroupRegistration::getStudent, Collectors.toSet())));
+        for (var group : groups) {
+            var channel = Optional.ofNullable(group.getTutorialGroupChannel()).orElseGet(() -> createTutorialGroupChannel(group, config.get().getUsePublicTutorialGroupChannels()));
+            var students = members.getOrDefault(group.getId(), Set.of());
+            if (!students.isEmpty()) {
+                conversationService.registerUsersToConversation(course, students, channel, Optional.empty());
+            }
+            registerTeachingAssistant(group, Optional.of(channel));
+        }
     }
 
     /**
@@ -90,10 +123,11 @@ public class TutorialGroupChannelManagementService {
      * - Add teaching assistant to channel and make them moderator
      *
      * @param tutorialGroupToSetUp the tutorial group for which the channel should be set up
+     * @param publicChannel        whether a new channel should be public
      * @return the created or existing channel
      */
-    public Channel createChannelForTutorialGroup(TutorialGroup tutorialGroupToSetUp) {
-        var channel = getTutorialGroupChannel(tutorialGroupToSetUp).orElseGet(() -> createTutorialGroupChannel(tutorialGroupToSetUp));
+    public Channel createChannelForTutorialGroup(TutorialGroup tutorialGroupToSetUp, boolean publicChannel) {
+        var channel = getTutorialGroupChannel(tutorialGroupToSetUp).orElseGet(() -> createTutorialGroupChannel(tutorialGroupToSetUp, publicChannel));
         addAllStudentsOfTutorialGroupToChannel(tutorialGroupToSetUp);
         addTeachingAssistantToTutorialGroupChannel(tutorialGroupToSetUp);
         log.debug("Setup channel for tutorial group with id {} with channel id {}", tutorialGroupToSetUp.getId(), channel.getId());
@@ -138,8 +172,11 @@ public class TutorialGroupChannelManagementService {
      * @param tutorialGroup the tutorial group for which the teaching assistant should be registered to the channel
      */
     public void addTeachingAssistantToTutorialGroupChannel(TutorialGroup tutorialGroup) {
+        registerTeachingAssistant(tutorialGroup, getTutorialGroupChannel(tutorialGroup));
+    }
+
+    private void registerTeachingAssistant(TutorialGroup tutorialGroup, Optional<Channel> tutorialGroupChannelOptional) {
         var teachingAssistantOptional = getTeachingAssistant(tutorialGroup);
-        var tutorialGroupChannelOptional = getTutorialGroupChannel(tutorialGroup);
 
         if (teachingAssistantOptional.isPresent() && tutorialGroupChannelOptional.isPresent()) {
             var teachingAssistant = teachingAssistantOptional.get();
@@ -182,7 +219,11 @@ public class TutorialGroupChannelManagementService {
      * @param usersToAdd    the users to be added to the channel
      */
     public void addUsersToTutorialGroupChannel(TutorialGroup tutorialGroup, Set<User> usersToAdd) {
-        getTutorialGroupChannel(tutorialGroup).ifPresentOrElse(channel -> {
+        registerUsers(tutorialGroup, usersToAdd, getTutorialGroupChannel(tutorialGroup));
+    }
+
+    void registerUsers(TutorialGroup tutorialGroup, Set<User> usersToAdd, Optional<Channel> tutorialGroupChannel) {
+        tutorialGroupChannel.ifPresentOrElse(channel -> {
             conversationService.registerUsersToConversation(tutorialGroup.getCourse(), usersToAdd, channel, Optional.empty());
             log.debug("Added users with ids {} to the channel with id {} of the tutorial group with id {}", usersToAdd.stream().map(User::getId).collect(Collectors.toSet()),
                     channel.getId(), tutorialGroup.getId());
@@ -210,8 +251,7 @@ public class TutorialGroupChannelManagementService {
      * @param users  the users to be removed from the channels
      */
     public void removeUsersFromAllTutorialGroupChannelsInCourse(Course course, Set<User> users) {
-        var tutorialGroups = tutorialGroupRepository.findAllByCourseId(course.getId());
-        tutorialGroups.forEach(tutorialGroup -> removeUsersFromTutorialGroupChannel(tutorialGroup, users));
+        tutorialGroupRepository.findChannelsWithMembers(course.getId(), users).forEach(channel -> conversationService.deregisterUsersFromAConversation(course, users, channel));
     }
 
     /**
@@ -229,17 +269,18 @@ public class TutorialGroupChannelManagementService {
      * Creates a channel for the given tutorial group in the database.
      *
      * @param tutorialGroup the tutorial group for which the channel should be created
+     * @param publicChannel whether the new channel should be public
      * @return the created channel
      */
-    private Channel createTutorialGroupChannel(TutorialGroup tutorialGroup) {
+    private Channel createTutorialGroupChannel(TutorialGroup tutorialGroup, boolean publicChannel) {
         var tutorialGroupChannel = new Channel();
         tutorialGroupChannel.setName(determineUniqueTutorialGroupChannelName(tutorialGroup, tutorialGroupChannel));
-        tutorialGroupChannel.setIsPublic(true);
+        tutorialGroupChannel.setIsPublic(publicChannel);
         tutorialGroupChannel.setIsAnnouncementChannel(false);
         var persistedChannel = channelService.createChannel(tutorialGroup.getCourse(), tutorialGroupChannel, Optional.empty());
         log.debug("Created channel with id {} for tutorial group with id {}", persistedChannel.getId(), tutorialGroup.getId());
         tutorialGroup.setTutorialGroupChannel(persistedChannel);
-        tutorialGroupRepository.saveAndFlush(tutorialGroup);
+        tutorialGroupRepository.attachChannel(tutorialGroup.getId(), persistedChannel);
         log.debug("Added channel with id {} to tutorial group with id {}", persistedChannel.getId(), tutorialGroup.getId());
 
         return persistedChannel;
@@ -310,18 +351,5 @@ public class TutorialGroupChannelManagementService {
         else {
             return Optional.ofNullable(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(tutorialGroup.getId()).getTeachingAssistant());
         }
-    }
-
-    /**
-     * Changes the channel mode for all tutorial group channels of the given course.
-     *
-     * @param course                      the course for which the channel mode should be changed
-     * @param tutorialGroupChannelsPublic the new channel mode
-     */
-    public void changeChannelModeForCourse(Course course, Boolean tutorialGroupChannelsPublic) {
-        var channels = tutorialGroupRepository.findAllByCourseIdWithChannel(course.getId()).stream().map(this::createChannelForTutorialGroup).collect(Collectors.toSet());
-        channels.forEach(channel -> channel.setIsPublic(tutorialGroupChannelsPublic));
-        channelRepository.saveAll(channels);
-        log.debug("Changed public for all tutorial group channels of course with id {} to {}", course.getId(), tutorialGroupChannelsPublic);
     }
 }

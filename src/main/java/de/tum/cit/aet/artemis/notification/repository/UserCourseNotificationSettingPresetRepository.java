@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingPreset;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationPresetDTO;
 import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSettingPresetEntryDTO;
 
 /**
@@ -25,21 +27,21 @@ import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSettingPres
 @Repository
 public interface UserCourseNotificationSettingPresetRepository extends ArtemisJpaRepository<UserCourseNotificationSettingPreset, Long> {
 
-    /***
-     * Get the selected setting preset of a user in a course. Cached until changed (save or delete is called).
+    /**
+     * Load the account and its choice together. The course constraint belongs on the join so that a user with
+     * only a preset in a different course still gets the defaults here.
      *
-     * @param userId   to query for
-     * @param courseId to query for
-     *
-     * @return The id of the selected preset, or null if the user has no preset for the course.
+     * @param login    the authenticated login
+     * @param courseId the course whose settings are being viewed
+     * @return the account with its optional course preset, or empty for an unknown account
      */
     @Query("""
-            SELECT p.settingPreset
-            FROM UserCourseNotificationSettingPreset p
-            WHERE p.user.id = :userId
-                AND p.course.id = :courseId
+            SELECT u.id, u.isTestUser, p.settingPreset
+            FROM User u
+                LEFT JOIN UserCourseNotificationSettingPreset p ON p.user = u AND p.course.id = :courseId
+            WHERE u.login = :login
             """)
-    Short findSettingPresetByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
+    Optional<CourseNotificationPresetDTO> findUserAndPresetByLoginAndCourseId(@Param("login") String login, @Param("courseId") long courseId);
 
     /***
      * Get the selected preset of every given user in a course, in one query.
@@ -91,6 +93,19 @@ public interface UserCourseNotificationSettingPresetRepository extends ArtemisJp
      * @return The unique user setting preset entity, or null if the user has none for the course.
      */
     UserCourseNotificationSettingPreset findUserCourseNotificationSettingPresetByUserIdAndCourseId(Long userId, Long courseId);
+
+    /**
+     * Publish the preset together with the corresponding channel changes. A retry after a failed conversion
+     * must still see the previous preset so that it can copy all inherited choices.
+     *
+     * @param preset               the user's new choice
+     * @param updateSpecifications persist the custom channels or remove them when leaving Custom
+     */
+    @Transactional // ok because the preset and its specifications form one setting
+    default void saveWithSpecifications(UserCourseNotificationSettingPreset preset, Runnable updateSpecifications) {
+        save(preset);
+        updateSpecifications.run();
+    }
 
     /***
      * Saving will clear the user's cached settings.

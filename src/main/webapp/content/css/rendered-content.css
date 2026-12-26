@@ -4,6 +4,8 @@
  * stylesheet, so these rules have to be global.
  */
 
+/* stylelint-disable declaration-property-value-allowed-list -- a document that a user wrote has headings and text of its own sizes, relative to the text of the page */
+
 /* GitHub-style markdown alerts and markdown callouts */
 
 /*
@@ -14,12 +16,12 @@
     width: 100%;
     margin-bottom: 1rem;
     vertical-align: top;
-    border-color: var(--markdown-table-border-color);
+    border-color: var(--border-color);
 }
 
 .table > :not(caption) > * > * {
     padding: 0.5rem;
-    color: var(--markdown-table-color);
+    color: var(--body-color);
     background-color: transparent;
     border-bottom-width: 1px;
 }
@@ -40,15 +42,15 @@
 ins.diffins,
 ins.diffmod {
     text-decoration: none;
-    background-color: var(--artemis-alert-success-background);
-    color: var(--artemis-alert-success-color);
+    background-color: var(--success-bg);
+    color: var(--success);
     border-radius: 0.2em;
     padding: 0 0.15em;
 }
 
 del.diffdel,
 del.diffmod {
-    color: var(--artemis-alert-danger-color);
+    color: var(--danger);
 }
 
 /*
@@ -66,7 +68,7 @@ del.diffmod {
 }
 
 .markdown-preview .text-info {
-    color: var(--info);
+    color: var(--primary);
 }
 
 .markdown-preview .text-end {
@@ -90,7 +92,7 @@ del.diffmod {
 }
 
 .markdown-preview .background-editor-color {
-    background: var(--markdown-preview-editor-background);
+    background: var(--module-bg);
 }
 
 .markdown-preview .red {
@@ -127,8 +129,8 @@ del.diffmod {
 
 .markdown-preview blockquote {
     padding: 0 1rem;
-    color: var(--markdown-preview-blockquote);
-    border-left: 0.25em solid var(--markdown-preview-blockquote-border);
+    color: var(--text-body-secondary);
+    border-left: 0.25em solid var(--border-color);
 }
 
 .markdown-preview img {
@@ -282,9 +284,14 @@ jhi-iris-base-chatbot .interim-message .bubble-left p:last-child {
     padding: 6px 10px;
 }
 
-.bubble-left .table th,
+.bubble-left .table th {
+    background-color: var(--raised-bg);
+}
+
+/* The message of the user has the colour that inline code and table headers have elsewhere. */
+.bubble-right :not(pre) > code,
 .bubble-right .table th {
-    background-color: var(--iris-table-header-background);
+    background-color: var(--module-bg);
 }
 
 .bubble-left > span,

@@ -3,8 +3,9 @@
  * radius and background.
  */
 .usage__pill {
-    padding: 0.25rem 1rem;
-    font-size: 0.875rem;
+    height: var(--control-height);
+    padding: 0 1rem;
+    font-size: var(--text-sm);
     color: var(--body-color);
     background: transparent;
     border: 1px solid var(--border-color);
@@ -17,7 +18,7 @@
 }
 
 .usage__pill[aria-pressed='true'] {
-    color: var(--white);
+    color: var(--text-on-dark);
     background: var(--primary);
     border-color: var(--primary);
 }

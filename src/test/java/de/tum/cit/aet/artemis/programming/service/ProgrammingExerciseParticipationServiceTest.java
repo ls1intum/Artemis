@@ -28,11 +28,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
-import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -45,6 +43,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository.EditorParticipation;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
@@ -87,12 +86,6 @@ class ProgrammingExerciseParticipationServiceTest {
     private VersionControlService versionControlService;
 
     @Mock
-    private ResultTestRepository resultRepository;
-
-    @Mock
-    private SubmissionTestRepository submissionRepository;
-
-    @Mock
     private UserTestRepository userRepository;
 
     @TempDir
@@ -105,8 +98,7 @@ class ProgrammingExerciseParticipationServiceTest {
     @BeforeEach
     void setUp() {
         participationService = new ProgrammingExerciseParticipationService(solutionParticipationRepository, templateParticipationRepository, studentParticipationRepository,
-                participationRepository, gitService, bareGitRepositoryService, Optional.of(versionControlService), resultRepository, submissionRepository, userRepository,
-                new TempFileUtilService(tempPath));
+                participationRepository, gitService, bareGitRepositoryService, Optional.of(versionControlService), userRepository, new TempFileUtilService(tempPath));
         exercise = new ProgrammingExercise();
         exercise.setId(EXERCISE_ID);
     }
@@ -219,8 +211,7 @@ class ProgrammingExerciseParticipationServiceTest {
     @Test
     void findStudentParticipationWithLatestSubmission_forAParticipationWithoutASubmission_returnsItWithNoSubmissions() {
         var participation = participationInitializedAt(1L, ZonedDateTime.now());
-        when(studentParticipationRepository.findByIdElseThrow(1L)).thenReturn(participation);
-        when(submissionRepository.findLatestSubmissionByParticipationId(1L)).thenReturn(Optional.empty());
+        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any())).thenReturn(new EditorParticipation(participation, Optional.empty(), List.of()));
 
         var result = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
 
@@ -234,9 +225,8 @@ class ProgrammingExerciseParticipationServiceTest {
         submission.setId(50L);
         Result result = new Result();
         result.setId(90L);
-        when(studentParticipationRepository.findByIdElseThrow(1L)).thenReturn(participation);
-        when(submissionRepository.findLatestSubmissionByParticipationId(1L)).thenReturn(Optional.of(submission));
-        when(resultRepository.findLatestResultWithFeedbacksBySubmissionId(eqId(50L), any())).thenReturn(Optional.of(result));
+        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any()))
+                .thenReturn(new EditorParticipation(participation, Optional.of(submission), List.of(result)));
 
         var loaded = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
 
@@ -250,9 +240,8 @@ class ProgrammingExerciseParticipationServiceTest {
         var participation = participationInitializedAt(1L, ZonedDateTime.now());
         Submission submission = new ProgrammingSubmission();
         submission.setId(50L);
-        when(studentParticipationRepository.findByIdElseThrow(1L)).thenReturn(participation);
-        when(submissionRepository.findLatestSubmissionByParticipationId(1L)).thenReturn(Optional.of(submission));
-        when(resultRepository.findLatestResultWithFeedbacksBySubmissionId(eqId(50L), any())).thenReturn(Optional.empty());
+        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any()))
+                .thenReturn(new EditorParticipation(participation, Optional.of(submission), List.of()));
 
         var loaded = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
 
@@ -270,7 +259,7 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     /**
-     * The submission id is a primitive on this query, so it needs a matcher of the same primitive type.
+     * The participation id is a primitive on this query, so it needs a matcher of the same primitive type.
      */
     private static long eqId(long id) {
         return org.mockito.ArgumentMatchers.eq(id);

@@ -8,11 +8,11 @@ import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Params, RouterModule } from '@angular/router';
-import { type CollaborationUser, UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { type CollaborationUser, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { TranslateService } from '@ngx-translate/core';
-import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
+import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
@@ -39,12 +39,9 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { BehaviorSubject, filter, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, filter, of, throwError } from 'rxjs';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
-import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
-import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
-import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { User } from 'app/account/user/user.model';
 import { MockComplaintService } from 'test/helpers/mocks/service/mock-complaint.service';
@@ -120,10 +117,10 @@ describe('ModelingSubmissionComponent', () => {
 
         TestBed.overrideComponent(ModelingSubmissionComponent, {
             remove: {
-                imports: [ModelingEditorComponent, RatingComponent, ComplaintsStudentViewComponent],
+                imports: [ModelingEditorComponent, RatingComponent],
             },
             add: {
-                imports: [StubModelingEditorComponent, MockComponent(RatingComponent), MockComponent(ComplaintsStudentViewComponent)],
+                imports: [StubModelingEditorComponent, MockComponent(RatingComponent)],
             },
         });
 
@@ -164,7 +161,6 @@ describe('ModelingSubmissionComponent', () => {
                 MockComponent(ModelingAssessmentComponent),
                 MockComponent(UnifiedFeedbackComponent),
                 MockComponent(RatingComponent),
-                MockComponent(ComplaintsStudentViewComponent),
             ],
             providers: [
                 MockProvider(ChangeDetectorRef),
@@ -408,6 +404,35 @@ describe('ModelingSubmissionComponent', () => {
         expect(comp.submission()).toEqual(submission);
     });
 
+    it.each([
+        { assessmentType: AssessmentType.AUTOMATIC_ATHENA, offered: true },
+        { assessmentType: AssessmentType.MANUAL, offered: false },
+    ])('should offer the rating of a $assessmentType result in a course next to the feedback: $offered', ({ assessmentType, offered }) => {
+        createModelingSubmissionComponent({ params: of({ courseId: 5, exerciseId: 22, participationId: 1, submissionId: 20, resultId: 99 }) } as any as ActivatedRoute);
+        const modelingExercise = new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, undefined);
+        const participation = new StudentParticipation();
+        participation.exercise = modelingExercise;
+        participation.id = 1;
+        const submission = new ModelingSubmission();
+        submission.id = 20;
+        submission.submitted = true;
+        submission.participation = participation;
+        const feedback = { id: 1, type: FeedbackType.MANUAL_UNREFERENCED, detailText: 'Add a multiplicity.', credits: 1 } as Feedback;
+        submission.results = [{ id: 99, completionDate: dayjs(), assessmentType, successful: true, feedbacks: [feedback] } as Result];
+        vi.spyOn(service, 'getSubmissionsWithResultsForParticipation').mockReturnValue(of([submission]));
+        vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(of(submission));
+
+        fixture.detectChanges();
+
+        expect(comp.result()?.id).toBe(99);
+        expect(fixture.nativeElement.querySelector('jhi-modeling-assessment')).not.toBeNull();
+        // Through the component tree, since Apollon moves the visible side panel into its own rail
+        const rating = fixture.debugElement.query(By.css('jhi-rating'))?.nativeElement as HTMLElement | undefined;
+        expect(!!rating).toBe(offered);
+        // The general feedback has its own panel, so the rating alone has to keep the side panel visible
+        expect(rating?.closest('[hidden]') ?? null).toBeNull();
+    });
+
     it('should initialize with submissionId and resultId (Feedback View with specific result)', () => {
         const route = {
             params: of({ courseId: 5, exerciseId: 22, participationId: 1, submissionId: 20, resultId: 99 }),
@@ -457,6 +482,8 @@ describe('ModelingSubmissionComponent', () => {
         expect(comp.submission()?.results).toHaveLength(2);
         expect(comp.result()?.id).toBe(99);
         expect(comp.result()?.assessmentType).toBe(AssessmentType.MANUAL);
+        // The exercise details ask for the rating of this assessment
+        expect(comp.displayedResult()?.id).toBe(99);
     });
 
     it('should show an older result by id after the real service conversion of a newest-first response', () => {
@@ -481,6 +508,9 @@ describe('ModelingSubmissionComponent', () => {
         const olderResult = { id: 24, completionDate: dayjs().subtract(2, 'hours'), assessmentType: AssessmentType.MANUAL, score: 50, feedbacks: [olderFeedback] } as Result;
         const serverSubmission = { id: 20, submitted: true, participation, results: [newerResult, olderResult] } as ModelingSubmission;
 
+        const liveResults = new BehaviorSubject<Result | undefined>(undefined);
+        vi.spyOn(TestBed.inject(ParticipationWebsocketService), 'subscribeForLatestResultOfParticipation').mockReturnValue(liveResults);
+
         // Answer the HTTP requests, not the service, so the real ModelingSubmissionService conversion runs on the server payload.
         const httpMock = TestBed.inject(HttpTestingController);
         comp.ngOnInit();
@@ -489,6 +519,10 @@ describe('ModelingSubmissionComponent', () => {
 
         expect(comp.submission()?.results?.map((result) => result.id)).toEqual([25, 24]);
         expect(comp.result()?.id).toBe(24);
+        expect(comp.assessmentResult()?.feedbacks).toEqual([olderFeedback]);
+
+        liveResults.next(newerResult);
+        expect(comp.displayedResult()?.id).toBe(24);
         expect(comp.assessmentResult()?.feedbacks).toEqual([olderFeedback]);
     });
 
@@ -551,8 +585,7 @@ describe('ModelingSubmissionComponent', () => {
             expect(comp.assessmentResult()?.id).toBe(99);
             expect(comp.assessmentResult()?.score).toBe(50);
             expect(comp.assessmentResult()?.feedbacks).toEqual(serverSubmission.results[1].feedbacks);
-            expect(comp.unreferencedFeedback).toEqual(serverSubmission.results[1].feedbacks);
-            expect(comp.totalScore).toBe(5);
+            expect(comp.unreferencedFeedback()).toEqual(serverSubmission.results[1].feedbacks);
 
             // The header and quota guards still need the newest request, including its pending lease.
             for (const loadedSubmission of [comp.submission(), comp.participation().submissions![0]]) {
@@ -581,8 +614,7 @@ describe('ModelingSubmissionComponent', () => {
 
             expect(comp.result()).toBeUndefined();
             expect(comp.assessmentResult()).toBeUndefined();
-            expect(comp.unreferencedFeedback).toBeUndefined();
-            expect(comp.totalScore).toBe(0);
+            expect(comp.unreferencedFeedback()).toBeUndefined();
             expect(comp['hasAssessmentToShow']()).toBe(false);
             for (const loadedSubmission of [comp.submission(), comp.participation().submissions![0]]) {
                 expect(loadedSubmission.results).toHaveLength(1);
@@ -810,8 +842,7 @@ describe('ModelingSubmissionComponent', () => {
 
         expect(comp.result()).toBe(manualResult);
         expect(comp.assessmentResult()).toBe(manualResult);
-        expect(comp.unreferencedFeedback).toEqual([previousFeedback]);
-        expect(comp.totalScore).toBe(5);
+        expect(comp.unreferencedFeedback()).toEqual([previousFeedback]);
 
         errorAlertSpy.mockClear();
         successAlertSpy.mockClear();
@@ -829,8 +860,7 @@ describe('ModelingSubmissionComponent', () => {
         expect(infoAlertSpy).not.toHaveBeenCalled();
         expect(comp.result()).toBe(manualResult);
         expect(comp.assessmentResult()).toBe(manualResult);
-        expect(comp.unreferencedFeedback).toEqual([previousFeedback]);
-        expect(comp.totalScore).toBe(5);
+        expect(comp.unreferencedFeedback()).toEqual([previousFeedback]);
     });
 
     it('should display successful feedback when the same pending Athena result completes', async () => {
@@ -891,7 +921,6 @@ describe('ModelingSubmissionComponent', () => {
         expect(comp.result()).toBe(athenaResult);
         expect(comp.assessmentResult()).toBe(athenaResult);
         expect(comp.assessmentResult()?.feedbacks).toEqual([newFeedback]);
-        expect(comp.totalScore).toBe(7.5);
         expect(alertServiceSuccessSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.exercise.athenaFeedbackSuccessful', { title: comp.modelingExercise()?.title ?? '' });
         expect(alertServiceErrorSpy).not.toHaveBeenCalled();
     });
@@ -1160,8 +1189,9 @@ describe('ModelingSubmissionComponent', () => {
             } as Feedback,
         ];
 
-        const unreferencedFeedback = comp.unreferencedFeedback;
-        const referencedFeedback = comp.referencedFeedback;
+        comp['prepareAssessmentData']();
+        const unreferencedFeedback = comp.unreferencedFeedback();
+        const referencedFeedback = comp.referencedFeedback();
 
         expect(unreferencedFeedback).toBeDefined();
         expect(unreferencedFeedback).toHaveLength(1);
@@ -1268,65 +1298,91 @@ describe('ModelingSubmissionComponent', () => {
             expect(result?.completionDate?.isSame(expectedSortedResults[index].completionDate)).toBe(true);
         });
     });
+    describe('general feedback panel', () => {
+        const general = { id: 1, type: FeedbackType.MANUAL_UNREFERENCED, detailText: 'Well structured.', credits: 2 } as Feedback;
+        const referenced = { id: 2, type: FeedbackType.MANUAL, reference: 'ref1', referenceId: 'ref1', detailText: 'Missing attribute.', credits: -1 } as Feedback;
+
+        const assess = (feedbacks: Feedback[], isExamSummary = false) => {
+            createModelingSubmissionComponent();
+            comp.assessmentResult.set({ id: 1, feedbacks } as Result);
+            fixture.componentRef.setInput('isExamSummary', isExamSummary);
+        };
+
+        it('should show the general feedback in a panel under the diagram when a course assessment has some', () => {
+            assess([general, referenced]);
+
+            expect(comp.showsGeneralFeedbackPanel()).toBe(true);
+            // The side panel keeps the feedback on the diagram
+            expect(comp['sidePanelHasContent']()).toBe(true);
+        });
+
+        it('should keep the general feedback in the side panel of an exam summary, which is one long page', () => {
+            assess([general, referenced], true);
+
+            expect(comp.showsGeneralFeedbackPanel()).toBe(false);
+            expect(comp['sidePanelHasContent']()).toBe(true);
+        });
+
+        it('should show no panel without general feedback', () => {
+            assess([referenced]);
+
+            expect(comp.showsGeneralFeedbackPanel()).toBe(false);
+            expect(comp['sidePanelHasContent']()).toBe(true);
+        });
+
+        it('should leave the side panel empty-handed when general feedback is all there is, since the panel below holds it', () => {
+            assess([general]);
+
+            expect(comp.showsGeneralFeedbackPanel()).toBe(true);
+            expect(comp['sidePanelHasContent']()).toBe(false);
+        });
+
+        it('should still show the side panel for an assessment without any feedback, which explains that there is none', () => {
+            assess([]);
+
+            expect(comp.showsGeneralFeedbackPanel()).toBe(false);
+            expect(comp['hasAssessmentToShow']()).toBe(false);
+            comp.result.set({ id: 1 } as Result);
+            expect(comp['sidePanelHasContent']()).toBe(true);
+        });
+
+        it('should collapse and expand the panel', () => {
+            createModelingSubmissionComponent();
+            expect(comp.generalFeedbackExpanded()).toBe(true);
+
+            comp.toggleGeneralFeedback();
+            expect(comp.generalFeedbackExpanded()).toBe(false);
+
+            comp.toggleGeneralFeedback();
+            expect(comp.generalFeedbackExpanded()).toBe(true);
+        });
+    });
+
     describe('feedback presentation', () => {
-        it.each([
-            { credits: 5, tone: 'positive', signed: true, pluralKey: 'many', icon: faCheck },
-            { credits: 1, tone: 'positive', signed: true, pluralKey: 'one', icon: faCheck },
-            { credits: -2.5, tone: 'negative', signed: false, pluralKey: 'many', icon: faXmark },
-            { credits: -1, tone: 'negative', signed: false, pluralKey: 'one', icon: faXmark },
-            { credits: 0, tone: 'zero', signed: false, pluralKey: 'many', icon: faTriangleExclamation },
-            { credits: undefined, tone: 'zero', signed: false, pluralKey: 'many', icon: faTriangleExclamation },
-        ])('describes feedback worth $credits credits as $tone', ({ credits, tone, signed, pluralKey, icon }) => {
+        it('uses the translated type and element name as the card reference', () => {
             createModelingSubmissionComponent();
-            const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
-            const feedback = { credits } as Feedback;
+            comp.assessmentsNames.set({ attr: { name: 'Course::+ title: String', type: 'attribute' }, owner: { name: 'Course', type: 'class' } });
 
-            expect(comp['feedbackTone'](feedback)).toBe(tone);
-            expect(comp['feedbackToneIcon'](feedback)).toBe(icon);
-
-            const rendered = comp['feedbackPoints'](feedback);
-            expect(translate).toHaveBeenCalledWith(`artemisApp.assessment.detail.points.${pluralKey}`, { points: (credits ?? 0).toLocaleString('en') });
-            expect(rendered.startsWith('+')).toBe(signed);
-        });
-
-        it('should name the element by its type, soften the Apollon owner separator, and stay silent without one', () => {
-            createModelingSubmissionComponent();
-            comp.assessmentsNames.set({ ref1: { name: 'Course::+ title: String', type: 'attribute' } });
-
-            expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBe('attribute Course › + title: String');
-            comp.assessmentsNames.set({ ref1: { name: 'TestClass', type: 'class' } });
-            expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBe('class TestClass');
-            comp.assessmentsNames.set({ ref1: { name: 'TestClass', type: '' } });
-            expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBe('TestClass');
-            comp.assessmentsNames.set({ ref1: { name: 'Course::+ title: String', type: 'attribute' } });
-            expect(comp['feedbackElementName']({} as Feedback)).toBeUndefined();
+            expect(comp['feedbackElementName']({ referenceId: 'attr' } as Feedback)).toBe('Attribute Course › + title: String');
+            expect(comp['feedbackElementName']({ referenceId: 'owner' } as Feedback)).toBe('Class Course');
             expect(comp['feedbackElementName']({ referenceId: 'unknown' } as Feedback)).toBeUndefined();
-            comp.assessmentsNames.set({ ref1: { name: '', type: 'attribute' } });
-            expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBeUndefined();
         });
 
-        it('shows the title of an assessment box above its comment', () => {
+        it('groups members with their class before relationships and keeps the original grading order', () => {
             createModelingSubmissionComponent();
-            const title = (feedback: Partial<Feedback>) => comp['feedbackTitle'](feedback as Feedback);
-            const instruction = { feedback: 'Use interfaces' } as GradingInstruction;
+            comp.umlModel.set({
+                nodes: [
+                    { id: 'course', data: { attributes: [{ id: 'title' }], methods: [{ id: 'start' }] } },
+                    { id: 'student', data: {} },
+                ],
+                edges: [{ id: 'enrolled' }],
+            } as unknown as UMLModel);
+            const ids = ['enrolled', 'start', 'student', 'title', 'course'];
+            const feedbacks = ids.map((referenceId) => ({ reference: 'element:' + referenceId, referenceId }) as Feedback);
+            comp.assessmentResult.set({ feedbacks } as Result);
 
-            expect(title({ text: 'Missing abstraction', detailText: 'Extract an interface.' })).toBe('Missing abstraction');
-            expect(title({ text: FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER + 'Missing abstraction', detailText: 'Extract an interface.' })).toBe('Missing abstraction');
-            expect(title({ text: 'Missing abstraction', detailText: 'Extract an interface.', gradingInstruction: instruction })).toBe('Missing abstraction');
-            expect(title({ text: 'Looks right' })).toBeUndefined();
-            expect(title({ text: 'Name the role as well.', gradingInstruction: instruction })).toBeUndefined();
-            expect(title({ detailText: 'A long comment without a title' })).toBeUndefined();
-        });
-
-        it('lists a titled feedback with a grading instruction as the title above the instruction and the comment', () => {
-            createModelingSubmissionComponent();
-            const feedback = { text: 'Missing abstraction', detailText: 'Extract an interface.', gradingInstruction: { feedback: 'Use interfaces' } } as Feedback;
-
-            const title = comp['feedbackTitle'](feedback);
-
-            expect(title).toBe('Missing abstraction');
-            // The row's text, as the template builds it: without `text` once the title is shown above it.
-            expect(comp.buildFeedbackTextForReview(feedback, !title)).toBe('Use interfaces<br>Extract an interface.');
+            expect(comp.referencedFeedback()?.map((feedback) => feedback.referenceId)).toEqual(['course', 'title', 'start', 'student', 'enrolled']);
+            expect(feedbacks.map((feedback) => feedback.referenceId)).toEqual(ids);
         });
     });
 
@@ -1413,22 +1469,6 @@ describe('ModelingSubmissionComponent', () => {
         });
     });
 
-    describe('complaint section', () => {
-        it.each([
-            { result: true, examMode: false, feedbackView: false, expected: true },
-            { result: false, examMode: false, feedbackView: false, expected: false },
-            { result: true, examMode: true, feedbackView: false, expected: false },
-            { result: true, examMode: false, feedbackView: true, expected: false },
-        ])('shows the complaint section: $expected (result=$result, exam=$examMode, feedbackView=$feedbackView)', ({ result, examMode, feedbackView, expected }) => {
-            createModelingSubmissionComponent();
-            comp.result.set(result ? ({ id: 1 } as Result) : undefined);
-            comp.examMode.set(examMode);
-            comp.isFeedbackView.set(feedbackView);
-
-            expect(comp['showComplaintSection']()).toBe(expected);
-        });
-    });
-
     it('should open the editor when switching from the assessed graded participation to a practice participation', () => {
         const params = new BehaviorSubject<Params>({ courseId: 5, exerciseId: 22, participationId: 5 });
         createModelingSubmissionComponent({ params: params.asObservable() } as any as ActivatedRoute);
@@ -1488,6 +1528,26 @@ describe('ModelingSubmissionComponent', () => {
         const load = vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(of(submission));
         comp.ngOnInit();
         expect(load).toHaveBeenCalledWith(123, purpose);
+    });
+
+    it('keeps the selected historical assessment when the previous request finishes late', () => {
+        const route = new MockActivatedRoute({ participationId: 123, submissionId: 20, resultId: 100 });
+        createModelingSubmissionComponent(route);
+        const first = { id: 100, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const second = { ...first, id: 101 } as Result;
+        const history = { id: 20, submitted: true, participation, model: validMockModel, results: [first, second] } as ModelingSubmission;
+        vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(of(history));
+        vi.spyOn(service, 'getSubmissionsWithResultsForParticipation').mockReturnValue(of([history]));
+        const pending = new Subject<Result>();
+        vi.spyOn(TestBed.inject(ModelingAssessmentService), 'getAssessment').mockReturnValueOnce(pending).mockReturnValueOnce(of(second));
+
+        comp.ngOnInit();
+        expect(comp.displayedResult()?.id).toBe(100);
+        route.setParameters({ participationId: 123, submissionId: 20, resultId: 101 });
+        pending.next(first);
+
+        expect(comp.displayedResult()?.id).toBe(101);
+        expect(comp.assessmentResult()?.id).toBe(101);
     });
 
     it.each(['owner', 'staff-preview'] as const)('forwards explicit %s purpose through history and specific-result loading', (purpose) => {

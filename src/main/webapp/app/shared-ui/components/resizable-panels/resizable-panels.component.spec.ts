@@ -35,6 +35,7 @@ class ResizeObserverMock {
             [collapsedStateStorageKey]="collapsedStateStorageKey()"
             [flushLeftPanel]="flushLeftPanel"
             [leftMinSizePercent]="leftMinSizePercent"
+            [leftMinWidthPx]="leftMinWidthPx"
             [collapseSnapPercent]="collapseSnapPercent"
         >
             <ng-template jhiPanel [label]="'left'" [icon]="faAlignLeft"><div id="left-marker">Left Content</div></ng-template>
@@ -63,6 +64,7 @@ class ResizablePanelsTestComponent {
     useViewportWidthForCollapse = false;
     flushLeftPanel = false;
     leftMinSizePercent = 0;
+    leftMinWidthPx = 0;
     collapseSnapPercent = 12;
     storageKey: string | undefined = undefined;
     readonly collapsedStateStorageKey = signal<string | undefined>(undefined);
@@ -382,6 +384,35 @@ describe('ResizablePanelsComponent', () => {
         expect(fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.minSizes()).toEqual([36, 0]);
     });
 
+    it('turns a minimum width in px into a share of the split width, following the split as it resizes', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.componentInstance.leftMinWidthPx = 320;
+        fixture.componentInstance.leftMinSizePercent = 30;
+        fixture.detectChanges();
+        const host = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).nativeElement;
+        const widthObserver = ResizeObserverMock.instances.filter((instance) => instance.observe.mock.calls.some(([target]) => target === host)).at(-1)!;
+        const minSizes = () => fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.minSizes();
+
+        // 800px for the panels plus the 6px gutter, which the percentages of the splitter leave out
+        widthObserver.resize(806);
+        fixture.detectChanges();
+        expect(minSizes()).toEqual([40, 0]);
+
+        // A wide split, where 320px is less than the percent minimum, keeps the percent minimum
+        widthObserver.resize(1600);
+        fixture.detectChanges();
+        expect(minSizes()).toEqual([30, 0]);
+    });
+
+    it('does not measure the split without a minimum width in px', () => {
+        fixture = TestBed.createComponent(ResizablePanelsTestComponent);
+        fixture.detectChanges();
+        const host = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).nativeElement;
+
+        // Only the observer of the responsive breakpoint watches the host
+        expect(ResizeObserverMock.instances.filter((instance) => instance.observe.mock.calls.some(([target]) => target === host))).toHaveLength(1);
+    });
+
     it('caps the left minimum so the right panel can be dragged wider than the collapse threshold', () => {
         fixture = TestBed.createComponent(ResizablePanelsTestComponent);
         fixture.componentInstance.leftMinSizePercent = 90;
@@ -404,17 +435,23 @@ describe('ResizablePanelsComponent', () => {
         const component = createFixture();
         component.onResizeEnd([50, 50]);
         fixture.detectChanges();
-        const split = component.savedSizes();
+        const shownSizes = () => fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.panelSizes();
 
         fixture.componentInstance.leftMinSizePercent = 36;
         fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
         fixture.detectChanges();
-        expect(component.savedSizes()).toBe(split);
+        expect(shownSizes()).toEqual([50, 50]);
 
         fixture.componentInstance.leftMinSizePercent = 60;
         fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
         fixture.detectChanges();
-        expect(component.savedSizes()).toEqual([60, 40]);
+        expect(shownSizes()).toEqual([60, 40]);
+
+        // The split the user chose comes back once the minimum allows it again
+        fixture.componentInstance.leftMinSizePercent = 36;
+        fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+        fixture.detectChanges();
+        expect(shownSizes()).toEqual([50, 50]);
     });
 
     it('widens a remembered split whose left panel is below the minimum, so the slider is not frozen', () => {
@@ -425,9 +462,7 @@ describe('ResizablePanelsComponent', () => {
         fixture.componentInstance.leftMinSizePercent = 36;
         fixture.detectChanges();
         fixture.detectChanges();
-        const component = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).componentInstance as ResizablePanelsComponent;
 
-        expect(component.savedSizes()).toEqual([36, 64]);
         expect(fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.panelSizes()).toEqual([36, 64]);
     });
 

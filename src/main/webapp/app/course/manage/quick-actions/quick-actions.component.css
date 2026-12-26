@@ -1,0 +1,42 @@
+.member-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.member-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    color: inherit;
+    text-decoration: none;
+    background: var(--raised-bg);
+    border: 1px solid transparent;
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+a.member-group:hover,
+a.member-group:focus-visible {
+    text-decoration: none !important;
+    border-color: var(--primary);
+}
+
+.member-group-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    border-radius: 50%;
+}
+
+.member-group-count {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: 1.5rem;
+}

@@ -18,10 +18,22 @@
                 <!-- display: contents, so a button that is not shown leaves no empty flex item (and no extra gap) next to the export button -->
                 <jhi-exam-request-ai-feedback-button class="contents" [courseId]="courseId()" [studentExam]="studentExam()" [practiceExamConduction]="practiceExamConduction()" />
             }
-            <button severity="secondary" type="button" id="exportToPDFButton" data-testid="exam-summary-export-button" tumAetUiButton size="small" (click)="printPDF()">
-                <fa-icon [icon]="faPrint" />
-                <span jhiTranslate="artemisApp.exam.examSummary.exportPDF"></span>
-            </button>
+            @if (examPdfEnabled) {
+                <button
+                    severity="secondary"
+                    type="button"
+                    id="exportToPDFButton"
+                    data-testid="exam-summary-export-button"
+                    tumAetUiButton
+                    size="small"
+                    [disabled]="isExportingPdf()"
+                    [attr.aria-busy]="isExportingPdf()"
+                    (click)="exportPdf()"
+                >
+                    <fa-icon [icon]="faFilePdf" />
+                    <span jhiTranslate="artemisApp.exam.examSummary.exportPDF"></span>
+                </button>
+            }
         </jhi-exam-exercise-header>
     </div>
 } @else if (isTestRun() && studentExam()) {
@@ -62,7 +74,7 @@
         {{ 'artemisApp.exam.resultInformation' | artemisTranslate }}
     </div>
 }
-<h3 class="mb-3! text-base font-semibold" data-testid="exam-summary-heading" jhiTranslate="artemisApp.exam.exercises"></h3>
+<h3 class="mb-3! text-sm font-semibold" data-testid="exam-summary-heading" jhiTranslate="artemisApp.exam.exercises"></h3>
 @for (exercise of studentExam()?.exercises; track exercise; let i = $index) {
     <div [id]="'exercise-' + exercise.id">
         <jhi-collapsible-card [isCardContentCollapsed]="exerciseInfos()[exercise.id!].isCollapsed" [toggleCollapse]="toggleCollapseExercise(exerciseInfos()[exercise.id!])">
@@ -74,7 +86,7 @@
                     [resultsPublished]="resultsArePublished"
                 />
             </div>
-            <div class="collapsible-content" [style.--resizeable-container-right-max-width]="isPrinting() ? 'none' : '45%'">
+            <div class="collapsible-content" style="--resizeable-container-right-max-width: 45%">
                 <div class="flow-root">
                     <span class="exercise-buttons">
                         @if (plagiarismCaseInfos()[exercise.id!]) {
@@ -161,7 +173,6 @@
                                             [viewingPurpose]="instructorView() || isTestRun() ? 'staff-preview' : 'owner'"
                                             [exercise]="exercise"
                                             [submission]="exerciseInfos()[exercise.id!]!.submission!"
-                                            [expandProblemStatement]="expandProblemStatement()"
                                             [isAfterResultsArePublished]="resultsArePublished"
                                         />
                                     }
@@ -171,8 +182,6 @@
                                                 [viewingPurpose]="instructorView() || isTestRun() ? 'staff-preview' : 'owner'"
                                                 [exercise]="exercise"
                                                 [submission]="exerciseInfos()[exercise.id!]!.submission!"
-                                                [isPrinting]="isPrinting()"
-                                                [expandProblemStatement]="expandProblemStatement()"
                                                 [isAfterResultsArePublished]="resultsArePublished"
                                             />
                                         } @error {
@@ -194,7 +203,6 @@
                                             [viewingPurpose]="instructorView() || isTestRun() ? 'staff-preview' : 'owner'"
                                             [submission]="exerciseInfos()[exercise.id!]!.submission!"
                                             [exercise]="exercise"
-                                            [expandProblemStatement]="expandProblemStatement()"
                                             [isAfterResultsArePublished]="resultsArePublished"
                                         />
                                     }
@@ -233,7 +241,6 @@
                             [exam]="examWithOnlyIdAndStudentReviewPeriod()"
                             [isAfterStudentReviewStart]="isAfterStudentReviewStart()"
                             [resultsPublished]="resultsArePublished"
-                            [isPrinting]="isPrinting()"
                             [isAfterResultsArePublished]="resultsArePublished"
                             [instructorView]="instructorView()"
                         />

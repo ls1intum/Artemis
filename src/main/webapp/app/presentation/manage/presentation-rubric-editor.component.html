@@ -4,6 +4,40 @@
             <div class="flex flex-col gap-1">
                 <h3 class="m-0 text-lg font-semibold">{{ 'artemisApp.presentationAssessment.rubric.heading' | artemisTranslate }}</h3>
                 <p class="m-0 text-sm text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.rubric.hint"></p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    @if (!locked()) {
+                        <tumaet-ui-button
+                            size="small"
+                            severity="secondary"
+                            variant="outlined"
+                            [icon]="faFileImport"
+                            data-testid="rubric-import-template"
+                            (clicked)="templateFile.click()"
+                        >
+                            <span jhiTranslate="artemisApp.presentationAssessment.rubric.template.import"></span>
+                        </tumaet-ui-button>
+                        <input
+                            #templateFile
+                            class="hidden"
+                            type="file"
+                            accept=".json,application/json"
+                            [attr.aria-label]="'artemisApp.presentationAssessment.rubric.template.import' | artemisTranslate"
+                            data-testid="rubric-template-file"
+                            (change)="importTemplate($event)"
+                        />
+                    }
+                    <tumaet-ui-button
+                        size="small"
+                        severity="secondary"
+                        variant="outlined"
+                        [icon]="faFileExport"
+                        [disabled]="form().length === 0"
+                        data-testid="rubric-export-template"
+                        (clicked)="exportTemplate()"
+                    >
+                        <span jhiTranslate="artemisApp.presentationAssessment.rubric.template.export"></span>
+                    </tumaet-ui-button>
+                </div>
             </div>
             @let total = totalState();
             <div
@@ -12,7 +46,7 @@
                 data-testid="rubric-total-weight"
             >
                 <span jhiPresentationLabel jhiTranslate="artemisApp.presentationAssessment.rubric.totalWeight"></span>
-                <strong class="text-xl" [class]="total === 'valid' ? 'text-state-success' : total === 'invalid' ? 'text-state-danger' : ''">{{ totalWeight() }} %</strong>
+                <strong class="text-lg" [class]="total === 'valid' ? 'text-state-success' : total === 'invalid' ? 'text-state-danger' : ''">{{ totalWeight() }} %</strong>
                 <tumaet-ui-progress-bar
                     size="small"
                     [showValue]="false"
@@ -73,7 +107,7 @@
                 >
                     <!-- The top margin aligns the number with the inputs below their labels -->
                     <span
-                        class="row-start-1 mt-7 inline-flex size-7 items-center justify-center rounded-full bg-(--hover-slightly-darker-body-bg) text-sm font-semibold text-(--primary) lg:row-start-auto"
+                        class="row-start-1 mt-7 inline-flex size-7 items-center justify-center rounded-full bg-(--raised-bg) text-sm font-semibold text-(--primary) lg:row-start-auto"
                         aria-hidden="true"
                         >{{ index + 1 }}</span
                     >
@@ -211,8 +245,8 @@
                 </div>
 
                 @if (view.expanded) {
-                    <div class="flex flex-col gap-4 rounded-b-lg border-t border-(--border-color) bg-(--hover-slightly-darker-body-bg) p-6" formArrayName="levels">
-                        <h4 class="m-0 text-base font-semibold">{{ 'artemisApp.presentationAssessment.rubric.levelsHeading' | artemisTranslate: { number: index + 1 } }}</h4>
+                    <div class="flex flex-col gap-4 rounded-b-lg border-t border-(--border-color) bg-(--raised-bg) p-6" formArrayName="levels">
+                        <h4 class="m-0 text-sm font-semibold">{{ 'artemisApp.presentationAssessment.rubric.levelsHeading' | artemisTranslate: { number: index + 1 } }}</h4>
                         <div class="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 sm:grid-cols-[4rem_11rem_1fr]">
                             <span class="font-semibold" jhiPresentationLabel jhiTranslate="artemisApp.presentationAssessment.rubric.value"></span>
                             <span class="font-semibold" jhiPresentationLabel jhiTranslate="artemisApp.presentationAssessment.rubric.key"></span>

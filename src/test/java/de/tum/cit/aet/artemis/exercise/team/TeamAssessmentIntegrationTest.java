@@ -247,7 +247,7 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(manualResults(older)).isEmpty();
     }
 
-    /** Practice participations without a team are not restricted to a team tutor or deadline, but drafts stay locked to their assessor. */
+    /** Practice participations without a team are not restricted to a team tutor or deadline, but drafts stay with their assessor, who another tutor cannot take over. */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void teamlessPracticeAssessmentIsNotRestricted() throws Exception {
@@ -260,7 +260,8 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
         assertThat(manualResults(submission)).singleElement().satisfies(result -> assertThat(result.getAssessor()).isEqualTo(tutor1));
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
-        request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.LOCKED, String.class);
+        request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
+        assertThat(manualResults(submission)).singleElement().satisfies(result -> assertThat(result.getAssessor()).isEqualTo(tutor1));
     }
 
     /** Opening a completed team result does not claim it, even when the tutor has no lock capacity left. */
@@ -278,10 +279,13 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         resultRepository.save(completed);
 
         request.get(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.OK, String.class);
+        assertThat(submissionService.getLockedSubmissions(course.getId(), tutor1)).hasSize(Math.toIntExact(MAX_NUMBER_OF_LOCKED_SUBMISSIONS_PER_TUTOR));
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor2");
+        request.get(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.FORBIDDEN, String.class);
         Result saved = resultRepository.findByIdWithEagerFeedbacksAndAssessor(completed.getId()).orElseThrow();
         assertThat(saved.getAssessor()).isNull();
         assertThat(saved.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
-        assertThat(submissionService.getLockedSubmissions(course.getId())).hasSize(Math.toIntExact(MAX_NUMBER_OF_LOCKED_SUBMISSIONS_PER_TUTOR));
     }
 
     @Test

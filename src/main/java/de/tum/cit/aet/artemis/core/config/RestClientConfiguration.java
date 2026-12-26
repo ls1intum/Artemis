@@ -19,6 +19,7 @@ import org.springframework.web.util.DefaultUriBuilderFactory;
 
 import de.tum.cit.aet.artemis.athena.config.AthenaAuthorizationInterceptor;
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
+import de.tum.cit.aet.artemis.exam.config.ExamPdfEnabled;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.config.PyrisAuthorizationInterceptor;
 import de.tum.cit.aet.artemis.jenkins.service.JenkinsAuthorizationInterceptor;
@@ -41,9 +42,23 @@ import de.tum.cit.aet.artemis.modeling.config.ApollonEnabled;
 @Lazy
 public class RestClientConfiguration {
 
+    /**
+     * A batch runs for up to two seconds inside the private RaTeX worker.
+     *
+     * @param builder the application REST client builder
+     * @return the client with short connection and batch read timeouts
+     */
+    @Bean
+    public RestClient mathRendererRestClient(RestClient.Builder builder) {
+        return configured(builder, 500, 3000).build();
+    }
+
     private static final int SHORT_CONNECTION_TIMEOUT = 10 * 1000;
 
     private static final int SHORT_READ_TIMEOUT = 10 * 1000;
+
+    // A render waits at most 2 seconds for a free slot of the renderer and the renderer gives it 60 seconds, so a call that takes longer is lost.
+    private static final int EXAM_PDF_READ_TIMEOUT = 75 * 1000;
 
     private static final int VERY_SHORT_CONNECTION_TIMEOUT = 1000;
 
@@ -102,7 +117,7 @@ public class RestClientConfiguration {
     // ---- Apollon
 
     /**
-     * The client for the conversion calls to Apollon, without a timeout.
+     * Allow five seconds in the converter queue, ten seconds for rendering and a margin for the transport.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client for the Apollon conversion service
@@ -110,11 +125,11 @@ public class RestClientConfiguration {
     @Bean
     @Conditional(ApollonEnabled.class)
     public RestClient apollonRestClient(RestClient.Builder restClientBuilder) {
-        return configured(restClientBuilder, 0, 0).build();
+        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, 25_000).build();
     }
 
     /**
-     * The client for the health check of Apollon, which must fail fast because it blocks the actuator health endpoint.
+     * The health check must fail fast because it blocks the actuator health endpoint.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client with short timeouts for the Apollon health check
@@ -122,7 +137,45 @@ public class RestClientConfiguration {
     @Bean
     @Conditional(ApollonEnabled.class)
     public RestClient shortTimeoutApollonRestClient(RestClient.Builder restClientBuilder) {
-        return withShortTimeout(restClientBuilder).build();
+        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, VERY_SHORT_READ_TIMEOUT).build();
+    }
+
+    // ---- Logos
+
+    /**
+     * @param builder the Spring Boot client builder
+     * @return an unauthenticated client for the public Logos health check
+     */
+    @Bean
+    public RestClient shortTimeoutLogosRestClient(RestClient.Builder builder) {
+        // Logos waits up to two seconds for its gateway before returning the health payload.
+        return configured(builder, VERY_SHORT_CONNECTION_TIMEOUT, 3_000).build();
+    }
+
+    // ---- Exam PDF renderer
+
+    /**
+     * The client for the render calls to the exam PDF renderer. The read timeout is longer than the time the renderer allows for one document.
+     *
+     * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
+     * @return the client for the exam PDF renderer
+     */
+    @Bean
+    @Conditional(ExamPdfEnabled.class)
+    public RestClient examPdfRestClient(RestClient.Builder restClientBuilder) {
+        return configured(restClientBuilder, SHORT_CONNECTION_TIMEOUT, EXAM_PDF_READ_TIMEOUT).build();
+    }
+
+    /**
+     * The client for the health check of the exam PDF renderer, which must fail fast because it blocks the actuator health endpoint.
+     *
+     * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
+     * @return the client with short timeouts for the exam PDF renderer health check
+     */
+    @Bean
+    @Conditional(ExamPdfEnabled.class)
+    public RestClient shortTimeoutExamPdfRestClient(RestClient.Builder restClientBuilder) {
+        return configured(restClientBuilder, HERMES_HEALTH_CONNECTION_TIMEOUT, HERMES_HEALTH_READ_TIMEOUT).build();
     }
 
     // ---- Hermes

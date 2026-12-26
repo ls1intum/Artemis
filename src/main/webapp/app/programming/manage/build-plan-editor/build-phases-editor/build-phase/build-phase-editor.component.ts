@@ -68,8 +68,8 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
             padding: 0 0.5rem;
             border-radius: 9999px;
             background: var(--primary);
-            color: var(--white);
-            font-size: 0.75rem;
+            color: var(--text-on-dark);
+            font-size: var(--text-xs);
             font-weight: 700;
         }
     `,
@@ -95,6 +95,8 @@ export class BuildPhaseEditorComponent {
     readonly phase = model.required<BuildPhase>();
 
     readonly index = input.required<number>();
+    /** Keeps the ids of the controls unique when several phase lists share a page, as the containers of a build plan do. */
+    readonly idPrefix = input('');
     readonly phaseNames = input.required<string[]>();
     readonly isLast = input.required<boolean>();
     readonly readonly = input(false);

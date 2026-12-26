@@ -21,7 +21,7 @@ set -Eeuo pipefail
 #                       Playwright browsers of this machine, which is faster but renders text slightly differently.
 #                       NOTE: in `container` mode the client listens on all network interfaces during the run; `host` does not.
 #   --threshold <share> Share of changed pixels that counts as a difference, default 0.01.
-#   --skip-install      Do not run pnpm install and the build of the UI kit (use when the dependencies are current).
+#   --skip-install      Do not run pnpm install (use when the dependencies are current).
 #   --keep              Leave the database, server and client running (stop them with --stop).
 #   --stop              Stop what a previous run with --keep left, then exit.
 #   --help              Show this text.
@@ -75,7 +75,7 @@ CLIENT_PORT="${DOCS_SHOTS_CLIENT_PORT:-19000}"
 SSH_PORT="${DOCS_SHOTS_SSH_PORT:-17921}"
 DB_PORT="${DOCS_SHOTS_DB_PORT:-15432}"
 READY_TIMEOUT="${SERVER_READY_TIMEOUT:-900}"
-PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.66.0-noble}"
+PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble}"
 DB_CONTAINER="${DOCS_SHOTS_DB_CONTAINER:-docs-shots-pg}"
 STATE_DIR="$ROOT/build/docs-screenshots-stack"
 OUTPUT_DIR="build/docs-screenshots"
@@ -91,7 +91,7 @@ log() { echo "[docs-screenshots] $*"; }
 owned_listeners() {
     local pid
     for pid in $(lsof -nP -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null || true); do
-        if ps -o command= -p "$pid" 2>/dev/null | grep -qF "$ROOT"; then
+        if ps -o command= -p "$pid" 2>/dev/null | grep -F -- "$ROOT" >/dev/null; then
             echo "$pid"
         fi
     done
@@ -115,7 +115,7 @@ stop_stack() {
         done
     done
     for container in $(docker ps -aq --filter "name=^${DB_CONTAINER}\$" --filter "label=docs-shots-owner=${ROOT}" 2>/dev/null || true); do
-        docker rm -f "$container" >/dev/null 2>&1 || true
+        docker rm -f --volumes "$container" >/dev/null 2>&1 || true
     done
     sleep 3
     for port in "$SERVER_PORT" "$SSH_PORT"; do
@@ -142,7 +142,7 @@ for port in "$SERVER_PORT" "$CLIENT_PORT" "$SSH_PORT" "$DB_PORT"; do
         exit 1
     fi
 done
-if docker ps -a --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
+if docker ps -a --format '{{.Names}}' | grep -Fx -- "$DB_CONTAINER" >/dev/null; then
     echo "The container $DB_CONTAINER exists already. Run with --stop if it is a leftover of this script in this checkout, otherwise remove it yourself." >&2
     exit 1
 fi
@@ -157,10 +157,9 @@ fi
 
 # -----------------------------------------------------------------------------
 if [ "$SKIP_INSTALL" = false ]; then
-    log "Installing dependencies and building the UI kit"
+    log "Installing dependencies"
     pnpm install --frozen-lockfile
     (cd src/test/playwright && pnpm install --frozen-lockfile)
-    pnpm run tum-aet-ui:build
 fi
 pnpm run prebuild -- --develop
 
@@ -200,6 +199,8 @@ log "Starting the server on port $SERVER_PORT (log: build/docs-screenshots-stack
     export ARTEMIS_USERMANAGEMENT_INTERNALADMIN_USERNAME="artemis_admin"
     export ARTEMIS_USERMANAGEMENT_INTERNALADMIN_PASSWORD="$ADMIN_PASSWORD"
     export ARTEMIS_USERMANAGEMENT_USEEXTERNAL="false"
+    # The demo login does not match the example university username pattern.
+    export ARTEMIS_USERMANAGEMENT_COURSEENROLLMENT_ALLOWEDUSERNAMEPATTERN='^demo_student$'
     export ARTEMIS_USERMANAGEMENT_PASSKEY_ENABLED="true"
     export ARTEMIS_USERMANAGEMENT_PASSKEY_ADDITIONALALLOWEDORIGINS="http://localhost:${CLIENT_PORT}"
     export ARTEMIS_VERSIONCONTROL_URL="http://localhost:${SERVER_PORT}"
@@ -278,6 +279,23 @@ until curl -sf "http://localhost:${CLIENT_PORT}" >/dev/null 2>&1; do
 done
 
 # -----------------------------------------------------------------------------
+# Every demo student is already in the demo course. Give the enrollment table rows of its own
+# in the disposable PostgreSQL container only, using the dates and semester of this run.
+if [[ -z "$ONLY" || ",$ONLY," == *,student-course-enrollment,* ]]; then
+    docker exec -i "$DB_CONTAINER" psql -U Artemis -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO course (short_name, title, description, semester, start_date, end_date, registration_enabled,
+                    enrollment_start_date, enrollment_end_date, online_course, max_complaints, accuracy_of_scores)
+SELECT sample.short_name, sample.title, sample.description, demo.semester, demo.start_date, demo.end_date,
+       true, demo.start_date, demo.end_date, false, demo.max_complaints, demo.accuracy_of_scores
+FROM course demo CROSS JOIN (VALUES
+    ('algorithms', 'Algorithms and Data Structures', 'Design algorithms and compare their performance.'),
+    ('databases', 'Database Systems', 'Model data and write SQL queries.'),
+    ('testing', 'Software Testing', 'Test a Java application in small teams.')
+) AS sample(short_name, title, description)
+WHERE demo.short_name = 'demo';
+SQL
+fi
+
 # An inherited value must not decide where the images go or which ones are rendered.
 unset DOCS_SCREENSHOT_UPDATE DOCS_SCREENSHOT_ONLY
 if [ "$UPDATE" = true ]; then

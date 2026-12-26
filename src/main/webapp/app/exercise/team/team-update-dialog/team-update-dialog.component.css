@@ -15,7 +15,7 @@
     position: relative;
     top: -4.5px;
     line-height: 1rem;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     margin-left: 5px;
 }
 
@@ -32,7 +32,7 @@
 }
 
 .team-list--students .team-list-item-index {
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     margin-left: 1.5rem;
     margin-right: 1rem;
     font-weight: 500;
@@ -43,7 +43,7 @@
 }
 
 .team-list--students .team-list-item.has-error {
-    background-color: var(--artemis-alert-danger-background);
+    background-color: var(--danger-bg);
 }
 
 .team-list--students .team-list-item-error {

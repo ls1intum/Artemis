@@ -25,8 +25,11 @@ public class UserActivityService {
 
     private final UserActivityRepository userActivityRepository;
 
-    public UserActivityService(UserActivityRepository userActivityRepository) {
+    private final UserSessionService userSessionService;
+
+    public UserActivityService(UserActivityRepository userActivityRepository, UserSessionService userSessionService) {
         this.userActivityRepository = userActivityRepository;
+        this.userSessionService = userSessionService;
     }
 
     /**
@@ -53,14 +56,25 @@ public class UserActivityService {
     }
 
     /**
-     * Records that the account's credentials changed, so that sessions established before this moment are no longer
-     * extended.
+     * Records that the account's credentials changed and ends all its sessions. A token without a stored session cannot be ended, but is no longer extended.
      *
      * @param userId the account
      * @param when   the moment the credentials changed
      */
     public void recordCredentialsChanged(long userId, Instant when) {
+        recordCredentialsChanged(userId, when, null);
+    }
+
+    /**
+     * Records that the account's credentials changed and ends its sessions, except the one in which the owner made the change.
+     *
+     * @param userId        the account
+     * @param when          the moment the credentials changed
+     * @param keptSessionId the session that stays active, or {@code null} to end all of them
+     */
+    public void recordCredentialsChanged(long userId, Instant when, @Nullable String keptSessionId) {
         userActivityRepository.recordCredentialsChangedCreatingRowIfMissing(userId, when);
+        userSessionService.endSessions(userId, keptSessionId);
     }
 
     /**

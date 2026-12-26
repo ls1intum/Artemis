@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -34,23 +33,17 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.communication.domain.CourseHomeQuestionState;
-import de.tum.cit.aet.artemis.communication.dto.CourseHomeQuestionsDTO;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
-import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeTargetKind;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeCase;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeSource;
-import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeGeneratedWelcomeDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTargetDTO;
-import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTeachingTeamDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeWelcomeDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeWelcomeRequestDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 class CourseHomeWelcomeServiceTest {
@@ -83,7 +76,7 @@ class CourseHomeWelcomeServiceTest {
         user.setEmail("private@example.org");
         prompts = new CourseHomeAiPromptBuilderService(JsonObjectMapper.get(), new ClassPathResource("prompts/course/home-welcome-system.st"));
         when(policy.selection(7)).thenReturn(LOCAL);
-        when(home.load(anyLong(), any(), any(), any())).thenReturn(fixture(false));
+        when(home.loadWelcome(anyLong(), any(), any(), any())).thenReturn(fixture(false));
         when(client.generate(any(), any())).thenReturn(CompletableFuture.completedFuture(Optional.of(GOOD)));
         service = new CourseHomeWelcomeService(home, policy, prompts, Optional.of(client), new SimpleMeterRegistry());
     }
@@ -145,7 +138,7 @@ class CourseHomeWelcomeServiceTest {
 
     @Test
     void changedMembershipStillFailsAuthorization() {
-        when(home.load(anyLong(), any(), any(), any())).thenThrow(new AccessForbiddenException("course", 42L));
+        when(home.loadWelcome(anyLong(), any(), any(), any())).thenThrow(new AccessForbiddenException("course", 42L));
         assertThatThrownBy(this::generate).isInstanceOf(AccessForbiddenException.class);
         verify(client, never()).generate(any(), any());
     }
@@ -207,7 +200,7 @@ class CourseHomeWelcomeServiceTest {
 
     @Test
     void aPrivatePrimaryTargetIsReplacedWithGenericGuidance() {
-        when(home.load(anyLong(), any(), any(), any())).thenReturn(fixture(true));
+        when(home.loadWelcome(anyLong(), any(), any(), any())).thenReturn(fixture(true));
         generate().join();
         var input = ArgumentCaptor.forClass(CourseHomeAiClient.Input.class);
         verify(client).generate(eq("local"), input.capture());
@@ -268,14 +261,14 @@ class CourseHomeWelcomeServiceTest {
     @MethodSource("boundedFailures")
     void boundedProviderFailureReturnsFallback(Exception failure) throws Exception {
         var future = pendingBoundedWelcome();
-        when(future.get(3500, TimeUnit.MILLISECONDS)).thenThrow(failure);
+        when(future.get(4500, TimeUnit.MILLISECONDS)).thenThrow(failure);
         assertFallback(service.generateBounded(42, user, new CourseHomeWelcomeRequestDTO(FP, "en"), NOW));
     }
 
     @Test
     void boundedInterruptionPreservesTheInterruptAndReturnsFallback() throws Exception {
         var future = pendingBoundedWelcome();
-        when(future.get(3500, TimeUnit.MILLISECONDS)).thenThrow(new InterruptedException("request interrupted"));
+        when(future.get(4500, TimeUnit.MILLISECONDS)).thenThrow(new InterruptedException("request interrupted"));
         try {
             assertFallback(service.generateBounded(42, user, new CourseHomeWelcomeRequestDTO(FP, "en"), NOW));
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
@@ -306,27 +299,21 @@ class CourseHomeWelcomeServiceTest {
         assertThat(result.message()).isNull();
     }
 
-    private CourseHomeDTO fixture(boolean privateTarget) {
+    private CourseHomeService.WelcomeContext fixture(boolean privateTarget) {
         return fixture(privateTarget, "Published description", "Learn by trying");
     }
 
-    private CourseHomeDTO fixture(boolean privateTarget, String description, String learningApproach) {
+    private CourseHomeService.WelcomeContext fixture(boolean privateTarget, String description, String learningApproach) {
         return fixture(privateTarget ? CourseHomeTargetKind.THREAD : CourseHomeTargetKind.EXERCISE, 0, description, learningApproach);
     }
 
-    private CourseHomeDTO fixture(CourseHomeTargetKind targetKind, int variant, String description, String learningApproach) {
+    private CourseHomeService.WelcomeContext fixture(CourseHomeTargetKind targetKind, int variant, String description, String learningApproach) {
         boolean privateTarget = targetKind != CourseHomeTargetKind.EXERCISE;
         var primary = new CourseHomeDTO.ItemDTO(privateTarget ? "private question" : "Public exercise",
                 new CourseHomeTargetDTO(targetKind, 19, privateTarget ? 5L : null, privateTarget ? 20L : null), NOW, null, privateTarget ? "UNREAD_REPLY" : "NEW_EXERCISE");
-        var question = new CourseHomeQuestionsDTO.ItemDTO(19, 5, "private question", 1, CourseHomeQuestionState.ANSWERED, 1L, NOW, 20L);
-        var chat = new IrisCourseHomeSessionsDTO.ItemDTO(21, "private session", "COURSE_CHAT", 42, null, NOW);
-        return new CourseHomeDTO(NOW, new CourseHomeDTO.VisitDTO(true, null, NOW, 0, NOW.minusSeconds(86400)),
-                new CourseHomeDTO.CourseInfoDTO(42, "Published course", description, "en", null, null, learningApproach),
-                new CourseAvailableTabsDTO(true, false, false, false, true, true, false, true, false, false), new CourseHomeDTO.ProgressDTO(3, 1, 0, 0),
+        return new CourseHomeService.WelcomeContext(new CourseHomeDTO.CourseInfoDTO(42, "Published course", description, "en", null, null, learningApproach),
                 new CourseHomeWelcomeDTO(privateTarget ? CourseHomeWelcomeCase.UNREAD_REPLY : CourseHomeWelcomeCase.NEW_EXERCISE, variant,
                         Map.of("courseTitle", "Published course"), FP, true),
-                primary, List.of(), null, List.of(), new CourseHomeTeachingTeamDTO(List.of(), false, 0),
-                new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of(question)), new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of(chat)),
-                Map.of("lectures", CourseHomeSectionStatus.AVAILABLE, "exams", CourseHomeSectionStatus.DISABLED, "faq", CourseHomeSectionStatus.AVAILABLE), NOW.plusSeconds(3600));
+                primary);
     }
 }
