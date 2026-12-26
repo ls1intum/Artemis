@@ -7,8 +7,10 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,13 +24,17 @@ import com.github.dockerjava.api.exception.NotFoundException;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.DownloadGroupDTO;
 import de.tum.cit.aet.artemis.buildagent.service.BuildAgentDockerService;
 import de.tum.cit.aet.artemis.buildagent.service.BuildJobContainerService;
 import de.tum.cit.aet.artemis.buildagent.service.BuildLogsMap;
+import de.tum.cit.aet.artemis.buildagent.service.DownloadedDependencyClassifier;
 import de.tum.cit.aet.artemis.localci.exception.DockerImagePullException;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
 /**
  * LocalCI runner that preserves the existing Docker container execution flow.
@@ -44,6 +50,8 @@ import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 public class DockerBuildJobRunner implements BuildJobRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DockerBuildJobRunner.class);
+
+    private static final long MIN_BYTES_TO_CLASSIFY = 1_000_000L;
 
     private final BuildAgentConfiguration buildAgentConfiguration;
 
@@ -115,7 +123,6 @@ public class DockerBuildJobRunner implements BuildJobRunner {
             int exitCode = buildJobContainerService.runScriptInContainer(container.getId(), buildJob.id());
             ZonedDateTime completedAt = ZonedDateTime.now();
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Finished executing build script for build job " + buildJob.id() + " ~~~~~~~~~~~~~~~~~~~~");
-
             buildJobContainerService.moveResultsToSpecifiedDirectory(container.getId(), buildConfig.resultPaths(),
                     LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY);
             InputStream archive;
@@ -127,7 +134,10 @@ public class DockerBuildJobRunner implements BuildJobRunner {
                 log.warn("No result archive was produced by Docker execution {}", containerName, e);
                 archive = null;
             }
-            BuildJobRunnerResult result = new BuildJobRunnerResult(archive, exitCode, completedAt, () -> buildJobContainerService.stopContainer(containerName));
+            RepositoryType type = buildJob.repositoryInfo().repositoryType();
+            boolean measure = type == RepositoryType.TEMPLATE || type == RepositoryType.SOLUTION;
+            BuildJobRunnerResult result = new BuildJobRunnerResult(archive, exitCode, completedAt, () -> buildJobContainerService.stopContainer(containerName),
+                    measure ? () -> measureDownloads(container.getId()) : null);
             resultHandedOff = true;
             return result;
         }
@@ -170,6 +180,20 @@ public class DockerBuildJobRunner implements BuildJobRunner {
     @Override
     public void cleanupOrphans() {
         buildAgentDockerService.cleanUpContainers();
+    }
+
+    /**
+     * Measures what a template or solution build downloaded, which are the builds that warn the instructors. A student build is not measured: reading the statistics of a
+     * container takes a moment, which would be added to every student build, and the template and solution build show the same download.
+     */
+    private @Nullable BuildDownloadsDTO measureDownloads(String containerId) {
+        Long receivedBytes = buildJobContainerService.readNetworkBytesReceived(containerId).orElse(null);
+        if (receivedBytes == null) {
+            return null;
+        }
+        List<DownloadGroupDTO> groups = receivedBytes >= MIN_BYTES_TO_CLASSIFY ? DownloadedDependencyClassifier.classify(buildJobContainerService.readAddedPaths(containerId))
+                : List.of();
+        return new BuildDownloadsDTO(receivedBytes, groups);
     }
 
     private String executionName(String buildJobId) {

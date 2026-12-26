@@ -65,6 +65,34 @@ describe('ProgrammingExerciseInstructorStatusComponent', () => {
         expect(solutionStatus).toBeNull();
     });
 
+    [ProgrammingExerciseParticipationType.TEMPLATE, ProgrammingExerciseParticipationType.SOLUTION].map((participationType) =>
+        it(`should warn about what the ${participationType} build downloaded even though its result is as expected`, () => {
+            const expectedScore = participationType === ProgrammingExerciseParticipationType.TEMPLATE ? 0 : 100;
+            fixture.componentRef.setInput('participationType', participationType);
+            fixture.componentRef.setInput('participation', {
+                id: 1,
+                buildDownloads: { dockerImage: 'image', megabytes: 178, kinds: ['GRADLE_DISTRIBUTION'], details: 'Gradle 9.8.1' },
+                submissions: [{ results: [{ id: 1, score: expectedScore, successful: expectedScore === 100 } as Result] }],
+            } as TemplateProgrammingExerciseParticipation);
+            fixture.detectChanges();
+
+            const warning = fixture.debugElement.query(By.css('[data-testid="programming-build-warning"]'));
+            expect(warning).not.toBeNull();
+            expect(warning.nativeElement.getAttribute('aria-label')).toContain('status.buildDownloads');
+        }),
+    );
+
+    it('should not warn about downloads when the participation has none', () => {
+        fixture.componentRef.setInput('participationType', ProgrammingExerciseParticipationType.TEMPLATE);
+        fixture.componentRef.setInput('participation', {
+            id: 1,
+            submissions: [{ results: [{ id: 1, score: 0, successful: false } as Result] }],
+        } as TemplateProgrammingExerciseParticipation);
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.css('[data-testid="programming-build-warning"]'))).toBeNull();
+    });
+
     it('should not show anything if participationType is Assignment', () => {
         fixture.componentRef.setInput('participationType', ProgrammingExerciseParticipationType.ASSIGNMENT);
         fixture.componentRef.setInput('participation', { id: 1, results: [{ id: 1, successful: true, score: 100 } as Result] } as ProgrammingExerciseStudentParticipation);

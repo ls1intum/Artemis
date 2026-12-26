@@ -295,6 +295,7 @@ The `Local` provider keeps state in one JVM. The `Redis` provider connects separ
 | `processingJobs` | Maps running jobs to their execution details. |
 | `buildAgentInformation` | Tracks active agents, capacity and load. |
 | `buildResultQueue` | Carries completed jobs from agents to core. |
+| `buildDownloads` | Stores template and solution downloads by job and attempt in an expiring map so instructors can see which dependencies are missing from the image. |
 | `deferredBuildResultQueue` | Keeps results for a later processing attempt, for example after a database outage. |
 | `canceledBuildJobsTopic` | Broadcasts a request to stop a running job. |
 | `pauseBuildAgentTopic`, `resumeBuildAgentTopic` | Control whether an agent takes on new work. |

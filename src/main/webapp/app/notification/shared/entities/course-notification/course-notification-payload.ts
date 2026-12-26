@@ -212,6 +212,18 @@ export interface PlagiarismCaseVerdictPayload {
     examId?: number;
 }
 
+/** The values a programmingBuildDownloadsNotification carries. */
+export interface ProgrammingBuildDownloadsPayload {
+    exerciseId?: number;
+    exerciseTitle?: string;
+    dockerImage?: string;
+    downloadedMegabytes?: string;
+    downloadKinds?: string;
+    downloadDetails?: string;
+    examId?: number;
+    exerciseGroupId?: number;
+}
+
 /** The values a programmingBuildRunUpdateNotification carries. */
 export interface ProgrammingBuildRunUpdatePayload {
     exerciseId?: number;
@@ -291,6 +303,7 @@ export interface CourseNotificationPayloadByType {
     newPlagiarismCaseNotification: NewPlagiarismCasePayload;
     newPostNotification: NewPostPayload;
     plagiarismCaseVerdictNotification: PlagiarismCaseVerdictPayload;
+    programmingBuildDownloadsNotification: ProgrammingBuildDownloadsPayload;
     programmingBuildRunUpdateNotification: ProgrammingBuildRunUpdatePayload;
     programmingTestCasesChangedNotification: ProgrammingTestCasesChangedPayload;
     quizExerciseStartedNotification: QuizExerciseStartedPayload;

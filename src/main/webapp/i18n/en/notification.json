@@ -275,6 +275,11 @@
                 "content": "{{postMarkdownContent}}",
                 "settingsTitle": "New plagiarism case"
             },
+            "programmingBuildDownloadsNotification": {
+                "title": "Build downloads dependencies",
+                "content": "The build of {{exerciseTitle}} downloads {{downloadDetails}}, which the Docker image {{dockerImage}} does not contain. Every student build repeats this download. Check the versions pinned in the test repository.",
+                "settingsTitle": "Build download warning"
+            },
             "programmingBuildRunUpdateNotification": {
                 "title": "Build update",
                 "content": "There is a new update in a build in {{exerciseTitle}}.",

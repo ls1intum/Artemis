@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseSpecificationService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
+import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
@@ -283,18 +284,20 @@ public class ProgrammingExerciseService {
         if (row == null) {
             return ProgrammingExerciseListItemDTO.of(exercise, null, null, null);
         }
-        var template = participation(row.templateId(), TemplateSolutionParticipationDTO.TYPE_TEMPLATE, row.templateUri(), row.templatePlan(), row.templateState(), latest);
-        var solution = participation(row.solutionId(), TemplateSolutionParticipationDTO.TYPE_SOLUTION, row.solutionUri(), row.solutionPlan(), row.solutionState(), latest);
+        var template = participation(row.templateId(), TemplateSolutionParticipationDTO.TYPE_TEMPLATE, row.templateUri(), row.templatePlan(), row.templateState(),
+                row.templateDownloads(), latest);
+        var solution = participation(row.solutionId(), TemplateSolutionParticipationDTO.TYPE_SOLUTION, row.solutionUri(), row.solutionPlan(), row.solutionState(),
+                row.solutionDownloads(), latest);
         return ProgrammingExerciseListItemDTO.of(exercise, null, template, solution);
     }
 
-    private static TemplateSolutionParticipationDTO participation(Long id, String type, String uri, String plan, InitializationState state,
+    private static TemplateSolutionParticipationDTO participation(Long id, String type, String uri, String plan, InitializationState state, BuildDownloadsWarning downloads,
             Map<Long, ProgrammingSubmissionWithResultsDTO> latest) {
         if (id == null) {
             return null;
         }
         var submission = latest.get(id);
-        return new TemplateSolutionParticipationDTO(id, type, uri, plan, state, submission == null ? null : List.of(submission));
+        return new TemplateSolutionParticipationDTO(id, type, uri, plan, state, submission == null ? null : List.of(submission), downloads);
     }
 
 }

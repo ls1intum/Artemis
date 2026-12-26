@@ -475,6 +475,27 @@ class GroupNotificationServiceTest extends AbstractSpringIntegrationIndependentT
     }
 
     @Test
+    void shouldCreateProgrammingBuildDownloadsNotificationForProgrammingExercises() {
+        var programmingExercise = new ProgrammingExercise();
+        programmingExercise.setCourse(course);
+        programmingExercise.setTitle("Merge Sort");
+        programmingExercise.setReleaseDate(FUTURE_TIME);
+        programmingExercise = exerciseRepository.save(programmingExercise);
+
+        groupNotificationService.notifyEditorAndInstructorGroupsAboutBuildDownloads(programmingExercise, "ls1tum/artemis-maven-template:java25-3", 178, "GRADLE_DISTRIBUTION",
+                "Gradle 9.8.1");
+
+        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> {
+            List<CourseNotification> notifications = courseNotificationRepository.findAll();
+
+            boolean hasBuildDownloadsNotification = notifications.stream().filter(notification -> notification.getCourse().getId().equals(course.getId()))
+                    .anyMatch(notification -> notification.getType() == 29);
+
+            assertThat(hasBuildDownloadsNotification).isTrue();
+        });
+    }
+
+    @Test
     void shouldCreateDuplicateTestCaseNotificationWhenCourseSpecificNotificationsEnabled() {
         exercise.setReleaseDate(FUTURE_TIME);
         exercise.setDueDate(FUTURISTIC_TIME);

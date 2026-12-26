@@ -1694,6 +1694,16 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         buildConfig: {$ref: '#/components/schemas/UpdateProgrammingExerciseBuildConfigDTO'}
         plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfigDTO'}
+    BuildDownloadsWarning:
+      type: object
+      properties:
+        dockerImage: {type: string}
+        megabytes: {type: integer, format: int64}
+        kinds:
+          type: array
+          items: {type: string}
+          maxItems: 10000
+        details: {type: string}
     ProgrammingExerciseCourseDTO:
       type: object
       properties:
@@ -1919,6 +1929,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ProgrammingSubmissionWithResultsDTO'}
           maxItems: 10000
+        buildDownloads: {$ref: '#/components/schemas/BuildDownloadsWarning'}
     ProgrammingExerciseTimelineUpdateDTO:
       type: object
       properties:

@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -43,9 +44,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.DownloadGroupDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.LocalCITestJobDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
@@ -54,7 +57,9 @@ import de.tum.cit.aet.artemis.buildagent.service.runner.BuildJobRunnerResult;
 import de.tum.cit.aet.artemis.buildagent.service.runner.BuildRunnerType;
 import de.tum.cit.aet.artemis.buildagent.service.runner.PreparedBuildJob;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -72,7 +77,9 @@ class BuildJobExecutionServiceTest {
 
     private final BuildLogsMap logs = mock(BuildLogsMap.class);
 
-    private final BuildJobExecutionService service = new BuildJobExecutionService(git, runner, logs);
+    private final DistributedDataAccessService distributedDataAccessService = new DistributedDataAccessService(Optional.of(new LocalDataProviderService()));
+
+    private final BuildJobExecutionService service = new BuildJobExecutionService(git, runner, logs, distributedDataAccessService);
 
     private final ZonedDateTime completedAt = ZonedDateTime.parse("2026-08-01T12:00:00Z");
 
@@ -106,7 +113,7 @@ class BuildJobExecutionServiceTest {
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new ByteArrayInputStream(archive(entries)), 1, completedAt, () -> released.set(true)));
         var job = buildJob(RepositoryType.USER, true, uri("course-solution"), new String[] { uri("course-auxiliary") });
 
-        var result = service.runBuildJob(job);
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), job);
 
         assertThat(result.assignmentRepoCommitHash()).isEqualTo("assignment-commit");
         assertThat(result.testsRepoCommitHash()).isEqualTo("test-commit");
@@ -138,7 +145,7 @@ class BuildJobExecutionServiceTest {
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new ByteArrayInputStream(archive(entries)), 0, completedAt, () -> {
         }));
 
-        var result = service.runBuildJob(buildJob(RepositoryType.USER, false, null, new String[0]));
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, false, null, new String[0]));
 
         assertThat(result.jobs().getFirst().successfulTests()).extracting(LocalCITestJobDTO::name).containsExactly("pass");
         verify(logs).appendBuildLogEntry("job", "The file TEST-oversized.xml is too large and is ignored.");
@@ -152,8 +159,8 @@ class BuildJobExecutionServiceTest {
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new ByteArrayInputStream(archive(entries)), 0, completedAt, () -> {
         }));
 
-        assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, false, null, new String[0]))).isInstanceOf(LocalCIException.class)
-                .hasMessageContaining("too large");
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, false, null, new String[0])))
+                .isInstanceOf(LocalCIException.class).hasMessageContaining("too large");
     }
 
     @ParameterizedTest
@@ -173,7 +180,7 @@ class BuildJobExecutionServiceTest {
     void runBuildJobRefusesAnIdThatCouldLeaveTheCheckoutDirectoryBeforeTouchingAnything(String id) throws Exception {
         var job = buildJob(id, RepositoryType.USER, true, null, new String[0]);
 
-        assertThatThrownBy(() -> service.runBuildJob(job)).isInstanceOf(LocalCIException.class);
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), job)).isInstanceOf(LocalCIException.class);
 
         verify(git, never()).cloneRepository(any(), any());
         verify(git, never()).setCloneTokenForCurrentThread(any());
@@ -185,13 +192,35 @@ class BuildJobExecutionServiceTest {
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(null, 0, completedAt, () -> {
         }));
 
-        assertThatCode(() -> service.runBuildJob(buildJob("a".repeat(100), RepositoryType.USER, true, null, new String[0]))).doesNotThrowAnyException();
+        assertThatCode(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob("a".repeat(100), RepositoryType.USER, true, null, new String[0])))
+                .doesNotThrowAnyException();
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "12345671700000000000", "hyperion-sync-7", "job", "build_job-1" })
     void buildJobIdOfTheUsualFormatIsAccepted(String id) {
         assertThatCode(() -> BuildJobExecutionService.validateBuildJobId(id)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void handsTheMeasuredDownloadsToTheNodeThatProcessesTheResult() throws Exception {
+        var downloads = new BuildDownloadsDTO(178_000_000L, List.of(new DownloadGroupDTO("GRADLE_DISTRIBUTION", 1, List.of("Gradle 9.8.1"))));
+        when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new ByteArrayInputStream(archive(Map.of())), 0, completedAt, () -> {
+        }, () -> downloads));
+
+        service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.TEMPLATE, false, uri("course-solution"), new String[0]));
+
+        assertThat(distributedDataAccessService.getDistributedBuildDownloads().get("job:0")).isEqualTo(downloads);
+    }
+
+    @Test
+    void publishesNothingWhenTheRunnerMeasuredNothing() throws Exception {
+        when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new ByteArrayInputStream(archive(Map.of())), 0, completedAt, () -> {
+        }));
+
+        service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, false, uri("course-student"), new String[0]));
+
+        assertThat(distributedDataAccessService.getDistributedBuildDownloads().get("job:0")).isNull();
     }
 
     @ParameterizedTest
@@ -201,7 +230,7 @@ class BuildJobExecutionServiceTest {
             throw new IllegalStateException("cleanup failed");
         }));
         var job = buildJob(trigger, false, uri("course-student"), new String[0]);
-        var result = service.runBuildJob(job);
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), job);
         assertThat(result.assignmentRepoCommitHash()).isEqualTo("course-student-head");
         assertThat(result.testsRepoCommitHash()).isEqualTo("course-tests-head");
         assertThat(result.jobs().getFirst().failedTests()).isEmpty();
@@ -222,7 +251,7 @@ class BuildJobExecutionServiceTest {
         // the containers of a multi-container build of such a push must not run assignment revisions pushed in between
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new TarArchiveInputStream(new ByteArrayInputStream(archive(Map.of()))), 0, completedAt, () -> {
         }));
-        var result = service.runBuildJob(buildJob(trigger, true, null, new String[0]));
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), buildJob(trigger, true, null, new String[0]));
         assertThat(result.assignmentRepoCommitHash()).isEqualTo("assignment-commit");
         verify(git).checkoutRepositoryAtCommit(argThat(repository -> isCloneOf(repository, "course-student")), eq("assignment-commit"));
         verify(git).checkoutRepositoryAtCommit(argThat(repository -> isCloneOf(repository, "course-tests")), eq("test-commit"));
@@ -234,7 +263,7 @@ class BuildJobExecutionServiceTest {
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(null, 0, completedAt, () -> {
         }));
 
-        var result = service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]));
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]));
 
         assertThat(result.testsRepoCommitHash()).isEqualTo("test-commit");
         verify(git).checkoutRepositoryAtCommit(argThat(repository -> isCloneOf(repository, "course-tests")), eq("test-commit"));
@@ -245,7 +274,7 @@ class BuildJobExecutionServiceTest {
     void retriesTransientCloneFailureAndCleansUpAfterRunnerFailure() throws Exception {
         when(git.cloneRepository(any(), any())).thenThrow(new IOException("connection reset")).thenAnswer(call -> repository(call.getArgument(1)));
         when(runner.execute(any(), any())).thenThrow(new LocalCIException("runner rejected build"));
-        assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
                 .hasMessage("runner rejected build");
         verify(git, times(3)).cloneRepository(any(), any());
         verify(git, times(2)).deleteLocalRepository(any());
@@ -255,7 +284,7 @@ class BuildJobExecutionServiceTest {
     @Test
     void exhaustedCloneAndCheckoutFailuresClearCredentials() throws Exception {
         when(git.cloneRepository(any(), any())).thenThrow(new IOException("unreachable"));
-        assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
                 .hasMessageContaining("after 4 attempts");
         verify(git, times(4)).cloneRepository(any(), any());
         verify(git).clearCloneTokenForCurrentThread();
@@ -268,7 +297,7 @@ class BuildJobExecutionServiceTest {
                 .thenAnswer(call -> repository(call.getArgument(1)));
         when(runner.execute(any(), any())).thenThrow(new LocalCIException("runner rejected build"));
 
-        assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]))).hasMessage("runner rejected build");
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]))).hasMessage("runner rejected build");
 
         assertThat(cloneRetryWaits).containsExactly(Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofSeconds(30));
         assertThat(cloneRetryWaits.stream().reduce(Duration.ZERO, Duration::plus)).as("covers the delay seen in production").isGreaterThan(Duration.ofSeconds(30));
@@ -283,8 +312,8 @@ class BuildJobExecutionServiceTest {
         });
         when(git.cloneRepository(any(), any())).thenThrow(new IOException("not found"));
         try {
-            assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
-                    .hasMessageContaining("Interrupted while waiting to clone repository");
+            assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0])))
+                    .isInstanceOf(LocalCIException.class).hasMessageContaining("Interrupted while waiting to clone repository");
             assertThat(Thread.currentThread().isInterrupted()).as("the interrupt is kept for the caller").isTrue();
         }
         finally {
@@ -298,7 +327,7 @@ class BuildJobExecutionServiceTest {
     @Test
     void checkoutFailureDoesNotStartRunnerAndStillClearsCredentials() throws Exception {
         doThrow(new GitException("missing revision")).when(git).checkoutRepositoryAtCommit(any(), any());
-        assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
                 .hasMessageContaining("Error while checking out commit assignment-commit");
         verify(runner, never()).execute(any(), any());
         verify(git).clearCloneTokenForCurrentThread();
@@ -307,8 +336,8 @@ class BuildJobExecutionServiceTest {
     @Test
     void missingHeadReportsRepositoryKindAndAlwaysClearsCredentials() {
         doThrow(new EntityNotFoundException("missing")).when(git).getLastCommitHash(any());
-        assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, false, null, new String[0]))).isInstanceOf(LocalCIException.class)
-                .hasMessageContaining("Could not find last commit hash for assignment repository course-student");
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, false, null, new String[0])))
+                .isInstanceOf(LocalCIException.class).hasMessageContaining("Could not find last commit hash for assignment repository course-student");
         verify(git).clearCloneTokenForCurrentThread();
     }
 
@@ -317,7 +346,7 @@ class BuildJobExecutionServiceTest {
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(null, 0, completedAt, () -> {
         }));
         when(git.getExistingCheckedOutRepositoryByLocalPath(any(), any(), eq("main"))).thenReturn(null);
-        var result = service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]));
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]));
         assertThat(result.buildScriptExitCode()).isZero();
         verify(logs, times(2)).appendBuildLogEntry("job", "Repository for build job job not found");
         verify(git).clearCloneTokenForCurrentThread();
@@ -352,7 +381,7 @@ class BuildJobExecutionServiceTest {
             }
         };
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(broken, 0, completedAt, () -> released.set(true)));
-        assertThatThrownBy(() -> service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
+        assertThatThrownBy(() -> service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]))).isInstanceOf(LocalCIException.class)
                 .hasMessage("Error while parsing build results");
         assertThat(released).isTrue();
         verify(git, times(2)).deleteLocalRepository(any());
@@ -364,7 +393,7 @@ class BuildJobExecutionServiceTest {
         when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(null, 0, completedAt, () -> {
         }));
         doThrow(new IOException("directory locked")).when(git).deleteLocalRepository(any());
-        var result = service.runBuildJob(buildJob(RepositoryType.USER, true, null, new String[0]));
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), buildJob(RepositoryType.USER, true, null, new String[0]));
         assertThat(result.buildScriptExitCode()).isZero();
         verify(logs, times(2)).appendBuildLogEntry("job", "Error while deleting repository");
         verify(git).clearCloneTokenForCurrentThread();
@@ -376,7 +405,7 @@ class BuildJobExecutionServiceTest {
         }));
         var job = buildJob("job", RepositoryType.USER, true, null, null, new String[0]);
 
-        var result = service.runBuildJob(job);
+        var result = service.runBuildJob(new BuildDownloadMeasurement(), job);
 
         assertThat(result.buildScriptExitCode()).isZero();
         var prepared = org.mockito.ArgumentCaptor.forClass(PreparedBuildJob.class);

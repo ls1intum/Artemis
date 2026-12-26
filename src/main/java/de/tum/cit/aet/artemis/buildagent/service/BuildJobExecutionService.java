@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildResult;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.buildagent.service.runner.PreparedBuildJob;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localci.service.scaparser.ReportParser;
 import de.tum.cit.aet.artemis.localci.service.scaparser.exception.UnsupportedToolException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -67,6 +69,8 @@ public class BuildJobExecutionService {
     private final BuildJobRunner buildJobRunner;
 
     private final BuildLogsMap buildLogsMap;
+
+    private final DistributedDataAccessService distributedDataAccessService;
 
     /**
      * The waits before the second and every later attempt to clone a repository. A repository that the server has just created, for example for the first
@@ -115,10 +119,12 @@ public class BuildJobExecutionService {
 
     private static final Duration TEMP_DIR_RETENTION_PERIOD = Duration.ofMinutes(5);
 
-    public BuildJobExecutionService(BuildJobGitService buildJobGitService, BuildJobRunner buildJobRunner, BuildLogsMap buildLogsMap) {
+    public BuildJobExecutionService(BuildJobGitService buildJobGitService, BuildJobRunner buildJobRunner, BuildLogsMap buildLogsMap,
+            DistributedDataAccessService distributedDataAccessService) {
         this.buildJobGitService = buildJobGitService;
         this.buildJobRunner = buildJobRunner;
         this.buildLogsMap = buildLogsMap;
+        this.distributedDataAccessService = distributedDataAccessService;
     }
 
     @PostConstruct
@@ -170,10 +176,11 @@ public class BuildJobExecutionService {
      * Clones the required repositories, delegates isolated execution to the configured runner, and parses the runner-neutral result archive.
      * Queue ordering and time estimation happen before this method and therefore remain independent of the selected runner.
      *
-     * @param buildJob the build job to execute
+     * @param measurement the separate time budget for optional download statistics
+     * @param buildJob    the build job to execute
      * @return the parsed LocalCI result
      */
-    public BuildResult runBuildJob(BuildJobQueueItem buildJob) {
+    BuildResult runBuildJob(BuildDownloadMeasurement measurement, BuildJobQueueItem buildJob) {
         // The id is used as a folder name, so it is validated before the build starts.
         validateBuildJobId(buildJob.id());
         // The repository names and checkout directories end up in folder names, so they are validated as well.
@@ -184,7 +191,7 @@ public class BuildJobExecutionService {
         // be presented for the next job, whose repositories it does not cover.
         buildJobGitService.setCloneTokenForCurrentThread(buildJob.cloneToken());
         try {
-            return runBuildJobWithBoundCloneToken(buildJob);
+            return runBuildJobWithBoundCloneToken(measurement, buildJob);
         }
         finally {
             buildJobGitService.clearCloneTokenForCurrentThread();
@@ -203,7 +210,7 @@ public class BuildJobExecutionService {
         }
     }
 
-    private BuildResult runBuildJobWithBoundCloneToken(BuildJobQueueItem buildJob) {
+    private BuildResult runBuildJobWithBoundCloneToken(BuildDownloadMeasurement measurement, BuildJobQueueItem buildJob) {
         long timeNanoStart = System.nanoTime();
         String startMessage = "~~~~~~~~~~~~~~~~~~~~ Start Build Job " + buildJob.id() + " using " + buildJobRunner.type().displayName() + " ~~~~~~~~~~~~~~~~~~~~";
         buildLogsMap.appendBuildLogEntry(buildJob.id(), startMessage);
@@ -262,6 +269,11 @@ public class BuildJobExecutionService {
                     buildResult = parseTestResults(resultArchive, buildJob.buildConfig().branch(), assignmentCommitHash, testCommitHash, runnerResult.completedAt(), buildJob.id(),
                             buildLogs, runnerResult.exitCode());
                 }
+                // The result is complete. Docker still owns the counters until the runner closes.
+                var downloads = runnerResult.downloads();
+                if (downloads != null) {
+                    measurement.run(() -> publishDownloads(buildJob, downloads.get()));
+                }
             }
             catch (IOException | IllegalStateException e) {
                 String message = "Error while parsing build results";
@@ -302,6 +314,23 @@ public class BuildJobExecutionService {
             String message = "Could not find last commit hash for " + repositoryKind + " repository " + repositoryUri.repositorySlug();
             buildLogsMap.appendBuildLogEntry(buildJob.id(), message);
             throw new LocalCIException(message, e);
+        }
+    }
+
+    /**
+     * Hands what a template or solution build downloaded to the node that processes the result. This has to happen before the result is published. A failure must not
+     * affect the build, the warning for the instructors is all that is lost.
+     */
+    private void publishDownloads(BuildJobQueueItem buildJob, @Nullable BuildDownloadsDTO downloads) {
+        if (downloads == null || Thread.currentThread().isInterrupted()) {
+            return;
+        }
+        log.info("The {} build {} received {} MB", buildJob.repositoryInfo().repositoryType(), buildJob.id(), "%.1f".formatted(downloads.receivedBytes() / 1_000_000.0));
+        try {
+            distributedDataAccessService.getDistributedBuildDownloads().put(DistributedDataAccessService.buildDownloadsKey(buildJob), downloads);
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not publish the downloads of build job {}", buildJob.id(), e);
         }
     }
 
