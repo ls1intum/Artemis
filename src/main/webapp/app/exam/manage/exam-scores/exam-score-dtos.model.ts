@@ -1,7 +1,7 @@
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { GradeType } from 'app/assessment/shared/entities/grading-scale.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
-import { BonusResult } from 'app/assessment/shared/entities/bonus.model';
+import { BonusResult, BonusStrategy } from 'app/assessment/shared/entities/bonus.model';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 
 /** Deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
@@ -13,6 +13,39 @@ export class ExamScoreDTO {
     public hasSecondCorrectionAndStarted!: boolean;
     public exerciseGroups!: ExerciseGroup[];
     public studentResults!: StudentResult[];
+}
+
+export interface ExamScoreSummary extends Omit<ExamScoreDTO, 'studentResults'> {
+    perAttemptMaxima: boolean;
+    bonusStrategy?: BonusStrategy;
+    presentationScoreThreshold?: number;
+    plagiarism: boolean;
+    bonusPlagiarism: boolean;
+    buckets?: ExamScoreBucket[];
+    exerciseTotals?: ExamExerciseTotals[];
+}
+
+export interface ExamScoreBucket {
+    submitted: boolean;
+    passed: boolean;
+    nonEmpty: boolean;
+    count: number;
+    points?: number[];
+    scores?: number[];
+    firstPoints?: number[];
+    grades?: string[];
+    firstGrades?: string[];
+    finalGrades?: string[];
+}
+
+export interface ExamExerciseTotals {
+    groupId: number;
+    exerciseId: number;
+    submitted: boolean;
+    nonEmpty: boolean;
+    count: number;
+    scored: number;
+    points: number;
 }
 
 /**

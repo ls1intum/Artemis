@@ -65,11 +65,6 @@ public class MainInstanceMessageSendService implements InstanceMessageSendServic
     }
 
     @Override
-    public void sendParticipantScoreSchedule(Long exerciseId, Long participantId, Long resultIdToBeDeleted) {
-        instanceMessageReceiveService.processScheduleParticipantScore(exerciseId, participantId, resultIdToBeDeleted);
-    }
-
-    @Override
     public void sendQuizExerciseStartSchedule(Long exerciseId) {
         instanceMessageReceiveService.processScheduleQuizStart(exerciseId);
     }

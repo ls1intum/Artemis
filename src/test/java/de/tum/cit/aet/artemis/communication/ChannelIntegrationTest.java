@@ -1,8 +1,12 @@
 package de.tum.cit.aet.artemis.communication;
 
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalMatchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
@@ -38,6 +42,7 @@ import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationReadDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationWebsocketDTO;
 import de.tum.cit.aet.artemis.communication.dto.FeedbackChannelRequestDTO;
@@ -47,6 +52,7 @@ import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.security.websocket.WebsocketUserDestination;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
@@ -223,6 +229,43 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         // active messaging again
         setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void membershipBroadcastKeepsSettingsAndModerationRightsSeparate() throws Exception {
+        var channel = channelRepository.findByIdElseThrow(createChannel(false, TEST_PREFIX).getId());
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var participant = ConversationParticipant.createWithDefaultValues(student, channel);
+        participant.setIsFavorite(true);
+        participant.setIsMuted(true);
+        participant.setUnreadMessagesCount(7L);
+        conversationParticipantRepository.save(participant);
+
+        conversationService.broadcastOnConversationMembershipChannel(exampleCourse, CommunicationCrudAction.UPDATE, channel, Set.of(student, instructor));
+
+        var studentUpdate = captureMembershipUpdate(student);
+        assertThat(studentUpdate.getIsFavorite()).isTrue();
+        assertThat(studentUpdate.getIsMuted()).isTrue();
+        assertThat(studentUpdate.getUnreadMessagesCount()).isEqualTo(7L);
+        assertThat(studentUpdate.getHasChannelModerationRights()).isFalse();
+        assertThat(studentUpdate.getIsCreator()).isFalse();
+        var instructorUpdate = captureMembershipUpdate(instructor);
+        assertThat(instructorUpdate.getIsFavorite()).isFalse();
+        assertThat(instructorUpdate.getIsMuted()).isFalse();
+        assertThat(instructorUpdate.getUnreadMessagesCount()).isZero();
+        assertThat(instructorUpdate.getHasChannelModerationRights()).isTrue();
+        assertThat(instructorUpdate.getIsCreator()).isTrue();
+        assertThat(instructorUpdate.getNumberOfMembers()).isEqualTo(2);
+    }
+
+    private ChannelDTO captureMembershipUpdate(User recipient) {
+        var message = ArgumentCaptor.forClass(ConversationWebsocketDTO.class);
+        verify(websocketMessagingService).sendMessageToUser(eq(recipient.getLogin()),
+                eq(CommunicationWebsocketTopics.CONVERSATION_MEMBERSHIP.at(exampleCourseId, recipient.getId())), message.capture());
+        assertThat(message.getValue().action()).isEqualTo(CommunicationCrudAction.UPDATE);
+        return (ChannelDTO) message.getValue().conversation();
     }
 
     @Test
@@ -611,9 +654,12 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         Course course = courseUtilService.createEnrolledCourseWithMessagingEnabled(TEST_PREFIX);
         Channel channel = conversationUtilService.createCourseWideChannel(course, "test");
 
+        addUsersToConversation(channel.getId(), "student1");
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + course.getId() + "/channels/" + channel.getId() + "/grant-channel-moderator",
                 List.of(testPrefix + "student1", testPrefix + "student2"), HttpStatus.OK);
 
+        assertBatchedMembershipChange("update conversation_participant ", 13);
         assertUsersAreChannelModerators(channel.getId(), "student1", "student2");
     }
 
@@ -735,7 +781,10 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         params.add("addAllTutors", String.valueOf(true));
         params.add("addAllInstructors", String.valueOf(true));
 
+        queryInterceptor.startQueryCount();
         request.postWithoutResponseBody("/api/communication/courses/" + exampleCourseId + "/channels/" + channel.getId() + "/register", HttpStatus.OK, params);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ")).hasSizeLessThanOrEqualTo(14);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from tutorial_group ")).hasSize(1);
         var course = courseRepository.findByIdElseThrow(exampleCourseId);
         var allStudentLogins = userCourseRoleTestRepository.findByCourse_IdAndRole(course.getId(), CourseRole.STUDENT).stream().map(ucr -> ucr.getUser().getLogin())
                 .collect(Collectors.toSet());
@@ -1325,6 +1374,26 @@ class ChannelIntegrationTest extends AbstractConversationTest {
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAllChannelsAsRead_sendsTheReadConversationsOnlyToTheRequestingUser() throws Exception {
+        Channel joined = conversationUtilService.createCourseWideChannel(exampleCourse, "joined");
+        conversationUtilService.addParticipantToConversation(joined, TEST_PREFIX + "student1");
+        conversationUtilService.addParticipantToConversation(joined, TEST_PREFIX + "student2");
+        Channel notYetAccessed = conversationUtilService.createCourseWideChannel(exampleCourse, "not-yet-accessed");
+        User student = userTestRepository.getUser();
+
+        request.postWithoutLocation("/api/communication/courses/" + exampleCourseId + "/channels/mark-as-read", null, HttpStatus.OK, null);
+
+        ArgumentCaptor<ConversationReadDTO> sent = ArgumentCaptor.forClass(ConversationReadDTO.class);
+        verify(websocketMessagingService).sendMessageToUser(eq(student.getLogin()),
+                userTopic("/topic/communication/courses/" + exampleCourseId + "/conversations/user/" + student.getId() + "/read"), sent.capture());
+        // every conversation of the student in the course is read now, including the channel whose participant the request created
+        assertThat(sent.getValue().conversationIds()).contains(joined.getId(), notYetAccessed.getId())
+                .containsExactlyInAnyOrderElementsOf(conversationParticipantRepository.findConversationIdsByUserIdAndCourseId(student.getId(), exampleCourseId));
+        verify(websocketMessagingService, never()).sendMessageToUser(not(eq(student.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldToggleChannelPrivacy() throws Exception {
         var initialChannel = createChannel(true, TEST_PREFIX + "togglePrivacy");
@@ -1563,4 +1632,52 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         assertThat(channel.getIsArchived()).isEqualTo(isArchived);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void changingMultipleChannelMembersKeepsTheCreatorAndOtherMembershipsIntact() throws Exception {
+        var channel = createChannel(false, TEST_PREFIX);
+        var other = createChannel(true, TEST_PREFIX + "other");
+        String[] members = { "student1", "student2", "tutor1", "tutor2", "editor1", "instructor2" };
+        var logins = Arrays.stream(members).map(login -> TEST_PREFIX + login).toList();
+        addUsersToConversation(channel.getId(), members);
+        addUsersToConversation(other.getId(), members);
+        String url = "/api/communication/courses/" + exampleCourseId + "/channels/" + channel.getId();
+
+        var studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
+        var preferences = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), studentId).orElseThrow();
+        preferences.setIsMuted(true);
+        preferences.setIsFavorite(true);
+        preferences.setUnreadMessagesCount(7L);
+        conversationParticipantRepository.saveAndFlush(preferences);
+
+        queryInterceptor.startQueryCount();
+        request.postWithoutResponseBody(url + "/grant-channel-moderator", logins, HttpStatus.OK);
+        assertBatchedMembershipChange("update conversation_participant ", 10);
+        assertUsersAreChannelModerators(channel.getId(), members);
+        assertUserAreNotChannelModerators(other.getId(), members);
+
+        queryInterceptor.startQueryCount();
+        request.postWithoutResponseBody(url + "/revoke-channel-moderator", logins, HttpStatus.OK);
+        assertBatchedMembershipChange("update conversation_participant ", 10);
+        assertUserAreNotChannelModerators(channel.getId(), members);
+        assertUsersAreChannelModerators(channel.getId(), "instructor1");
+        var reloaded = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), studentId).orElseThrow();
+        assertThat(reloaded.getIsMuted()).isTrue();
+        assertThat(reloaded.getIsFavorite()).isTrue();
+        assertThat(reloaded.getUnreadMessagesCount()).isEqualTo(7L);
+
+        queryInterceptor.startQueryCount();
+        request.postWithoutResponseBody(url + "/deregister", logins, HttpStatus.OK);
+        assertBatchedMembershipChange("delete from conversation_participant ", 13);
+        assertUserAreNotConversationMembers(channel.getId(), members);
+        assertUsersAreConversationMembers(channel.getId(), "instructor1");
+        assertUsersAreConversationMembers(other.getId(), members);
+    }
+
+    private void assertBatchedMembershipChange(String operation, int maxReads) {
+        var statements = queryInterceptor.getStatements();
+        assertThat(statements).filteredOn(sql -> sql.startsWith(operation)).singleElement().asString().contains("user_id in (", "conversation_id=");
+        assertThat(statements).filteredOn(sql -> sql.contains(" from jhi_user ") && sql.contains(".login=?")).hasSizeLessThanOrEqualTo(1);
+        assertThat(statements).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSizeLessThanOrEqualTo(maxReads);
+    }
 }

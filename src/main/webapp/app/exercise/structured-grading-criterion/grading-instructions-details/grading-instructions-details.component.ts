@@ -97,6 +97,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
     readonly synchronizeExercise = input<() => void>(() => undefined);
     /** Emitted after generated criteria have replaced the current structured criteria. */
     readonly criteriaGenerated = output<void>();
+    readonly gradingChange = output<void>();
     private instructions: GradingInstruction[] = [];
     private readonly criteria = signal<GradingCriterion[]>(undefined!);
     /**
@@ -350,6 +351,8 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
             if (commitEmpty) {
                 this.alertService.error('artemisApp.exercise.gradingInstructionsAmbiguousEdit');
             }
+        } else {
+            this.gradingChange.emit();
         }
         return this.parseAccepted();
     }
@@ -825,6 +828,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         const criterionIndex = this.exercise().gradingCriteria!.indexOf(criterion);
         const instructionIndex = this.exercise().gradingCriteria![criterionIndex].structuredGradingInstructions.indexOf(instruction);
         this.exercise().gradingCriteria![criterionIndex].structuredGradingInstructions.splice(instructionIndex, 1);
+        this.gradingChange.emit();
     }
 
     /**
@@ -838,6 +842,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         const criterionIndex = this.exercise().gradingCriteria!.indexOf(criterion);
         const instruction = new GradingInstruction();
         this.exercise().gradingCriteria![criterionIndex].structuredGradingInstructions.push(instruction);
+        this.gradingChange.emit();
     }
 
     addNewGradingCriterion() {
@@ -852,6 +857,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         } else {
             this.exercise().gradingCriteria!.push(criterion);
         }
+        this.gradingChange.emit();
     }
 
     onCriterionTitleChange($event: Event, criterion: GradingCriterion) {
@@ -860,6 +866,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         }
         const criterionIndex = this.exercise().gradingCriteria!.indexOf(criterion);
         this.exercise().gradingCriteria![criterionIndex].title = ($event.target as HTMLInputElement).value;
+        this.gradingChange.emit();
     }
 
     deleteGradingCriterion(criterion: GradingCriterion) {
@@ -868,6 +875,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
         }
         const criterionIndex = this.exercise().gradingCriteria!.indexOf(criterion);
         this.exercise().gradingCriteria!.splice(criterionIndex, 1);
+        this.gradingChange.emit();
     }
 
     /**
@@ -989,6 +997,7 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
                     this.instructionBaseline.clear();
                     currentExercise.gradingCriteria = criteria;
                     this.criteria.set(criteria);
+                    this.gradingChange.emit();
                     this.criteriaGenerated.emit();
                     this.markdownEditorText.set(this.generateMarkdown());
                     if (!this.showEditMode()) {
@@ -1031,5 +1040,6 @@ export class GradingInstructionsDetailsComponent implements OnInit, DoCheck {
             return;
         }
         this.exercise().gradingCriteria![criterionIndex].structuredGradingInstructions[instructionIndex] = instruction;
+        this.gradingChange.emit();
     }
 }

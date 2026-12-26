@@ -80,7 +80,7 @@ class IrisCourseHomeApiTest extends AbstractSpringIntegrationIndependentTest {
         statistics.setStatisticsEnabled(true);
         statistics.clear();
         var result = home.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant());
-        assertThat(result.items()).extracting(i -> i.id()).containsExactly(old.getId(), newest.getId(), second.getId());
+        assertThat(result.sessions().items()).extracting(i -> i.id()).containsExactly(old.getId(), newest.getId(), second.getId());
         assertThat(statistics.getEntityStatistics(de.tum.cit.aet.artemis.iris.domain.message.IrisMessage.class.getName()).getLoadCount()).isZero();
         assertThat(statistics.getEntityStatistics(IrisChatSession.class.getName()).getLoadCount()).isZero();
         assertThat(sessions.count()).isEqualTo(count);
@@ -91,16 +91,20 @@ class IrisCourseHomeApiTest extends AbstractSpringIntegrationIndependentTest {
     void optedOutOrUndecidedAccountsHaveNoHistory() {
         session(course, student, base.minusMinutes(1));
         preferences.recordDecision(student.getId(), AiSelectionDecision.NO_AI, base);
-        assertThat(home.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant()).items()).isEmpty();
+        var optedOut = home.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant());
+        assertThat(optedOut.enabledForCourse()).isTrue();
+        assertThat(optedOut.sessions().items()).isEmpty();
         preferences.clearDecision(student.getId());
-        assertThat(home.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant()).items()).isEmpty();
+        assertThat(home.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant()).sessions().items()).isEmpty();
     }
 
     @Test
     void disabledCourseHasNoHistory() {
         session(course, student, base.minusMinutes(1));
         setEnabled(false);
-        assertThat(home.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant()).status().name()).isEqualTo("DISABLED");
+        var disabled = home.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant());
+        assertThat(disabled.enabledForCourse()).isFalse();
+        assertThat(disabled.sessions().status().name()).isEqualTo("DISABLED");
     }
 
     private void setEnabled(boolean enabled) {

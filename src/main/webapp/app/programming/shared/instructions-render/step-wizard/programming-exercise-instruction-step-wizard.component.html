@@ -10,6 +10,7 @@
                         type="button"
                         [tumAetUiTooltip]="step.title"
                         class="stepwizard-button"
+                        data-button-size-reason="A step in the list of tasks"
                         [class.stepwizard-step--success]="step.done === TestCaseState.SUCCESS"
                         [class.stepwizard-step--failed]="step.done === TestCaseState.FAIL"
                         [class.stepwizard-step--not-executed]="step.done === TestCaseState.NOT_EXECUTED"

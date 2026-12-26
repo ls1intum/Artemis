@@ -1,23 +1,22 @@
 /*
  * Row states for the tree. These are stateful selectors over theme variables rather than template utilities, following
  * the same reasoning as the admin sidebar: the global unlayered rules win over layered Tailwind utilities, so the
- * colour has to be set here. `--link-item-bg` / `--link-item-color` are the variables the sidebars and the tutorial
- * group rows already use for a hovered or active list item, so the tree matches the rest of the admin area.
+ * colour has to be set here.
  */
 .tree-node {
     color: var(--tumaet-ui-text-color);
 }
 
+/* Keyboard users get the same affordance as the mouse, on top of the browser's focus ring. */
 .tree-node:hover,
+.tree-node:focus-visible,
 .tree-node.active {
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--raised-bg);
+    color: var(--tumaet-ui-accent-color);
 }
 
-/* Keyboard users get the same affordance as the mouse, on top of the browser's focus ring. */
-.tree-node:focus-visible {
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+.tree-node.active {
+    background-color: var(--primary-bg);
 }
 
 /* The chevron is its own control, so it highlights independently of the row it belongs to. */
@@ -27,6 +26,6 @@
 
 .tree-toggle:hover:not(:disabled),
 .tree-toggle:focus-visible:not(:disabled) {
-    background-color: var(--link-item-bg);
-    color: var(--link-item-color);
+    background-color: var(--raised-bg);
+    color: var(--primary);
 }

@@ -152,6 +152,7 @@ class SystemHealthServiceTest {
     @Test
     void servicesAreGroupedInAFixedOrderAndUnlistedOnesGoLast() {
         register("athena", Health.up().build());
+        register("logos", Health.up().withDetail(HealthDetails.VERSION, "v1.2.3").build());
         register("somethingNew", Health.up().build());
         register("continuousIntegrationServer", Health.up().build());
         register("websocketBroker", Health.up().build());
@@ -161,6 +162,8 @@ class SystemHealthServiceTest {
 
         assertThat(overview.groups()).extracting(HealthGroupDTO::id).containsExactly("infrastructure", "build", "intelligence", "other");
         assertThat(overview.groups().getFirst().services()).extracting(ServiceHealthDTO::key).containsExactly("db", "websocketBroker");
+        assertThat(overview.groups().get(2).services()).extracting(ServiceHealthDTO::key).containsExactly("athena", "logos");
+        assertThat(find(overview, "logos").version()).isEqualTo("v1.2.3");
         assertThat(overview.groups().getLast().services()).extracting(ServiceHealthDTO::key).containsExactly("somethingNew");
     }
 

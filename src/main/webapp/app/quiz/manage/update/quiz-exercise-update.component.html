@@ -26,7 +26,7 @@
             }
             <div class="page-scroll-layout__content" cdkScrollable>
                 <!-- This dialog and the one for generating questions open in an overlay. Their hosts are hidden, because an empty box would add a gap. -->
-                <jhi-exercise-group-timeline-lock class="hidden" #variantLock [exercise]="quizExercise()" [courseId]="courseId()" (exerciseChange)="quizExercise.set($event)" />
+                <jhi-exercise-group-timeline-lock class="hidden" #variantLock [exercise]="quizExercise()" [courseId]="courseId()" (exerciseChange)="quizState.set($event)" />
                 <jhi-quiz-ai-generation-modal class="hidden" [(visible)]="aiGenerationModalVisible" [courseId]="courseId()" (addQuestions)="appendAiGeneratedQuestions($event)" />
                 @if (!isFormShown()) {
                     <div class="form-page-panel">
@@ -43,7 +43,7 @@
                                 <span jhiTranslate="entity.action.back"></span>
                             </button>
                             @if (quizExercise().quizEnded && quizExercise().isAtLeastInstructor) {
-                                <a tumAetUiButton severity="warn" size="small" [routerLink]="reEvaluateUrl">
+                                <a tumAetUiButton severity="warn" size="small" [routerLink]="reEvaluateUrl()">
                                     <fa-icon [icon]="faWrench" />
                                     <span jhiTranslate="entity.action.re-evaluate"></span>
                                 </a>
@@ -61,8 +61,7 @@
                                     [exercise]="quizExercise()"
                                     [course]="quizExercise().course"
                                     [courseId]="quizExercise().course?.id ?? courseId()"
-                                    (onTitleChange)="cacheValidation()"
-                                    (onChannelNameChange)="cacheValidation()"
+                                    (exerciseChange)="quizState.set(quizExercise())"
                                     [isExamMode]="isExamMode()"
                                     [isImport]="isImport()"
                                 />
@@ -86,7 +85,7 @@
                                     data-testid="difficulty-picker"
                                     [exercise]="quizExercise()"
                                     [difficulty]="quizExercise().difficulty"
-                                    (ngModelChange)="cacheValidation()"
+                                    (ngModelChange)="quizState.set(quizExercise())"
                                 />
                             </fieldset>
                         </div>
@@ -122,8 +121,8 @@
                         <div class="flex items-center gap-2">
                             <tumaet-ui-checkbox
                                 inputId="field_randomizeQuestionOrder"
-                                [(ngModel)]="quizExercise().randomizeQuestionOrder"
-                                (ngModelChange)="cacheValidation()"
+                                [ngModel]="quizExercise().randomizeQuestionOrder"
+                                (ngModelChange)="quizState.patch('randomizeQuestionOrder', $event)"
                                 name="randomizeQuestionOrder"
                             />
                             <label for="field_randomizeQuestionOrder" class="mb-0!" jhiTranslate="artemisApp.quizExercise.randomizeQuestionOrder"></label>
@@ -141,8 +140,8 @@
                                     id="competencies"
                                     [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
                                     [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
-                                    [(ngModel)]="quizExercise().competencyLinks"
-                                    (ngModelChange)="cacheValidation()"
+                                    [ngModel]="quizExercise().competencyLinks"
+                                    (ngModelChange)="quizState.patch('competencyLinks', $event)"
                                     name="competencyLinks"
                                     (availableCount)="courseCompetenciesCount.set($event)"
                                 />
@@ -297,12 +296,7 @@
                             </div>
                             @if (quizExercise().quizMode === QuizMode.SYNCHRONIZED) {
                                 <div class="mt-4 flex items-center gap-2">
-                                    <tumaet-ui-checkbox
-                                        inputId="cbScheduleQuizStart"
-                                        [(ngModel)]="scheduleQuizStart"
-                                        (ngModelChange)="cacheValidation()"
-                                        name="scheduleQuizStart"
-                                    />
+                                    <tumaet-ui-checkbox inputId="cbScheduleQuizStart" [(ngModel)]="scheduleQuizStart" (ngModelChange)="updateSchedule()" name="scheduleQuizStart" />
                                     <label for="cbScheduleQuizStart" class="mb-0!" jhiTranslate="artemisApp.quizExercise.setStartTime"></label>
                                     <jhi-help-icon text="artemisApp.quizExercise.startTimeExplanation" />
                                 </div>
@@ -323,7 +317,7 @@
                             />
                         </fieldset>
                     </jhi-form-section>
-                    @if (hasMcQuestionsForRefinement) {
+                    @if (hasMcQuestionsForRefinement()) {
                         <div class="global-refinement-fab-container">
                             @if (!isRefinementFabOpen()) {
                                 <button
@@ -332,6 +326,7 @@
                                     severity="warn"
                                     size="small"
                                     class="global-refinement-fab"
+                                    data-button-size-reason="A round button that floats above the page"
                                     (click)="isRefinementFabOpen.set(true)"
                                     [attr.aria-label]="'artemisApp.quizExercise.aiGeneration.refinement.globalRefineFabLabel' | artemisTranslate"
                                 >
@@ -346,6 +341,7 @@
                                         size="small"
                                         [attr.aria-label]="'entity.action.close' | artemisTranslate"
                                         class="global-refinement-fab-action-button global-refinement-fab-close-button"
+                                        data-button-size-reason="As high as the floating text field beside it"
                                         data-testid="global-refinement-close"
                                         (click)="closeRefinementFab()"
                                     >
@@ -370,6 +366,7 @@
                                         [attr.aria-label]="'entity.action.submit' | artemisTranslate"
                                         [attr.aria-busy]="isGlobalRefining()"
                                         class="global-refinement-fab-action-button"
+                                        data-button-size-reason="As high as the floating text field beside it"
                                         [disabled]="!globalRefinementPrompt().trim() || isGlobalRefining()"
                                         (click)="submitGlobalRefinement()"
                                     >
@@ -390,10 +387,10 @@
         @if (isFormShown()) {
             <div class="page-bottom-bar" data-testid="form-footer">
                 <div class="page-bottom-bar-optional flex min-w-0 items-center gap-2 not-has-[*]:hidden">
-                    @if (!pendingChangesCache() && !isSaving()) {
+                    @if (!pendingChanges() && !isSaving()) {
                         <span class="save-status save-status--saved" jhiTranslate="artemisApp.quizExercise.edit.saved"></span>
                     }
-                    @if (pendingChangesCache() && quizIsValid() && !isSaving()) {
+                    @if (pendingChanges() && quizIsValid() && !isSaving()) {
                         <span class="save-status save-status--pending" jhiTranslate="artemisApp.quizExercise.edit.pendingChanges"></span>
                     }
                     @if (isSaving()) {
@@ -411,7 +408,7 @@
                             </div>
                         }
                     </ng-template>
-                    @if (warningQuizCache()) {
+                    @if (hasWarnings()) {
                         <span class="save-status save-status--warning" [tumAetUiTooltip]="warningTranslate" tumAetUiTooltipPlacement="top">
                             <span jhiTranslate="artemisApp.quizExercise.edit.warning"></span>
                             <span>({{ invalidWarnings().length }})</span>
@@ -436,12 +433,12 @@
                 <div class="ms-auto flex shrink-0 items-center gap-2">
                     @if (quizExercise().course || quizExercise().exerciseGroup) {
                         <button type="button" id="quiz-cancel-back-button" tumAetUiButton size="small" severity="secondary" (click)="previousState()">
-                            <fa-icon [fixedWidth]="true" [icon]="pendingChangesCache() ? faBan : faArrowLeft" class="sm" />
-                            <span class="page-bottom-bar-label" [jhiTranslate]="pendingChangesCache() ? 'entity.action.cancel' : 'entity.action.back'"></span>
+                            <fa-icon [fixedWidth]="true" [icon]="pendingChanges() ? faBan : faArrowLeft" class="sm" />
+                            <span class="page-bottom-bar-label" [jhiTranslate]="pendingChanges() ? 'entity.action.cancel' : 'entity.action.back'"></span>
                         </button>
                     }
                     @if (!quizExercise().isEditable && quizExercise().quizEnded && quizExercise().isAtLeastInstructor) {
-                        <button type="button" tumAetUiButton severity="warn" variant="outlined" size="small" [routerLink]="reEvaluateUrl">
+                        <button type="button" tumAetUiButton severity="warn" variant="outlined" size="small" [routerLink]="reEvaluateUrl()">
                             <fa-icon [icon]="faWrench" class="me-1" />
                             <span jhiTranslate="entity.action.re-evaluate"></span>
                         </button>

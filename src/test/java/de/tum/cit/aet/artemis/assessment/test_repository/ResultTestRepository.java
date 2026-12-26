@@ -145,20 +145,7 @@ public interface ResultTestRepository extends ResultRepository {
     void deleteRatingsByResultIds(@Param("resultIds") Collection<Long> resultIds);
 
     @Modifying
-    @Transactional // ok because of modifying query
-    @Query("""
-            UPDATE ParticipantScore p
-            SET p.lastResult = NULL, p.lastPoints = NULL, p.lastScore = NULL
-            WHERE p.lastResult.id IN :resultIds
-            """)
-    void clearParticipantScoreLastResultByResultIds(@Param("resultIds") Collection<Long> resultIds);
-
-    @Modifying
-    @Transactional // ok because of modifying query
-    @Query("""
-            UPDATE ParticipantScore p
-            SET p.lastRatedResult = NULL, p.lastRatedPoints = NULL, p.lastRatedScore = NULL
-            WHERE p.lastRatedResult.id IN :resultIds
-            """)
-    void clearParticipantScoreLastRatedResultByResultIds(@Param("resultIds") Collection<Long> resultIds);
+    @Transactional
+    @Query("UPDATE Result r SET r.lastModifiedDate = :date WHERE r.id IN :ids")
+    int setModificationTime(@Param("ids") Collection<Long> ids, @Param("date") java.time.Instant date);
 }

@@ -6,19 +6,21 @@
 }
 
 .competency-node .progress-container {
-    color: var(--white);
+    color: var(--text-on-dark);
     padding: 2px 8px;
     border-radius: 0.5rem;
 }
 
 .competency-node .green-competency {
     background-color: var(--success);
+    color: var(--module-bg);
 }
 
 .competency-node .gray-competency {
-    background-color: var(--text-body-secondary);
+    background-color: var(--category-slate);
 }
 
 .competency-node .yellow-competency {
     background-color: var(--warning);
+    color: var(--navbar-bg);
 }

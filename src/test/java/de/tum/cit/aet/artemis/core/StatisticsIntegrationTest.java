@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.artemis.admin.dto.CourseManagementStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleFactory;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.Post;
@@ -57,9 +55,6 @@ class StatisticsIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Autowired
     private AnswerPostRepository answerPostRepository;
-
-    @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
 
     @Autowired
     private GradingScaleRepository gradingScaleRepository;
@@ -193,9 +188,6 @@ class StatisticsIntegrationTest extends AbstractSpringIntegrationIndependentTest
         participationUtilService.createParticipationSubmissionAndResult(earlierTextExerciseId, student1, 10.0, 0.0, 0, true);
         participationUtilService.createParticipationSubmissionAndResult(earlierTextExerciseId, student2, 10.0, 0.0, 80, true);
 
-        await().until(() -> participantScoreRepository.findAllByExercise(laterTextExercise).size() == 2);
-        await().until(() -> participantScoreRepository.findAllByExercise(earlierTextExercise).size() == 2);
-
         // Add presentation grades for student 1
         studentParticipationRepository.getAllParticipationsOfUserInExercises(student1, Set.of(laterTextExercise), false).forEach(participation -> {
             participation.setPresentationScore(100.0);
@@ -232,9 +224,13 @@ class StatisticsIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
         var exerciseForStatsId = exerciseForStats.getId();
 
-        // Creating result for student1 and student2 for the exercise
+        // Duplicate rated values count once per learner. Practice contributes only to the zero bucket.
         participationUtilService.createParticipationSubmissionAndResult(exerciseForStatsId, student1, 10.0, 0.0, 50, true);
         participationUtilService.createParticipationSubmissionAndResult(exerciseForStatsId, student2, 10.0, 0.0, 100, true);
+
+        participationUtilService.createParticipationSubmissionAndResult(exerciseForStatsId, userUtilService.getUserByLogin(TEST_PREFIX + "student3"), 10.0, 0.0, 50, true);
+        participationUtilService.createParticipationSubmissionAndResult(exerciseForStatsId, userUtilService.getUserByLogin(TEST_PREFIX + "student4"), 10.0, 0.0, 100, true);
+        participationUtilService.createParticipationSubmissionAndResult(exerciseForStatsId, userUtilService.getUserByLogin(TEST_PREFIX + "student5"), 10.0, 0.0, 70, false);
 
         Post post = new Post();
         post.setConversation(conversationUtilService.addChannelToExercise(exerciseForStats));
@@ -252,8 +248,6 @@ class StatisticsIntegrationTest extends AbstractSpringIntegrationIndependentTest
         answerPost.setPost(post);
         answerPostRepository.save(answerPost);
 
-        await().until(() -> participantScoreRepository.findAllByExercise(exerciseForStats).size() == 2);
-
         LinkedMultiValueMap<String, String> exerciseParameters = new LinkedMultiValueMap<>();
         exerciseParameters.add("exerciseId", "" + exerciseForStatsId);
         ExerciseManagementStatisticsDTO exerciseResult = request.get("/api/core/management/statistics/exercise-statistics", HttpStatus.OK, ExerciseManagementStatisticsDTO.class,
@@ -261,16 +255,16 @@ class StatisticsIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
         assertThat(exerciseResult.averageScoreOfExercise()).isEqualTo(75.0);
         assertThat(exerciseResult.maxPointsOfExercise()).isEqualTo(10);
-        assertThat(exerciseResult.numberOfExerciseScores()).isEqualTo(2);
-        assertThat(exerciseResult.numberOfParticipations()).isEqualTo(2);
+        assertThat(exerciseResult.numberOfExerciseScores()).isEqualTo(5);
+        assertThat(exerciseResult.numberOfParticipations()).isEqualTo(5);
         assertThat(exerciseResult.numberOfStudentsOrTeamsInCourse()).isEqualTo(userTestRepository.countByCourseIdAndRole(course.getId(), CourseRole.STUDENT));
         assertThat(exerciseResult.numberOfPosts()).isEqualTo(1);
         assertThat(exerciseResult.numberOfResolvedPosts()).isEqualTo(1);
         var expectedScoresResult = new int[10];
         Arrays.fill(expectedScoresResult, 0);
-        // We have one assessment with 50% and one with 100%
-        expectedScoresResult[5] = 1;
-        expectedScoresResult[9] = 1;
+        expectedScoresResult[0] = 1;
+        expectedScoresResult[5] = 2;
+        expectedScoresResult[9] = 2;
         assertThat(exerciseResult.scoreDistribution()).isEqualTo(expectedScoresResult);
     }
 

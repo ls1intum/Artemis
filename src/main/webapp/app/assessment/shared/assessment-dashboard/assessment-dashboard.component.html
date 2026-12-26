@@ -141,7 +141,7 @@
             </div>
             <tumaet-ui-panel class="min-w-0 overflow-hidden">
                 <div tumAetUiPanelHeader class="flex w-full min-w-0 flex-wrap items-center justify-between gap-6">
-                    <span class="text-base font-semibold text-color" jhiTranslate="artemisApp.assessmentDashboard.exerciseTable.title"></span>
+                    <span class="text-sm font-semibold text-color" jhiTranslate="artemisApp.assessmentDashboard.exerciseTable.title"></span>
                     @if (!isTestRun() && allExercises().length > 0) {
                         <div class="flex flex-wrap justify-end gap-x-12 gap-y-4">
                             <label class="cursor-pointer items-center gap-2 text-sm text-muted-color" for="field_hideFinishedExercise">
@@ -383,10 +383,10 @@
                 <tumaet-ui-panel class="min-w-0 overflow-hidden">
                     <div tumAetUiPanelHeader class="flex w-full min-w-0 items-center justify-between gap-6">
                         @if (!isExamMode()) {
-                            <span class="text-base font-semibold text-color" jhiTranslate="artemisApp.assessmentDashboard.tutorLeaderboard.courseTitle"></span>
+                            <span class="text-sm font-semibold text-color" jhiTranslate="artemisApp.assessmentDashboard.tutorLeaderboard.courseTitle"></span>
                         }
                         @if (isExamMode()) {
-                            <span class="text-base font-semibold text-color" jhiTranslate="artemisApp.assessmentDashboard.tutorLeaderboard.examTitle"></span>
+                            <span class="text-sm font-semibold text-color" jhiTranslate="artemisApp.assessmentDashboard.tutorLeaderboard.examTitle"></span>
                         }
                     </div>
                     <jhi-tutor-leaderboard [exam]="exam()" [tutorsData]="stats().tutorLeaderboardEntries" [course]="course()" />

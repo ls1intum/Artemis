@@ -938,7 +938,8 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "AssessmentUploadConstructorTest", "AuxiliaryRepositoryResourceTest", "BuildJobQueueResourceTest", "CourseArchiveResourceTest",
                 "ProgrammingExerciseParticipationResourceResetTest", "PublicProgrammingExerciseResultResourceTest", "RepositoryProgrammingExerciseParticipationResourceTest",
                 "IrisGlobalSearchResourceTest", "IngestionCoverageResourceTest", "PyrisInternalIngestionWorkerResourceTest", "GlobalSearchResourceCandidateTest",
-                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest" };
+                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest",
+                "AdminSystemNotificationResourceTest" };
         // Resource unit tests exercise validation and ownership checks directly. Their nested parameterized cases belong to the same test, not production code.
         final var resourceBehaviourTests = new String[] { "ParticipationResourceGenerationGuardTest", "ProgrammingExerciseCreationResourceMutationGuardTest",
                 "ProgrammingExerciseDeletionResourceMutationGuardTest", "ProgrammingExerciseBuildConfigResourceMutationGuardTest", "ProgrammingExercisePartialUpdateResourceTest",
@@ -1112,17 +1113,8 @@ class ArchitectureTest extends AbstractArchitectureTest {
     private ArchCondition<JavaConstructor> notHaveParametersAnnotatedWithLazy() {
         return new ArchCondition<>("not have parameters annotated with @Lazy") {
 
-            // JPA entity listeners are instantiated by Hibernate during EntityManagerFactory construction,
-            // before the full Spring context is available. Using @Lazy on constructor parameters is the
-            // only way to break the circular dependency: EntityManagerFactory → EntityListener → Services
-            // → Repositories → EntityManagerFactory. This exception should NOT be extended to other classes.
-            private static final Set<String> JPA_ENTITY_LISTENER_EXCEPTIONS = Set.of("de.tum.cit.aet.artemis.assessment.ResultListener");
-
             @Override
             public void check(JavaConstructor constructor, ConditionEvents events) {
-                if (JPA_ENTITY_LISTENER_EXCEPTIONS.contains(constructor.getOwner().getFullName())) {
-                    return;
-                }
                 for (var parameter : constructor.getParameters()) {
                     if (parameter.isAnnotatedWith(Lazy.class)) {
                         events.add(violated(constructor,

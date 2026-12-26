@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { LectureApi } from 'app/openapi/api/lecture-api';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 
@@ -7,7 +7,7 @@ export interface ExercisePeerScore {
     exerciseId: number;
     exerciseTitle?: string;
     exerciseType?: ExerciseType;
-    releaseDate?: string;
+    deadline: string;
     ownScore?: number;
     peerAverage?: number;
     peerCount?: number;
@@ -15,8 +15,21 @@ export interface ExercisePeerScore {
 
 export interface ExercisePeerComparison {
     exercises?: ExercisePeerScore[];
+    hasMore: boolean;
     groupCount?: number;
     peerCount?: number;
+}
+
+export interface ExercisePeerCursor {
+    before: string;
+    beforeId: number;
+}
+
+export interface ExercisePeerFilter {
+    search: string;
+    type: ExerciseType | '';
+    excludedIds: string;
+    cursor?: ExercisePeerCursor;
 }
 
 /** Each call requests fresh aggregate statistics; this service retains no data. */
@@ -33,11 +46,21 @@ export class CourseStatisticsService {
         return this.lectureApi.getLearningStatistics(courseId);
     }
 
-    /**
-     * Request own scores and anonymous aggregates from the current similar-results group.
-     * @param courseId the course whose exercise statistics are requested
-     */
-    getPeerComparison(courseId: number) {
-        return this.http.get<ExercisePeerComparison>(`api/exercise/courses/${courseId}/charts/peer-comparison`);
+    /** Fetch up to five eligible exercises, using a comparison group independent of the visible filters. */
+    getPeerComparison(courseId: number, filter: ExercisePeerFilter) {
+        let params = new HttpParams();
+        if (filter.search) {
+            params = params.set('search', filter.search);
+        }
+        if (filter.type) {
+            params = params.set('type', filter.type);
+        }
+        if (filter.excludedIds) {
+            params = params.set('excludedIds', filter.excludedIds);
+        }
+        if (filter.cursor) {
+            params = params.set('before', filter.cursor.before).set('beforeId', filter.cursor.beforeId);
+        }
+        return this.http.get<ExercisePeerComparison>(`api/exercise/courses/${courseId}/charts/peer-comparison`, { params });
     }
 }

@@ -25,7 +25,7 @@ describe('Plagiarism API mapper', () => {
         ['NO_PLAGIARISM', PlagiarismVerdict.NO_PLAGIARISM],
     ] as const)('should map the verdict %s to the client enum', (verdict, expected) => {
         expect(toPlagiarismCaseInfo({ id: 1, verdict, createdByContinuousPlagiarismControl: false }).verdict).toBe(expected);
-        expect(toPlagiarismCaseForScores({ id: 1, verdict }).verdict).toBe(expected);
+        expect(toPlagiarismCaseForScores({ studentId: 1, exerciseId: 2, pointDeduction: 0, verdict }).verdict).toBe(expected);
     });
 
     it.each([
@@ -78,7 +78,7 @@ describe('Plagiarism API mapper', () => {
         expect(plagiarismCase.exercise?.dueDate).toBeUndefined();
         expect(plagiarismCase.plagiarismSubmissionCount).toBe(0);
         expect(plagiarismCase.hasStudentAnswer).toBe(false);
-        expect(toPlagiarismCaseForScores({ id: 1 })).toEqual({ id: 1, verdict: undefined, studentId: undefined });
+        expect(toPlagiarismCaseForScores({ studentId: 1, exerciseId: 2, pointDeduction: 0 })).toEqual({ studentId: 1, exerciseId: 2, pointDeduction: 0, verdict: undefined });
     });
 
     it('should map the nested user, post, exercise and submissions of a case detail', () => {

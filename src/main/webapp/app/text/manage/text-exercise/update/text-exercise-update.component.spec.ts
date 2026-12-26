@@ -152,6 +152,7 @@ class StubExerciseUpdatePlagiarismComponent {
     exerciseChange = output<TextExercise>();
     isFormValid = signal(true);
     invalidControlNames = signal<string[]>([]);
+    teamMode = input(false);
     getMinimumSizeLabel = () => (this.exercise() ? 'artemisApp.plagiarism.minimumSize' : '');
 }
 
@@ -549,6 +550,24 @@ describe('TextExercise Management Update Component', () => {
             expect(footer.sections()).toEqual(component.formSections());
         });
 
+        it('tells the plagiarism settings whether the exercise is worked on in teams', async () => {
+            const exercise = createExistingExercise();
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const plagiarism = fixture.debugElement.query(By.directive(StubExerciseUpdatePlagiarismComponent)).componentInstance as StubExerciseUpdatePlagiarismComponent;
+            expect(plagiarism.teamMode()).toBe(false);
+
+            component.textExercise.mode = ExerciseMode.TEAM;
+            fixture.changeDetectorRef.markForCheck();
+            fixture.detectChanges();
+
+            expect(plagiarism.teamMode()).toBe(true);
+        });
+
         it('puts the plagiarism settings into a closed fold of the grading section, between the instructions and the presentation', async () => {
             const exercise = createExercise(createCourse());
             exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
@@ -565,6 +584,15 @@ describe('TextExercise Management Update Component', () => {
             expect(plagiarism.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
             expect(plagiarism.querySelector('.form-fold-title')!.textContent).toContain('artemisApp.plagiarism.plagiarismControl');
             const summary = () => plagiarism.querySelector('.form-fold-summary')!.textContent;
+            expect(summary()).toContain('artemisApp.exercise.form.folds.on');
+            // Continuous plagiarism control skips team exercises.
+            component.textExercise.mode = ExerciseMode.TEAM;
+            fixture.changeDetectorRef.markForCheck();
+            await update();
+            expect(summary()).toContain('artemisApp.exercise.form.folds.off');
+            component.textExercise.mode = ExerciseMode.INDIVIDUAL;
+            fixture.changeDetectorRef.markForCheck();
+            await update();
             expect(summary()).toContain('artemisApp.exercise.form.folds.on');
             // Without the module the settings have no effect.
             component.isPlagiarismEnabled.set(false);

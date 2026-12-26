@@ -13,7 +13,7 @@
 }
 
 .top-bar .tab-item.active {
-    box-shadow: 0 2px 0 var(--artemis-dark);
+    box-shadow: 0 2px 0 var(--primary);
 }
 
 .grading-body-container {

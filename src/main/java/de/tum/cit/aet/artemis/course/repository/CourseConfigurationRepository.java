@@ -19,6 +19,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.dto.CourseAutoOrchestrationConfigDTO;
+import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
@@ -221,18 +222,39 @@ public interface CourseConfigurationRepository extends ArtemisJpaRepository<Cour
     /** The number of courses whose configurations are read by one query when attaching them in bulk. */
     int ATTACH_BATCH_SIZE = 1000;
 
-    /**
-     * Reads the published learning guidance without loading other course settings.
-     *
-     * @param courseId the authorized course identifier
-     * @return the stored learning guidance, if configured
-     */
+    /** Home header and the optional welcome guidance. Keep courses without a configuration visible. */
+    interface HomeHeader {
+
+        @Nullable
+        String getStudentWelcomeContext();
+
+        long getId();
+
+        String getTitle();
+
+        @Nullable
+        String getDescription();
+
+        @Nullable
+        Language getLanguage();
+
+        @Nullable
+        ZonedDateTime getStartDate();
+
+        @Nullable
+        ZonedDateTime getEndDate();
+
+    }
+
     @Query("""
-            SELECT c.studentWelcomeContext
-            FROM CourseConfiguration c
-            WHERE c.course.id = :courseId
+            SELECT c.id AS id, c.title AS title, SUBSTRING(c.description, 1, 4000) AS description,
+                c.language AS language, c.startDate AS startDate, c.endDate AS endDate,
+                config.studentWelcomeContext AS studentWelcomeContext
+            FROM Course c
+                LEFT JOIN CourseConfiguration config ON config.course = c
+            WHERE c.id = :courseId
             """)
-    Optional<String> findStudentWelcomeContextByCourseId(@Param("courseId") long courseId);
+    Optional<HomeHeader> findHomeHeaderByCourseId(@Param("courseId") long courseId);
 
     /**
      * Updates an explicitly supplied welcome context on the permanent configuration row.

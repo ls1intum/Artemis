@@ -327,17 +327,32 @@ describe('QuizParticipationComponent - live mode', () => {
     });
 
     it.each([false, true])('joins a password-protected batch and starts only when ready=%s', (started) => {
+        const waitingQuiz = { ...quizExercise, quizQuestions: [], quizBatches: [], quizStarted: false };
+        participationSpy.mockReturnValueOnce(of(asGeneratedParticipation({ exercise: waitingQuiz })));
         fixture.detectChanges();
         component.password = 'quiz-secret';
+        const joined = new Subject<StudentQuizParticipation>();
+        participationSpy.mockClear().mockReturnValue(joined);
         const refresh = vi.spyOn(quizExerciseService, 'findForStudent').mockReturnValue(of({ ...quizExercise, quizBatches: [{ id: 9, started, startTime: now }] }));
         refresh.mockClear();
         component.joinBatch();
         const req = httpMock.expectOne({ method: 'POST', url: '/api/quiz/quiz-exercises/1/join' });
         expect(req.request.body).toEqual({ password: 'quiz-secret' });
         req.flush({ id: 9, started });
-        if (!started) expect(component.quizBatch()?.id).toBe(9);
-        expect(refresh).toHaveBeenCalledTimes(started ? 1 : 0);
-        if (!started) expect(component.quizBatch()?.started).toBe(false);
+
+        // A student could click an answer in the gap between the exercise and participation responses.
+        expect(component.quizExercise().quizQuestions ?? []).toHaveLength(0);
+        expect(refresh).not.toHaveBeenCalled();
+        expect(participationSpy).toHaveBeenCalledTimes(started ? 1 : 0);
+        if (started) {
+            joined.next(asGeneratedParticipation({ exercise: quizExercise, submissions: [{ id: 71 }] }));
+            expect(component.quizExercise().quizQuestions).toHaveLength(3);
+            expect(component.submission().id).toBe(71);
+            expect(component.waitingForQuizStart()).toBe(false);
+        } else {
+            expect(component.quizBatch()?.id).toBe(9);
+            expect(component.quizBatch()?.started).toBe(false);
+        }
     });
 
     it('shows a rejected password join without replacing the current batch', () => {

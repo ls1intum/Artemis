@@ -178,6 +178,22 @@ class HttpRequestUtilsTest {
             assertThat(clientEnvironment.operatingSystem()).isNull();
         }
 
+        private static Stream<Arguments> provideClientNameTestData() {
+            return Stream.of(Arguments.of("Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0", "Mozilla Firefox, Linux"),
+                    Arguments.of("Artemis/20250524013147 CFNetwork/3826.500.131 Darwin/24.5.0", ArtemisApp.IOS.getDisplayName()),
+                    Arguments.of("ktor-client", ArtemisApp.ANDROID.getDisplayName()), Arguments.of("IrisThaumantias/0.4.0 (Desktop; darwin)", "VS Code"),
+                    Arguments.of("curl/8.7.1", null), Arguments.of(null, null));
+        }
+
+        @ParameterizedTest
+        @MethodSource("provideClientNameTestData")
+        void shouldNameTheClient(String userAgent, String expectedName) {
+            HttpServletRequest request = mock(HttpServletRequest.class);
+            when(request.getHeader(HttpHeaders.USER_AGENT)).thenReturn(userAgent);
+
+            assertThat(HttpRequestUtils.getClientName(request)).isEqualTo(expectedName);
+        }
+
         @Test
         void shouldNotFailOnUnknownUserAgent() {
             HttpServletRequest request = mock(HttpServletRequest.class);

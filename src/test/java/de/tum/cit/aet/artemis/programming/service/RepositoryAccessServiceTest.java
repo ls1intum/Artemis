@@ -211,9 +211,9 @@ class RepositoryAccessServiceTest {
         participation.setId(5L);
         participation.setExercise(exerciseWithCourse(new Course()));
         var plagiarismAccessApi = mock(PlagiarismAccessApi.class);
-        when(plagiarismAccessApi.findComparedCommitHash(1L, 5L)).thenReturn(Optional.of("abc123"));
+        when(plagiarismAccessApi.findComparedCommitHash(1L, 5L, "student1", 9L)).thenReturn(Optional.of("abc123"));
 
-        assertThat(serviceWithPlagiarismModule(plagiarismAccessApi).findStoredComparedCommitHash(participation)).contains("abc123");
+        assertThat(serviceWithPlagiarismModule(plagiarismAccessApi).findStoredComparedCommitHash(participation, "student1", 9L)).contains("abc123");
     }
 
     @Test
@@ -223,9 +223,9 @@ class RepositoryAccessServiceTest {
         participation.setExercise(exerciseWithCourse(new Course()));
         var plagiarismAccessApi = mock(PlagiarismAccessApi.class);
         Instant created = Instant.parse("2026-01-01T10:00:00Z");
-        when(plagiarismAccessApi.findComparisonCreatedDate(1L, 5L)).thenReturn(Optional.of(created));
+        when(plagiarismAccessApi.findComparisonCreatedDate(1L, 5L, "student1", 9L)).thenReturn(Optional.of(created));
 
-        assertThat(serviceWithPlagiarismModule(plagiarismAccessApi).findComparisonCreatedDate(participation)).contains(created);
+        assertThat(serviceWithPlagiarismModule(plagiarismAccessApi).findComparisonCreatedDate(participation, "student1", 9L)).contains(created);
     }
 
     @Test

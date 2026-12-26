@@ -392,7 +392,7 @@
 @if (confirmDateChangeVisible()) {
     <tumaet-ui-dialog [(visible)]="confirmDateChangeVisible" size="medium" [header]="'artemisApp.examManagement.dateChange.title' | artemisTranslate">
         <p class="whitespace-pre-line">{{ 'artemisApp.examManagement.dateChange.message' | artemisTranslate }}</p>
-        <div class="rounded-lg bg-(--hover-slightly-darker-body-bg) p-6">
+        <div class="rounded-lg bg-(--raised-bg) p-6">
             @if (oldWorkingTime && newWorkingTime) {
                 <jhi-working-time-change [oldWorkingTime]="oldWorkingTime" [newWorkingTime]="newWorkingTime" />
             }

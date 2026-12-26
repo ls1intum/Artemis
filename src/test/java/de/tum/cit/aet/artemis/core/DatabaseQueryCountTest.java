@@ -50,7 +50,6 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
 
     @BeforeEach
     void setup() {
-        participantScoreScheduleService.shutdown();
         userUtilService.addUsers(TEST_PREFIX, 2, NUMBER_OF_TUTORS, 0, 0);
     }
 

@@ -3,7 +3,7 @@ id: work-with-ai
 title: Work with AI
 sidebar_label: Work with AI
 description: Install and use the Artemis agent skills, which teach an AI coding agent how this repository actually works.
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 ---
 
 Artemis [agent skills](https://github.com/ls1intum/Artemis/tree/develop/skills) provide
@@ -44,6 +44,67 @@ review comments. The [scope contract](/developer/development-process#scope-contr
 
 [`REVIEW.md`](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md) also applies to AI reviewers. If you use
 your own review prompt or command, let it follow this file instead of asking for every possible issue.
+
+## Testing a change with an agent
+
+Tell the agent which behavior matters, where it may run tests and whether it may change anything.
+The following request works for a human reviewer too.
+
+> Check that a student who submits an exam can still see the answer after a reload.
+> Compare the current branch with the actual PR base and include local edits in your assessment.
+> First show which tests cover that behavior. You may run tests on the disposable E2E host.
+> Leave my development database and shared services alone. Report the first failing step and the evidence.
+> Do not change code, dispatch CI or post a review.
+
+### Pick the evidence for the change
+
+| Question | Where to look |
+| --- | --- |
+| Does the server persist the answer? | [Server tests](/developer/guidelines/server-tests) and the repository's `write-tests` skill. Run the relevant JUnit class. |
+| Does the client display the loaded answer? | [Client tests](/developer/guidelines/client-tests). For one file, use `pnpm exec vitest run` with the spec path. |
+| Can a student do this through the browser? | [Playwright selection](/developer/e2e-testing-playwright#select-tests-for-a-pull-request) and the `e2e-pr-check` skill. Include the role, data, reload and visible outcome. |
+| Did CI exercise that behavior? | The `ci-triage` skill and the job summary for the PR revision. [Nightly integration runs](/developer/nightly-ci#current-status) have their own revisions. |
+
+If the agent cannot identify the owner of the [runner's ports and database volume](/developer/e2e-testing-playwright#set-up-playwright-locally),
+it can still inspect the diff, list tests and read CI results. It should leave the stack untouched and name the blocked check.
+
+### Check the PR revision
+
+Replace `15189` with the number from the Artemis pull request URL.
+Run these GitHub CLI commands from the PR checkout. They query the upstream repository even when `origin` is a fork.
+
+```bash
+pr=15189
+gh pr view "$pr" -R ls1intum/Artemis --json url,baseRefName,headRefName,headRefOid,isDraft
+git rev-parse HEAD
+git status --short
+head_sha=$(gh pr view "$pr" -R ls1intum/Artemis --json headRefOid --jq '.headRefOid // empty') &&
+  [ -n "$head_sha" ] &&
+  gh run list -R ls1intum/Artemis --workflow ci.yml --commit "$head_sha" --limit 5 \
+    --json databaseId,displayTitle,event,status,conclusion,headBranch,headSha,url
+gh pr checks "$pr" -R ls1intum/Artemis --json name,bucket,link,workflow
+```
+
+Check the run title, event, branch and commit. A metadata edit, a draft run and a ready-for-review run can all share a commit.
+A pending check can make `gh pr checks` exit with code `8`. Inspect the returned checks before diagnosing a failure.
+Open the matching run with `gh run view RUN_ID -R ls1intum/Artemis`. For completed failures use `gh run view RUN_ID -R ls1intum/Artemis --log-failed`
+and identify the first failing job or step. Keep secrets and personal data out of reports.
+
+### Report what ran
+
+A useful handoff lets another person or agent resume without guessing. Ask for these fields, omitting only those that do not apply.
+
+```text
+Revision      PR, base, head SHA and any local changes outside that SHA
+Scope         Selector reason, selected files and projects, omitted work
+Environment   Runner, number of nodes, user role and relevant feature flags
+Execution     Exact commands, exit status, passed, failed, retried and skipped tests
+Evidence      Run URL or report path, first failing step, expected and actual outcome
+Remaining     What could not be verified and what would allow a rerun
+```
+
+For example, “Found the exam spec with `--list`. The development database owns the Docker volume, so I left it untouched.
+The browser flow still needs a disposable stack.” A passing result requires an executed assertion.
 
 ## Preparing Pull Requests with an Agent
 

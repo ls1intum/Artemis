@@ -74,10 +74,9 @@ artemis:
     login:
       account-name: TUM                   # optional: customization for the welcome page "please sign in with your <account-name> account"
   programming:
-    # Optional Maven Central mirror for the test repositories of Java and Kotlin exercises. Maven Central rate-limits
-    # requests (HTTP 429), which makes exercise builds fail. When this is set, Artemis declares the mirror as the first
-    # repository (dependencies and plugins) in every newly created Java/Kotlin test repository, so builds resolve through
-    # the mirror instead of Maven Central. Leave it unset to keep resolving from Maven Central directly.
+    # New Java and Kotlin test repositories use this mirror first for dependencies and plugins.
+    # Java Gradle exercise and solution repositories also use it when built separately.
+    # Leave it unset to resolve from Maven Central directly.
     # TUM-operated instances can use the mirror the Artemis team provides:
     # maven-central-mirror-url: https://reposilite.aet.cit.tum.de/releases
   version-control:
@@ -243,6 +242,8 @@ artemis:
   #       api: responses
   #       max-retries: 0                           # exercise generation retries on its own
   atlas:
+    # Delay between bounded background updates of result-based competency and learning path progress.
+    progress-refresh-interval: 60s
     # Apply the Atlas Agent toggle whenever a core node starts. Omit to keep the stored value (off in an empty store).
     # agent:
     #   enabled-on-startup: true

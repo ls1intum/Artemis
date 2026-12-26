@@ -57,7 +57,7 @@ buildscript {
             // Build-from-source fallback — checked first so a locally-built generator is picked up
             // without network access (and works before a release is on Maven Central).
             mavenLocal()
-            // Released generator artifact, published to Maven Central and resolved without authentication.
+            maven { url = "https://reposilite.aet.cit.tum.de/releases" }
             mavenCentral()
         }
         dependencies {
