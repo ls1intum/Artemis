@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +21,6 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
-import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
@@ -63,29 +61,6 @@ public final class TestRepositoryCommitFiles {
      */
     public static BuildFiles buildFiles(Repository repository, RevTree tree) throws IOException {
         return new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
-    }
-
-    /**
-     * The places that pin the Ares version in a commit.
-     *
-     * @param buildFile the build file that pins the version, e.g. {@code build.gradle}
-     * @param pins      the version of each pin, in the order of the file, e.g. {@code 2.2.1} for {@code aresVersion = '2.2.1'} or
-     *                      {@code <ares.version>2.2.1</ares.version>}; the spacing and comments of a pin are left out, because they change no version
-     */
-    record AresPins(String buildFile, List<String> pins) {
-    }
-
-    /**
-     * @return the places that pin the Ares version in the build file of the commit that pins it; empty if no build file pins one
-     */
-    static Optional<AresPins> aresPins(Repository repository, RevTree tree) throws IOException {
-        BuildFiles buildFiles = buildFiles(repository, tree);
-        return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom()).map(buildTool -> {
-            boolean gradle = buildTool == BuildTool.GRADLE;
-            List<String> pins = BuildFileSyntax.aresVersionPins(gradle ? buildFiles.gradleBuild() : buildFiles.mavenPom(), buildTool).stream().map(pin -> pin.group(2).trim())
-                    .toList();
-            return new AresPins(gradle ? GRADLE_BUILD_FILE : MAVEN_BUILD_FILE, pins);
-        });
     }
 
     /**

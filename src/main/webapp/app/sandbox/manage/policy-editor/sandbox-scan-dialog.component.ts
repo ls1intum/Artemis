@@ -17,7 +17,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-sandbox-scan-dialog',
     templateUrl: './sandbox-scan-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [TumAetUiDialogComponent, TumAetUiButtonDirective, TumAetUiMessageComponent, FaIconComponent, TranslateDirective, ArtemisTranslatePipe],
 })
 export class SandboxScanDialogComponent {

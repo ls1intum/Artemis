@@ -2,9 +2,7 @@ package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.withPrecision;
-import static org.awaitility.Awaitility.await;
 
-import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -39,8 +37,6 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
 import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.assessment.util.BonusFactory;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleUtilService;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -155,9 +151,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
     private PlagiarismCaseRepository plagiarismCaseRepository;
 
     @Autowired
-    private ParticipantScoreRepository participantScoreRepository;
-
-    @Autowired
     private ProgrammingExerciseTestService programmingExerciseTestService;
 
     @Autowired
@@ -193,7 +186,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
     }
 
     @AfterEach
@@ -207,8 +199,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             repo.deleteWorkingCopy();
         }
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 500;
-        participantScoreScheduleService.shutdown();
     }
 
     @Test
@@ -956,20 +946,9 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         gradingScale.setExam(exam);
         gradingScale = gradingScaleRepository.save(gradingScale);
 
-        waitForParticipantScores();
-
         if (withCourseBonus) {
             configureCourseAsBonusWithIndividualAndTeamResults(course, gradingScale);
         }
-
-        await().timeout(Duration.ofMinutes(1)).until(() -> {
-            for (Exercise exercise : exercisesInExam) {
-                if (participantScoreRepository.findAllByExercise(exercise).size() != exercise.getStudentParticipations().size()) {
-                    return false;
-                }
-            }
-            return true;
-        });
 
         queryInterceptor.startQueryCount();
         var examScores = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/scores", HttpStatus.OK, ExamScoresDTO.class);
@@ -1166,12 +1145,9 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         var usersOfExam = exam.getRegisteredUsers();
         mockDeleteProgrammingExercise(programmingExercise, usersOfExam);
 
-        await().atMost(Duration.ofMinutes(2)).until(() -> participantScoreScheduleService.isIdle());
-
         // change back to instructor user
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         // Make sure delete also works if so many objects have been created before
-        waitForParticipantScores();
         request.delete("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId(), HttpStatus.ACCEPTED);
         asyncDeletionTestUtilService.awaitExamDeletion(exam.getId());
         assertThat(examRepository.findById(exam.getId())).isEmpty();
@@ -1240,11 +1216,6 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         course.setPresentationScore(null);
         courseRepository.save(course);
 
-    }
-
-    private void waitForParticipantScores() {
-        participantScoreScheduleService.executeScheduledTasks();
-        await().atMost(Duration.ofMinutes(2)).until(() -> participantScoreScheduleService.isIdle());
     }
 
     private double calculateOverallPoints(Double correctionResultScore, StudentExam studentExamOfUser) {

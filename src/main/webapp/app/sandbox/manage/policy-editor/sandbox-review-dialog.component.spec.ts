@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { Component, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
+import { GitDiffFileComponent } from 'app/programming/shared/git-diff-report/git-diff-file/git-diff-file.component';
+import { DiffInformation, FileStatus } from 'app/programming/shared/utils/diff.utils';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 
@@ -19,6 +22,12 @@ const PREVIEW: SandboxPolicyPreview = {
     ],
 };
 
+/** Stands in for the diff editor, which needs a browser. */
+@Component({ selector: 'jhi-git-diff-file', template: '' })
+class GitDiffFileStubComponent {
+    readonly diffInformation = input.required<DiffInformation>();
+}
+
 describe('SandboxReviewDialogComponent', () => {
     let fixture: ComponentFixture<SandboxReviewDialogComponent>;
     let comp: SandboxReviewDialogComponent;
@@ -26,6 +35,7 @@ describe('SandboxReviewDialogComponent', () => {
 
     beforeEach(() => {
         TestBed.configureTestingModule({ providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
+        TestBed.overrideComponent(SandboxReviewDialogComponent, { remove: { imports: [GitDiffFileComponent] }, add: { imports: [GitDiffFileStubComponent] } });
         fixture = TestBed.createComponent(SandboxReviewDialogComponent);
         comp = fixture.componentInstance;
         saves = [];
@@ -50,11 +60,11 @@ describe('SandboxReviewDialogComponent', () => {
     }
 
     it('diffs the changed files only, lists the assignments and saves with the edited message', () => {
-        expect(comp.diffs().map((diff) => [diff.path, diff.description, diff.added, diff.removed])).toEqual([
-            ['SecurityPolicy.yaml', '', 1, 1],
-            ['Stress.yaml', 'Stress · new file', 1, 0],
-            ['Renamed.yaml', '', 0, 0],
-            ['Deleted.yaml', '', 0, 1],
+        expect(comp.diffs().map((diff) => [diff.path, diff.description, diff.diffInformation.originalPath, diff.diffInformation.fileStatus])).toEqual([
+            ['SecurityPolicy.yaml', '', 'SecurityPolicy.yaml', FileStatus.UNCHANGED],
+            ['Stress.yaml', 'Stress · new file', 'Stress.yaml', FileStatus.CREATED],
+            ['Renamed.yaml', '', 'Old.yaml', FileStatus.RENAMED],
+            ['Deleted.yaml', '', 'Deleted.yaml', FileStatus.DELETED],
         ]);
         expect(root().querySelectorAll('[data-testid="sandbox-review-file"]')).toHaveLength(4);
         expect(root().querySelector('[data-testid="sandbox-review-assignments"]')?.textContent).toContain('de.a.SortingTest.sorts');
@@ -67,6 +77,24 @@ describe('SandboxReviewDialogComponent', () => {
         root().querySelector<HTMLButtonElement>('[data-testid="sandbox-review-save"]')!.click();
 
         expect(saves).toEqual(['Allow reading the input']);
+    });
+
+    it('creates the diff of a file only once the file is opened', () => {
+        const files = root().querySelectorAll<HTMLDetailsElement>('[data-testid="sandbox-review-file"]');
+        const toggle = (file: HTMLDetailsElement, open: boolean) => {
+            file.open = open;
+            file.dispatchEvent(new Event('toggle'));
+            fixture.detectChanges();
+        };
+        toggle(files[0], true);
+        expect(root().querySelectorAll('jhi-git-diff-file')).toHaveLength(1);
+
+        toggle(files[1], true);
+        expect(files[1].querySelector('jhi-git-diff-file')).not.toBeNull();
+
+        // Closing a file keeps its diff.
+        toggle(files[1], false);
+        expect(root().querySelectorAll('jhi-git-diff-file')).toHaveLength(2);
     });
 
     it('names the test cases a split class releases, or that all of them stay assigned', () => {
@@ -175,19 +203,5 @@ describe('SandboxReviewDialogComponent', () => {
         expect(comp.canSave()).toBe(false);
         expect(comp.diffs()).toEqual([]);
         expect(root().querySelector('[data-testid="sandbox-review-loading"]')).not.toBeNull();
-    });
-
-    it('shows each kind of row of a diff', () => {
-        fixture.componentRef.setInput('preview', {
-            verdict: 'COMPATIBLE',
-            files: [{ path: 'SecurityPolicy.yaml', before: '1\n2\n3\n4\n5\nold\nkept\n', after: '1\n2\n3\n4\n5\nnew\nkept\nadded\n' }],
-        });
-        fixture.detectChanges();
-
-        const file = root().querySelector('[data-testid="sandbox-review-file"]')!;
-        expect(file.textContent).toContain('artemisApp.sandbox.editor.review.unchanged');
-        expect(file.textContent).toContain('− old');
-        expect(file.textContent).toContain('+ new');
-        expect(file.textContent).toContain('+ added');
     });
 });

@@ -1,5 +1,4 @@
 import { Component, computed, effect, input, model, output, signal, untracked } from '@angular/core';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
@@ -8,33 +7,22 @@ import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-sp
 
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { changedLineNumbers, fileNameOf } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import { fileNameOf } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 /** Which content the dialog shows. */
 type YamlView = 'committed' | 'unsaved';
 
 const PREFIX = 'artemisApp.sandbox.editor.yaml';
 
-/** A key at the start of a YAML line, after the indentation and an optional list dash, which the code view colours like the documentation of Ares. */
-const YAML_KEY = /^(\s*(?:- )?)([\w.]+)(:.*)$/;
-
 /**
- * Shows the YAML file of a security policy read-only, as committed or with the unsaved changes, whose lines are highlighted. The keys are the field names
+ * Shows the YAML file of a security policy read-only, as committed or with the unsaved changes. The keys are the field names
  * Ares reads, so an instructor can relate the editor to the documentation of Ares. The file can only be changed through the editor.
  */
 @Component({
     selector: 'jhi-sandbox-yaml-dialog',
     templateUrl: './sandbox-yaml-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.css',
-    imports: [
-        TumAetUiDialogComponent,
-        TumAetUiButtonDirective,
-        TumAetUiProgressSpinnerComponent,
-        TumAetUiMessageComponent,
-        FaIconComponent,
-        TranslateDirective,
-        ArtemisTranslatePipe,
-    ],
+    host: { class: 'block' },
+    imports: [TumAetUiDialogComponent, TumAetUiButtonDirective, TumAetUiProgressSpinnerComponent, TumAetUiMessageComponent, TranslateDirective, ArtemisTranslatePipe],
 })
 export class SandboxYamlDialogComponent {
     protected readonly faCircleInfo = faCircleInfo;
@@ -64,24 +52,7 @@ export class SandboxYamlDialogComponent {
 
     readonly shownContent = computed(() => (this.view() === 'unsaved' ? this.unsavedContent() : this.committedContent()));
 
-    readonly lines = computed(() => {
-        const content = this.shownContent();
-        if (content === undefined) {
-            return [];
-        }
-        const highlighted = this.view() === 'unsaved' ? changedLineNumbers(this.committedContent(), content) : new Set<number>();
-        const lines = content.split('\n');
-        if (lines.at(-1) === '') {
-            lines.pop();
-        }
-        return lines.map((text, index) => {
-            const key = YAML_KEY.exec(text);
-            return { number: index + 1, text, lead: key?.[1] ?? text, key: key?.[2] ?? '', rest: key?.[3] ?? '', highlighted: highlighted.has(index + 1) };
-        });
-    });
-
     readonly fileName = computed(() => fileNameOf(this.policyPath()));
-    readonly changedLines = computed(() => this.lines().filter((line) => line.highlighted).length);
 
     constructor() {
         effect(() => {

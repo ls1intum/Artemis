@@ -1,7 +1,5 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -18,10 +16,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.eclipse.jgit.lib.ObjectId;
 import org.jspecify.annotations.Nullable;
 
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
@@ -33,8 +29,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 
 /**
  * Applies a change of the policy editor to a checkout of the tests repository: writes, renames and deletes the policy files and rewrites the {@code @Policy}
- * annotations so that each assigned test uses its policy. The checks of {@link PolicyChangeRules} and {@link PolicyConflicts} decide whether a change may be
- * applied at all.
+ * annotations so that each assigned test uses its policy. The checks of {@link PolicyChangeRules} decide whether a change may be applied at all.
  */
 public final class PolicyChanges {
 
@@ -200,17 +195,13 @@ public final class PolicyChanges {
      * Applies a checked change to the checkout: deletes the vacated policy files, writes the rendered ones and rewrites the annotations of the test classes
      * whose assignment changes. Refuses a change that leaves a written policy without a test or the sandbox in another state than configured.
      *
-     * @param repository     the checkout
-     * @param baseCommitHash the commit the editor loaded the policies from
-     * @param change         the change
-     * @param changedPaths   the paths of the existing policies the change affects, see {@link #changedPaths}
-     * @param rendered       the content of each written policy, by its path
-     * @param existingPaths  the paths of the policy files that active annotations pointed to before the change
-     * @throws IOException if the history of the checkout cannot be read
+     * @param root          the root of the checkout
+     * @param change        the change
+     * @param changedPaths  the paths of the existing policies the change affects, see {@link #changedPaths}
+     * @param rendered      the content of each written policy, by its path
+     * @param existingPaths the paths of the policy files that active annotations pointed to before the change
      */
-    public static void apply(Repository repository, String baseCommitHash, SandboxPolicyChangeDTO change, ChangedPaths changedPaths, Map<String, String> rendered,
-            Set<String> existingPaths) throws IOException {
-        Path root = repository.getLocalPath();
+    public static void apply(Path root, SandboxPolicyChangeDTO change, ChangedPaths changedPaths, Map<String, String> rendered, Set<String> existingPaths) {
         // A source the readers skip for its size may use a policy the change renames or deletes, which neither the rewrite nor the final check would see.
         List<String> unreadable = TestRepositoryCheckout.oversizedPolicySources(root);
         if (!unreadable.isEmpty()) {
@@ -223,7 +214,6 @@ public final class PolicyChanges {
         Set<String> unusedBefore = existingPaths.stream().filter(path -> assignedBefore.getOrDefault(path, List.of()).isEmpty()).collect(Collectors.toSet());
         Map<String, String> requested = PolicyChangeRules.requestedEntries(change, testClasses, changedPaths.touched());
         List<PolicyAssignments.TestClass> reassigned = PolicyChangeRules.reassignedTestClasses(testClasses, requested, changedPaths.vacated());
-        PolicyConflicts.requireKnownTestCasesOfSplitClasses(repository, baseCommitHash, testClasses, requested, reassigned);
 
         // A vacated path that holds no policy, e.g. a directory or an unrelated YAML file that an annotation named by mistake, keeps what it holds.
         changedPaths.deleted().forEach(path -> TestRepositoryCheckout.deletePolicyFileIfPolicy(root, path));
@@ -288,34 +278,6 @@ public final class PolicyChanges {
      * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException if the change assigns the tests in a way a commit refuses
      */
     public static List<SandboxPolicyPreviewDTO.FileDTO> rewrittenTestClasses(Map<String, String> javaSources, SandboxPolicyChangeDTO change) {
-        try {
-            return rewrite(javaSources, change, null, null);
-        }
-        catch (IOException e) {
-            // Without a repository, nothing is read from the history.
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    /**
-     * Like {@link #rewrittenTestClasses(Map, SandboxPolicyChangeDTO)}, also refusing a split of a class that got test cases since the commit the editor
-     * loaded the policies from, like the commit of the change does, see {@link PolicyConflicts#requireKnownTestCasesOfSplitClasses}.
-     *
-     * @param javaSources the Java sources of the commit, by their path
-     * @param change      the change
-     * @param repository  the tests repository
-     * @param commit      the commit whose sources are given
-     * @return the rewritten test classes
-     * @throws de.tum.cit.aet.artemis.core.exception.ConflictException if the change splits a class that got test cases since its base commit
-     * @throws IOException                                             if the history of the repository cannot be read
-     */
-    public static List<SandboxPolicyPreviewDTO.FileDTO> rewrittenTestClasses(Map<String, String> javaSources, SandboxPolicyChangeDTO change, Repository repository, ObjectId commit)
-            throws IOException {
-        return rewrite(javaSources, change, repository, commit);
-    }
-
-    private static List<SandboxPolicyPreviewDTO.FileDTO> rewrite(Map<String, String> javaSources, SandboxPolicyChangeDTO change, @Nullable Repository repository,
-            @Nullable ObjectId commit) throws IOException {
         Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(javaSources);
         Set<String> touched = new HashSet<>();
         Set<String> vacated = new HashSet<>();
@@ -335,9 +297,6 @@ public final class PolicyChanges {
         }
         Map<String, String> requested = PolicyChangeRules.requestedEntries(change, testClasses, touched);
         List<PolicyAssignments.TestClass> reassigned = PolicyChangeRules.reassignedTestClasses(testClasses, requested, vacated);
-        if (repository != null && commit != null) {
-            PolicyConflicts.requireKnownTestCasesOfSplitClasses(repository, commit, change.baseCommitHash(), testClasses, requested, reassigned);
-        }
         List<SandboxPolicyPreviewDTO.FileDTO> files = new ArrayList<>();
         AresTestSources.RepositoryTypes repositoryTypes = TestRepositoryFiles.repositoryTypes(javaSources);
         for (PolicyAssignments.TestClass testClass : reassigned) {

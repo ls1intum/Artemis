@@ -14,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -81,7 +80,6 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam1 = examUtilService.addPracticeExam(course1);
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
-        ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
     }
 
     @Test

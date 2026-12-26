@@ -5,21 +5,15 @@ import static de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -37,8 +31,6 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
-import tools.jackson.databind.json.JsonMapper;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
@@ -49,7 +41,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
-import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
@@ -69,7 +60,6 @@ import de.tum.cit.aet.artemis.sandbox.util.AresAgentDetection;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyAssignments;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyChangeRules;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyChanges;
-import de.tum.cit.aet.artemis.sandbox.util.PolicyConflicts;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyDocuments;
 import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicySchema;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCheckout;
@@ -96,11 +86,6 @@ public class SandboxPolicyService {
     /** The refusals of rewriting a test class that depend on its source, which the editor cannot resolve by assigning the tests otherwise. */
     private static final Set<String> REFUSALS_OF_THE_REWRITE = Set.of("sandboxPolicyWithinPathNotLiteral", "sandboxPolicyAresPackageShadowed", "sandboxSourceTooLarge");
 
-    /** The trailer of a policy commit that identifies its change, see {@link #fingerprint(SandboxPolicyChangeDTO)}. */
-    private static final String CHANGE_TRAILER_KEY = "Sandbox-Policy-Change";
-
-    private static final String CHANGE_TRAILER = CHANGE_TRAILER_KEY + ": ";
-
     private static final String DEFAULT_COMMIT_MESSAGE = "Update the Ares security policy";
 
     private static final int MAX_COMMIT_MESSAGE_LENGTH = 1000;
@@ -111,14 +96,11 @@ public class SandboxPolicyService {
 
     private final BareGitRepositoryService bareGitRepositoryService;
 
-    private final JsonMapper jsonMapper;
-
     public SandboxPolicyService(SandboxConfigurationService configurationService, SandboxTestRepositoryService testRepositoryService,
-            BareGitRepositoryService bareGitRepositoryService, JsonMapper jsonMapper) {
+            BareGitRepositoryService bareGitRepositoryService) {
         this.configurationService = configurationService;
         this.testRepositoryService = testRepositoryService;
         this.bareGitRepositoryService = bareGitRepositoryService;
-        this.jsonMapper = jsonMapper;
     }
 
     /**
@@ -160,10 +142,9 @@ public class SandboxPolicyService {
         validateJavaExercise(exercise);
         PolicyChangeRules.requireValidChange(change);
         return readTestRepository(exercise, (repository, commit) -> {
-            // Like the save, which applies the change only while the policies are as the editor loaded them, so the review shows what the save writes: a
-            // policy that someone changed in between and changed back is then rendered alike by both.
-            if (change.baseCommitHash() != null && ObjectId.isId(change.baseCommitHash())) {
-                PolicyConflicts.requireUnchangedSince(repository, commit, change.baseCommitHash());
+            // Like the save, so the review never shows a change that the save refuses.
+            if (change.baseCommitHash() != null) {
+                requireUnchangedSince(change.baseCommitHash(), commit);
             }
             return previewAt(repository, commit, change, exercise.getProjectType());
         });
@@ -275,8 +256,7 @@ public class SandboxPolicyService {
         Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, commit.getTree());
         List<SandboxPolicyPreviewDTO.FileDTO> rewritten;
         try {
-            // Like the commit, a split of a class that got test cases since the policies were loaded is refused, with a conflict the editor reloads for.
-            rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change, repository, commit);
+            rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change);
         }
         catch (BadRequestAlertException e) {
             // A refusal that no other edit in the editor resolves, e.g. a withinPath a method annotation cannot copy, is the answer while the sandbox is
@@ -307,147 +287,35 @@ public class SandboxPolicyService {
         if (change.policies().isEmpty() && change.removedPolicyPaths().isEmpty()) {
             throw new BadRequestAlertException("The change contains nothing to save.", ENTITY_NAME, "sandboxPolicyNoChange");
         }
-        String baseCommitHash = change.baseCommitHash();
-        if (baseCommitHash == null || !ObjectId.isId(baseCommitHash)) {
+        if (change.baseCommitHash() == null) {
             throw new BadRequestAlertException("The change does not name the commit the policies were loaded from.", ENTITY_NAME, "sandboxPolicyNoBaseCommit");
         }
-        String fingerprint = fingerprint(change);
-        // The commit of this change that an earlier request pushed, which a retry recognizes instead of applying the change again.
-        AtomicReference<String> recognized = new AtomicReference<>();
-        String checkoutHead = testRepositoryService.commitToTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION,
-                CHANGE_TRAILER + fingerprint + "\n", repository -> {
-                    ObjectId checkedOutHead;
-                    try {
-                        checkedOutHead = repository.resolve(Constants.HEAD);
-                    }
-                    catch (IOException e) {
-                        throw new UncheckedIOException(e);
-                    }
-                    Optional<String> appliedCommit = checkedOutHead == null ? Optional.empty() : appliedCommit(repository, checkedOutHead, fingerprint, baseCommitHash, change);
-                    if (appliedCommit.isEmpty()) {
-                        applyChange(repository, change, baseCommitHash, exercise.getProjectType());
-                    }
-                    else {
-                        PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
-                        recognized.set(appliedCommit.get());
-                    }
-                });
-        // The exact commit of this change: the one a retry recognized, the one this request pushed, or, for a change that wrote nothing new, the commit it was
-        // checked against. It is kept by its id, so a push or a rewrite of the branch after it, e.g. a force push that removes it from the history, does not
-        // make the answer report other policies as saved.
-        ObjectId saved = ObjectId.fromString(Objects.requireNonNullElse(recognized.get(), checkoutHead));
+        SandboxConfigurationDTO configuration = testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION,
+                repository -> applyChange(repository, change, exercise.getProjectType()));
         log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
                 change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
-        // The policies and the configuration are read from the commit of this change, also on a retry, so that a commit someone pushed right after it, e.g. one
-        // that reverts the policy, is not reported as what was saved. A change that wrote nothing new has no commit of its own and is read from the commit it
-        // was checked against. The
-        // change is pushed and processed at this point, so a failed read names that: the editor then reads the saved policies again instead of reporting a
-        // failed save.
-        return readTestRepository(exercise, (repository, head) -> {
-            RevCommit commit = head;
-            if (!saved.equals(head)) {
-                try (RevWalk revWalk = new RevWalk(repository)) {
-                    commit = revWalk.parseCommit(saved);
-                }
-            }
-            return new SandboxPolicySaveResultDTO(policiesAt(repository, commit, exercise.getPackageName(), exercise.getProjectType()),
-                    configurationService.getConfiguration(repository, commit.getTree()));
-        }, "sandboxPolicySavedButNotRead");
+        return new SandboxPolicySaveResultDTO(getPolicies(exercise), configuration);
     }
 
     /**
-     * Identifies a change, so that a retry of the same request is recognized, see {@link #appliedCommit(Repository, String, String)}.
-     *
-     * @return the SHA-256 hash of the change in JSON, as hexadecimal digits
+     * Refuses a change if the tests repository changed since the editor loaded the policies, because the change rewrites the policy files and the annotations
+     * from the state it was loaded with.
      */
-    private String fingerprint(SandboxPolicyChangeDTO change) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jsonMapper.writeValueAsBytes(change)));
-        }
-        catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
+    private static void requireUnchangedSince(String baseCommitHash, @Nullable ObjectId head) {
+        if (head == null || !head.name().equals(baseCommitHash)) {
+            throw new ConflictException("The tests repository changed after the editor loaded the security policies. Reload them and try again.", ENTITY_NAME,
+                    "sandboxPolicyChanged");
         }
     }
 
     /**
-     * The commit since the one the editor loaded that is the commit of this very change, if there is one. That is the case when a retry follows a request
-     * whose push succeeded but whose processing failed: the change must not be applied again, which would fail as a conflict with itself. The fingerprint
-     * covers the whole request, including the commit the editor loaded, so a different change, even of the same base commit, has another fingerprint and still
-     * fails as a conflict. Anyone who can push to the repository can write the trailer, so a commit counts only if it holds what the change requests, see
-     * {@link #holdsRequestedOutcome}; otherwise the change is applied, which then conflicts with that commit.
-     */
-    private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash, SandboxPolicyChangeDTO change) {
-        try (RevWalk revWalk = new RevWalk(repository)) {
-            revWalk.markStart(revWalk.parseCommit(head));
-            ObjectId base = repository.resolve(baseCommitHash);
-            if (base != null && repository.getObjectDatabase().has(base)) {
-                revWalk.markUninteresting(PolicyConflicts.parseCommit(revWalk, base));
-            }
-            for (RevCommit commit : revWalk) {
-                if (commit.getFooterLines(CHANGE_TRAILER_KEY).contains(fingerprint) && holdsRequestedOutcome(repository, commit, change)) {
-                    return Optional.of(commit.name());
-                }
-            }
-            return Optional.empty();
-        }
-        catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    /**
-     * Whether a commit holds what a change requests: each policy of the change with the requested content, as far as the editor reads it, and assigned to the
-     * requested tests, compared by the test cases the entries stand for, since the save may write the entries of a class as one, and by whether they stay
-     * assigned as a whole class, and none of the removed policies or of the old paths of renamed ones.
-     */
-    private static boolean holdsRequestedOutcome(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {
-        RevTree tree = commit.getTree();
-        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
-        Map<String, List<String>> assigned = PolicyAssignments.assignedTestsByPolicy(javaSources);
-        // Like the save, which deletes a removed file only if it holds a policy and keeps another one, e.g. an unrelated YAML file an annotation named by
-        // mistake, see PolicyChanges#changedPaths: no active annotation names a removed path any more, also no class annotation that every test method
-        // overrides, and no policy is left there.
-        Set<String> named = PolicyAssignments.namedPolicyPaths(javaSources);
-        // A renamed policy vacates its old path like a removed one, unless another policy of the change is written there.
-        Set<String> written = change.policies().stream().map(policy -> PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath())).collect(Collectors.toSet());
-        Set<String> vacated = new TreeSet<>();
-        change.removedPolicyPaths().forEach(removed -> vacated.add(PolicyChangeRules.requireValidPolicyPath(removed)));
-        change.policies().stream().filter(policy -> policy.previousPolicyPath() != null)
-                .forEach(policy -> vacated.add(PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath())));
-        vacated.removeAll(written);
-        for (String path : vacated) {
-            if (named.contains(path) || PolicyChangeRules.holdsPolicy(TestRepositoryCommitFiles.readPolicyFile(repository, tree, path))) {
-                return false;
-            }
-        }
-        SandboxTestStructureDTO structure = PolicyAssignments.testStructure(javaSources);
-        Map<String, List<String>> requestedTests = new HashMap<>();
-        for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
-            String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
-            String content = TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content();
-            if (content == null) {
-                return false;
-            }
-            var saved = PolicyDocuments.parse(path, content, null).document();
-            var requested = PolicyDocuments.parse(path, PolicyDocuments.render(policy.document(), null), null).document();
-            if (saved == null || !saved.equals(requested)
-                    || !PolicyAssignments.testCasesOf(assigned.getOrDefault(path, List.of()), structure).equals(PolicyAssignments.testCasesOf(policy.assignedTests(), structure))) {
-                return false;
-            }
-            requestedTests.put(path, policy.assignedTests());
-        }
-        // The same test cases may be assigned as a class or one by one, which differs for the test methods added to the class later.
-        return PolicyAssignments.assignsWholeClassesAsRequested(javaSources, requestedTests);
-    }
-
-    /**
-     * Applies a change to the checkout: checks that the policies did not change since the editor loaded them, writes, renames and deletes the policy files and
+     * Applies a change to the checkout: checks that the tests repository did not change since the editor loaded them, writes, renames and deletes the policy files and
      * rewrites the {@code @Policy} annotations of the test classes whose assignment changes.
      */
-    private void applyChange(Repository repository, SandboxPolicyChangeDTO change, String baseCommitHash, @Nullable ProjectType projectType) {
+    private void applyChange(Repository repository, SandboxPolicyChangeDTO change, @Nullable ProjectType projectType) {
         Path root = repository.getLocalPath();
         try {
-            PolicyConflicts.requireUnchangedSince(repository, baseCommitHash);
+            requireUnchangedSince(change.baseCommitHash(), repository.resolve(Constants.HEAD));
         }
         catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -471,12 +339,7 @@ public class SandboxPolicyService {
             requireAccepted(path, content, frameworkVersion);
             rendered.put(path, content);
         }
-        try {
-            PolicyChanges.apply(repository, baseCommitHash, change, changedPaths, rendered, existing.keySet());
-        }
-        catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        PolicyChanges.apply(root, change, changedPaths, rendered, existing.keySet());
     }
 
     private void requireAccepted(String path, String content, @Nullable String frameworkVersion) {
@@ -594,10 +457,6 @@ public class SandboxPolicyService {
      * @throws BadRequestAlertException if the tests repository has no commit yet
      */
     private <T> T readTestRepository(ProgrammingExercise exercise, CommitReader<T> reader) {
-        return readTestRepository(exercise, reader, "sandboxReadFailed");
-    }
-
-    private <T> T readTestRepository(ProgrammingExercise exercise, CommitReader<T> reader, String errorKey) {
         LocalVCRepositoryUri testRepositoryUri = configurationService.testRepositoryUri(exercise);
         String branch = configurationService.repositoryBranch(exercise);
         try (Repository repository = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false); RevWalk revWalk = new RevWalk(repository)) {
@@ -607,10 +466,9 @@ public class SandboxPolicyService {
             }
             return reader.read(repository, revWalk.parseCommit(head));
         }
-        catch (IOException | GitException | UncheckedIOException e) {
-            // Opening the repository wraps its I/O errors in a GitException.
+        catch (IOException e) {
             log.error("Could not read the tests repository of exercise {}", exercise.getId(), e);
-            throw new InternalServerErrorAlertException("Could not read the tests repository.", ENTITY_NAME, errorKey);
+            throw new InternalServerErrorAlertException("Could not read the tests repository.", ENTITY_NAME, "sandboxReadFailed");
         }
     }
 

@@ -1,0 +1,24 @@
+# Apply after artemis-dev-local-vc-local-ci-postgres.yml. Scope storage and names to the trial.
+services:
+    artemis-app:
+        container_name: !reset null
+        ports: !override
+            - "127.0.0.1:8080:8080"
+            - "127.0.0.1:7921:7921"
+    postgres:
+        container_name: !reset null
+        ports: !reset []
+        networks:
+            artemis:
+                # Match the JDBC host in artemis/config/postgres.env.
+                aliases: [artemis-postgres]
+
+networks:
+    artemis:
+        name: ${COMPOSE_PROJECT_NAME}_artemis
+
+volumes:
+    artemis-data:
+        name: ${COMPOSE_PROJECT_NAME}_files
+    artemis-postgres-data:
+        name: ${COMPOSE_PROJECT_NAME}_postgres

@@ -2,21 +2,21 @@
 <tumaet-ui-dialog [(visible)]="visible" size="large" data-testid="sandbox-yaml-dialog">
     <ng-template #header>
         <div class="flex flex-col">
-            <span class="sp-mono">{{ fileName() }}</span>
-            <span class="sp-mut text-sm font-normal">{{ label() }} · {{ prefix + 'readOnly' | artemisTranslate }}</span>
+            <span class="font-mono">{{ fileName() }}</span>
+            <span class="text-muted-color text-sm font-normal">{{ label() }} · {{ prefix + 'readOnly' | artemisTranslate }}</span>
         </div>
     </ng-template>
-    <div class="sp-stack-3">
+    <div class="flex flex-col gap-3">
         <tumaet-ui-message severity="info" [icon]="faCircleInfo">
             <span class="text-sm">
                 {{ prefix + 'keysExplained' | artemisTranslate }}
-                <ul class="sp-key-map">
-                    <li><span class="sp-mono">theFollowingResourceAccessesArePermitted</span> = {{ prefix + 'keyResources' | artemisTranslate }}</li>
-                    <li><span class="sp-mono">theFollowingClassesAreTestClasses</span> = {{ prefix + 'keyClasses' | artemisTranslate }}</li>
+                <ul class="m-0 mt-1 ps-4 wrap-anywhere">
+                    <li><span class="font-mono">theFollowingResourceAccessesArePermitted</span> = {{ prefix + 'keyResources' | artemisTranslate }}</li>
+                    <li><span class="font-mono">theFollowingClassesAreTestClasses</span> = {{ prefix + 'keyClasses' | artemisTranslate }}</li>
                 </ul>
             </span>
         </tumaet-ui-message>
-        <div class="sp-row-between">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <fieldset class="inline-flex" [attr.aria-label]="prefix + 'viewLabel' | artemisTranslate" data-testid="sandbox-yaml-view">
                 @for (option of viewOptions(); track option.value) {
                     <button
@@ -38,37 +38,25 @@
                     </button>
                 }
             </fieldset>
-            @if (view() === 'unsaved' && shownContent() !== undefined) {
-                <span class="sp-mut sp-row text-xs" data-testid="sandbox-yaml-changed-lines">
-                    <span class="sp-legend-swatch" aria-hidden="true"></span>
-                    <span>{{ prefix + 'unsavedLines' | artemisTranslate: { count: changedLines() } }}</span>
-                </span>
-            }
         </div>
         @if (shownContent() === undefined) {
             @if (view() === 'committed') {
-                <p class="sp-mut m-0 text-sm" [jhiTranslate]="prefix + 'notCommitted'"></p>
+                <p class="text-muted-color m-0 text-sm" [jhiTranslate]="prefix + 'notCommitted'"></p>
             } @else if (unsavedFailed()) {
-                <p class="sp-mut m-0 text-sm" [jhiTranslate]="prefix + 'renderFailed'" data-testid="sandbox-yaml-render-failed"></p>
+                <p class="text-muted-color m-0 text-sm" [jhiTranslate]="prefix + 'renderFailed'" data-testid="sandbox-yaml-render-failed"></p>
             } @else {
-                <div class="sp-row" data-testid="sandbox-yaml-rendering">
+                <div class="flex flex-wrap items-center gap-2" data-testid="sandbox-yaml-rendering">
                     <tumaet-ui-progress-spinner />
                     <span [jhiTranslate]="prefix + 'rendering'"></span>
                 </div>
             }
         } @else {
-            <section class="sp-code" [tabindex]="scrollableRegionTabIndex" [attr.aria-label]="prefix + 'source' | artemisTranslate" data-testid="sandbox-yaml-code">
-                @for (line of lines(); track line.number) {
-                    <div class="sp-code-line" [class.sp-code-new]="line.highlighted" data-testid="sandbox-yaml-line">
-                        <span>{{ line.number }}</span>
-                        <!-- The line keeps its whitespace, so nothing may stand between these parts. -->
-                        <span
-                            >{{ line.lead }}<span class="sp-key">{{ line.key }}</span
-                            >{{ line.rest }}</span
-                        >
-                    </div>
-                }
-            </section>
+            <pre
+                class="m-0 max-h-120 overflow-auto rounded-md border border-(--tumaet-ui-border-color) p-3 font-mono text-xs"
+                [tabindex]="scrollableRegionTabIndex"
+                [attr.aria-label]="prefix + 'source' | artemisTranslate"
+                data-testid="sandbox-yaml-code"
+                >{{ shownContent() }}</pre>
         }
     </div>
     <ng-template #footer>
