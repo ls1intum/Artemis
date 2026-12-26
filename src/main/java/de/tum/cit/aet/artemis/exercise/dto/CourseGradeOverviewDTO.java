@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeInformationDTO.StudentCoursePointsDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Inputs for the course scores page. Student details are sent once, independent of the number of exercises.
@@ -31,7 +32,8 @@ public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores
      * @param presentationScore presentation score on the first row for this student and participation, if recorded
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record CourseGradeOverviewRowDTO(long userId, long exerciseId, double score, @Nullable Double presentationScore) {
+    public record CourseGradeOverviewRowDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long userId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long exerciseId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double score, @Nullable Double presentationScore) {
     }
 
     /**

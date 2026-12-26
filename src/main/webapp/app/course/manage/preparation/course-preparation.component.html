@@ -27,7 +27,7 @@
         @if (completedImport()) {
             <div class="mt-4" role="status" data-testid="preparation-import-result">
                 @if (importedSections().length) {
-                    <h3 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.course.preparation.importedMaterial"></h3>
+                    <h3 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.course.preparation.importedMaterial"></h3>
                     <ul class="m-0 flex flex-wrap list-none gap-x-4 p-0 text-sm">
                         @for (section of importedSections(); track section.path) {
                             <li>
@@ -65,7 +65,7 @@
                         }
                     </ul>
                 }
-                <h3 class="m-0 text-base font-semibold">
+                <h3 class="m-0 text-sm font-semibold">
                     <a [routerLink]="content.link">{{ content.title }}</a>
                 </h3>
                 <p class="m-0 text-sm" [jhiTranslate]="visibilityText()" [translateValues]="{ date: content.releaseDate | artemisDate }"></p>
@@ -78,7 +78,7 @@
         }
         @if ((item.hasValue() && item.value()) || importedSections().length) {
             <div class="mt-4" data-testid="preparation-access">
-                <h3 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.course.preparation.checkAccess"></h3>
+                <h3 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.course.preparation.checkAccess"></h3>
                 <p
                     class="mb-1 text-sm"
                     [jhiTranslate]="'artemisApp.course.preparation.access.' + access()"
@@ -116,7 +116,7 @@
                     type="button"
                     severity="secondary"
                     variant="outlined"
-                    class="h-auto! max-w-full whitespace-normal! text-start"
+                    class="max-w-full whitespace-normal! text-start"
                     data-testid="preparation-share-materials"
                     [attr.aria-expanded]="shareMaterials()"
                     (click)="shareMaterials.set(!shareMaterials())"
@@ -128,7 +128,7 @@
                 tumAetUiButton
                 type="button"
                 severity="primary"
-                class="h-auto! max-w-full whitespace-normal! text-start"
+                class="max-w-full whitespace-normal! text-start"
                 data-testid="preparation-create-exercise"
                 (click)="addExerciseVisible.set(true)"
             >
@@ -139,7 +139,7 @@
                 type="button"
                 severity="secondary"
                 variant="outlined"
-                class="h-auto! max-w-full whitespace-normal! text-start"
+                class="max-w-full whitespace-normal! text-start"
                 data-testid="preparation-import"
                 (click)="openImport(importDialog)"
             >

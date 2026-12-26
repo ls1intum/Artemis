@@ -79,6 +79,7 @@ import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.FailedBuildLogService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
@@ -88,6 +89,9 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
 
     @Autowired
     private TestCaseFeedbackRepository testCaseFeedbackRepository;
+
+    @Autowired
+    private ProgrammingExerciseStudentParticipationTestRepository editorParticipationRepository;
 
     @Autowired
     private FinishedResultRepository finishedResultRepository;
@@ -216,13 +220,13 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(programmingSubmissionService.getLatestPendingSubmissionsForProgrammingExercise(programmingExercise.getId()))
                 .filteredOn(pending -> pending.participationId() == participation.getId()).singleElement()
                 .satisfies(pending -> assertThat(pending.submission()).isNotNull().extracting(ProgrammingSubmissionInfoDTO::id).isEqualTo(submissionId));
-        assertThat(resultRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).isEmpty();
+        assertThat(editorParticipationRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).isEmpty();
         assertThat(resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now())).isEmpty();
 
         // once the last container has finished, the submission has its result
         Result finalizedResult = programmingExerciseGradingService.finalizeContainerResult(aggregatedResult.getId(), participation, true, false, ZonedDateTime.now(), null);
         assertThat(programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false)).isEmpty();
-        assertThat(resultRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).extracting(Result::getId)
+        assertThat(editorParticipationRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).extracting(Result::getId)
                 .containsExactly(finalizedResult.getId());
         assertThat(resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now())).map(Result::getId)
                 .contains(finalizedResult.getId());

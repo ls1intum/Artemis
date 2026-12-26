@@ -105,8 +105,6 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
      */
     private static final Set<String> SUCCESS_CODE_BASELINE = Set.of("de.tum.cit.aet.artemis.assessment.web.BonusResource#createBonusForExam",
             "de.tum.cit.aet.artemis.assessment.web.ComplaintResource#createComplaint", "de.tum.cit.aet.artemis.assessment.web.ComplaintResponseResource#lockComplaint",
-            "de.tum.cit.aet.artemis.assessment.web.GradingScaleResource#createGradingScaleForCourse",
-            "de.tum.cit.aet.artemis.assessment.web.GradingScaleResource#createGradingScaleForExam",
             "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#createPresentationAssessment",
             "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessment",
             "de.tum.cit.aet.artemis.assessment.web.PresentationAssessmentResource#deletePresentationAssessmentInstance",

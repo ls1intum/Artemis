@@ -10,7 +10,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { PageableResult } from 'app/foundation/pagination/pageable-table';
-import { ExternalSubmissionCandidate } from 'app/exercise/external-submission/external-submission-candidate.model';
+import type { ExternalSubmissionCandidate } from 'app/openapi/model/external-submission-candidate';
 
 describe('External Submission Service', () => {
     let httpMock: HttpTestingController;
@@ -34,11 +34,8 @@ describe('External Submission Service', () => {
 
         service.searchCandidates(exercise, 'jane', 0, 10).subscribe((result) => (page = result));
 
-        const req = httpMock.expectOne((request) => request.url === 'api/assessment/exercises/7/external-submission-candidates');
-        expect(req.request.method).toBe('GET');
-        expect(req.request.params.get('searchTerm')).toBe('jane');
-        expect(req.request.params.get('page')).toBe('0');
-        expect(req.request.params.get('pageSize')).toBe('10');
+        const req = httpMock.expectOne({ method: 'GET', url: '/api/assessment/exercises/7/external-submission-candidates?searchTerm=jane&page=0&pageSize=10' });
+        expect(req.request.headers.keys()).toEqual([]);
         expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         const body: ExternalSubmissionCandidate[] = [
             { login: 'ga12abc', name: 'Jane Doe' },

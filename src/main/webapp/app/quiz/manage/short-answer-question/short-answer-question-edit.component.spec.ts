@@ -723,8 +723,10 @@ describe('ShortAnswerQuestionEditComponent', () => {
         modifiedSpot.spotNr = 10; // initial spotNr was 0
         component.shortAnswerQuestion.spots = [modifiedSpot, spot2];
 
+        const questionUpdated = vi.spyOn(component.questionUpdated, 'emit');
         component.resetSpot(modifiedSpot);
 
+        expect(questionUpdated).toHaveBeenCalledOnce();
         expect(component.shortAnswerQuestion.spots[0].spotNr).toBe(0);
     });
 

@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test } from '../../support/fixtures';
 import { disableIrisForCourse, enableIrisForCourse, loginWithoutIrisTour } from '../../support/irisSetup';
+import { expectHeight } from '../../support/layout';
 import { admin, studentOne, UserRole } from '../../support/users';
 import { Course } from 'app/course/shared/entities/course.model';
 import { createCourseHomeFixture, COURSE_HOME_SITUATIONS } from 'app/course/overview/course-home/test/course-home.fixtures';
@@ -280,7 +281,7 @@ test.describe('Student course Home', { tag: '@fast' }, () => {
                 await page.reload();
                 await expect(page.getByTestId('home-welcome')).toBeVisible();
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-                await expect(page.getByTestId('home-refresh')).toHaveCSS('padding-top', '6px');
+                await expectHeight(page.getByTestId('home-refresh'), 32, { name: 'refresh button' });
                 await page.getByTestId('home-welcome').scrollIntoViewIfNeeded();
                 await page.screenshot({ path: testInfo.outputPath(`${width}-${theme}-top.png`) });
                 await page.getByTestId('home-team').scrollIntoViewIfNeeded();

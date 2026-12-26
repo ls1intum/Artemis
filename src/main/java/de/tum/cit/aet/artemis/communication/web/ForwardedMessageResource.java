@@ -83,7 +83,7 @@ public class ForwardedMessageResource {
         log.debug("POST createForwardedMessage invoked with forwardedMessageDTO: {}", forwardedMessageDTO.toString());
         long start = System.nanoTime();
 
-        User user = userRepository.getUser();
+        User user = userRepository.getUserWithCourseRolesAndAuthorities();
 
         // Rejects creation of forwarded messages that already have an ID, since new entries must not be pre-existing.
         if (forwardedMessageDTO.id() != null) {

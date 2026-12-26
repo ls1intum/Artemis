@@ -1,3 +1,5 @@
+import { SubmissionPolicyUpdateComponent } from 'app/exercise/submission-policy/submission-policy-update.component';
+import { NgModel } from '@angular/forms';
 import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
 import { FileService } from 'app/foundation/service/file.service';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
@@ -110,7 +112,6 @@ vi.mock('y-monaco', () => ({
  */
 type ProgrammingExerciseUpdateInternals = ProgrammingExerciseUpdateComponent & {
     exerciseInfoComponent: Signal<ProgrammingExerciseInformationComponent | undefined>;
-    exerciseGradingComponent: Signal<ProgrammingExerciseGradingComponent | undefined>;
     exercisePlagiarismComponent: Signal<ExerciseUpdatePlagiarismComponent | undefined>;
 };
 const internals = (c: ProgrammingExerciseUpdateComponent): ProgrammingExerciseUpdateInternals => c as ProgrammingExerciseUpdateInternals;
@@ -375,8 +376,40 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
 
             await enterName(1, 'other');
-            expect(comp.getInvalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.programmingExercise.auxiliaryRepository.error');
+            expect(comp.invalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.programmingExercise.auxiliaryRepository.error');
             expect(modeSwitch()!.disabledReason()).toBeUndefined();
+        });
+
+        it('tracks submission policy control edits without another render', async () => {
+            await renderForm('new');
+            const policy = fixture.debugElement.query(By.directive(SubmissionPolicyUpdateComponent)).componentInstance as SubmissionPolicyUpdateComponent;
+            const missingLimit = () => comp.invalidReasons().some((reason) => reason.translateKey.endsWith('submissionLimitWarning.required'));
+            expect(missingLimit()).toBe(false);
+            policy.onSubmissionPolicyTypeChanged(SubmissionPolicyType.LOCK_REPOSITORY);
+            expect(missingLimit()).toBe(true);
+            policy.submissionLimitControl.setValue(3);
+            expect(missingLimit()).toBe(false);
+            policy.submissionLimitControl.setValue(null);
+            expect(missingLimit()).toBe(true);
+        });
+
+        it('shares validation across renders until the exercise changes', async () => {
+            await renderForm('new');
+            const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            comp.exerciseState.patch('maxPoints', 10);
+            fixture.changeDetectorRef.detectChanges();
+            expect(footer.invalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.exercise.form.points.undefined');
+
+            const problems = vi.spyOn(comp, 'getProblems');
+            fixture.changeDetectorRef.detectChanges();
+            expect(problems).not.toHaveBeenCalled();
+            comp.exerciseState.patch('maxPoints', undefined);
+            fixture.changeDetectorRef.detectChanges();
+            expect(problems).toHaveBeenCalledTimes(1);
+            expect(footer.sections()).toBe(navigation.sections());
+            expect(navigation.sections().find((section) => section.title === formSectionKey('grading'))?.valid).toBe(false);
+            expect(footer.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.points.undefined');
         });
 
         it.each([true, false])('renders a panel with a heading for every section of the navigation (simple mode: %s)', async (simple) => {
@@ -394,8 +427,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 .filter((panel) => !panel.nativeElement.hidden)
                 .map((panel) => (panel.componentInstance as FormSectionComponent).titleKey());
             expect(panels).toEqual(titles);
-            expect(navigation.sections()).toBe(comp.getFormSections());
-            expect((fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent).sections()).toBe(comp.getFormSections());
+            expect(navigation.sections()).toBe(comp.formSections());
+            expect((fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent).sections()).toBe(comp.formSections());
         });
     });
 
@@ -1588,7 +1621,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.onProgrammingLanguageChange(ProgrammingLanguage.HASKELL);
             fixture.changeDetectorRef.detectChanges();
             // The instructor turns the solution checkout off, which the language switch had turned on.
-            comp.programmingExercise.buildConfig!.checkoutSolutionRepository = false;
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.checkoutSolutionRepository = false));
             const loadTemplate = vi.spyOn(comp as unknown as { loadProgrammingLanguageTemplate: (language: ProgrammingLanguage) => void }, 'loadProgrammingLanguageTemplate');
             const confirm = vi.spyOn(window, 'confirm');
 
@@ -1651,7 +1684,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('should clear custom build definition on programming language change', () => {
             // WHEN
             fixture.detectChanges();
-            comp.programmingExercise.buildConfig!.buildPlanConfiguration = 'some custom build definition';
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.buildPlanConfiguration = 'some custom build definition'));
             comp.onProgrammingLanguageChange(ProgrammingLanguage.C);
             comp.onProjectTypeChange(ProjectType.FACT);
 
@@ -1689,12 +1722,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('hands the footer the function that reads the invalid reasons again', () => {
             const footerComponent = footer().componentInstance as FormFooterComponent;
 
-            expect(footerComponent.revalidate()).toBe(comp.revalidate);
-            expect(footerComponent.invalidReasons()).toEqual(comp.getInvalidReasons());
+            expect(footerComponent.revalidate()).toBe(comp.invalidReasons);
+            expect(footerComponent.invalidReasons()).toEqual(comp.invalidReasons());
         });
 
         it('offers a saved-source variant entry and blocks unsaved settings', () => {
-            comp.programmingExercise.id = 123;
+            comp.exerciseState.patch('id', 123);
             comp.backupExercise = deepClone(comp.programmingExercise);
             fixture.detectChanges();
             titleBar = TestBed.createComponent(TitleBarTestComponent);
@@ -1711,10 +1744,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
             form.form.markAsPristine();
             const savedStatement = comp.programmingExercise.problemStatement;
-            comp.programmingExercise.problemStatement = 'Edited statement';
+            comp.exerciseState.patch('problemStatement', 'Edited statement');
             updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
-            comp.programmingExercise.problemStatement = savedStatement;
+            comp.exerciseState.patch('problemStatement', savedStatement);
             comp.isSaving.set(true);
             updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
@@ -1751,7 +1784,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.backupExercise.course?.title).toBeUndefined();
             expect(comp.programmingExercise.categories).toEqual([]);
             expect(comp.backupExercise.categories).toBeUndefined();
-            expect(comp.variantSourceHasUnsavedChanges).toBe(false);
+            expect(comp.variantSourceHasUnsavedChanges()).toBe(false);
             expect(action.disabledReason()).toBeUndefined();
             const title = fixture.nativeElement.querySelector('#field_title') as HTMLInputElement;
             title.value = 'Unsaved title';
@@ -1759,7 +1792,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await fixture.whenStable();
             updatePage();
             expect(comp.programmingExercise.title).toBe('Unsaved title');
-            expect(comp.variantSourceHasUnsavedChanges).toBe(true);
+            expect(comp.variantSourceHasUnsavedChanges()).toBe(true);
             expect(action.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
         });
 
@@ -1776,7 +1809,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     comp.programmingExercise.releaseDate = dayjs('2030-01-01');
                     break;
                 case 'buildConfig':
-                    comp.programmingExercise.buildConfig!.timeoutSeconds = 300;
+                    comp.exerciseState.update((exercise) => (exercise.buildConfig!.timeoutSeconds = 300));
                     break;
                 case 'gradingCriteria':
                     comp.programmingExercise.gradingCriteria = [{ title: 'Unsaved grading criterion', structuredGradingInstructions: [] }];
@@ -1784,7 +1817,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 default:
                     throw new Error('Unknown test field');
             }
-            expect(comp.variantSourceHasUnsavedChanges).toBe(true);
+            expect(comp.variantSourceHasUnsavedChanges()).toBe(true);
         });
 
         it('does not offer a settings variant entry for an unsaved source or import', () => {
@@ -1816,11 +1849,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.shortName = 'validshort';
             comp.programmingExercise.packageName = 'de.tum.in';
             comp.programmingExercise.maxPoints = 10;
-            // the grading section follows the points that were typed in
-            internals(comp).exerciseGradingComponent = signal({
-                formValid: true,
-                plagiarismComponent: signal(undefined),
-            } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
+            comp.exerciseState.set(comp.programmingExercise);
         };
 
         it('shows the reasons of the exercise that is still incomplete and blocks the click', () => {
@@ -1845,7 +1874,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             fillInRequiredFields();
             expect((footer().componentInstance as FormFooterComponent).invalidReasons()).toHaveLength(4);
             expect(saveButton().getAttribute('aria-disabled')).toBe('true');
-            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(comp.invalidReasons()).toEqual([]);
 
             saveButton().click();
 
@@ -1855,7 +1884,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('keeps blocking a click on save while a field is still missing after the other fields were completed', () => {
             const saveSpy = vi.spyOn(comp, 'save').mockImplementation(() => undefined);
             fillInRequiredFields();
-            comp.programmingExercise.shortName = undefined;
+            comp.exerciseState.patch('shortName', undefined);
 
             saveButton().click();
 
@@ -1867,7 +1896,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         const windowStart = dayjs('2026-10-01T10:00:00Z');
         const windowEnd = dayjs('2026-10-01T12:00:00Z');
         const windowComponent = () => fixture.debugElement.query(By.directive(ProgrammingExerciseBuildTimeWindowComponent));
-        const reasonKeys = () => comp.getInvalidReasons().map((reason) => reason.translateKey);
+        const reasonKeys = () => comp.invalidReasons().map((reason) => reason.translateKey);
 
         beforeEach(() => {
             const route = TestBed.inject(ActivatedRoute);
@@ -1879,9 +1908,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.ngOnInit();
             fixture.detectChanges();
             // a new exercise gets default dates, which the tests below set explicitly
-            comp.programmingExercise.releaseDate = undefined;
-            comp.programmingExercise.startDate = undefined;
-            comp.programmingExercise.dueDate = undefined;
+            comp.exerciseState.patch('releaseDate', undefined);
+            comp.exerciseState.patch('startDate', undefined);
+            comp.exerciseState.patch('dueDate', undefined);
         });
 
         it('is displayed in the advanced mode, but not in the simple mode', () => {
@@ -1896,8 +1925,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('is not displayed in the simple mode for a valid window', () => {
             comp.preferredSimpleMode.set(true);
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
-            comp.programmingExercise.dueDate = windowEnd.add(1, 'hour');
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } }));
+            comp.exerciseState.patch('dueDate', windowEnd.add(1, 'hour'));
             fixture.detectChanges();
 
             expect(windowComponent()).toBeNull();
@@ -1905,8 +1934,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('is displayed in the simple mode for a window that a date change invalidated, so that it can be fixed', () => {
             comp.preferredSimpleMode.set(true);
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
-            comp.programmingExercise.dueDate = windowEnd.subtract(1, 'hour');
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } }));
+            comp.exerciseState.patch('dueDate', windowEnd.subtract(1, 'hour'));
             fixture.detectChanges();
 
             expect(windowComponent()).not.toBeNull();
@@ -1914,13 +1943,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('stays displayed in the simple mode after the last date of an invalidated window was cleared, so that it can be replaced', () => {
             comp.preferredSimpleMode.set(true);
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart } };
-            comp.programmingExercise.dueDate = windowStart.subtract(1, 'hour');
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart } }));
+            comp.exerciseState.patch('dueDate', windowStart.subtract(1, 'hour'));
             fixture.detectChanges();
             expect(windowComponent()).not.toBeNull();
 
             // the change comes from an event of the picker, which marks the form as changed
-            comp.programmingExercise.buildConfig!.advancedSettings = undefined;
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = undefined));
             fixture.componentRef.changeDetectorRef.markForCheck();
             fixture.detectChanges();
 
@@ -1937,13 +1966,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('passes the problem with the window, which depends on the dates edited elsewhere, to the component', () => {
             comp.preferredSimpleMode.set(false);
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
-            comp.programmingExercise.dueDate = windowEnd.subtract(1, 'hour');
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } }));
+            comp.exerciseState.patch('dueDate', windowEnd.subtract(1, 'hour'));
             fixture.detectChanges();
 
             expect((windowComponent().componentInstance as ProgrammingExerciseBuildTimeWindowComponent).error()).toBe(BuildTimeWindowError.OUTSIDE_EXERCISE_DATES);
 
-            comp.programmingExercise.dueDate = windowEnd;
+            comp.exerciseState.patch('dueDate', windowEnd);
             // the user edits the date in another section, whose event marks the form dirty
             fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
             fixture.detectChanges();
@@ -1954,16 +1983,16 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('adds no reason without a window or with a valid window', () => {
             expect(reasonKeys().filter((key) => key.includes('buildTimeWindow'))).toEqual([]);
 
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
-            comp.programmingExercise.dueDate = windowEnd;
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } }));
+            comp.exerciseState.patch('dueDate', windowEnd);
 
             expect(reasonKeys().filter((key) => key.includes('buildTimeWindow'))).toEqual([]);
         });
 
         it('adds a reason when the end is not after the start', () => {
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowEnd, end: windowStart } };
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowEnd, end: windowStart } }));
 
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.buildTimeWindow.endNotAfterStart'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.buildTimeWindow.endNotAfterStart'));
         });
 
         describe('outside the exercise dates', () => {
@@ -1972,13 +2001,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 translateValues: {},
                 field: { labelKey: `artemisApp.programmingExercise.buildTimeWindow.${bound}`, elementId: `build-time-window-${bound}` },
             });
-            const windowReasons = () => comp.getInvalidReasons().filter((reason) => reason.translateKey.includes('buildTimeWindow'));
+            const windowReasons = () => comp.invalidReasons().filter((reason) => reason.translateKey.includes('buildTimeWindow'));
             const tooEarly = windowStart.subtract(1, 'day');
             const tooLate = windowEnd.add(1, 'day');
 
             beforeEach(() => {
-                comp.programmingExercise.releaseDate = windowStart;
-                comp.programmingExercise.dueDate = windowEnd;
+                comp.exerciseState.patch('releaseDate', windowStart);
+                comp.exerciseState.patch('dueDate', windowEnd);
             });
 
             it.each([
@@ -1986,14 +2015,14 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 ['the end when only the end is outside', { start: windowStart, end: tooLate }, 'end'],
                 ['the end when only an end is set', { end: tooLate }, 'end'],
             ] as const)('names %s', (_case, buildTimeWindow, bound) => {
-                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow };
+                comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow }));
                 expect(windowReasons()).toEqual([outsideReason(bound)]);
             });
 
             it('names the end after the start is corrected when both are outside', () => {
-                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: tooEarly, end: tooLate } };
+                comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: tooEarly, end: tooLate } }));
                 expect(windowReasons()).toEqual([outsideReason('start')]);
-                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: tooLate } };
+                comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: tooLate } }));
                 expect(windowReasons()).toEqual([outsideReason('end')]);
             });
         });
@@ -2016,7 +2045,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('does not validate the window of an exam exercise', () => {
             comp.isExamMode.set(true);
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowEnd, end: windowStart } };
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowEnd, end: windowStart } }));
 
             expect(reasonKeys().filter((key) => key.includes('buildTimeWindow'))).toEqual([]);
         });
@@ -2071,7 +2100,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             points.dispatchEvent(new Event('input'));
             await fixture.whenStable();
             const precisionMessage = () => fixture.nativeElement.querySelector('[data-testid="points-field"] tumaet-ui-message');
-            expect(grading.maxScoreField()?.hasError('scorePrecision')).toBe(true);
+            expect(fixture.debugElement.query(By.css('jhi-points-input[name=points]')).injector.get(NgModel).hasError('scorePrecision')).toBe(true);
             expect(precisionMessage()).not.toBeNull();
 
             if (examDestination) {
@@ -2081,7 +2110,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             }
             await fixture.whenStable();
             expect(grading.scoreAccuracy()).toBe(5);
-            expect(grading.maxScoreField()?.valid).toBe(true);
+            expect(fixture.debugElement.query(By.css('jhi-points-input[name=points]')).injector.get(NgModel).valid).toBe(true);
             expect(precisionMessage()).toBeNull();
         });
 
@@ -2128,7 +2157,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.allowOnlineIde).toBe(false);
             expect(comp.validIdeSelection()).toBeFalsy();
             expect(fixture.nativeElement.querySelector('#field_allowOnlineIde')).toBeNull();
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia'));
 
             comp.programmingExercise.allowOnlineEditor = true;
             expect(comp.validIdeSelection()).toBe(true);
@@ -2163,12 +2192,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(fixture.nativeElement.querySelector('[data-testid="team-mode-options"]')).toBeNull();
             expect(comp.programmingExercise.mode).toBe(ExerciseMode.INDIVIDUAL);
             expect(comp.programmingExercise.teamAssignmentConfig).toBeUndefined();
-            const participationSection = () => comp.getFormSections().find((section) => section.title === formSectionKey('participation'));
+            const participationSection = () => comp.formSections().find((section) => section.title === formSectionKey('participation'));
             expect(participationSection()?.valid).toBe(true);
 
             comp.programmingExercise.allowOfflineIde = false;
             comp.programmingExercise.allowOnlineEditor = false;
-            comp.programmingExercise.allowOnlineIde = false;
+            comp.exerciseState.patch('allowOnlineIde', false);
             expect(participationSection()?.valid).toBe(false);
         });
 
@@ -2546,8 +2575,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const exercise = getProgrammingExerciseForImport();
             const save = vi.fn().mockReturnValue(of(new HttpResponse({ body: exercise })));
             openImport(exercise, save);
-            comp.programmingExercise.title = 'Edited title';
-            comp.programmingExercise.releaseDate = dayjs();
+            comp.exerciseState.patch('title', 'Edited title');
+            comp.exerciseState.patch('releaseDate', dayjs());
             comp.save();
             expect(save).toHaveBeenCalledExactlyOnceWith(comp.programmingExercise, courseId);
         });
@@ -2559,18 +2588,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const entity = new ProgrammingExercise(new Course(), undefined);
             entity.id = 123;
             comp.programmingExercise = entity;
-            comp.programmingExercise.course = course;
+            comp.exerciseState.patch('course', course);
         });
 
         it('find validation errors for undefined input values', () => {
             // invalid input
-            comp.programmingExercise.title = undefined;
-            comp.programmingExercise.shortName = undefined;
-            comp.programmingExercise.maxPoints = undefined;
-            comp.programmingExercise.bonusPoints = undefined;
-            comp.programmingExercise.packageName = undefined;
+            comp.exerciseState.patch('title', undefined);
+            comp.exerciseState.patch('shortName', undefined);
+            comp.exerciseState.patch('maxPoints', undefined);
+            comp.exerciseState.patch('bonusPoints', undefined);
+            comp.exerciseState.patch('packageName', undefined);
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
             expect(reasons).toHaveLength(5);
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.undefined'));
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.undefined'));
@@ -2581,11 +2610,11 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('find validation errors for empty input strings', () => {
             // invalid input
-            comp.programmingExercise.title = '';
-            comp.programmingExercise.shortName = '';
-            comp.programmingExercise.packageName = '';
+            comp.exerciseState.patch('title', '');
+            comp.exerciseState.patch('shortName', '');
+            comp.exerciseState.patch('packageName', '');
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.undefined'));
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.undefined'));
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
@@ -2593,7 +2622,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         const bonusPointReasonKeys = () =>
             comp
-                .getInvalidReasons()
+                .invalidReasons()
                 .map((reason) => reason.translateKey)
                 .filter((key) => key.startsWith('artemisApp.exercise.form.bonusPoints.'));
 
@@ -2603,15 +2632,15 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             { name: 'included as bonus', includedInOverallScore: IncludedInOverallScore.INCLUDED_AS_BONUS },
             { name: 'not configured yet', includedInOverallScore: undefined },
         ])('does not validate the bonus points of an exercise that is $name in the course score', ({ includedInOverallScore }) => {
-            comp.programmingExercise.includedInOverallScore = includedInOverallScore;
+            comp.exerciseState.patch('includedInOverallScore', includedInOverallScore);
             // other reasons are still reported
-            comp.programmingExercise.title = undefined;
+            comp.exerciseState.patch('title', undefined);
 
             for (const staleBonusPoints of [undefined, -1, 10_000, 'abc' as unknown as number]) {
-                comp.programmingExercise.bonusPoints = staleBonusPoints;
+                comp.exerciseState.patch('bonusPoints', staleBonusPoints);
 
                 expect(bonusPointReasonKeys()).toEqual([]);
-                expect(comp.getInvalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.title.undefined');
+                expect(comp.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.title.undefined');
             }
         });
 
@@ -2621,22 +2650,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             { name: 'negative', bonusPoints: -1, expectedKey: 'artemisApp.exercise.form.bonusPoints.customMin' },
             { name: 'above the maximum', bonusPoints: 10_000, expectedKey: 'artemisApp.exercise.form.bonusPoints.customMax' },
         ])('validates the bonus points of an exercise that is included completely in the course score when they are $name', ({ bonusPoints, expectedKey }) => {
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
-            comp.programmingExercise.bonusPoints = bonusPoints;
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.INCLUDED_COMPLETELY);
+            comp.exerciseState.patch('bonusPoints', bonusPoints);
 
             expect(bonusPointReasonKeys()).toEqual([expectedKey]);
         });
 
         it('validates imported maximum and bonus points against the destination exam course', () => {
-            comp.programmingExercise.course = undefined;
-            comp.programmingExercise.exerciseGroup = { exam: { course: { accuracyOfScores: 2 } } } as ExerciseGroup;
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
-            comp.programmingExercise.maxPoints = 10.125;
-            comp.programmingExercise.bonusPoints = 0.125;
+            comp.exerciseState.patch('course', undefined);
+            comp.exerciseState.patch('exerciseGroup', { exam: { course: { accuracyOfScores: 2 } } } as ExerciseGroup);
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.INCLUDED_COMPLETELY);
+            comp.exerciseState.patch('maxPoints', 10.125);
+            comp.exerciseState.patch('bonusPoints', 0.125);
             comp.backupExercise = deepClone(comp.programmingExercise);
             comp.isEdit = false;
 
-            const precisionReasons = () => comp.getInvalidReasons().filter((reason) => reason.translateKey.endsWith('.precision'));
+            const precisionReasons = () => comp.invalidReasons().filter((reason) => reason.translateKey.endsWith('.precision'));
             expect(precisionReasons()).toEqual([
                 reasonWithField('artemisApp.exercise.form.points.precision', { accuracy: 2 }),
                 reasonWithField('artemisApp.exercise.form.bonusPoints.precision', { accuracy: 2 }),
@@ -2644,67 +2673,69 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             comp.isEdit = true;
             expect(precisionReasons()).toEqual([]);
-            comp.programmingExercise.bonusPoints = 0.126;
+            comp.exerciseState.patch('bonusPoints', 0.126);
             expect(precisionReasons()).toEqual([reasonWithField('artemisApp.exercise.form.bonusPoints.precision', { accuracy: 2 })]);
-            comp.programmingExercise.bonusPoints = 0.13;
+            comp.exerciseState.patch('bonusPoints', 0.13);
             expect(precisionReasons()).toEqual([]);
         });
 
         it.each([0, 5, 9999])('accepts the bonus points %s of an exercise that is included completely in the course score', (bonusPoints) => {
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
-            comp.programmingExercise.bonusPoints = bonusPoints;
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.INCLUDED_COMPLETELY);
+            comp.exerciseState.patch('bonusPoints', bonusPoints);
 
             expect(bonusPointReasonKeys()).toEqual([]);
         });
 
         it('asks for the bonus points again as soon as the exercise is switched back to being included completely', () => {
-            comp.programmingExercise.bonusPoints = undefined;
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
+            comp.exerciseState.patch('bonusPoints', undefined);
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.NOT_INCLUDED);
             expect(bonusPointReasonKeys()).toEqual([]);
 
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.INCLUDED_COMPLETELY);
 
             expect(bonusPointReasonKeys()).toEqual(['artemisApp.exercise.form.bonusPoints.undefined']);
         });
 
         describe('revalidate', () => {
             it('reads the invalid reasons of the current state of the exercise on every call', () => {
-                comp.programmingExercise.title = undefined;
-                const reasonsWithoutTitle = comp.revalidate();
-                expect(reasonsWithoutTitle).toEqual(comp.getInvalidReasons());
+                comp.exerciseState.patch('title', undefined);
+                const reasonsWithoutTitle = comp.invalidReasons();
+                expect(reasonsWithoutTitle).toEqual(comp.invalidReasons());
                 expect(reasonsWithoutTitle.map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.title.undefined');
 
-                comp.programmingExercise.title = 'Valid title';
-                const reasonsWithTitle = comp.revalidate();
+                comp.exerciseState.patch('title', 'Valid title');
+                const reasonsWithTitle = comp.invalidReasons();
 
-                expect(reasonsWithTitle).toEqual(comp.getInvalidReasons());
+                expect(reasonsWithTitle).toEqual(comp.invalidReasons());
                 expect(reasonsWithTitle.map((reason) => reason.translateKey)).not.toContain('artemisApp.exercise.form.title.undefined');
                 expect(reasonsWithTitle.length).toBe(reasonsWithoutTitle.length - 1);
             });
         });
 
         describe('reasons that the footer reads again on a click', () => {
-            const reasonKeys = () => comp.getInvalidReasons().map((reason) => reason.translateKey);
+            const reasonKeys = () => comp.invalidReasons().map((reason) => reason.translateKey);
 
             it('reports a title and a short name that the server already knows as taken', () => {
-                comp.programmingExercise.title = 'Taken title';
-                comp.programmingExercise.shortName = 'taken';
+                comp.exerciseState.patch('title', 'Taken title');
+                comp.exerciseState.patch('shortName', 'taken');
                 internals(comp).exerciseInfoComponent = signal({
                     exerciseTitleChannelComponent: () => ({
-                        titleChannelNameComponent: () => ({ isValid: signal(true), field_title: { control: { errors: { disallowedValue: true } } } }),
+                        titleChannelNameComponent: () => ({ isTitleDisallowed: signal(true) }),
                     }),
-                    shortNameField: () => ({ control: { errors: { disallowedValue: true } } }),
+                    shortNameField: () => ({}),
+                    isShortNameDisallowed: signal(true),
                 } as unknown as ProgrammingExerciseInformationComponent).asReadonly();
 
                 expect(reasonKeys().filter((key) => key === 'artemisApp.exercise.form.title.disallowedValue')).toHaveLength(2);
             });
 
             it('does not report a title or short name that nothing disallows', () => {
-                comp.programmingExercise.title = 'Free title';
-                comp.programmingExercise.shortName = 'free';
+                comp.exerciseState.patch('title', 'Free title');
+                comp.exerciseState.patch('shortName', 'free');
                 internals(comp).exerciseInfoComponent = signal({
-                    exerciseTitleChannelComponent: () => ({ titleChannelNameComponent: () => ({ isValid: signal(true), field_title: { control: { errors: null } } }) }),
-                    shortNameField: () => ({ control: { errors: null } }),
+                    exerciseTitleChannelComponent: () => ({ titleChannelNameComponent: () => ({ isTitleDisallowed: signal(false) }) }),
+                    shortNameField: () => ({}),
+                    isShortNameDisallowed: signal(false),
                 } as unknown as ProgrammingExerciseInformationComponent).asReadonly();
 
                 expect(reasonKeys()).not.toContain('artemisApp.exercise.form.title.disallowedValue');
@@ -2717,8 +2748,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 { name: 'zero', maxPoints: 0, expected: ['artemisApp.exercise.form.points.customMin'] },
                 { name: 'a positive value', maxPoints: 5, expected: [] },
             ])('validates $name as the points of an exercise that is not included in the course score', ({ maxPoints, expected }) => {
-                comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
-                comp.programmingExercise.maxPoints = maxPoints;
+                comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.NOT_INCLUDED);
+                comp.exerciseState.patch('maxPoints', maxPoints);
 
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.points.'))).toEqual(expected);
             });
@@ -2763,9 +2794,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     expected: 'artemisApp.exercise.form.packageName.pattern.JAVA_BLACKBOX',
                 },
             ])('reports a package name that does not fit $language $projectType', ({ language, projectType, packageName, expected }) => {
-                comp.programmingExercise.programmingLanguage = language;
-                comp.programmingExercise.projectType = projectType;
-                comp.programmingExercise.packageName = packageName;
+                comp.exerciseState.patch('programmingLanguage', language);
+                comp.exerciseState.patch('projectType', projectType);
+                comp.exerciseState.patch('packageName', packageName);
 
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual([expected]);
             });
@@ -2778,9 +2809,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 { language: ProgrammingLanguage.KOTLIN, projectType: undefined, packageName: 'net.kotlin' },
             ])('accepts the package name $packageName for $language $projectType', ({ language, projectType, packageName }) => {
                 // The tests of a black-box exercise are not run with Ares, so it may use a name that Ares reserves for other project types
-                comp.programmingExercise.programmingLanguage = language;
-                comp.programmingExercise.projectType = projectType;
-                comp.programmingExercise.packageName = packageName;
+                comp.exerciseState.patch('programmingLanguage', language);
+                comp.exerciseState.patch('projectType', projectType);
+                comp.exerciseState.patch('packageName', packageName);
 
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual([]);
             });
@@ -2788,10 +2819,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             it('does not let the package name of a saved exercise block saving other changes', () => {
                 // The package name is read-only for a saved exercise, so a name that the rules refuse today must not block the save of the due date
                 comp.isEdit = true;
-                comp.programmingExercise.id = 42;
-                comp.programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
-                comp.programmingExercise.projectType = ProjectType.PLAIN_MAVEN;
-                comp.programmingExercise.packageName = 'org';
+                comp.exerciseState.patch('id', 42);
+                comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.JAVA);
+                comp.exerciseState.patch('projectType', ProjectType.PLAIN_MAVEN);
+                comp.exerciseState.patch('packageName', 'org');
 
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual([]);
             });
@@ -2799,19 +2830,19 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             it('checks the package name of an exercise that is imported from an existing one', () => {
                 comp.isEdit = true;
                 comp.isImportFromExistingExercise = true;
-                comp.programmingExercise.id = undefined;
-                comp.programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
-                comp.programmingExercise.projectType = ProjectType.PLAIN_MAVEN;
-                comp.programmingExercise.packageName = 'org';
+                comp.exerciseState.patch('id', undefined);
+                comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.JAVA);
+                comp.exerciseState.patch('projectType', ProjectType.PLAIN_MAVEN);
+                comp.exerciseState.patch('packageName', 'org');
 
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual(['artemisApp.exercise.form.packageName.pattern.JAVA']);
             });
 
             it('reports a package name that is too long before it checks the pattern', () => {
-                comp.programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
-                comp.programmingExercise.packageName = 'a'.repeat(MAX_PACKAGE_NAME_LENGTH + 1);
+                comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.JAVA);
+                comp.exerciseState.patch('packageName', 'a'.repeat(MAX_PACKAGE_NAME_LENGTH + 1));
 
-                expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.maxlength', { max: MAX_PACKAGE_NAME_LENGTH }));
+                expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.maxlength', { max: MAX_PACKAGE_NAME_LENGTH }));
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual(['artemisApp.exercise.form.packageName.maxlength']);
             });
         });
@@ -2822,25 +2853,25 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             ['Task 1?', true],
             ['Task: 1', true],
         ])('validates the whole title %s against the pattern', (title, invalid) => {
-            comp.programmingExercise.title = title;
+            comp.exerciseState.patch('title', title);
 
             const titlePatternReason = reasonWithField('artemisApp.exercise.form.title.pattern');
             if (invalid) {
-                expect(comp.getInvalidReasons()).toContainEqual(titlePatternReason);
+                expect(comp.invalidReasons()).toContainEqual(titlePatternReason);
             } else {
-                expect(comp.getInvalidReasons()).not.toContainEqual(titlePatternReason);
+                expect(comp.invalidReasons()).not.toContainEqual(titlePatternReason);
             }
         });
 
         it('find validation errors for input values not matching the pattern', () => {
-            comp.programmingExercise.title = '%§"$"§';
-            comp.programmingExercise.shortName = '123';
-            comp.programmingExercise.maxPoints = 0;
-            comp.programmingExercise.bonusPoints = -1;
-            comp.programmingExercise.staticCodeAnalysisEnabled = true;
-            comp.programmingExercise.maxStaticCodeAnalysisPenalty = -1;
+            comp.exerciseState.patch('title', '%§"$"§');
+            comp.exerciseState.patch('shortName', '123');
+            comp.exerciseState.patch('maxPoints', 0);
+            comp.exerciseState.patch('bonusPoints', -1);
+            comp.exerciseState.patch('staticCodeAnalysisEnabled', true);
+            comp.exerciseState.patch('maxStaticCodeAnalysisPenalty', -1);
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.pattern'));
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.pattern'));
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
@@ -2849,26 +2880,26 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('find validation errors for package name not matching the pattern', () => {
-            comp.programmingExercise.packageName = 'de.tum.in';
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.SWIFT;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.SWIFT'));
+            comp.exerciseState.patch('packageName', 'de.tum.in');
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.SWIFT);
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.SWIFT'));
 
-            comp.programmingExercise.packageName = 'de/';
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.JAVA'));
+            comp.exerciseState.patch('packageName', 'de/');
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.JAVA);
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.JAVA'));
 
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.KOTLIN;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.KOTLIN'));
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.KOTLIN);
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.pattern.KOTLIN'));
         });
 
         it('validateExerciseChannelName', () => {
-            comp.programmingExercise.channelName = '';
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.channelName.empty'));
+            comp.exerciseState.patch('channelName', '');
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.channelName.empty'));
         });
 
         it('validateExerciseShortName', () => {
-            comp.programmingExercise.shortName = 'ab';
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.minlength'));
+            comp.exerciseState.patch('shortName', 'ab');
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.shortName.minlength'));
         });
 
         it('enables saving in the form footer when there are no invalid reasons', () => {
@@ -2883,112 +2914,83 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('validateExercisePoints', () => {
-            comp.programmingExercise.maxPoints = 10_000;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMax'));
-        });
-
-        const gradingReason = { translateKey: 'artemisApp.programmingExercise.gradingSection.invalidReason', translateValues: {} };
-        const withInvalidGradingForm = () => {
-            internals(comp).exerciseGradingComponent = signal({
-                formValid: false,
-                plagiarismComponent: signal(undefined),
-            } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
-        };
-
-        // The grading form can hold an entry that no named check reports, such as a policy value that is not a number.
-        it('should report the generic grading reason when no grading field explains it', () => {
-            withInvalidGradingForm();
-            comp.programmingExercise.maxPoints = 100;
-            comp.programmingExercise.bonusPoints = 0;
-
-            expect(comp.getInvalidReasons()).toContainEqual(gradingReason);
-        });
-
-        it('should not add the generic grading reason on top of a grading field reason', () => {
-            withInvalidGradingForm();
-            comp.programmingExercise.maxPoints = undefined;
-            comp.programmingExercise.bonusPoints = 0;
-
-            const reasons = comp.getInvalidReasons();
-            expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
-            expect(reasons).not.toContainEqual(gradingReason);
+            comp.exerciseState.patch('maxPoints', 10_000);
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMax'));
         });
 
         it('should name the invalid date alongside a field reason instead of the generic grading reason', () => {
-            withInvalidGradingForm();
-            comp.programmingExercise.maxPoints = undefined;
-            comp.programmingExercise.bonusPoints = 0;
+            comp.exerciseState.patch('maxPoints', undefined);
+            comp.exerciseState.patch('bonusPoints', 0);
             comp.timelineStatus.set({ valid: false, empty: false, invalidItems: [invalidDueDate] });
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
             expect(reasons).toContainEqual({
                 translateKey: invalidDueDate.reasonKey,
                 translateValues: { dateName: 'Due Date' },
                 field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
             });
-            expect(reasons).not.toContainEqual(gradingReason);
         });
 
         it('should require points when exercise is not included in the course score', () => {
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
-            comp.programmingExercise.maxPoints = undefined;
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.NOT_INCLUDED);
+            comp.exerciseState.patch('maxPoints', undefined);
 
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.undefined'));
         });
 
         it('should reject zero points when exercise is not included in the course score', () => {
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
-            comp.programmingExercise.maxPoints = 0;
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.NOT_INCLUDED);
+            comp.exerciseState.patch('maxPoints', 0);
 
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
         });
 
         it('should reject negative points when exercise is not included in the course score', () => {
-            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
-            comp.programmingExercise.maxPoints = -1;
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.NOT_INCLUDED);
+            comp.exerciseState.patch('maxPoints', -1);
 
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMin'));
         });
 
         it('validateExerciseBonusPoints', () => {
-            comp.programmingExercise.maxPoints = 10_000;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMax'));
+            comp.exerciseState.patch('maxPoints', 10_000);
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.exercise.form.points.customMax'));
         });
 
         it('Check that no package name related validation error occurs for language C', () => {
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.C;
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.C);
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language Empty', () => {
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.EMPTY;
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.EMPTY);
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language Python', () => {
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.PYTHON;
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.PYTHON);
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language Assembler', () => {
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.ASSEMBLER;
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.ASSEMBLER);
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language OCAML', () => {
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.OCAML;
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.OCAML);
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('Check that no package name related validation error occurs for language VHDL', () => {
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.VHDL;
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.VHDL);
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
         });
 
         it('find validation errors for invalid auxiliary repositories', () => {
             comp.auxiliaryRepositoriesValid.set(false);
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.auxiliaryRepository.error'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.auxiliaryRepository.error'));
         });
 
         it.each([
@@ -3028,13 +3030,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             fixture.changeDetectorRef.detectChanges();
 
-            expect(comp.getInvalidReasons()).toContainEqual(expectedException);
+            expect(comp.invalidReasons()).toContainEqual(expectedException);
         });
 
         it('find validation errors for invalid online IDE image', () => {
             comp.programmingExercise.allowOnlineIde = true;
-            comp.programmingExercise.buildConfig!.theiaImage = undefined;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.theiaImage.alert'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.theiaImage = undefined));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.theiaImage.alert'));
         });
 
         it('should update AuxiliaryRepository checkout directory', () => {
@@ -3073,18 +3075,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.packageName = 'de.tum.in';
             comp.programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
 
-            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(comp.invalidReasons()).toEqual([]);
         });
 
         it('should find validation errors for invalid submission limit value', () => {
             comp.programmingExercise.submissionPolicy = new LockRepositoryPolicy();
             comp.programmingExercise.submissionPolicy.submissionLimit = undefined;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.required'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.required'));
 
             const patternViolatingValues = [0, 501, 30.3];
             for (const value of patternViolatingValues) {
-                comp.programmingExercise.submissionPolicy.submissionLimit = value;
-                expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.pattern'));
+                comp.exerciseState.update((exercise) => (exercise.submissionPolicy!.submissionLimit = value));
+                expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.pattern'));
             }
         });
 
@@ -3092,12 +3094,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.submissionPolicy = new SubmissionPenaltyPolicy();
 
             comp.programmingExercise.submissionPolicy.exceedingPenalty = undefined;
-            expect(comp.getInvalidReasons()).toContainEqual(
+            expect(comp.invalidReasons()).toContainEqual(
                 reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldValidationWarning.required'),
             );
 
-            comp.programmingExercise.submissionPolicy.exceedingPenalty = 0;
-            expect(comp.getInvalidReasons()).toContainEqual(
+            comp.exerciseState.update((exercise) => (exercise.submissionPolicy!.exceedingPenalty = 0));
+            expect(comp.invalidReasons()).toContainEqual(
                 reasonWithField('artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldValidationWarning.pattern'),
             );
         });
@@ -3105,39 +3107,39 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('should find no package name related validation error for languages that do not need a package name', () => {
             for (const programmingLanguage of [ProgrammingLanguage.C, ProgrammingLanguage.EMPTY, ProgrammingLanguage.PYTHON]) {
                 comp.programmingExercise.programmingLanguage = programmingLanguage;
-                expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
+                expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.exercise.form.packageName.undefined'));
             }
         });
 
         it('should find invalid timeout', () => {
-            comp.programmingExercise.buildConfig!.timeoutSeconds = -1;
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.timeout.alert'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.timeoutSeconds = -1));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.timeout.alert'));
 
-            comp.programmingExercise.buildConfig!.timeoutSeconds = 100;
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.timeout.alert'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.timeoutSeconds = 100));
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.timeout.alert'));
         });
 
         it('should find invalid checkoutpaths', () => {
-            comp.programmingExercise.buildConfig!.assignmentCheckoutPath = 'assignment';
-            comp.programmingExercise.buildConfig!.testCheckoutPath = 'assignment';
-            comp.programmingExercise.buildConfig!.solutionCheckoutPath = 'solution';
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.assignmentCheckoutPath = 'assignment'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.testCheckoutPath = 'assignment'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.solutionCheckoutPath = 'solution'));
 
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
 
-            comp.programmingExercise.buildConfig!.testCheckoutPath = 'test';
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.testCheckoutPath = 'test'));
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
 
-            comp.programmingExercise.buildConfig!.assignmentCheckoutPath = 'assignment/';
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.assignmentCheckoutPath = 'assignment/'));
+            expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
 
-            comp.programmingExercise.buildConfig!.assignmentCheckoutPath = 'assignment';
-            expect(comp.getInvalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.assignmentCheckoutPath = 'assignment'));
+            expect(comp.invalidReasons()).not.toContainEqual(reasonWithField('artemisApp.programmingExercise.checkoutPath.invalid'));
         });
 
         it('should add validation error when title exceeds max length', () => {
             comp.programmingExercise.title = 'a'.repeat(PROGRAMMING_EXERCISE_NAME_MAX_LENGTH + 1);
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
 
             expect(reasons).toContainEqual(reasonWithField('artemisApp.exercise.form.title.maxlength', { max: PROGRAMMING_EXERCISE_NAME_MAX_LENGTH }));
         });
@@ -3145,7 +3147,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('should not add validation error when title is within max length', () => {
             comp.programmingExercise.title = 'a'.repeat(PROGRAMMING_EXERCISE_NAME_MAX_LENGTH);
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
 
             expect(reasons).not.toContainEqual(reasonWithField('artemisApp.exercise.form.title.maxlength', { max: PROGRAMMING_EXERCISE_NAME_MAX_LENGTH }));
         });
@@ -3153,7 +3155,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('should add validation error when problem statement exceeds max length', () => {
             comp.programmingExercise.problemStatement = 'a'.repeat(MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH + 1);
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
 
             expect(reasons).toContainEqual(reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH }));
         });
@@ -3161,7 +3163,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('should not add validation error when problem statement is within max length', () => {
             comp.programmingExercise.problemStatement = 'a'.repeat(MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH);
 
-            const reasons = comp.getInvalidReasons();
+            const reasons = comp.invalidReasons();
 
             expect(reasons).not.toContainEqual(
                 reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH }),
@@ -3394,7 +3396,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         comp.programmingExercise = new ProgrammingExercise(undefined, undefined);
         comp.programmingExercise.problemStatement = 'a'.repeat(MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH + 1);
 
-        const problemSection = comp.getFormSections().find((section) => section.title === formSectionKey('problem'));
+        const problemSection = comp.formSections().find((section) => section.title === formSectionKey('problem'));
 
         expect(problemSection?.valid).toBe(false);
     });
@@ -3443,7 +3445,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         };
         const invalidSections = () =>
             comp
-                .getFormSections()
+                .formSections()
                 .filter((section) => !section.valid)
                 .map((section) => section.title);
         const update = async () => {
@@ -3454,7 +3456,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         const section = (key: string) => fixture.nativeElement.querySelector(`[id="${formSectionKey(key)}"]`)?.closest('jhi-form-section') as HTMLElement | null;
         const sectionTitles = async ({ language, simple }: { language: ProgrammingLanguage; simple: boolean }) => {
             await setUp('new', validExercise(language), simple);
-            return comp.getFormSections().map(({ title }) => title);
+            return comp.formSections().map(({ title }) => title);
         };
 
         describe('a change of the language or the project type of a new exercise', () => {
@@ -3606,7 +3608,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 const limit = MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH;
                 editor().setText('123456789\n'.repeat(limit / 10) + 'x');
                 saveButton().click();
-                expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: limit }));
+                expect(comp.invalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: limit }));
                 expect(create).not.toHaveBeenCalled();
                 expect(comp.isSaving()).toBe(false);
             });
@@ -3737,7 +3739,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await setUp('new', validExercise());
             comp.isExamMode.set(true);
             await update();
-            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('build'));
+            expect(comp.formSections().map(({ title }) => title)).toContain(formSectionKey('build'));
             expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).toBeNull();
             expect(fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled')).not.toBeNull();
         });
@@ -3801,7 +3803,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.buildConfig!.theiaImage).toBe('python-3');
         });
 
-        const participationInNavigation = () => comp.getFormSections().find(({ title }) => title === formSectionKey('participation'));
+        const participationInNavigation = () => comp.formSections().find(({ title }) => title === formSectionKey('participation'));
 
         it('shows the online IDE in the simple mode when the new language has no image', async () => {
             let images: Record<string, string> = { 'Java 17': 'java-17' };
@@ -3817,7 +3819,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
             await update();
-            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(comp.invalidReasons()).toEqual([]);
             expect(participationInNavigation()?.valid).toBe(true);
             expect(section('participation')!.hidden).toBe(false);
             comp.selectMode(false);
@@ -3842,7 +3844,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const checkbox = fixture.nativeElement.querySelector('#field_allowOnlineIde') as HTMLInputElement;
             checkbox.click();
             await update();
-            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(comp.invalidReasons()).toEqual([]);
             // The click can be undone, and the section that stays has something to show.
             expect(section('participation')!.hidden).toBe(false);
             expect(section('participation')!.querySelector('#field_allowOnlineIde')).toBe(checkbox);
@@ -3862,7 +3864,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             images.next({ 'Python 3': 'python-3' });
             images.complete();
             await fixture.whenStable();
-            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(comp.invalidReasons()).toEqual([]);
             expect(section('participation')!.hidden).toBe(true);
         });
 
@@ -3892,7 +3894,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const exercise = Object.assign(validExercise(), { id: 42, allowOfflineIde: false, allowOnlineEditor: false, allowOnlineIde: false });
             await setUp('edit', exercise, true);
             expect(comp.isSimpleMode()).toBe(true);
-            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('participation'));
+            expect(comp.formSections().map(({ title }) => title)).toContain(formSectionKey('participation'));
             expect(section('participation')!.hidden).toBe(false);
         });
 
@@ -3905,26 +3907,26 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('shows the repositories in the simple mode while a checkout path blocks saving', async () => {
             await setUp('new', validExercise());
-            comp.programmingExercise.buildConfig!.assignmentCheckoutPath = '/invalid/';
+            comp.exerciseState.update((exercise) => (exercise.buildConfig!.assignmentCheckoutPath = '/invalid/'));
             comp.selectMode(true);
             await update();
-            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('build'));
+            expect(comp.formSections().map(({ title }) => title)).toContain(formSectionKey('build'));
             expect(fixture.nativeElement.querySelector('[data-testid="repositories-fold"] [aria-expanded]').getAttribute('aria-expanded')).toBe('true');
         });
 
         it('marks exactly the sections that block saving', async () => {
             await setUp('new', validExercise());
-            expect(comp.getProblems()).toEqual([]);
-            comp.programmingExercise.maxPoints = undefined;
-            comp.programmingExercise.packageName = '';
+            expect(comp.problems()).toEqual([]);
+            comp.exerciseState.patch('maxPoints', undefined);
+            comp.exerciseState.patch('packageName', '');
             expect(invalidSections()).toEqual([formSectionKey('language'), formSectionKey('grading')]);
         });
 
         it('does not mark a section when an imported Python exercise can be saved', async () => {
             await setUp('import', validExercise(ProgrammingLanguage.PYTHON));
-            expect(comp.getInvalidReasons()).toEqual([]);
-            expect(comp.getFormSections()).toHaveLength(7);
-            expect(comp.getFormSections().every((section) => section.valid)).toBe(true);
+            expect(comp.invalidReasons()).toEqual([]);
+            expect(comp.formSections()).toHaveLength(7);
+            expect(comp.formSections().every((section) => section.valid)).toBe(true);
         });
 
         it('orders the sections as agreed', async () => {
@@ -3932,7 +3934,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const headings = Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section h3')) as HTMLElement[];
             // The comprehension check needs an existing exercise.
             const expected = PROGRAMMING_FORM_SECTIONS.filter((section) => section !== 'comprehension').map(formSectionKey);
-            expect(comp.getFormSections().map(({ title }) => title)).toEqual(expected);
+            expect(comp.formSections().map(({ title }) => title)).toEqual(expected);
             expect(headings.map(({ id }) => id)).toEqual(expected);
         });
 
@@ -3990,7 +3992,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('lists the problems in the order of the page, each with its section, setting and field', async () => {
             await setUp('new', validExercise());
             makeEverySettingInvalid();
-            expect(comp.getProblems().map(({ section, setting, reason }) => [section, setting, reason.field?.labelKey, reason.field?.elementId])).toEqual([
+            expect(comp.problems().map(({ section, setting, reason }) => [section, setting, reason.field?.labelKey, reason.field?.elementId])).toEqual([
                 ['general', ProgrammingExerciseInputField.TITLE, 'artemisApp.lecture.title', 'field_title'],
                 ['general', ProgrammingExerciseInputField.SHORT_NAME, 'artemisApp.exercise.shortName', 'field_shortName'],
                 ['general', ProgrammingExerciseInputField.CHANNEL_NAME, 'artemisApp.lecture.channelName', 'field_channel_name'],
@@ -4032,15 +4034,15 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 ],
                 ['grading', ProgrammingExerciseInputField.PLAGIARISM_CONTROL, 'artemisApp.plagiarism.similarityThreshold', 'plagiarism-similarity-threshold'],
             ]);
-            expect(comp.getInvalidReasons()).toEqual(comp.getProblems().map((problem) => problem.reason));
-            expect(comp.getFormSections().every((section) => !section.valid)).toBe(true);
+            expect(comp.invalidReasons()).toEqual(comp.problems().map((problem) => problem.reason));
+            expect(comp.formSections().every((section) => !section.valid)).toBe(true);
         });
 
         it('lists the problems of a section in the order of its fields', async () => {
             await setUp('new', validExercise());
             makeEverySettingInvalid();
             const ids = comp
-                .getInvalidReasons()
+                .invalidReasons()
                 .map((reason) => fixture.nativeElement.querySelector(`#${reason.field!.elementId}`) as HTMLElement | null)
                 .filter((element) => !!element);
             expect(ids.length).toBeGreaterThan(5);
@@ -4053,7 +4055,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             makeEverySettingInvalid();
             expect(
                 comp
-                    .getProblems()
+                    .problems()
                     .filter((problem) => !problem.reason.field)
                     .map((problem) => problem.reason.translateKey),
             ).toEqual([]);
@@ -4068,7 +4070,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             repository.name = 'valid';
             exercise.auxiliaryRepositories = [repository];
             await setUp('new', exercise);
-            comp.programmingExercise.staticCodeAnalysisEnabled = true;
+            comp.exerciseState.patch('staticCodeAnalysisEnabled', true);
             await update();
             makeEverySettingInvalid();
             // Only a click in the section itself changes the online IDE in place.
@@ -4078,7 +4080,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             // jsdom does not scroll
             fixture.nativeElement.querySelector('.page-scroll-layout__content').scrollTo = vi.fn();
             const notInThePage: string[] = [];
-            for (const { field } of comp.getInvalidReasons()) {
+            for (const { field } of comp.invalidReasons()) {
                 if (scrollToFormField(field!.elementId)) {
                     await vi.waitFor(() => expect(document.activeElement?.id).toBe(field!.elementId));
                 } else {
@@ -4091,11 +4093,11 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('names the app name of a Swift app and the picker with text that is not a date', async () => {
             await setUp('new', validExercise());
-            comp.programmingExercise.programmingLanguage = ProgrammingLanguage.SWIFT;
-            comp.programmingExercise.projectType = ProjectType.XCODE;
-            comp.programmingExercise.packageName = '';
+            comp.exerciseState.patch('programmingLanguage', ProgrammingLanguage.SWIFT);
+            comp.exerciseState.patch('projectType', ProjectType.XCODE);
+            comp.exerciseState.patch('packageName', '');
             comp.buildTimeWindowComponent()!.isEndTextValid.set(false);
-            expect(comp.getInvalidReasons().map((reason) => reason.field)).toEqual([
+            expect(comp.invalidReasons().map((reason) => reason.field)).toEqual([
                 { labelKey: 'artemisApp.programmingExercise.appName', elementId: 'field_appName' },
                 { labelKey: 'artemisApp.programmingExercise.buildTimeWindow.end', elementId: 'build-time-window-end' },
             ]);
@@ -4108,37 +4110,38 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 repository.name = name;
                 return repository;
             });
-            comp.programmingExercise.auxiliaryRepositories = repositories;
+            comp.exerciseState.patch('auxiliaryRepositories', repositories);
             comp.auxiliaryRepositoriesValid.set(false);
-            const field = () => comp.getProblems()[0].reason.field;
+            const field = () => comp.problems()[0].reason.field;
             expect(field()).toEqual({ labelKey: 'artemisApp.programmingExercise.auxiliaryRepository.repositoryName', elementId: 'auxiliary-repository-1-name' });
             repositories[1].name = 'third';
             repositories[0].checkoutDirectory = repositories[2].checkoutDirectory = 'data';
+            comp.refreshAuxiliaryRepositoryChecks();
             expect(field()).toEqual({ labelKey: 'artemisApp.programmingExercise.auxiliaryRepository.checkoutDirectory', elementId: 'auxiliary-repository-0-directory' });
         });
 
         it('returns the same arrays while nothing changed', async () => {
             await setUp('new', validExercise());
-            comp.programmingExercise.title = undefined;
-            const sections = comp.getFormSections();
-            const reasons = comp.getInvalidReasons();
-            expect(comp.getFormSections()).toBe(sections);
-            expect(comp.getInvalidReasons()).toBe(reasons);
-            comp.programmingExercise.title = 'Valid title';
-            expect(comp.getFormSections()).not.toBe(sections);
-            expect(comp.getInvalidReasons()).toEqual([]);
+            comp.exerciseState.patch('title', undefined);
+            const sections = comp.formSections();
+            const reasons = comp.invalidReasons();
+            expect(comp.formSections()).toBe(sections);
+            expect(comp.invalidReasons()).toBe(reasons);
+            comp.exerciseState.patch('title', 'Valid title');
+            expect(comp.formSections()).not.toBe(sections);
+            expect(comp.invalidReasons()).toEqual([]);
         });
 
         it.each(['new', 'edit'] as const)('shows only the settings of the simple mode while nothing is wrong (%s)', async (path) => {
             await setUp(path, Object.assign(validExercise(), { id: path === 'edit' ? 42 : undefined }), true);
-            expect(comp.getProblems()).toEqual([]);
+            expect(comp.problems()).toEqual([]);
             expect(comp.isEditFieldDisplayedRecord()).toEqual(IS_DISPLAYED_IN_SIMPLE_MODE);
         });
 
         it('hides the maximum penalty in the simple mode without blocking the form', async () => {
             await setUp('edit', Object.assign(validExercise(), { id: 42, staticCodeAnalysisEnabled: true, maxStaticCodeAnalysisPenalty: 20 }), true);
             expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBeNull();
-            expect(comp.getProblems()).toEqual([]);
+            expect(comp.problems()).toEqual([]);
             expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(false);
             comp.selectMode(false);
             await update();
@@ -4146,7 +4149,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.selectMode(true);
             await update();
             expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBeNull();
-            expect(comp.getProblems()).toEqual([]);
+            expect(comp.problems()).toEqual([]);
         });
 
         it('shows an invalid maximum penalty in the simple mode', async () => {
@@ -4156,27 +4159,27 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             maxPenalty.value = '20';
             maxPenalty.dispatchEvent(new Event('input'));
             await update();
-            expect(comp.getProblems()).toEqual([]);
+            expect(comp.problems()).toEqual([]);
             expect(fixture.nativeElement.querySelector('#field_maxPenalty')).toBe(maxPenalty);
         });
 
         it('keeps an invalid setting visible after switching to the simple mode', async () => {
             await setUp('new', validExercise());
-            comp.programmingExercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy;
+            comp.exerciseState.patch('submissionPolicy', { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy);
             comp.selectMode(true);
             expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(true);
             comp.selectMode(false);
-            comp.programmingExercise.submissionPolicy!.submissionLimit = 5;
+            comp.exerciseState.update((exercise) => (exercise.submissionPolicy!.submissionLimit = 5));
             comp.selectMode(true);
             expect(comp.isEditFieldDisplayedRecord().submissionPolicy).toBe(false);
         });
 
         it('shows the Participation section in the simple mode while its IDE selection is invalid', async () => {
             await setUp('new', validExercise());
-            comp.programmingExercise.allowOfflineIde = false;
+            comp.exerciseState.patch('allowOfflineIde', false);
             comp.selectMode(true);
             await update();
-            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'problem', 'language', 'participation', 'schedule', 'grading'].map(formSectionKey));
+            expect(comp.formSections().map((section) => section.title)).toEqual(['general', 'problem', 'language', 'participation', 'schedule', 'grading'].map(formSectionKey));
             expect(fixture.nativeElement.querySelector('#field_allowOfflineIde')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('#field_allowBranching')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('jhi-programming-exercise-difficulty')).toHaveLength(1);
@@ -4193,7 +4196,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('does not show the short name of a new exercise in the simple mode, because it follows the title', async () => {
             await setUp('new', new ProgrammingExercise(formCourse, undefined), true);
-            expect(comp.getProblems().map((problem) => problem.setting)).not.toContain(ProgrammingExerciseInputField.SHORT_NAME);
+            expect(comp.problems().map((problem) => problem.setting)).not.toContain(ProgrammingExerciseInputField.SHORT_NAME);
             expect(comp.isEditFieldDisplayedRecord().shortName).toBe(false);
             comp.selectMode(false);
             comp.selectMode(true);
@@ -4206,12 +4209,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             exercise.shortName = undefined;
             await setUp('new', exercise, true);
             const shortName = () => fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement | null;
-            expect(comp.getInvalidReasons().map((reason) => reason.field?.elementId)).toEqual(['field_shortName']);
+            expect(comp.invalidReasons().map((reason) => reason.field?.elementId)).toEqual(['field_shortName']);
             expect(shortName()).not.toBeNull();
             shortName()!.value = 'abcd';
             shortName()!.dispatchEvent(new Event('input'));
             await update();
-            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(comp.invalidReasons()).toEqual([]);
             expect(shortName()!.value).toBe('abcd');
         });
 
@@ -4226,27 +4229,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.buildConfig).toMatchObject({ assignmentCheckoutPath: undefined, testCheckoutPath: undefined, solutionCheckoutPath: undefined });
         });
 
-        it('still blocks a grading entry that no named check reports', async () => {
-            await setUp('new', validExercise());
-            internals(comp).exerciseGradingComponent = signal({
-                formValid: false,
-                plagiarismComponent: signal(undefined),
-            } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
-            expect(comp.getProblems()).toEqual([expect.objectContaining({ section: 'grading' })]);
-        });
-
         it('reports an invalid team size', async () => {
             await setUp('new', validExercise());
-            comp.programmingExercise.mode = ExerciseMode.TEAM;
-            comp.programmingExercise.teamAssignmentConfig = { minTeamSize: 5, maxTeamSize: 2 } as TeamAssignmentConfig;
-            expect(comp.getProblems().map((problem) => problem.section)).toContain('participation');
+            comp.exerciseState.patch('mode', ExerciseMode.TEAM);
+            comp.exerciseState.patch('teamAssignmentConfig', { minTeamSize: 5, maxTeamSize: 2 } as TeamAssignmentConfig);
+            expect(comp.problems().map((problem) => problem.section)).toContain('participation');
         });
 
         const timeline = () => fixture.debugElement.query(By.directive(ProgrammingExerciseTimelineComponent));
 
         it('marks the schedule section while the timeline reports an invalid or empty date', async () => {
             await setUp('new', validExercise());
-            const statusOf = (key: string) => comp.getFormSections().find(({ title }) => title === formSectionKey(key));
+            const statusOf = (key: string) => comp.formSections().find(({ title }) => title === formSectionKey(key));
             timeline().componentInstance.timelineStatus.emit({ valid: true, empty: true, invalidItems: [] });
             expect(statusOf('schedule')).toEqual({ title: formSectionKey('schedule'), valid: true, empty: true });
             timeline().componentInstance.timelineStatus.emit({ valid: false, empty: false, invalidItems: [invalidDueDate] });
@@ -4277,7 +4271,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             };
 
             it('returns with the next due date', async () => {
-                expect(comp.getProblems()).toEqual([]);
+                expect(comp.problems()).toEqual([]);
                 await changeDueDate(dueDate);
                 expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(runTestsDate);
             });
@@ -4294,7 +4288,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 await receive({ buildAndTestStudentSubmissionsAfterDueDate: undefined });
                 await changeDueDate(dueDate);
                 expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toBeUndefined();
-                expect(comp.getProblems()).toEqual([]);
+                expect(comp.problems()).toEqual([]);
             });
 
             it('is not saved without a due date and is still there when saving fails', async () => {
@@ -4319,7 +4313,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
                 await setUp(path, exercise, simple, { courseId }, allJavaTypes);
                 // An import starts without dates. Without a release date a dialog asks before the exercise is saved.
-                comp.programmingExercise.releaseDate = dayjs();
+                comp.exerciseState.patch('releaseDate', dayjs());
                 await update();
             };
             const savedExercise = (values: Partial<ProgrammingExercise>, language = ProgrammingLanguage.JAVA) => Object.assign(validExercise(language), { id: 42 }, values);
@@ -4382,9 +4376,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
             ])('changes the project type %s with the example dependency at once', async (plain, withDependency) => {
                 await open('new', newExercise({ projectType: plain }));
-                comp.programmingExercise.staticCodeAnalysisEnabled = true;
-                comp.programmingExercise.maxStaticCodeAnalysisPenalty = 20;
-                comp.programmingExercise.buildConfig!.sequentialTestRuns = true;
+                comp.exerciseState.patch('staticCodeAnalysisEnabled', true);
+                comp.exerciseState.patch('maxStaticCodeAnalysisPenalty', 20);
+                comp.exerciseState.update((exercise) => (exercise.buildConfig!.sequentialTestRuns = true));
                 const chosen = chosenType();
                 expect(chosen).toContain(plain);
 
@@ -4455,7 +4449,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     await openWithDates(path, simple);
                     await changeDueDate(undefined);
                     await switchModes();
-                    expect(comp.getProblems()).toEqual([]);
+                    expect(comp.problems()).toEqual([]);
                     const body = sent();
                     expect(body.dueDate).toBeUndefined();
                     expect(body.assessmentDueDate).toBeUndefined();
@@ -4478,7 +4472,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 const exercise = Object.assign(validExercise(), { title, releaseDate: dayjs() }, path === 'edit' ? { id: 42 } : { shortName: undefined });
                 return setUp(path, exercise, simple);
             };
-            const reasons = () => comp.getInvalidReasons().map(({ translateKey, translateValues, field }) => [translateKey, translateValues, field?.elementId]);
+            const reasons = () => comp.invalidReasons().map(({ translateKey, translateValues, field }) => [translateKey, translateValues, field?.elementId]);
             const tooShort = ['artemisApp.exercise.form.title.minlength', { min: 3 }, 'field_title'];
 
             it.each([
@@ -4502,7 +4496,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             it('is reported next to the short name that the advanced mode shows', async () => {
                 await open('new', 'AB', false);
                 expect(reasons()).toEqual([tooShort, ['artemisApp.exercise.form.shortName.undefined', {}, 'field_shortName']]);
-                comp.programmingExercise.title = 'ABC';
+                comp.exerciseState.patch('title', 'ABC');
                 await update();
                 expect(reasons()).toEqual([['artemisApp.exercise.form.shortName.undefined', {}, 'field_shortName']]);
             });
@@ -4512,7 +4506,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await setUpExam('new', validExercise());
             expect(comp.programmingExercise.assessmentType).toBe(AssessmentType.AUTOMATIC);
             expect(section('schedule')).toBeUndefined();
-            expect(comp.getFormSections().map(({ title }) => title)).not.toContain(formSectionKey('schedule'));
+            expect(comp.formSections().map(({ title }) => title)).not.toContain(formSectionKey('schedule'));
             expect(section('grading')!.querySelector('#manualAssessmentEnabled')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-fold"]')).toBeNull();
         });
@@ -4537,14 +4531,14 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await setUpExam('new', validExercise());
             const exercise = comp.programmingExercise;
             exercise.maxPoints = undefined;
-            exercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy;
+            comp.exerciseState.patch('submissionPolicy', { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy);
             comp.timelineStatus.set({ valid: false, empty: true, invalidItems: [invalidDueDate] });
-            expect(comp.getProblems().map(({ section, setting }) => [section, setting])).toEqual([
+            expect(comp.problems().map(({ section, setting }) => [section, setting])).toEqual([
                 ['grading', ProgrammingExerciseInputField.POINTS],
                 ['grading', ProgrammingExerciseInputField.TIMELINE],
                 ['grading', ProgrammingExerciseInputField.SUBMISSION_POLICY],
             ]);
-            expect(comp.getFormSections().at(-1)).toEqual({ title: formSectionKey('grading'), valid: false, empty: true });
+            expect(comp.formSections().at(-1)).toEqual({ title: formSectionKey('grading'), valid: false, empty: true });
         });
 
         it('has the dates and the manual assessment in the schedule and no option of it in the grading', async () => {
@@ -4653,7 +4647,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(trigger().getAttribute('aria-expanded')).toBe('true');
                 expect(trigger().querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
                 expect(invalidSections()).toEqual([formSectionKey('grading')]);
-                expect(comp.getInvalidReasons()).toEqual([]);
+                expect(comp.invalidReasons()).toEqual([]);
                 trigger().click();
                 await update();
                 expect(trigger().getAttribute('aria-expanded')).toBe('false');
@@ -4708,18 +4702,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(comp.isMetisSectionDisplayed()).toBe(true);
         expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).not.toBeNull();
         expect(TestBed.inject(MetisService).config).toHaveBeenCalledWith(42);
-        const metisSection = comp.getFormSections().find((section) => section.title === formSectionKey('comprehension'));
+        const metisSection = comp.formSections().find((section) => section.title === formSectionKey('comprehension'));
         expect(metisSection?.valid).toBe(true);
         expect(metisSection?.empty).toBe(false);
-        expect(comp.getInvalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.metis.settings.invalid');
+        expect(comp.invalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.metis.settings.invalid');
 
         // Breaking the section through its own API (the shortest limit above the longest) must reach the section list and the footer.
         const metisComponent = comp['metisComponent']()!;
         metisComponent['updateConfig']({ minSecondsPerQuestion: 400 });
         fixture.detectChanges();
 
-        expect(comp.getFormSections().find((section) => section.title === formSectionKey('comprehension'))?.valid).toBe(false);
-        expect(comp.getInvalidReasons()).toContainEqual({
+        expect(comp.formSections().find((section) => section.title === formSectionKey('comprehension'))?.valid).toBe(false);
+        expect(comp.invalidReasons()).toContainEqual({
             translateKey: 'artemisApp.metis.settings.invalid',
             translateValues: {},
             field: { labelKey: 'artemisApp.metis.settings.timer.min', elementId: 'metis-min-seconds' },
@@ -4742,7 +4736,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(comp.isCreate).toBe(true);
         expect(comp.isMetisSectionDisplayed()).toBe(false);
         expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).toBeNull();
-        expect(comp.getFormSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
+        expect(comp.formSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
         expect(TestBed.inject(MetisService).config).not.toHaveBeenCalled();
     });
 
@@ -4766,7 +4760,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         comp.isExamMode.set(false);
 
         expect(comp.isMetisSectionDisplayed()).toBe(false);
-        expect(comp.getFormSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
+        expect(comp.formSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
     });
 
     function verifyImport(importedProgrammingExercise: ProgrammingExercise) {

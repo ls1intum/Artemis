@@ -188,7 +188,7 @@ After you confirm, Artemis creates one commit in the tests repository that:
 - restores the previous `SecurityPolicy.yaml` from the repository history, or generates one if the history has none.
   Other policy files were not deleted, so the annotations that name them use them again as they are. A
   generated policy lists the test classes of the repository and permits what the Java template permits: one thread
-  of `java.util.concurrent.ThreadLocalRandom` and imports from `org.apache.commons.lang3`.
+  of `java.util.concurrent.ThreadLocalRandom` and imports from `java.text`, `java.util` and `org.apache.commons.lang3`.
 - adds test classes that are missing from the policy's `theFollowingClassesAreTestClasses`. It never removes an
   entry.
 - pins the selected framework version in the build file.

@@ -10,7 +10,8 @@ what it can prove, and every exception has an entry with a reason below.
     pnpm-workspace.yaml, .env and the Gradle wrapper). A claim may name fewer segments than the pin:
     "Node 26" matches 26.13.1.
   * Defaults. A table row or a sentence that gives the default of an `artemis.` property has to
-    agree with the value in the YAML configuration, when the YAML sets one.
+    agree with the value in the YAML configuration, when the YAML sets one. The course settings table
+    must match the English labels and both the client and server defaults.
   * Commands. `pnpm run <script>` has to name a script of a package.json, `./gradlew <task>` a task
     that a Gradle file or a plugin defines, `--spring.profiles.active=<profile>` a profile that
     exists, and a repository path in a shell example has to exist.
@@ -242,6 +243,39 @@ DEFAULT_ROW = re.compile(r"^\|\s*`?(artemis\.[a-z0-9.-]+)`?\s*\|(.*)\|\s*$")
 
 def normalize_value(value: str) -> str:
     return value.strip().strip("`'\"").strip().lower()
+
+
+COURSE_GUIDE = DOCS_ROOT / "instructor/course-management/course-configuration.mdx"
+COURSE_FIELDS = (
+    "accuracyOfScores", "maxComplaints", "maxTeamComplaints", "maxComplaintTimeDays",
+    "maxComplaintTextLimit", "maxComplaintResponseTextLimit", "maxRequestMoreFeedbackTimeDays",
+)
+
+
+def course_defaults(text: str, client: str, server: str, labels: dict, form: str) -> list[str]:
+    """Check course setting labels, both initializers and the precision range instructors can enter."""
+    rows = re.findall(r"(?m)^\|[ \t]*\*\*([^*|\n]+)\*\*[ \t]*\|[ \t]*([^|\n]+)\|", text)
+    initial = dict(re.findall(r"(?m)^\s*this\.(\w+) = (\d+);", client))
+    fields = dict(re.findall(r"(?m)^\s*private (?:static final )?(?:Integer|int) (\w+) = (\w+);", server))
+    titles = {key: value.get("title") for key, value in labels.items() if isinstance(value, dict)}
+    problems = []
+    for field in COURSE_FIELDS:
+        label = titles.get(field)
+        values = [value.strip() for name, value in rows if name == label]
+        expected = fields.get(field)
+        expected = fields.get(expected, expected)  # Some fields share a named constant.
+        if not label or not expected or initial.get(field) != expected or values != [expected]:
+            problems.append(f"{rel(COURSE_GUIDE)}: check {field} ({label!r}), documented {values}, "
+                            f"client {initial.get(field)}, server {expected}")
+    # The server also accepts zero. The instructor guide describes the stricter web form.
+    control = re.search(r'<input\b[^>]*\bformControlName="accuracyOfScores"[^>]*>', form)
+    bounds = dict(re.findall(r'\b(min|max)="(\d+)"', control[0])) if control else {}
+    expected_range = (bounds.get("min"), bounds.get("max"))
+    label = titles.get("accuracyOfScores") or ""
+    ranges = re.findall(r"^\|\s*\*\*" + re.escape(label) + r"\*\*[^\n]*?\b(\d+) to (\d+) decimal places\b", text, re.M)
+    if ranges != [expected_range]:
+        problems.append(f"{rel(COURSE_GUIDE)}: check the score precision range, documented {ranges}, form {expected_range}")
+    return problems
 
 
 def default_claims(page: Path, text: str) -> list[str]:
@@ -687,6 +721,14 @@ GLOBAL_CHECKS = {"images": image_problems, "markers": marker_problems, "glossary
 
 def check(only: set[str] | None = None) -> list[str]:
     problems: list[str] = []
+    if not only or "defaults" in only:
+        problems.extend(course_defaults(
+            COURSE_GUIDE.read_text(encoding="utf-8"),
+            read("src/main/webapp/app/course/shared/entities/course.model.ts"),
+            read("src/main/java/de/tum/cit/aet/artemis/course/domain/Course.java"),
+            json.loads(read("src/main/webapp/i18n/en/course.json"))["artemisApp"]["course"],
+            read("src/main/webapp/app/course/manage/update/course-update.component.html"),
+        ))
     for name, function in PAGE_CHECKS.items():
         if only and name not in only:
             continue
@@ -701,6 +743,20 @@ def check(only: set[str] | None = None) -> list[str]:
 def self_test() -> None:
     """Proves that the matchers still match, because a scan that stopped matching reports a clean tree."""
     page = REPO_ROOT / "documentation/docs/admin/x.mdx"
+    rows = "\n".join(f"| **{key}** | 7 | Example |" for key in COURSE_FIELDS)
+    rows = rows.replace("**accuracyOfScores** | 7 | Example", "**accuracyOfScores** | 7 | Choose 1 to 9 decimal places")
+    form = '<input min="1" max="9" formControlName="accuracyOfScores" />'
+    client = "\n".join(f"this.{key} = 7;" for key in COURSE_FIELDS)
+    server = "private static final int LIMIT = 7;\n" + "\n".join(f"private Integer {key} = LIMIT;" for key in COURSE_FIELDS)
+    labels = {key: {"title": key} for key in COURSE_FIELDS}
+    assert not course_defaults(rows, client, server, labels, form)
+    assert len(course_defaults(rows, client, server, labels, form.replace("9", "8"))) == 1
+    assert len(course_defaults(rows, client, server, labels, "")) == 1
+    assert len(course_defaults(rows, client, server, {**labels, "maxTeamComplaints": "renamed"}, form)) == 1
+    assert len(course_defaults(rows.replace("7", "8", 1), client, server, labels, form)) == 1
+    assert len(course_defaults(rows, client.replace("7", "8", 1), server, labels, form)) == 1
+    assert len(course_defaults(rows, client, server.replace("7", "8"), labels, form)) == len(COURSE_FIELDS)
+    assert len(course_defaults(rows.replace("maxComplaints", "Old title"), client, server, labels, form)) == 1
     pins = pinned_versions()
     assert {"Java", "Node", "Angular", "Spring Boot", "PostgreSQL", "Gradle"} <= set(pins), pins
     assert version_matches("24", "24.21.0") and version_matches("4.1", "4.1.2") and not version_matches("4.2", "4.1.2") and not version_matches("2", "24.1")

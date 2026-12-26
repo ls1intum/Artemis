@@ -66,7 +66,7 @@ export class FeatureUsageTrendComponent {
                 { name: this.translateService.instant('artemisApp.featureUsage.column.automatic'), series: series([FeatureInteraction.AUTOMATIC]) },
                 { name: this.translateService.instant('artemisApp.featureUsage.column.system'), series: series([FeatureInteraction.SYSTEM]) },
             ],
-            [GraphColors.DARK_BLUE, GraphColors.GREEN, GraphColors.GREY, GraphColors.LIGHT_GREY],
+            [GraphColors.DARK_BLUE, GraphColors.GREEN, GraphColors.GREY, GraphColors.BLACK],
         );
     });
 }

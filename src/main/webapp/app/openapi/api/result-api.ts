@@ -12,7 +12,7 @@
  * ResultApi - API service
  * @generated from OpenAPI specification
  */
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExternalSubmissionResult } from '../model/external-submission-result';
@@ -160,14 +160,14 @@ export class ResultApi {
      * @param pageSize
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    searchExternalSubmissionCandidates(exerciseId: number, searchTerm: string, page?: number, pageSize?: number, options?: import('./request-options').RequestOptions): Observable<Array<ExternalSubmissionCandidate>> {
+    searchExternalSubmissionCandidates(exerciseId: number, searchTerm: string, page?: number, pageSize?: number, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Array<ExternalSubmissionCandidate>>> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'pageSize', pageSize);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/external-submission-candidates${queryString ? `?${queryString}` : ''}`;
-        return this.http.get<Array<ExternalSubmissionCandidate>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<Array<ExternalSubmissionCandidate>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
 }
