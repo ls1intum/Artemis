@@ -29,6 +29,11 @@ on:
         required: false
         type: boolean
         default: true
+      run_architecture_tests:
+        description: 'When false, the full server suite skips the tests tagged ArchitectureTest. ci.yml passes false when ci-quality.yml runs them for the same commit.'
+        required: false
+        type: boolean
+        default: true
       pr_author:
         description: 'PR author login. Used to skip noisy annotations for bots. Empty when not a PR.'
         required: true
@@ -128,6 +133,7 @@ jobs:
           fetch-depth: 0
       - id: plan
         env:
+          RUN_ARCHITECTURE_TESTS: ${{ inputs.run_architecture_tests }}
           RUN_ALL_TESTS: ${{ inputs.run_all_tests }}
           DEFAULT_BRANCH: ${{ inputs.base_branch }}
         run: |
@@ -195,6 +201,10 @@ jobs:
             {"name": "Remaining",           "bucket": "!(BucketIndependent | BucketIndependentBatch | BucketJenkinsLocalVC | BucketJenkinsLocalVCBatch | BucketJenkinsLocalVCTemplate | BucketLocalCILocalVC | BucketLocalCILocalVCBatch)"}
           ]
           JSON
+          if [ "$RUN_ARCHITECTURE_TESTS" = "false" ]; then
+            # They belong to no bucket, so only the last shard has them.
+            jq '.[-1].bucket += " & !ArchitectureTest"' shards.json > shards.tmp && mv shards.tmp shards.json
+          fi
           echo "shards=$(jq -c . shards.json)" >> "$GITHUB_OUTPUT"
 
   server-tests:
@@ -258,12 +268,12 @@ jobs:
           set -Eeuo pipefail
           if [ "$FULL_SUITE" = "false" ] && [ -n "$SELECTED_TEST_CLASSES" ] && [ -z "$SHARD_BUCKET" ]; then
             echo "Executing planned test classes: $SELECTED_TEST_CLASSES"
-            ./supporting_scripts/run_with_hang_dump.sh ./gradlew --console=plain test -x webapp -Dartemis.test.classes="$SELECTED_TEST_CLASSES"
+            ./supporting_scripts/run_with_hang_dump.sh ./gradlew --console=plain test -x webapp -PgradleLint.alwaysRun=false -Dartemis.test.classes="$SELECTED_TEST_CLASSES"
             exit 0
           fi
           if [ "$FULL_SUITE" = "true" ] && [ -n "$SHARD_BUCKET" ] && [ -z "$SELECTED_TEST_CLASSES" ]; then
             echo "Executing the tests of bucket(s): $SHARD_BUCKET"
-            ./supporting_scripts/run_with_hang_dump.sh ./gradlew --console=plain test -x webapp -Dartemis.test.bucket="$SHARD_BUCKET"
+            ./supporting_scripts/run_with_hang_dump.sh ./gradlew --console=plain test -x webapp -PgradleLint.alwaysRun=false -Dartemis.test.bucket="$SHARD_BUCKET"
             exit 0
           fi
           echo "::error::Inconsistent server test plan; refusing an unplanned full-suite run."

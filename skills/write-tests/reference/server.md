@@ -40,6 +40,21 @@ assertThat(actual.getDueDate().toInstant()).isEqualTo(expected.getDueDate().toIn
 
 Comparing the `ZonedDateTime` values directly passes locally in one timezone and fails in another.
 
+## Test duration
+
+The integration tests of a base class run one after the other, and most of their time is setup and database access. Before you add
+to a `@BeforeEach`, check how many of the test methods need it, and create the rest in the tests that do.
+
+- Create users with `userUtilService.addUsers` and `addStudents`, and enrol them by login prefix. These work in batches and hash the
+  test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each.
+- `ProgrammingExerciseTestService.setup` creates a course, an exam and Git repositories. Use `connect` if the test only calls helpers of
+  the service with its own exercises.
+- To check that something did not happen, call `awaitAsyncWork()` and then `verify(mock, never())`. A fixed time such as
+  `after(1000).never()` always costs that time, and it can end too early on a busy machine. The fixed time remains necessary if the work
+  starts on a scheduler or thread that `awaitAsyncWork()` does not cover.
+- Migration tests share two database containers through `MigrationTestDatabases`. Do not write another `jdbc:tc:` URL.
+- An architecture test takes its classes from `AbstractArchitectureTest`. Importing them again takes more than ten seconds.
+
 ## Shared spies and background threads
 
 For `UnfinishedStubbingException`, check for an incomplete stub first. If it only fails in the suite,

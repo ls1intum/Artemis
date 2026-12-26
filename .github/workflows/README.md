@@ -282,6 +282,9 @@ relative to the merge base with the actual PR target; missing history falls back
   execution jobs need only a shallow checkout. Shared contracts, core/configuration, ambiguous wiring,
   unknown inputs and broad selections retain the seven-shard suite. `get_changed_modules.sh` retains
   its conservative CSV interface for other callers.
+  The full suite leaves out the tests tagged `ArchitectureTest` when `quality` runs, because its
+  **Server Code Style** job runs the same tests for the same commit. A change that starts the Test stage but
+  not `quality` keeps them.
 - **Client:** `pnpm run test:ci:affected --base-ref <fetched-pr-target-ref>` expands changed Angular templates
   and styles to their TypeScript owners, including stylesheet imports, then uses Vitest's transitive dependency
   graph for both ordinary and Monaco specs. Specs importing Node's filesystem APIs always run because
