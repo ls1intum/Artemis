@@ -3070,6 +3070,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     private ProgrammingExerciseStudentParticipation createStudentParticipation(ProgrammingExercise exercise, InitializationState state, boolean practiceMode) throws Exception {
         var participation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(state, exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         participation.setPracticeMode(practiceMode);
+        participation.setAttempt(practiceMode ? 1 : 0);
         RepositoryExportTestUtil.seedStudentRepositoryForParticipation(localVCLocalCITestService, participation);
         return participationRepo.save(participation);
     }
@@ -3123,8 +3124,9 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
         programmingExercise = exerciseRepository.save(programmingExercise);
         var graded = createStudentParticipation(programmingExercise, InitializationState.INACTIVE, false);
-        var practice = participationRepo.save(ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise,
-                userUtilService.getUserByLogin(TEST_PREFIX + "student1")));
+        var practice = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise,
+                userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        practice.setAttempt(1);
         practice.setPracticeMode(true);
         practice = participationRepo.save(practice);
 

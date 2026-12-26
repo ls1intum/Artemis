@@ -125,6 +125,7 @@ class ExamTestRunResultConsistencyTest extends AbstractSpringIntegrationIndepend
         regularParticipation.setExercise(quiz);
         regularParticipation.setParticipant(run.getUser());
         regularParticipation.setTestRun(false);
+        regularParticipation.setAttempt(testParticipation.getAttempt() + 1);
         regularParticipation = participationRepository.save(regularParticipation);
         QuizSubmission regularSubmission = new QuizSubmission();
         regularSubmission.setParticipation(regularParticipation);

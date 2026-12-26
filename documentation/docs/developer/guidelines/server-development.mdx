@@ -2,7 +2,7 @@
 id: server-development
 title: Server Development
 sidebar_label: Server Development
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 toc_max_heading_level: 2
 ---
 
@@ -154,6 +154,26 @@ default Course findByIdWithLecturesElseThrow(long courseId) {
 ```
 
 Do not break a cycle with setter injection, `ObjectProvider` or `@Lazy` on a parameter.
+
+## Avoid explicit locks
+
+Do not add explicit database, JVM or distributed locks without prior maintainer approval.
+This includes `@Lock(PESSIMISTIC_WRITE)`, `SELECT … FOR UPDATE`, `synchronized`, `ReentrantLock` and
+`DistributedDataProvider.getLock()`. Locks can delay unrelated requests and cause deadlocks when writers
+acquire them in different orders. A JVM lock covers only one node, and a distributed lock can lose ownership
+during failover.
+
+Start by stating what must remain true when two requests overlap. For example, two starts of the same
+exercise attempt must return the same participation, while a retake needs a separate one.
+
+- For duplicate creation, use a unique key that represents the operation. On a conflict, verify which key
+  failed and return the matching existing record. Propagate unrelated errors.
+- For a state transition, put the expected state in the update condition and check the affected row count.
+- Test overlapping requests and verify the stored result, including any submissions or other dependent data.
+
+If these approaches cannot protect the data, explain the failure case in the scope contract and get
+maintainer agreement before adding a lock. Document the acquisition order, timeout and failure behavior.
+Never hold a lock across network calls, Git operations or other slow work.
 
 ## Database access and transactions {/* #database--persistence */}
 

@@ -87,6 +87,33 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @EntityGraph(type = LOAD, attributePaths = { "exercises", "exercises.exerciseGroup", "exercises.exerciseGroup.exam", "studentParticipations" })
     Optional<StudentExam> findWithExercisesAndStudentParticipationsById(Long studentExamId);
 
+    /**
+     * Merge newly prepared exercises into the current attempt, preserving work another request already linked.
+     *
+     * @param studentExamId the practice attempt
+     * @param generated     successfully initialized participations, in exercise order
+     * @return the links to use for conduction, including work another preparation already linked
+     */
+    @Transactional // ok because the ordered collection must be loaded and updated in one persistence context
+    default List<StudentParticipation> linkPreparedPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
+        var current = findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
+        var linked = current.getStudentParticipations();
+        var initialized = new HashSet<Long>();
+        for (var participation : linked) {
+            if (participation.isAtLeastInitialized()) {
+                initialized.add(participation.getExercise().getId());
+            }
+        }
+        var additions = generated.stream().filter(participation -> !initialized.contains(participation.getExercise().getId())).toList();
+        if (!additions.isEmpty()) {
+            var replaced = new HashSet<Long>();
+            additions.forEach(participation -> replaced.add(participation.getExercise().getId()));
+            linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
+            linked.addAll(additions);
+        }
+        return new ArrayList<>(linked);
+    }
+
     @Query("""
             SELECT se
             FROM StudentExam se

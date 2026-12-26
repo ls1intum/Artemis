@@ -23,11 +23,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
 import org.mockito.MockitoAnnotations;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -40,10 +42,13 @@ import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.web.ResultResource;
 import de.tum.cit.aet.artemis.buildagent.util.BuildJobUtilService;
+import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
@@ -62,11 +67,14 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationJenkinsLocalVCTest;
+import de.tum.cit.aet.artemis.text.dto.TextSubmissionRequestDTO;
+import de.tum.cit.aet.artemis.text.dto.TextSubmissionResponseDTO;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTest {
@@ -80,6 +88,9 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
 
     @Autowired
     private ParticipationService participationService;
+
+    @Autowired
+    private ExamUtilService examUtilService;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -157,6 +168,23 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         ProgrammingSubmission programmingSubmission = (ProgrammingSubmission) participation.findLatestSubmission().orElseThrow();
         assertThat(programmingSubmission.getType()).isEqualTo(SubmissionType.EXTERNAL);
         assertThat(programmingSubmission.getResults()).isNullOrEmpty(); // results are not added in the invoked method above
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void externalSubmissionPreservesAnExistingExamTestRun() {
+        var exercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
+        var user = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var testRun = participationService.startExercise(exercise, user, true, true);
+        assertThat(testRun.getAttempt()).isZero();
+
+        var graded = participationService.createParticipationWithEmptySubmissionIfNotExisting(exercise, user, SubmissionType.EXTERNAL);
+
+        assertThat(graded.getAttempt()).isEqualTo(1);
+        assertThat(graded.isTestRun()).isFalse();
+        assertThat(graded.findLatestSubmission().orElseThrow().getType()).isEqualTo(SubmissionType.EXTERNAL);
+        assertThat(participationService.findOneByExerciseAndParticipantAndTestRun(exercise, user, true)).contains(testRun);
+        assertThat(participationService.findOneGradedByExerciseAndParticipant(exercise, user)).contains(graded);
     }
 
     @Test
@@ -250,24 +278,132 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void reusesGradedParticipationWithLegacyNullTestRun() throws Exception {
+        var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var graded = new StudentParticipation();
+        graded.setAttempt(1);
+        graded.setParticipant(student);
+        graded.setExercise(exercise);
+        graded.setInitializationState(InitializationState.INITIALIZED);
+        ReflectionTestUtils.setField(graded, "testRun", null);
+        studentParticipationRepository.saveAndFlush(graded);
+
+        assertThat(participationService.startExercise(exercise, student, true, false).getId()).isEqualTo(graded.getId());
+        var target = participationService.findSubmitTargetByExerciseAndStudent(exercise, student).orElseThrow();
+        assertThat(target.id()).isEqualTo(graded.getId());
+        assertThat(target.testRun()).isFalse();
+        assertThat(participationService.findOnePracticeByExerciseAndParticipant(exercise, student)).isEmpty();
+
+        var saved = request.putWithResponseBody("/api/text/exercises/" + exercise.getId() + "/text-submissions",
+                new TextSubmissionRequestDTO(null, "Autosaved answer", Language.ENGLISH, false), TextSubmissionResponseDTO.class, HttpStatus.OK);
+        assertThat(saved.participation().id()).isEqualTo(graded.getId());
+        assertThat(saved.text()).isEqualTo("Autosaved answer");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void startAndSubmissionPreferExplicitGradedParticipationOverNewerLegacyRow() {
+        var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var graded = participationService.startExercise(exercise, student, true, false);
+        var legacy = new StudentParticipation();
+        legacy.setParticipant(student);
+        legacy.setExercise(exercise);
+        legacy.setAttempt(1);
+        legacy.setInitializationState(InitializationState.INITIALIZED);
+        ReflectionTestUtils.setField(legacy, "testRun", null);
+        studentParticipationRepository.saveAndFlush(legacy);
+
+        assertThat(participationService.startExercise(exercise, student, true, false).getId()).isEqualTo(graded.getId());
+        assertThat(participationService.findSubmitTargetByExerciseAndStudent(exercise, student).orElseThrow().id()).isEqualTo(graded.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void coursePracticeSkipsAnAttemptAlreadyUsedByGradedWork() {
+        var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var graded = new StudentParticipation();
+        graded.setParticipant(student);
+        graded.setExercise(exercise);
+        graded.setAttempt(1);
+        graded.setInitializationState(InitializationState.FINISHED);
+        studentParticipationRepository.saveAndFlush(graded);
+
+        var practice = participationService.startPracticeMode(exercise, student, Optional.of(graded), false);
+
+        assertThat(practice.isPracticeMode()).isTrue();
+        assertThat(practice.getAttempt()).isNotEqualTo(graded.getAttempt());
+        assertThat(participationService.startPracticeMode(exercise, student, Optional.of(graded), false).getId()).isEqualTo(practice.getId());
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId())).hasSize(2);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceExamSkipsTheRepositoryLeftBehindAtAnAvailableAttempt() {
+        var exercise = programmingExerciseUtilService.addCourseExamExerciseGroupWithOneProgrammingExercise("Attempt rollover", "PRACATTEMPT", false);
+        exercise.getExam().setExamMode(ExamMode.PRACTICE);
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        setUpProgrammingExerciseMocks();
+        var previous = (ProgrammingExerciseStudentParticipation) participationService.startExercise(exercise, student, false);
+        var originalRepository = previous.getVcsRepositoryUri();
+        assertThat(previous.getAttempt()).isZero();
+
+        // Simulate a free slot at zero with a published repository, and one retained attempt at the limit.
+        previous.setAttempt(255);
+        previous.setRepositoryUri((String) null);
+        previous.setInitializationState(InitializationState.FINISHED);
+        studentParticipationRepository.saveAndFlush(previous);
+
+        var next = (ProgrammingExerciseStudentParticipation) participationService.startExercise(exercise, student, false);
+
+        assertThat(next.getAttempt()).isEqualTo(1);
+        assertThat(next.getRepositoryUri()).isNotNull().isNotEqualTo(originalRepository.toString());
+        assertThat(versionControlService.isValidGitRepository(originalRepository)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "PRACTICE,1,2", "PRACTICE_WITH_SUPERVISED_SESSION,1,2", "PRACTICE,255,0", "PRACTICE_WITH_SUPERVISED_SESSION,255,0" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceExamReservesTheNextAttemptBeforeInsertingEvenWithGaps(ExamMode mode, int retained, int expected) {
+        var exercise = examUtilService.addCourseExamExerciseGroupWithOneTextExercise();
+        exercise.getExam().setExamMode(mode);
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        StudentParticipation previous = new StudentParticipation();
+        previous.setParticipant(student);
+        previous.setExercise(exercise);
+        previous.setAttempt(retained);
+        previous.setInitializationState(InitializationState.FINISHED);
+        studentParticipationRepository.saveAndFlush(previous);
+
+        var next = participationService.startExercise(exercise, student, false);
+
+        assertThat(next.getAttempt()).isEqualTo(expected);
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId())).extracting(StudentParticipation::getAttempt)
+                .containsExactlyInAnyOrder(retained, expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = InitializationState.class, names = { "UNINITIALIZED", "INITIALIZED", "FINISHED" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testStartExercise_overlappingStartOfTheSameSideReusesTheParticipationOfTheFirst() {
+    void testStartExercise_overlappingStartOfTheSameSideReusesTheParticipationOfTheFirst(InitializationState state) {
         Course course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
         Exercise exercise = course.getExercises().iterator().next();
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
-        // The first of two overlapping test run starts has inserted its participation, but has not got further than that. The second one passed the lookup before
-        // that insert, so it goes on to create one as well.
+        // The first request may have advanced to a different state since the second request checked for an existing participation.
         StudentParticipation firstStart = new StudentParticipation();
         firstStart.setParticipant(instructor);
         firstStart.setExercise(exercise);
         firstStart.setTestRun(true);
         firstStart.setAttempt(0);
-        firstStart.setInitializationState(InitializationState.UNINITIALIZED);
+        firstStart.setInitializationState(state);
         long firstStartId = studentParticipationRepository.saveAndFlush(firstStart).getId();
 
         // The second start must collide with the row of the first on the unique attempt and take that row over. Taking the next free attempt instead would let it
         // insert a second participation of the same side, and the lookup of that side returns exactly one.
-        ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true);
+        ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true, 0);
 
         assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), instructor.getId()))
                 .as("the overlapping start created no participation of its own").singleElement()
@@ -283,7 +419,7 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         // Nothing but the insert has happened yet, which is the state a test run setup that fails during its repository copy leaves behind. A retry looks for the
         // participation of its own side, so the row has to be on that side already. Stored as a graded one, it would not be found again and the retry would insert a
         // second one, and the graded lookup of the instructor would return two rows.
-        StudentParticipation created = ReflectionTestUtils.invokeMethod(participationService, "createNewParticipation", programmingExercise, instructor, true);
+        StudentParticipation created = ReflectionTestUtils.invokeMethod(participationService, "createNewParticipation", programmingExercise, instructor, true, 1, null);
 
         assertThat(studentParticipationRepository.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(programmingExercise.getId(), instructor.getId(), true))
                 .as("the new participation is found by the lookup of the test run side")
@@ -322,7 +458,7 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
         ReflectionTestUtils.setField(participationService, "studentParticipationRepository", repositoryThatReadBeforeTheInsert);
         try {
             // Its insert collides with the row of the graded start, which is not a participation of its own side. It has to pick the attempt again instead of failing.
-            ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true);
+            ReflectionTestUtils.invokeMethod(participationService, "createParticipationOrFetchConcurrentlyCreatedOne", exercise, instructor, true, 0);
         }
         finally {
             ReflectionTestUtils.setField(participationService, "studentParticipationRepository", repository);

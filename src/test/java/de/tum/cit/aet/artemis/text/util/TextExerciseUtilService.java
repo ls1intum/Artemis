@@ -15,7 +15,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
@@ -101,9 +100,6 @@ public class TextExerciseUtilService {
     private TextExerciseRepository textExerciseRepository;
 
     @Autowired
-    private UserTestRepository userRepository;
-
-    @Autowired
     private ParticipationTestRepository participationRepository;
 
     @Autowired
@@ -135,13 +131,14 @@ public class TextExerciseUtilService {
     /**
      * Creates and saves a TextExercise. Also creates and saves the given number of StudentParticipations and TextSubmissions.
      *
-     * @param course          The Course to which the TextExercise belongs
-     * @param textBlocks      A list of TextBlocks to be used for the TextSubmissions (must be equal to submissionCount * submissionSize)
-     * @param submissionCount The number of TextSubmissions to be created
-     * @param submissionSize  The number of TextBlocks to be used for each TextSubmission
+     * @param course         The Course to which the TextExercise belongs
+     * @param textBlocks     A list of TextBlocks to be used for the TextSubmissions (must be equal to submissionCount * submissionSize)
+     * @param students       The students who each submit one text
+     * @param submissionSize The number of TextBlocks to be used for each TextSubmission
      * @return The created TextExercise
      */
-    public TextExercise createSampleTextExerciseWithSubmissions(Course course, List<TextBlock> textBlocks, int submissionCount, int submissionSize) {
+    public TextExercise createSampleTextExerciseWithSubmissions(Course course, List<TextBlock> textBlocks, List<User> students, int submissionSize) {
+        int submissionCount = students.size();
         if (textBlocks.size() != submissionCount * submissionSize) {
             throw new IllegalArgumentException("number of textBlocks must be equal to submissionCount * submissionSize");
         }
@@ -151,7 +148,8 @@ public class TextExerciseUtilService {
         for (int i = 0; i < submissionCount; i++) {
             TextSubmission submission = new TextSubmission();
             StudentParticipation studentParticipation = new StudentParticipation();
-            studentParticipation.setParticipant(userRepository.getUser());
+            studentParticipation.setParticipant(students.get(i));
+            studentParticipation.setInitializationDate(ZonedDateTime.now());
             studentParticipation.setExercise(textExercise);
             studentParticipation = participationRepository.save(studentParticipation);
 

@@ -3,8 +3,14 @@ package de.tum.cit.aet.artemis.exam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
@@ -29,6 +35,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
@@ -61,6 +68,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -290,6 +298,178 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isEqualTo(!latestSubmitted);
         assertThat(examSubmissionService.findSubmissionGateForUser(student1, exam, exercise.getId()))
                 .hasValueSatisfying(gate -> assertThat(gate.studentExamId()).isEqualTo(latest.getId()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceExamSetupReportsExhaustedAttemptsBeforeConductionStarts() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var first = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var exercise = exam.getExerciseGroups().get(1).getExercises().iterator().next();
+        var open = ExamFactory.generateStudentExamForPracticeExam(exam);
+        open.setUser(student1);
+        open.addExercise(first);
+        open.addExercise(exercise);
+        studentExamRepository.save(open);
+        for (int attempt = 0; attempt <= 255; attempt++) {
+            var participation = ParticipationFactory.generateStudentParticipation(InitializationState.FINISHED, exercise, student1);
+            participation.setAttempt(attempt);
+            studentParticipationRepository.save(participation);
+        }
+
+        assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("No free participation attempt");
+        var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations();
+        assertThat(linked).singleElement().satisfies(participation -> assertThat(participation.getExercise().getId()).isEqualTo(first.getId()));
+
+        var retained = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId());
+        studentParticipationRepository.delete(retained.getFirst());
+        studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
+
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(first.getId(), student1.getId())).containsExactlyElementsOf(linked);
+        assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations())
+                .extracting(participation -> participation.getExercise().getId()).containsExactlyInAnyOrder(first.getId(), exercise.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void concurrentPracticeStartsShareTheSameSubmissionTarget() throws Exception {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var open = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        open.setExercises(List.of(exercise));
+        studentExamRepository.save(open);
+        var startTogether = new CyclicBarrier(2);
+        var prepare = preparePracticeAttempt(open.getId(), startTogether);
+
+        try (ExecutorService executor = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(2))) {
+            var results = executor.invokeAll(List.of(prepare, prepare), 30, TimeUnit.SECONDS);
+            var retainedId = results.getFirst().get();
+            assertThat(results.getLast().get()).isEqualTo(retainedId);
+            assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).hasSize(1);
+            assertThat(studentParticipationRepository.findByIdWithSubmissionsElseThrow(retainedId).getSubmissions()).hasSize(1);
+            assertThat(studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(exercise.getId(), student1.getId()).orElseThrow().id()).isEqualTo(retainedId);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void simultaneousPracticeRetakesReserveDistinctAttempts() throws Exception {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var first = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        first.setExercises(List.of(exercise));
+        studentExamRepository.save(first);
+        var second = ExamFactory.generateStudentExamForPracticeExam(exam);
+        second.setUser(student1);
+        second.addExercise(exercise);
+        studentExamRepository.save(second);
+        var startTogether = new CyclicBarrier(2);
+        try (ExecutorService executor = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(2))) {
+            var results = executor.invokeAll(List.of(preparePracticeAttempt(first.getId(), startTogether), preparePracticeAttempt(second.getId(), startTogether)), 30,
+                    TimeUnit.SECONDS);
+            assertThat(results.getFirst().get()).isNotEqualTo(results.getLast().get());
+        }
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).extracting(row -> row.getAttempt()).containsExactlyInAnyOrder(0,
+                1);
+    }
+
+    private Callable<Long> preparePracticeAttempt(long studentExamId, CyclicBarrier startTogether) {
+        return () -> {
+            var attempt = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
+            attempt.setUser(student1);
+            startTogether.await(10, TimeUnit.SECONDS);
+            studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt);
+            return attempt.getStudentParticipations().getFirst().getId();
+        };
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void bulkPreparationKeepsTheParticipationAlreadyInUseForPracticeAutosave() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var open = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        savePracticeAnswer(open, exercise, 0, "Already saved", false);
+        var retained = open.getStudentParticipations().getFirst();
+
+        studentExamService.startExercises(exam.getId()).join();
+
+        assertThat(studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(exercise.getId(), student1.getId()).orElseThrow().id())
+                .isEqualTo(retained.getId());
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).containsExactly(retained);
+        assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations()).containsExactly(retained);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceSetupPreservesWorkLinkedDuringProvisioning() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var open = ExamFactory.generateStudentExamForPracticeExam(exam);
+        open.setUser(student1);
+        open.addExercise(exercise);
+        studentExamRepository.save(open);
+        var concurrent = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId());
+
+        // Commit a second preparation after the first has inserted attempt zero but before it writes its links.
+        var participationService = ReflectionTestUtils.getField(studentExamService, "participationService");
+        var submissions = (SubmissionRepository) ReflectionTestUtils.getField(participationService, "submissionRepository");
+        var interleaved = mock(SubmissionRepository.class, delegatesTo(submissions));
+        doAnswer(call -> {
+            savePracticeAnswer(concurrent, exercise, 1, "Already saved", false);
+            return submissions.initializeSubmission(call.getArgument(0), exercise, null);
+        }).when(interleaved).initializeSubmission(any(), same(exercise), isNull());
+        ReflectionTestUtils.setField(participationService, "submissionRepository", interleaved);
+        try {
+            studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
+        }
+        finally {
+            ReflectionTestUtils.setField(participationService, "submissionRepository", submissions);
+        }
+
+        var savedId = concurrent.getStudentParticipations().getFirst().getId();
+        assertThat(open.getStudentParticipations()).extracting(participation -> participation.getId()).containsExactly(savedId);
+        var stored = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId());
+        assertThat(stored.getStudentParticipations()).extracting(participation -> participation.getId()).containsExactly(savedId);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void retryReplacesOnlyTheLinkToAnIncompletePracticeParticipation() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var incomplete = studentParticipationRepository.save(ParticipationFactory.generateStudentParticipation(InitializationState.UNINITIALIZED, exercise, student1));
+        var open = ExamFactory.generateStudentExamForPracticeExam(exam);
+        open.setUser(student1);
+        open.addExercise(exercise);
+        open.setStudentParticipations(List.of(incomplete));
+        studentExamRepository.save(open);
+
+        // A failed initial submission rolls back the new participation and preserves the old link.
+        var participationService = ReflectionTestUtils.getField(studentExamService, "participationService");
+        var submissions = (SubmissionRepository) ReflectionTestUtils.getField(participationService, "submissionRepository");
+        var failing = mock(SubmissionRepository.class, delegatesTo(submissions));
+        var failure = new IllegalStateException("Could not initialize submission");
+        doThrow(failure).when(failing).initializeSubmission(any(), same(exercise), isNull());
+        ReflectionTestUtils.setField(participationService, "submissionRepository", failing);
+        try {
+            assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open)).hasRootCause(failure);
+        }
+        finally {
+            ReflectionTestUtils.setField(participationService, "submissionRepository", submissions);
+        }
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student1.getId())).containsExactly(incomplete);
+
+        studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(open);
+
+        var linked = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(open.getId()).getStudentParticipations();
+        assertThat(linked).singleElement().satisfies(participation -> {
+            assertThat(participation.getId()).isNotEqualTo(incomplete.getId());
+            assertThat(submissions.existsByParticipationId(participation.getId())).isTrue();
+            assertThat(participation.isAtLeastInitialized()).isTrue();
+        });
+        assertThat(studentParticipationRepository.existsById(incomplete.getId())).isTrue();
     }
 
     @Test

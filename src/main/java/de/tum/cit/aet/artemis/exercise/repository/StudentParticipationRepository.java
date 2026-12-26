@@ -66,6 +66,21 @@ import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 public interface StudentParticipationRepository extends ArtemisJpaRepository<StudentParticipation, Long>, JpaSpecificationExecutor<StudentParticipation> {
 
     /**
+     * Publish a practice participation and its first submission together. A concurrent start that loses the unique
+     * insert can then reuse the complete participation without creating another submission.
+     *
+     * @param participation the new practice participation
+     * @param submissions   the repository that creates the initial submission
+     * @return the saved participation
+     */
+    @Transactional // ok because the participation and initial submission must commit together
+    default StudentParticipation savePracticeParticipationWithSubmission(StudentParticipation participation, SubmissionRepository submissions) {
+        var saved = saveAndFlush(participation);
+        submissions.initializeSubmission(saved, saved.getExercise(), null);
+        return saved;
+    }
+
+    /**
      * Converts List<[participationId, submissionCount]> into Map<participationId -> submissionCount>
      *
      * @param participationIdAndSubmissionCountPairs list of pairs (participationId, submissionCount)
@@ -531,7 +546,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     /**
      * The attempts in use by the student's participations for an exercise on one side of the test run divide.
      * <p>
-     * The table is unique on (student_id, exercise_id, initialization_state, attempt), so a second participation for the
+     * The table is unique on (student_id, exercise_id, attempt), so a second participation for the
      * same student and exercise - a test run next to a graded attempt - needs an attempt that the other side does not
      * use. A participation without the flag counts as graded.
      *
@@ -549,6 +564,18 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Set<Integer> findAttemptsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId, @Param("testRun") boolean testRun);
 
+    // Start and autosave must use the same row. Prefer an explicit flag over a legacy null (graded only),
+    // then the lowest id as in the migration. Select the id before joining submissions to avoid paging a collection fetch.
+    String PREFERRED_PARTICIPATION = """
+            WHERE p.id = (
+                SELECT COALESCE(MIN(CASE WHEN candidate.testRun IS NOT NULL THEN candidate.id END), MIN(candidate.id))
+                FROM StudentParticipation candidate
+                WHERE candidate.exercise.id = :exerciseId
+                    AND candidate.student.id = :studentId
+                    AND COALESCE(candidate.testRun, FALSE) = :testRun
+            )
+            """;
+
     /**
      * The student's graded or practice participation in an exercise, as far as saving a submission needs it.
      *
@@ -559,12 +586,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
             FROM StudentParticipation p
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-                AND p.testRun = :testRun
-            """)
+            """ + PREFERRED_PARTICIPATION)
     Optional<StudentParticipationSubmitTargetDTO> findSubmitTargetByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);
 
@@ -582,7 +606,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
             FROM StudentParticipation p
             WHERE p.exercise.id = :exerciseId
                 AND p.student.id = :studentId
@@ -611,7 +635,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
             FROM StudentParticipation p
             WHERE p.exercise.id = :exerciseId
                 AND p.team.id = :teamId
@@ -690,10 +714,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 LEFT JOIN FETCH exerciseGroup.exam exam
                 LEFT JOIN FETCH exam.course
                 LEFT JOIN FETCH p.student
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-                AND p.testRun = :testRun
-            """)
+            """ + PREFERRED_PARTICIPATION)
     Optional<StudentParticipation> findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);
 

@@ -103,7 +103,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
-import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
@@ -4479,24 +4478,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testTestRunGradeSummaryDoesNotReturn404() throws Exception {
-        StudentExam testRun = createTestRun();
-        testRun.setSubmitted(true);
-        testRun = studentExamRepository.save(testRun);
-        Exam exam = testRun.getExam();
-        exam.setPublishResultsDate(ZonedDateTime.now());
-        exam.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(2));
-
-        List<ExerciseGroup> exerciseGroups = new ArrayList<>();
-        testRun.getExercises().forEach((exercise -> exerciseGroups.add(exercise.getExerciseGroup())));
-
-        exam.setExerciseGroups(exerciseGroups);
-        exam = examRepository.save(exam);
-        Exam finalExam = exam;
-        exam = examRepository.findByCourseIdWithExerciseGroupsAndExercises(course1.getId()).stream().filter(entry -> finalExam.getId().equals(entry.getId())).findFirst()
-                .orElseThrow();
-        testRun = examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, testRun.getUser(), exam.getExerciseGroups());
-        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        testRunExam = examUtilService.addTextModelingProgrammingExercisesToExam(examUtilService.addExam(course1), false, true);
+        testRunExam.setPublishResultsDate(ZonedDateTime.now());
+        testRunExam.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(2));
+        examRepository.save(testRunExam);
         User instructor1 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        StudentExam testRun = examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(testRunExam, instructor1, testRunExam.getExerciseGroups());
+        testRun.setSubmitted(true);
+        studentExamRepository.save(testRun);
 
         StudentExamWithGradeDTO studentExamGradeInfoFromServer = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/"
                 + testRun.getId() + "/grade-summary?userId=" + instructor1.getId() + "&isTestRun=true", HttpStatus.OK, StudentExamWithGradeDTO.class);

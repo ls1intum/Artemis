@@ -4,7 +4,7 @@ title: Distributed Data
 sidebar_label: Distributed Data
 description: Choose a shared data structure, handle concurrent requests and review stored data before upgrading Artemis.
 toc_max_heading_level: 2
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 ## When nodes share work {/* #why-the-abstraction-exists */}
@@ -38,9 +38,9 @@ uses the first nonblank setting, checking the current property before the legacy
 | Track membership | `getSet(name)` |
 | Broadcast a hint that another heartbeat can replace | `getTopic(name)` |
 | Retain a scheduling message during a brief subscriber disconnect | `getReliableTopic(name)` |
-| Avoid duplicate work under normal operation | `getLock(name)` |
 
-Use a stable name and one structure type per name. Release a lock in a `finally` block on the owning thread.
+Use a stable name and one structure type per name. [Avoid explicit locks](/developer/guidelines/server-development#avoid-explicit-locks).
+For existing uses of `getLock(name)`, release the lock in a `finally` block on the owning thread.
 A network partition or a Redis failover can leave two holders believing they own the lock. Keep critical
 invariants enforceable even in that case.
 

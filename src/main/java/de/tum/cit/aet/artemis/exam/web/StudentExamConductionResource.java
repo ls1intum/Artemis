@@ -243,21 +243,8 @@ public class StudentExamConductionResource {
         // a practice attempt. Participations that the bulk preparation did not create therefore have to be set up and linked here as well, otherwise
         // the conduction, the programming authorization and the summary would not find them.
         boolean isSupervisedSession = studentExam.getExam().getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !studentExam.getExam().isTestOrPractice(now());
-        if ((studentExam.getExam().isTestOrPractice(now()) || isSupervisedSession) && !studentExam.isTestRun()) {
-            boolean setupPracticeExamNeeded = studentExam.isStarted() == null || !studentExam.isStarted();
-            if (setupPracticeExamNeeded) {
-                // For practice exams with a supervised session it can happen that the student has not started their
-                // prepared (supervised session) attempt and therefore the participations are already prepared
-                boolean isFullyPrepared = false;
-                if (studentExam.getExam().getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION) {
-                    var studentExamWithParticipations = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-                    isFullyPrepared = studentExamWithParticipations.getStudentParticipations().size() == studentExam.getExercises().size();
-                }
-                if (!isFullyPrepared) {
-                    // Set up new participations for the Exercises
-                    studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(studentExam);
-                }
-            }
+        if ((studentExam.getExam().isTestOrPractice(now()) || isSupervisedSession) && !studentExam.isTestRun() && !Boolean.TRUE.equals(studentExam.isStarted())) {
+            studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(studentExam);
         }
 
         if (!Boolean.TRUE.equals(studentExam.isStarted()) || studentExam.getStartedDate() == null) {

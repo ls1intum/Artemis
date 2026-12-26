@@ -62,15 +62,27 @@ public abstract class AbstractVersionControlService implements VersionControlSer
         return copyRepository(sourceProjectKey, sourceRepositoryName, sourceBranch, targetProjectKey, targetRepositoryName, attempt, true, SetupCommit.UNCHANGED);
     }
 
+    @Override
+    public boolean repositoryExistsForAttempt(String projectKey, String participantIdentifier, int attempt) {
+        LocalVCRepositoryUri target = getCloneRepositoryUri(projectKey, targetRepositorySlug(projectKey, participantIdentifier, attempt));
+        // Only the copy repairs a broken repository. An empty skeleton need not reserve an attempt, but even a damaged repository can still hold student work.
+        return repositoryExists(target) && !bareGitRepositoryService.isEmptyRepositorySkeleton(target);
+    }
+
+    private static String targetRepositorySlug(String targetProjectKey, String targetRepositoryName, Integer attempt) {
+        targetRepositoryName = targetRepositoryName.toLowerCase(Locale.ROOT);
+        String targetProjectKeyLowerCase = targetProjectKey.toLowerCase(Locale.ROOT);
+        // Course practice passes zero. An exam login can itself start with "practice-".
+        if (attempt != null && attempt > 0) {
+            targetProjectKeyLowerCase = targetProjectKeyLowerCase + attempt;
+        }
+        return targetProjectKeyLowerCase + "-" + targetRepositoryName;
+    }
+
     private LocalVCRepositoryUri copyRepository(String sourceProjectKey, String sourceRepositoryName, String sourceBranch, String targetProjectKey, String targetRepositoryName,
             Integer attempt, boolean withHistory, SetupCommit setupCommit) throws VersionControlException {
         sourceRepositoryName = sourceRepositoryName.toLowerCase(Locale.ROOT);
-        targetRepositoryName = targetRepositoryName.toLowerCase(Locale.ROOT);
-        String targetProjectKeyLowerCase = targetProjectKey.toLowerCase(Locale.ROOT);
-        if (attempt != null && attempt > 0 && !targetRepositoryName.contains("practice-")) {
-            targetProjectKeyLowerCase = targetProjectKeyLowerCase + attempt;
-        }
-        final String targetRepoSlug = targetProjectKeyLowerCase + "-" + targetRepositoryName;
+        final String targetRepoSlug = targetRepositorySlug(targetProjectKey, targetRepositoryName, attempt);
         final var sourceRepoUri = getCloneRepositoryUri(sourceProjectKey, sourceRepositoryName);
         final var targetRepoUri = getCloneRepositoryUri(targetProjectKey, targetRepoSlug);
         if (repositoryExists(targetRepoUri)) {

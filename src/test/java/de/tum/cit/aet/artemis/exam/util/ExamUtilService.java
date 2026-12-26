@@ -60,26 +60,20 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
-import de.tum.cit.aet.artemis.fileupload.repository.FileUploadSubmissionRepository;
 import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
-import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
-import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
-import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 /**
  * Service responsible for initializing the database with specific testdata related to exams for use in integration tests.
@@ -133,15 +127,6 @@ public class ExamUtilService {
     private ExerciseGroupRepository exerciseGroupRepository;
 
     @Autowired
-    private ModelingExerciseUtilService modelingExerciseUtilService;
-
-    @Autowired
-    private TextExerciseUtilService textExerciseUtilService;
-
-    @Autowired
-    private QuizExerciseUtilService quizExerciseUtilService;
-
-    @Autowired
     private UserUtilService userUtilService;
 
     @Autowired
@@ -161,12 +146,6 @@ public class ExamUtilService {
 
     @Autowired
     private ModelingExerciseTestRepository modelingExerciseRepository;
-
-    @Autowired
-    private ProgrammingSubmissionTestRepository programmingSubmissionRepository;
-
-    @Autowired
-    private FileUploadSubmissionRepository fileUploadSubmissionRepo;
 
     @Autowired
     private GradingCriterionRepository gradingCriterionRepository;
@@ -270,64 +249,36 @@ public class ExamUtilService {
         for (final var exercise : exercises) {
             testRun.addExercise(exercise);
             assertThat(exercise.isExamExercise()).isTrue();
-            Submission submission = null;
-            switch (exercise) {
-                case ModelingExercise modelingExercise -> submission = modelingExerciseUtilService.addModelingSubmission(modelingExercise,
-                        ParticipationFactory.generateModelingSubmission("", true), instructor.getLogin());
-                case TextExercise textExercise ->
-                    submission = textExerciseUtilService.saveTextSubmission(textExercise, ParticipationFactory.generateTextSubmission("", null, true), instructor.getLogin());
-                case QuizExercise quizExercise ->
-                    submission = quizExerciseUtilService.saveQuizSubmission(quizExercise, ParticipationFactory.generateQuizSubmission(true), instructor.getLogin());
-                case ProgrammingExercise programmingExercise -> {
-                    submission = new ProgrammingSubmission().submitted(true);
-                    addProgrammingSubmission(programmingExercise, (ProgrammingSubmission) submission, instructor.getLogin());
-                    submission = submissionRepository.save(submission);
-                }
-                case FileUploadExercise fileUploadExercise ->
-                    submission = saveFileUploadSubmission(fileUploadExercise, ParticipationFactory.generateFileUploadSubmission(true), instructor.getLogin());
-                default -> {
-                }
+            if (exercise instanceof ProgrammingExercise programmingExercise) {
+                var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, instructor.getLogin());
+                participation.setTestRun(true);
+                studentParticipationRepo.save(participation);
+                var submission = new ProgrammingSubmission().submitted(true);
+                submission.setParticipation(participation);
+                submissionRepository.save(submission);
+                continue;
             }
-            var studentParticipation = (StudentParticipation) submission.getParticipation();
-            studentParticipation.setTestRun(true);
-            studentParticipationRepo.save(studentParticipation);
+
+            Submission submission = switch (exercise) {
+                case ModelingExercise ignored -> ParticipationFactory.generateModelingSubmission("", true);
+                case TextExercise ignored -> ParticipationFactory.generateTextSubmission("", null, true);
+                case QuizExercise ignored -> ParticipationFactory.generateQuizSubmission(true);
+                case FileUploadExercise ignored -> ParticipationFactory.generateFileUploadSubmission(true);
+                default -> throw new IllegalArgumentException("Unsupported test run exercise " + exercise.getExerciseType());
+            };
+            // Repeated instructor test runs need distinct attempts even when all previous runs have finished.
+            int nextAttempt = studentParticipationRepo.findByExerciseIdAndStudentId(exercise.getId(), instructor.getId()).stream().mapToInt(StudentParticipation::getAttempt).max()
+                    .orElse(-1) + 1;
+            var participation = new StudentParticipation();
+            participation.setExercise(exercise);
+            participation.setParticipant(instructor);
+            participation.setInitializationDate(ZonedDateTime.now());
+            participation.setTestRun(true);
+            participation.setAttempt(nextAttempt);
+            submission.setParticipation(studentParticipationRepo.save(participation));
+            submissionRepository.save(submission);
         }
         return testRun;
-    }
-
-    /**
-     * Adds programming submission to provided programming exercise. The provided login is used to access or create a participation.
-     * NOTE: this code is duplicated in ProgrammingExerciseUtilService to avoid circular dependencies, so if you change it here, please also change it there.
-     * TODO: refactor this code into a common smaller test service to avoid circular dependencies and code duplication in the future.
-     *
-     * @param exercise   The exercise to which the submission should be added.
-     * @param submission The submission which should be added to the programming exercise.
-     * @param login      The login of the user used to access or create an exercise participation.
-     * @return The created programming submission.
-     */
-    public ProgrammingSubmission addProgrammingSubmission(ProgrammingExercise exercise, ProgrammingSubmission submission, String login) {
-        StudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, login);
-        submission.setParticipation(participation);
-        submission = programmingSubmissionRepository.save(submission);
-        return submission;
-    }
-
-    /**
-     * Creates and saves a StudentParticipation for the given FileUploadExercise, the FileUploadSubmission, and login.
-     * NOTE: this code is duplicated in FileUploadExerciseUtilService to avoid circular dependencies, so if you change it here, please also change it there.
-     * TODO: refactor this code into a common smaller test service to avoid circular dependencies and code duplication in the future.
-     *
-     * @param exercise   The FileUploadExercise the StudentParticipation should belong to
-     * @param submission The FileUploadSubmission the StudentParticipation should belong to
-     * @param login      The login of the user the StudentParticipation should belong to
-     * @return The updated FileUploadSubmission
-     */
-    public FileUploadSubmission saveFileUploadSubmission(FileUploadExercise exercise, FileUploadSubmission submission, String login) {
-        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, login);
-        participation.addSubmission(submission);
-        submission.setParticipation(participation);
-        fileUploadSubmissionRepo.save(submission);
-        return submission;
     }
 
     /**

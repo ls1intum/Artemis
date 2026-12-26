@@ -396,6 +396,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void examScoresKeepTheLatestRatedParticipationEvenWhenItScoresLess() throws Exception {
         var second = new StudentParticipation();
+        second.setAttempt(1);
         second.setParticipant(student1);
         second.setExercise(examTextExercise);
         second.setInitializationDate(ZonedDateTime.now().minusWeeks(2));
@@ -736,6 +737,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         participationUtilService.createSubmissionAndResult(studentParticipationRepository.saveAndFlush(first), firstScore, true);
 
         var second = new StudentParticipation();
+        second.setAttempt(1);
         second.setParticipant(student);
         second.setExercise(exercise);
         second.setInitializationDate(ZonedDateTime.now().minusWeeks(2));

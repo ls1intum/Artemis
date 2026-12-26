@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.assertj.core.data.Offset;
 import org.jspecify.annotations.NonNull;
@@ -33,7 +34,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
@@ -156,7 +156,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @BeforeEach
     void initTestCase() {
-        userUtilService.addUsers(TEST_PREFIX, 2, 3, 0, 1);
+        userUtilService.addUsers(TEST_PREFIX, 5, 3, 0, 1);
         course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
         textExercise = ExerciseUtilService.findTextExerciseWithTitle(course.getExercises(), "Text");
         textExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
@@ -760,19 +760,10 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         int submissionCount = 5;
         int submissionSize = 4;
         var textBlocks = TextExerciseFactory.generateTextBlocks(submissionCount * submissionSize);
-        TextExercise textExercise = textExerciseUtilService.createSampleTextExerciseWithSubmissions(course, new ArrayList<>(textBlocks), submissionCount, submissionSize);
+        var students = IntStream.rangeClosed(1, submissionCount).mapToObj(i -> userUtilService.getUserByLogin(TEST_PREFIX + "student" + i)).toList();
+        TextExercise textExercise = textExerciseUtilService.createSampleTextExerciseWithSubmissions(course, new ArrayList<>(textBlocks), students, submissionSize);
         textBlocks.forEach(TextBlock::computeId);
         textBlockRepository.saveAll(textBlocks);
-        var participations = textExercise.getStudentParticipations().iterator();
-
-        for (int i = 0; i < submissionCount; i++) {
-            StudentParticipation studentParticipation = participations.next();
-            // connect it with a student (!= tutor assessing it)
-            User user = userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i % 2 + 1));
-            studentParticipation.setInitializationDate(now());
-            studentParticipation.setParticipant(user);
-            studentParticipationRepository.save(studentParticipation);
-        }
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("lock", "true");
