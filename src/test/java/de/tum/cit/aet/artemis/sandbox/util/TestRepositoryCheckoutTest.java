@@ -436,6 +436,36 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void aMemberTypeInheritedThroughANestedInterfaceDependsOnTheSupertypesOfThatInterface() throws IOException {
+        // SortingTest inherits Value through Holder.Marker, which extends First or Second.
+        String parent = "package de.example;\n\ninterface %s {\n    class Value {\n    }\n}\n";
+        String holder = "package de.example;\n\nclass Holder {\n    interface Marker extends %s {\n    }\n}\n";
+        String test = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest implements Holder.Marker {
+                    @Policy(activated = false)
+                    @Test
+                    void sorts(Value value) {
+                    }
+                }
+                """;
+        Map<String, String> sources = new HashMap<>(Map.of("test/de/example/SortingTest.java", test, "test/de/example/Holder.java", holder.formatted("First"),
+                "test/de/example/First.java", parent.formatted("First"), "test/de/example/Second.java", parent.formatted("Second")));
+        Set<String> withFirst = TestRepositoryFiles.annotationStates(sources).keySet();
+        sources.put("test/de/example/Holder.java", holder.formatted("Second"));
+
+        // Value is another type after the change, so the method is another one.
+        assertThat(TestRepositoryFiles.annotationStates(sources).keySet()).isNotEqualTo(withFirst);
+    }
+
+    @Test
     void aNameAWildcardImportOfAMemberTypeProvidesDependsOnTheSupertypesOfThatMemberType() throws IOException {
         // The static import provides Value of Holder.Outer, which Outer inherits from First or from Second.
         String parent = "package de.example;\n\nclass %s {\n    public static class Value {\n    }\n}\n";

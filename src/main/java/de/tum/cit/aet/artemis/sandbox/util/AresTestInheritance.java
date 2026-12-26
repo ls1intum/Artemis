@@ -400,7 +400,8 @@ final class AresTestInheritance {
             List<String> supertypes = new ArrayList<>();
             for (List<String> candidates : type.supertypes()) {
                 Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
-                inRepository.ifPresent(pending::push);
+                // A nested supertype, e.g. Holder.Marker, may inherit member types as well.
+                inRepository.or(() -> dependency(candidates)).ifPresent(pending::push);
                 supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
             }
             // The member types the type declares decide which one a name means, also where those of a supertype are unknown, and so do their declarations,
