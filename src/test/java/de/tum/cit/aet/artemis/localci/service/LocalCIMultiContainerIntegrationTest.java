@@ -912,8 +912,8 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
     /** The test cases a result reports as executed; a placeholder row marks a registered test the build did not execute. */
     private Set<String> feedbackTestNames(Result result) {
-        return testCaseFeedbacksOf(result).stream().filter(feedback -> !"Test was not executed.".equals(feedback.getMessageText()))
-                .map(feedback -> feedback.getTestCase().getTestName()).collect(Collectors.toSet());
+        return testCaseFeedbacksOf(result).stream().filter(feedback -> feedback.isPositive() != null).map(feedback -> feedback.getTestCase().getTestName())
+                .collect(Collectors.toSet());
     }
 
     /** The stored test-case feedback rows of a result, with their test cases and messages loaded. */

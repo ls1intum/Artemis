@@ -424,7 +424,7 @@ export class GradingComponent implements OnInit {
         // operate on this local copy before sending it to the server.
         const gradingScale = this.gradingScale;
         gradingScale.gradeSteps = this.gradingService.sortGradeSteps(gradingScale.gradeSteps);
-        this.applyInclusivity(gradingScale.gradeSteps);
+        this.applyInclusivity(gradingScale.gradeSteps, true);
         gradingScale.gradeSteps = this.setPassingGrades(gradingScale.gradeSteps);
         // new grade steps shouldn't have ids set
         gradingScale.gradeSteps.forEach((gradeStep) => {
@@ -757,60 +757,30 @@ export class GradingComponent implements OnInit {
     // =========================================================================
 
     setBoundInclusivity(): void {
-        const lastStepId = this.gradingScale.gradeSteps.last()?.id;
-        this.lowerBoundInclusivity = this.gradingScale.gradeSteps.every((gradeStep) => {
-            if (gradeStep.id === lastStepId) {
-                return true;
-            }
-            return gradeStep.lowerBoundInclusive || gradeStep.lowerBoundPercentage === 0;
-        });
+        // The selector represents the first shared boundary. Later boundaries may use a different convention.
+        this.lowerBoundInclusivity = this.gradingScale.gradeSteps[1]?.lowerBoundInclusive ?? true;
     }
 
-    /**
-     * Sets the inclusivity for all grade steps based on the lowerBoundInclusivity property and commits the change to the model.
-     */
+    /** Apply an explicit choice to every boundary, keeping the visible row order in detailed mode. */
     setInclusivity(): void {
-        this.updateGradeSteps((gradeSteps) => this.applyInclusivity(gradeSteps));
+        this.updateGradeSteps((steps) => this.applyInclusivity(this.gradingService.sortGradeSteps(steps.slice()), false));
     }
 
-    /**
-     * Mutates the inclusivity flags of the given grade steps in place. Implementation differs between interval and detailed modes.
-     */
-    private applyInclusivity(gradeSteps: GradeStep[]): void {
-        if (this.viewMode() === GradingViewMode.DETAILED) {
-            this.applyInclusivityDetailed(gradeSteps);
-        } else {
-            this.applyInclusivityInterval(gradeSteps);
-        }
-    }
-
-    private applyInclusivityInterval(gradeSteps: GradeStep[]): void {
-        if (!(gradeSteps?.length > 0)) {
+    /** Saving preserves valid boundaries. Adding, removing or reordering steps can leave a gap or overlap at a shared score. */
+    private applyInclusivity(sortedSteps: GradeStep[], preserveValidBoundaries: boolean): void {
+        if (!sortedSteps.length) {
             return;
         }
-
-        gradeSteps.forEach((gradeStep) => {
-            gradeStep.lowerBoundInclusive = this.lowerBoundInclusivity;
-            gradeStep.upperBoundInclusive = !this.lowerBoundInclusivity;
-        });
-
-        // Always true for first and last
-        gradeSteps.first()!.lowerBoundInclusive = true;
-        gradeSteps.last()!.upperBoundInclusive = true;
-    }
-
-    private applyInclusivityDetailed(gradeSteps: GradeStep[]): void {
-        const sortedGradeSteps = this.gradingService.sortGradeSteps(gradeSteps.slice());
-
-        gradeSteps.forEach((gradeStep) => {
-            if (this.lowerBoundInclusivity) {
-                gradeStep.lowerBoundInclusive = true;
-                gradeStep.upperBoundInclusive = sortedGradeSteps.last()!.gradeName === gradeStep.gradeName;
-            } else {
-                gradeStep.lowerBoundInclusive = sortedGradeSteps.first()!.gradeName === gradeStep.gradeName;
-                gradeStep.upperBoundInclusive = true;
+        sortedSteps[0].lowerBoundInclusive = true;
+        sortedSteps.last()!.upperBoundInclusive = true;
+        for (let i = 1; i < sortedSteps.length; i++) {
+            const previous = sortedSteps[i - 1];
+            const current = sortedSteps[i];
+            if (!preserveValidBoundaries || previous.upperBoundInclusive === current.lowerBoundInclusive) {
+                previous.upperBoundInclusive = !this.lowerBoundInclusivity;
+                current.lowerBoundInclusive = this.lowerBoundInclusivity;
             }
-        });
+        }
     }
 
     // =========================================================================
