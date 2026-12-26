@@ -1370,7 +1370,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * subtype-specific data and selects no student, team, feedback, or exercise entity.
      *
      * @param studentId       the requesting user
-     * @param exerciseIds     the visible individual exercises
+     * @param exerciseIds     the visible exercises, including individual practice on team exercises
      * @param includeTestRuns whether practice participations should be included
      * @return flat rows grouped by the overview service
      */

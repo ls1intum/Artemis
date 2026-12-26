@@ -67,11 +67,11 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
             throw new AccessForbiddenException("course", courseId);
         }
         var now = ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC);
-        var rows = lectures.findUpdates(courseId, user.getId(), now, ZonedDateTime.ofInstant(since, ZoneOffset.UTC), PageRequest.of(0, 3));
-        boolean isNew = !rows.isEmpty();
-        if (!isNew) {
-            rows = lectures.findReview(courseId, user.getId(), now, PageRequest.of(0, 1));
-        }
+        // New lectures sort ahead of the review candidate. Keep just the first row when nothing is new.
+        var recent = lectures.findMostRecent(courseId, user.getId(), now, PageRequest.of(0, 3));
+        var updates = recent.stream().filter(row -> row.getPublicationDate() != null && row.getPublicationDate().toInstant().isAfter(since)).toList();
+        boolean isNew = !updates.isEmpty();
+        var rows = isNew ? updates : recent.stream().limit(1).toList();
         Instant nextRefresh = null;
         if (includePageData) {
             var changes = lectures.findChanges(courseId, user.getId(), now);
