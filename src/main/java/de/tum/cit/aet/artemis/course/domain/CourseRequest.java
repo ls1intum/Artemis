@@ -80,6 +80,10 @@ public class CourseRequest extends DomainObject {
     @Column(name = "created_course_id")
     private Long createdCourseId;
 
+    /** The earlier instance of the same recurring course. It is a reference only: the course may be deleted before the request is accepted. */
+    @Column(name = "previous_course_id")
+    private Long previousCourseId;
+
     public String getTitle() {
         return title;
     }
@@ -206,5 +210,13 @@ public class CourseRequest extends DomainObject {
 
     public void setCreatedCourseId(Long createdCourseId) {
         this.createdCourseId = createdCourseId;
+    }
+
+    public Long getPreviousCourseId() {
+        return previousCourseId;
+    }
+
+    public void setPreviousCourseId(Long previousCourseId) {
+        this.previousCourseId = previousCourseId;
     }
 }

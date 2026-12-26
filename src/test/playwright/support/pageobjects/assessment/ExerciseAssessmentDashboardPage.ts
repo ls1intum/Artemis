@@ -3,7 +3,6 @@ import { Commands } from '../../commands';
 
 export class ExerciseAssessmentDashboardPage {
     private readonly page: Page;
-    private complaintTextAreaSelector = '#complaintTextArea';
 
     constructor(page: Page) {
         this.page = page;
@@ -30,7 +29,7 @@ export class ExerciseAssessmentDashboardPage {
     }
 
     getComplaintText() {
-        return this.page.locator(this.complaintTextAreaSelector);
+        return this.page.getByTestId('complaint-text');
     }
 
     getLockedMessage() {
@@ -38,7 +37,7 @@ export class ExerciseAssessmentDashboardPage {
     }
 
     async checkComplaintText(complaintText: string) {
-        await expect(this.getComplaintText()).toHaveValue(complaintText);
+        await expect(this.getComplaintText()).toHaveText(complaintText);
     }
 
     async toggleSecondCorrectionRound() {

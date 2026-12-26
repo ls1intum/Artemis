@@ -30,6 +30,7 @@ class DeimosLimitsTest {
         assertThat(properties.get(DeimosLimits.FINAL_STATE_RESERVED_BYTES_PROPERTY)).isEqualTo(DeimosLimits.DEFAULT_FINAL_STATE_RESERVED_BYTES);
         assertThat(((Number) properties.get(DeimosLimits.MAX_PARTICIPATIONS_PER_RUN_PROPERTY)).longValue()).isEqualTo(DeimosLimits.DEFAULT_MAX_PARTICIPATIONS_PER_RUN);
         assertThat(((Number) properties.get(DeimosLimits.MAX_WINDOW_DAYS_PROPERTY)).longValue()).isEqualTo(DeimosLimits.DEFAULT_MAX_WINDOW_DAYS);
+        assertThat(properties.get(DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY)).isEqualTo(DeimosLimits.DEFAULT_MAX_ANALYSIS_ATTEMPTS);
     }
 
     @Test
@@ -37,6 +38,7 @@ class DeimosLimitsTest {
         assertThat(DeimosLimits.DEFAULT_MAX_FILE_INPUT_BYTES).isGreaterThanOrEqualTo(DeimosLimits.MIN_BYTE_LIMIT);
         assertThat(DeimosLimits.DEFAULT_FINAL_STATE_RESERVED_BYTES).isGreaterThanOrEqualTo(DeimosLimits.MIN_BYTE_LIMIT).isLessThan(DeimosLimits.DEFAULT_MAX_PAYLOAD_BYTES);
         assertThat(DeimosLimits.DEFAULT_MAX_FILE_DIFF_BYTES).isGreaterThanOrEqualTo(DeimosLimits.MIN_BYTE_LIMIT).isLessThanOrEqualTo(DeimosLimits.DEFAULT_MAX_PAYLOAD_BYTES);
+        assertThat(DeimosLimits.DEFAULT_MAX_ANALYSIS_ATTEMPTS).isBetween(DeimosLimits.MIN_ANALYSIS_ATTEMPTS, DeimosLimits.MAX_ANALYSIS_ATTEMPTS);
     }
 
     @Test

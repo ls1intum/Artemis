@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MAX_LENGTH;
 import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MIN_LENGTH;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_FINAL_STATE_RESERVED_BYTES;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_ANALYSIS_ATTEMPTS;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_FILE_DIFF_BYTES;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_FILE_INPUT_BYTES;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_PARTICIPATIONS_PER_RUN;
@@ -12,11 +13,14 @@ import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_PAYL
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_WINDOW_DAYS;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.FINAL_STATE_RESERVED_BYTES_PROPERTY;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_ANALYSIS_ATTEMPTS;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_ANALYSIS_ATTEMPTS_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_FILE_DIFF_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_FILE_INPUT_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_PARTICIPATIONS_PER_RUN_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_PAYLOAD_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_WINDOW_DAYS_PROPERTY;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MIN_ANALYSIS_ATTEMPTS;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MIN_BYTE_LIMIT;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.PAGE_SIZE_PROPERTY;
 
@@ -254,7 +258,7 @@ public class ConfigurationValidator {
     }
 
     /**
-     * Validates the configurable Deimos payload and batch limits.
+     * Validates the configurable Deimos payload, batch and LLM limits.
      * <p>
      * Read with the same property names and defaults as the services that apply them. The byte limits have a floor
      * rather than only having to be positive: the notices and the header appended after the incremental snapshots must
@@ -270,6 +274,7 @@ public class ConfigurationValidator {
         long maxParticipationsPerRun = environment.getProperty(MAX_PARTICIPATIONS_PER_RUN_PROPERTY, Long.class, DEFAULT_MAX_PARTICIPATIONS_PER_RUN);
         int pageSize = environment.getProperty(PAGE_SIZE_PROPERTY, Integer.class, DEFAULT_PAGE_SIZE);
         long maxWindowDays = environment.getProperty(MAX_WINDOW_DAYS_PROPERTY, Long.class, DEFAULT_MAX_WINDOW_DAYS);
+        int maxAnalysisAttempts = environment.getProperty(MAX_ANALYSIS_ATTEMPTS_PROPERTY, Integer.class, DEFAULT_MAX_ANALYSIS_ATTEMPTS);
 
         Map<String, Integer> byteLimits = new LinkedHashMap<>();
         byteLimits.put(MAX_FILE_INPUT_BYTES_PROPERTY, maxFileInputBytes);
@@ -299,6 +304,10 @@ public class ConfigurationValidator {
         }
         if (maxWindowDays <= 0) {
             missingOrInvalidProperties.add("%s (must be positive, got %d)".formatted(MAX_WINDOW_DAYS_PROPERTY, maxWindowDays));
+        }
+        if (maxAnalysisAttempts < MIN_ANALYSIS_ATTEMPTS || maxAnalysisAttempts > MAX_ANALYSIS_ATTEMPTS) {
+            missingOrInvalidProperties
+                    .add("%s (must be between %d and %d, got %d)".formatted(MAX_ANALYSIS_ATTEMPTS_PROPERTY, MIN_ANALYSIS_ATTEMPTS, MAX_ANALYSIS_ATTEMPTS, maxAnalysisAttempts));
         }
     }
 
