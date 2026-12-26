@@ -571,8 +571,12 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             userUtilService.changeUser(TEST_PREFIX + "student" + i);
 
             QuizSubmissionFromStudentDTO quizSubmissionDTO = QuizSubmissionFromStudentDTO.of(quizSubmission);
+            queryInterceptor.startQueryCount();
             Result receivedResult = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/practice", quizSubmissionDTO, Result.class,
                     HttpStatus.OK);
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from assessment_note ") || sql.contains(" from feedback "));
+            assertThat(receivedResult.getId()).isNotNull();
+            assertThat(receivedResult.isRated()).isFalse();
             assertThat(((QuizSubmission) receivedResult.getSubmission()).getSubmittedAnswers()).hasSameSizeAs(quizSubmission.getSubmittedAnswers());
         }
 
@@ -920,10 +924,6 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(quizExercise).isNotNull();
         quizExercise.setDuration((int) Duration.between(quizExercise.getReleaseDate(), ZonedDateTime.now()).getSeconds() - Constants.QUIZ_GRACE_PERIOD_IN_SECONDS);
         quizExercise = exerciseRepository.saveAndFlush(quizExercise);
-
-        // Wait for participant score updates to complete before deleting to avoid FK constraint violations
-        participantScoreScheduleService.executeScheduledTasks();
-        await().until(() -> participantScoreScheduleService.isIdle());
 
         // ...delete the quiz
         request.delete("/api/quiz/quiz-exercises/" + quizExercise.getId(), HttpStatus.ACCEPTED);
@@ -1632,6 +1632,47 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             assertThat(answerIdsAfter).as("and the answer to the question that is not answered any more is gone").doesNotContainKey(unansweredQuestionId);
         }
 
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+        void concurrentExamSavesWithDisjointAnswersKeepOneCompleteSnapshot() throws Exception {
+            QuizExercise quizExercise = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusMinutes(2), null, QuizMode.SYNCHRONIZED);
+            quizExercise.setDuration(600);
+            quizExercise = quizExerciseService.save(quizExercise);
+            request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
+            long exerciseId = quizExercise.getId();
+            var participation = participationRepository.findByExerciseId(exerciseId).iterator().next();
+            long storedSubmissionId = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst().getId();
+            QuizExercise exercise = quizExercise;
+            var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+
+            // All three requests replace the same initially empty submission. No pair conflicts on a question id.
+            var start = new CountDownLatch(1);
+            var ready = new CountDownLatch(3);
+            try (var executor = Executors.newFixedThreadPool(3)) {
+                var futures = new ArrayList<Future<?>>();
+                for (var question : exercise.getQuizQuestions()) {
+                    var snapshot = QuizExerciseFactory.generateSubmissionForThreeQuestions(exercise, 1, true, ZonedDateTime.now());
+                    snapshot.setId(storedSubmissionId);
+                    snapshot.getSubmittedAnswers().removeIf(answer -> !answer.getQuizQuestion().getId().equals(question.getId()));
+                    assertThat(snapshot.getSubmittedAnswers()).hasSize(1);
+                    futures.add(executor.submit(() -> {
+                        ready.countDown();
+                        start.await(10, TimeUnit.SECONDS);
+                        quizSubmissionService.saveSubmissionForExamMode(exercise, snapshot, student, null);
+                        return null;
+                    }));
+                }
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+                for (var future : futures) {
+                    future.get(30, TimeUnit.SECONDS);
+                }
+            }
+
+            var stored = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst();
+            assertThat(stored.getSubmittedAnswers()).hasSize(1);
+        }
+
         /**
          * The exam mode marks every save as submitted and lets the student save again, so unlike the live mode it must not reject a save of a submitted submission. It
          * still has to keep one answer per question when saves arrive together.
@@ -1659,8 +1700,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
                         var saved = QuizExerciseFactory.generateSubmissionForThreeQuestions(exercise, 1, true, ZonedDateTime.now());
                         saved.setId(storedSubmissionId);
                         start.await();
-                        // none of the saves may fail: the ones that lose against another one are repeated, and the submission has no answers yet, so all of them insert the same
-                        // three
+                        // All four saves start with the same three questions and must succeed.
                         quizSubmissionService.saveSubmissionForExamMode(exercise, saved, student, null);
                         return null;
                     }));
@@ -1677,6 +1717,22 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             var answers = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst().getSubmittedAnswers();
             assertThat(answers).hasSize(3);
             assertThat(answers.stream().map(answer -> answer.getQuizQuestion().getId())).doesNotHaveDuplicates();
+
+            // A later autosave updates one existing selection and clears the other two, without replacing the retained row.
+            var before = storedAnswerIdByQuestionId(exerciseId);
+            var freshQuiz = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(exerciseId);
+            var changed = QuizExerciseFactory.generateSubmissionForThreeQuestions(freshQuiz, 2, true, ZonedDateTime.now());
+            changed.setId(storedSubmissionId);
+            changed.getSubmittedAnswers().removeIf(answer -> !(answer instanceof MultipleChoiceSubmittedAnswer));
+            var selection = (MultipleChoiceSubmittedAnswer) changed.getSubmittedAnswers().iterator().next();
+            queryInterceptor.startQueryCount();
+            quizSubmissionService.saveSubmissionForExamMode(freshQuiz, changed, student, null);
+            assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.startsWith("insert into submitted_answer ") || sql.contains(" from quiz_question "));
+            var persisted = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst().getSubmittedAnswers();
+            assertThat(persisted).singleElement().isInstanceOfSatisfying(MultipleChoiceSubmittedAnswer.class, answer -> {
+                assertThat(answer.getId()).isEqualTo(before.get(selection.getQuizQuestion().getId()));
+                assertThat(answer.toSelectedIds()).isEqualTo(selection.toSelectedIds());
+            });
         }
 
         /**

@@ -40,7 +40,6 @@ export class ProgrammingExamSummaryComponent implements OnInit {
     readonly exam = input<Exam>(undefined!);
     readonly isAfterStudentReviewStart = input(false);
     readonly resultsPublished = input(false);
-    readonly isPrinting = input(false);
     readonly isAfterResultsArePublished = input(false);
     readonly instructorView = input(false);
 

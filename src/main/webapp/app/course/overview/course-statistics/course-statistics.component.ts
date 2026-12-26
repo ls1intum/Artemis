@@ -2,7 +2,7 @@ import { AfterViewInit, Component, EventEmitter, OnDestroy, OnInit, TemplateRef,
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
 import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { TranslateService } from '@ngx-translate/core';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { CourseOverviewExercisesService } from 'app/course/overview/services/course-overview-exercises.service';
@@ -42,11 +42,11 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 
-const QUIZ_EXERCISE_COLOR = 'var(--statistics-score-quiz-color)';
-const PROGRAMMING_EXERCISE_COLOR = 'var(--statistics-score-programming-color)';
-const MODELING_EXERCISE_COLOR = 'var(--statistics-score-modeling-color)';
-const TEXT_EXERCISE_COLOR = 'var(--statistics-score-text-color)';
-const FILE_UPLOAD_EXERCISE_COLOR = 'var(--statistics-score-file-upload-color)';
+const QUIZ_EXERCISE_COLOR = 'var(--category-sky)';
+const PROGRAMMING_EXERCISE_COLOR = 'var(--category-amber)';
+const MODELING_EXERCISE_COLOR = 'var(--category-indigo)';
+const TEXT_EXERCISE_COLOR = 'var(--category-pink)';
+const FILE_UPLOAD_EXERCISE_COLOR = 'var(--category-teal)';
 
 interface YourOverallPointsEntry extends ChartSeriesEntry {
     color: string;
@@ -265,8 +265,9 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
         MODELING_EXERCISE_COLOR,
         TEXT_EXERCISE_COLOR,
         FILE_UPLOAD_EXERCISE_COLOR,
-        GraphColors.LIGHT_BLUE,
-        GraphColors.RED,
+        GraphColors.GREY,
+        // The missing points are the neutral rest of the ring. Red is too close to the colors of programming and text exercises.
+        GraphColors.LIGHT_GREY,
     ];
 
     /** Bumped on a language change, so label computeds re-run; the value itself is never read for content. */
@@ -322,7 +323,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
 
     // Icons
     readonly faFilter = faFilter;
-    faQuestionCircle = faQuestionCircle;
+    faBookOpen = faBookOpen;
     faClipboard = faClipboard;
 
     // The extracted controls template from our template to be rendered in the top bar of "CourseOverviewComponent"

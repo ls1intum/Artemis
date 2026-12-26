@@ -1,9 +1,7 @@
 package de.tum.cit.aet.artemis.plagiarism.domain;
 
-import java.io.File;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
@@ -23,10 +21,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.jplag.JPlagComparison;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /**
  * Pair of compared student submissions whose similarity is above a certain threshold.
@@ -77,27 +73,6 @@ public class PlagiarismComparison extends DomainObject implements Comparable<Pla
      */
     @Column(name = "status")
     private PlagiarismStatus status = PlagiarismStatus.NONE;
-
-    /**
-     * Create a new PlagiarismComparison instance from an existing JPlagComparison object.
-     *
-     * @param jplagComparison     JPlag comparison to map to the new PlagiarismComparison instance
-     * @param exercise            the exercise to which the comparison belongs, either Text or Programming
-     * @param submissionDirectory the directory to which all student submissions have been downloaded / stored
-     * @return a new instance with the content of the JPlagComparison
-     */
-    public static PlagiarismComparison fromJPlagComparison(JPlagComparison jplagComparison, Exercise exercise, File submissionDirectory) {
-        PlagiarismComparison comparison = new PlagiarismComparison();
-
-        comparison.setSubmissionA(PlagiarismSubmission.fromJPlagSubmission(jplagComparison.firstSubmission(), exercise, submissionDirectory));
-        comparison.setSubmissionB(PlagiarismSubmission.fromJPlagSubmission(jplagComparison.secondSubmission(), exercise, submissionDirectory));
-        comparison.setMatches(jplagComparison.matches().stream().map(PlagiarismMatch::fromJPlagMatch).collect(Collectors.toSet()));
-        // Note: JPlag returns a value between 0 and 1, we assume and store a value between 0 and 100 (percentage) in the database
-        comparison.setSimilarity(jplagComparison.similarity() * 100);
-        comparison.setStatus(PlagiarismStatus.NONE);
-
-        return comparison;
-    }
 
     /**
      * Puts a submission on the first side of this comparison, replacing whatever was there.

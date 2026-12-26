@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.Date;
 import java.util.HexFormat;
 import java.util.Map;
@@ -36,6 +37,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.GenericFilterBean;
 import org.springframework.web.util.WebUtils;
 
+import de.tum.cit.aet.artemis.account.service.UserSessionService;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.service.PasskeyTokenRenewalService;
 import io.jsonwebtoken.Claims;
@@ -55,6 +57,8 @@ public class JWTFilter extends GenericFilterBean {
     private final JWTCookieService jwtCookieService;
 
     private final PasskeyTokenRenewalService passkeyTokenRenewalService;
+
+    private final UserSessionService userSessionService;
 
     /** The longest a "remember me" session may live, measured from the original login, however often it is extended. */
     private final long maxSessionLifetimeInSeconds;
@@ -83,10 +87,11 @@ public class JWTFilter extends GenericFilterBean {
     private final long tokenValidityInSecondsForPasskey;
 
     public JWTFilter(TokenProvider tokenProvider, JWTCookieService jwtCookieService, long tokenValidityInSecondsForPasskey, PasskeyTokenRenewalService passkeyTokenRenewalService,
-            long maxSessionLifetimeInSeconds) {
+            UserSessionService userSessionService, long maxSessionLifetimeInSeconds) {
         this.tokenProvider = tokenProvider;
         this.jwtCookieService = jwtCookieService;
         this.passkeyTokenRenewalService = passkeyTokenRenewalService;
+        this.userSessionService = userSessionService;
         this.maxSessionLifetimeInSeconds = maxSessionLifetimeInSeconds;
         this.tokenValidityInSecondsForPasskey = tokenValidityInSecondsForPasskey;
     }
@@ -108,30 +113,28 @@ public class JWTFilter extends GenericFilterBean {
      * <b>Security:</b>
      * </p>
      * <p>
-     * This mechanism relies on secure cookie storage and HTTPS. An issued token is still not revocable on demand - it is
-     * validated from its claims alone - but a passkey session is no longer extended once the passkey it was issued for has
-     * been deleted, so deleting a passkey bounds the session to its current token. Role changes are not checked, as
+     * This mechanism relies on secure cookie storage and HTTPS. A session that was ended is refused before this method is
+     * reached. Deleting a passkey does not end its sessions, but a passkey session is no longer extended once the passkey it
+     * was issued for has been deleted, so deleting a passkey bounds the session to its current token. Role changes are not checked, as
      * resources for non-admin roles will validate the current role during access.
      * </p>
      *
      * @param jwtToken       The current JWT token to evaluate for renewal.
+     * @param claims         The verified claims of the current token.
      * @param authentication The {@link org.springframework.security.core.Authentication} object associated with the token.
      * @param response       The {@link jakarta.servlet.http.HttpServletResponse} where the renewed token will be added as a cookie.
+     * @return the authentication for this request, including the session started by a renewal
      * @throws NotAuthorizedException If the token cannot be renewed due to validation or other issues.
      */
-    private void rotateTokenSilently(String jwtToken, Authentication authentication, HttpServletResponse response) throws NotAuthorizedException {
-        // Parsed once for every claim below. Each String accessor on TokenProvider verifies the signature again, and this
-        // method runs on every authenticated cookie request, so reading the claims through them cost one verification each
-        // even for a session that is not due for rotation.
-        Claims claims = this.tokenProvider.parseClaims(jwtToken);
-
+    @Nullable
+    private Authentication rotateTokenSilently(String jwtToken, Claims claims, Authentication authentication, HttpServletResponse response) throws NotAuthorizedException {
         // Both kinds of session are extended while they stay in use, up to a ceiling measured from the original login: the
         // passkey lifetime for a passkey session, max-session-lifetime-in-seconds for a "remember me" one. A plain session
         // is never extended - it is meant to be short.
         boolean isPasskeySession = Objects.equals(this.tokenProvider.getAuthenticationMethod(claims), AuthenticationMethod.PASSKEY);
         boolean isRememberMeSession = this.tokenProvider.isRememberMeSession(claims);
         if (!isPasskeySession && !isRememberMeSession) {
-            return;
+            return authentication;
         }
 
         // Extract issued and expiration timestamps from the existing token
@@ -146,50 +149,70 @@ public class JWTFilter extends GenericFilterBean {
         // Trigger rotation if token has less than half of its validity period remaining
         boolean isRemainingLifetimeBelowHalf = remainingLifetime < tokenValidityInMs / 2;
         if (isRemainingLifetimeBelowHalf) {
-            // A rotation is the one moment in a session's life where a database lookup is affordable - it happens once per
-            // rotation interval, not per request - so it is where everything that cannot reach an issued token is
-            // re-checked: the passkey still exists, the account is still active, and its credentials have not changed since
+            // A rotation happens once per rotation interval, not per request, so it is where everything that does not end the
+            // session itself is re-checked: the passkey still exists, the account is still active, and its credentials have not changed since
             // the session started.
             // Asked before the lookups, so a token already refused costs nothing further.
             if (isRenewalAlreadyRefused(jwtToken, nowInMs)) {
-                return;
+                return authentication;
             }
             String passkeyCredentialId = this.tokenProvider.getPasskeyCredentialId(claims);
             // Only a passkey session has a passkey to verify. Asking for a password session too would refuse every
             // "remember me" extension on an installation that does not have passkeys enabled.
             if (isPasskeySession && !passkeyTokenRenewalService.mayExtendPasskeySession(passkeyCredentialId)) {
                 rememberRefusedRenewal(jwtToken, expirationDate.getTime());
-                return;
+                return authentication;
             }
             if (!passkeyTokenRenewalService.mayExtendSessionForAccount(authentication.getName(), issuedAt.toInstant())) {
                 rememberRefusedRenewal(jwtToken, expirationDate.getTime());
-                return;
+                return authentication;
             }
 
             // Neither kind of session may outlive its ceiling, measured from the original login: the passkey lifetime for a
             // passkey session, and for a password session the lifetime a single non-rotating token used to have. This is the
             // only bound, deliberately - counting extensions instead would make the maximum depend on when the rotating
             // requests arrive. It is also all that bounds an externally managed account, where a password reset or a
-            // deactivation done in LDAP, SAML or OIDC leaves no trace in the local fields the checks above read.
+            // deactivation done in SAML or OIDC leaves no trace in the local fields the checks above read.
             long sessionCeilingInSeconds = isPasskeySession ? this.tokenValidityInSecondsForPasskey : this.maxSessionLifetimeInSeconds;
             long newTokenExpirationTimeInMs = Math.min(nowInMs + tokenValidityInMs, issuedAt.getTime() + Math.multiplyExact(sessionCeilingInSeconds, 1000));
             if (newTokenExpirationTimeInMs <= nowInMs) {
                 // The ceiling has been reached, so there is no window left to hand out.
-                return;
+                return authentication;
             }
+            Instant newTokenExpiration = Instant.ofEpochMilli(newTokenExpirationTimeInMs);
+            String sessionId = getOrStartSession(claims, jwtToken, authentication.getName(), newTokenExpiration);
+            if (sessionId == null) {
+                rememberRefusedRenewal(jwtToken, expirationDate.getTime());
+                return authentication;
+            }
+            userSessionService.extendSession(sessionId, newTokenExpiration);
             // Determine the lifetime of the rotated token
             long rotatedTokenDurationInMs = newTokenExpirationTimeInMs - nowInMs;
-            // Create the rotated token with updated expiration and same issued time/tools
-            // The passkey claims are read from the expiring token and passed on explicitly: the authentication was rebuilt
-            // from that token and carries no details, so deriving them from it would drop the credential id (defeating the
-            // check above from the second rotation onwards) and reset the super-admin approval flag.
+            // Preserve the original sign-in and passkey claims across renewals.
             var rotatedToken = this.tokenProvider.createToken(authentication, issuedAt, new Date(newTokenExpirationTimeInMs), this.tokenProvider.getTools(claims), isPasskeySession,
-                    passkeyCredentialId, this.tokenProvider.isPasskeySuperAdminApproved(claims), isRememberMeSession);
+                    passkeyCredentialId, this.tokenProvider.isPasskeySuperAdminApproved(claims), isRememberMeSession, sessionId);
 
             // Build and set the new token as a response cookie
             ResponseCookie responseCookie = jwtCookieService.buildRotatedCookie(rotatedToken, rotatedTokenDurationInMs);
             response.addHeader(HttpHeaders.SET_COOKIE, responseCookie.toString());
+            // A tool token created by this request must already share the new session of a pre-upgrade cookie.
+            if (tokenProvider.getSessionId(claims) == null) {
+                return tokenProvider.getAuthentication(rotatedToken);
+            }
         }
+        return authentication;
+    }
+
+    /**
+     * Reuse the token's session or the one shared by renewals of the same pre-upgrade cookie.
+     */
+    @Nullable
+    private String getOrStartSession(Claims claims, String jwtToken, String login, Instant newTokenExpiration) {
+        String sessionId = this.tokenProvider.getSessionId(claims);
+        if (sessionId != null) {
+            return sessionId;
+        }
+        return userSessionService.sessionForLegacyToken(digestOf(jwtToken), login, claims.getIssuedAt().toInstant(), newTokenExpiration);
     }
 
     /**
@@ -235,12 +258,12 @@ public class JWTFilter extends GenericFilterBean {
     }
 
     /**
-     * Hashes a token so the cache key cannot be replayed if it is ever read out of memory.
+     * The same digest identifies renewals of a pre-upgrade cookie and keys refused renewals without storing the token.
      *
      * @param jwtToken the signed token
      * @return a hex SHA-256 digest of the token
      */
-    private static String digestOf(String jwtToken) {
+    public static String digestOf(String jwtToken) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(jwtToken.getBytes(StandardCharsets.UTF_8)));
@@ -301,13 +324,19 @@ public class JWTFilter extends GenericFilterBean {
                 return;
             }
 
+            if (!userSessionService.isActive(this.tokenProvider.getSessionId(claims))) {
+                // The session was ended. The request continues like one without credentials, so public endpoints, such as the login, still answer.
+                filterChain.doFilter(servletRequest, servletResponse);
+                return;
+            }
+
             // Resolve the Spring Security authentication from the JWT
             Authentication authentication = this.tokenProvider.getAuthentication(jwtToken, claims);
 
             // Only consider rotating secure, cookie-based tokens without tool-specific data
             boolean tokenIsConsideredSecure = "cookie".equals(source) && tool == null;
-            if (tokenIsConsideredSecure && authentication != null) {
-                rotateTokenSilently(jwtToken, authentication, httpServletResponse);
+            if (tokenIsConsideredSecure && authentication != null && !"/api/core/public/logout".equals(requestPath)) {
+                authentication = rotateTokenSilently(jwtToken, claims, authentication, httpServletResponse);
             }
 
             // Set the security context if authentication succeeded

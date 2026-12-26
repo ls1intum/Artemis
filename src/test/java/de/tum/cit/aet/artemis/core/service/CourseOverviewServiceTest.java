@@ -13,6 +13,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementOverviewDTO;
 import de.tum.cit.aet.artemis.course.service.CourseOverviewService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -45,11 +46,11 @@ class CourseOverviewServiceTest extends AbstractSpringIntegrationIndependentTest
         courseRepository.save(inactiveCourse);
 
         var courses = courseOverviewService.getAllCoursesForManagementOverview(false);
-        assertThat(courses).contains(inactiveCourse, course);
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).contains(inactiveCourse.getId(), course.getId());
 
         courses = courseOverviewService.getAllCoursesForManagementOverview(true);
-        assertThat(courses).contains(course);
-        assertThat(courses).doesNotContain(inactiveCourse);
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).contains(course.getId());
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).doesNotContain(inactiveCourse.getId());
     }
 
     @Test
@@ -62,21 +63,28 @@ class CourseOverviewServiceTest extends AbstractSpringIntegrationIndependentTest
         inactiveCourse.setEndDate(ZonedDateTime.now().minusDays(7));
         courseRepository.save(inactiveCourse);
         var instructorsCourse = courseUtilService.createCourse();
+        instructorsCourse.setStartDate(ZonedDateTime.now().plusDays(2));
+        instructorsCourse.setEndDate(ZonedDateTime.now().plusDays(3));
+        instructorsCourse.setCourseIcon("test-icon.png");
         courseRepository.save(instructorsCourse);
 
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         userUtilService.enrollUserInCourse(instructor, inactiveCourse, CourseRole.INSTRUCTOR);
         userUtilService.enrollUserInCourse(instructor, instructorsCourse, CourseRole.INSTRUCTOR);
 
+        userUtilService.enrollUserInCourse(instructor, instructorsCourse, CourseRole.EDITOR);
         var courses = courseOverviewService.getAllCoursesForManagementOverview(false);
-        assertThat(courses).contains(instructorsCourse);
-        assertThat(courses).contains(inactiveCourse);
-        assertThat(courses).doesNotContain(course);
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).containsOnlyOnce(instructorsCourse.getId());
+        var upcoming = courses.stream().filter(row -> row.id() == instructorsCourse.getId()).findFirst().orElseThrow();
+        assertThat(upcoming.courseIcon()).isEqualTo(instructorsCourse.getCourseIcon()).endsWith("/icons/test-icon.png");
+        assertThat(upcoming.title()).isEqualTo(instructorsCourse.getTitle());
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).contains(inactiveCourse.getId());
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).doesNotContain(course.getId());
 
         courses = courseOverviewService.getAllCoursesForManagementOverview(true);
-        assertThat(courses).contains(instructorsCourse);
-        assertThat(courses).doesNotContain(inactiveCourse);
-        assertThat(courses).doesNotContain(course);
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).contains(instructorsCourse.getId());
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).doesNotContain(inactiveCourse.getId());
+        assertThat(courses).extracting(CourseManagementOverviewDTO::id).doesNotContain(course.getId());
     }
 
     @Test

@@ -1,8 +1,8 @@
 /* Card-like surface shared by the content cards and the enable/disable toggle row. */
 .iris-toggle-row,
 .iris-card {
-    background: var(--iris-secondary-background);
-    border: 1px solid var(--iris-accent-background);
+    background: var(--raised-bg);
+    border: 1px solid var(--border-color);
     border-radius: 0.5rem;
 }
 
@@ -12,7 +12,7 @@
     border-radius: 1rem;
     color: var(--body-color);
     padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .iris-settings-content {
@@ -21,12 +21,11 @@
 }
 
 /*
- * The tab panels are TUM AET UI components, whose hosts reset the font size to the kit base (1rem) and the line height
- * with it. The page keeps the application's base size (0.9rem, 1.5), which is what everything inside inherits.
+ * The tab panels are TUM AET UI components, whose hosts reset the line height to the one of the kit. The page keeps the
+ * line height of the application, which everything inside inherits.
  */
 .iris-general-panel,
 .admin-section {
-    font-size: 0.9rem;
     line-height: 1.5;
 }
 
@@ -45,13 +44,13 @@
 }
 
 .iris-card-title {
-    font-size: 1rem;
+    font-size: var(--text-sm);
 }
 
-/* On a <small> this also overrides the element's default 0.875em shrink */
+/* On a <small> this also overrides the smaller size of the element. */
 .iris-card-subtitle {
-    color: var(--iris-label-color) !important;
-    font-size: 0.875rem;
+    color: var(--text-body-secondary) !important;
+    font-size: var(--text-sm);
 }
 
 /*
@@ -164,7 +163,7 @@
 
 .iris-slider-wrapper::before {
     right: 0;
-    background: var(--iris-accent-background);
+    background: var(--border-color);
 }
 
 .iris-slider-wrapper::after {
@@ -200,8 +199,8 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--white);
-    border: 2px solid var(--iris-accent-border-color);
+    background: var(--module-bg);
+    border: 2px solid var(--border-color);
     transform: translate(-50%, -50%);
     transition:
         border-color 0.15s ease,
@@ -256,7 +255,7 @@
     height: 20px;
     border: 2px solid var(--primary);
     border-radius: 50%;
-    background: var(--white);
+    background: var(--module-bg);
     cursor: pointer;
     margin-top: 2px; /* centres the thumb in the 24px track */
     appearance: none;
@@ -268,7 +267,7 @@
     height: 20px;
     border: 2px solid var(--primary);
     border-radius: 50%;
-    background: var(--white);
+    background: var(--module-bg);
     cursor: pointer;
 }
 
@@ -329,7 +328,7 @@
     /* Reserve room for the absolutely positioned labels */
     height: 1.5em;
     color: var(--body-color);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
 }
 
 .iris-slider-labels .iris-slider-label {
@@ -343,12 +342,12 @@
 }
 
 .iris-support-description {
-    background: var(--iris-primary-background);
+    background: var(--module-bg);
     border-radius: 0.5rem;
     padding: 1.25rem;
     margin-top: 1rem;
-    font-size: 0.875rem;
-    color: var(--iris-label-color) !important;
+    font-size: var(--text-sm);
+    color: var(--text-body-secondary) !important;
 }
 
 .iris-support-description strong {
@@ -358,8 +357,8 @@
 
 /* "Best suited for" line — cancel the <small> shrink to match the body text */
 .iris-support-description > small {
-    font-size: 0.875rem;
-    color: var(--iris-label-color) !important;
+    font-size: var(--text-sm);
+    color: var(--text-body-secondary) !important;
 }
 
 /* The "Best suited for:" label is wrapped in <em>; render it upright */
@@ -368,7 +367,7 @@
 }
 
 .iris-example-conversation {
-    background: var(--iris-secondary-background);
+    background: var(--raised-bg);
     border-radius: 0.5rem;
     padding: 1rem;
     margin-top: 1rem;
@@ -376,7 +375,7 @@
 
 /* "Example conversation at this level" label */
 .iris-example-conversation > small {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
 }
 
 .iris-user-avatar {
@@ -387,8 +386,9 @@
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: var(--iris-tertiary-background);
-    color: var(--iris-label-color);
+    background: var(--primary-bg);
+    color: var(--text-body-secondary);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 1rem;
 }
 
@@ -400,7 +400,7 @@
 }
 
 .iris-message-user .bubble {
-    background: var(--iris-tertiary-background);
+    background: var(--primary-bg);
     border-bottom-right-radius: 0.25rem;
     max-width: 55%;
 }
@@ -416,7 +416,7 @@
 }
 
 .iris-message-iris .bubble {
-    background: var(--iris-primary-background);
+    background: var(--module-bg);
     border-bottom-left-radius: 0.25rem;
     max-width: 55%;
 
@@ -430,21 +430,22 @@
  */
 .iris-message-iris .bubble code {
     font-family: Menlo, Monaco, Consolas, 'Courier New', monospace;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- rendered content, relative to the text around it */
     font-size: 0.85em;
-    background: var(--iris-accent-background);
+    background: var(--primary-bg);
     color: var(--body-color);
     padding: 0.1em 0.35em;
     border-radius: 0.25rem;
 }
 
 .iris-info-banner {
-    background: var(--iris-blue-background);
+    background: var(--primary-bg);
     border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
     border-radius: 0.5rem;
     padding: 1rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 500;
-    color: var(--primary);
+    color: var(--body-color);
     display: flex;
     align-items: flex-start;
     gap: 0.5rem;

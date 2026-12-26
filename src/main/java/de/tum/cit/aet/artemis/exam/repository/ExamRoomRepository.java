@@ -6,9 +6,11 @@ import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
@@ -33,6 +35,14 @@ import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 @Lazy
 @Repository
 public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long> {
+
+    @Query("""
+            SELECT r.id, r.roomNumber, r.alternativeRoomNumber, r.name, r.alternativeName, r.building
+            FROM ExamRoomExamAssignment a
+                JOIN a.examRoom r
+            WHERE a.exam.id = :examId
+            """)
+    Set<ExamRoomForDistributionDTO> findRoomsForDistributionByExamId(@Param("examId") long examId);
 
     /**
      * Finds and returns all IDs of outdated and unused exam rooms.
@@ -186,5 +196,35 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     default Set<ExamRoom> findAllNewestExamRoomVersionsWithEagerLayoutStrategies() {
         Set<Long> idsOfNewestExamRoomVersions = findAllIdsOfNewestExamRoomVersions();
         return findAllWithEagerLayoutStrategiesByIdIn(idsOfNewestExamRoomVersions);
+    }
+
+    @Modifying
+    @Query("""
+            DELETE FROM LayoutStrategy strategy
+            WHERE strategy.examRoom.id IN :roomIds
+            """)
+    void deleteLayoutsForRooms(Set<Long> roomIds);
+
+    @Modifying
+    @Query("""
+            DELETE FROM ExamRoom room
+            WHERE room.id IN :roomIds
+            """)
+    int deleteRooms(Set<Long> roomIds);
+
+    /**
+     * Remove obsolete rooms and their layouts together. The exam assignment foreign key rejects the
+     * room deletion if a room was concurrently assigned, rolling the layout deletion back as well.
+     *
+     * @return the number of removed rooms
+     */
+    @Transactional
+    default int deleteOutdatedUnusedRooms() {
+        var ids = findAllIdsOfOutdatedAndUnusedExamRooms();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        deleteLayoutsForRooms(ids);
+        return deleteRooms(ids);
     }
 }

@@ -42,10 +42,17 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
     // Simplified listeners that do not require changed entry but just notification
     private final ConcurrentHashMap<UUID, MapListener> mapListeners = new ConcurrentHashMap<>();
 
+    /**
+     * Shared by every map, as in {@link LocalQueue}. A pool per map is never shut down, so each map that is discarded keeps
+     * its idle threads for another minute; a test creating many maps can then run the JVM out of native threads.
+     */
+    private static final ExecutorService SHARED_NOTIFICATION_EXECUTOR = Executors
+            .newCachedThreadPool(BasicThreadFactory.builder().namingPattern("local-map-listener-%d").daemon().build());
+
     private final ExecutorService notificationExecutor;
 
     public LocalMap() {
-        this(Executors.newCachedThreadPool(BasicThreadFactory.builder().namingPattern("local-map-listener-%d").daemon().build()));
+        this(SHARED_NOTIFICATION_EXECUTOR);
     }
 
     public LocalMap(ExecutorService notificationExecutor) {
@@ -355,8 +362,15 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
         mapListeners.remove(registrationId);
     }
 
+    /** Avoid starting idle executor threads for maps that have no listeners. */
+    private void dispatchNotification(Runnable notification) {
+        if (!entryListeners.isEmpty() || !mapListeners.isEmpty()) {
+            notificationExecutor.execute(notification);
+        }
+    }
+
     private void notifyEntryAdded(K key, V value) {
-        notificationExecutor.execute(() -> {
+        dispatchNotification(() -> {
             try {
                 for (MapEntryListener<K, V> listener : entryListeners.values()) {
                     try {
@@ -382,7 +396,7 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
     }
 
     private void notifyEntryUpdated(K key, V newValue, V oldValue) {
-        notificationExecutor.execute(() -> {
+        dispatchNotification(() -> {
             try {
                 for (MapEntryListener<K, V> listener : entryListeners.values()) {
                     try {
@@ -408,7 +422,7 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
     }
 
     private void notifyEntryRemoved(K key, V oldValue) {
-        notificationExecutor.execute(() -> {
+        dispatchNotification(() -> {
             try {
                 for (MapEntryListener<K, V> listener : entryListeners.values()) {
                     try {

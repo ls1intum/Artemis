@@ -2,319 +2,183 @@
 id: server-tests
 title: Server Tests
 sidebar_label: Server Tests
-last_reviewed: 2026-11-28
+description: Choose a JUnit test, prepare Artemis fixtures and diagnose failures in a shared Spring context.
+last_reviewed: 2026-12-23
 ---
 
-import Callout from "../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
-import Image, { ImageSize } from '../../../src/components/Image/Image';
-import FileUploadUtilServiceFactory from './assets/FileUpload_UtilService_Factory.png';
+## Choose the test {/* #general-testing-tips */}
 
-This section covers recommended practices for writing Artemis server tests.
+Start with the behavior that would fail if the change broke. Run the closest existing test before adding another fixture.
+See [Running Server Tests Locally](/developer/local-database-tests) for the Gradle commands, databases and IntelliJ configurations.
 
-**Docker is required** to run server tests. Tests run against PostgreSQL via Testcontainers by default to match the production database engine.
+| What could break? | Start with |
+| --- | --- |
+| A calculation accepts a value outside the tolerance | A plain JUnit test with fixed inputs, such as [RoundingUtilTest](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/core/util/RoundingUtilTest.java). |
+| A tutor can read exam scores | An integration test with an enrolled tutor and a request that must return `403`. Check the allowed role separately. |
+| A list triggers one extra query per row | A representative set of records and a [query count assertion](#counting-database-query-calls-within-tests). |
+| A new class bypasses a module boundary | A rule in the appropriate [architecture test](#archunit). |
+| The browser shows the wrong result | A [client spec](/developer/guidelines/client-tests) for rendering or [Playwright](/developer/e2e-testing-playwright) for a complete workflow. |
 
-You can execute server tests with the following commands:
+Place tests under `src/test/java/de/tum/cit/aet/artemis/` in the relevant module and use the `*Test.java` suffix.
+Use `should<ExpectedBehavior>When<StateUnderTest>` for descriptive method names.
+Group related cases with `@Nested`. Parameterize cases that share the same setup and assertion.
+Choose expected values independently of the production method.
 
-* Execute all tests (PostgreSQL, default): `./gradlew test -x webapp`
-* Execute tests with a coverage report: `./gradlew test jacocoTestReport -x webapp`
-* Run a single test: `./gradlew test --tests ExamIntegrationTest -x webapp`
-* Verify code coverage (after tests): `./gradlew jacocoTestCoverageVerification -x webapp`
+## Prepare test data {/* #utilservices-and-factories */}
 
-The code coverage thresholds are defined in [jacoco.gradle](https://github.com/ls1intum/Artemis/blob/develop/gradle/jacoco.gradle).
+Use a factory to construct objects and a module's utility service to persist them.
+Keep the operation under test visible. If the test checks a request, prepare records directly and make that request once.
+Use the IDs returned by the database. Multiple tests can allocate IDs concurrently.
 
-To run the server tests against MySQL in a Docker test container, use the following task. MySQL support is deprecated and removed in Artemis 11 (see [Planned removals in Artemis 11](/about/roadmap#planned-removals-in-artemis-11)), together with this task:
+### Course membership
 
-* Execute tests with MySQL container: `./gradlew testMysql -x webapp`
+`@WithMockUser` sets the authenticated principal. For course access, the corresponding user also needs a role in `user_course_role`.
+A test for a denied operation can pass for the wrong reason if the tutor was never enrolled.
 
-## General testing tips
+- For the tutor in the exam example, call `userUtilService.enrollUserInCourse(tutor, course, CourseRole.TEACHING_ASSISTANT)`.
+- For existing users with a shared login prefix, use `userUtilService.enrollPrefixedUsersInCourse(course, userPrefix)`.
+- For a new course with those users, use `courseUtilService.addEnrolledEmptyCourse(userPrefix)`.
 
-Use appropriate and descriptive names for test cases so developers can easily understand what you test without looking deeper into it.
-Instead of naming your variables `int a`, `double b`, `String c`, you should use meaningful names that elucidate their purpose.
-To increase readability, prefix variable names with `actual` and `expected`.
+See [UserUtilService](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/account/util/UserUtilService.java)
+and [CourseUtilService](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/core/util/CourseUtilService.java).
+When a helper is missing, add it to the relevant utility or factory and document its preconditions.
 
-We want to follow the naming convention `should<ExpectedBehavior>When<StateUnderTest>`.
-For example, if you want to test that an unknown user should not be able to `borrow` a `Book`, `BookIntegrationTest.shouldReturnForbiddenWhenUserUnknown()` would be an appropriate name for the test case.
-Using a nested class can improve the readability of the test names as well as the structure of the test class.
-When comparing two books in the test, use meaningful names such as `actualBook` and `expectedBook`.
+## Assert the outcome {/* #assert-using-the-most-specific-overload-method */}
 
-```java
-@Nested
-class BorrowBook {
-
-    @Test
-    void shouldReturnForbiddenWhenUserUnknown() {
-        [...]
-        assertThat(actualBook).isEqualTo(expectedBook);
-    }
-
-    [...]
-}
-```
-
-Try to follow the best practices for Java testing:
-
-* Write small and specific tests by using helper functions with relevant parameters.
-* Assert what's relevant and avoid writing a single test covering all edge cases.
-* Write dumb tests by avoiding the reuse of production code and focusing on comparing output values with hard-coded values.
-* Invest in a testable implementation by avoiding static access, using constructor injection, and separating business logic from asynchronous execution.
-* Instead of using random, use fixed test data to make error messages better understandable.
-* Make use of [JUnit 5](https://junit.org/junit5/docs/current/user-guide/#writing-tests) features such as parameterized tests and nested test classes.
-* Follow [best practices](https://www.baeldung.com/spring-tests) related to spring testing.
-
-For a more detailed overview, check out [modern best testing practices](https://phauer.com/2019/modern-best-practices-testing-java/).
-
-
-## Assert using the most specific overload method
-
-When asserting in server tests, use `assertThat` from the [AssertJ](https://github.com/assertj/assertj) library.
-Another assertion statement, such as `isEqualTo()`, **must**  follow the call.
-Using specific assertion statements rather than always expecting boolean values is the best practice.
-
-For example, instead of
-
-```java
-assertThat(submissions.size()).isEqualTo(1);
-assertThat(submissionInDb.isPresent()).isTrue();
-assertThat(submissionInDb.get().getFilePath().contains("file.png")).isTrue();
-```
-
-use the built-in assertions directly:
+Use AssertJ and finish every `assertThat` with a specific assertion.
+Keep the original collection, optional or string in the error message.
 
 ```java
 assertThat(submissions).hasSize(1);
 assertThat(submissionInDb).isPresent();
 assertThat(submissionInDb.get().getFilePath()).contains("file.png");
+assertThat(submission.isSubmittedInTime()).as("submission before the deadline").isTrue();
 ```
 
-These assertions provide better error messages when they fail and improve the code readability. However, not all methods are suitable for this type of assertion.
-If the `isTrue` assertion is unavoidable, specify a custom error message using the `as` keyword:
+When a database round trip must preserve a point in time, compare the instants.
+A different offset can represent the same deadline.
 
 ```java
-assertThat(submission.isSubmittedInTime()).as("submission should be in time").isTrue();
+assertThat(actual.getDueDate().toInstant()).isEqualTo(expected.getDueDate().toInstant());
 ```
 
-For more information, please read [the AssertJ documentation](https://assertj.github.io/doc/#assertj-core-assertions-guide), especially the [section about avoiding incorrect usage](https://assertj.github.io/doc/#assertj-core-incorrect-usage).
+## Count database queries {/* #counting-database-query-calls-within-tests */}
 
+Count queries on a hot path when the limit protects a specific performance expectation.
+Prepare enough data to expose an extra query per row. Keep setup outside `assertThatDb`.
 
-## ArchUnit
-
-Use the [ArchUnit](https://www.archunit.org/) library to prevent the unintentional inclusion of unnecessary packages.
-We use the library to enforce consistency in the code base.
-Here is a simple ArchUnit test using an ArchRule to forbid JUnit assertions (in favor of AssertJ ones).
+In [ExamUserIntegrationTest](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/exam/ExamUserIntegrationTest.java),
+the first page contains three of four registrations. The bound applies to the lookup, and the returned page is still available for assertions.
 
 ```java
-@Test
-void testNoJunitJupiterAssertions() {
-    ArchRule noJunitJupiterAssertions = noClasses().should().dependOnClassesThat().haveNameMatching("org.junit.jupiter.api.Assertions");
-
-    noJunitJupiterAssertions.check(testClasses);
-}
+var exam = createPaginationPracticeExam();
+var search = new PagedSearchDTO(0, 3, SortingOrder.ASCENDING, "login", "", null);
+var page = assertThatDb(() -> examUserService.findExamStudentsForExamPaged(exam.getId(), search))
+        .hasBeenCalledAtMostTimes(3);
+assertThat(page.getTotalElements()).isEqualTo(4);
 ```
 
-We first define the ArchRule prohibiting the JUnit assertion package and then enforce it in test classes.
-Add new general ArchUnit test cases into the existing `ArchitectureTest` class or create a new class extending `AbstractArchitectureTest` for more specific tests.
+`assertThatDb` uses `HibernateQueryInterceptor`. If a limit fails, inspect the queries and how their number changes with the data set
+before changing the bound. See the [performance guidelines](/developer/guidelines/performance).
 
+## Reuse a Spring context {/* #spring-boot-server-starts-and-context-configuration */}
 
-## Counting database query calls within tests
+### Choose a base class {/* #allowed-base-test-classes */}
 
-It's possible to write tests checking how many database accesses an operation performs.
-These tests ensure that code changes don't inadvertently decrease performance and remind developers if they do, which is especially important for commonly used functionality.
-However, we should carefully consider before adding such assertions as the test becomes more tedious to maintain.
+Find a neighboring test for the same feature. Check the module's `*TestArchitectureTest` and its
+`getAbstractModuleIntegrationTestClasses()` before extending a [shared base](https://github.com/ls1intum/Artemis/tree/develop/src/test/java/de/tum/cit/aet/artemis/shared/base).
+The [module rule](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/shared/architecture/module/AbstractModuleTestArchitectureTest.java)
+checks classes ending in `IntegrationTest`.
 
-The test below tracks how many database accesses a REST call performs.
-The custom assert `assertThatDb` uses the `HibernateQueryInterceptor` to count the number of queries.
-The assertion checks the number of database accesses and returns the original result of the REST call, which you can continue to use throughout the test.
-
-```java
-class TestClass {
-
-    @Test
-    @WithMockUser(username = "student1", roles = "USER")
-    void testQueryCount() throws Exception {
-        var courses = assertThatDb(() -> request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class)).hasBeenCalledAtMostTimes(8);
-        assertThat(courses).isNotNull();
-    }
-}
-```
-
-## UtilServices and factories
-
-When setting up data in tests, use helper functions from corresponding UtilService and Factory classes.
-We use the factory method pattern to structure test cases.
-In general, **UtilServices** manage the communication with the database, and **Factories** are responsible for object creation and initialization.
-If you cannot find the correct helper function, add a new one to the most fitting UtilService or Factory and enhance it with Javadoc.
-
-<Image src={FileUploadUtilServiceFactory} alt={"UtilServices and factories"} caption={"UtilServices and factories"} size={ImageSize.medium}></Image>
-
-<Callout variant={CalloutVariant.warning}>
-Make sure to always use the ids returned by the database and to not assume the existence or non-existence of specific values.
-</Callout>
-
-A user takes part in a course only through a course role, stored in `user_course_role`. A test user without one is not a member of the course, so requests that need a course role are refused with `403 Forbidden`. Give the users their roles when you set up the course:
-
-* `userUtilService.enrollUserInCourse(user, course, CourseRole.STUDENT)` gives one user one role.
-* `userUtilService.enrollPrefixedUsersInCourse(course, userPrefix)` gives all test users of a prefix the role that their login names: student, tutor, editor or instructor.
-* `courseUtilService.addEnrolledEmptyCourse(userPrefix)` creates an empty course and enrolls these users.
-
-
-## Test performance tips
-
-Fast tests provide quick feedback, enabling developers to address issues and speed up the development process.
-We execute test groups (JenkinsLocalVC, LocalCILocalVC, LocalVCSaml, Unit Tests, Independent Tests) in parallel, trying to balance them out.
-When creating a new integration test, keep the test group balance in mind and consider adding the class to any other group, especially LocalCILocalVC, LocalVCSaml, or Independent Tests.
-Additionally, consider the spring profiles the new test cases need when deciding on the test group.
-
-Follow these tips to write performant tests:
-
-* Avoid database access as much as possible. It is very time-consuming, especially when running tests against MySQL or Postgres.
-* Avoid unnecessary mocked requests by directly setting up the data and saving it in the database.
-* Use the [Awaitility](https://github.com/awaitility) library for asserting async code.
-  Await the exact condition the following assertion depends on.
-  A wait that another test's data can also satisfy, such as a keyword search over a title prefix shared by the whole class, returns before the entity under test is indexed and makes the test flaky under load.
-  The global search index is written asynchronously through an outbox, so wait for the entity's own document (for example with `assertExamExistsInWeaviate` from `WeaviateTestUtil`) before searching for it.
-  Wrap any other wait for that dispatcher in `WeaviateTestUtil.awaitIndexing`, which uses `INDEXING_TIMEOUT` (150 seconds, the dispatcher's worst case recovery after a hung Weaviate write) and reports what the dispatcher was doing when it times out, instead of hard coding 30 seconds.
-* Limit object creation in tests and the test setup.
-
-After a server test run, Artemis prints a `Test Bucket Timing Summary` for the integration-test buckets.
-Use the `Wall time` column to find the bucket that dominates the parallel run, `Class time` to see the accumulated time spent in test classes,
-and `Gap` to estimate waiting time where no class in the bucket was active.
-The slowest-class list below the table identifies candidates for local setup optimizations or for rebalancing into a compatible bucket.
-A `Test CPU Usage Summary` follows it, showing average/peak system- and JVM-wide CPU utilization and a parallelization headroom hint.
-If many cores stay idle, the run is bound by the per-bucket `@ResourceLock` (one active class per bucket) rather than by CPU.
-
-Experimental: to bound the peak number of concurrently cached Spring contexts (server starts) on machines with fewer cores, run with
-`-Dartemis.test.wave-ordering.enabled=true -Dspring.test.context.cache.maxSize=<waveSize>`.
-This groups buckets into waves of `artemis.test.wave-size` (default: available cores) via `BucketWaveClassOrderer`, so finished
-waves' contexts can be evicted before the next wave loads. Validate per target machine — JUnit has no cross-class barrier, so a
-wave boundary can occasionally reload a context.
-
-
-## Spring Boot Server Starts and Context Configuration
-
-Spring Boot caches test application contexts and reuses them when configurations match.
-When certain annotations differ between test classes, Spring creates separate contexts, causing additional server starts.
-We enforce a maximum of **11 server starts** during test execution via the GitHub Action in `supporting_scripts/extract_number_of_server_starts.sh`.
-A context is only worth its start-up cost if it shortens the critical path of a run by more than it adds, which is what splitting a bucket in two does and what an accidental context does not.
-
-### Annotations That Can Cause Context Pollution
-
-The following annotations can cause Spring to create new application contexts if used outside base classes:
-
-| Annotation | Impact |
-|------------|--------|
-| `@MockitoSpyBean` | Creates new context when spy configuration differs |
-| `@MockitoBean` | Creates new context when mock configuration differs |
-| `@TestPropertySource` | Creates new context when properties differ |
-| `@ActiveProfiles` | Creates new context when active profiles differ |
-| `@DirtiesContext` | Marks context as dirty, forcing recreation for subsequent tests |
-| `@ContextConfiguration` | Creates new context when configuration differs |
-| `@SpringBootTest` | Creates new context when boot configuration differs |
-| `@Import` | Creates new context when imported configurations differ |
-| `@Profile` | No-op on test classes (they're not Spring beans), but checked for consistency |
-| `@Conditional*` | No-op on test classes (they're not Spring beans), but checked for consistency |
-
-### Allowed Base Test Classes
-
-Only the following abstract base test classes are permitted to define context-affecting annotations:
-
-| Base Test Class | Purpose |
+| Dependency | Base family to look for |
 | --- | --- |
-| `AbstractSpringIntegrationIndependentTestBase` | Shared mocks and setup for independent test buckets |
-| `AbstractSpringIntegrationIndependentTest` | Independent tests without CI/CD integration |
-| `AbstractSpringIntegrationIndependentBatchTest` | Second independent bucket for balanced parallel execution |
-| `AbstractSpringIntegrationJenkinsLocalVCTest` | Jenkins + LocalVC integration (deprecated, removed in Artemis 11) |
-| `AbstractSpringIntegrationJenkinsLocalVCTemplateTest` | Jenkins template tests |
-| `AbstractSpringIntegrationJenkinsLocalVCBatchTest` | Jenkins batch tests |
-| `AbstractSpringIntegrationLocalCILocalVCTestBase` | Shared mocks and setup for the two local CI + LocalVC buckets |
-| `AbstractSpringIntegrationLocalCILocalVCTest` | Local CI + LocalVC integration |
-| `AbstractSpringIntegrationLocalCILocalVCBatchTest` | Second local CI + LocalVC bucket for balanced parallel execution |
-| `AbstractSpringIntegrationLocalVCSamlTest` | LocalVC with SAML authentication |
-| `AbstractArtemisBuildAgentTest` | Build agent tests |
+| Spring and database without a build or version control integration | Independent |
+| LocalCI and the embedded Git server | LocalCI with LocalVC |
+| SAML login | LocalVC with SAML |
+| Build agent runtime | Artemis build agent |
+| Existing Jenkins integration | Jenkins with LocalVC, including the template and batch variants |
 
-**Exception:** `RedissonDistributedDataTest` is allowed to have its own `@TestPropertySource` for Redis-specific configuration, as it requires a separate context.
+For example, the [admin module](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/admin/architecture/AdminTestArchitectureTest.java)
+accepts `AbstractSpringIntegrationIndependentBatchTest` and both LocalCI with LocalVC variants.
+Pick an allowed base for the services the test needs. Check its actual resource lock before reasoning about isolation.
 
-### Rules for Test Classes
+### What changes the context? {/* #annotations-that-can-cause-context-pollution */}
 
-1. **Never add `@MockitoSpyBean` or `@MockitoBean` to concrete test classes.** Add them to the appropriate base class instead.
-2. **Never add `@TestPropertySource` to concrete test classes.** Add properties to the appropriate base class.
-3. **Never add `@ActiveProfiles` to concrete test classes.** The profiles are defined in base classes.
-4. **Never use `@DirtiesContext`.** Clean up test state manually instead of dirtying the context.
-5. **Never add `@ContextConfiguration`, `@SpringBootTest`, or `@Import` to concrete test classes.** These are defined in base classes.
-6. **Never use `@Profile` or `@Conditional*` on test classes.** These are meant for Spring beans, not test classes.
-7. If you need a new spy bean or property, add it to the appropriate base class and update the `resetSpyBeans()` method.
-8. **Every `@MockitoBean` and `@MockitoSpyBean` must be reset after each test.** A mock lives on the shared Spring
-   context, so stubbing it is global state: whatever one test sets stays set for every test that follows in that
-   context. Tests that stub the same bean themselves hide this, so it surfaces as an order-dependent failure in a
-   class that never touches the bean — it inherits a stub from a class that ran earlier. `LocalVCFetchAndPushIntegrationTest`
-   left `doReturn(true).when(ldapTemplate).compare(...)` behind, which had LDAP accepting every password for the rest
-   of the run.
-   A spy that scheduled or build threads of the application call while tests run, such as `BuildAgentConfiguration`,
-   must not be stubbed or reset by a test at all: Mockito keeps the pending stubbing in the mock, so a call from
-   another thread between `doReturn(...)` and `.when(spy).method()` fails the test's `@BeforeEach` with
-   `WrongTypeOfReturnValue` or stubs the wrong method. Declare it with `@MockitoSpyBean(reset = MockReset.NONE)`, stub it
-   once when the context is built with answers that read an `AtomicReference`, and let tests change that holder
-   (`BuildAgentConfigurationOverrides`).
-   Install the answers in a bean post-processor after Mockito creates the spy, before it reaches consumers.
-   `SmartInitializingSingleton` is too late when a consumer schedules work in `@PostConstruct`.
-9. An architecture test (`SpringContextConfigurationArchitectureTest`) enforces these rules automatically, including
-   the reset above: a bean counts as reset when the class declaring it reads it in an `@AfterEach` method, or in one
-   named `resetSpyBeans`. A spy declared with `reset = MockReset.NONE` is exempt.
+Spring reuses a context when its configuration matches. Different profiles, test properties, imports or mock definitions
+can require a different context. `@DirtiesContext` explicitly discards a context.
 
-Scheduled tasks that replace shared fixture state need the same isolation. The LocalCI test contexts
-defer the Docker image cleanup-info refresh using its interval and initial-delay properties. Tests
-call `pushDockerImageCleanupInfo()` directly when verifying it, so a background refresh cannot erase
-a cleanup-map fixture between setup and its assertions.
+The [Spring context architecture test](https://github.com/ls1intum/Artemis/blob/develop/src/test/java/de/tum/cit/aet/artemis/shared/architecture/SpringContextConfigurationArchitectureTest.java)
+lists the permitted base classes and narrow exceptions, including `RedissonDistributedDataTest`.
 
-### Why This Matters
+### Rules for test classes
 
-Each additional Spring context causes:
-- Extra server startup time (~30-60 seconds per context)
-- Increased memory usage
-- Longer CI pipeline execution
+- Keep `@SpringBootTest`, `@ContextConfiguration`, `@TestPropertySource`, `@ActiveProfiles` and `@Import` on the shared bases.
+- Keep `@Profile` and `@Conditional` annotations off test classes. Apply them to the relevant Spring beans.
+- Restore fixture state after each case. Do not use `@DirtiesContext`. Configure shared mocks on the designated base.
+- If an existing context can exercise the behavior, reuse it. Check the [server start limit](https://github.com/ls1intum/Artemis/blob/develop/supporting_scripts/extract_number_of_server_starts.sh)
+  before proposing another context.
 
-## Avoid using @MockitoBean
+### Why reuse matters {/* #why-this-matters */}
 
-Do not use the `@MockitoSpyBean` or `@MockitoBean` annotation unless absolutely necessary or possibly in an abstract Superclass.
-[Here](https://www.baeldung.com/spring-tests) you can see why in more detail.
-Whenever `@MockitoBean` appears in a class, the application context cache gets marked as dirty, meaning the runner will clean the cache after finishing the test class.
-The application context is restarted, which leads to an additional server start with runtime overhead.
-We want to keep the number of server starts minimal.
+Each new context starts services, initializes fixtures and consumes memory. CI counts starts across the test run.
+A case that passes in isolation can still leave a stub or background task behind for the next class sharing that context.
 
-To avoid new MockitoSpyBeans, we now use [static mocks](https://asolntsev.github.io/en/2020/07/11/mockito-static-methods/).
-We no longer mock the uppermost method but only throw the exception at the place where it could actually happen.
-At the end of the test, you **need to close** the mock again.
+## Manage shared mocks {/* #avoid-using-mockitobean */}
+
+For a plain JUnit test, inject local doubles into the object under test. For a Spring integration test, use the existing
+`@MockitoBean` or `@MockitoSpyBean` on the base class. Add new shared doubles only when needed.
+Reset per-test stubs in the declaring class's `@AfterEach` or `resetSpyBeans()` method.
+The architecture check looks for field access there. Ensure the code actually restores the bean.
+If a test needs a static mock, scope it to the test with a try-with-resources block.
+
+Some spies serve background threads throughout the run. For example, a build thread can call `BuildAgentConfiguration`
+while a test is stubbing it. Use the existing `BuildAgentConfigurationOverrides` holder for these values.
+The shared spy uses `MockReset.NONE` and keeps the answers installed at startup.
+Restore the holder and clear recorded calls after each test. Resetting that spy would discard the answers.
 
 ## Parallel test execution
 
-We use the [JUnit 5](https://junit.org/junit5/docs/snapshot/user-guide/#writing-tests-parallel-execution) feature to execute tests in parallel.
+[JUnit parallel execution](https://github.com/ls1intum/Artemis/blob/develop/src/test/resources/junit-platform.properties) is enabled.
+Shared bases use `@ResourceLock` to serialize tests that need the same exclusive resource.
+Other lock groups can run concurrently. Changing a class name or picking a different group does not isolate JVM-wide state.
 
-The following line in the `junit-platform.properties` file enables parallel test execution with JUnit 5.
-Setting the property to `false` disables parallel test execution.
+If a test fails only alongside others, run the failing class and its suspected predecessor together with repeated `--tests` options.
+Check shared stubs, unfinished work, static settings and fixture cleanup. Avoid `@Isolated` unless the resource cannot be isolated more narrowly.
+Keep other Gradle builds, formatting and `clean` out of the same worktree during the run.
 
-```properties
-junit.jupiter.execution.parallel.enabled = true
+For a CI failure, reproduce the selected scope. The [Gradle test filters](https://github.com/ls1intum/Artemis/blob/develop/gradle/test.gradle)
+can include shared checks beyond the named module. For example, `-DincludeModules=exam` also selects core, shared and
+architecture checks. To run one test method, use `--tests` as shown in [the local guide](/developer/local-database-tests#postgresql-tests-default).
+
+## Diagnose slow or intermittent tests {/* #test-performance-tips */}
+
+- **An asynchronous result is missing.** Use Awaitility to wait for the exact entity or transition.
+  A search on a shared prefix can match another test's data. For global search use `WeaviateTestUtil.assertExamExistsInWeaviate`
+  or `WeaviateTestUtil.awaitIndexing` for indexing diagnostics and the shared timeout.
+- **A scheduled job replaces fixture state.** The LocalCI contexts defer the Docker image cleanup refresh.
+  Tests call `pushDockerImageCleanupInfo()` directly when that refresh is the behavior under test.
+- **One group dominates a suite.** In `Test Bucket Timing Summary`, compare wall time with accumulated class time and idle gaps.
+  Find slow classes in that group. Use `Test CPU Usage Summary` to check for CPU saturation before changing parallelism.
+
+## ArchUnit
+
+Look for an existing rule in the [architecture tests](https://github.com/ls1intum/Artemis/tree/develop/src/test/java/de/tum/cit/aet/artemis/shared/architecture).
+For example, the project enforces AssertJ use through a rule on test dependencies.
+Extend the relevant rule or use `AbstractArchitectureTest` for a new group. Run architecture tests with the tag filter.
+
+```bash
+./gradlew test -DincludeTags=ArchitectureTest -x webapp
 ```
 
-To execute a test class and its inheriting classes in parallel, we annotate it with `@Execution(ExecutionMode.CONCURRENT)`.
-Since we need to isolate resources such as
-databases and application contexts, we use the `@ResourceLock` annotation.
-By annotating `abstract` base classes with it, we group tests into parallel running groups while preserving the sequential execution of tests within each group.
+## Check coverage
 
-```java
-@SpringBootTest
-@AutoConfigureMockMvc
-@ExtendWith(SpringExtension.class)
-@Execution(ExecutionMode.CONCURRENT)
-@ResourceLock("AbstractSpringIntegrationIndependentTest")
-@AutoConfigureEmbeddedDatabase
-@ActiveProfiles({ SPRING_PROFILE_TEST, PROFILE_TEST_INDEPENDENT, PROFILE_ARTEMIS, PROFILE_CORE, PROFILE_SCHEDULING, PROFILE_DEMO })
-@TestPropertySource(properties = { "artemis.user-management.use-external=false" })
-public abstract class AbstractSpringIntegrationIndependentTest extends AbstractArtemisIntegrationTest { ... }
+Run the regular suite and generate the report from the same revision. A focused test run cannot establish module coverage.
+Use a worktree with only the intended JaCoCo execution data, since the report collects `build/jacoco/*.exec`.
+
+```bash
+./gradlew test jacocoTestReport -x webapp
+./gradlew jacocoTestCoverageVerification -x webapp
 ```
 
-Note that parallel test execution is only safe if the tests are independent and will lead to flaky tests otherwise.
-
-<Callout variant={CalloutVariant.warning}>
-Avoid using `@Isolated` whenever possible, as it worsens the test runtime. Try to refactor tests so that the shared resources become exclusive and only use @Isolated if refactoring is not possible.
-</Callout>
+Open `build/reports/jacoco/aggregated/html/index.html` and check the [module thresholds](https://github.com/ls1intum/Artemis/blob/develop/gradle/jacoco.gradle).
+When [working with an agent](/developer/work-with-ai), distinguish a focused pass from a full run and report which checks remain.

@@ -32,7 +32,8 @@ class BuildJobQueueItemValidatorTest {
         var timing = new JobTimingInfo(ZonedDateTime.now(), ZonedDateTime.now(), null, null, 60);
         var buildConfig = new BuildConfig("script", "image", "commit", "assignmentCommit", "testCommit", "main", null, null, false, false, List.of(), 0, assignmentCheckoutPath,
                 testCheckoutPath, solutionCheckoutPath, null);
-        return new BuildJobQueueItem("job-1", "name", new BuildAgentDTO("agent", "address", "display"), 1L, 2L, 3L, 0, 1, null, repositoryInfo, timing, buildConfig, null, null);
+        return new BuildJobQueueItem("job-1", "name", new BuildAgentDTO("agent", "address", "display"), 1L, 2L, 3L, 0, 1, null, repositoryInfo, timing, buildConfig, null, null,
+                null);
     }
 
     private static BuildJobQueueItem jobWithAssignmentUri(String assignmentUri) {
@@ -90,6 +91,20 @@ class BuildJobQueueItemValidatorTest {
     @Test
     void testMissingRequiredUriIsRejected() {
         assertThatThrownBy(() -> BuildJobQueueItemValidator.validate(jobWithAssignmentUri(null))).isInstanceOf(LocalCIException.class);
+    }
+
+    @Test
+    void testJobOfAContainerWithoutTheTestRepositoryIsAccepted() {
+        var job = job(uri("PROJ", "proj-student1"), null, null, new String[0], new String[0], null, null, null);
+
+        assertThatCode(() -> BuildJobQueueItemValidator.validate(job)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testInvalidTestRepositoryUriIsRejected() {
+        var job = job(uri("PROJ", "proj-student1"), uri("..", "..x"), null, new String[0], new String[0], null, null, null);
+
+        assertThatThrownBy(() -> BuildJobQueueItemValidator.validate(job)).isInstanceOf(LocalCIException.class);
     }
 
     @Test

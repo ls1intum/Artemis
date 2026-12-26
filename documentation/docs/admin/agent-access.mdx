@@ -2,7 +2,7 @@
 id: agent-access
 title: Agent Access
 sidebar_label: Agent Access
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-18
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -74,7 +74,7 @@ A token also stops working when its owner's credentials change, for example afte
 An administrator can list the active tokens of a user, without their secrets, with
 `GET /api/account/admin/users/{login}/agent-tokens` and revoke all of them with
 `DELETE /api/account/admin/users/{login}/agent-tokens`. Revoke the tokens when an account is deprovisioned in
-an external system such as LDAP or SAML, because Artemis does not see that change and a token stays valid until it expires.
+an external system such as SAML2 or OpenID Connect, because Artemis does not see that change and a token stays valid until it expires.
 
 ## The MCP endpoint
 

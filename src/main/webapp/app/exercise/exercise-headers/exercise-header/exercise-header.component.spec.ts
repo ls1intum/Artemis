@@ -135,6 +135,21 @@ describe('ExerciseHeaderComponent', () => {
         globalThis.ResizeObserver = originalResizeObserver;
     });
 
+    it('should share the result selected in the pills with the details panel and show the one selected there', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as TextExercise);
+        fixture.componentRef.setInput('courseId', 5);
+        fixture.detectChanges();
+        const pills = fixture.debugElement.query(By.directive(ExerciseHeadersInformationComponent));
+        const selected = { id: 3 } as Result;
+        pills.triggerEventHandler('displayedResultChange', selected);
+        expect(fixture.componentInstance.displayedResult()).toBe(selected);
+
+        const other = { id: 4 } as Result;
+        fixture.componentRef.setInput('displayedResult', other);
+        fixture.detectChanges();
+        expect(pills.componentInstance.displayedResult()).toBe(other);
+    });
+
     it('binds build notifications to the active graded or practice participation', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.id = 1;

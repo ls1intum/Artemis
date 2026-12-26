@@ -617,6 +617,34 @@ describe('ShortAnswerQuestionEditComponent', () => {
         expect(firstElement).toEqual(['<p>This is the text of a question</p>']);
     });
 
+    it('switches between the text and the visual editor', async () => {
+        const options = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('.toolbar tumaet-ui-select-button button'));
+        const pressed = () => options().map((option) => option.getAttribute('aria-pressed'));
+        const render = async () => {
+            fixture.detectChanges();
+            await vi.advanceTimersByTimeAsync(0);
+            fixture.detectChanges();
+        };
+        const toggle = vi.spyOn(component, 'togglePreview');
+        component.shortAnswerQuestion.text = 'This is the text of a question';
+        await render();
+        expect(pressed()).toEqual(['true', 'false']);
+
+        // The current editor stays when it is chosen again.
+        options()[0].click();
+        expect(toggle).not.toHaveBeenCalled();
+
+        fixture.nativeElement.querySelector('[data-testid="short-answer-show-visual"]').click();
+        await render();
+        expect(component.showVisualMode()).toBe(true);
+        expect(pressed()).toEqual(['false', 'true']);
+
+        options()[0].click();
+        await render();
+        expect(component.showVisualMode()).toBe(false);
+        expect(toggle).toHaveBeenCalledTimes(2);
+    });
+
     it('should move the question in different ways', () => {
         const eventUpSpy = vi.spyOn(component.questionMoveUp, 'emit');
         const eventDownSpy = vi.spyOn(component.questionMoveDown, 'emit');
@@ -695,8 +723,10 @@ describe('ShortAnswerQuestionEditComponent', () => {
         modifiedSpot.spotNr = 10; // initial spotNr was 0
         component.shortAnswerQuestion.spots = [modifiedSpot, spot2];
 
+        const questionUpdated = vi.spyOn(component.questionUpdated, 'emit');
         component.resetSpot(modifiedSpot);
 
+        expect(questionUpdated).toHaveBeenCalledOnce();
         expect(component.shortAnswerQuestion.spots[0].spotNr).toBe(0);
     });
 
