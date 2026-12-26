@@ -55,7 +55,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: courseId ? `${courseId}/exercises` : 'exercises',
             icon: faCode,
-            iconColor: '#6366f1',
+            iconColor: 'var(--category-indigo)',
             title: 'Exercises',
             translation: 'artemisApp.courseOverview.menu.exercises',
             hidden: false,
@@ -78,7 +78,7 @@ export class CourseSidebarItemService {
         const exercisesItem: SidebarItem = {
             routerLink: 'exercises',
             icon: faCode,
-            iconColor: '#6366f1',
+            iconColor: 'var(--category-indigo)',
             title: 'Exercises',
             translation: 'artemisApp.courseOverview.menu.exercises',
             hidden: false,
@@ -121,7 +121,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: courseId ? `${courseId}/exams` : 'exams',
             icon: faFileAlt,
-            iconColor: '#f59e0b',
+            iconColor: 'var(--category-amber)',
             title: 'Exams',
             testId: 'exam-tab',
             translation: 'artemisApp.courseOverview.menu.exams',
@@ -133,7 +133,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: courseId ? `${courseId}/lectures` : 'lectures',
             icon: faChalkboardTeacher,
-            iconColor: '#0ea5e9',
+            iconColor: 'var(--category-sky)',
             title: 'Lectures',
             translation: 'artemisApp.courseOverview.menu.lectures',
             testId: 'lectures',
@@ -155,7 +155,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: courseId ? `${courseId}/tutorial-groups` : 'tutorial-groups',
             icon: faUsers,
-            iconColor: '#8b5cf6',
+            iconColor: 'var(--category-violet)',
             title: 'Tutorials',
             translation: 'artemisApp.courseOverview.menu.tutorialGroups',
             hidden: false,
@@ -166,7 +166,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: courseId ? `${courseId}/competency-management` : 'competency-management',
             icon: faBullseye,
-            iconColor: 'var(--competency-icon-color)',
+            iconColor: 'var(--category-green)',
             title: 'Competency Management',
             translation: 'artemisApp.courseOverview.menu.competencies',
             hidden: false,
@@ -176,7 +176,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: 'competencies',
             icon: faBullseye,
-            iconColor: 'var(--competency-icon-color)',
+            iconColor: 'var(--category-green)',
             title: 'Competencies',
             translation: 'artemisApp.courseOverview.menu.competencies',
             hidden: false,
@@ -227,7 +227,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: `${courseId}/faqs`,
             icon: faQuestion,
-            iconColor: '#ec4899',
+            iconColor: 'var(--category-pink)',
             title: 'FAQs',
             translation: 'artemisApp.courseOverview.menu.faq',
             hidden: false,
@@ -238,7 +238,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: 'faq',
             icon: faQuestion,
-            iconColor: '#ec4899',
+            iconColor: 'var(--category-pink)',
             title: 'FAQs',
             translation: 'artemisApp.courseOverview.menu.faq',
             hidden: false,

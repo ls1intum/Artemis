@@ -14,8 +14,8 @@
 }
 
 .frame .header h1 {
-    font-size: 1.75rem;
-    font-weight: 400;
+    font-size: var(--text-lg);
+    font-weight: 600;
     line-height: 1;
     margin: 0;
 }
@@ -47,9 +47,9 @@
 }
 
 .frame .detail-panels .detail-panel h3 {
-    font-size: 1.3rem;
+    font-size: var(--text-lg);
     margin: 0;
-    font-weight: 500;
+    font-weight: 600;
     text-align: center;
 }
 
@@ -97,6 +97,7 @@
     position: absolute;
 
     /* Scales with the chart width so the label shrinks with the ring instead of overlapping it on a narrow card */
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- a number that fills a chart */
     font-size: 16cqw;
 }
 
@@ -186,8 +187,8 @@
 }
 
 .frame .list-controls-row h2 {
-    font-size: 1.5rem;
-    font-weight: 500;
+    font-size: var(--text-lg);
+    font-weight: 600;
     margin: 0;
 }
 

@@ -8,14 +8,14 @@
     <div>
         <div class="mb-2 flex flex-wrap items-center justify-between">
             <div class="flex items-center gap-1">
-                <h4>
-                    <small
-                        jhiTranslate="artemisApp.instructorDashboard.exerciseResultSummery"
-                        [translateValues]="{ exercisesLength: includedExercises().length, studentsLength: studentCount() }"
-                        >{{ includedExercises().length }} released exercises, {{ studentCount() }} students with results</small
-                    >
-                </h4>
-                <jhi-help-icon class="mb-1" text="artemisApp.instructorDashboard.courseScoresTooltip" />
+                <p
+                    class="m-0"
+                    jhiTranslate="artemisApp.instructorDashboard.exerciseResultSummery"
+                    [translateValues]="{ exercisesLength: includedExercises().length, studentsLength: studentCount() }"
+                >
+                    {{ includedExercises().length }} released exercises, {{ studentCount() }} students with results
+                </p>
+                <jhi-help-icon text="artemisApp.instructorDashboard.courseScoresTooltip" />
             </div>
             @if (course()?.isAtLeastInstructor) {
                 <a *titleBarActions [routerLink]="['/course-management', course()!.id, 'grading']" tumAetUiButton severity="warn" size="small">
@@ -32,7 +32,7 @@
             <div class="-mx-2 flex flex-wrap items-center">
                 <div class="w-full shrink-0 px-2 min-[992px]:w-3/4">
                     <div class="text-center">
-                        <h4 jhiTranslate="artemisApp.instructorDashboard.courseScoreChart.scoreDistribution"></h4>
+                        <h4 class="text-lg" jhiTranslate="artemisApp.instructorDashboard.courseScoreChart.scoreDistribution"></h4>
                     </div>
                     @if (scoresToDisplay()) {
                         <jhi-participant-scores-distribution [gradingScale]="gradingScale()" [scores]="scoresToDisplay()" [scoreToHighlight]="valueToHighlight()" />
@@ -107,7 +107,7 @@
                 </div>
             </div>
         }
-        <h4 class="mt-8 mb-2" jhiTranslate="artemisApp.scoreTable.results"></h4>
+        <h4 class="mt-8 mb-2 text-lg" jhiTranslate="artemisApp.scoreTable.results"></h4>
         @if (exportReady()) {
             <tumaet-ui-table-layout
                 data-testid="student-score-table"

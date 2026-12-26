@@ -22,7 +22,7 @@
             <tumaet-ui-progress-bar [value]="progressPercentage()" [severity]="progressSeverity()" [ariaLabel]="operationTitle()" />
         </div>
 
-        <div class="flex justify-between text-(--text-body-secondary) text-[0.875em]">
+        <div class="flex justify-between text-(--text-body-secondary) text-xs">
             <span>{{ bufferedProgress()?.stepsCompleted || 0 }} / {{ bufferedProgress()?.totalSteps || 0 }} steps</span>
             @if (eta() && isInProgress()) {
                 <span>{{ eta() }} remaining</span>
@@ -30,11 +30,11 @@
         </div>
 
         @if (bufferedProgress()?.itemsProcessed && bufferedProgress()?.totalItems) {
-            <div class="mt-2 text-(--text-body-secondary) text-[0.875em]">Items: {{ bufferedProgress()?.itemsProcessed }} / {{ bufferedProgress()?.totalItems }}</div>
+            <div class="mt-2 text-(--text-body-secondary) text-xs">Items: {{ bufferedProgress()?.itemsProcessed }} / {{ bufferedProgress()?.totalItems }}</div>
         }
 
         @if (bufferedProgress()?.failed) {
-            <div class="mt-2 text-state-warning text-[0.875em]">{{ bufferedProgress()?.failed }} failed</div>
+            <div class="mt-2 text-state-warning text-xs">{{ bufferedProgress()?.failed }} failed</div>
         }
 
         @if (bufferedProgress()?.errorMessage) {
