@@ -226,6 +226,30 @@ Details: the _Exercise update forms_ subsection of
 
 ## Styling
 
+### Colours, text sizes and buttons
+
+These are the same on every page, and CI fails on everything else. The colours with their meaning, a list of replacements and the
+exceptions are in [Client Colors and Sizes](../../documentation/docs/developer/guidelines/client-colors-and-sizes.mdx). Read it before you
+style something.
+
+| | Write | Never write |
+| --- | --- | --- |
+| Colour | `text-muted-color`, `text-state-danger`, `bg-surface-raised`, `bg-(--primary-bg)`; in a stylesheet `var(--danger)`; a lighter variant with `color-mix()` | `#fff`, `rgb()`, `white`, `text-red-500`, `bg-white`, `text-(--danger)`, `--p-*`, `--bs-*`, names of other libraries such as `bg-muted` or `text-foreground`, a new variable with a colour |
+| Text | Nothing: text has 14px, `h1` to `h3` have 18px, `h4` to `h6` 14px semibold. `text-xs` (12px) for secondary details; in a stylesheet `var(--text-xs)` | `text-base`, `text-xl`, `text-[13px]`, `font-size: 1rem`, `fontSize: 13` |
+| Button | `<button tumAetUiButton severity="…">`, 32px high everywhere; `variant` for less emphasis; `size-8 p-0!` for a button with only an icon | `h-10`, `py-1`, `text-xs` or `size="small"` on a button; a `<button>` with its own border or background; a link with `bg-primary` |
+| Icon | `<fa-icon size="2x">` | `class="text-2xl"` |
+
+- Choose a colour by its meaning and not by its look. The checks do not notice a wrong meaning.
+- A `<button>` that looks like a link or a row of a list has the classes `border-0 bg-transparent`. A button that is lower on purpose, such as
+  a link inside a sentence, needs `min-height: 0` in the stylesheet and a `data-button-size-reason` in the template.
+- An element with a rendered document has the class `markdown-preview`.
+- Do not add an exception (`data-button-size-reason`, a disable comment, an entry in `central-colors.spec.mjs`) to make a check pass. It is only
+  for something that is not a usual text or button. If a design needs another colour or size, stop and ask.
+- Check with `pnpm run lint`, `pnpm run stylelint` and `pnpm run test:rules`. For one file, use `pnpm exec eslint <file>` or
+  `pnpm exec stylelint <file>`.
+
+### Components, icons and buttons
+
 Use TUM AET UI components and Tailwind v4 utilities. Import each component from its own entry point,
 `@tumaet/ui-angular/<component>` (one of the `exports` of the installed package), never from the
 package root `@tumaet/ui-angular`: the build splits code per file, so the root puts every component that any
@@ -254,7 +278,7 @@ Let TUM AET UI choose the contrasting foreground; do not override button text or
 Button colors have one light/dark source: the Button palette blocks of the TUM AET UI theme, using
 `--tumaet-ui-button-<severity>-background`, `-contrast` and `-foreground`; Artemis overrides a few of them in
 `src/main/webapp/tailwind.css`. Keep button-only adjustments separate from status colors. Prefer native
-`tumAetUiButton`; all buttons have the same size (see below). Attribute-selector components that already own a native button
+`tumAetUiButton`; all buttons have the same size (see above). Attribute-selector components that already own a native button
 host use `tumAetUiButtonClasses()` rather than attaching a second component to that element.
 Trace reset/cancel/retry handlers: saved-work deletion/overrides stay danger, ordinary view refresh
 is secondary, and persisted grading resets are danger. Conditional Create/Edit uses primary/warn;
@@ -276,24 +300,6 @@ documented variant-authoring exceptions rather than recoloring them from their l
 selection controls and a provably disabled green completion state remain distinct from actions.
 Do not use a generic lint suppression. Unknown dynamic labels/severities still need behavioral
 tests and review. Run `pnpm run test:rules` and `pnpm run lint` after changing this policy.
-
-There are three text sizes and one size of buttons, following
-[Text and button sizes](../../documentation/docs/developer/guidelines/client-theming.mdx#text-and-button-sizes): `text-lg` (18px) for
-`h1` to `h3`, `text-sm` (14px) for text and `h4` to `h6`, `text-xs` (12px) for secondary details. In a stylesheet use
-`var(--text-lg)`, `var(--text-sm)` or `var(--text-xs)`. The other sizes of Tailwind are removed, so `text-base` or `text-xl` does nothing.
-Buttons, inputs and selects are 32px high everywhere: never set a height, a vertical padding or a text size on a button, and leave its
-`size` input out. A button that is lower on purpose, such as a link inside a sentence, needs `min-height: 0`. Give an icon its size with
-the `size` input of `fa-icon`, and an element with a rendered document the class `markdown-preview`. `localRules/enforce-text-and-button-sizes`
-checks templates, the `styles` of components and the classes of a button in the stylesheet beside its template (exception for a button:
-`data-button-size-reason`), stylelint checks the `font-size` of component stylesheets (exception: a disable comment with a reason).
-
-Colours are defined only in `content/css/themes/light.css` and `dark.css`: 17 central colours and eight `--category-*` colours, listed in
-[client theming](../../documentation/docs/developer/guidelines/client-theming.mdx#colors). Never write a colour value in a stylesheet, a
-template or TypeScript; mix lighter variants with `color-mix()`. `config/eslint/rules/central-colors.spec.mjs` (`pnpm run test:rules`) checks
-this, that the variables exist, and the contrast. Use TUM AET UI component variants, or `text-state-danger`,
-`text-state-success`, `text-state-warning`, `text-state-info` for plain markup. Never `--p-<color>-N`
-primitives, never `text-red-500`, never `text-danger`, never the superseded arbitrary
-`text-(--danger)` form.
 
 `localRules/no-raw-tailwind-color-palette` enforces the palette part across
 `src/main/webapp/app/**/*.html`. Every module is in

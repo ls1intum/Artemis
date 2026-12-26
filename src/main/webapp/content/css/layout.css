@@ -197,6 +197,7 @@ jhi-form-fold + jhi-form-fold {
     :is(.tumaet-ui-btn, .tumaet-ui-select-button-option, tumaet-ui-tag, tumaet-ui-tag > span):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *),
 :root:has(.form-page) .title-bar-controls :is(.tumaet-ui-btn, .tumaet-ui-select-button-option),
 .form-page :is(th:not(.font-normal), strong, .font-medium, .font-semibold, .font-bold):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+    /* stylelint-disable-next-line rule-selector-property-disallowed-list -- the size that buttons have everywhere */
     font-size: var(--text-sm);
     font-weight: 500;
 }
@@ -274,6 +275,7 @@ jhi-form-fold + jhi-form-fold {
             .tumaet-ui-autocomplete-container
         ),
     .page-bottom-bar .tumaet-ui-input {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- Safari on phones zooms into the page when a field with a smaller font gets the focus */
         font-size: 1rem;
     }
 }
@@ -382,7 +384,6 @@ jhi-form-fold + jhi-form-fold {
  * which Angular compiles to a tag plus an attribute.
  */
 @container page-bottom-bar (max-width: 40rem) {
-    /* stylelint-disable-next-line no-duplicate-selectors */
     .page-bottom-bar-optional.page-bottom-bar-optional {
         display: none;
     }
@@ -410,11 +411,13 @@ jhi-form-fold + jhi-form-fold {
 :is(.page-top-bar, .page-bottom-bar, .title-bar-controls) .tumaet-ui-select-button,
 :is(.page-top-bar, .page-bottom-bar, .title-bar-controls) .tumaet-ui-select-button-option,
 :is(.page-top-bar, .page-bottom-bar, .title-bar-controls) .tumaet-ui-input {
+    /* stylelint-disable rule-selector-property-disallowed-list -- the height that buttons have everywhere, also for a label that would wrap */
     height: var(--title-bar-content-height);
     min-height: var(--title-bar-content-height);
 
     /* Matching the line box to the pinned height is what vertically centres the label. */
     line-height: var(--title-bar-content-height);
+    /* stylelint-enable rule-selector-property-disallowed-list */
 }
 
 /* The option of a select button keeps the vertical padding of the component. */
@@ -423,6 +426,7 @@ jhi-form-fold + jhi-form-fold {
 :is(.page-top-bar, .page-bottom-bar, .title-bar-controls) .tumaet-ui-multi-select-trigger,
 :is(.page-top-bar, .page-bottom-bar, .title-bar-controls) .tumaet-ui-select-button,
 :is(.page-top-bar, .page-bottom-bar, .title-bar-controls) .tumaet-ui-input {
+    /* stylelint-disable-next-line rule-selector-property-disallowed-list -- the line of the label is as high as the button, see above */
     padding-block: 0;
 }
 
@@ -433,7 +437,6 @@ jhi-form-fold + jhi-form-fold {
  * component's own rule, which view encapsulation compiles to a class plus an attribute.
  */
 @container title-bar (max-width: 40rem) {
-    /* stylelint-disable-next-line no-duplicate-selectors */
     :is(.page-top-bar, .title-bar-controls) .tumaet-ui-select-button-option.tumaet-ui-select-button-option {
         padding-inline: 0.5rem;
     }
@@ -454,7 +457,6 @@ jhi-form-fold + jhi-form-fold {
  * a single class no matter where the rule sits, so a plain `.title-bar-optional-control` never applied.
  */
 @container title-bar (max-width: 40rem) {
-    /* stylelint-disable-next-line no-duplicate-selectors */
     .title-bar-optional-control.title-bar-optional-control {
         display: none;
     }

@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.domain.profile.PreferenceScale;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
@@ -128,7 +129,7 @@ public class LearningPathRecommendationService {
      * @return the state of the simulation including the recommended ordering of competencies
      */
     public RecommendationState getRecommendedOrderOfNotMasteredCompetencies(LearningPath learningPath) {
-        RecommendationState state = generateInitialRecommendationState(learningPath);
+        RecommendationState state = generateInitialRecommendationState(learningPath, loadClusters(learningPath));
         var pendingCompetencies = getPendingCompetencies(learningPath.getCompetencies(), state);
         simulateProgression(pendingCompetencies, state);
         return state;
@@ -141,7 +142,11 @@ public class LearningPathRecommendationService {
      * @return the state of the simulation including the recommended ordering of competencies
      */
     public RecommendationState getRecommendedOrderOfAllCompetencies(LearningPath learningPath) {
-        RecommendationState state = generateInitialRecommendationState(learningPath);
+        return getRecommendedOrderOfAllCompetencies(learningPath, loadClusters(learningPath));
+    }
+
+    private RecommendationState getRecommendedOrderOfAllCompetencies(LearningPath learningPath, Map<Long, CompetencyCluster> clusters) {
+        RecommendationState state = generateInitialRecommendationState(learningPath, clusters);
         var masteredCompetencies = state.masteredCompetencies.stream().map(state.competencyIdMap::get).collect(Collectors.toSet());
         simulateProgression(masteredCompetencies, state);
         var pendingCompetencies = getPendingCompetencies(learningPath.getCompetencies(), state);
@@ -197,7 +202,8 @@ public class LearningPathRecommendationService {
             getLearningObjects = competency -> getRecommendedOrderOfLearningObjects(user, courseLearnerProfile, competency, recommendationState, false);
         }
         else {
-            getLearningObjects = competency -> getOrderOfLearningObjectsForCompetency(competency, user, courseLearnerProfile, currentLearningObject.repeatedTest());
+            getLearningObjects = competency -> getOrderOfLearningObjectsForCompetency(competency, user, courseLearnerProfile, currentLearningObject.repeatedTest(),
+                    recommendationState);
         }
 
         // Finished learning path or finished last competency -> try to find a competency for repetition
@@ -257,7 +263,8 @@ public class LearningPathRecommendationService {
             LearningPathNavigationObjectDTO currentLearningObject) {
         if (currentLearningObject != null && !currentLearningObject.repeatedTest()) {
             CourseCompetency currentCompetency = recommendationState.competencyIdMap().get(currentLearningObject.competencyId());
-            var learnObjectsOfCurrentCompetency = getOrderOfLearningObjectsForCompetency(currentCompetency, learningPath.getUser(), courseLearnerProfile, false);
+            var learnObjectsOfCurrentCompetency = getOrderOfLearningObjectsForCompetency(currentCompetency, learningPath.getUser(), courseLearnerProfile, false,
+                    recommendationState);
             LearningPathNavigationObjectDTO previousLearningObject = getPreviousLearningObjectInCompetency(currentLearningObject, currentCompetency,
                     learnObjectsOfCurrentCompetency);
             if (previousLearningObject != null) {
@@ -265,7 +272,8 @@ public class LearningPathRecommendationService {
             }
         }
 
-        RecommendationState recommendationStateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(learningPath);
+        // Both simulations use the same graph, but each must start with the learner's actual mastery.
+        RecommendationState recommendationStateWithAllCompetencies = getRecommendedOrderOfAllCompetencies(learningPath, recommendationState.clusters());
         int indexToSearch = getCompetencyIndexOfCurrentLearningObject(recommendationState, currentLearningObject, recommendationStateWithAllCompetencies);
 
         for (int i = indexToSearch; i >= 0; i--) {
@@ -273,7 +281,7 @@ public class LearningPathRecommendationService {
                     .get(recommendationStateWithAllCompetencies.recommendedOrderOfCompetencies().get(i));
 
             boolean repeatedTests = currentLearningObject != null && currentLearningObject.repeatedTest();
-            var learningObjects = getOrderOfLearningObjectsForCompetency(competency, learningPath.getUser(), courseLearnerProfile, repeatedTests);
+            var learningObjects = getOrderOfLearningObjectsForCompetency(competency, learningPath.getUser(), courseLearnerProfile, repeatedTests, recommendationState);
             if (learningObjects.isEmpty()) {
                 continue;
             }
@@ -326,19 +334,31 @@ public class LearningPathRecommendationService {
         return null;
     }
 
-    /**
-     * Generates the initial state of the recommendation containing all necessary information for the prediction.
-     *
-     * @param learningPath the learning path that should be analyzed
-     * @return the initial RecommendationState
-     * @see RecommendationState
-     */
-    private RecommendationState generateInitialRecommendationState(LearningPath learningPath) {
+    private Map<Long, CompetencyCluster> loadClusters(LearningPath path) {
+        var ids = path.getCompetencies().stream().map(CourseCompetency::getId).collect(Collectors.toCollection(HashSet::new));
+        Set<CompetencyRelationDTO> relations = new HashSet<>();
+        Set<Long> remaining = new HashSet<>(ids);
+        // Usually the first batch covers the entire graph. Follow matches outside the path in batches, never revisiting a node.
+        while (!remaining.isEmpty()) {
+            var batch = competencyRelationRepository.findForRecommendations(remaining);
+            relations.addAll(batch);
+            remaining = new HashSet<>();
+            for (var edge : batch) {
+                if (edge.relationType() == RelationType.MATCHES) {
+                    if (ids.add(edge.headCompetencyId())) {
+                        remaining.add(edge.headCompetencyId());
+                    }
+                    if (ids.add(edge.tailCompetencyId())) {
+                        remaining.add(edge.tailCompetencyId());
+                    }
+                }
+            }
+        }
+        return CompetencyCluster.groupByCompetency(ids, relations);
+    }
+
+    private RecommendationState generateInitialRecommendationState(LearningPath learningPath, Map<Long, CompetencyCluster> clusters) {
         Map<Long, CourseCompetency> competencyIdMap = learningPath.getCompetencies().stream().collect(Collectors.toMap(CourseCompetency::getId, Function.identity()));
-        Map<Long, Set<Long>> matchingClusters = getMatchingCompetencyClusters(learningPath.getCompetencies());
-        Map<Long, Set<Long>> priorsCompetencies = getPriorCompetencyMapping(learningPath.getCompetencies(), matchingClusters);
-        Map<Long, Long> extendsCompetencies = getExtendsCompetencyMapping(learningPath.getCompetencies(), matchingClusters, priorsCompetencies);
-        Map<Long, Long> assumesCompetencies = getAssumesCompetencyMapping(learningPath.getCompetencies(), matchingClusters, priorsCompetencies);
         Set<Long> masteredCompetencies = new HashSet<>();
         // map of non-mastered competencies to their normalized mastery score with respect to the associated threshold
         Map<Long, Double> competencyMastery = new HashMap<>();
@@ -355,92 +375,7 @@ public class LearningPathRecommendationService {
                 competencyMastery.put(competency.getId(), CompetencyProgressService.getMasteryProgress(progress.get()));
             }
         });
-        return new RecommendationState(competencyIdMap, new ArrayList<>(), masteredCompetencies, competencyMastery, matchingClusters, priorsCompetencies, extendsCompetencies,
-                assumesCompetencies);
-    }
-
-    /**
-     * Gets a map from competency ids to a set of all other competency ids that are connected via matching relations (transitive closure, including the competency itself).
-     *
-     * @param competencies the competencies for which the mapping should be generated
-     * @return map representing the matching clusters
-     */
-    private Map<Long, Set<Long>> getMatchingCompetencyClusters(Set<CourseCompetency> competencies) {
-        final Map<Long, Set<Long>> matchingClusters = new HashMap<>();
-        for (var competency : competencies) {
-            if (!matchingClusters.containsKey(competency.getId())) {
-                final var matchingCompetencies = competencyRelationRepository.getMatchingCompetenciesByCompetencyId(competency.getId());
-                // add for each in cluster to reduce database calls (once per cluster)
-                matchingCompetencies.forEach(id -> matchingClusters.put(id, matchingCompetencies));
-            }
-        }
-        return matchingClusters;
-    }
-
-    /**
-     * Gets a map from competency ids to a set of all other competency ids that are connected via a non-matching relation.
-     *
-     * @param competencies     the competencies for which the mapping should be generated
-     * @param matchingClusters the map representing the corresponding matching clusters
-     * @return map to retrieve prior competencies
-     */
-    private Map<Long, Set<Long>> getPriorCompetencyMapping(Set<CourseCompetency> competencies, Map<Long, Set<Long>> matchingClusters) {
-        Map<Long, Set<Long>> priorsMap = new HashMap<>();
-        for (var competency : competencies) {
-            if (!priorsMap.containsKey(competency.getId())) {
-                final var priors = competencyRelationRepository.getPriorCompetenciesByCompetencyIds(matchingClusters.get(competency.getId()));
-                // add for each in cluster to reduce database calls (once per cluster)
-                matchingClusters.get(competency.getId()).forEach(id -> priorsMap.put(id, priors));
-            }
-        }
-        return priorsMap;
-    }
-
-    /**
-     * Gets a map from competency ids to number of competencies that the corresponding competency extends.
-     *
-     * @param competencies      the competencies for which the mapping should be generated
-     * @param matchingClusters  the map representing the corresponding matching clusters
-     * @param priorCompetencies the map to retrieve corresponding prior competencies
-     * @return map to retrieve the number of competencies a competency extends
-     */
-    private Map<Long, Long> getExtendsCompetencyMapping(Set<CourseCompetency> competencies, Map<Long, Set<Long>> matchingClusters, Map<Long, Set<Long>> priorCompetencies) {
-        return getRelationsOfTypeCompetencyMapping(competencies, matchingClusters, priorCompetencies, RelationType.EXTENDS);
-    }
-
-    /**
-     * Gets a map from competency ids to number of competencies that the corresponding competency assumes.
-     *
-     * @param competencies      the competencies for which the mapping should be generated
-     * @param matchingClusters  the map representing the corresponding matching clusters
-     * @param priorCompetencies the map to retrieve corresponding prior competencies
-     * @return map to retrieve the number of competencies a competency assumes
-     */
-    private Map<Long, Long> getAssumesCompetencyMapping(Set<CourseCompetency> competencies, Map<Long, Set<Long>> matchingClusters, Map<Long, Set<Long>> priorCompetencies) {
-        return getRelationsOfTypeCompetencyMapping(competencies, matchingClusters, priorCompetencies, RelationType.ASSUMES);
-    }
-
-    /**
-     * Gets a map from competency ids to number of competencies that the corresponding competency relates to with the specified type.
-     *
-     * @param competencies      the competencies for which the mapping should be generated
-     * @param matchingClusters  the map representing the corresponding matching clusters
-     * @param priorCompetencies the map to retrieve corresponding prior competencies
-     * @param type              the relation type that should be counted
-     * @return map to retrieve the number of competencies a competency extends
-     */
-    private Map<Long, Long> getRelationsOfTypeCompetencyMapping(Set<CourseCompetency> competencies, Map<Long, Set<Long>> matchingClusters, Map<Long, Set<Long>> priorCompetencies,
-            RelationType type) {
-        Map<Long, Long> map = new HashMap<>();
-        for (var competency : competencies) {
-            if (!map.containsKey(competency.getId())) {
-                long numberOfRelations = competencyRelationRepository.countRelationsOfTypeBetweenCompetencyGroups(matchingClusters.get(competency.getId()), type,
-                        priorCompetencies.get(competency.getId()));
-                // add for each in cluster to reduce database calls (once per cluster)
-                matchingClusters.get(competency.getId()).forEach(id -> map.put(id, numberOfRelations));
-            }
-        }
-        return map;
+        return new RecommendationState(competencyIdMap, new ArrayList<>(), masteredCompetencies, competencyMastery, clusters, new HashMap<>());
     }
 
     /**
@@ -452,7 +387,7 @@ public class LearningPathRecommendationService {
      */
     private Set<CourseCompetency> getPendingCompetencies(Set<CourseCompetency> competencies, RecommendationState state) {
         return competencies.stream().filter(competency -> !state.masteredCompetencies.contains(competency.getId())
-                || state.matchingClusters.get(competency.getId()).stream().noneMatch(state.masteredCompetencies::contains)).collect(Collectors.toSet());
+                || state.clusters.get(competency.getId()).matches().stream().noneMatch(state.masteredCompetencies::contains)).collect(Collectors.toSet());
     }
 
     /**
@@ -473,8 +408,8 @@ public class LearningPathRecommendationService {
 
             // simulate completion of competency
             state.masteredCompetencies.add(competencyId);
-            pendingCompetencies
-                    .removeIf(competency -> competency.getId().equals(competencyId) || state.matchingClusters.get(competency.getId()).stream().anyMatch(competencyId::equals));
+            var matches = state.clusters.get(competencyId).matches();
+            pendingCompetencies.removeIf(competency -> matches.contains(competency.getId()));
         }
     }
 
@@ -557,12 +492,13 @@ public class LearningPathRecommendationService {
      */
     private static double computePriorUtility(CourseCompetency competency, RecommendationState state) {
         // return max utility if no prior competencies are present
-        if (state.priorCompetencies.get(competency.getId()).isEmpty()) {
+        var priors = state.clusters.get(competency.getId()).priors();
+        if (priors.isEmpty()) {
             return PRIOR_UTILITY;
         }
-        final double masteredPriorCompetencies = state.priorCompetencies.get(competency.getId()).stream()
-                .filter(id -> state.masteredCompetencies.contains(id) || state.matchingClusters.get(id).stream().anyMatch(state.masteredCompetencies::contains)).count();
-        final double weight = masteredPriorCompetencies / state.priorCompetencies.get(competency.getId()).size();
+        final double masteredPriorCompetencies = priors.stream().filter(id -> state.masteredCompetencies.contains(id)
+                || state.clusters.containsKey(id) && state.clusters.get(id).matches().stream().anyMatch(state.masteredCompetencies::contains)).count();
+        final double weight = masteredPriorCompetencies / priors.size();
         return weight * PRIOR_UTILITY;
     }
 
@@ -574,7 +510,8 @@ public class LearningPathRecommendationService {
      * @return extends or assumes utility of the competency
      */
     private static double computeExtendsOrAssumesUtility(CourseCompetency competency, RecommendationState state) {
-        final double weight = state.extendsCompetencies.get(competency.getId()) * EXTENDS_UTILITY_RATIO + state.assumesCompetencies.get(competency.getId()) * ASSUMES_UTILITY_RATIO;
+        var cluster = state.clusters.get(competency.getId());
+        final double weight = cluster.extendsCount() * EXTENDS_UTILITY_RATIO + cluster.assumesCount() * ASSUMES_UTILITY_RATIO;
         // return max utility if competency does not extend or assume other competencies
         if (weight == 0) {
             return EXTENDS_OR_ASSUMES_UTILITY;
@@ -617,8 +554,8 @@ public class LearningPathRecommendationService {
     private List<RecommendedObject> getRecommendedOrderOfLearningObjects(User user, CourseLearnerProfile courseLearnerProfile, CourseCompetency competency,
             RecommendationState state, boolean repeatedTests) {
         final var combinedPriorConfidence = computeCombinedPriorConfidence(competency, state);
-        return getRecommendedOrderOfLearningObjects(user, courseLearnerProfile, competency, combinedPriorConfidence, repeatedTests,
-                () -> learningObjectService.getExerciseProgress(competency, user)).stream().map(object -> new RecommendedObject(object, false)).toList();
+        return getRecommendedOrderOfLearningObjects(user, courseLearnerProfile, competency, combinedPriorConfidence, repeatedTests, () -> exerciseProgress(competency, user, state))
+                .stream().map(object -> new RecommendedObject(object, false)).toList();
     }
 
     /**
@@ -827,7 +764,7 @@ public class LearningPathRecommendationService {
      * @return the average confidence of all prior competencies
      */
     private static double computeCombinedPriorConfidence(CourseCompetency competency, RecommendationState state) {
-        return state.priorCompetencies.get(competency.getId()).stream().map(state.competencyIdMap::get).flatMap(c -> c.getUserProgress().stream())
+        return state.clusters.get(competency.getId()).priors().stream().map(state.competencyIdMap::get).filter(Objects::nonNull).flatMap(c -> c.getUserProgress().stream())
                 .mapToDouble(CompetencyProgress::getConfidence).sorted().average().orElse(1);
     }
 
@@ -920,8 +857,7 @@ public class LearningPathRecommendationService {
     }
 
     public record RecommendationState(Map<Long, CourseCompetency> competencyIdMap, List<Long> recommendedOrderOfCompetencies, Set<Long> masteredCompetencies,
-            Map<Long, Double> competencyMastery, Map<Long, Set<Long>> matchingClusters, Map<Long, Set<Long>> priorCompetencies, Map<Long, Long> extendsCompetencies,
-            Map<Long, Long> assumesCompetencies) {
+            Map<Long, Double> competencyMastery, Map<Long, CompetencyCluster> clusters, Map<Long, ExerciseProgress> exerciseProgress) {
     }
 
     /**
@@ -934,8 +870,11 @@ public class LearningPathRecommendationService {
      */
     public List<LearningPathNavigationObjectDTO> getOrderOfLearningObjectsForCompetency(long competencyId, User user) {
         CourseCompetency competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsElseThrow(competencyId);
-        return getOrderOfLearningObjectsForCompetency(competency, user, courseLearnerProfileOf(user, competency), false).stream()
-                .map(object -> object.toNavigationObject(false, competencyId)).toList();
+        // Unlike a full navigation, this endpoint starts with a single competency without progress or completions.
+        competency.setUserProgress(competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).map(Set::of).orElse(Set.of()));
+        learningObjectService.setLectureUnitCompletions(lectureUnitsOf(competency), user);
+        return orderLearningObjects(competency, user, courseLearnerProfileOf(user, competency), false, loadPriorConfidence(competency, user),
+                learningObjectService.getExerciseProgress(competency, user)).stream().map(object -> object.toNavigationObject(false, competencyId)).toList();
     }
 
     /**
@@ -955,25 +894,36 @@ public class LearningPathRecommendationService {
     }
 
     /**
-     * Gets the recommended order of learning objects for a competency. The finished lecture units and exercises are at the beginning of the list.
-     * After that all pending lecture units and exercises needed to master the competency are added.
-     *
-     * @param competency           the competency for which the recommendation should be generated
-     * @param user                 the user for which the recommendation should be generated
-     * @param courseLearnerProfile the profile the user keeps for the course of the competency
-     * @param repeatedTests        whether the learning object is meant as a repeated test
-     * @return the recommended order of learning objects
+     * Navigation already loaded the learner's progress and completions in bulk. Preserve the rendering rule that only
+     * direct prerequisites contribute and that missing confidence defaults to zero. A prerequisite outside this path
+     * still needs a database read because its progress was not part of the snapshot.
      */
-    List<RecommendedObject> getOrderOfLearningObjectsForCompetency(CourseCompetency competency, User user, CourseLearnerProfile courseLearnerProfile, boolean repeatedTests) {
-        Optional<CompetencyProgress> optionalCompetencyProgress = competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), user.getId());
-        competency.setUserProgress(optionalCompetencyProgress.map(Set::of).orElse(Set.of()));
-        Set<LectureUnit> lectureUnits = competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).collect(Collectors.toSet());
-        learningObjectService.setLectureUnitCompletions(lectureUnits, user);
+    List<RecommendedObject> getOrderOfLearningObjectsForCompetency(CourseCompetency competency, User user, CourseLearnerProfile courseLearnerProfile, boolean repeatedTests,
+            RecommendationState state) {
+        var priors = state.clusters.get(competency.getId()).directPriorsOf(competency.getId());
+        double confidence = state.competencyIdMap.keySet().containsAll(priors)
+                ? priors.stream().map(state.competencyIdMap::get).flatMap(prior -> prior.getUserProgress().stream()).mapToDouble(CompetencyProgress::getConfidence).average()
+                        .orElse(0)
+                : loadPriorConfidence(competency, user);
+        return orderLearningObjects(competency, user, courseLearnerProfile, repeatedTests, confidence, exerciseProgress(competency, user, state));
+    }
 
-        Set<CompetencyProgress> priorCompetencyProgresses = competencyProgressRepository.findAllPriorByCompetencyId(competency, user);
-        double combinedPriorConfidence = priorCompetencyProgresses.stream().mapToDouble(CompetencyProgress::getConfidence).average().orElse(0);
-        double weightedConfidence = computeWeightedConfidence(combinedPriorConfidence, optionalCompetencyProgress);
-        var progress = learningObjectService.getExerciseProgress(competency, user);
+    private double loadPriorConfidence(CourseCompetency competency, User user) {
+        return competencyProgressRepository.findAllPriorByCompetencyId(competency, user).stream().mapToDouble(CompetencyProgress::getConfidence).average().orElse(0);
+    }
+
+    private ExerciseProgress exerciseProgress(CourseCompetency competency, User user, RecommendationState state) {
+        return state.exerciseProgress.computeIfAbsent(competency.getId(), ignored -> learningObjectService.getExerciseProgress(competency, user));
+    }
+
+    private static Set<LectureUnit> lectureUnitsOf(CourseCompetency competency) {
+        return competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).collect(Collectors.toSet());
+    }
+
+    private List<RecommendedObject> orderLearningObjects(CourseCompetency competency, User user, CourseLearnerProfile courseLearnerProfile, boolean repeatedTests,
+            double combinedPriorConfidence, ExerciseProgress progress) {
+        double weightedConfidence = computeWeightedConfidence(combinedPriorConfidence, competency.getUserProgress().stream().findFirst());
+        Set<LectureUnit> lectureUnits = lectureUnitsOf(competency);
         Stream<LectureUnit> completedLectureUnits = lectureUnits.stream().filter(lectureUnit -> lectureUnit.isCompletedFor(user));
         Stream<Exercise> completedExercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise)
                 .filter(exercise -> progress.completedIds().contains(exercise.getId()));

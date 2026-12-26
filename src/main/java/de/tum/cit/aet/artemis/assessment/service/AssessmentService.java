@@ -159,8 +159,6 @@ public class AssessmentService {
         newResult.setAssessor(complaintResponse.getReviewer());
         newResult.setAssessmentType(originalResult.getAssessmentType());
 
-        resultRepository.save(newResult);
-
         if (exercise instanceof ProgrammingExercise programmingExercise) {
             newResult.calculateScoreForProgrammingExercise(programmingExercise, calculateTestCasePoints(programmingExercise, newResult));
             newResult.setCompletionDate(ZonedDateTime.now());
@@ -168,8 +166,8 @@ public class AssessmentService {
             newResult.copyProgrammingExerciseBuildOutcome(originalResult);
 
             Result savedResult = resultRepository.save(newResult);
-            // eagerly load the assessor and the manual feedback the response serializes
-            Result reloadedResult = resultRepository.findByIdWithEagerFeedbacksAndAssessor(savedResult.getId()).orElseThrow();
+            // Reload the complete editor response once, before attaching the transient automatic feedback.
+            Result reloadedResult = resultRepository.findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(savedResult.getId());
             // the copied automatic test-case and SCA feedback lives in JSON-ignored typed collections - attach
             // the synthesized legacy views (after all persistence) so the complaint response keeps it
             attachSynthesizedAutomaticFeedback(programmingExercise, reloadedResult);
@@ -310,17 +308,14 @@ public class AssessmentService {
      * This function is used for submitting a manual assessment/result. It gets the result that belongs to the given resultId, updates the completion date, sets the assessment type
      * to MANUAL and sets the assessor attribute. Afterward, it saves the update result in the database again.
      * <p>
-     * For programming exercises we use a different approach see {@link ResultRepository#submitManualAssessment(Result)}.
+     * For programming exercises we use a different approach see {@link ProgrammingAssessmentService}.
      *
      * @param resultId the id of the result that should be submitted
      * @param exercise the exercise the assessment belongs to
      * @return the saved result
      */
     private Result submitManualAssessment(long resultId, Exercise exercise) {
-        Result result = resultRepository.findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(resultId);
-        result.setRatedIfNotAfterDueDate();
-        result.setCompletionDate(ZonedDateTime.now());
-        result = resultRepository.submitResult(result, exercise);
+        Result result = resultRepository.submitStoredAssessment(resultId, exercise);
 
         if (ltiApi.isPresent()) {
             // Note: we always need to report the result (independent of the assessment due date) over LTI, if LTI is configured.
@@ -334,7 +329,7 @@ public class AssessmentService {
      * This function is used for saving a manual assessment/result. It sets the assessment type to MANUAL and sets the assessor attribute. Furthermore, it saves the result in the
      * database. If a result with the given id exists, it will be overridden. if not, a new result will be created.
      * <p>
-     * For programming exercises we use a different approach see {@link ProgrammingAssessmentService#saveManualAssessment(Result, User)}.
+     * For programming exercises we use a different approach see {@link ProgrammingAssessmentService}.
      *
      * @param submission         the submission to which the feedback belongs to
      * @param feedbackList       the assessment as a feedback list that should be added to the result of the corresponding submission
@@ -392,11 +387,10 @@ public class AssessmentService {
         if (result.getSubmission() == null) {
             result.setSubmission(submission);
             submission.addResult(result);
-            submissionRepository.save(submission);
         }
         // Workaround to prevent the assessor turning into a proxy object after saving
         var assessor = result.getAssessor();
-        result = resultRepository.save(result);
+        result = resultRepository.saveAssessmentWithFeedback(result);
         result.setAssessor(assessor);
         // saving over the draft of another assessor takes the lock over (an instructor may do that), and the editor of the previous assessor has to learn about it
         notifyAssessorWhoLostTheLock(previousAssessorId, user, submission.getId(), result.getId());

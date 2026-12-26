@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService.ConversationMemberSearchFilters;
+import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService.Preference;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
@@ -114,11 +115,7 @@ public class ConversationResource extends ConversationManagementResource {
     @PostMapping("{courseId}/conversations/{conversationId}/favorite")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsFavorite(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isFavorite) {
-        checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = this.userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkEntityIdMatchesPathIds(conversationService.getConversationById(conversationId), Optional.of(courseId), Optional.of(conversationId));
-        conversationService.setIsFavorite(conversationId, requestingUser, isFavorite);
+        updatePreference(courseId, conversationId, Preference.FAVORITE, isFavorite);
         return ResponseEntity.ok().build();
     }
 
@@ -133,11 +130,7 @@ public class ConversationResource extends ConversationManagementResource {
     @PostMapping("{courseId}/conversations/{conversationId}/hidden")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsHidden(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isHidden) {
-        checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = this.userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkEntityIdMatchesPathIds(conversationService.getConversationById(conversationId), Optional.of(courseId), Optional.of(conversationId));
-        conversationService.setIsHidden(conversationId, requestingUser, isHidden);
+        updatePreference(courseId, conversationId, Preference.HIDDEN, isHidden);
         return ResponseEntity.ok().build();
     }
 
@@ -152,12 +145,16 @@ public class ConversationResource extends ConversationManagementResource {
     @PostMapping("{courseId}/conversations/{conversationId}/muted")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsMuted(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isMuted) {
-        checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkEntityIdMatchesPathIds(conversationService.getConversationById(conversationId), Optional.of(courseId), Optional.of(conversationId));
-        conversationService.setIsMuted(conversationId, requestingUser, isMuted);
+        updatePreference(courseId, conversationId, Preference.MUTED, isMuted);
         return ResponseEntity.ok().build();
+    }
+
+    private void updatePreference(long courseId, long conversationId, Preference preference, boolean enabled) {
+        checkCommunicationEnabledElseThrow(courseId);
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
+        var conversation = conversationService.getConversationById(conversationId);
+        checkEntityIdMatchesPathIds(conversation, Optional.of(courseId), Optional.of(conversationId));
+        conversationService.updatePreference(conversation, viewer, preference, enabled);
     }
 
     /**
@@ -172,9 +169,8 @@ public class ConversationResource extends ConversationManagementResource {
     public ResponseEntity<Boolean> hasUnreadMessages(@PathVariable Long courseId) {
         checkCommunicationEnabledElseThrow(courseId);
 
-        var requestingUser = userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        return ResponseEntity.ok(conversationService.userHasUnreadMessages(courseId, requestingUser));
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
+        return ResponseEntity.ok(conversationService.userHasUnreadMessages(courseId, viewer));
     }
 
     /**
