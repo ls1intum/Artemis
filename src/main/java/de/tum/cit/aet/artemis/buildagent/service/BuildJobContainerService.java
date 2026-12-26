@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
+import static de.tum.cit.aet.artemis.buildagent.dto.BuildConfig.GRADLE_PREWARM_JVM_OPTIONS;
 import static de.tum.cit.aet.artemis.core.config.Constants.LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
@@ -24,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -34,6 +36,7 @@ import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -147,6 +150,21 @@ public class BuildJobContainerService implements EnvironmentAware {
      */
     private static final int TAR_RETRY_BASE_DELAY_MS = 100;
 
+    // Run only the matching distribution already installed by the image, in a fresh project outside the grading workspace.
+    private static final String GRADLE_WARMUP = """
+            distribution=$1
+            options=$2
+            [ "${JAVA_TOOL_OPTIONS:-$options}" = "$options" ]
+            export JAVA_TOOL_OPTIONS="$options"
+            set -- "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists/$distribution"/*/*/bin/gradle
+            [ "$#" -eq 1 ] && [ -x "$1" ] || exit 1
+            project=$(mktemp -d)
+            trap 'rm -rf "$project"' EXIT
+            cd "$project"
+            : > settings.gradle
+            "$1" --offline --daemon help
+            """;
+
     private final BuildAgentConfiguration buildAgentConfiguration;
 
     private final BuildLogsMap buildLogsMap;
@@ -233,9 +251,6 @@ public class BuildJobContainerService implements EnvironmentAware {
         List<String> exerciseEnvVars = runConfig.env();
         String network = StringUtils.trimToNull(runConfig.network());
         String effectiveNetwork = network == null ? DEFAULT_DOCKER_NETWORK : network;
-        int cpuCount = runConfig.cpuCount();
-        int memory = runConfig.memory();
-        int memorySwap = runConfig.memorySwap();
         // The named networks are limited to the allowed list when the exercise is saved and when the job is created on the server. The agent additionally refuses the values
         // that do not give the build a network of its own.
         if (DockerRunConfig.sharesNetworkNamespace(network)) {
@@ -256,8 +271,134 @@ public class BuildJobContainerService implements EnvironmentAware {
             envVars.addAll(exerciseEnvVars);
         }
 
-        HostConfig defaultHostConfig = buildAgentConfiguration.hostConfig();
-        HostConfig customHostConfig = defaultHostConfig;
+        HostConfig customHostConfig = effectiveHostConfig(buildAgentConfiguration.hostConfig(), network, runConfig, containerName);
+        log.debug("Set docker network to {}", customHostConfig.getNetworkMode());
+
+        try (final var createCommand = buildAgentConfiguration.getDockerClient().createContainerCmd(image)) {
+            return createCommand.withName(containerName).withHostConfig(customHostConfig).withEnv(envVars)
+                    // Command to run when the container starts. This is the command that will be executed in the container's main process, which runs in the foreground and blocks
+                    // the
+                    // container from exiting until it finishes.
+                    // It waits until the script that is running the tests (see below execCreateCmdResponse) is completed, and until the result files are extracted which is
+                    // indicated
+                    // by the creation of a file "stop_container.txt" in the container's root directory.
+                    .withEntrypoint().withCmd("sh", "-c", "while [ ! -f " + LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/stop_container.txt ]; do sleep 0.5; done")
+                    // .withCmd("tail", "-f", "/dev/null") // Activate for debugging purposes instead of the above command to get a running container that you can peek into using
+                    // "docker exec -it <container-id> /bin/bash".
+                    .exec();
+        }
+    }
+
+    /**
+     * Checks whether the job can run with the network, limits and environment of a prepared Gradle container.
+     * The job may explicitly request the effective defaults. Its only optional environment override is the same JVM
+     * setting that the standard grading phases use. The build process receives that override only if the job supplied it.
+     *
+     * @param config the job's requested container settings
+     * @return whether the job can adopt a prepared container on this agent
+     */
+    public boolean matchesGradleContainerConfig(@Nullable DockerRunConfig config) {
+        if (config == null) {
+            return isNetworkAllowedOnThisAgent(null);
+        }
+        String network = StringUtils.trimToNull(config.network());
+        if ((network != null && !DEFAULT_DOCKER_NETWORK.equals(network)) || !isNetworkAllowedOnThisAgent(network)) {
+            return false;
+        }
+        List<String> env = config.env();
+        if (env != null && !env.isEmpty() && !env.equals(List.of("JAVA_TOOL_OPTIONS=" + GRADLE_PREWARM_JVM_OPTIONS))) {
+            return false;
+        }
+        HostConfig defaults = buildAgentConfiguration.hostConfig();
+        HostConfig requested = effectiveHostConfig(defaults, network, config, null);
+        if (DEFAULT_DOCKER_NETWORK.equals(network) && defaults.getNetworkMode() == null) {
+            // Docker's implicit bridge and an explicitly requested bridge are equivalent. The explicit request
+            // creates a separate HostConfig in effectiveHostConfig, so normalization cannot change the agent defaults.
+            requested.withNetworkMode(null);
+        }
+        return requested.equals(defaults);
+    }
+
+    /**
+     * @param testRepository the job-specific test repository clone
+     * @return whether its checked-out commit contains the exact launcher, JAR and properties of the grading template
+     */
+    public boolean matchesGradleWrapper(Path testRepository) {
+        return GradleGradingWrapper.matches(testRepository);
+    }
+
+    /**
+     * Starts one generic Gradle daemon with the same user, JVM options and local distribution as the standard grading phases.
+     * Images without the template's wrapper distribution cannot be prepared. No wrapper or dependency is downloaded.
+     *
+     * @param name        the unique name of the spare container
+     * @param image       the trusted image selected for preparation on this agent
+     * @param discardIdle schedules disposal of the container if preparation fails
+     * @return the ID of the running container
+     */
+    public String prepareGradleContainer(String name, String image, Consumer<String> discardIdle) {
+        String distribution = GradleGradingWrapper.distribution();
+        String id = configureContainer(name, image, "", new DockerRunConfig(List.of(), null, 0, 0, 0)).getId();
+        try {
+            startContainer(id);
+            if (executeDockerCommand(id, null, false, "sh", "-ec", GRADLE_WARMUP, "artemis-gradle-warmup", distribution, GRADLE_PREWARM_JVM_OPTIONS) != 0) {
+                throw new LocalCIException("Gradle daemon preparation failed in image " + image);
+            }
+            return id;
+        }
+        catch (RuntimeException e) {
+            discardIdle.accept(id);
+            throw e;
+        }
+    }
+
+    /**
+     * Verifies that the spare is still running the locally selected image and gives it the job's execution name.
+     * A pull may have changed what the image tag refers to since preparation. The caller owns cleanup on failure.
+     *
+     * @param id               the container ID claimed from the pool
+     * @param jobContainerName the name used by cancellation and result cleanup
+     */
+    public void adoptGradleContainer(String id, String jobContainerName) {
+        DockerClient client = buildAgentConfiguration.getDockerClient();
+        try (var inspect = client.inspectContainerCmd(id)) {
+            var container = inspect.exec();
+            if (!Boolean.TRUE.equals(container.getState().getRunning())) {
+                throw new LocalCIException("Prepared Gradle container is no longer running");
+            }
+            String image = container.getConfig().getImage();
+            if (image == null || image.isBlank()) {
+                throw new LocalCIException("Prepared Gradle container has no configured image");
+            }
+            try (var inspectImage = client.inspectImageCmd(image)) {
+                if (!inspectImage.exec().getId().equals(container.getImageId())) {
+                    throw new LocalCIException("The selected build image changed after Gradle daemon preparation");
+                }
+            }
+        }
+        removeExistingContainer(jobContainerName);
+        try (var rename = client.renameContainerCmd(id)) {
+            rename.withName(jobContainerName).exec();
+        }
+    }
+
+    /**
+     * Whether the network of a build is in the list of allowed networks of this agent. Nothing is refused if the agent does not configure the list. A build without a network
+     * (none) is always allowed. A build that requests no network runs on the default network of Docker, which is named bridge, so it is allowed only if the list names that
+     * network.
+     */
+    private boolean isNetworkAllowedOnThisAgent(String network) {
+        if (allowedCustomNetworks.isEmpty()) {
+            return true;
+        }
+        String effectiveNetwork = network == null || network.isBlank() ? DEFAULT_DOCKER_NETWORK : network.trim();
+        return "none".equals(effectiveNetwork) || allowedCustomNetworks.contains(effectiveNetwork);
+    }
+
+    private HostConfig effectiveHostConfig(HostConfig defaultHostConfig, String network, DockerRunConfig runConfig, @Nullable String containerName) {
+        int cpuCount = runConfig.cpuCount();
+        int memory = runConfig.memory();
+        int memorySwap = runConfig.memorySwap();
         if (network != null || cpuCount > 0 || memory > 0 || memorySwap > 0) {
             // Use provided values if they are greater than 0 and less than the maximum values, otherwise use either the maximum values or the default values from the host config.
             long adjustedCpuCount = (cpuCount > 0) ? ((maxCpuCount > 0) ? Math.min(cpuCount, maxCpuCount) : cpuCount)
@@ -278,14 +419,14 @@ public class BuildJobContainerService implements EnvironmentAware {
             if (adjustedMemory > 0 && adjustedMemorySwap > 0 && adjustedMemorySwap < adjustedMemory) {
                 long maxTotal = maxMemorySwap > 0 ? convertMemoryFromMBToBytes(maxMemorySwap) : Long.MAX_VALUE;
                 if (adjustedMemory <= maxTotal) {
-                    if (log.isWarnEnabled()) {
+                    if (containerName != null && log.isWarnEnabled()) {
                         log.warn("The memory swap limit {} of container {} is below its memory limit {}; the container runs without swap",
                                 BuildAgentConfiguration.formatMemory(adjustedMemorySwap), containerName, BuildAgentConfiguration.formatMemory(adjustedMemory));
                     }
                     adjustedMemorySwap = adjustedMemory;
                 }
                 else {
-                    if (log.isWarnEnabled()) {
+                    if (containerName != null && log.isWarnEnabled()) {
                         log.warn("The memory limit {} of container {} exceeds the maximum total memory and swap limit {} of this build agent; both are set to the maximum",
                                 BuildAgentConfiguration.formatMemory(adjustedMemory), containerName, BuildAgentConfiguration.formatMemory(maxTotal));
                     }
@@ -294,37 +435,9 @@ public class BuildJobContainerService implements EnvironmentAware {
                 }
             }
 
-            customHostConfig = copyAndAdjustHostConfig(defaultHostConfig, network, adjustedCpuCount, adjustedMemory, adjustedMemorySwap);
+            return copyAndAdjustHostConfig(defaultHostConfig, network, adjustedCpuCount, adjustedMemory, adjustedMemorySwap);
         }
-
-        log.debug("Set docker network to {}", customHostConfig.getNetworkMode());
-
-        try (final var createCommand = buildAgentConfiguration.getDockerClient().createContainerCmd(image)) {
-            return createCommand.withName(containerName).withHostConfig(customHostConfig).withEnv(envVars)
-                    // Command to run when the container starts. This is the command that will be executed in the container's main process, which runs in the foreground and blocks
-                    // the
-                    // container from exiting until it finishes.
-                    // It waits until the script that is running the tests (see below execCreateCmdResponse) is completed, and until the result files are extracted which is
-                    // indicated
-                    // by the creation of a file "stop_container.txt" in the container's root directory.
-                    .withEntrypoint().withCmd("sh", "-c", "while [ ! -f " + LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/stop_container.txt ]; do sleep 0.5; done")
-                    // .withCmd("tail", "-f", "/dev/null") // Activate for debugging purposes instead of the above command to get a running container that you can peek into using
-                    // "docker exec -it <container-id> /bin/bash".
-                    .exec();
-        }
-    }
-
-    /**
-     * Whether the network of a build is in the list of allowed networks of this agent. Nothing is refused if the agent does not configure the list. A build without a network
-     * (none) is always allowed. A build that requests no network runs on the default network of Docker, which is named bridge, so it is allowed only if the list names that
-     * network.
-     */
-    private boolean isNetworkAllowedOnThisAgent(String network) {
-        if (allowedCustomNetworks.isEmpty()) {
-            return true;
-        }
-        String effectiveNetwork = network == null || network.isBlank() ? DEFAULT_DOCKER_NETWORK : network.trim();
-        return "none".equals(effectiveNetwork) || allowedCustomNetworks.contains(effectiveNetwork);
+        return defaultHostConfig;
     }
 
     private HostConfig copyAndAdjustHostConfig(HostConfig defaultHostConfig, String network, long cpuCount, long memory, long memorySwap) {
@@ -404,6 +517,25 @@ public class BuildJobContainerService implements EnvironmentAware {
      */
     public static String staleResultRemovalCommand(String resultsDirectory) {
         return "if [ -e " + BUILD_START_MARKER_FILE + " ]; then find " + resultsDirectory + " -mindepth 1 ! -type d ! -newer " + BUILD_START_MARKER_FILE + " -delete; fi";
+    }
+
+    /**
+     * Runs the grading script in a claimed container. Docker sets the job environment for this process and its children,
+     * since the environment of the running container was created before the job arrived.
+     *
+     * @param containerId the claimed container
+     * @param buildJobId  the job whose output to capture
+     * @param buildScript the original SCRIPT environment value
+     * @param runConfig   the job configuration accepted by {@link #matchesGradleContainerConfig}
+     * @return the exit code of the grading script
+     */
+    public int runScriptInContainer(String containerId, String buildJobId, String buildScript, DockerRunConfig runConfig) {
+        List<String> env = new ArrayList<>();
+        env.add("SCRIPT=" + buildScript);
+        if (runConfig.env() != null) {
+            env.addAll(runConfig.env());
+        }
+        return executeDockerCommand(containerId, buildJobId, false, DOCKER_BUILD_SCRIPT_TIMEOUT_MINUTES, env, "bash", LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/script.sh");
     }
 
     /**
@@ -708,10 +840,11 @@ public class BuildJobContainerService implements EnvironmentAware {
      *                                                   would be used.
      * @param solutionCheckoutPath                   The directory within the container where the solution repository should be checked out; can be null if not applicable, default
      *                                                   would be used.
+     * @param adoptedBuildScript                     the script supplied after preparation for an adopted container, or null when already set in the container environment
      */
     public void populateBuildJobContainer(String buildJobContainerId, String buildJobId, Path assignmentRepositoryPath, Path testRepositoryPath, Path solutionRepositoryPath,
             Path[] auxiliaryRepositoriesPaths, String[] auxiliaryRepositoryCheckoutDirectories, ProgrammingLanguage programmingLanguage, String assignmentCheckoutPath,
-            String testCheckoutPath, String solutionCheckoutPath) {
+            String testCheckoutPath, String solutionCheckoutPath, @Nullable String adoptedBuildScript) {
 
         log.debug("Populating build job container {} for build job {} with repositories: assignment={}, test={}, solution={}", buildJobContainerId, buildJobId,
                 assignmentRepositoryPath, testRepositoryPath, solutionRepositoryPath);
@@ -747,12 +880,14 @@ public class BuildJobContainerService implements EnvironmentAware {
                     LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + TESTING_DIR + "/" + auxiliaryRepositoryCheckoutDirectories[i], buildJobId);
         }
 
-        createScriptFile(buildJobContainerId);
+        createScriptFile(buildJobContainerId, adoptedBuildScript);
         log.debug("Successfully populated build job container {} for build job {}", buildJobContainerId, buildJobId);
     }
 
-    private void createScriptFile(String buildJobContainerId) {
-        executeDockerCommand(buildJobContainerId, null, true, "bash", "-c", "echo \"$SCRIPT\" > " + LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/script.sh");
+    private void createScriptFile(String buildJobContainerId, @Nullable String adoptedBuildScript) {
+        List<String> env = adoptedBuildScript == null ? List.of() : List.of("SCRIPT=" + adoptedBuildScript);
+        executeDockerCommand(buildJobContainerId, null, true, DOCKER_SETUP_TIMEOUT_MINUTES, env, "bash", "-c",
+                "echo \"$SCRIPT\" > " + LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/script.sh");
         executeDockerCommand(buildJobContainerId, null, true, "bash", "-c", "chmod +x " + LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/script.sh");
     }
 
@@ -1125,9 +1260,16 @@ public class BuildJobContainerService implements EnvironmentAware {
     }
 
     private int executeDockerCommand(String containerId, String buildJobId, boolean forceRoot, int timeoutMinutes, String... command) {
+        return executeDockerCommand(containerId, buildJobId, forceRoot, timeoutMinutes, List.of(), command);
+    }
+
+    private int executeDockerCommand(String containerId, String buildJobId, boolean forceRoot, int timeoutMinutes, List<String> env, String... command) {
         DockerClient dockerClient = buildAgentConfiguration.getDockerClient();
         try (var execCreateCommandTemp = dockerClient.execCreateCmd(containerId).withAttachStdout(true).withAttachStderr(true).withCmd(command)) {
             final var execCreateCommand = forceRoot ? execCreateCommandTemp.withUser("root") : execCreateCommandTemp;
+            if (!env.isEmpty()) {
+                execCreateCommand.withEnv(env);
+            }
             ExecCreateCmdResponse execCreateCmdResponse = execCreateCommand.exec();
             final String execId = execCreateCmdResponse.getId();
             final CountDownLatch latch = new CountDownLatch(1);

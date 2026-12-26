@@ -31,6 +31,9 @@ tasks.named(agent.processResourcesTaskName) {
     filesMatching('config/application.yml') { filter { it.replace('#project.version#', project.version.toString()) } }
     from('src/worker/resources')
     from('src/main/resources') {
+        include 'templates/java/test/gradle/projectTemplate/gradlew'
+        include 'templates/java/test/gradle/projectTemplate/gradle/wrapper/gradle-wrapper.properties'
+        include 'templates/java/test/gradle/projectTemplate/gradle/wrapper/gradle-wrapper.jar'
         include 'logback/message-converters.xml'
         include 'config/application-buildagent.yml', 'config/application-k8s.yml', 'banner.txt', 'META-INF/licenses/**'
     }
