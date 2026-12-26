@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
@@ -36,8 +35,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 import org.mockito.stubbing.Answer;
 import org.springframework.core.task.TaskRejectedException;
 
@@ -132,22 +132,17 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(inputService.buildsRanFor(eq(exercise), any())).thenReturn(true);
         // The head of the tests repository is the commit of the latest saved change.
         when(inputService.testsHeadCommit(exercise)).thenAnswer(_ -> Optional.of(saved() ? SAVED : BASE_COMMIT));
-        // No commit carries a change unless a test says so.
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, true));
         // The exercise is read again before each save; it is the same unless a test says otherwise.
         when(inputService.current(exercise)).thenReturn(exercise);
     }
-
-    /** What releasing the exercise after a save does, e.g. the deferred processing of the saved change. */
-    private Runnable leaseRelease = () -> {
-    };
 
     /** The guard of the exercise of the service created last. */
     private ProgrammingExerciseMutationGuardService mutationGuard;
 
     private SandboxPolicySuggestionLoopService service(Executor executor) {
         mutationGuard = mock(ProgrammingExerciseMutationGuardService.class);
-        when(mutationGuard.claimExternalMutation(EXERCISE_ID)).thenAnswer(_ -> new MutationLease(() -> leaseRelease.run(), true));
+        when(mutationGuard.claimExternalMutation(EXERCISE_ID)).thenAnswer(_ -> new MutationLease(() -> {
+        }));
         SandboxPolicySuggestionLoopService service = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, mutationGuard, distributedDataProvider,
                 jsonMapper, executor);
         service.useClockAndPause(clock, duration -> {
@@ -273,74 +268,6 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         assertThat(seenDuringTheSave.get()).hasValueSatisfying(running -> assertThat(running.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
-    }
-
-    @Test
-    void keepsReportingWhileTheReleaseOfTheExerciseProcessesTheSavedChangeForLongerThanAnApplicationMayBeSilent() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        service.useReportCheckInterval(Duration.ofMillis(5));
-        AtomicReference<Optional<SandboxPolicySuggestionLoopDTO>> seenDuringTheRelease = new AtomicReference<>();
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
-        // With coordination, the release of the exercise runs the processing of the saved change, which may wait for the processing of another one.
-        leaseRelease = () -> {
-            ZonedDateTime until = ZonedDateTime.now(clock).plus(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER).plusMinutes(2);
-            while (ZonedDateTime.now(clock).isBefore(until)) {
-                clock.advance(Duration.ofSeconds(30));
-                try {
-                    Thread.sleep(20);
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-            }
-            seenDuringTheRelease.set(service.find(exercise));
-        };
-        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
-
-        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
-
-        assertThat(seenDuringTheRelease.get()).hasValueSatisfying(running -> assertThat(running.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-    }
-
-    @Test
-    void recordsTheConfirmedCommitOfTheFirstSaveAlsoIfReleasingTheExerciseFails() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
-        // The save confirmed its commit, but its reservation of the exercise was lost meanwhile, so the release fails.
-        leaseRelease = () -> {
-            throw new IllegalStateException("The completed exercise operation lost its reservation");
-        };
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-        verify(policyService, never()).lookUpCommitOfChange(eq(exercise), any());
-    }
-
-    @Test
-    void recordsTheConfirmedCommitAlsoIfEveryReleaseFailsToProcessItAndTheRepositoryCannotBeRead() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
-        // Each save confirms its commit, but the processing that the release of the exercise runs fails every time, and the repository cannot be read.
-        leaseRelease = () -> {
-            throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed");
-        };
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, false));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-        // The commit was confirmed, so the round names it, although the processing of the change never completed and nothing could be looked up.
-        assertThat(loop.rounds()).singleElement().satisfies(round -> {
-            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
-            assertThat(round.saveUnconfirmed()).isFalse();
-        });
     }
 
     @Test
@@ -809,89 +736,21 @@ class SandboxPolicySuggestionLoopServiceTest {
         verify(suggestionService, times(2)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
     }
 
-    @Test
-    void recordsTheCommitOfItsChangeWhenAPushedChangeCannotBeCompleted() {
+    @ParameterizedTest
+    @ValueSource(strings = { "sandboxProcessingFailed", "sandboxPushFailed" })
+    void saysThatTheChangeMayBeSavedInsteadOfSavingItAgainWhenItsSaveFails(String errorKey) {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
-                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
-        // Another push moved the head after the change was pushed; the commit of the change is found by its fingerprint.
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-        // The same request is sent again, which resumes the processing, before the application gives up.
-        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-        // The commit is looked up for the change that was sent, with the message that names the round.
-        ArgumentCaptor<SandboxPolicyChangeDTO> looked = ArgumentCaptor.forClass(SandboxPolicyChangeDTO.class);
-        verify(policyService).lookUpCommitOfChange(eq(exercise), looked.capture());
-        assertThat(looked.getValue().commitMessage()).contains("automatic round 1 of 3");
-    }
-
-    @Test
-    void recordsTheCommitOfItsChangeWhenAFailedPushStillReachedTheRepository() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        // The push reaches the repository, but its acknowledgement and the read that would confirm it fail, so the save reports a failed push.
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
-                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
+                .thenThrow(new InternalServerErrorAlertException("The sandbox change could not be completed.", "sandboxConfiguration", errorKey));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        // A commit carries the change, so the round names it, and the same request is sent again, which would resume it.
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-    }
-
-    @Test
-    void keepsTheSaveOfAFailedPushOpenWhileTheRepositoryCannotBeRead() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        // The push may have reached the repository, but the repository can be read neither to confirm it nor to find its commit.
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
-                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, false));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        // The same change is sent again while its status is unknown, and the round says that it may be saved rather than that it was not.
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
         assertThat(loop.rounds()).singleElement().satisfies(round -> {
             assertThat(round.savedCommitHash()).isNull();
             assertThat(round.saveUnconfirmed()).isTrue();
         });
-    }
-
-    @Test
-    void replaysTheSkippedTestCaseDiscoveryAfterEachSaveAlsoAfterARetryOfAProcessedChange() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        // The first attempt starts the builds but cannot read its commit; the retry finds the change processed and takes no boundary of its own.
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
-                .thenThrow(new InternalServerErrorAlertException("The sandbox change was saved, but it could not be read.", "sandboxConfiguration", "sandboxPolicySavedButNotRead"))
-                .thenReturn(SAVED);
-        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
-        // A build result that arrives while the application holds the exercise skips its discovery, which runs once the lease is released.
-        List<Runnable> afterRelease = new ArrayList<>();
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        doAnswer(invocation -> afterRelease.add(invocation.getArgument(1))).when(mutationGuard).afterExternalMutation(eq(EXERCISE_ID), any());
-        leaseRelease = () -> {
-            List<Runnable> actions = List.copyOf(afterRelease);
-            afterRelease.clear();
-            actions.forEach(Runnable::run);
-        };
-
-        service.start(exercise, COURSE_ID, user, 3);
-
-        // Each lease, also the one of the retry, replays the skipped discovery once it is released.
-        InOrder order = inOrder(policyService);
-        order.verify(policyService).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-        order.verify(policyService).replaySkippedTestCaseDiscovery(exercise);
-        order.verify(policyService).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-        order.verify(policyService).replaySkippedTestCaseDiscovery(exercise);
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
     }
 
     @Test
@@ -944,142 +803,6 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
-    void keepsTheCommitThatTheRecoveryOfAFailedPushFoundWhenItIsStoppedBeforeTheRetry() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
-                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
-        // The recovery finds the commit of the change; afterwards the repository cannot be read any more.
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true),
-                new SandboxPolicyService.ChangeLookup(null, false));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        // The instructor asks it to stop while it waits for the retry.
-        whileWaiting = () -> service.stop(exercise, null);
-
-        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
-        // The commit the recovery found is named rather than lost to the lookup that failed.
-        assertThat(loop.rounds()).singleElement().satisfies(round -> {
-            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
-            assertThat(round.saveUnconfirmed()).isFalse();
-        });
-        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-    }
-
-    @Test
-    void doesNotRetryAFailedPushThatNoCommitCarries() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
-                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, true));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isNull());
-        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-    }
-
-    @Test
-    void namesNoCommitWhenTheCommitOfAPushedChangeCannotBeFound() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
-                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
-        // The head belongs to another push, and no commit carries the fingerprint of the change.
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, true));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isNull());
-    }
-
-    @Test
-    void recordsThePushedCommitWhenTheRetryOfAPushedChangeIsRefused() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        // The first attempt pushes the change, but its processing fails; another instructor then changes a policy, so the retry is refused.
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
-                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"))
-                .thenThrow(new ConflictException("A policy changed", "sandbox", "sandboxPolicyChanged"));
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
-        // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-        verify(policyService, times(2)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-    }
-
-    @Test
-    void recordsThePushedCommitWhenTheInstructorStopsItWhileItResumesASave() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        // The first attempt pushes the change, but its processing fails; the instructor asks it to stop before the next attempt resumes it.
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
-                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
-        whileWaiting = () -> service.stop(exercise, null);
-
-        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
-        // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
-    }
-
-    @Test
-    void recordsThePushedCommitWhenItIsInterruptedWhileItWaitsToResumeASave() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        SandboxPolicySuggestionLoopService service = service(Runnable::run);
-        // The first attempt pushes the change, but its processing fails; the application is interrupted while it waits for the next attempt.
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
-                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
-        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
-        service.useClockAndPause(clock, _ -> {
-            throw new InterruptedException("The server shuts down");
-        });
-
-        SandboxPolicySuggestionLoopDTO loop;
-        try {
-            loop = service.start(exercise, COURSE_ID, user, 3);
-        }
-        finally {
-            // The application keeps the interruption for the thread that ran it, which is the one of this test.
-            Thread.interrupted();
-        }
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED);
-        // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-    }
-
-    @Test
-    void endsWhenAResumedSaveFindsThatTheRepositoryMovedOn() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        // The first attempt pushes the change, but its processing fails; the second one resumes it after another push moved the head.
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
-                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"))
-                .thenReturn(SAVED);
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> {
-            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
-            assertThat(round.buildsFinishedAt()).isNull();
-        });
-        // It does not wait for builds that the resumed processing did not start.
-        verify(inputService, never()).buildsRanFor(eq(exercise), any());
-    }
-
-    @Test
     void endsWhenTheFirstSaveFindsThatTheRepositoryMovedOn() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         // The save succeeds at once, but another push moved the head before its processing ran, which then skipped the saved commit.
@@ -1096,22 +819,6 @@ class SandboxPolicySuggestionLoopServiceTest {
         });
         // It does not wait for builds that the processing did not start.
         verify(inputService, never()).buildsRanFor(eq(exercise), any());
-    }
-
-    @Test
-    void waitsForTheBuildsWhenAResumedSaveFindsItsCommitAtTheHead() {
-        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
-        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
-                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"))
-                .thenReturn(SAVED);
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED));
-        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
-
-        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
-
-        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
-        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.buildsFinishedAt()).isNotNull());
-        verify(inputService).buildsRanFor(exercise, SAVED);
     }
 
     @Test

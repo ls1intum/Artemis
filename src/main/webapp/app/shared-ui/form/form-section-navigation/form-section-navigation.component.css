@@ -43,7 +43,7 @@
 
 .form-section-menu-arrow {
     margin-inline-start: auto;
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .form-section-list {
@@ -72,11 +72,11 @@
 }
 
 .form-section-link:hover {
-    background: var(--hover-slightly-darker-body-bg);
+    background: var(--raised-bg);
 }
 
 .form-section-link.active {
-    background: var(--body-bg);
+    background: var(--primary-bg);
     color: var(--tumaet-ui-accent-color);
     font-weight: 500;
 }
@@ -94,11 +94,11 @@
 
 .form-section-link fa-icon {
     flex: none;
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .form-section-link .form-section-link-invalid {
-    font-size: 18px;
+    font-size: var(--text-lg);
 }
 
 @container form-page (max-width: 56rem) {
@@ -129,7 +129,7 @@
         background: var(--tumaet-ui-overlay-background);
         border: 1px solid var(--border-color);
         border-radius: var(--tumaet-ui-radius-md);
-        box-shadow: 0 8px 24px var(--color-selector-box-shadow);
+        box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 20%, transparent);
     }
 
     .open .form-section-list {

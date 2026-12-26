@@ -184,11 +184,6 @@ public final class PolicyChangeRules {
                 + " Write it as a literal first.", "sandboxPolicyWithinPathNotLiteral", Map.of(TEST_CLASS, testClass));
     }
 
-    static BadRequestAlertException aresPackageShadowed(String testClass) {
-        return refused("The test cases of " + testClass + " cannot get policies of their own, because a type named de shadows the package of the Ares @Policy"
-                + " annotation that they would get. Rename that type first.", "sandboxPolicyAresPackageShadowed", Map.of(TEST_CLASS, testClass));
-    }
-
     /** @return the refusal of a policy whose content is not valid, naming the problems */
     static BadRequestAlertException invalidPolicy(String path, List<String> problems) {
         String details = String.join(" ", problems);

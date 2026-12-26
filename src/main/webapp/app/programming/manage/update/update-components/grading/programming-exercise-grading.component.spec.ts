@@ -1,9 +1,10 @@
+import { SubmissionPolicyUpdateComponent } from 'app/exercise/submission-policy/submission-policy-update.component';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { Signal, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { ActivatedRoute, UrlSegment } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { of } from 'rxjs';
 import { NgModel } from '@angular/forms';
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -13,7 +14,6 @@ import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-gra
 import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { SubmissionPolicyUpdateComponent } from 'app/exercise/submission-policy/submission-policy-update.component';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -28,18 +28,9 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { MAX_PENALTY_PATTERN } from 'app/foundation/constants/input.constants';
 
-/**
- * Typed view onto the `viewChild` signals so the spec can stub them without a blanket
- * `(comp as any)` cast. The shapes mirror the component declaration.
- */
-type GradingInternals = ProgrammingExerciseGradingComponent & {
-    submissionPolicyUpdateComponent: Signal<SubmissionPolicyUpdateComponent | undefined>;
-    maxScoreField: Signal<NgModel | undefined>;
-};
-const internals = (c: ProgrammingExerciseGradingComponent): GradingInternals => c as GradingInternals;
-
 describe('ProgrammingExerciseGradingComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseGradingComponent>;
+    const policyComponent = () => fixture.debugElement.query(By.directive(SubmissionPolicyUpdateComponent))?.componentInstance as SubmissionPolicyUpdateComponent | undefined;
     let comp: ProgrammingExerciseGradingComponent;
     let exercise: ProgrammingExercise;
     let editFieldRecord: Record<ProgrammingExerciseInputField, boolean>;
@@ -101,139 +92,11 @@ describe('ProgrammingExerciseGradingComponent', () => {
         expect(comp).not.toBeNull();
     });
 
-    it('should update form section calculation', () => {
-        const policyFormChanges = new Subject<boolean>();
-        const submissionPolicyUpdateComponent = { policyForm: signal({ valueChanges: policyFormChanges }) } as unknown as SubmissionPolicyUpdateComponent;
-        vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue(submissionPolicyUpdateComponent);
-
-        fixture.detectChanges();
-        const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
-
-        policyFormChanges.next(false);
-
-        expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should follow the form of the submission policy component that is only built after the component itself exists', () => {
-        const policyForm = signal<{ valueChanges: Subject<boolean> } | undefined>(undefined);
-        const submissionPolicyUpdateComponent = { policyForm } as unknown as SubmissionPolicyUpdateComponent;
-        vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue(submissionPolicyUpdateComponent);
-        fixture.detectChanges();
-        const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
-        const policyFormChanges = new Subject<boolean>();
-
-        expect(calculateFormStatusSpy).not.toHaveBeenCalled();
-
-        policyForm.set({ valueChanges: policyFormChanges });
-        fixture.detectChanges();
-        expect(policyFormChanges.observed).toBe(true);
-        calculateFormStatusSpy.mockClear();
-
-        policyFormChanges.next(false);
-
-        expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-    });
-
-    describe('subscriptions that follow the fields', () => {
-        // the viewChild of the submission policy component is stubbed with a signal, so it can be replaced like the real one while the page changes
-        const stubSubmissionPolicyComponent = (initialForm: { valueChanges: Subject<unknown> } | undefined) => {
-            const policyForm = signal(initialForm);
-            internals(comp).submissionPolicyUpdateComponent = signal({ policyForm } as unknown as SubmissionPolicyUpdateComponent);
-            return policyForm;
-        };
-
-        it('should not recalculate the form status before the fields of the section exist', async () => {
-            const original = comp.calculateFormStatus.bind(comp);
-            const calculationsWithoutFields: string[] = [];
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus').mockImplementation(() => {
-                if (!comp.maxScoreField() || !comp.bonusPointsField()) {
-                    calculationsWithoutFields.push('max points or bonus points field missing');
-                }
-                original();
-            });
-
-            fixture.detectChanges();
-            await fixture.whenStable();
-
-            // a calculation before the fields exist would find them invalid and report a form that is fine as invalid
-            expect(calculateFormStatusSpy).toHaveBeenCalled();
-            expect(calculationsWithoutFields).toEqual([]);
-            expect(comp.formValid).toBe(true);
-        });
-
-        it('should stop following the form of the submission policy when the section is destroyed', () => {
-            const policyFormChanges = new Subject<unknown>();
-            stubSubmissionPolicyComponent({ valueChanges: policyFormChanges });
-            fixture.detectChanges();
-            expect(policyFormChanges.observed).toBe(true);
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
-
-            policyFormChanges.next(null);
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-            fixture.destroy();
-            policyFormChanges.next(null);
-
-            expect(policyFormChanges.observed).toBe(false);
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-        });
-
-        it('should follow a replaced form of the submission policy and let go of the previous one', () => {
-            const firstFormChanges = new Subject<unknown>();
-            const secondFormChanges = new Subject<unknown>();
-            const policyForm = stubSubmissionPolicyComponent({ valueChanges: firstFormChanges });
-            fixture.detectChanges();
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
-
-            policyForm.set({ valueChanges: secondFormChanges });
-            fixture.detectChanges();
-            calculateFormStatusSpy.mockClear();
-
-            expect(firstFormChanges.observed).toBe(false);
-            expect(secondFormChanges.observed).toBe(true);
-            firstFormChanges.next(null);
-            expect(calculateFormStatusSpy).not.toHaveBeenCalled();
-            secondFormChanges.next(null);
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-        });
-
-        it('should let go of the form of the submission policy when the form is gone', () => {
-            const policyFormChanges = new Subject<unknown>();
-            const policyForm = stubSubmissionPolicyComponent({ valueChanges: policyFormChanges });
-            fixture.detectChanges();
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
-
-            policyForm.set(undefined);
-            fixture.detectChanges();
-            calculateFormStatusSpy.mockClear();
-            policyFormChanges.next(null);
-
-            expect(policyFormChanges.observed).toBe(false);
-            expect(calculateFormStatusSpy).not.toHaveBeenCalled();
-        });
-
-        it('should follow a submission policy component that appears after the first render and let go of it when it disappears', () => {
-            const policyFormChanges = new Subject<unknown>();
-            const policyComponent = signal<SubmissionPolicyUpdateComponent | undefined>(undefined);
-            internals(comp).submissionPolicyUpdateComponent = policyComponent;
-            fixture.detectChanges();
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
-
-            policyComponent.set({ policyForm: signal({ valueChanges: policyFormChanges }) } as unknown as SubmissionPolicyUpdateComponent);
-            fixture.detectChanges();
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-            policyFormChanges.next(null);
-            expect(calculateFormStatusSpy).toHaveBeenCalledTimes(2);
-
-            policyComponent.set(undefined);
-            fixture.detectChanges();
-            expect(calculateFormStatusSpy).toHaveBeenCalledTimes(3);
-            expect(policyFormChanges.observed).toBe(false);
-            policyFormChanges.next(null);
-            expect(calculateFormStatusSpy).toHaveBeenCalledTimes(3);
-        });
-    });
-
     describe('fields that appear after the first render', () => {
+        const fieldsValid = () => {
+            const field = (name: string) => fixture.debugElement.query(By.css('[name="' + name + '"]'))?.injector.get(NgModel);
+            return !!field('points')?.valid && !!field('bonusPoints')?.valid && !field('maxPenalty')?.invalid && !policyComponent()?.invalid;
+        };
         const maxPenaltyInput = () => fixture.debugElement.nativeElement.querySelector('#field_maxPenalty') as HTMLInputElement | null;
 
         const type = async (input: HTMLInputElement, value: string) => {
@@ -259,13 +122,13 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
             expect(maxPenaltyInput()).not.toBeNull();
-            const formValidBeforeEditing = comp.formValid;
+            const formValidBeforeEditing = fieldsValid();
 
             await type(maxPenaltyInput()!, '150');
-            expect(comp.formValid).toBe(false);
+            expect(fieldsValid()).toBe(false);
 
             await type(maxPenaltyInput()!, '50');
-            expect(comp.formValid).toBe(formValidBeforeEditing);
+            expect(fieldsValid()).toBe(formValidBeforeEditing);
         });
 
         // An invalid max penalty stops counting once static code analysis is switched off, because its field is gone with it.
@@ -279,9 +142,9 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.componentRef.setInput('programmingExercise', editedExercise);
             fixture.detectChanges();
             await fixture.whenStable();
-            const formValidBeforeEditing = comp.formValid;
+            const formValidBeforeEditing = fieldsValid();
             await type(maxPenaltyInput()!, '150');
-            expect(comp.formValid).toBe(false);
+            expect(fieldsValid()).toBe(false);
 
             editedExercise.staticCodeAnalysisEnabled = false;
             fixture.componentRef.setInput('staticCodeAnalysisEnabled', false);
@@ -289,7 +152,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             await fixture.whenStable();
 
             expect(maxPenaltyInput()).toBeNull();
-            expect(comp.formValid).toBe(formValidBeforeEditing);
+            expect(fieldsValid()).toBe(formValidBeforeEditing);
         });
 
         const valueOf = (selector: string) => (fixture.debugElement.nativeElement.querySelector(selector) as HTMLInputElement | null)?.value;
@@ -301,7 +164,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
             expect(valueOf('#field_points')).toBeUndefined();
-            expect(comp.formValid).toBe(false);
+            expect(fieldsValid()).toBe(false);
 
             fixture.componentRef.setInput('isEditFieldDisplayedRecord', { ...editFieldRecord, points: true });
             fixture.detectChanges();
@@ -311,16 +174,16 @@ describe('ProgrammingExerciseGradingComponent', () => {
             await fixture.whenStable();
             fixture.detectChanges();
             expect(valueOf('#field_points')).toBe('10');
-            expect(comp.formValid).toBe(true);
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
+            expect(fieldsValid()).toBe(true);
+            const change = vi.spyOn(comp.programmingExerciseChange, 'emit');
 
             await type(fixture.debugElement.nativeElement.querySelector('#field_points'), '0');
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-            expect(comp.formValid).toBe(false);
+            expect(change).toHaveBeenCalledOnce();
+            expect(fieldsValid()).toBe(false);
 
             await type(fixture.debugElement.nativeElement.querySelector('#field_points'), '5');
-            expect(calculateFormStatusSpy).toHaveBeenCalledTimes(2);
-            expect(comp.formValid).toBe(true);
+            expect(change).toHaveBeenCalledTimes(2);
+            expect(fieldsValid()).toBe(true);
         });
 
         it('should recalculate the form status when the bonus points appear and edit them afterwards', async () => {
@@ -330,7 +193,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
             expect(valueOf('#field_bonusPoints')).toBeUndefined();
-            expect(comp.formValid).toBe(false);
+            expect(fieldsValid()).toBe(false);
 
             fixture.componentRef.setInput('isEditFieldDisplayedRecord', { ...editFieldRecord, bonusPoints: true });
             fixture.detectChanges();
@@ -340,16 +203,16 @@ describe('ProgrammingExerciseGradingComponent', () => {
             await fixture.whenStable();
             fixture.detectChanges();
             expect(valueOf('#field_bonusPoints')).toBe('2');
-            expect(comp.formValid).toBe(true);
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
+            expect(fieldsValid()).toBe(true);
+            const change = vi.spyOn(comp.programmingExerciseChange, 'emit');
 
             await type(fixture.debugElement.nativeElement.querySelector('#field_bonusPoints'), '-1');
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-            expect(comp.formValid).toBe(false);
+            expect(change).toHaveBeenCalledOnce();
+            expect(fieldsValid()).toBe(false);
 
             await type(fixture.debugElement.nativeElement.querySelector('#field_bonusPoints'), '3');
-            expect(calculateFormStatusSpy).toHaveBeenCalledTimes(2);
-            expect(comp.formValid).toBe(true);
+            expect(change).toHaveBeenCalledTimes(2);
+            expect(fieldsValid()).toBe(true);
         });
 
         it('should take decimal points and bonus points typed with a comma or a point at the course precision', async () => {
@@ -362,60 +225,50 @@ describe('ProgrammingExerciseGradingComponent', () => {
 
             expect(comp.programmingExercise().maxPoints).toBe(2.5);
             expect(comp.programmingExercise().bonusPoints).toBe(0.75);
-            expect(comp.formValid).toBe(true);
+            expect(fieldsValid()).toBe(true);
 
             fixture.componentRef.setInput('scoreAccuracy', 1);
             fixture.detectChanges();
             await fixture.whenStable();
-            expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(true);
-            expect(comp.formValid).toBe(false);
+            expect(fixture.debugElement.query(By.css('jhi-points-input[name=bonusPoints]')).injector.get(NgModel).hasError('scorePrecision')).toBe(true);
+            expect(fieldsValid()).toBe(false);
         });
 
         it('should recalculate the form status when the max points or the bonus points of the first render are edited', async () => {
             fixture.detectChanges();
             await fixture.whenStable();
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
+            const change = vi.spyOn(comp.programmingExerciseChange, 'emit');
 
             await type(fixture.debugElement.nativeElement.querySelector('#field_points'), '10000');
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
-            expect(comp.formValid).toBe(false);
+            expect(change).toHaveBeenCalledOnce();
+            expect(fieldsValid()).toBe(false);
             await type(fixture.debugElement.nativeElement.querySelector('#field_points'), '10');
-            expect(comp.formValid).toBe(true);
+            expect(fieldsValid()).toBe(true);
 
             await type(fixture.debugElement.nativeElement.querySelector('#field_bonusPoints'), '10000');
-            expect(comp.formValid).toBe(false);
+            expect(fieldsValid()).toBe(false);
             await type(fixture.debugElement.nativeElement.querySelector('#field_bonusPoints'), '0');
-            expect(comp.formValid).toBe(true);
-        });
-
-        // The submission policy component builds its form in an effect of its own, so the form does not exist yet while the viewChild
-        // of this component already does. This uses the real child, a stubbed one would already come with its form.
-        it('should recalculate the form status when the form of the real submission policy component changes', async () => {
-            fixture.detectChanges();
-            await fixture.whenStable();
-            const submissionPolicyForm = comp.submissionPolicyUpdateComponent()!.form;
-            expect(submissionPolicyForm).toBeDefined();
-            const calculateFormStatusSpy = vi.spyOn(comp, 'calculateFormStatus');
-
-            submissionPolicyForm.get('submissionLimit')!.setValue(3);
-
-            expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
+            expect(fieldsValid()).toBe(true);
         });
 
         it('should become invalid when the real submission policy is a lock without a limit and valid again once the limit is entered', async () => {
             exercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 5 };
             fixture.detectChanges();
             await fixture.whenStable();
-            expect(comp.formValid).toBe(true);
-            const submissionLimitControl = comp.submissionPolicyUpdateComponent()!.form.get('submissionLimit')!;
+            expect(fieldsValid()).toBe(true);
+            const change = vi.spyOn(comp.programmingExerciseChange, 'emit');
+            const submissionLimitControl = policyComponent()!.form.get('submissionLimit')!;
 
             submissionLimitControl.setValue(null);
-            expect(comp.submissionPolicyUpdateComponent()!.invalid).toBe(true);
-            expect(comp.formValid).toBe(false);
+            expect(change).toHaveBeenCalledWith(exercise);
+            expect(exercise.submissionPolicy?.submissionLimit).toBeUndefined();
+            expect(policyComponent()!.invalid).toBe(true);
+            expect(fieldsValid()).toBe(false);
 
             submissionLimitControl.setValue(3);
-            expect(comp.submissionPolicyUpdateComponent()!.invalid).toBe(false);
-            expect(comp.formValid).toBe(true);
+            expect(exercise.submissionPolicy?.submissionLimit).toBe(3);
+            expect(policyComponent()!.invalid).toBe(false);
+            expect(fieldsValid()).toBe(true);
         });
     });
 
@@ -434,12 +287,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
         expect(pointsFormGroup).not.toBeNull();
         expect(pointsFormGroup?.hidden).toBe(false);
 
-        vi.spyOn(internals(comp), 'maxScoreField').mockReturnValue({ valid: false } as NgModel);
-        vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue({ invalid: false } as SubmissionPolicyUpdateComponent);
-
-        comp.calculateFormStatus();
-
-        expect(comp.formValid).toBe(false);
+        expect(fixture.debugElement.query(By.css('jhi-points-input[name=points]')).injector.get(NgModel).invalid).toBe(true);
     });
 
     it('should keep invalid points invalid when exercise is not included in the course score', () => {
@@ -449,12 +297,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
         fixture.componentRef.setInput('programmingExercise', Object.assign(new ProgrammingExercise(undefined, undefined), exercise));
         fixture.detectChanges(false);
 
-        vi.spyOn(internals(comp), 'maxScoreField').mockReturnValue({ valid: false } as NgModel);
-        vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue({ invalid: false } as SubmissionPolicyUpdateComponent);
-
-        comp.calculateFormStatus();
-
-        expect(comp.formValid).toBe(false);
+        expect(fixture.debugElement.query(By.css('jhi-points-input[name=points]')).injector.get(NgModel).invalid).toBe(true);
     });
 
     it('should keep the points and reset the bonus points when exercise is not included in the course score', () => {
@@ -528,7 +371,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             const text = (key: string) => `artemisApp.exercise.form.folds.${key}`;
             expect(summaries()).toEqual(['artemisApp.programmingExercise.submissionPolicy.none.optionLabel', text('none'), text('off'), text('off')]);
 
-            comp.submissionPolicyUpdateComponent()!.onSubmissionPolicyTypeChanged(SubmissionPolicyType.LOCK_REPOSITORY);
+            policyComponent()!.onSubmissionPolicyTypeChanged(SubmissionPolicyType.LOCK_REPOSITORY);
             exercise.gradingInstructions = 'Check the names';
             fixture.nativeElement.querySelector('#continuous_plagiarism_control_enabled').click();
             fixture.nativeElement.querySelector('#field_presentationScoreEnabled').click();
@@ -551,7 +394,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(foldComponent('submission-policy').invalid()).toBe(false);
             expect(foldComponent('plagiarism').invalid()).toBe(false);
 
-            comp.submissionPolicyUpdateComponent()!.onSubmissionPolicyTypeChanged(SubmissionPolicyType.LOCK_REPOSITORY);
+            fixture.componentRef.setInput('submissionPolicyInvalid', true);
             comp.plagiarismComponent()!.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 110 });
             await render();
             expect(foldComponent('submission-policy').invalid()).toBe(true);
@@ -589,6 +432,30 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.componentRef.setInput('programmingExercise', Object.assign(new ProgrammingExercise(undefined, undefined), exercise, { course: { presentationScore: 2 } }));
             await render();
             expect(fold('presentation').nativeElement.hidden).toBe(false);
+        });
+
+        it('switches continuous checks off in the grading fold for a team exercise', async () => {
+            fixture.componentRef.setInput('teamMode', true);
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            fixture.componentRef.setInput('plagiarismEnabled', true);
+
+            await render();
+
+            expect(fold('plagiarism').query(By.css('[data-testid="plagiarism-control-team-hint"]'))).toBeTruthy();
+            expect(exercise.plagiarismDetectionConfig.continuousPlagiarismControlEnabled).toBe(false);
+            expect(foldComponent('plagiarism').invalid()).toBe(false);
+        });
+
+        it('sums up the plagiarism control as off once the exercise is switched to team mode', async () => {
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            fixture.componentRef.setInput('plagiarismEnabled', true);
+            await render();
+            expect(foldComponent('plagiarism').summary()).toBe('artemisApp.exercise.form.folds.on');
+
+            fixture.componentRef.setInput('teamMode', true);
+            await render();
+
+            expect(foldComponent('plagiarism').summary()).toBe('artemisApp.exercise.form.folds.off');
         });
 
         it('has no plagiarism control in exams', async () => {

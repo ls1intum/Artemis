@@ -141,16 +141,6 @@ describe('SandboxPolicyPanelComponent', () => {
         expect(opened).toBe(1);
     });
 
-    it('ends a conflict of an assignment whose whole class the instructor keeps', () => {
-        const conflict = { testClass: 'de.example.SortingTest', removedTestCases: ['de.example.SortingTest#first'] };
-        create({ ...editorPolicyOf(FILE), assignmentConflicts: [conflict, { testClass: 'de.example.StressTest', removedTestCases: ['de.example.StressTest#run'] }] });
-
-        (comp as unknown as { onWholeClassKept(testClass: string): void }).onWholeClassKept('de.example.StressTest');
-
-        expect(changes[0].assignmentConflicts).toEqual([conflict]);
-        expect(changes[0].tests).toEqual(comp.policy().tests);
-    });
-
     it('associates every label with its control', () => {
         create(editorPolicyOf(FILE));
         expandAll();

@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository.SavedKey;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.PostingService;
 import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
@@ -264,10 +265,9 @@ class PostingServiceUnitTest {
 
     @Test
     void shouldSetCorrectFlagsWhenPostsAreSaved() {
-        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.POST, Set.of(savedPost.getPostId()))).thenReturn(Set.of(savedPost.getPostId()));
-
-        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.ANSWER, Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId())))
-                .thenReturn(Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId()));
+        when(savedPostRepository.findSavedOnPage(testUser.getId(), Set.of(savedPost.getPostId()), Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId())))
+                .thenReturn(Set.of(new SavedKey(savedPost.getPostId(), PostingType.POST), new SavedKey(savedAnswer.getPostId(), PostingType.ANSWER),
+                        new SavedKey(savedAnswer2.getPostId(), PostingType.ANSWER)));
 
         postingService.preparePostForBroadcast(testPost);
 
@@ -277,9 +277,7 @@ class PostingServiceUnitTest {
 
     @Test
     void shouldSetCorrectFlagsWhenPostsAreNotSaved() {
-        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.POST, Set.of(savedPost.getPostId()))).thenReturn(Set.of());
-
-        when(savedPostRepository.findSavedIdsOnPage(testUser.getId(), PostingType.ANSWER, Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId()))).thenReturn(Set.of());
+        when(savedPostRepository.findSavedOnPage(testUser.getId(), Set.of(savedPost.getPostId()), Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId()))).thenReturn(Set.of());
 
         postingService.preparePostForBroadcast(testPost);
 

@@ -38,6 +38,8 @@ const sidebars: SidebarsConfig = {
         },
         'aiworker',
         'hyperion',
+        'hyperion-workers',
+        'hyperion-verification',
         'deimos',
         'metis',
         'adaptive-learning',

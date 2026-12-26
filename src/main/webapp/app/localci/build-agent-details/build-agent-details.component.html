@@ -82,11 +82,11 @@
             <jhi-build-job-statistics [buildJobStatisticsInput]="buildJobStatistics()" class="mb-6" />
 
             <div>
-                <h4 id="build-queue-running-heading" class="flex items-center gap-2">
+                <h4 id="build-queue-running-heading" class="flex items-center gap-2 text-lg">
                     <span jhiTranslate="artemisApp.buildAgents.runningBuildJobs"></span>
                     <tumaet-ui-tag severity="info" [value]="runningBuildJobs().length.toString()" />
                 </h4>
-                <div class="border-b border-surface-200 dark:border-surface-700 pb-2 mb-4"></div>
+                <div class="border-b border-border pb-2 mb-4"></div>
                 <jhi-running-jobs-table
                     [buildJobs]="runningBuildJobs()"
                     [showCourseId]="true"
@@ -108,7 +108,7 @@
     }
     @if (buildAgent() || agentNotFound()) {
         <div>
-            <h4 id="build-agents-recent-builds-heading" class="mb-4 flex items-center gap-2">
+            <h4 id="build-agents-recent-builds-heading" class="mb-4 flex items-center gap-2 text-lg">
                 <span jhiTranslate="artemisApp.buildQueue.finishedBuildJobs"></span>
                 <tumaet-ui-tag severity="info" [value]="finishedBuildJobs().length.toString()" />
             </h4>

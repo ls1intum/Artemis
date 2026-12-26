@@ -31,37 +31,15 @@ describe('SandboxYamlDialogComponent', () => {
         return (fixture.nativeElement as HTMLElement).ownerDocument;
     }
 
-    it('shows the unsaved version with its changed lines, and the committed version', () => {
+    it('shows the unsaved and the committed version', () => {
         expect(comp.fileName()).toBe('SecurityPolicy.yaml');
-        expect(comp.lines().map((line) => [line.text, line.highlighted])).toEqual([
-            ['a: 1', false],
-            ['b: 3', true],
-            ['c: 4', true],
-        ]);
-        expect(comp.changedLines()).toBe(2);
-        expect(root().querySelector('[data-testid="sandbox-yaml-changed-lines"]')?.textContent).toContain('artemisApp.sandbox.editor.yaml.unsavedLines');
+        expect(root().querySelector('[data-testid="sandbox-yaml-code"]')?.textContent).toBe('a: 1\nb: 3\nc: 4\n');
         expect(root().querySelector('[data-testid="sandbox-yaml-view-committed"]')?.textContent).toContain('abc1234');
 
         root().querySelector<HTMLButtonElement>('[data-testid="sandbox-yaml-view-committed"]')!.click();
         fixture.detectChanges();
 
-        expect(comp.lines().map((line) => line.text)).toEqual(['a: 1', 'b: 2']);
-        expect(comp.changedLines()).toBe(0);
-        expect(root().querySelector('[data-testid="sandbox-yaml-changed-lines"]')).toBeNull();
-    });
-
-    it('colours the key of a line, also of a list entry, and leaves comments and plain values as they are', () => {
-        fixture.componentRef.setInput('unsavedContent', '# comment: kept\nregardingThreadCreations:\n  - createTheFollowingNumberOfThreads: 1\n  - "test.ClassTest"\n');
-        fixture.detectChanges();
-
-        expect(comp.lines().map((line) => [line.lead, line.key, line.rest])).toEqual([
-            ['# comment: kept', '', ''],
-            ['', 'regardingThreadCreations', ':'],
-            ['  - ', 'createTheFollowingNumberOfThreads', ': 1'],
-            ['  - "test.ClassTest"', '', ''],
-        ]);
-        const rows = root().querySelectorAll('[data-testid="sandbox-yaml-line"]');
-        expect(rows[2].textContent).toBe('3  - createTheFollowingNumberOfThreads: 1');
+        expect(root().querySelector('[data-testid="sandbox-yaml-code"]')?.textContent).toBe('a: 1\nb: 2\n');
     });
 
     it('asks for the unsaved version when it is not rendered yet and shows that it renders', () => {
@@ -73,7 +51,7 @@ describe('SandboxYamlDialogComponent', () => {
         fixture.detectChanges();
 
         expect(requested).toHaveBeenCalledOnce();
-        expect(comp.lines()).toEqual([]);
+        expect(root().querySelector('[data-testid="sandbox-yaml-code"]')).toBeNull();
         expect(root().querySelector('[data-testid="sandbox-yaml-rendering"]')).not.toBeNull();
 
         fixture.componentRef.setInput('unsavedFailed', true);
@@ -87,8 +65,6 @@ describe('SandboxYamlDialogComponent', () => {
 
         expect(comp.viewOptions()[0].disabled).toBe(true);
         expect(root().querySelector<HTMLButtonElement>('[data-testid="sandbox-yaml-view-committed"]')?.disabled).toBe(true);
-        // Every line of a new policy is unsaved.
-        expect(comp.changedLines()).toBe(3);
 
         handlers.setView('committed');
         fixture.detectChanges();

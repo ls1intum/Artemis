@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.communication;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -293,12 +294,14 @@ class ForwardedMessageResourceIntegrationTest extends AbstractConversationTest {
         AnswerPost destinationAnswer = destinationType == PostingType.ANSWER ? createAnswer(destinationPost, "Forwarded here") : null;
         forwardedMessageRepository.save(new ForwardedMessage(sourceId, sourceType, destinationAnswer == null ? destinationPost : null, destinationAnswer));
 
+        queryInterceptor.startQueryCount();
         request.performMvcRequest(MockMvcRequestBuilders.get(sourceEndpoint(sourceType)).param(sourceParameter(sourceType), Long.toString(sourceId)))
                 .andExpect(MockMvcResultMatchers.status().isOk()).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].id").value(sourceId))
                 .andExpect(jsonPath("$[0].content").value(sourceType == PostingType.POST ? sourcePost.getContent() : sourceAnswer.getContent()))
                 .andExpect(jsonPath("$[0].author.id").value(testUser.getId())).andExpect(jsonPath("$[0].conversation").doesNotExist())
                 .andExpect(jsonPath("$[0].post").doesNotExist()).andExpect(jsonPath("$[0].answers").doesNotExist()).andExpect(jsonPath("$[0].reactions").doesNotExist());
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from jhi_user ") && sql.contains(".login=?")).hasSize(1);
         // Forwarding this message does not grant access to another message in its original conversation.
         long unrelatedId = sourceType == PostingType.POST ? conversationUtilService.addMessageToConversation(TEST_PREFIX + "student1", sourcePost.getConversation()).getId()
                 : createAnswer(sourcePost, "Another private reply").getId();

@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -210,6 +211,26 @@ public final class HttpRequestUtils {
         // Clients that are not browsers (desktop and mobile apps, scripts) do not name an operating system the way a browser does
         log.debug("Could not detect operating system from user agent: {}, secure user agent platform: {}", userAgent, secureClientHintsUserAgentPlatform);
         return null;
+    }
+
+    /**
+     * Names the browser or app that sent the given request, independent of a language, for example "Mozilla Firefox, Windows" or "Android App".
+     *
+     * @param request the HTTP request
+     * @return the name, or {@code null} if the client is not recognised
+     */
+    @Nullable
+    public static String getClientName(@NonNull HttpServletRequest request) {
+        ClientEnvironment environment = getClientEnvironment(request);
+        if (environment == null) {
+            // the VS Code extension sends "IrisThaumantias/<version> (<Desktop or Theia>; <platform>)"
+            return getHeaderValue(request, HttpHeaders.USER_AGENT).startsWith("IrisThaumantias/") ? "VS Code" : null;
+        }
+        if (environment.artemisApp() != null) {
+            return environment.artemisApp().getDisplayName();
+        }
+        String browser = environment.browser().getDisplayName();
+        return environment.operatingSystem() == null ? browser : browser + ", " + environment.operatingSystem().getDisplayName();
     }
 
     /**

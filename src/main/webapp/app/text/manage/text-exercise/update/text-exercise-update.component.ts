@@ -99,6 +99,7 @@ export class TextExerciseUpdateComponent implements OnInit {
     private readonly calendarService = inject(CalendarService);
 
     protected readonly IncludedInOverallScore = IncludedInOverallScore;
+    protected readonly ExerciseMode = ExerciseMode;
     protected readonly documentationType: DocumentationType = 'Text';
 
     editForm = viewChild<NgForm>('editForm');

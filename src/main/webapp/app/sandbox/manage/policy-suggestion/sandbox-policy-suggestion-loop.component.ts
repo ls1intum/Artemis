@@ -55,8 +55,7 @@ const LOOP_RUNNING = 'error.sandboxSuggestionLoopRunning';
 @Component({
     selector: 'jhi-sandbox-policy-suggestion-loop',
     templateUrl: './sandbox-policy-suggestion-loop.component.html',
-    styleUrl: '../policy-editor/sandbox-policy-editor.css',
-    host: { class: 'sp-stack-3' },
+    host: { class: 'flex flex-col gap-3' },
     imports: [
         FormsModule,
         TumAetUiButtonDirective,

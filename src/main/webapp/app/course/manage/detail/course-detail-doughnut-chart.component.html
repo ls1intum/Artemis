@@ -1,11 +1,11 @@
-<div class="doughnut mx-4">
+<div class="doughnut">
     @if (titleLink()) {
         <a [routerLink]="['/course-management', course().id, titleLink()]">
-            <h5 class="text-center m-0">{{ 'artemisApp.course.detail.' + doughnutChartTitle() + 'Title' | artemisTranslate }}</h5>
+            <h4 class="doughnut-title">{{ 'artemisApp.course.detail.' + doughnutChartTitle() + 'Title' | artemisTranslate }}</h4>
         </a>
     }
     @if (!titleLink()) {
-        <h5 class="text-center">{{ 'artemisApp.course.detail.' + doughnutChartTitle() + 'Title' | artemisTranslate }}</h5>
+        <h4 class="doughnut-title">{{ 'artemisApp.course.detail.' + doughnutChartTitle() + 'Title' | artemisTranslate }}</h4>
     }
     <div
         class="doughnut-chart-container relative"

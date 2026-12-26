@@ -1,7 +1,7 @@
 /*
  * Base styles of the application: the element defaults that every page builds on.
  * They are in the cascade layer `base`, which comes before the layer of the Tailwind utilities. A utility on a
- * heading or a paragraph (`mb-0`, `text-xl`) therefore overrides a default from here without the important modifier.
+ * heading or a paragraph (`mb-0`, `text-lg`) therefore overrides a default from here without the important modifier.
  * Rules outside a layer, such as component stylesheets, still override both.
  * Colours are the tokens of the theme (`themes/light.css`, `themes/dark.css`). The order of the cascade layers is
  * declared in application.css.
@@ -29,13 +29,13 @@
     body {
         margin: 0;
         font-family: var(--font-family-sans-serif);
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
         font-weight: 400;
         line-height: 1.5;
         color: var(--body-color);
         background-color: var(--body-bg);
         -webkit-text-size-adjust: 100%;
-        -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+        -webkit-tap-highlight-color: transparent;
     }
 
     hr {
@@ -54,65 +54,22 @@
     h6 {
         margin-top: 0;
         margin-bottom: 0.5rem;
-        font-weight: 500;
+        font-weight: 600;
         line-height: 1.2;
         color: inherit;
     }
 
+    /* Two styles of headings: the title of a page or a section, and the title of something inside a section, which has the size of the text. */
     h1,
     h2,
-    h3,
-    h4 {
-        font-weight: 400;
-    }
-
-    /* A heading has a font size that scales with the viewport below 1200px and a fixed size from there on. */
-    h1 {
-        font-size: calc(1.35rem + 1.2vw);
-    }
-
-    @media (min-width: 1200px) {
-        h1 {
-            font-size: 2.25rem;
-        }
-    }
-
-    h2 {
-        font-size: calc(1.305rem + 0.66vw);
-    }
-
-    @media (min-width: 1200px) {
-        h2 {
-            font-size: 1.8rem;
-        }
-    }
-
     h3 {
-        font-size: calc(1.2825rem + 0.39vw);
+        font-size: var(--text-lg);
     }
 
-    @media (min-width: 1200px) {
-        h3 {
-            font-size: 1.575rem;
-        }
-    }
-
-    h4 {
-        font-size: calc(1.26rem + 0.12vw);
-    }
-
-    @media (min-width: 1200px) {
-        h4 {
-            font-size: 1.35rem;
-        }
-    }
-
-    h5 {
-        font-size: 1.125rem;
-    }
-
+    h4,
+    h5,
     h6 {
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
     }
 
     p {
@@ -175,18 +132,19 @@
 
     small,
     .small {
-        font-size: 0.875em;
+        font-size: var(--text-xs);
     }
 
     mark {
         padding: 0.1875em;
         color: var(--body-color);
-        background-color: color-mix(in srgb, white 80%, var(--yellow));
+        background-color: var(--warning-bg);
     }
 
     sub,
     sup {
         position: relative;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- smaller than the text around it */
         font-size: 0.75em;
         line-height: 0;
         vertical-align: baseline;
@@ -201,7 +159,7 @@
     }
 
     a {
-        color: var(--link-color);
+        color: var(--tumaet-ui-accent-color);
         text-decoration: underline;
         cursor: pointer; /* also for anchors without `href` */
     }
@@ -225,13 +183,14 @@
         padding: 9.5px;
         margin: 0 0 10px;
         overflow: auto;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- a block of code, whose letters are wider than the ones of a text */
         font-size: 13px;
         line-height: 1.4268;
         white-space: pre-wrap;
         overflow-wrap: break-word;
-        color: var(--artemis-pre-color);
-        background-color: var(--artemis-pre-background);
-        border: 1px solid var(--artemis-pre-border);
+        color: var(--body-color);
+        background-color: var(--raised-bg);
+        border: 1px solid var(--border-color);
         border-radius: 4px;
     }
 
@@ -242,9 +201,16 @@
     }
 
     code {
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- its letters are wider than the ones of the text around it */
         font-size: 0.875em;
-        color: var(--code-color);
+        color: var(--body-color);
         overflow-wrap: break-word;
+    }
+
+    :not(pre) > code {
+        padding: 0.125rem 0.25rem;
+        background-color: var(--raised-bg);
+        border-radius: 4px;
     }
 
     a > code {
@@ -253,6 +219,7 @@
 
     kbd {
         padding: 0.1875rem 0.375rem;
+        /* stylelint-disable-next-line declaration-property-value-allowed-list -- its letters are wider than the ones of the text around it */
         font-size: 0.875em;
         color: var(--body-bg);
         background-color: var(--body-color);
@@ -320,12 +287,14 @@
     textarea {
         margin: 0;
         font-family: inherit;
+        /* stylelint-disable rule-selector-property-disallowed-list -- the defaults of the elements, which controls.css overrides */
         font-size: inherit;
         line-height: inherit;
+        /* stylelint-enable rule-selector-property-disallowed-list */
     }
 
     textarea {
-        background-color: var(--form-control-focus-background);
+        background-color: var(--module-bg);
         resize: vertical;
     }
 
@@ -382,13 +351,7 @@
         padding: 0;
         margin-bottom: 0.5rem;
         line-height: inherit;
-        font-size: calc(1.275rem + 0.3vw);
-    }
-
-    @media (min-width: 1200px) {
-        legend {
-            font-size: 1.5rem;
-        }
+        font-size: var(--text-lg);
     }
 
     legend + * {
@@ -517,6 +480,11 @@ a:not(.tumaet-ui-btn, .tumaet-ui-list-item-action, .tumaet-ui-menu-item, .tab-li
     text-decoration: underline !important;
 }
 
+/* The text of an information message has the colour of a link, so only the underline shows the links in it. */
+tumaet-ui-message a:not(.tumaet-ui-btn) {
+    text-decoration: underline !important;
+}
+
 a.disabled {
     pointer-events: none;
     cursor: default;
@@ -524,7 +492,7 @@ a.disabled {
 
 /* Important and outside the cascade layers: it also sets the text colour of TUM AET UI text areas, whose own colour would win otherwise. */
 textarea {
-    color: var(--form-control-color) !important;
+    color: var(--body-color) !important;
 }
 
 /*
@@ -539,7 +507,7 @@ textarea {
  */
 .ng-valid[required]:not([class*='tumaet-ui-']),
 .ng-valid.required:not([class*='tumaet-ui-']) {
-    border-left: 5px solid var(--ng-valid-border);
+    border-left: 5px solid var(--success);
 }
 
 /*
@@ -552,7 +520,7 @@ textarea {
  */
 .ng-invalid.ng-dirty:not(form):not(:has(.ng-invalid)):not([class*='tumaet-ui-']),
 .ng-invalid.ng-touched:not(form):not(:has(.ng-invalid)):not([class*='tumaet-ui-']) {
-    border-left: 5px solid var(--ng-invalid-border);
+    border-left: 5px solid var(--danger);
 }
 
 body.transparent-background {

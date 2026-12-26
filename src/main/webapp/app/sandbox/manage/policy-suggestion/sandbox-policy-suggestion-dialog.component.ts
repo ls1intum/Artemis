@@ -103,7 +103,7 @@ const LOOP_RUNNING = 'error.sandboxSuggestionLoopRunning';
 @Component({
     selector: 'jhi-sandbox-policy-suggestion-dialog',
     templateUrl: './sandbox-policy-suggestion-dialog.component.html',
-    styleUrl: '../policy-editor/sandbox-policy-editor.css',
+    host: { class: 'block' },
     imports: [
         TumAetUiDialogComponent,
         TumAetUiButtonDirective,
@@ -134,7 +134,6 @@ export class SandboxPolicySuggestionDialogComponent {
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly Failure = SandboxPolicySuggestionFailureEnum;
     protected readonly reviewExplanationKey = `${PREFIX}.review.explanation`;
-    protected readonly reviewAfterKey = `${PREFIX}.review.after`;
     protected readonly reviewBackKey = `${PREFIX}.review.back`;
 
     readonly visible = model(false);

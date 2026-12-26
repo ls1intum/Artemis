@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
@@ -52,10 +53,14 @@ public class SandboxPolicyResource {
 
     private final UserRepository userRepository;
 
-    public SandboxPolicyResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicyService policyService, UserRepository userRepository) {
+    private final ProgrammingExerciseMutationGuardService mutationGuard;
+
+    public SandboxPolicyResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicyService policyService, UserRepository userRepository,
+            ProgrammingExerciseMutationGuardService mutationGuard) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.policyService = policyService;
         this.userRepository = userRepository;
+        this.mutationGuard = mutationGuard;
     }
 
     /**
@@ -111,7 +116,7 @@ public class SandboxPolicyResource {
      *
      * @param exerciseId of the programming exercise
      * @param change     the change, with the commit the policies were loaded from
-     * @return 200 (OK) with the policies and the sandbox configuration after the commit, or 409 (Conflict) if the policies changed since they were loaded
+     * @return 200 (OK) with the policies and the sandbox configuration after the commit, or 409 (Conflict) if the tests repository changed since they were loaded
      */
     @PutMapping("programming-exercises/{exerciseId}/policies")
     @EnforceAtLeastEditorInExercise
@@ -119,7 +124,9 @@ public class SandboxPolicyResource {
         log.debug("REST request to save a change of the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
-        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
-        return ResponseEntity.ok(policyService.save(exercise, change, user));
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(policyService.save(exercise, change, user));
+        }
     }
 }

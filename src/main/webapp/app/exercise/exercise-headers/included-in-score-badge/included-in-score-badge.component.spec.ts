@@ -27,12 +27,12 @@ describe('IncludedInScoreBadge', () => {
 
     it('should show a warning badge if the score is included as bonus', () => {
         fixture.componentRef.setInput('includedInOverallScore', IncludedInOverallScore.INCLUDED_AS_BONUS);
-        expect(component.badgeClass()).toBe('bg-state-warning');
+        expect(component.badgeClass()).toBe('bg-state-warning text-(--tumaet-ui-state-warning-contrast)');
     });
 
     it('should show a success badge if the score is fully included', () => {
         fixture.componentRef.setInput('includedInOverallScore', IncludedInOverallScore.INCLUDED_COMPLETELY);
-        expect(component.badgeClass()).toBe('bg-state-success');
+        expect(component.badgeClass()).toBe('bg-state-success text-(--tumaet-ui-state-success-contrast)');
     });
 
     it('should show a danger badge if the score is not included', () => {

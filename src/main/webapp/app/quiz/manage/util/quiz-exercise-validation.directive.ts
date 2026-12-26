@@ -1,3 +1,4 @@
+import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { Directive, computed, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { TITLE_FIELD, translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
@@ -8,7 +9,7 @@ import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice
 import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { MAX_QUIZ_QUESTION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
-import { InvalidFlaggedQuestions, checkForInvalidFlaggedQuestions, computeQuizQuestionInvalidReason, isQuizQuestionValid } from 'app/quiz/shared/service/quiz-manage-util.service';
+import { checkForInvalidFlaggedQuestions, computeQuizQuestionInvalidReason, isQuizQuestionValid } from 'app/quiz/shared/service/quiz-manage-util.service';
 import { DragAndDropQuestionUtil } from 'app/quiz/shared/service/drag-and-drop-question-util.service';
 import { ShortAnswerQuestionUtil } from 'app/quiz/shared/service/short-answer-question-util.service';
 
@@ -27,19 +28,26 @@ export abstract class QuizExerciseValidationDirective {
     readonly QuizMode = QuizMode;
     readonly ButtonType = ButtonType;
 
-    readonly warningQuizCache = signal(false);
-    readonly quizIsValid = signal<boolean>(false);
-    // `equal: () => false` so the signal emits even when `set` receives the same reference: the editor mutates the
-    // exercise and its questions in place, and rebuilding the object to change its identity would detach the
-    // questions the child editors hold.
-    readonly quizExercise = signal<QuizExercise>(undefined!, { equal: () => false });
+    readonly hasWarnings = computed(() => this.invalidWarnings().length > 0);
+    readonly quizIsValid = computed(() => this.isValidQuiz());
+    readonly quizState = new ExerciseFormState<QuizExercise>();
+    readonly quizExercise = this.quizState.exercise;
 
-    savedEntity!: QuizExercise; // assigned in the subclass init()/save flow before pending-change checks read it
+    private readonly baseline = signal<QuizExercise>(undefined!);
+
+    get savedEntity(): QuizExercise {
+        return this.baseline();
+    }
+
+    set savedEntity(value: QuizExercise) {
+        this.baseline.set(value);
+    }
+
     readonly isExamMode = signal<boolean>(false);
     readonly isImport = signal<boolean>(false);
 
-    readonly invalidReasons = signal<ValidationReason[]>([]);
-    readonly invalidWarnings = signal<ValidationReason[]>([]);
+    readonly invalidReasons = computed(() => this.computeInvalidReasons());
+    readonly invalidWarnings = computed(() => this.computeInvalidWarnings());
 
     protected readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
@@ -48,23 +56,6 @@ export abstract class QuizExerciseValidationDirective {
         this.currentLocale();
         return translateValidationReasons(this.invalidReasons(), this.translateService);
     });
-
-    protected invalidFlaggedQuestions: InvalidFlaggedQuestions = {};
-    readonly pendingChangesCache = signal<boolean>(false);
-
-    /**
-     * 1. Check whether the inputs in the quiz are valid
-     * 2. Check if warning are needed for the inputs
-     * 3. Display the warnings/invalid reasons in the html file if needed
-     */
-    cacheValidation(): void {
-        this.warningQuizCache.set(this.computeInvalidWarnings().length > 0);
-        this.quizIsValid.set(this.isValidQuiz());
-        this.pendingChangesCache.set(this.pendingChanges());
-        this.checkForInvalidFlaggedQuestions();
-        this.invalidReasons.set(this.computeInvalidReasons());
-        this.invalidWarnings.set(this.computeInvalidWarnings());
-    }
 
     isValidQuiz(): boolean {
         if (!this.quizExercise()) {
@@ -108,21 +99,16 @@ export abstract class QuizExerciseValidationDirective {
      * @returns {Array} array of objects with fields 'translateKey' and 'translateValues'
      */
     computeInvalidWarnings(): ValidationReason[] {
-        const invalidWarnings = !this.quizExercise()
-            ? []
-            : this.quizExercise()
-                  .quizQuestions?.map((question, index) => {
-                      if (question.type === QuizQuestionType.MULTIPLE_CHOICE && (question as MultipleChoiceQuestion).answerOptions!.some((option) => !option.explanation)) {
-                          return {
-                              translateKey: 'artemisApp.quizExercise.invalidReasons.explanationIsMissing',
-                              translateValues: { index: index + 1 },
-                          };
-                      }
-                      return undefined;
-                  })
-                  .filter(Boolean);
-
-        return invalidWarnings as ValidationReason[];
+        const warnings: ValidationReason[] = [];
+        this.quizExercise()?.quizQuestions?.forEach((question, index) => {
+            if (question.type === QuizQuestionType.MULTIPLE_CHOICE && (question as MultipleChoiceQuestion).answerOptions?.some((option) => !option.explanation)) {
+                warnings.push({
+                    translateKey: 'artemisApp.quizExercise.invalidReasons.explanationIsMissing',
+                    translateValues: { index: index + 1 },
+                });
+            }
+        });
+        return warnings;
     }
 
     /**
@@ -135,14 +121,14 @@ export abstract class QuizExerciseValidationDirective {
             return [];
         }
 
-        if (!this.quizExercise().title || this.quizExercise().title === '') {
+        const title = this.quizExercise().title;
+        if (!title) {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizTitle',
                 translateValues: {},
                 field: TITLE_FIELD,
             });
-        }
-        if (this.quizExercise().title!.length >= MAX_QUIZ_QUESTION_LENGTH_THRESHOLD) {
+        } else if (title.length >= MAX_QUIZ_QUESTION_LENGTH_THRESHOLD) {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizTitleLength',
                 translateValues: { threshold: MAX_QUIZ_QUESTION_LENGTH_THRESHOLD },
@@ -182,26 +168,22 @@ export abstract class QuizExerciseValidationDirective {
         //         });
         //     }
         // }
-        this.quizExercise().quizQuestions!.forEach((question: QuizQuestion, index: number) => {
+        const questions = this.quizExercise().quizQuestions ?? [];
+        questions.forEach((question: QuizQuestion, index: number) => {
             computeQuizQuestionInvalidReason(invalidReasons, question, index, this.dragAndDropQuestionUtil, this.shortAnswerQuestionUtil);
         });
-        const invalidFlaggedReasons = !this.quizExercise()
-            ? []
-            : this.quizExercise()
-                  .quizQuestions?.map((question, index) => {
-                      if (this.invalidFlaggedQuestions[question.id!]) {
-                          return {
-                              translateKey: 'artemisApp.quizExercise.invalidReasons.questionHasInvalidFlaggedElements',
-                              translateValues: { index: index + 1 },
-                              // Saving resets the flags.
-                              isRemark: true,
-                          };
-                      }
-                      return undefined;
-                  })
-                  .filter(Boolean);
-
-        return invalidReasons.concat(invalidFlaggedReasons as ValidationReason[]);
+        const flagged = checkForInvalidFlaggedQuestions(questions);
+        questions.forEach((question, index) => {
+            if (flagged[question.id!]) {
+                invalidReasons.push({
+                    translateKey: 'artemisApp.quizExercise.invalidReasons.questionHasInvalidFlaggedElements',
+                    translateValues: { index: index + 1 },
+                    // Saving resets the flags.
+                    isRemark: true,
+                });
+            }
+        });
+        return invalidReasons;
     }
 
     /**
@@ -209,19 +191,12 @@ export abstract class QuizExerciseValidationDirective {
      * @desc Determine if there are any changes waiting to be saved
      * @returns {boolean} true if there are any pending changes, false otherwise
      */
-    pendingChanges(): boolean {
+    readonly pendingChanges = computed(() => {
         if (!this.quizExercise() || !this.savedEntity) {
             return false;
         }
         return JSON.stringify(this.quizExercise()) !== JSON.stringify(this.savedEntity);
-    }
-
-    checkForInvalidFlaggedQuestions() {
-        if (!this.quizExercise()) {
-            return;
-        }
-        this.invalidFlaggedQuestions = checkForInvalidFlaggedQuestions(this.quizExercise().quizQuestions ?? []);
-    }
+    });
 
     /**
      * check if Dictionary is empty

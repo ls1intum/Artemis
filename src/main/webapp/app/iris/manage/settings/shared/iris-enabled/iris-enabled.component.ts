@@ -4,8 +4,6 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { RouterLink } from '@angular/router';
-import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { IrisCourseSettingsDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -21,28 +19,12 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-iris-enabled',
     templateUrl: './iris-enabled.component.html',
-    imports: [EnabledToggleComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink, FaIconComponent, TumAetUiButtonDirective],
+    imports: [EnabledToggleComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink, TumAetUiButtonDirective],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    styles: [
-        `
-            :host {
-                display: block;
-                width: 100%;
-            }
-
-            .iris-controls {
-                display: flex;
-                flex-direction: column;
-                gap: 0.75rem;
-            }
-        `,
-    ],
 })
 export class IrisEnabledComponent implements OnInit {
     private irisSettingsService = inject(IrisSettingsService);
     private alertService = inject(AlertService);
-
-    protected readonly faArrowRight = faArrowRight;
 
     course = input.required<Course>();
 

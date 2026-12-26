@@ -1,10 +1,10 @@
 /* Bubble surfaces use the Artemis chat roles, which have no Tailwind utility. */
 .agent-chat-user-bubble {
-    background-color: var(--iris-tertiary-background);
+    background-color: var(--primary-bg);
 }
 
 .agent-chat-agent-bubble {
-    background-color: var(--link-item-bg);
+    background-color: var(--raised-bg);
 }
 
 .agent-chat-typing-dot {

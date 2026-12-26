@@ -4,7 +4,7 @@
 
 .mcq-carousel-header {
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     color: var(--body-color);
     margin-bottom: 0.5rem;
 }
@@ -18,7 +18,7 @@
 }
 
 .mcq-carousel-counter {
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--body-color);
     min-width: 3rem;
@@ -26,8 +26,8 @@
 }
 
 .nav-btn {
-    width: 2rem;
-    height: 2rem;
+    width: var(--control-height);
+    height: var(--control-height);
     padding: 0;
     flex-shrink: 0;
 }
@@ -68,6 +68,7 @@
     height: 10px;
     border-radius: 50%;
     background: var(--border-color);
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the number in a marker of a step */
     font-size: 10px;
     font-weight: 700;
     line-height: 1;
@@ -82,13 +83,13 @@
 }
 
 .dot.correct .dot-indicator {
-    background: var(--artemis-alert-success-background);
-    color: var(--artemis-alert-success-color);
+    background: var(--success-bg);
+    color: var(--success);
 }
 
 .dot.incorrect .dot-indicator {
-    background: var(--artemis-alert-danger-background);
-    color: var(--artemis-alert-danger-color);
+    background: var(--danger-bg);
+    color: var(--danger);
 }
 
 .view-score-btn {
@@ -112,20 +113,20 @@
 }
 
 .score-fraction {
-    font-size: 2rem;
+    font-size: var(--text-lg);
     font-weight: 700;
     color: var(--body-color);
 }
 
 .score-percentage {
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     font-weight: 600;
     color: var(--body-color);
     margin-left: 0.5rem;
 }
 
 .score-label {
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--body-color);
     margin-bottom: 1rem;

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, model } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
@@ -9,7 +9,6 @@ import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExcla
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { FormsModule, NgModel } from '@angular/forms';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
-import { ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { APP_NAME_PATTERN_FOR_SWIFT, MAX_PACKAGE_NAME_LENGTH } from 'app/foundation/constants/input.constants';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -45,7 +44,8 @@ export class ProgrammingExerciseLanguageComponent {
     readonly ProgrammingLanguage = ProgrammingLanguage;
     readonly ProjectType = ProjectType;
 
-    readonly programmingExercise = model.required<ProgrammingExercise>();
+    readonly programmingExercise = input.required<ProgrammingExercise>();
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
     readonly programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
     readonly isImport = input(false);
@@ -61,21 +61,13 @@ export class ProgrammingExerciseLanguageComponent {
         }));
     });
 
-    private projectTypeOptionsCache?: { source: ModePickerOption<ProjectType>[]; locale: string; options: { value: ProjectType; label: string }[] };
-
-    /**
-     * The entries of the project type control, labelled in the current language. This is a getter and not a computed signal
-     * because the parent replaces the options on the same creation config object, which no signal notices.
-     */
-    get projectTypeOptions() {
-        const source = this.programmingExerciseCreationConfig().modePickerOptions ?? [];
-        const locale = this.currentLocale();
-        if (this.projectTypeOptionsCache?.source !== source || this.projectTypeOptionsCache.locale !== locale) {
-            const options = source.map(({ value, label, labelKey }) => ({ value, label: label ?? (this.translateService.instant(labelKey!) as string) }));
-            this.projectTypeOptionsCache = { source, locale, options };
-        }
-        return this.projectTypeOptionsCache.options;
-    }
+    readonly projectTypeOptions = computed(() => {
+        this.currentLocale();
+        return (this.programmingExerciseCreationConfig().modePickerOptions ?? []).map(({ value, label, labelKey }) => ({
+            value,
+            label: label ?? (this.translateService.instant(labelKey!) as string),
+        }));
+    });
 
     faExclamationTriangle = faExclamationTriangle;
 

@@ -75,6 +75,8 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
 
     private static final long PARTICIPATION_ID = 10L;
 
+    private static final long PLAGIARISM_SUBMISSION_ID = 7L;
+
     private static final long EXERCISE_ID = 7L;
 
     @Mock
@@ -240,11 +242,12 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     @Test
     void getFilesForPlagiarismView_readsTheRepositoryThroughThePlagiarismSpecificLookup() throws Exception {
         // The plagiarism view is shown to people who are not allowed into the editor, so it has its own access path.
-        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID)).thenReturn(new RepositoryParticipationService.PlagiarismViewTarget(participation, null));
+        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID, PLAGIARISM_SUBMISSION_ID))
+                .thenReturn(new RepositoryParticipationService.PlagiarismViewTarget(participation, null));
         when(repositoryParticipationService.getRepositoryFromGitService(true, participation)).thenReturn(repository);
         when(repositoryService.getFiles(repository)).thenReturn(java.util.Map.of("Main.java", de.tum.cit.aet.artemis.programming.domain.FileType.FILE));
 
-        var response = resource.getFilesForPlagiarismView(PARTICIPATION_ID);
+        var response = resource.getFilesForPlagiarismView(PARTICIPATION_ID, PLAGIARISM_SUBMISSION_ID);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).containsKey("Main.java");
@@ -252,11 +255,11 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
 
     @Test
     void getFilesForPlagiarismView_withComparedCommit_readsTheCommitInsteadOfTheLiveRepository() throws Exception {
-        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID))
+        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID, PLAGIARISM_SUBMISSION_ID))
                 .thenReturn(new RepositoryParticipationService.PlagiarismViewTarget(participation, "abc123"));
         when(repositoryService.getFilesAtCommit(participation, "abc123")).thenReturn(Map.of("Main.java", FileType.FILE));
 
-        var response = resource.getFilesForPlagiarismView(PARTICIPATION_ID);
+        var response = resource.getFilesForPlagiarismView(PARTICIPATION_ID, PLAGIARISM_SUBMISSION_ID);
 
         assertThat(response.getBody()).containsKey("Main.java");
         verify(repositoryParticipationService, never()).getRepositoryFromGitService(anyBoolean(), any());
@@ -264,11 +267,11 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
 
     @Test
     void getFileForPlagiarismView_withComparedCommit_readsTheFileOfTheCommit() throws Exception {
-        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID))
+        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID, PLAGIARISM_SUBMISSION_ID))
                 .thenReturn(new RepositoryParticipationService.PlagiarismViewTarget(participation, "abc123"));
         when(repositoryService.getFileAtCommit(participation, "abc123", "Main.java")).thenReturn(ResponseEntity.ok("compared".getBytes()));
 
-        assertThat(resource.getFileForPlagiarismView(PARTICIPATION_ID, "Main.java").getBody()).asString().isEqualTo("compared");
+        assertThat(resource.getFileForPlagiarismView(PARTICIPATION_ID, "Main.java", PLAGIARISM_SUBMISSION_ID).getBody()).asString().isEqualTo("compared");
         verify(repositoryParticipationService, never()).getRepositoryFromGitService(anyBoolean(), any());
     }
 
@@ -353,11 +356,12 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
 
     @Test
     void getFileForPlagiarismView_readsTheFileThroughThePlagiarismSpecificLookup() throws Exception {
-        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID)).thenReturn(new RepositoryParticipationService.PlagiarismViewTarget(participation, null));
+        when(repositoryParticipationService.resolvePlagiarismViewTarget(PARTICIPATION_ID, PLAGIARISM_SUBMISSION_ID))
+                .thenReturn(new RepositoryParticipationService.PlagiarismViewTarget(participation, null));
         when(repositoryParticipationService.getRepositoryFromGitService(true, participation)).thenReturn(repository);
         when(repositoryService.getFileFromRepository("Main.java", repository)).thenReturn(org.springframework.http.ResponseEntity.ok("content".getBytes()));
 
-        assertThat(resource.getFileForPlagiarismView(PARTICIPATION_ID, "Main.java").getBody()).asString().isEqualTo("content");
+        assertThat(resource.getFileForPlagiarismView(PARTICIPATION_ID, "Main.java", PLAGIARISM_SUBMISSION_ID).getBody()).asString().isEqualTo("content");
     }
 
     @Test

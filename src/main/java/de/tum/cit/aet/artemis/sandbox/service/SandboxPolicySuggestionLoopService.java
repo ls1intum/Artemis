@@ -119,11 +119,8 @@ public class SandboxPolicySuggestionLoopService {
     /** The suggestion service refuses a start while a suggestion of the exercise runs. */
     private static final String SUGGESTION_RUNNING = "sandboxSuggestionRunning";
 
-    /** The errors of a save whose change is pushed, but whose builds did not start or whose commit could not be read; sending it again completes it. */
-    private static final Set<String> SAVED_BUT_UNCONFIRMED = Set.of("sandboxProcessingFailed", "sandboxPolicySavedButNotRead");
-
-    /** The error of a save whose push failed, which may still have pushed the change, see {@link #saveAttempts}. */
-    private static final String PUSH_FAILED = "sandboxPushFailed";
+    /** The errors of a save after which the change may be in the tests repository: its builds did not start, or its push failed, e.g. only its acknowledgement. */
+    private static final Set<String> MAY_BE_SAVED = Set.of("sandboxProcessingFailed", "sandboxPushFailed");
 
     private final SandboxPolicySuggestionService suggestionService;
 
@@ -425,15 +422,9 @@ public class SandboxPolicySuggestionLoopService {
     private Optional<PolicySuggestionLoopEnding> saveRound(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO change)
             throws LoopStopRequestedException, LoopSupersededException, InterruptedException {
         store(run, PolicySuggestionLoopStep.SAVING);
-        Optional<String> commit;
+        String commit;
         try {
             commit = save(run, change);
-        }
-        catch (LoopSavedButUnconfirmedException e) {
-            // The commit may be in the tests repository, so the round names the commit of this change, which the instructor checks.
-            log.warn("The automatic application for programming exercise {} saved round {}, but the save could not be completed", run.exercise.getId(), run.round, e);
-            recordUnconfirmedSave(run);
-            return Optional.of(new PolicySuggestionLoopEnding(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null));
         }
         catch (ConflictException e) {
             log.info("The automatic application for programming exercise {} could not save round {}: {}", run.exercise.getId(), run.round, e.getMessage());
@@ -443,12 +434,14 @@ public class SandboxPolicySuggestionLoopService {
         }
         catch (RuntimeException e) {
             log.warn("The automatic application for programming exercise {} could not save round {}", run.exercise.getId(), run.round, e);
+            if (e instanceof HttpStatusException refusal && MAY_BE_SAVED.contains(refusal.getErrorKey())) {
+                RoundDTO current = run.current;
+                run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(), null, null,
+                        true);
+            }
             return Optional.of(new PolicySuggestionLoopEnding(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null));
         }
-        if (commit.isEmpty()) {
-            return Optional.of(new PolicySuggestionLoopEnding(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null));
-        }
-        return afterSave(run, commit.get());
+        return afterSave(run, commit);
     }
 
     /**
@@ -458,9 +451,9 @@ public class SandboxPolicySuggestionLoopService {
      */
     private Optional<PolicySuggestionLoopEnding> afterSave(PolicySuggestionLoopRun run, String commit)
             throws LoopStopRequestedException, LoopSupersededException, InterruptedException {
-        recordCommit(run, commit);
         RoundDTO current = run.current;
-        // The processing of a save, also a resumed one, runs at the head commit of the repository, which a push in the meantime may have moved; it skips the
+        run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(), commit, null);
+        // The processing of a save runs at the head commit of the repository, which a push in the meantime may have moved; it skips the
         // saved commit then, so no build of it follows.
         if (!inputService.testsHeadCommit(run.exercise).filter(commit::equals).isPresent()) {
             return Optional.of(new PolicySuggestionLoopEnding(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null));
@@ -551,111 +544,15 @@ public class SandboxPolicySuggestionLoopService {
 
     /**
      * Saves the change of a suggestion in one commit, like an instructor saves it after the review, while the tests repository still has the commit the
-     * suggestion was made for. Another save or a repository copy of the exercise that runs at the same time is waited for.
+     * suggestion was made for. Another save or a repository copy of the exercise that runs at the same time is waited for. A save that failed is not repeated,
+     * because its change may be in the tests repository already.
      *
      * @return the commit that holds the change
-     * @throws ConflictException                if the tests repository has another head commit, or if other saves of the exercise kept running
-     * @throws LoopSavedButUnconfirmedException if the change was pushed, but its builds kept not starting or its commit kept not being readable
+     * @throws ConflictException if the tests repository has another head commit, or if other saves of the exercise kept running
      */
-    private Optional<String> save(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO change)
-            throws LoopStopRequestedException, LoopSupersededException, InterruptedException, LoopSavedButUnconfirmedException {
+    private String save(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO change) throws LoopStopRequestedException, LoopSupersededException, InterruptedException {
         String message = "Allow the accesses the policy suggestion found (automatic round " + run.round + " of " + run.maxRounds + ")";
         SandboxPolicyChangeDTO named = new SandboxPolicyChangeDTO(change.baseCommitHash(), message, change.policies(), change.removedPolicyPaths());
-        run.resumedSave = false;
-        run.confirmedCommit = null;
-        run.savedChange = named;
-        try {
-            return saveAttempts(run, named);
-        }
-        catch (LoopStopRequestedException | InterruptedException | RuntimeException e) {
-            // A stop, an interruption while it waits for the next attempt or a refused retry, e.g. after another instructor changed a policy, after a save that
-            // pushed the change but could not confirm it, still records the pushed commit, so the change does not show as unsaved.
-            if (run.confirmedCommit != null) {
-                // The save confirmed its commit before the release of the exercise failed, e.g. because its reservation was lost.
-                recordCommit(run, run.confirmedCommit);
-            }
-            else if (run.resumedSave) {
-                recordUnconfirmedSave(run);
-            }
-            throw e;
-        }
-    }
-
-    /**
-     * Records in the current round that its change may be in the tests repository: it names the commit that carries the fingerprint of this very change, which
-     * the instructor checks. A commit pushed after it belongs to another change and is not named; without a commit of this change, the round names none.
-     */
-    private void recordUnconfirmedSave(PolicySuggestionLoopRun run) {
-        // A save that confirmed its commit, but whose processing kept failing when the exercise was released, already knows which commit holds the change.
-        if (run.confirmedCommit != null) {
-            recordCommit(run, run.confirmedCommit);
-            return;
-        }
-        SandboxPolicyService.ChangeLookup lookup = run.savedChange == null ? new SandboxPolicyService.ChangeLookup(null, true)
-                : policyService.lookUpCommitOfChange(run.exercise, run.savedChange);
-        recordCommit(run, lookup.commit());
-        if (!lookup.readable()) {
-            // Whether the change is in the tests repository is unknown, so the round says so rather than that it was not saved.
-            RoundDTO current = run.current;
-            run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(), null, null,
-                    true);
-        }
-    }
-
-    /**
-     * Saves the change once. The application keeps reporting until the exercise is released, since the release runs the processing of the saved change,
-     * which may wait, see SandboxTestRepositoryService. The confirmed commit is recorded before, so that a failed release does not lose it.
-     *
-     * @param current the exercise as it is stored now, see {@link SandboxPolicySuggestionInputService#current}
-     * @return the commit of the change
-     */
-    private @Nullable String saveOnce(PolicySuggestionLoopRun run, ProgrammingExercise current, SandboxPolicyChangeDTO named)
-            throws LoopStopRequestedException, LoopSupersededException {
-        return whileReporting(run, () -> {
-            try (var _ = mutationGuard.claimExternalMutation(run.exercise.getId())) {
-                // A build result that arrives while this lease is held skips the discovery of its test cases, also during a retry of a change that was processed
-                // already, which takes no boundary of its own; the discovery is replayed once the lease is released.
-                mutationGuard.afterExternalMutation(run.exercise.getId(), () -> policyService.replaySkippedTestCaseDiscovery(run.exercise));
-                // Claiming the exercise may take a while, during which a request to stop may arrive.
-                requireOwnership(run);
-                String saved = policyService.saveAtUnchangedHead(current, named, run.user);
-                run.confirmedCommit = saved;
-                return saved;
-            }
-        });
-    }
-
-    /**
-     * Whether a refused save may still be saved, so that the same request resumes it and saves nothing twice: the change is pushed, but its builds did not
-     * start or its commit could not be read, or a failed push may still have reached the repository, e.g. if only its acknowledgement got lost, which a
-     * commit of this very change tells.
-     */
-    private boolean mayBeSaved(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO named, HttpStatusException refusal) {
-        return SAVED_BUT_UNCONFIRMED.contains(refusal.getErrorKey()) || (PUSH_FAILED.equals(refusal.getErrorKey()) && mayHavePushed(run, named));
-    }
-
-    /**
-     * Whether a save whose push failed may still have pushed the change, e.g. if only the acknowledgement of the push got lost: a commit carries the change, or
-     * the tests repository could not be read, so that this is unknown. A retry of the same change saves nothing twice.
-     */
-    private boolean mayHavePushed(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO named) {
-        SandboxPolicyService.ChangeLookup lookup = policyService.lookUpCommitOfChange(run.exercise, named);
-        if (lookup.commit() != null) {
-            // The commit of this very change is known, so it is kept, also if the save then ends before it confirms the commit and a later lookup fails.
-            run.confirmedCommit = lookup.commit();
-            return true;
-        }
-        return !lookup.readable();
-    }
-
-    /** Records in the current round the commit that holds its change; null for none. */
-    private void recordCommit(PolicySuggestionLoopRun run, @Nullable String commit) {
-        RoundDTO current = run.current;
-        run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(), commit, null);
-    }
-
-    private Optional<String> saveAttempts(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO named)
-            throws LoopStopRequestedException, LoopSupersededException, InterruptedException, LoopSavedButUnconfirmedException {
         for (int attempt = 1;; attempt++) {
             // A request to stop that arrived while it waited, or another application that took the exercise, keeps it from saving.
             requireOwnership(run);
@@ -666,33 +563,25 @@ public class SandboxPolicySuggestionLoopService {
                 throw new AccessForbiddenException("The course has ended. Extend the course end date to change the sandbox of this exercise.");
             }
             try {
-                return Optional.ofNullable(saveOnce(run, current, named));
+                return whileReporting(run, () -> saveOnce(run, current, named));
             }
             catch (ConflictException e) {
+                // Only the claim of the exercise is refused with this error, so nothing was saved yet.
                 if (!EXERCISE_SAVE_RUNNING.equals(e.getErrorKey()) || attempt == SAVE_ATTEMPTS) {
                     throw e;
                 }
-            }
-            catch (HttpStatusException e) {
-                resumeAfterRefusedSave(run, named, e, attempt);
             }
             waitAWhile(run);
         }
     }
 
-    /**
-     * Decides how a save the server refused goes on: a refusal that rules out a saved change ends the application, and so does the last attempt of a change
-     * that may have been saved. Otherwise the next attempt resumes the save.
-     */
-    private void resumeAfterRefusedSave(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO named, HttpStatusException refusal, int attempt)
-            throws LoopSavedButUnconfirmedException {
-        if (!mayBeSaved(run, named, refusal)) {
-            throw refusal;
+    private String saveOnce(PolicySuggestionLoopRun run, ProgrammingExercise current, SandboxPolicyChangeDTO named) throws LoopStopRequestedException, LoopSupersededException {
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(run.exercise.getId())) {
+            // Claiming the exercise may take a while, during which a request to stop may arrive.
+            requireOwnership(run);
+            return policyService.saveAtUnchangedHead(current, named, run.user);
         }
-        if (attempt == SAVE_ATTEMPTS) {
-            throw new LoopSavedButUnconfirmedException(refusal);
-        }
-        run.resumedSave = true;
     }
 
     /**

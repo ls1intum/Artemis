@@ -1,7 +1,9 @@
 package de.tum.cit.aet.artemis.plagiarism.service;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -10,12 +12,16 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
@@ -30,6 +36,8 @@ import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionReposito
 public class PlagiarismCaseService {
 
     private static final Logger log = LoggerFactory.getLogger(PlagiarismCaseService.class);
+
+    private static final String ENTITY_NAME = "plagiarismCase";
 
     private final PlagiarismCaseRepository plagiarismCaseRepository;
 
@@ -56,52 +64,79 @@ public class PlagiarismCaseService {
      * <li>If the verdict is a point deduction additionally save the point deduction.</li>
      * <li>If the verdict is a warning additionally save the warning message.</li>
      * </ul>
+     * A verdict can only be determined once and only after the student was notified about the case. Determining the same verdict again keeps it
+     * and notifies the student again, so that an instructor can recover if notifying the student failed after the verdict was saved.
      *
      * @param plagiarismCaseId     the ID of the plagiarism case for which to save the verdict
      * @param plagiarismVerdictDTO the verdict to be saved
      * @return the plagiarism case with the verdict
+     * @throws BadRequestAlertException if the student was not notified about the case
+     * @throws ConflictException        if the case already has a different verdict, or no confirmed comparison as evidence, e.g. because a new plagiarism check removed it
      */
     public PlagiarismCase updatePlagiarismCaseVerdict(long plagiarismCaseId, PlagiarismVerdictRequestDTO plagiarismVerdictDTO) {
         PlagiarismCase plagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCaseId);
-        plagiarismCase.setVerdict(plagiarismVerdictDTO.verdict());
-        if (plagiarismVerdictDTO.verdict().equals(PlagiarismVerdict.POINT_DEDUCTION)) {
-            plagiarismCase.setVerdictPointDeduction(plagiarismVerdictDTO.verdictPointDeduction());
+        PlagiarismVerdict verdict = plagiarismVerdictDTO.verdict();
+        String verdictMessage = verdict == PlagiarismVerdict.WARNING ? plagiarismVerdictDTO.verdictMessage() : null;
+        int verdictPointDeduction = verdict == PlagiarismVerdict.POINT_DEDUCTION ? plagiarismVerdictDTO.verdictPointDeduction() : 0;
+        ZonedDateTime verdictDate = ZonedDateTime.now(ZoneId.systemDefault());
+        User user = userRepository.getUserWithAuthorities();
+
+        int updatedCases = plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCaseId, verdict, verdictMessage, verdictPointDeduction, verdictDate, user);
+        if (updatedCases == 0) {
+            PlagiarismCase currentPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCaseId);
+            if (currentPlagiarismCase.getVerdict() == null) {
+                if (currentPlagiarismCase.getPost() != null) {
+                    throw new ConflictException("The plagiarism case contains no confirmed comparison that a verdict could be based on", ENTITY_NAME, "caseWithoutComparison");
+                }
+                throw new BadRequestAlertException("The student has to be notified before a verdict can be determined", ENTITY_NAME, "studentNotNotified");
+            }
+            // Earlier versions kept the message and the percentage of a former verdict, so only those that belong to the verdict are compared
+            if (currentPlagiarismCase.getVerdict() != verdict
+                    || (verdict == PlagiarismVerdict.WARNING && !Objects.equals(currentPlagiarismCase.getVerdictMessage(), verdictMessage))
+                    || currentPlagiarismCase.pointDeductionOfVerdict() != verdictPointDeduction) {
+                throw new ConflictException("The verdict of this plagiarism case has already been determined", ENTITY_NAME, "verdictAlreadyDetermined");
+            }
+            // The same verdict was determined again, for instance because notifying the student failed after the verdict was saved.
+            // The verdict stays as it is, and the student is notified again.
+            singleUserNotificationService.notifyUserAboutPlagiarismCaseVerdict(currentPlagiarismCase, currentPlagiarismCase.getStudent());
+            return currentPlagiarismCase;
         }
-        else if (plagiarismVerdictDTO.verdict().equals(PlagiarismVerdict.WARNING)) {
-            plagiarismCase.setVerdictMessage(plagiarismVerdictDTO.verdictMessage());
-        }
-        plagiarismCase.setVerdictDate(ZonedDateTime.now());
-        var user = userRepository.getUserWithAuthorities();
+
+        plagiarismCase.setVerdict(verdict);
+        plagiarismCase.setVerdictMessage(verdictMessage);
+        plagiarismCase.setVerdictPointDeduction(verdictPointDeduction);
+        plagiarismCase.setVerdictDate(verdictDate);
         plagiarismCase.setVerdictBy(user);
-        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
         // Notify the student about the verdict
         singleUserNotificationService.notifyUserAboutPlagiarismCaseVerdict(plagiarismCase, plagiarismCase.getStudent());
         return plagiarismCase;
     }
 
     /**
-     * Save a post for a plagiarism case and notify the student about the plagiarism case.
+     * Notify the student about the plagiarism case and its post, which was already saved.
      *
-     * @param plagiarismCaseId the ID of the plagiarism case for which to save the post
-     * @param post             the post which belongs to the plagiarism case
+     * @param plagiarismCaseId the ID of the plagiarism case the post belongs to
+     * @param post             the saved post of the plagiarism case
      */
     public void savePostForPlagiarismCaseAndNotifyStudent(long plagiarismCaseId, Post post) {
         PlagiarismCase plagiarismCase = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(plagiarismCaseId);
+        // The post is already saved and links the case, so the case is not saved again: saving this copy could overwrite a verdict
+        // set in the meantime. The post is only set here so that the notification shows the post that was just created.
         plagiarismCase.setPost(post);
-        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
         singleUserNotificationService.notifyUserAboutNewPlagiarismCase(plagiarismCase, plagiarismCase.getStudent());
     }
 
     /**
-     * Save a post for a plagiarism case and notify the student about the plagiarism case.
+     * Notify the student about the plagiarism case and its post, which was already saved.
      *
-     * @param plagiarismCaseId the ID of the plagiarism case for which to save the post
-     * @param post             the post which belongs to the plagiarism case
+     * @param plagiarismCaseId the ID of the plagiarism case the post belongs to
+     * @param post             the saved post of the plagiarism case
      */
     public void saveAnonymousPostForPlagiarismCaseAndNotifyStudent(long plagiarismCaseId, Post post) {
         PlagiarismCase plagiarismCase = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(plagiarismCaseId);
+        // The post is already saved and links the case, so the case is not saved again: saving this copy could overwrite a verdict
+        // set in the meantime. The post is only set here so that the notification shows the post that was just created.
         plagiarismCase.setPost(post);
-        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
         singleUserNotificationService.notifyUserAboutNewContinuousPlagiarismControlPlagiarismCase(plagiarismCase, plagiarismCase.getStudent());
     }
 
@@ -126,15 +161,8 @@ public class PlagiarismCaseService {
      * @return the plagiarism case for the student and exercise if it exists
      */
     public Optional<PlagiarismCaseInfoDTO> getPlagiarismCaseInfoForExerciseAndUser(long exerciseId, long userId) {
-        return plagiarismCaseRepository.findByStudentIdAndExerciseIdWithPost(userId, exerciseId)
-                // the student was notified if the plagiarism case is available (due to the nature of the query above)
-                // the following line is already checked in the SQL statement, but we want to ensure it 100%
-                .filter((plagiarismCase) -> plagiarismCase.getPost() != null).map((plagiarismCase) -> {
-                    // Note: we only return the ID and verdict to tell the client there is a confirmed plagiarism case with student notification (post)
-                    // and to support navigating to the detail page
-                    // all other information might be irrelevant or sensitive and could lead to longer loading times
-                    return new PlagiarismCaseInfoDTO(plagiarismCase.getId(), plagiarismCase.getVerdict(), plagiarismCase.isCreatedByContinuousPlagiarismControl());
-                });
+        // The inner join requires a notification post and keeps the private discussion out of the student response.
+        return plagiarismCaseRepository.findNotifiedCaseInfo(userId, exerciseId);
     }
 
     /**
@@ -180,33 +208,29 @@ public class PlagiarismCaseService {
     }
 
     /**
-     * Removes the plagiarism submissions from the plagiarism cases of both students involved in the plagiarism comparison.
+     * Denies the plagiarism comparison and removes its plagiarism submissions from the plagiarism cases of both students involved in it.
      * Deletes the plagiarism case of either student if it doesn't contain any submissions afterwards.
+     * If the case of either student has a verdict, nothing changes, because the comparison is the evidence for the verdict, which cannot be reverted.
      *
      * @param plagiarismComparisonId the ID of the plagiarism comparison
+     * @throws ConflictException if the case of either student has a verdict
      */
-    public void removeSubmissionsInPlagiarismCasesForComparison(long plagiarismComparisonId) {
-        // remove plagiarism case from both submissions
-        var plagiarismComparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparisonId);
-        plagiarismComparison.getSubmissionAElseThrow().setPlagiarismCase(null);
-        plagiarismComparison.getSubmissionBElseThrow().setPlagiarismCase(null);
-        // we do not save plagiarism comparison or plagiarism submission directly because due to issues with Cascade_All, it will automatically delete matches and re-add them
-        // we actually use a custom modifying query to avoid all issues with Cascade ALL
-        plagiarismSubmissionRepository.updatePlagiarismCase(plagiarismComparison.getSubmissionAElseThrow().getId(), null);
-        plagiarismSubmissionRepository.updatePlagiarismCase(plagiarismComparison.getSubmissionBElseThrow().getId(), null);
-
-        // delete plagiarism case of Student A if it doesn't contain any submissions now
-        var plagiarismCaseA = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(plagiarismComparison.getSubmissionAElseThrow().getStudentLogin(),
-                plagiarismComparison.getPlagiarismResult().getExercise().getId());
-        if (plagiarismCaseA.isPresent() && plagiarismCaseA.get().getPlagiarismSubmissions().isEmpty()) {
-            plagiarismCaseRepository.delete(plagiarismCaseA.get());
+    public void denyComparisonAndRemoveSubmissionsFromCases(long plagiarismComparisonId) {
+        if (!plagiarismCaseRepository.denyPlagiarismComparisonIfCasesHaveNoVerdict(plagiarismComparisonId)) {
+            throw new ConflictException("The comparison belongs to a plagiarism case with a verdict", ENTITY_NAME, "comparisonOfCaseWithVerdict");
         }
+    }
 
-        // delete plagiarism case of Student B if it doesn't contain any submissions now
-        var plagiarismCaseB = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(plagiarismComparison.getSubmissionBElseThrow().getStudentLogin(),
-                plagiarismComparison.getPlagiarismResult().getExercise().getId());
-        if (plagiarismCaseB.isPresent() && plagiarismCaseB.get().getPlagiarismSubmissions().isEmpty()) {
-            plagiarismCaseRepository.delete(plagiarismCaseB.get());
+    /**
+     * Resets the status of the plagiarism comparison to none, unless the case of either student has a verdict, because the comparison is the evidence
+     * for the verdict, which cannot be reverted.
+     *
+     * @param plagiarismComparisonId the ID of the plagiarism comparison
+     * @throws ConflictException if the case of either student has a verdict
+     */
+    public void resetComparisonStatus(long plagiarismComparisonId) {
+        if (plagiarismCaseRepository.updateComparisonStatusIfNoVerdict(plagiarismComparisonId, PlagiarismStatus.NONE) == 0) {
+            throw new ConflictException("The comparison belongs to a plagiarism case with a verdict", ENTITY_NAME, "comparisonOfCaseWithVerdict");
         }
     }
 

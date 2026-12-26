@@ -545,19 +545,10 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(saved.commitHash()).isEqualTo(savedHead);
         SandboxPoliciesDTO policies = request.get(basePath + "/policies", HttpStatus.OK, SandboxPoliciesDTO.class);
         assertThat(policies.policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("SecurityPolicy.yaml", "SecurityPolicy2.yaml");
-        // The same request again is the one of a client that got no answer: the server recognizes its commit and saves nothing twice. It names that commit
-        // also after someone pushed something else.
-        testsRepository.workingCopy().pull().call();
-        RepositoryExportTestUtil.writeFilesAndPush(testsRepository, Map.of("test/de/example/Notes.txt", "pushed after the save\n"), "Push something else");
-        String laterHead = pushedHead();
-        assertThat(request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK).commitHash())
-                .isEqualTo(savedHead);
-        assertThat(pushedHead()).isEqualTo(laterHead);
-        // The change is saved, so the suggestion is outdated and cannot be shown or saved as another commit.
+        // The change is saved, so the suggestion is outdated and cannot be shown or saved again.
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.CONFLICT);
-        SandboxPolicyChangeDTO again = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Another message", suggested.policies(), suggested.removedPolicyPaths());
-        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), again, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
-        assertThat(pushedHead()).isEqualTo(laterHead);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
+        assertThat(pushedHead()).isEqualTo(savedHead);
     }
 
     @Test
@@ -581,11 +572,10 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void aSuggestedChangeIsRefusedOnceTheTestsChangedAlthoughThePolicyEditorCouldStillSaveIt() throws Exception {
+    void aSuggestedChangeIsRefusedOnceTheTestsChanged() throws Exception {
         theModelAnswers(ANSWER);
         SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
-        // Only the body of a test changes. The policies and their tests are as before, so the policy editor merges its change into this commit; but the
-        // suggestion was made for what the tests did before.
+        // Only the body of a test changes, but the suggestion was made for what the tests did before.
         RepositoryExportTestUtil.writeFilesAndPush(testsRepository,
                 Map.of("test/de/example/SortingTest.java", TEST_CLASS.replace("// UNIQUE_TEST_MARKER", "new java.io.File(\"other.txt\").delete();")), "Change what a test does");
         String head = pushedHead();
@@ -597,7 +587,6 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
         assertThat(pushedHead()).isEqualTo(head);
         assertThat(request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class).outdated()).isTrue();
-        request.postWithResponseBody(basePath + "/policies/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.OK);
     }
 
     @Test

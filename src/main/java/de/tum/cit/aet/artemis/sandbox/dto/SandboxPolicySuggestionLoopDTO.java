@@ -53,8 +53,7 @@ public record SandboxPolicySuggestionLoopDTO(PolicySuggestionLoopState state, @N
      * @param changedPolicies  how many policy files the change writes; 0 if the suggestion changes nothing
      * @param savedCommitHash  the commit that holds the saved change; absent until it is saved
      * @param buildsFinishedAt when the template and solution builds of the saved commit had finished; absent until then
-     * @param saveUnconfirmed  whether the change may be in the tests repository although no commit of it could be named, because the save could not be
-     *                             confirmed and the tests repository could not be read
+     * @param saveUnconfirmed  whether the change may be in the tests repository although its save failed, e.g. because its builds could not be started
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @Schema(name = "SandboxSuggestionLoopRoundDTO")

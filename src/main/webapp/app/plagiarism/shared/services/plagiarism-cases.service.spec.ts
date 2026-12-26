@@ -6,7 +6,7 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
-import { PlagiarismCase, PlagiarismCaseDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
+import { PlagiarismCase, PlagiarismCaseScoreDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { PlagiarismSplitViewComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
@@ -82,14 +82,17 @@ describe('Plagiarism Cases Service', () => {
     });
 
     it('should get the plagiarism cases of a course for the scores', () => {
-        let result: PlagiarismCaseDTO[] | undefined;
+        let result: PlagiarismCaseScoreDTO[] | undefined;
         service.getCoursePlagiarismCasesForScores(1).subscribe((plagiarismCases) => (result = plagiarismCases));
 
-        httpMock.expectOne({ method: 'GET', url: '/api/plagiarism/courses/1/plagiarism-cases/for-scores' }).flush([{ id: 10, verdict: 'PLAGIARISM', studentId: 5 }, { id: 11 }]);
+        httpMock.expectOne({ method: 'GET', url: '/api/plagiarism/courses/1/plagiarism-cases/for-scores' }).flush([
+            { exerciseId: 10, verdict: 'POINT_DEDUCTION', studentId: 5, pointDeduction: 20 },
+            { exerciseId: 11, studentId: 5, pointDeduction: 0 },
+        ]);
 
         expect(result).toEqual([
-            { id: 10, verdict: PlagiarismVerdict.PLAGIARISM, studentId: 5 },
-            { id: 11, verdict: undefined, studentId: undefined },
+            { exerciseId: 10, verdict: PlagiarismVerdict.POINT_DEDUCTION, studentId: 5, pointDeduction: 20 },
+            { exerciseId: 11, verdict: undefined, studentId: 5, pointDeduction: 0 },
         ]);
     });
 

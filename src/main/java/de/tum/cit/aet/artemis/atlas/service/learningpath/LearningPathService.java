@@ -187,17 +187,6 @@ public class LearningPathService {
     }
 
     /**
-     * Updates progress of the learning path specified by course and user id.
-     *
-     * @param courseId id of the course the learning path is linked to
-     * @param userId   id of the user the learning path is linked to
-     */
-    public void updateLearningPathProgress(long courseId, long userId) {
-        final var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(courseId, userId);
-        learningPath.ifPresent(this::updateLearningPathProgress);
-    }
-
-    /**
      * Updates progress of the given learning path. Competencies of the learning path must be loaded eagerly.
      *
      * @param learningPath learning path that is updated
@@ -209,13 +198,9 @@ public class LearningPathService {
 
         final float completed = competencyProgresses.stream().filter(CompetencyProgressService::isMastered).count();
         final var numberOfCompetencies = learningPath.getCompetencies().size();
-        if (numberOfCompetencies == 0) {
-            learningPath.setProgress(0);
-        }
-        else {
-            learningPath.setProgress(Math.round(completed * 100 / numberOfCompetencies));
-        }
-        learningPathRepository.save(learningPath);
+        int progress = numberOfCompetencies == 0 ? 0 : Math.round(completed * 100 / numberOfCompetencies);
+        learningPathRepository.updateProgress(learningPath.getId(), progress);
+        learningPath.setProgress(progress);
         log.debug("Updated LearningPath (id={}) for user (id={})", learningPath.getId(), userId);
     }
 
@@ -270,11 +255,9 @@ public class LearningPathService {
         if (!learningPath.getUser().equals(currentUser)) {
             throw new AccessForbiddenException("You are not allowed to start this learning path.");
         }
-        else if (learningPath.isStartedByStudent()) {
+        if (learningPathRepository.startForUser(learningPathId, currentUser.getId()) == 0) {
             throw new ConflictException("Learning path already started.", "LearningPath", "learningPathAlreadyStarted");
         }
-        learningPath.setStartedByStudent(true);
-        learningPathRepository.save(learningPath);
     }
 
     /**
@@ -385,17 +368,19 @@ public class LearningPathService {
         LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
         Long userId = learningPath.getUser().getId();
         Set<Long> competencyIds = learningPath.getCompetencies().stream().map(CourseCompetency::getId).collect(Collectors.toSet());
-        Map<Long, CompetencyProgress> competencyProgresses = competencyProgressRepository.findAllByCompetencyIdsAndUserId(competencyIds, userId).stream()
-                .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
+        Map<Long, CompetencyProgress> competencyProgresses = competencyIds.isEmpty() ? Map.of()
+                : competencyProgressRepository.findAllByCompetencyIdsAndUserId(competencyIds, userId).stream()
+                        .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
         Set<LectureUnit> lectureUnits = learningPath.getCompetencies().stream()
                 .flatMap(competency -> competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit)).collect(Collectors.toSet());
-        Map<Long, LectureUnitCompletion> completions = api.findByLectureUnitsAndUserId(lectureUnits, userId).stream()
-                .collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
+        Map<Long, LectureUnitCompletion> completions = lectureUnits.isEmpty() ? Map.of()
+                : api.findByLectureUnitsAndUserId(lectureUnits, userId).stream().collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
         Set<Long> exerciseIds = learningPath.getCompetencies().stream().flatMap(competency -> competency.getExerciseLinks().stream())
                 .map(exerciseLink -> exerciseLink.getExercise().getId()).collect(Collectors.toSet());
         // A student can have more than one participation per exercise, e.g. a graded one and a practice one after the due date
-        Map<Long, Set<StudentParticipation>> studentParticipations = studentParticipationRepository.findDistinctAllByExerciseIdInAndStudentId(exerciseIds, userId).stream()
-                .collect(Collectors.groupingBy(participation -> participation.getExercise().getId(), Collectors.toSet()));
+        Map<Long, Set<StudentParticipation>> studentParticipations = exerciseIds.isEmpty() ? Map.of()
+                : studentParticipationRepository.findDistinctAllByExerciseIdInAndStudentId(exerciseIds, userId).stream()
+                        .collect(Collectors.groupingBy(participation -> participation.getExercise().getId(), Collectors.toSet()));
         learningPath.getCompetencies().forEach(competency -> {
             if (competencyProgresses.containsKey(competency.getId())) {
                 competency.setUserProgress(Set.of(competencyProgresses.get(competency.getId())));

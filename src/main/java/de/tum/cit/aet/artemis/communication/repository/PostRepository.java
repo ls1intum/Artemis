@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
@@ -224,5 +225,31 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
             }
             throw new AccessForbiddenException("Post", postIds);
         }
+    }
+
+    @Query("""
+            SELECT COUNT(post)
+            FROM PlagiarismCase plagiarismCase
+                LEFT JOIN plagiarismCase.post post
+            WHERE plagiarismCase.id = :plagiarismCaseId
+            GROUP BY plagiarismCase.id
+            """)
+    Optional<Long> countNotificationsForExistingCase(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    /**
+     * Saves the notification unless the case already has a post.
+     *
+     * @param post the post to save, with its plagiarism case set
+     * @return the saved post, or empty if the case already has a post
+     * @throws EntityNotFoundException if the plagiarism case does not exist
+     */
+    @Transactional // ok because the existence check and the insert belong to the same operation
+    default Optional<Post> savePlagiarismCasePostIfAbsent(Post post) {
+        long caseId = post.getPlagiarismCase().getId();
+        var notifications = countNotificationsForExistingCase(caseId);
+        if (notifications.isEmpty()) {
+            throw new EntityNotFoundException("PlagiarismCase", caseId);
+        }
+        return notifications.get() == 0 ? Optional.of(save(post)) : Optional.empty();
     }
 }

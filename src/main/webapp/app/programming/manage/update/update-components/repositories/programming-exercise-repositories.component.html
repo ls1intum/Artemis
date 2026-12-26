@@ -99,7 +99,8 @@
         [id]="auxiliaryRepositoryInputId(repositoryIndex(cell.data), 'description')"
         [tumAetUiInputId]="auxiliaryRepositoryInputId(repositoryIndex(cell.data), 'description')"
         [attr.aria-label]="'artemisApp.programmingExercise.auxiliaryRepository.description' | artemisTranslate"
-        [(ngModel)]="cell.data.description"
+        [ngModel]="cell.data.description"
+        (ngModelChange)="cell.data.description = $event; programmingExerciseChange.emit(programmingExercise())"
         name="description"
     ></textarea>
 </ng-template>

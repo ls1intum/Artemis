@@ -32,7 +32,7 @@
 
 .monaco-review-comment-error {
     color: var(--danger);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 500;
     margin-right: auto;
 }
