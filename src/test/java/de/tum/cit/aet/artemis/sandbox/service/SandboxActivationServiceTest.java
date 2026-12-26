@@ -649,7 +649,8 @@ class SandboxActivationServiceTest {
         assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
         String policy = readPushed(TestRepositoryFiles.POLICY_FILE_NAME).orElseThrow();
         assertThat(SecurityPolicySchema.isValid(policy)).isTrue();
-        assertThat(policy).contains("java.util.concurrent.ThreadLocalRandom").contains("org.apache.commons.lang3");
+        assertThat(policy).contains("java.util.concurrent.ThreadLocalRandom", "importTheFollowingPackage: \"java.text\"", "importTheFollowingPackage: \"java.util\"",
+                "org.apache.commons.lang3");
         assertThat(policy).doesNotContain("AttributeTest").doesNotContain("packageName").doesNotContain("theMainClassInsideThisPackageIs");
     }
 
