@@ -80,9 +80,7 @@ export class CourseLinksComponent {
     private saveRevision = 0;
 
     /** Whether a course other than the current previous instance is chosen. The settings around this component save it together with the course. */
-    readonly hasUnsavedChoice = computed(
-        () => !this.testCourse() && !this.isSaving() && this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null),
-    );
+    readonly hasUnsavedChoice = computed(() => !this.testCourse() && this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
 
     constructor() {
         effect(() => {
@@ -177,13 +175,17 @@ export class CourseLinksComponent {
         return this.knownLabels.get(courseId) ?? String(courseId);
     }
 
-    /** Makes this course an instance of the same recurring course as the chosen one. */
-    save(): void {
+    /**
+     * Makes this course an instance of the same recurring course as the chosen one. A refused choice stays selected.
+     *
+     * @param onDone called with whether the link was saved, once the server has answered
+     */
+    save(onDone?: (saved: boolean) => void): void {
         const previousCourseId = this.selected();
         if (previousCourseId === null) {
             return;
         }
-        this.change(previousCourseId);
+        this.change(previousCourseId, onDone);
     }
 
     /** Takes this course out of its series, so it is no longer linked to the earlier instances. */
@@ -226,7 +228,7 @@ export class CourseLinksComponent {
         });
     }
 
-    private change(previousCourseId: number | null): void {
+    private change(previousCourseId: number | null, onDone?: (saved: boolean) => void): void {
         const courseId = this.courseId();
         const generation = this.loadGeneration;
         this.saveRevision++;
@@ -248,11 +250,13 @@ export class CourseLinksComponent {
                 } else {
                     this.alertService.success('artemisApp.course.links.saved');
                 }
+                onDone?.(true);
             },
             // The server explains a refused link, for example that the courses are in different series, in the alert of the error key
             error: () => {
                 if (this.loadGeneration === generation) {
                     this.isSaving.set(false);
+                    onDone?.(false);
                 }
             },
         });

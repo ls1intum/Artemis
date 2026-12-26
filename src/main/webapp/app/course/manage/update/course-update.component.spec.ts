@@ -2021,14 +2021,42 @@ describe('Course Management Update Component', () => {
             const links = fixture.debugElement.query(By.directive(CourseLinksComponent)).componentInstance as CourseLinksComponent;
             course.testCourse = false;
             const saveLinks = vi.spyOn(links, 'save').mockImplementation(() => {});
+            const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
             vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: course })));
 
             comp.save();
             expect(saveLinks).not.toHaveBeenCalled();
+            expect(navigate).toHaveBeenCalledOnce();
+            navigate.mockClear();
 
             Object.defineProperty(links, 'hasUnsavedChoice', { value: () => true });
             comp.save();
             expect(saveLinks).toHaveBeenCalledOnce();
+            expect(navigate).not.toHaveBeenCalled();
+
+            // The server refuses the choice: the page stays open and can be saved again
+            saveLinks.mock.calls[0][0]!(false);
+            expect(navigate).not.toHaveBeenCalled();
+            expect(comp.isSaving()).toBe(false);
+            expect(comp.canDeactivate()).toBe(false);
+
+            comp.save();
+            saveLinks.mock.calls[1][0]!(true);
+            expect(navigate).toHaveBeenCalledOnce();
+        });
+
+        it('asks before the page is closed while a changed title still has the focus', () => {
+            document.body.appendChild(fixture.nativeElement);
+            fixture.detectChanges();
+            const title = fixture.nativeElement.querySelector('#field_title') as HTMLInputElement;
+            title.focus();
+            title.value = 'Software Architecture';
+            title.dispatchEvent(new Event('input'));
+
+            const event = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(true);
         });
 
         it('marks the sections that hold a problem', () => {

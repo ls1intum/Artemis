@@ -551,8 +551,21 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
 
     /** Lets the browser ask before the page is closed or reloaded with unsaved changes. */
     protected onBeforeUnload(event: BeforeUnloadEvent): void {
+        this.commitFocusedField();
         if (this.hasUnsavedChanges()) {
             event.preventDefault();
+        }
+    }
+
+    /**
+     * Title and short name only commit their value on blur, and pressing Enter submits while one of them still has the focus.
+     * Leaving the field first commits what was typed, so it is neither reported missing, saved stale nor taken for unchanged.
+     * Only text fields need this; the Save button keeps the focus, so it is still there after a failed save.
+     */
+    private commitFocusedField(): void {
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+            active.blur();
         }
     }
 
@@ -642,13 +655,7 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
      * moves the focus to the first one, so pressing Save always answers with what is missing.
      */
     protected readonly checkBeforeSave = (): ValidationReason[] => {
-        // Title and short name only commit their value on blur, and pressing Enter submits while one of them still has
-        // the focus. Leaving the field first commits what was typed, so it is neither reported missing nor saved stale.
-        // Only text fields need this; the Save button keeps the focus, so it is still there after a failed save.
-        const active = document.activeElement;
-        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
-            active.blur();
-        }
+        this.commitFocusedField();
         // The Code of Conduct markdown editor debounces its textChanged emission by 200 ms. Pressing Save inside that
         // window would otherwise let issues() and save() read the pre-edit value and persist stale content. Flush the
         // pending edit synchronously so both see the current text.
@@ -756,11 +763,21 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
         if (this.course.id !== undefined) {
             this.courseManagementService.update(this.course.id, course, file).subscribe({
                 next: (response) => {
+                    const complete = () => this.completeSave(response.body?.id, response.body ?? undefined);
                     const courseLinks = this.courseLinks();
-                    if (courseLinks?.hasUnsavedChoice()) {
-                        courseLinks.save();
+                    if (!courseLinks?.hasUnsavedChoice()) {
+                        complete();
+                        return;
                     }
-                    this.completeSave(response.body?.id, response.body ?? undefined);
+                    courseLinks.save((saved) => {
+                        if (saved) {
+                            complete();
+                        } else {
+                            // The server refuses, for example, courses of different series. The page stays open, so the user can choose another course
+                            this.isSaving.set(false);
+                            this.rememberSavedState();
+                        }
+                    });
                 },
                 error: (res: HttpErrorResponse) => this.onSaveError(res),
             });

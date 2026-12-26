@@ -105,6 +105,8 @@ describe('ImportTableComponent', () => {
         expect(component.resultsOnPage()).toEqual(objectList);
         expect(tableRows).toHaveLength(objectList.length);
         expect(tableColumns).toHaveLength(columns.length + 1);
+        // Small screens hide the other columns, so the first one repeats what they hold
+        expect(tableColumns[0].querySelector('jhi-import-row-details').textContent).toContain('O1');
         expect(searchSpy).toHaveBeenCalledExactlyOnceWith({
             page: 1,
             pageSize: 10,
@@ -276,6 +278,6 @@ describe('ImportTableComponent', () => {
 
         const tableRows = fixture.debugElement.nativeElement.querySelectorAll('tbody tr');
         const tableColumns = tableRows[0].querySelectorAll('td');
-        expect(tableColumns[0].textContent.trim()).toBe(compareCellContent);
+        expect(tableColumns[0].querySelector('jhi-search-highlight').textContent.trim()).toBe(compareCellContent);
     }
 });

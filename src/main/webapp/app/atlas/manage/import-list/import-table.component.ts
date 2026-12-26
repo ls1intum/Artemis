@@ -6,6 +6,7 @@ import { lastValueFrom } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service';
+import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 import { SearchHighlightComponent } from 'app/admin/shared/search-highlight.component';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
@@ -35,6 +36,7 @@ export type Column<T extends BaseEntity> = {
         TumAetUiButtonDirective,
         TumAetUiSearchFieldComponent,
         TranslateDirective,
+        ImportRowDetailsComponent,
         SearchHighlightComponent,
     ],
     templateUrl: './import-table.component.html',
@@ -139,6 +141,13 @@ export class ImportTableComponent<T extends BaseEntity> {
 
     protected search(): void {
         this.debouncedDataLoad();
+    }
+
+    /** The values of all columns but the first, which are hidden on small screens. */
+    protected rowDetails(entity: T): (string | undefined)[] {
+        return this.columns()
+            .slice(1)
+            .map((column) => column.getProperty(entity));
     }
 
     protected selectRow(item: T): void {

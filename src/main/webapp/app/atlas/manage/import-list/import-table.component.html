@@ -26,6 +26,9 @@
                     @for (column of columns(); track column) {
                         <td class="break-words" [class]="$first ? 'font-medium' : 'max-sm:hidden'">
                             <jhi-search-highlight [result]="column.getProperty(entity)" [term]="searchTerm()" />
+                            @if ($first) {
+                                <jhi-import-row-details [details]="rowDetails(entity)" />
+                            }
                         </td>
                     }
                     <td class="text-right">
