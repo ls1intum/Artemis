@@ -114,6 +114,18 @@ describe('ExerciseSplitPanelComponent browser history', () => {
         await vi.waitFor(() => expect(router.url).toBe('/courses'));
     });
 
+    it('restores the live quiz when opening the same bare exercise link in the app', async () => {
+        const loadDetails = vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails');
+        const live = '/courses/1/exercises/quiz-exercises/1/live';
+        await harness.navigateByUrl(live);
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe(live);
+        await harness.navigateByUrl('/courses/1/exercises/1');
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe(live);
+        expect(loadDetails).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps an explicit live-to-practice switch in history', async () => {
         const details = await harness.navigateByUrl('/courses/1/exercises/quiz-exercises/1/live', CourseExerciseDetailsComponent);
         details.participationMode.set('practice');
