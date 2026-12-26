@@ -12,6 +12,7 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.transport.ReceiveCommand;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
-import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.domain.Commit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -33,6 +33,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.exception.BuildOutsideTimeWindowException;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
@@ -44,6 +46,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipati
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTestCaseChangedService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionMessagingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /**
  * Turns a push to a local VC repository into what follows from it: a new exercise version, a submission and a queued build, and the guard that keeps a push to a staff
@@ -62,8 +65,6 @@ public class LocalVCPushProcessingService {
 
     private final AuxiliaryRepositoryService auxiliaryRepositoryService;
 
-    private final ContinuousIntegrationTriggerService ciTriggerService;
-
     private final ProgrammingSubmissionService programmingSubmissionService;
 
     private final ProgrammingSubmissionMessagingService programmingSubmissionMessagingService;
@@ -77,6 +78,8 @@ public class LocalVCPushProcessingService {
     // Optional until LocalVC is the only supported version control, like the same field of LocalVCServletService
     private final Optional<VcsAccessLogService> vcsAccessLogService;
 
+    private final TestRepositoryPushService testPushService;
+
     private final LocalVCRepositoryResolverService repositoryResolver;
 
     /**
@@ -85,31 +88,31 @@ public class LocalVCPushProcessingService {
      * @param programmingExerciseRepository             reads the exercise of a pushed repository
      * @param programmingExerciseParticipationService   finds the participation of a pushed repository
      * @param auxiliaryRepositoryService                tells auxiliary repositories from student repositories
-     * @param ciTriggerService                          triggers the build of a push
      * @param programmingSubmissionService              creates the submission of a push
      * @param programmingSubmissionMessagingService     tells the clients about a new submission
-     * @param programmingExerciseTestCaseChangedService flags that the test cases changed
+     * @param programmingExerciseTestCaseChangedService flags changed tests and triggers the solution build
      * @param exerciseVersionService                    creates the version of a changed exercise
      * @param hyperionMutationApi                       coordinates changes of an exercise with Hyperion, absent when Hyperion is not part of the installation
      * @param vcsAccessLogService                       completes the access log of a push, absent on an installation without LocalVC
+     * @param testPushService                           records accepted tests changes independently of their solution builds
      * @param repositoryResolver                        parses repository paths and reads the latest commit of a repository
      */
     public LocalVCPushProcessingService(ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, AuxiliaryRepositoryService auxiliaryRepositoryService,
-            ContinuousIntegrationTriggerService ciTriggerService, ProgrammingSubmissionService programmingSubmissionService,
-            ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService,
-            ExerciseVersionService exerciseVersionService, Optional<HyperionExerciseMutationApi> hyperionMutationApi, Optional<VcsAccessLogService> vcsAccessLogService,
+            ProgrammingSubmissionService programmingSubmissionService, ProgrammingSubmissionMessagingService programmingSubmissionMessagingService,
+            ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService, ExerciseVersionService exerciseVersionService,
+            Optional<HyperionExerciseMutationApi> hyperionMutationApi, Optional<VcsAccessLogService> vcsAccessLogService, TestRepositoryPushService testPushService,
             LocalVCRepositoryResolverService repositoryResolver) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.auxiliaryRepositoryService = auxiliaryRepositoryService;
-        this.ciTriggerService = ciTriggerService;
         this.programmingSubmissionService = programmingSubmissionService;
         this.programmingSubmissionMessagingService = programmingSubmissionMessagingService;
         this.programmingExerciseTestCaseChangedService = programmingExerciseTestCaseChangedService;
         this.exerciseVersionService = exerciseVersionService;
         this.hyperionMutationApi = hyperionMutationApi;
         this.vcsAccessLogService = vcsAccessLogService;
+        this.testPushService = testPushService;
         this.repositoryResolver = repositoryResolver;
     }
 
@@ -153,13 +156,28 @@ public class LocalVCPushProcessingService {
      * @param user                the user who pushed the commit, used for logging and access control.
      * @param cachedExercise      the exercise which is potentially already loaded
      * @param cachedParticipation the participation which is potentially already loaded
+     * @param sandboxPushId       the original sandbox change, even if a retry builds a newer head
      * @throws ContinuousIntegrationException if something goes wrong with the CI configuration.
      * @throws VersionControlException        if the commit belongs to the wrong branch (i.e. not the default branch of the participation).
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
-            Optional<ProgrammingExerciseParticipation> cachedParticipation) {
-        // A git push knows the id it pushed, so it is also the commit that triggered this call. Its access log entry is completed by the hook that received the push.
-        processNewPush(commitHash, repository, user, cachedExercise, cachedParticipation, Optional.empty(), commitHash);
+            Optional<ProgrammingExerciseParticipation> cachedParticipation, @Nullable Long sandboxPushId) {
+        processNewPush(new PushRevision(commitHash, commitHash, null, sandboxPushId), repository, user, cachedExercise, cachedParticipation, Optional.empty());
+    }
+
+    /**
+     * Keep the exact old and new tips from the accepted Git operation, including multi-commit pushes and resets.
+     *
+     * @param command       accepted ref update
+     * @param repository    repository that received the update
+     * @param user          authenticated author
+     * @param exercise      exercise already loaded by the hook, if available
+     * @param participation participation already loaded by the hook, if available
+     */
+    public void processAcceptedPush(ReceiveCommand command, Repository repository, User user, Optional<ProgrammingExercise> exercise,
+            Optional<ProgrammingExerciseParticipation> participation) {
+        String commit = command.getNewId().name();
+        processNewPush(new PushRevision(commit, commit, command, null), repository, user, exercise, participation, Optional.empty());
     }
 
     /**
@@ -179,7 +197,17 @@ public class LocalVCPushProcessingService {
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
             Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash) {
+        processNewPush(new PushRevision(commitHash, triggeringCommitHash, null, null), repository, user, cachedExercise, cachedParticipation, vcsAccessLog);
+    }
+
+    // The editor creates a specific commit but asks to build the latest revision. Only a Git push supplies both branch tips.
+    private record PushRevision(@Nullable String buildHash, @Nullable String createdHash, @Nullable ReceiveCommand command, @Nullable Long sandboxPushId) {
+    }
+
+    private void processNewPush(PushRevision revision, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
+            Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog) {
         long timeNanoStart = System.nanoTime();
+        String commitHash = revision.buildHash();
 
         Path repositoryFolderPath = repository.getDirectory().toPath();
 
@@ -206,16 +234,17 @@ public class LocalVCPushProcessingService {
         }
 
         try {
-            createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, triggeringCommitHash);
+            Long pushId = repositoryType == RepositoryType.TESTS && revision.createdHash() != null ? recordTestsChange(exercise, repository, user, revision) : null;
+            createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, revision.createdHash());
 
             if (repositoryType.equals(RepositoryType.TESTS)) {
-                processNewPushToTestOrAuxRepository(exercise, commitHash, (SolutionProgrammingExerciseParticipation) participation, repositoryType);
+                processNewPushToTestOrAuxRepository(exercise, commitHash, (SolutionProgrammingExerciseParticipation) participation, repositoryType, pushId);
                 return;
             }
 
             if (repositoryType.equals(RepositoryType.AUXILIARY)) {
                 // Don't provide a commit hash because we want the latest test repo commit to be used
-                processNewPushToTestOrAuxRepository(exercise, null, (SolutionProgrammingExerciseParticipation) participation, repositoryType);
+                processNewPushToTestOrAuxRepository(exercise, null, (SolutionProgrammingExerciseParticipation) participation, repositoryType, pushId);
                 return;
             }
 
@@ -295,6 +324,28 @@ public class LocalVCPushProcessingService {
         });
     }
 
+    private @Nullable Long recordTestsChange(ProgrammingExercise exercise, Repository repository, User user, PushRevision revision) {
+        if (revision.command() == null && revision.buildHash() != null) {
+            return revision.sandboxPushId();
+        }
+        try {
+            String branch = repository.getBranch();
+            String hash = revision.createdHash();
+            ReceiveCommand command = revision.command();
+            if (command != null && !command.getRefName().equals("refs/heads/" + branch)) {
+                return null;
+            }
+            if (command != null) {
+                return testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.GIT, branch, command.getOldId().name(), hash));
+            }
+            return testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.EDITOR, branch, hash);
+        }
+        catch (IOException ex) {
+            log.warn("Could not read the branch of the tests repository of exercise {}", exercise.getId(), ex);
+            return null;
+        }
+    }
+
     /**
      * Reads the solution participation of an exercise, which a push to the tests or to an auxiliary repository is built against.
      *
@@ -350,7 +401,7 @@ public class LocalVCPushProcessingService {
      * @throws VersionControlException if something unexpected goes wrong when creating the submission or triggering the build.
      */
     private void processNewPushToTestOrAuxRepository(ProgrammingExercise exercise, String commitHash, SolutionProgrammingExerciseParticipation solutionParticipation,
-            RepositoryType repositoryType) throws VersionControlException {
+            RepositoryType repositoryType, @Nullable Long pushId) throws VersionControlException {
         // Create a new submission for the solution repository. A push of the same tests commit whose processing saved the submission, but failed before its build
         // had a result, e.g. while triggering it, is processed again with that submission rather than with a second one for the same commit.
         Optional<ProgrammingSubmission> unbuilt = repositoryType == RepositoryType.TESTS && commitHash != null && solutionParticipation.getId() != null
@@ -360,19 +411,8 @@ public class LocalVCPushProcessingService {
 
         programmingSubmissionMessagingService.notifyUserAboutSubmission(submission, exercise.getId());
 
-        if (repositoryType.equals(RepositoryType.TESTS)) {
-            try {
-                // Set a flag to inform the instructor that the student results are now outdated.
-                programmingExerciseTestCaseChangedService.setTestCasesChanged(exercise.getId(), true);
-            }
-            catch (EntityNotFoundException e) {
-                throw new VersionControlException("Could not set test cases changed flag", e);
-            }
-        }
-
-        // Trigger the build for the solution repository.
-        // The template repository will be built, once the result for the solution repository is available. See LocalCIResultProcessingService.
-        ciTriggerService.triggerBuild(solutionParticipation, commitHash, repositoryType);
+        var context = pushId == null ? null : new TestPushBuildContext(pushId, submission.getId());
+        programmingExerciseTestCaseChangedService.triggerSolutionBuildAfterPush(exercise.getId(), solutionParticipation, repositoryType, commitHash, context);
     }
 
     /**

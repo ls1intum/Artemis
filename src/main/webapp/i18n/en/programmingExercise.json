@@ -2,6 +2,47 @@
     "artemisApp": {
         "programmingExercise": {
             "instructionTableLabel": "Table in the problem statement",
+            "testsHistory": {
+                "dispatch": { "REQUESTED": "Queue submission unconfirmed", "SKIPPED": "Skipped because a commit was unavailable", "FAILED": "Could not queue build" },
+                "show": "Show push history",
+                "hide": "Hide push history",
+                "refresh": "Refresh",
+                "older": "Load older changes",
+                "loading": "Loading changes…",
+                "empty": "No changes recorded.",
+                "error": "Could not load changes. Please try again.",
+                "origin": {
+                    "GIT": "Git push",
+                    "EDITOR": "Online editor",
+                    "HYPERION": "Hyperion",
+                    "SANDBOX": "Sandbox",
+                    "REVERT": "Revert",
+                    "HISTORICAL": "Historical push",
+                    "INFERRED": "Revision inferred from a build"
+                },
+                "historicalHint": "Historical builds are matched by revision. The exact trigger and checkout are unknown.",
+                "SOLUTION": "Solution",
+                "TEMPLATE": "Template",
+                "noBuild": "No linked builds.",
+                "retry": "Retry {{ count }}",
+                "status": {
+                    "QUEUED": "Queued",
+                    "BUILDING": "Building",
+                    "SUCCESSFUL": "Build completed",
+                    "FAILED": "Build failed",
+                    "ERROR": "Build error",
+                    "CANCELLED": "Cancelled",
+                    "TIMEOUT": "Timed out",
+                    "MISSING": "Missing job",
+                    "expired": "Job no longer available"
+                },
+                "requestedRevision": "Requested tests revision",
+                "checkout": "Checked-out tests revision",
+                "unknown": "Tests checkout unknown",
+                "failedTests": "Unsuccessful result",
+                "mismatch": "Build checked out a different tests revision",
+                "conflict": "Result belongs to another submission"
+            },
             "repositoryBuildOverview": {
                 "title": "Repositories and builds",
                 "template": "Template",

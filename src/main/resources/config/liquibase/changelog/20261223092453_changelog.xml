@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261223092453-02-test-repository-push" author="krusche">
+        <createTable tableName="test_repository_push">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="exercise_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="actor_id" type="bigint"/>
+            <column name="accepted_at" type="datetime(3)"><constraints nullable="false"/></column>
+            <column name="branch" type="varchar(255)"/>
+            <column name="previous_sha" type="varchar(40)"/>
+            <column name="new_sha" type="varchar(40)"><constraints nullable="false"/></column>
+            <column name="origin" type="varchar(24)"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="test_repository_push" baseColumnNames="exercise_id" constraintName="fk_test_push_exercise"
+                                 referencedTableName="exercise" referencedColumnNames="id" onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="test_repository_push" baseColumnNames="actor_id" constraintName="fk_test_push_actor"
+                                 referencedTableName="jhi_user" referencedColumnNames="id" onDelete="SET NULL"/>
+        <createIndex tableName="test_repository_push" indexName="idx_test_push_exercise_sha">
+            <column name="exercise_id"/>
+            <column name="new_sha"/>
+        </createIndex>
+        <createIndex tableName="test_repository_push" indexName="idx_test_push_actor">
+            <column name="actor_id"/>
+            <column name="accepted_at"/>
+        </createIndex>
+        <createIndex tableName="test_repository_push" indexName="idx_test_push_exercise_date">
+            <column name="exercise_id"/>
+            <column name="accepted_at"/>
+            <column name="id"/>
+        </createIndex>
+        <createTable tableName="test_repository_push_build">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="push_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="job_id" type="bigint"><constraints unique="true" uniqueConstraintName="ux_test_push_job"/></column>
+            <column name="submission_id" type="bigint"/>
+            <column name="target" type="varchar(10)"><constraints nullable="false"/></column>
+            <column name="attempt" type="integer"/>
+            <column name="dispatch" type="varchar(16)"/>
+            <column name="requested_tests_commit_hash" type="varchar(40)"/>
+            <column name="checked_out_tests_commit_hash" type="varchar(40)"/>
+            <column name="requested_at" type="datetime(3)"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="test_repository_push_build" baseColumnNames="push_id" constraintName="fk_test_push_build_push"
+                                 referencedTableName="test_repository_push" referencedColumnNames="id" onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="test_repository_push_build" baseColumnNames="job_id" constraintName="fk_test_push_build_job"
+                                 referencedTableName="build_job" referencedColumnNames="id" onDelete="SET NULL"/>
+        <addForeignKeyConstraint baseTableName="test_repository_push_build" baseColumnNames="submission_id" constraintName="fk_test_push_build_submission"
+                                 referencedTableName="submission" referencedColumnNames="id" onDelete="SET NULL"/>
+        <createIndex tableName="test_repository_push_build" indexName="idx_test_push_build_push"><column name="push_id"/></createIndex>
+        <createIndex tableName="test_repository_push_build" indexName="idx_test_push_build_submission"><column name="submission_id"/></createIndex>
+        <rollback>
+            <dropTable tableName="test_repository_push_build"/>
+            <dropTable tableName="test_repository_push"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261223092453-03-test-repository-history" author="krusche">
+        <!-- The access log and live history do not share an event id. Import once, into empty history only.
+             A backfill-only rollback keeps the snapshot, including repeated pushes, expired evidence and live links.
+             The preceding changeset owns removal of both history tables on a full schema rollback. -->
+        <preConditions onFail="MARK_RAN">
+            <tableIsEmpty tableName="test_repository_push"/>
+        </preConditions>
+        <!-- RepositoryActionType.PUSH is ordinal 5. The log lacks the branch, so even a matching job
+             is historical evidence, never proof that the push triggered grading. -->
+        <sql>
+            INSERT INTO test_repository_push (exercise_id, actor_id, accepted_at, new_sha, origin)
+            SELECT exercise_id, user_id, timestamp, commit_hash, 'HISTORICAL'
+            FROM vcs_staff_repository_access_log
+            WHERE repository_type = 'TESTS' AND repository_action_type = 5 AND length(commit_hash) = 40
+              AND timestamp IS NOT NULL AND commit_hash != '0000000000000000000000000000000000000000'
+        </sql>
+        <!-- A solution job identifies a requested revision. Group containers and retries, and never synthesize
+             a second push for a revision already in the log. Auxiliary triggers also use TEST submissions. -->
+        <sql>
+            INSERT INTO test_repository_push (exercise_id, accepted_at, new_sha, origin)
+            SELECT j.exercise_id, min(j.build_submission_date), j.commit_hash, 'INFERRED'
+            FROM build_job j
+            JOIN exercise e ON e.id = j.exercise_id AND e.solution_participation_id = j.participation_id
+            LEFT JOIN test_repository_push p ON p.exercise_id = j.exercise_id AND p.new_sha = j.commit_hash
+            WHERE j.repository_type = 'SOLUTION' AND j.triggered_by_push_to = 'TESTS' AND length(j.commit_hash) = 40
+              AND j.commit_hash != '0000000000000000000000000000000000000000'
+              AND j.build_submission_date IS NOT NULL AND p.id IS NULL
+            GROUP BY j.exercise_id, j.commit_hash
+        </sql>
+        <!-- Link only an unambiguous revision and one original build group per target. The result FK gives
+             the submission when it still exists. Historical jobs provide no verified checkout. -->
+        <sql>
+            INSERT INTO test_repository_push_build (push_id, job_id, submission_id, target, requested_at, requested_tests_commit_hash)
+            SELECT p.id, j.id, r.submission_id, j.repository_type, j.build_submission_date, j.commit_hash
+            FROM build_job j
+            JOIN exercise e ON e.id = j.exercise_id
+            JOIN (SELECT exercise_id, new_sha, min(id) AS id FROM test_repository_push
+                  GROUP BY exercise_id, new_sha HAVING count(*) = 1) p
+                ON p.exercise_id = j.exercise_id AND p.new_sha = j.commit_hash
+            JOIN (SELECT participation_id, commit_hash FROM build_job
+                  WHERE triggered_by_push_to = 'TESTS' AND repository_type IN ('SOLUTION', 'TEMPLATE')
+                    AND retry_count = 0 AND build_submission_date IS NOT NULL
+                  GROUP BY participation_id, commit_hash HAVING count(DISTINCT coalesce(build_group_id, build_job_id)) = 1) original
+                ON original.participation_id = j.participation_id AND original.commit_hash = j.commit_hash
+            LEFT JOIN result r ON r.id = j.result_id
+            WHERE j.triggered_by_push_to = 'TESTS' AND j.build_submission_date IS NOT NULL AND j.retry_count = 0
+              AND ((j.repository_type = 'SOLUTION' AND e.solution_participation_id = j.participation_id)
+                OR (j.repository_type = 'TEMPLATE' AND e.template_participation_id = j.participation_id))
+        </sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

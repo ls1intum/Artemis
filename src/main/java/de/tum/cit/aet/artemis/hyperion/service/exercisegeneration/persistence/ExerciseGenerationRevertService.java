@@ -147,6 +147,9 @@ public class ExerciseGenerationRevertService {
         String repositoryBranch = baseline.repositoryBranch() == null || baseline.repositoryBranch().isBlank() ? defaultBranch : baseline.repositoryBranch();
         beforeRepositoryMutation.run();
         var repositoryResult = repositories.revert(exercise, baseline, repositoryBranch, stillOwnsMutationSlot);
+        if (repositoryResult.testsChanged()) {
+            persistenceService.recordRevertedTests(exercise, user, repositoryBranch, baseline.expectedCurrentHeadFor(RepositoryType.TESTS), baseline.headFor(RepositoryType.TESTS));
+        }
         boolean fullyReverted = repositoryResult.fullyReverted();
         List<RepositoryType> reverted = repositoryResult.revertedRepositories();
         if (fullyReverted) {

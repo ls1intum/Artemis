@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -50,6 +52,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerRepositoryDTO;
@@ -61,6 +66,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildSta
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseBuildConfigService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeature;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /**
  * Service for triggering builds on the local CI system.
@@ -123,6 +129,8 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
     private final ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService;
 
+    private final TestRepositoryPushService testPushService;
+
     private final BuildJobRepository buildJobRepository;
 
     private final BuildPhaseEvaluationService buildPhaseEvaluationService;
@@ -145,7 +153,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             LocalCIBuildConfigurationService localCIBuildConfigurationService, LegacyBuildPlanConverterService legacyBuildPlanConverterService,
             ProgrammingExerciseBuildStatisticsRepository programmingExerciseBuildStatisticsRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, BuildScriptProviderService buildScriptProviderService,
-            ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService, BuildJobRepository buildJobRepository,
+            ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService, BuildJobRepository buildJobRepository, TestRepositoryPushService testPushService,
             BuildPhaseEvaluationService buildPhaseEvaluationService, BuildJobCloneTokenService buildJobCloneTokenService,
             @Value("${artemis.continuous-integration.bulk-trigger.max-build-slot-share-percent:80}") int bulkTriggerMaxBuildSlotSharePercent,
             @Value("${artemis.continuous-integration.bulk-trigger.max-wait-minutes:180}") int bulkTriggerMaxWaitMinutes) {
@@ -176,6 +184,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         this.buildScriptProviderService = buildScriptProviderService;
         this.programmingExerciseBuildConfigService = programmingExerciseBuildConfigService;
         this.programmingExerciseBuildStatisticsRepository = programmingExerciseBuildStatisticsRepository;
+        this.testPushService = testPushService;
         this.buildJobRepository = buildJobRepository;
         this.buildPhaseEvaluationService = buildPhaseEvaluationService;
     }
@@ -189,12 +198,12 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
      */
     @Override
     public void triggerBuild(ProgrammingExerciseParticipation participation, boolean triggerAll) throws LocalCIException {
-        triggerBuild(participation, null, null, triggerAll, 0, SharedBuildTriggerData.NONE);
+        triggerBuild(participation, triggerAll, SharedBuildTriggerData.NONE);
     }
 
     @Override
     public void triggerBuild(ProgrammingExerciseParticipation participation, boolean triggerAll, SharedBuildTriggerData sharedData) throws LocalCIException {
-        triggerBuild(participation, null, null, triggerAll, 0, sharedData);
+        triggerBuild(participation, null, null, new BuildOptions(triggerAll, sharedData, 0, false), null);
     }
 
     /**
@@ -233,18 +242,32 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
      */
     @Override
     public void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo) throws LocalCIException {
-        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, false, 0, SharedBuildTriggerData.NONE, false);
+        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, BuildOptions.single(0, false), null);
     }
 
     @Override
     public void triggerRestrictedBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo) throws LocalCIException {
-        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, false, 0, SharedBuildTriggerData.NONE, true);
+        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, BuildOptions.single(0, true), null);
     }
 
+    @Override
+    public void triggerTestBuild(ProgrammingExerciseParticipation participation, String commitHash, TestPushBuildContext context, boolean restricted) {
+        triggerBuild(participation, commitHash, RepositoryType.TESTS, BuildOptions.single(0, restricted), context);
+    }
+
+    /**
+     * Retry a missing job, preserving its restrictions and any tests push that triggered it.
+     *
+     * @param buildJob      missing job to retry
+     * @param participation participation of the original job
+     */
     public void retryBuildJob(BuildJob buildJob, ProgrammingExerciseParticipation participation) throws LocalCIException {
         log.info("Retrying build for missing build job with id {} (retry count: {})", buildJob.getBuildJobId(), buildJob.getRetryCount() + 1);
-        triggerBuild(participation, buildJob.getCommitHash(), buildJob.getTriggeredByPushTo(), false, buildJob.getRetryCount() + 1, SharedBuildTriggerData.NONE,
-                buildJob.getBuildJobId().startsWith(RESTRICTED_BUILD_PREFIX));
+        TestPushBuildContext context = buildJob.getTriggeredByPushTo() == RepositoryType.TESTS
+                ? testPushService.context(participation.getProgrammingExercise().getId(), buildJob.getBuildJobId())
+                : null;
+        var options = BuildOptions.single(buildJob.getRetryCount() + 1, buildJob.getBuildJobId().startsWith(RESTRICTED_BUILD_PREFIX));
+        triggerBuild(participation, buildJob.getCommitHash(), buildJob.getTriggeredByPushTo(), options, context);
     }
 
     /**
@@ -257,30 +280,63 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
      * @throws LocalCIException if the build job could not be added to the queue.
      */
     public void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, int retryCount) throws LocalCIException {
-        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, false, retryCount, SharedBuildTriggerData.NONE);
+        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, BuildOptions.single(retryCount, false), null);
     }
 
-    private void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
-            SharedBuildTriggerData sharedData) throws LocalCIException {
-        triggerBuild(participation, commitHashToBuild, triggeredByPushTo, triggerAll, retryCount, sharedData, false);
+    private record BuildOptions(boolean triggerAll, SharedBuildTriggerData sharedData, int retryCount, boolean restricted) {
+
+        static BuildOptions single(int retryCount, boolean restricted) {
+            return new BuildOptions(false, SharedBuildTriggerData.NONE, retryCount, restricted);
+        }
     }
 
-    private void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, boolean triggerAll, int retryCount,
-            SharedBuildTriggerData sharedData, boolean restricted) throws LocalCIException {
-
+    private void triggerBuild(ProgrammingExerciseParticipation participation, String commitHashToBuild, RepositoryType triggeredByPushTo, BuildOptions options,
+            @Nullable TestPushBuildContext context) throws LocalCIException {
         log.info("Triggering build for participation {} and commit hash {}", participation.getId(), commitHashToBuild);
-
         long stageStart = System.nanoTime();
+        TestsDispatch dispatch = null;
+        try {
+            BuildCommits commits = resolveBuildCommits(participation, commitHashToBuild, triggeredByPushTo, options.sharedData());
+            long commitHashNanos = System.nanoTime() - stageStart;
+            if (context != null) {
+                // The editor requests the latest tests revision. Keep the same snapshot for every container, even if dispatch is skipped.
+                dispatch = new TestsDispatch(context, commits.testCommitHash(), new HashMap<>());
+            }
+            prepareBuildJobs(participation, commits, triggeredByPushTo, options, dispatch, commitHashNanos);
+        }
+        catch (RuntimeException ex) {
+            if (context != null && (dispatch == null || dispatch.requests().isEmpty())) {
+                // If Git itself failed, only an explicitly requested revision is known.
+                recordUnstartedBuild(context, participation, options.retryCount(), dispatch == null ? commitHashToBuild : dispatch.testsCommitHash(), Dispatch.FAILED);
+            }
+            throw ex;
+        }
+    }
 
-        BuildCommits commits = resolveBuildCommits(participation, commitHashToBuild, triggeredByPushTo, sharedData);
+    private void recordUnstartedBuild(TestPushBuildContext context, ProgrammingExerciseParticipation participation, int retryCount, @Nullable String testsCommitHash,
+            Dispatch outcome) {
+        var target = participation instanceof TemplateProgrammingExerciseParticipation ? RepositoryType.TEMPLATE : RepositoryType.SOLUTION;
+        Long requestId = testPushService.request(context, target, retryCount, testsCommitHash, null);
+        if (requestId != null) {
+            testPushService.dispatched(requestId, outcome);
+        }
+    }
+
+    private record TestsDispatch(TestPushBuildContext context, @Nullable String testsCommitHash, Map<String, Long> requests) {
+    }
+
+    private void prepareBuildJobs(ProgrammingExerciseParticipation participation, BuildCommits commits, RepositoryType triggeredByPushTo, BuildOptions options,
+            @Nullable TestsDispatch dispatch, long commitHashNanos) {
         // If we couldn't retrieve commit hashes, skip the build - there's nothing to build yet
-        if (commits == null) {
+        if (commits.assignmentCommitHash() == null || commits.testCommitHash() == null) {
+            if (dispatch != null) {
+                recordUnstartedBuild(dispatch.context(), participation, options.retryCount(), dispatch.testsCommitHash(), Dispatch.SKIPPED);
+            }
             log.info("Skipping build for participation {} - commit hashes not available yet", participation.getId());
             return;
         }
 
-        long commitHashNanos = System.nanoTime() - stageStart;
-        stageStart = System.nanoTime();
+        long stageStart = System.nanoTime();
 
         ProgrammingExercise programmingExercise = participation.getProgrammingExercise();
 
@@ -288,13 +344,14 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         long courseId = course.getId();
 
         // Exam exercises have highest priority, Exercises with due date in the past have lowest priority
-        int priority = determinePriority(programmingExercise, participation, triggerAll);
+        int priority = determinePriority(programmingExercise, participation, options.triggerAll());
         priority = addPenaltyIfTestCourse(course, priority);
 
         ZonedDateTime submissionDate = ZonedDateTime.now();
 
-        String buildJobId = (restricted ? RESTRICTED_BUILD_PREFIX : "") + participation.getId() + submissionDate.toInstant().toEpochMilli();
+        String buildJobId = (options.restricted() ? RESTRICTED_BUILD_PREFIX : "") + participation.getId() + submissionDate.toInstant().toEpochMilli();
 
+        var sharedData = options.sharedData();
         var programmingExerciseBuildConfig = sharedData.resolved() ? sharedData.buildConfig() : loadBuildConfig(programmingExercise);
 
         var buildStatistics = sharedData.resolved() ? sharedData.buildStatistics() : loadBuildStatistics(programmingExercise);
@@ -309,7 +366,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         RepositoryInfo repositoryInfo = getRepositoryInfo(participation, triggeredByPushTo, programmingExerciseBuildConfig);
 
         List<ContainerBuild> containerBuilds = resolveContainerBuilds(
-                new ContainerBuildInputs(participation, buildPlanPhases, commits, programmingExerciseBuildConfig, restricted));
+                new ContainerBuildInputs(participation, buildPlanPhases, commits, programmingExerciseBuildConfig, options.restricted()));
 
         boolean multiContainerBuild = containerBuilds.size() > 1;
 
@@ -341,15 +398,19 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             String cloneToken = buildJobCloneTokenService.generateCloneToken();
 
             BuildJobQueueItem buildJobQueueItem = new BuildJobQueueItem(jobId, participation.getBuildPlanId(), buildAgent, participation.getId(), courseId,
-                    programmingExercise.getId(), retryCount, priority, null, scopedRepositoryInfo, jobTimingInfo, buildConfig, null, buildGroup, cloneToken);
+                    programmingExercise.getId(), options.retryCount(), priority, null, scopedRepositoryInfo, jobTimingInfo, buildConfig, null, buildGroup, cloneToken);
 
             // Save the build job before adding it to the queue to ensure it exists in the database.
             // This prevents potential race conditions where a build agent pulls the job from the queue very quickly before it is persisted,
             // leading to a failed update operation due to a missing record.
-            buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
+            BuildJob job = buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
+            if (dispatch != null) {
+                Long requestId = testPushService.request(dispatch.context(), job.getRepositoryType(), job.getRetryCount(), dispatch.testsCommitHash(), job);
+                dispatch.requests().put(jobId, requestId);
+            }
             queueItems.add(buildJobQueueItem);
         }
-        publishBuildJobs(queueItems, programmingExercise, participation, priority, jobTimingInfo);
+        publishBuildJobs(queueItems, programmingExercise, participation, priority, jobTimingInfo, dispatch);
 
         long persistAndEnqueueNanos = System.nanoTime() - stageStart;
         // Queueing a build was measured as effectively the whole latency of a git push under exam load, while each
@@ -359,10 +420,14 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     }
 
     private void publishBuildJobs(List<BuildJobQueueItem> queueItems, ProgrammingExercise programmingExercise, ProgrammingExerciseParticipation participation, int priority,
-            JobTimingInfo jobTimingInfo) {
+            JobTimingInfo jobTimingInfo, @Nullable TestsDispatch dispatch) {
         var buildJobQueue = distributedDataAccessService.getDistributedBuildJobQueue();
         for (BuildJobQueueItem buildJobQueueItem : queueItems) {
-            buildJobQueue.add(buildJobQueueItem);
+            boolean added = buildJobQueue.add(buildJobQueueItem);
+            Long requestId = dispatch == null ? null : dispatch.requests().get(buildJobQueueItem.id());
+            if (requestId != null) {
+                testPushService.dispatched(requestId, added ? Dispatch.SUBMITTED : Dispatch.FAILED);
+            }
             log.info("Added build job {} for exercise {} and participation {} and container {} with priority {} to the queue", buildJobQueueItem.id(),
                     programmingExercise.getShortName(), participation.getId(), buildJobQueueItem.buildGroup() == null ? null : buildJobQueueItem.buildGroup().containerName(),
                     priority);
@@ -382,10 +447,10 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     /**
      * The commits a build checks out: the one that triggered it and the heads of the assignment and test repositories.
      *
-     * @return the commits, or null while a repository has no commit yet
+     * @return the resolved revisions, with null for a repository that has no commit yet
      */
-    private @Nullable BuildCommits resolveBuildCommits(ProgrammingExerciseParticipation participation, @Nullable String triggeringCommitHash,
-            @Nullable RepositoryType triggeredByPushTo, SharedBuildTriggerData sharedData) {
+    private BuildCommits resolveBuildCommits(ProgrammingExerciseParticipation participation, @Nullable String triggeringCommitHash, @Nullable RepositoryType triggeredByPushTo,
+            SharedBuildTriggerData sharedData) {
         String commitHashToBuild = triggeringCommitHash;
         // Commit hash related to the repository that will be tested
         String assignmentCommitHash;
@@ -409,9 +474,6 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             testCommitHash = testCommitHashFrom(sharedData, participation);
         }
 
-        if (assignmentCommitHash == null || testCommitHash == null) {
-            return null;
-        }
         return new BuildCommits(commitHashToBuild, assignmentCommitHash, testCommitHash);
     }
 
@@ -422,7 +484,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
      * @param assignmentCommitHash the commit of the assignment repository
      * @param testCommitHash       the commit of the test repository
      */
-    private record BuildCommits(@Nullable String commitHashToBuild, String assignmentCommitHash, String testCommitHash) {
+    private record BuildCommits(@Nullable String commitHashToBuild, @Nullable String assignmentCommitHash, @Nullable String testCommitHash) {
     }
 
     /**

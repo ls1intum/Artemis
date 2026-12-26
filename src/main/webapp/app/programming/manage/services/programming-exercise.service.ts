@@ -48,6 +48,33 @@ export type ProgrammingExerciseResetOptions = {
     recreateBuildPlans: boolean;
 };
 
+export interface TestRepositoryPush {
+    id: number;
+    acceptedAt: string;
+    origin: 'GIT' | 'EDITOR' | 'SANDBOX' | 'HYPERION' | 'REVERT' | 'HISTORICAL' | 'INFERRED';
+    branch?: string;
+    previousSha?: string;
+    newSha: string;
+    actorLogin?: string;
+    builds?: {
+        id: number;
+        target: 'SOLUTION' | 'TEMPLATE';
+        dispatch?: 'REQUESTED' | 'SUBMITTED' | 'FAILED' | 'SKIPPED';
+        requestedAt: string;
+        status?: string;
+        retryCount?: number;
+        requestedTestsCommitHash?: string;
+        checkedOutTestsCommitHash?: string;
+        resultSuccessful?: boolean;
+        attributionConflict: boolean;
+    }[];
+}
+
+interface TestRepositoryPushPage {
+    entries?: TestRepositoryPush[];
+    nextBeforeId?: number;
+}
+
 @Service()
 export class ProgrammingExerciseService {
     private http = inject(HttpClient);
@@ -56,6 +83,11 @@ export class ProgrammingExerciseService {
 
     public resourceUrl = 'api/programming/programming-exercises';
     public localCIResourceUrl = 'api/localci/programming-exercises';
+
+    getTestRepositoryPushes(exerciseId: number, beforeId?: number): Observable<TestRepositoryPushPage> {
+        const params = beforeId ? new HttpParams().set('beforeId', beforeId) : new HttpParams();
+        return this.http.get<TestRepositoryPushPage>(`${this.resourceUrl}/${exerciseId}/test-repository-pushes`, { params });
+    }
 
     /**
      * Sets a new programming exercise up.

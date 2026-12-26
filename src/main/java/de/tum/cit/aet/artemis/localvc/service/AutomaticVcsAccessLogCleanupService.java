@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 
@@ -24,12 +25,16 @@ public class AutomaticVcsAccessLogCleanupService {
 
     private final VcsStaffRepositoryAccessLogRepository vcsStaffRepositoryAccessLogRepository;
 
+    private final TestRepositoryPushRepository testPushRepository;
+
     @Value("${artemis.audit-events.retention-period:365}")
     private int vcsAccessLogRetentionPeriod;
 
-    public AutomaticVcsAccessLogCleanupService(VcsAccessLogRepository vcsAccessLogRepository, VcsStaffRepositoryAccessLogRepository vcsStaffRepositoryAccessLogRepository) {
+    public AutomaticVcsAccessLogCleanupService(VcsAccessLogRepository vcsAccessLogRepository, VcsStaffRepositoryAccessLogRepository vcsStaffRepositoryAccessLogRepository,
+            TestRepositoryPushRepository testPushRepository) {
         this.vcsAccessLogRepository = vcsAccessLogRepository;
         this.vcsStaffRepositoryAccessLogRepository = vcsStaffRepositoryAccessLogRepository;
+        this.testPushRepository = testPushRepository;
     }
 
     /**
@@ -46,5 +51,7 @@ public class AutomaticVcsAccessLogCleanupService {
                 outDatedAccessLogs.size(), outDatedStaffRepositoryAccessLogs.size());
         vcsAccessLogRepository.deleteAllById(outDatedAccessLogs);
         vcsStaffRepositoryAccessLogRepository.deleteAllById(outDatedStaffRepositoryAccessLogs);
+        // Keep the build history, but retain the actor only as long as the corresponding access log.
+        testPushRepository.clearActorsBefore(threshold);
     }
 }

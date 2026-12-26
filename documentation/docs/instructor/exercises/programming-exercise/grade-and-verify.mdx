@@ -57,6 +57,34 @@ bring the score to 100% or more. Fully passing solutions may exceed 100% when
 bonus points are configured and do not show a warning. Results
 that have not been loaded are not treated as successful builds.
 
+### Trace a change to the tests
+
+On instances with LocalCI, instructors can select **Show push history** under **Tests**.
+For new Git pushes, the history tracks updates to the exercise’s configured tests branch.
+Creating a branch or updating another branch adds no entry, even if a build runs.
+Each change shows the tests commit and its linked solution and template builds. A build with
+multiple containers has one entry per job. Use **Refresh** to check a running build or
+**Load older changes** to see earlier pushes.
+
+The history hides the author's login when the access log retention period expires,
+even if scheduled cleanup is delayed. The commit and its linked builds remain available.
+A sandbox update recovered after an interruption can have an unknown author.
+If both the pending change and the original history entry are missing, recovery can
+still start a build without adding an entry.
+
+The commit at the top is the pushed revision. For changes from the online editor, LocalCI
+selects the latest tests commit when preparing the solution build. If the branch has
+advanced, **Requested tests revision** shows the commit LocalCI selected for that job.
+**Checked-out tests revision** shows the revision verified for that individual job.
+A container without the tests repository has no verified checkout, even if it shares a
+result with a container that ran the tests. The push history keeps verified revisions
+after job cleanup. Artemis flags a checkout that differs from the request.
+Compilation can fail before any test runs, so check the result feedback to see which tests ran.
+
+An unknown checkout means Artemis could not verify the revision. Older entries distinguish
+logged pushes from revisions inferred from build jobs. Their links are based on matching
+revisions and cannot establish which push triggered a build.
+
 ## Configure Grading
 
 Open **Grading** in the exercise detail action bar. The grading configuration determines how test cases contribute

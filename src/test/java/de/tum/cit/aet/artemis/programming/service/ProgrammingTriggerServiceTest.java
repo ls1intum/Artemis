@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -210,6 +211,16 @@ class ProgrammingTriggerServiceTest {
         assertThat(saved.getValue().isSubmitted()).isTrue();
         verify(continuousIntegrationTriggerService).triggerBuild(templateParticipation, "deadbeef", RepositoryType.TESTS);
         verify(programmingSubmissionMessagingService).notifyUserAboutSubmission(saved.getValue(), EXERCISE_ID);
+    }
+
+    @Test
+    void trackedPushDoesNotStartATemplateBuildAfterTheTestsHaveAdvanced() {
+        when(programmingSubmissionRepository.isSupersededTestCommit(EXERCISE_ID, "tests-a")).thenReturn(true);
+
+        programmingTriggerService.triggerTemplateBuildAndNotifyUser(EXERCISE_ID, "tests-a", SubmissionType.TEST, RepositoryType.TESTS, 42L);
+
+        verify(programmingSubmissionRepository, never()).saveAndFlush(any(ProgrammingSubmission.class));
+        verifyNoInteractions(programmingExerciseParticipationService, continuousIntegrationTriggerService, programmingSubmissionMessagingService);
     }
 
     @Test

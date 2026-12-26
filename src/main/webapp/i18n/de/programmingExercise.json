@@ -2,6 +2,51 @@
     "artemisApp": {
         "programmingExercise": {
             "instructionTableLabel": "Tabelle in der Aufgabenstellung",
+            "testsHistory": {
+                "dispatch": {
+                    "REQUESTED": "Aufnahme in die Warteschlange unbestätigt",
+                    "SKIPPED": "Übersprungen, weil ein Commit fehlt",
+                    "FAILED": "Build konnte nicht eingereiht werden"
+                },
+                "show": "Push-Verlauf anzeigen",
+                "hide": "Push-Verlauf ausblenden",
+                "refresh": "Aktualisieren",
+                "older": "Ältere Änderungen laden",
+                "loading": "Änderungen werden geladen…",
+                "empty": "Keine Änderungen erfasst.",
+                "error": "Änderungen konnten nicht geladen werden. Bitte versuche es erneut.",
+                "origin": {
+                    "GIT": "Git-Push",
+                    "EDITOR": "Online-Editor",
+                    "HYPERION": "Hyperion",
+                    "SANDBOX": "Sandbox",
+                    "REVERT": "Zurückgesetzt",
+                    "HISTORICAL": "Historischer Push",
+                    "INFERRED": "Aus einem Build abgeleitete Version"
+                },
+                "historicalHint": "Historische Builds sind anhand der Version zugeordnet. Der genaue Auslöser und der ausgecheckte Commit sind unbekannt.",
+                "SOLUTION": "Lösung",
+                "TEMPLATE": "Vorlage",
+                "noBuild": "Keine verknüpften Builds.",
+                "retry": "Wiederholung {{ count }}",
+                "status": {
+                    "QUEUED": "In der Warteschlange",
+                    "BUILDING": "Build läuft",
+                    "SUCCESSFUL": "Build abgeschlossen",
+                    "FAILED": "Build fehlgeschlagen",
+                    "ERROR": "Build-Fehler",
+                    "CANCELLED": "Abgebrochen",
+                    "TIMEOUT": "Zeitüberschreitung",
+                    "MISSING": "Build-Auftrag fehlt",
+                    "expired": "Build-Auftrag nicht mehr verfügbar"
+                },
+                "requestedRevision": "Angeforderte Testversion",
+                "checkout": "Ausgecheckte Testversion",
+                "unknown": "Ausgecheckter Test-Commit unbekannt",
+                "failedTests": "Ergebnis nicht erfolgreich",
+                "mismatch": "Für den Build wurde eine andere Testversion ausgecheckt",
+                "conflict": "Ergebnis gehört zu einer anderen Einreichung"
+            },
             "repositoryBuildOverview": {
                 "title": "Repositories und Builds",
                 "template": "Vorlage",

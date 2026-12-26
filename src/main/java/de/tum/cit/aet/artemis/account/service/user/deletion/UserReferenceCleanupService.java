@@ -107,6 +107,7 @@ public class UserReferenceCleanupService {
         bindings.put(UserDeletionReferencePolicy.STAFF_GIT_TOKEN, bind(programming::countStaffGitTokens, programming::deleteStaffGitTokens));
         bindings.put(UserDeletionReferencePolicy.SSH_PUBLIC_KEY, bind(programming::countSshPublicKeys, programming::deleteSshPublicKeys));
         bindings.put(UserDeletionReferencePolicy.IDE_MAPPING, bind(programming::countIdeMappings, programming::deleteIdeMappings));
+        bindings.put(UserDeletionReferencePolicy.TEST_REPOSITORY_PUSH_ACTOR, bind(programming::countTestRepositoryPushes, programming::detachTestRepositoryPushes));
         bindings.put(UserDeletionReferencePolicy.VCS_ACCESS_LOG, bind(programming::countVcsAccessLogs, programming::detachVcsAccessLogs));
         bindings.put(UserDeletionReferencePolicy.VCS_STAFF_REPOSITORY_ACCESS_LOG,
                 bind(programming::countVcsStaffRepositoryAccessLogs, programming::detachVcsStaffRepositoryAccessLogs));

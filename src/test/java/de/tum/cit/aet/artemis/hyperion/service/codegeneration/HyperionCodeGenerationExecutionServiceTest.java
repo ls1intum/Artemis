@@ -62,6 +62,8 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
@@ -70,6 +72,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipati
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 
@@ -117,6 +120,9 @@ class HyperionCodeGenerationExecutionServiceTest {
     private HyperionTestRepositoryService testStrategy;
 
     @Mock
+    private TestRepositoryPushService testPushService;
+
+    @Mock
     private ProgrammingSubmissionService programmingSubmissionService;
 
     @Mock
@@ -148,8 +154,9 @@ class HyperionCodeGenerationExecutionServiceTest {
         MockitoAnnotations.openMocks(this);
         this.service = new HyperionCodeGenerationExecutionService("main", gitService, repositoryService, solutionProgrammingExerciseParticipationRepository,
                 templateProgrammingExerciseParticipationRepository, programmingSubmissionRepository, buildLogEntryService, resultRepository, continuousIntegrationTriggerService,
-                programmingExerciseParticipationService, repositoryStructureService, solutionStrategy, templateStrategy, testStrategy, programmingSubmissionService,
-                consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService, liveSaves);
+                programmingExerciseParticipationService, repositoryStructureService, solutionStrategy, templateStrategy, testStrategy, testPushService,
+                programmingSubmissionService, consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService,
+                liveSaves);
 
         this.user = new User();
         user.setLogin("testuser");
@@ -872,12 +879,16 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getLastCommitHash(repositoryUri)).thenReturn("commit-tests");
         when(programmingExerciseParticipationService.retrieveSolutionParticipation(exercise)).thenReturn(mockParticipation);
 
+        var testsSubmission = new ProgrammingSubmission();
+        testsSubmission.setId(83L);
+        when(testPushService.recordWorkingCopyPush(exercise, user, TestRepositoryPush.Origin.HYPERION, "main", COMMIT_HASH)).thenReturn(41L);
+        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(1L, "commit-tests")).thenReturn(testsSubmission);
         Object result = ReflectionTestUtils.invokeMethod(service, "commitAndGetHash", mockRepository, user, repositoryUri, exercise, RepositoryType.TESTS);
 
         assertThat(ReflectionTestUtils.getField(result, "commitHash")).isEqualTo("commit-tests");
         assertThat(ReflectionTestUtils.getField(result, "buildTriggered")).isEqualTo(true);
         verify(programmingSubmissionService, times(1)).createSolutionParticipationSubmissionWithTypeTest(exercise.getId(), "commit-tests");
-        verify(continuousIntegrationTriggerService, times(1)).triggerBuild(mockParticipation, "commit-tests", RepositoryType.TESTS);
+        verify(continuousIntegrationTriggerService).triggerTestBuild(mockParticipation, "commit-tests", new TestPushBuildContext(41L, 83L), false);
     }
 
     @Test

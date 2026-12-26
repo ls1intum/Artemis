@@ -1,0 +1,88 @@
+<div class="flex flex-wrap items-center gap-2">
+    <button type="button" tumAetUiButton severity="secondary" size="small" data-testid="toggle-tests-history" [attr.aria-expanded]="expanded()" (click)="toggle()">
+        {{ prefix + (expanded() ? 'hide' : 'show') | artemisTranslate }}
+    </button>
+    @if (expanded()) {
+        <button type="button" tumAetUiButton severity="secondary" size="small" data-testid="refresh-tests-history" [disabled]="loading()" (click)="load()">
+            {{ prefix + 'refresh' | artemisTranslate }}
+        </button>
+    }
+</div>
+@if (expanded()) {
+    <ol class="m-0 list-none p-0 text-sm" data-testid="tests-history">
+        @for (push of entries(); track push.id) {
+            <li class="mt-3 rounded-sm border border-(--tumaet-ui-border-color) p-3">
+                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 break-all">
+                    <strong>{{ prefix + 'origin.' + push.origin | artemisTranslate }}</strong>
+                    <time [attr.datetime]="push.acceptedAt">{{ push.acceptedAt | artemisDate: 'short' : true }}</time>
+                    @if (push.actorLogin) {
+                        <span>{{ push.actorLogin }}</span>
+                    }
+                    @if (push.branch) {
+                        <span>{{ push.branch }}</span>
+                    }
+                    <span>
+                        @if (push.previousSha) {
+                            <code [title]="push.previousSha">{{ push.previousSha.slice(0, 8) }}</code> →
+                        }
+                        <code [title]="push.newSha">{{ push.newSha.slice(0, 8) }}</code>
+                    </span>
+                </div>
+                @if (push.origin === 'HISTORICAL' || push.origin === 'INFERRED') {
+                    <p class="mb-0 mt-1">{{ prefix + 'historicalHint' | artemisTranslate }}</p>
+                }
+                @for (build of push.builds; track build.id) {
+                    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-(--tumaet-ui-border-color) pt-2">
+                        <span class="font-medium">{{ prefix + build.target | artemisTranslate }}</span>
+                        <time [attr.datetime]="build.requestedAt">{{ build.requestedAt | artemisDate: 'time' : true }}</time>
+                        @if ((!build.status || build.status === 'QUEUED') && build.dispatch && build.dispatch !== 'SUBMITTED') {
+                            <span>{{ prefix + 'dispatch.' + build.dispatch | artemisTranslate }}</span>
+                        } @else {
+                            <span>{{ prefix + 'status.' + (build.status ?? 'expired') | artemisTranslate }}</span>
+                        }
+                        @if (build.retryCount) {
+                            <span>{{ prefix + 'retry' | artemisTranslate: { count: build.retryCount } }}</span>
+                        }
+                        @if (build.requestedTestsCommitHash && build.requestedTestsCommitHash !== push.newSha) {
+                            <span
+                                >{{ prefix + 'requestedRevision' | artemisTranslate }}
+                                <code [title]="build.requestedTestsCommitHash">{{ build.requestedTestsCommitHash.slice(0, 8) }}</code></span
+                            >
+                        }
+                        @if (build.attributionConflict) {
+                            <strong>{{ prefix + 'conflict' | artemisTranslate }}</strong>
+                        } @else if (build.status === 'SUCCESSFUL' && build.resultSuccessful === false) {
+                            <strong>{{ prefix + 'failedTests' | artemisTranslate }}</strong>
+                        }
+                        @if (build.checkedOutTestsCommitHash; as sha) {
+                            <span
+                                >{{ prefix + 'checkout' | artemisTranslate }} <code [title]="sha">{{ sha.slice(0, 8) }}</code></span
+                            >
+                            @if (build.requestedTestsCommitHash && sha !== build.requestedTestsCommitHash) {
+                                <strong>{{ prefix + 'mismatch' | artemisTranslate }}</strong>
+                            }
+                        } @else if (build.status && build.status !== 'BUILDING' && build.status !== 'QUEUED') {
+                            <span>{{ prefix + 'unknown' | artemisTranslate }}</span>
+                        }
+                    </div>
+                } @empty {
+                    <p class="mb-0 mt-2">{{ prefix + 'noBuild' | artemisTranslate }}</p>
+                }
+            </li>
+        }
+    </ol>
+    <output class="mt-2 block">
+        @if (loading()) {
+            {{ prefix + 'loading' | artemisTranslate }}
+        } @else if (failed()) {
+            {{ prefix + 'error' | artemisTranslate }}
+        } @else if (!entries().length) {
+            {{ prefix + 'empty' | artemisTranslate }}
+        }
+    </output>
+    @if (nextBeforeId(); as cursor) {
+        <button type="button" tumAetUiButton severity="secondary" size="small" data-testid="older-tests-history" [disabled]="loading()" (click)="load(cursor)">
+            {{ prefix + 'older' | artemisTranslate }}
+        </button>
+    }
+}

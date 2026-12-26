@@ -71,6 +71,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
@@ -78,6 +81,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerRepositoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /** End-to-end multi-container builds: one job per container, run by the in-process agent, merged into one result. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -105,6 +109,9 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
     @SuppressWarnings("unused")
     @Autowired
     private LocalCIResultProcessingService localCIResultProcessingService;
+
+    @Autowired
+    private TestRepositoryPushService testPushService;
 
     @Autowired
     private TestCaseFeedbackRepository testCaseFeedbackRepository;
@@ -234,13 +241,13 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
         // Two student submissions, each built and merged, before any policy exists.
         ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
-        localVCPushProcessingService.processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty());
+        localVCPushProcessingService.processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty(), null);
         ProgrammingSubmission firstSubmission = awaitFinalizedResult(participation.getId(), 120);
 
         String secondCommit = localVCLocalCITestService.commitFile(studentAssignmentRepository.workingCopyPath(), studentAssignmentRepository.workingCopy(), "second-push.txt");
         studentAssignmentRepository.workingCopy().push().call();
         stubLockTestResults();
-        localVCPushProcessingService.processNewPush(secondCommit, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty());
+        localVCPushProcessingService.processNewPush(secondCommit, studentAssignmentRepository.bareRepository().getRepository(), student1, Optional.empty(), Optional.empty(), null);
         ProgrammingSubmission secondSubmission = awaitFinalizedResultAfter(participation.getId(), firstSubmission.getLatestResult().getId(), 120);
 
         LockRepositoryPolicy lockRepositoryPolicy = new LockRepositoryPolicy();
@@ -306,8 +313,8 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         configureTwoContainerPlan(instructorImage, studentImage);
         mockContainerLifecycle(instructorImage, "mc-instructor-template");
         mockContainerLifecycle(studentImage, "mc-student-template");
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-instructor-template", RESULTS_DIRECTORY_REGEX, structuralResults());
-        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-student-template", RESULTS_DIRECTORY_REGEX, behaviorResults());
+        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-instructor-template", RESULTS_DIRECTORY_REGEX, structuralResults(), structuralResults());
+        dockerClientTestService.mockInputStreamReturnedFromContainer(dockerClient, "mc-student-template", RESULTS_DIRECTORY_REGEX, behaviorResults(), behaviorResults());
 
         solutionRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, solutionRepositorySlug);
         localVCLocalCITestService.commitFile(solutionRepository.workingCopyPath(), solutionRepository.workingCopy());
@@ -316,8 +323,11 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         localVCLocalCITestService.commitFile(templateRepository.workingCopyPath(), templateRepository.workingCopy());
         templateRepository.workingCopy().push().call();
 
+        // Sandbox recovery builds the current head even when a later commit advanced the branch.
+        String sandboxCommit = "a".repeat(40);
+        Long pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.SANDBOX, "main", null, sandboxCommit));
         localVCPushProcessingService.processNewPush(testsCommitHash, testsRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), pushId);
 
         awaitFinalizedResult(solutionParticipation.getId(), 120);
         awaitFinishedBuildJobs(templateParticipation.getId(), 2, 120);
@@ -326,6 +336,153 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         // Exactly one template build: two container jobs, not two per solution container.
         var templateJobs = buildJobRepository.findAll().stream().filter(job -> Objects.equals(job.getParticipationId(), templateParticipation.getId())).toList();
         assertThat(templateJobs).hasSize(2);
+
+        var history = testPushService.history(programmingExercise.getId(), null, 20);
+        assertThat(history.entries()).singleElement().satisfies(push -> {
+            assertThat(push.newSha()).isEqualTo(sandboxCommit);
+            assertThat(push.builds()).extracting(build -> build.target()).containsExactlyInAnyOrder(RepositoryType.SOLUTION, RepositoryType.SOLUTION, RepositoryType.TEMPLATE,
+                    RepositoryType.TEMPLATE);
+            assertThat(push.builds()).allSatisfy(build -> {
+                assertThat(build.dispatch()).isEqualTo(Dispatch.SUBMITTED);
+                assertThat(build.attributionConflict()).isFalse();
+                assertThat(build.resultSuccessful()).isNotNull();
+                assertThat(build.requestedTestsCommitHash()).isEqualTo(testsCommitHash);
+            });
+            // Only the instructor container of each build receives the tests, even though its sibling shares the result.
+            for (var target : List.of(RepositoryType.SOLUTION, RepositoryType.TEMPLATE)) {
+                assertThat(push.builds()).filteredOn(build -> build.target() == target).extracting(build -> build.checkedOutTestsCommitHash())
+                        .containsExactlyInAnyOrder(testsCommitHash, null);
+            }
+        });
+
+        buildJobRepository.deleteAll(templateJobs);
+        var retained = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst().builds();
+        assertThat(retained).filteredOn(build -> build.target() == RepositoryType.TEMPLATE).allSatisfy(build -> assertThat(build.status()).isNull())
+                .extracting(build -> build.checkedOutTestsCommitHash()).containsExactlyInAnyOrder(testsCommitHash, null);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void followUpsUseOnlyRecordedTriggersAndCanRecoverFromASiblingJob() {
+        var exerciseId = programmingExercise.getId();
+        for (var origin : List.of(TestRepositoryPush.Origin.HISTORICAL, TestRepositoryPush.Origin.INFERRED)) {
+            var job = testsJob(origin.name(), origin.name());
+            linkTestsJob(job, origin);
+            assertThat(testPushService.context(exerciseId, job.getBuildJobId())).isNull();
+        }
+
+        var first = testsJob("first", "solution-group");
+        var sibling = testsJob("sibling", "solution-group");
+        var expected = linkTestsJob(first, TestRepositoryPush.Origin.GIT);
+        assertThat(testPushService.history(exerciseId, null, 20).entries()).filteredOn(entry -> entry.id() == expected.pushId()).singleElement().satisfies(entry -> {
+            assertThat(entry.newSha()).isEqualTo(testsCommitHash);
+            assertThat(entry.builds()).singleElement().satisfies(build -> {
+                assertThat(build.status()).isEqualTo(first.getBuildStatus());
+                assertThat(build.requestedTestsCommitHash()).isEqualTo("1".repeat(40));
+                assertThat(build.checkedOutTestsCommitHash()).isNull();
+            });
+        });
+        testPushService.recordCheckout(first, first.getCommitHash());
+        testPushService.recordCheckout(first, "2".repeat(40));
+        assertThat(testPushService.history(exerciseId, null, 20).entries()).filteredOn(entry -> entry.id() == expected.pushId()).singleElement()
+                .satisfies(entry -> assertThat(entry.builds().getFirst().checkedOutTestsCommitHash()).isEqualTo(first.getCommitHash()));
+        assertThat(testPushService.context(exerciseId, sibling.getBuildJobId())).isEqualTo(expected);
+        assertThat(testPushService.context(exerciseId, testsJob("independent", "other-group").getBuildJobId())).isNull();
+        assertThat(testPushService.context(exerciseId + 1, sibling.getBuildJobId())).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void deletingTheExpectedSubmissionDoesNotRevealAnUnrelatedOutcome() {
+        var expected = programmingSubmissionRepository.save(ProgrammingSubmission.createFallbackSubmission(solutionParticipation, ZonedDateTime.now(), testsCommitHash));
+        var actual = programmingSubmissionRepository.save(ProgrammingSubmission.createFallbackSubmission(solutionParticipation, ZonedDateTime.now(), testsCommitHash));
+        var result = new Result().submission(actual).successful(false);
+        result.setExerciseId(programmingExercise.getId());
+        var job = testsJob("other-submission", "solution-group");
+        job.setResult(resultRepository.save(result));
+        buildJobRepository.save(job);
+
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.GIT, "main", null, testsCommitHash));
+        testPushService.request(new TestPushBuildContext(pushId, expected.getId()), RepositoryType.SOLUTION, 0, job.getCommitHash(), job);
+        testPushService.recordCheckout(job, job.getCommitHash());
+        var before = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst().builds().getFirst();
+        assertThat(before.attributionConflict()).isTrue();
+        assertThat(before.resultSuccessful()).isNull();
+        assertThat(before.checkedOutTestsCommitHash()).isEqualTo(job.getCommitHash());
+
+        programmingSubmissionRepository.deleteById(expected.getId());
+        var after = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst().builds().getFirst();
+        assertThat(after.resultSuccessful()).isNull();
+        assertThat(after.checkedOutTestsCommitHash()).isEqualTo(job.getCommitHash());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void skippedBuildHasARequestedRevisionEvenWithoutAJob() {
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
+        var requestId = testPushService.request(new TestPushBuildContext(pushId, null), RepositoryType.SOLUTION, 0, "2".repeat(40), null);
+        testPushService.dispatched(requestId, Dispatch.SKIPPED);
+
+        var push = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst();
+        assertThat(push.newSha()).isEqualTo(testsCommitHash);
+        assertThat(push.builds()).singleElement().satisfies(build -> {
+            assertThat(build.requestedTestsCommitHash()).isEqualTo("2".repeat(40));
+            assertThat(build.checkedOutTestsCommitHash()).isNull();
+            assertThat(build.status()).isNull();
+            assertThat(build.dispatch()).isEqualTo(Dispatch.SKIPPED);
+        });
+    }
+
+    private BuildJob testsJob(String id, String group) {
+        var job = new BuildJob();
+        job.setBuildJobId(id);
+        job.setBuildGroupId(group);
+        job.setExerciseId(programmingExercise.getId());
+        job.setParticipationId(solutionParticipation.getId());
+        job.setRepositoryType(RepositoryType.SOLUTION);
+        job.setTriggeredByPushTo(RepositoryType.TESTS);
+        job.setCommitHash("1".repeat(40));
+        job.setBuildStatus(BuildStatus.ERROR);
+        return buildJobRepository.save(job);
+    }
+
+    private TestPushBuildContext linkTestsJob(BuildJob job, TestRepositoryPush.Origin origin) {
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, origin, "main", null, testsCommitHash));
+        var context = new TestPushBuildContext(pushId, null);
+        testPushService.request(context, RepositoryType.SOLUTION, 0, job.getCommitHash(), job);
+        return context;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void missingRestrictedJobRetainsItsPushAcrossRetry() throws Exception {
+        solutionRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, solutionRepositorySlug);
+        localVCLocalCITestService.commitFile(solutionRepository.workingCopyPath(), solutionRepository.workingCopy());
+        solutionRepository.workingCopy().push().call();
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HYPERION, "main", null, testsCommitHash));
+        assertThat(pushId).isNotNull();
+        var queue = distributedDataAccessService.getDistributedBuildJobQueue();
+        sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
+        try {
+            localCITriggerService.triggerTestBuild(solutionParticipation, testsCommitHash, new TestPushBuildContext(pushId, null), true);
+            var original = queue.poll();
+            assertThat(original).isNotNull();
+            localCITriggerService.retryBuildJob(buildJobRepository.findByBuildJobIdElseThrow(original.id()), solutionParticipation);
+            // The missing-job scheduler increments the old job after dispatching its replacement.
+            buildJobRepository.incrementRetryCount(original.id());
+            var retry = queue.poll();
+            assertThat(retry).isNotNull();
+            assertThat(retry.buildConfig().dockerRunConfig().network()).isEqualTo("none");
+            assertThat(retry.retryCount()).isOne();
+            assertThat(testPushService.context(programmingExercise.getId(), retry.id()).pushId()).isEqualTo(pushId);
+            assertThat(testPushService.history(programmingExercise.getId(), null, 20).entries()).singleElement()
+                    .satisfies(push -> assertThat(push.builds()).extracting(build -> build.retryCount()).containsExactly(0, 1));
+        }
+        finally {
+            queue.clear();
+            sharedQueueProcessingService.resetInitializedState();
+            sharedQueueProcessingService.init();
+        }
     }
 
     @Test
@@ -587,7 +744,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
     private void processNewPush() {
         localVCPushProcessingService.processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), null);
     }
 
     /**

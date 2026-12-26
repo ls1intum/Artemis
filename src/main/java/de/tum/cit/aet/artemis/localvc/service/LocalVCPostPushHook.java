@@ -107,7 +107,7 @@ public class LocalVCPostPushHook implements PostReceiveHook {
         Repository repository = receivePack.getRepository();
 
         try {
-            pushProcessingService.processNewPush(commitHash, repository, user, Optional.ofNullable(exercise), Optional.ofNullable(participation));
+            pushProcessingService.processAcceptedPush(command, repository, user, Optional.ofNullable(exercise), Optional.ofNullable(participation));
         }
         catch (LocalCIException e) {
             // Return an error message to the user.
